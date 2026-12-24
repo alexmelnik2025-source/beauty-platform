@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import type { ClientApi, ShippingOrder, Locale } from '../api';
 import { errorText } from '../errors';
@@ -8,6 +8,22 @@ import { pickupMessage } from './pickupWords';
 import { trackingLink } from '../shop';
 import { Button, Card, ErrorText } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+
+export const orderFreshMs = 30_000;
+// Compare the full JSON payload, including details used only when opening a ticket.
+export function reuseOrders<T extends ShippingOrder>(previous: T[], incoming: T[]) {
+  if (!previous.length || previous === incoming) return incoming;
+  const byId = new Map(previous.map((order) => [order.id, order]));
+  let same = previous.length === incoming.length;
+  const rows = incoming.map((order, index) => {
+    const old = byId.get(order.id);
+    const row =
+      old && (old === order || JSON.stringify(old) === JSON.stringify(order)) ? old : order;
+    if (row !== previous[index]) same = false;
+    return row;
+  });
+  return same ? previous : rows;
+}
 
 export function TrackingAction({ url, number, t }: { url: string; number: string; t: Dictionary }) {
   const opening = useRef(false);
@@ -33,6 +49,49 @@ export function TrackingAction({ url, number, t }: { url: string; number: string
   );
 }
 
+const ShippingRow = memo(function ShippingRow({
+  order,
+  t,
+  locale,
+}: {
+  order: ShippingOrder;
+  t: Dictionary;
+  locale: Locale;
+}) {
+  const tracking = trackingLink(order.carrier, order.trackingNumber);
+  const carrier =
+    order.carrier === 'other'
+      ? t.shipping.other
+      : order.carrier === 'poczta_polska'
+        ? 'Poczta Polska'
+        : order.carrier === 'inpost'
+          ? 'InPost'
+          : order.carrier?.toUpperCase();
+  return (
+    <Card>
+      <Text>{order.items.map((item) => item.name + ' × ' + item.quantity).join(', ')}</Text>
+      <Text>
+        {t.shipping[order.status]} · {formatPrice(order.totalGrosze, order.currency, locale)}
+      </Text>
+      {order.pickupAt && (
+        <Text>
+          {order.salonName} · {pickupMessage(order, locale)}
+        </Text>
+      )}
+      {order.status === 'shipped' && (
+        <>
+          <Text>
+            {carrier} {order.trackingNumber}
+          </Text>
+          {tracking && order.trackingNumber && (
+            <TrackingAction key={tracking} url={tracking} number={order.trackingNumber} t={t} />
+          )}
+        </>
+      )}
+    </Card>
+  );
+});
+
 export function ShippingOrders({
   api,
   t,
@@ -44,24 +103,42 @@ export function ShippingOrders({
 }) {
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [orders, setOrders] = useState<ShippingOrder[] | null>(null);
+  const session = api.sessionId;
+  const [rows, setOrders] = useState<ShippingOrder[] | null>(null);
   const [failure, setFailure] = useState('');
+  const [snapshot, setSnapshot] = useState<{
+    api: ClientApi;
+    session: number;
+    attempt: number;
+    until: number;
+  } | null>(null);
+  const previous = snapshot?.api === api && snapshot.session === session ? snapshot : null;
+  const orders = previous ? rows : null;
+  const [loading, setLoading] = useState(false);
   useEffect(() => {
     if (!open) return;
-    let live = true;
+
+    if (previous && previous.attempt === attempt && Date.now() < previous.until) return;
+    const request = new AbortController();
     setFailure('');
-    setOrders(null);
-    withNetworkTimeout(api.shippingOrders())
+    setLoading(true);
+    withNetworkTimeout(api.shippingOrders(request.signal))
       .then((result) => {
-        if (live) setOrders(result.orders);
+        if (request.signal.aborted || api.sessionId !== session) return;
+        const next = reuseOrders(orders ?? [], result.orders);
+        setLoading(false);
+        setSnapshot({ api, session, attempt, until: Date.now() + orderFreshMs });
+        setOrders(next);
       })
       .catch((e) => {
-        if (live) setFailure(errorText(e, t));
+        if (!request.signal.aborted && api.sessionId === session) {
+          setLoading(false);
+          setFailure(errorText(e, t));
+        }
+        request.abort();
       });
-    return () => {
-      live = false;
-    };
-  }, [open, api, t, attempt]);
+    return () => request.abort();
+  }, [open, api, session, t, attempt, previous, orders]);
   return (
     <View style={{ gap: 8 }}>
       <Button
@@ -69,7 +146,6 @@ export function ShippingOrders({
         label={t.shipping.orders}
         expanded={open}
         onPress={() => {
-          setOrders(null);
           setFailure('');
           setOpen(!open);
         }}
@@ -79,51 +155,13 @@ export function ShippingOrders({
           {failure && <ErrorText>{failure}</ErrorText>}
           {!failure && !orders && <Text>{t.loading}</Text>}
           {orders?.length === 0 && <Text role="status">{t.shipping.empty}</Text>}
-          {orders?.map((order) => {
-            const tracking = trackingLink(order.carrier, order.trackingNumber);
-            const carrier =
-              order.carrier === 'other'
-                ? t.shipping.other
-                : order.carrier === 'poczta_polska'
-                  ? 'Poczta Polska'
-                  : order.carrier === 'inpost'
-                    ? 'InPost'
-                    : order.carrier?.toUpperCase();
-            return (
-              <Card key={order.id}>
-                <Text>
-                  {order.items.map((item) => item.name + ' × ' + item.quantity).join(', ')}
-                </Text>
-                <Text>
-                  {t.shipping[order.status]} ·{' '}
-                  {formatPrice(order.totalGrosze, order.currency, locale)}
-                </Text>
-                {order.pickupAt && (
-                  <Text>
-                    {order.salonName} · {pickupMessage(order, locale)}
-                  </Text>
-                )}
-                {order.status === 'shipped' && (
-                  <>
-                    <Text>
-                      {carrier} {order.trackingNumber}
-                    </Text>
-                    {tracking && order.trackingNumber && (
-                      <TrackingAction
-                        key={tracking}
-                        url={tracking}
-                        number={order.trackingNumber}
-                        t={t}
-                      />
-                    )}
-                  </>
-                )}
-              </Card>
-            );
-          })}
+          {orders?.map((order) => (
+            <ShippingRow key={order.id} order={order} t={t} locale={locale} />
+          ))}
           {(failure || orders) && (
             <Button
               kind="link"
+              disabled={loading}
               label={failure ? t.retry : t.visits.refresh}
               onPress={() => setAttempt(attempt + 1)}
             />

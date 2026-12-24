@@ -27,7 +27,6 @@ import {
   catalogResults,
   priceRange,
   priceSelection,
-  cardId,
   type Filters,
   type StockItem,
 } from './catalog';
@@ -126,13 +125,15 @@ export function MarketCatalog(props: CatalogProps) {
     [items],
   );
   const savedIds = useMemo(() => new Set(saved), [saved]);
-  const source = useMemo(
-    () => (savedOnly ? items.filter((item) => savedIds.has(cardId(item))) : items),
-    [items, savedOnly, savedIds],
+  // All offers of a grouped card share the same saved id. Keep the grouped
+  // objects stable when a heart removes a card from the saved list.
+  const results = useMemo(
+    () => catalogResults(items, filters, category, query, locale),
+    [items, filters, category, query, locale],
   );
   const visible = useMemo(
-    () => catalogResults(source, filters, category, query, locale),
-    [source, filters, category, query, locale],
+    () => (savedOnly ? results.filter((item) => savedIds.has(item.id)) : results),
+    [results, savedOnly, savedIds],
   );
   const filtered = !!(
     category ||
@@ -171,7 +172,12 @@ export function MarketCatalog(props: CatalogProps) {
         {...controls}
         t={t}
         range={range}
-        count={(draft) => catalogResults(source, draft, category, query, locale).length}
+        count={(draft) => {
+          const matches = catalogResults(items, draft, category, query, locale);
+          return savedOnly
+            ? matches.filter((item) => savedIds.has(item.id)).length
+            : matches.length;
+        }}
         onBack={() => setEditing(false)}
         onChange={(draft) => {
           update({ filters: draft, all: true });

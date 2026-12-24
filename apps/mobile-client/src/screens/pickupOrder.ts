@@ -68,16 +68,44 @@ async function clientHeaders() {
   return { authorization: 'Bearer ' + token, accept: media };
 }
 
-export async function marketOrders(signal: AbortSignal) {
+// Market can remount on tab changes. Keep only the latest session's successful read.
+let snapshot: { authorization: string; until: number; orders: Ticket[] } | undefined;
+let revision = 0;
+let expiry: ReturnType<typeof setTimeout> | undefined;
+export function invalidateOrders() {
+  revision++;
+  clearTimeout(expiry);
+  snapshot = undefined;
+}
+
+export async function marketOrders(signal: AbortSignal, cache?: { ttl: number; force?: boolean }) {
+  const headers = await clientHeaders();
+  if (
+    cache &&
+    !cache.force &&
+    snapshot?.authorization === headers.authorization &&
+    Date.now() < snapshot.until
+  )
+    return { orders: snapshot.orders };
+  invalidateOrders();
+  const readRevision = revision;
   const response = await request<{ orders: Ticket[] }>('client/shop/orders', {
     signal,
-    headers: await clientHeaders(),
+    headers,
   });
   if (
     !Array.isArray(response?.orders) ||
     response.orders.some((o) => !o?.id || !Array.isArray(o.items))
   )
     throw new ApiError(502, 'Invalid order list');
+  if (cache && !signal.aborted && readRevision === revision) {
+    snapshot = {
+      authorization: headers.authorization,
+      orders: response.orders,
+      until: Date.now() + cache.ttl,
+    };
+    expiry = setTimeout(invalidateOrders, cache.ttl);
+  }
   return response;
 }
 
