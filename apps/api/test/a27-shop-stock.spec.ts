@@ -235,3 +235,80 @@ it('protects the private editor and distinguishes untracked stock from zero', as
     purchasePriceGrosze: 1,
   }).expect(400);
 });
+
+it('denies stock reads and writes to staff assigned to this location without manageShop', async () => {
+  const staff = await signUp(ctx, 'staff@example.org');
+  const { organizationId } = await ctx.prisma.location.findUniqueOrThrow({
+    where: { id: locationId },
+  });
+  await ctx.prisma.membership.create({
+    data: {
+      organizationId,
+      userId: staff.userId,
+      role: 'staff',
+      locations: { create: { locationId } },
+    },
+  });
+  const before = await read();
+  await ctx.http().get(stock).set(staff.auth).expect(403);
+  for (const data of [add, { action: 'promotion', priceGrosze: 1999 }])
+    await ctx
+      .http()
+      .patch(stock)
+      .set(staff.auth)
+      .send({ ...data, version: before.version })
+      .expect(403);
+  expect(await read()).toEqual(before);
+});
+
+it('corrects expiry per offer without blocking another seller or bypassing a shared recall', async () => {
+  const first = (await write((await read()).version, add).expect(200)).body;
+  const lotId = first.lots[0].id;
+  const other = await signUp(ctx, 'second@example.org');
+  const org = await createOrgWithLocation(ctx, other, 'Second');
+  await verifiedSeller(ctx, org.locationId, other.userId);
+  const base = '/v1/organizations/' + org.orgId + '/locations/' + org.locationId;
+  const item = await ctx
+    .http()
+    .post(base + '/products')
+    .set(other.auth)
+    .send({ name: 'Comb', catalogProductId: cardId, priceGrosze: 1500, stockQuantity: 3 })
+    .expect(201);
+  const path = base + '/shop/stock/products/' + item.body.id;
+  const readOther = async () => (await ctx.http().get(path).set(other.auth).expect(200)).body;
+  const correction = { action: 'label', lotId, expiresOn: '2099-12-31', paoMonths: null };
+  const { version } = await readOther();
+  await ctx
+    .http()
+    .patch(path)
+    .set(other.auth)
+    .send({ ...correction, version })
+    .expect(404);
+  const second = (
+    await ctx
+      .http()
+      .patch(path)
+      .set(other.auth)
+      .send({ ...add, paoMonths: 12, version })
+      .expect(200)
+  ).body;
+  expect(second.lots).toMatchObject([{ id: lotId, paoMonths: 12, expiresOn: null }]);
+  await write(first.version, { ...correction, expiresOn: null }).expect(400);
+  const corrected = (await write(first.version, correction).expect(200)).body;
+  expect(corrected).toMatchObject({
+    pending: 1,
+    lots: [{ id: lotId, expiresOn: correction.expiresOn, paoMonths: null, quantity: 2 }],
+  });
+  await write(first.version, { ...correction, paoMonths: 6 }).expect(409);
+  expect(await readOther()).toEqual(second);
+  await ctx
+    .http()
+    .patch(path)
+    .set(other.auth)
+    .send({ ...correction, expiresOn: null, paoMonths: 9, version: second.version })
+    .expect(200);
+  expect(await read()).toEqual(corrected);
+  await ctx.prisma.lot.update({ where: { id: lotId }, data: { recalledAt: new Date() } });
+  expect((await read()).lots[0].status).toBe('recalled');
+  expect((await readOther()).lots[0]).toMatchObject({ status: 'recalled', paoMonths: 9 });
+});

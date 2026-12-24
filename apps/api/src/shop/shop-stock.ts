@@ -2,17 +2,20 @@ import { z } from 'zod';
 import { createProductSchema } from '../booking/products.schemas';
 import { AppException, notFound } from '../common/app-exception';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
-import type { Prisma } from '../generated/prisma/client';
+import type { Lot, Prisma } from '../generated/prisma/client';
 import { complianceStatus, offerDetails } from './cosmetics';
 import { productMarket, purchaseMarket } from './country-settings';
-import { offerFields } from './import-fields';
 import { heldQuantities } from './put-aside';
-import { reconcileLotInTransaction } from './stock-lots';
+import { offerBalances, offerLabels, offerLot, reconcileLotInTransaction } from './stock-lots';
 
 type Tx = Prisma.TransactionClient;
 const quantity = z.number().int().min(0).max(100_000);
 const label = z.string().trim().min(1).max(120);
 const version = z.string().min(1).max(200);
+const dateFields = {
+  expiresOn: z.iso.date().nullable(),
+  paoMonths: z.number().int().positive().max(120).nullable(),
+};
 const change = new ZodValidationPipe(
   z.discriminatedUnion('action', [
     z.strictObject({
@@ -20,7 +23,20 @@ const change = new ZodValidationPipe(
       version,
       priceGrosze: createProductSchema.shape.priceGrosze.positive().nullable(),
     }),
-    z.strictObject({ action: z.literal('count'), version, lotId: z.uuid(), quantity }),
+    z.strictObject({
+      action: z.literal('count'),
+      version,
+      lotId: z.uuid().toLowerCase(),
+      quantity,
+    }),
+    z
+      .strictObject({
+        action: z.literal('label'),
+        version,
+        lotId: z.uuid().toLowerCase(),
+        ...dateFields,
+      })
+      .refine((value) => value.expiresOn || value.paoMonths, { path: ['expiresOn'] }),
     z
       .strictObject({
         action: z.literal('add'),
@@ -28,8 +44,7 @@ const change = new ZodValidationPipe(
         manufacturer: label,
         code: label,
         quantity: quantity.positive(),
-        expiresOn: z.iso.date().nullable(),
-        paoMonths: z.number().int().positive().max(120).nullable(),
+        ...dateFields,
       })
       .refine((value) => value.expiresOn || value.paoMonths, { path: ['expiresOn'] }),
   ]),
@@ -38,7 +53,7 @@ const change = new ZodValidationPipe(
 async function current(tx: Tx, locationId: string, productId: string) {
   const product = await tx.product.findFirst({
     where: { id: productId, locationId, status: 'active' },
-    include: { sellerOffer: { select: { sellerId: true, variantId: true } } },
+    include: { sellerOffer: { include: { ...offerDetails, cosmeticChecks: true } } },
   });
   if (!product) throw notFound('Product');
   // Partitioning stock writes the LOT journal without changing Product.updatedAt.
@@ -47,10 +62,14 @@ async function current(tx: Tx, locationId: string, productId: string) {
     orderBy: { id: 'desc' },
     select: { id: true },
   });
+  // Label-only edits leave quantities untouched. Labels persist across
+  // recounts, so their revision sum advances on every correction.
   const version = [
     product.updatedAt.toISOString(),
     product.priceGrosze,
     product.compareAtPriceGrosze,
+    product.priceAfterPromotionGrosze,
+    product.sellerOffer?.lotLabels.reduce((n, l) => n + l.revision, 0),
     product.sellerOffer?.sellerId,
     product.sellerOffer?.variantId,
     last?.id,
@@ -71,15 +90,8 @@ async function allocated(tx: Tx, productId: string) {
 export async function shopStock(tx: Tx, locationId: string, productId: string) {
   const { product, version } = await current(tx, locationId, productId);
   const held = (await heldQuantities(tx, [productId])).get(productId) ?? 0;
-  const balances = await tx.stockBalance.findMany({
-    where: { productId, warehouseId: locationId },
-    include: { lot: true },
-    orderBy: [{ lot: { expiresOn: 'asc' } }, { lotId: 'asc' }],
-  });
-  const offer = await tx.sellerOffer.findUnique({
-    where: { legacyProductId: productId },
-    include: { ...offerDetails, cosmeticChecks: true },
-  });
+  const offer = product.sellerOffer;
+  const balances = await offerBalances(tx, productId, locationId, offer);
   const market = await purchaseMarket(tx, locationId);
   const checks = new Map(
     offer?.cosmeticChecks
@@ -141,47 +153,83 @@ export async function changeShopStock(
     const regular = Math.max(product.priceGrosze, product.compareAtPriceGrosze ?? 0);
     if (input.priceGrosze !== null && input.priceGrosze >= regular)
       throw new AppException(400, 'VALIDATION_ERROR', 'The promotion must reduce the price');
-    const after = await tx.product.update({
+    const restore = product.priceAfterPromotionGrosze ?? regular;
+    await tx.product.update({
       where: { id: productId },
       data: {
-        priceGrosze: input.priceGrosze ?? regular,
+        priceGrosze: input.priceGrosze ?? restore,
+        priceAfterPromotionGrosze: input.priceGrosze === null ? null : restore,
         compareAtPriceGrosze: input.priceGrosze === null ? null : regular,
       },
     });
-    if (product.externalRef)
-      await (await offerFields(tx, product, after)).record(productId, {}, actor);
     return;
   }
 
   const offer = product.sellerOffer;
   if (!offer?.variantId) throw notFound('Offer');
   const scope = { productId, warehouseId: locationId, sellerId: offer.sellerId };
-  let lotId: string;
-  if (input.action === 'count') {
-    lotId = input.lotId;
-    const balance = await tx.stockBalance.findFirst({
-      where: { productId, warehouseId: locationId, lotId },
-    });
-    if (!balance) throw notFound('LOT');
-    const reserved = (await allocated(tx, productId)).get(lotId) ?? 0;
-    if (input.quantity < reserved)
-      throw new AppException(409, 'OUT_OF_STOCK', 'LOT already reserved');
+  let lot: Lot;
+  if (input.action === 'add') {
+    const key = { variantId: offer.variantId, manufacturer: input.manufacturer, code: input.code };
+    await tx.lot.createMany({ data: [key], skipDuplicates: true });
+    lot = await tx.lot.findUniqueOrThrow({ where: { variantId_manufacturer_code: key } });
+    if (await tx.stockBalance.findFirst({ where: { productId, lotId: lot.id } }))
+      throw new AppException(409, 'LOT_CONFLICT', 'Edit the existing LOT');
+    await reconcileLotInTransaction(tx, scope, lot.id, input.quantity);
   } else {
-    const { manufacturer, code, expiresOn, paoMonths } = input;
-    const key = { variantId: offer.variantId, manufacturer, code };
-    // LOT identity is shared. Never replace another seller's label or recall decision.
-    await tx.lot.createMany({
-      data: [{ ...key, expiresOn: expiresOn ? new Date(expiresOn) : null, paoMonths }],
-      skipDuplicates: true,
+    const existing = await tx.lot.findFirst({
+      where: {
+        id: input.lotId,
+        variantId: offer.variantId,
+        balances: { some: { productId, warehouseId: locationId } },
+      },
     });
-    const lot = await tx.lot.findUniqueOrThrow({ where: { variantId_manufacturer_code: key } });
-    if (
-      (lot.expiresOn?.toISOString().slice(0, 10) ?? null) !== expiresOn ||
-      lot.paoMonths !== paoMonths ||
-      (await tx.stockBalance.findFirst({ where: { productId, lotId: lot.id } }))
-    )
-      throw new AppException(409, 'LOT_CONFLICT', 'Check the existing LOT and label');
-    lotId = lot.id;
+    if (!existing) throw notFound('LOT');
+    if (input.action === 'count') {
+      const reserved = (await allocated(tx, productId)).get(existing.id) ?? 0;
+      if (input.quantity < reserved)
+        throw new AppException(409, 'OUT_OF_STOCK', 'LOT already reserved');
+      return reconcileLotInTransaction(tx, scope, existing.id, input.quantity);
+    }
+    lot = existing;
   }
-  await reconcileLotInTransaction(tx, scope, lotId, input.quantity);
+
+  const lotId = lot.id;
+  const key = { productId, sellerId: offer.sellerId, lotId };
+  const dates = {
+    expiresOn: input.expiresOn ? new Date(input.expiresOn) : null,
+    paoMonths: input.paoMonths,
+  };
+  const prior = offerLot(lot, offerLabels(offer));
+  if (
+    prior.expiresOn?.getTime() === dates.expiresOn?.getTime() &&
+    prior.paoMonths === dates.paoMonths
+  )
+    return;
+  await tx.offerLotLabel.upsert({
+    where: { productId_sellerId_lotId: key },
+    create: { ...key, ...dates },
+    update: { ...dates, revision: { increment: 1 } },
+  });
+  // A review of a different physical label cannot authorize the corrected one.
+  await tx.cosmeticCompliance.updateMany({
+    where: { ...key, status: { in: ['approved', 'pending'] } },
+    data: {
+      version: { increment: 1 },
+      status: 'pending',
+      labelChecked: false,
+      reviewedBy: null,
+      reviewedAt: null,
+      validUntil: null,
+    },
+  });
+  await tx.auditLog.create({
+    data: {
+      ...actor,
+      action: 'shop.lot_label',
+      entityType: 'product',
+      entityId: productId,
+      metadata: { lotId, expiresOn: input.expiresOn, paoMonths: input.paoMonths },
+    },
+  });
 }

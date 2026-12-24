@@ -25,6 +25,7 @@ export type ShopStock = {
 
 export type StockChange = { version: string } & (
   | { action: 'promotion'; priceGrosze: number | null }
+  | { action: 'label'; lotId: string; expiresOn: string | null; paoMonths: number | null }
   | { action: 'count'; lotId: string; quantity: number }
   | {
       action: 'add';
@@ -62,7 +63,7 @@ export function batchSummary(w: StockWords, b: Batch) {
     .join(' · ');
 }
 
-export type Editor = 'add' | 'promotion' | Batch;
+export type Editor = 'add' | 'promotion' | Batch | { label: Batch };
 export const emptyDraft = {
   manufacturer: '',
   code: '',
@@ -78,7 +79,9 @@ export function fields(editor: Editor): Field[] {
     ? ['manufacturer', 'code', 'expiresOn', 'paoMonths', 'quantity']
     : editor === 'promotion'
       ? ['promotion']
-      : ['quantity'];
+      : 'label' in editor
+        ? ['expiresOn', 'paoMonths']
+        : ['quantity'];
 }
 
 export function stockChange(
@@ -102,9 +105,9 @@ export function stockChange(
   const expiresOn = draft.expiresOn.trim() || null;
   const months = draft.paoMonths.trim();
   const paoMonths = months ? Number(months) : null;
-  if (editor === 'add') {
-    if (!manufacturer) return { field: 'manufacturer', error: w.required };
-    if (!code) return { field: 'code', error: w.required };
+  if (editor === 'add' || 'label' in editor) {
+    if (editor === 'add' && !manufacturer) return { field: 'manufacturer', error: w.required };
+    if (editor === 'add' && !code) return { field: 'code', error: w.required };
     if (!expiresOn && !months) return { field: 'expiresOn', error: w.required + ' ' + w.paoMonths };
     if (
       expiresOn &&
@@ -115,6 +118,8 @@ export function stockChange(
       return { field: 'expiresOn', error: w.invalid };
     if (paoMonths !== null && (!/^\d+$/.test(months) || paoMonths < 1 || paoMonths > 120))
       return { field: 'paoMonths', error: w.range + ' 1–120' };
+    if (editor !== 'add')
+      return { change: { action: 'label', version, lotId: editor.label.id, expiresOn, paoMonths } };
   }
   const quantity = Number(draft.quantity);
   const min = editor === 'add' ? 1 : editor.held;

@@ -1,4 +1,4 @@
-import type { Prisma } from '../generated/prisma/client';
+import type { Lot, OfferLotLabel, Prisma } from '../generated/prisma/client';
 import { AppException, notFound } from '../common/app-exception';
 import type { PrismaService } from '../prisma/prisma.service';
 
@@ -50,4 +50,39 @@ export async function reconcileLotInTransaction(
   });
   if (quantity === 0) await tx.stockBalance.delete({ where });
   else await tx.stockBalance.upsert({ where, create: { ...key, quantity }, update: { quantity } });
+}
+
+// A09 LOTs may predate local labels. Only the dates are seller-specific:
+// a recall must still apply to every offer of this LOT.
+type LabelScope = { sellerId: string; lotLabels: OfferLotLabel[] };
+
+export function offerLabels(offer: LabelScope | null) {
+  return new Map(
+    offer?.lotLabels.filter((l) => l.sellerId === offer.sellerId).map((l) => [l.lotId, l]),
+  );
+}
+
+export function offerLot(lot: Lot, labels: Map<string, OfferLotLabel>) {
+  const label = labels.get(lot.id);
+  return label ? { ...lot, expiresOn: label.expiresOn, paoMonths: label.paoMonths } : lot;
+}
+
+export async function offerBalances(
+  tx: Prisma.TransactionClient,
+  productId: string,
+  warehouseId: string,
+  offer: LabelScope | null,
+) {
+  const balances = await tx.stockBalance.findMany({
+    where: { productId, warehouseId },
+    include: { lot: true },
+    orderBy: { lotId: 'asc' },
+  });
+  const labels = offerLabels(offer);
+  for (const balance of balances) {
+    if (balance.lot) balance.lot = offerLot(balance.lot, labels);
+  }
+  // Stable sort preserves LOT order for equal dates and places PAO-only lots last.
+  const expiry = (lot: Lot | null) => lot?.expiresOn?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  return balances.sort((a, b) => expiry(a.lot) - expiry(b.lot));
 }

@@ -13,6 +13,7 @@ import {
   type Review,
   type Submission,
 } from './cosmetics.schemas';
+import { offerLabels, offerLot } from './stock-lots';
 
 type Tx = Prisma.TransactionClient;
 export const complianceConflict = () =>
@@ -21,6 +22,7 @@ const stale = () => new AppException(409, 'VERSION_CONFLICT', 'Reload the cosmet
 const date = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
 
 export const offerDetails = {
+  lotLabels: true,
   product: {
     select: {
       country: true,
@@ -93,17 +95,9 @@ const include = { lot: true, offer: { include: offerDetails } } as const;
 type Check = Prisma.CosmeticComplianceGetPayload<{ include: typeof include }>;
 
 async function response(tx: Tx, check: Check) {
-  const {
-    id,
-    lot,
-    lotId,
-    countryCode,
-    version,
-    dossier,
-    settingsVersion,
-    labelChecked,
-    validUntil,
-  } = check;
+  const { id, lotId, countryCode, version, dossier, settingsVersion, labelChecked, validUntil } =
+    check;
+  const lot = offerLot(check.lot, offerLabels(check.offer));
   const market = await purchaseMarket(tx, check.offer.locationId);
   return cosmeticResponse.parse({
     id,
@@ -160,7 +154,10 @@ export async function submitCompliance(
   if (!lot) throw notFound('LOT');
   const market = await requirePurchaseMarket(tx, offer.locationId);
   requireMatchingMarket(offer.product, market);
-  if (market.countryCode !== countryCode || !usable(lot, market, new Date()))
+  if (
+    market.countryCode !== countryCode ||
+    !usable(offerLot(lot, offerLabels(offer)), market, new Date())
+  )
     throw complianceConflict();
   const path = languageError(dossier, market);
   if (path) {

@@ -72,12 +72,22 @@ test('Mój sklep assigns a batch and applies a sale price at 130% without backgr
               pending: 1,
               lots: [{ ...change, id: 'lot', held: 0, status: 'unchecked' }],
             }
-          : {
-              ...stock,
-              version: 'v3',
-              priceGrosze: change.priceGrosze,
-              compareAtPriceGrosze: 2500,
-            };
+          : change.action === 'label'
+            ? {
+                ...stock,
+                version: 'v3',
+                lots: stock.lots.map((lot) => ({
+                  ...lot,
+                  expiresOn: change.expiresOn,
+                  paoMonths: change.paoMonths,
+                })),
+              }
+            : {
+                ...stock,
+                version: 'v4',
+                priceGrosze: change.priceGrosze,
+                compareAtPriceGrosze: 2500,
+              };
     } else reads++;
     return route.fulfill({ json: stock });
   });
@@ -103,6 +113,16 @@ test('Mój sklep assigns a batch and applies a sale price at 130% without backgr
   await field(w.quantity).fill('2');
   await button(t.products.save).click();
   await expectAuditTextFits(page.getByText(/LOT L1 · PAO 6M/));
+  await button(w.editLabel + ' · L1').click();
+  await expect(field(w.paoMonths)).toHaveValue('6');
+  await field(w.paoMonths).fill('');
+  await field(w.expiresOn).fill('2099-02-29');
+  await button(t.products.save).click();
+  await expect(page.getByText(w.invalid, { exact: false })).toBeVisible();
+  expect(writes).toHaveLength(1);
+  await field(w.expiresOn).fill('2099-02-28');
+  await button(t.products.save).click();
+  await expectAuditTextFits(page.getByText(/LOT L1 · 2099-02-28/));
   await button(w.promotion).click();
   await field(w.promotion).fill('19,99');
   await button(t.products.save).click();
@@ -117,6 +137,7 @@ test('Mój sklep assigns a batch and applies a sale price at 130% without backgr
       paoMonths: 6,
       expiresOn: null,
     },
-    { action: 'promotion', version: 'v2', priceGrosze: 1999 },
+    { action: 'label', version: 'v2', lotId: 'lot', expiresOn: '2099-02-28', paoMonths: null },
+    { action: 'promotion', version: 'v3', priceGrosze: 1999 },
   ]);
 });

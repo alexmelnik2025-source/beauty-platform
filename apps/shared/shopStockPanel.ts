@@ -55,7 +55,15 @@ export function stockPanel(
       stock,
       editor: next,
       draft:
-        typeof next === 'object' ? { ...emptyDraft, quantity: String(next.quantity) } : emptyDraft,
+        typeof next !== 'object'
+          ? emptyDraft
+          : 'label' in next
+            ? {
+                ...emptyDraft,
+                expiresOn: next.label.expiresOn ?? '',
+                paoMonths: String(next.label.paoMonths ?? ''),
+              }
+            : { ...emptyDraft, quantity: String(next.quantity) },
     });
   }
   function save() {
@@ -76,6 +84,7 @@ export function stockPanel(
         label: w.count + ' · ' + lot.code,
         action: () => edit(lot),
       });
+      rows.push({ label: w.editLabel + ' · ' + lot.code, action: () => edit({ label: lot }) });
     }
     if (stock.canAssign && stock.pending) rows.push({ label: w.add, action: () => edit('add') });
     const regular = stock.compareAtPriceGrosze ?? stock.priceGrosze;
@@ -113,7 +122,7 @@ export function stockPanel(
       editor === 'promotion' && stock
         ? w.regular + ' · ' + money(stock.compareAtPriceGrosze ?? stock.priceGrosze)
         : typeof editor === 'object'
-          ? batchSummary(w, editor)
+          ? batchSummary(w, 'label' in editor ? editor.label : editor)
           : stock && editor
             ? stockSummary(w, stock)
             : undefined,

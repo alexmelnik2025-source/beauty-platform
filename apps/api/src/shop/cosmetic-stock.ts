@@ -1,5 +1,6 @@
 import type { CountrySettings, Prisma, ShopOrder } from '../generated/prisma/client';
 import { complianceConflict, complianceStatus, offerDetails } from './cosmetics';
+import { offerBalances } from './stock-lots';
 
 type Tx = Prisma.TransactionClient;
 type Plan = {
@@ -52,11 +53,7 @@ async function planLots(
 
   await tx.$queryRaw`SELECT l.id FROM stock_balance b JOIN lot l ON l.id=b.lot_id
     WHERE b.product_id=${productId}::uuid ORDER BY l.id FOR SHARE OF l`;
-  const balances = await tx.stockBalance.findMany({
-    where: { productId, warehouseId: offer.locationId, lotId: { not: null } },
-    include: { lot: true },
-    orderBy: [{ lot: { expiresOn: 'asc' } }, { lotId: 'asc' }],
-  });
+  const balances = await offerBalances(tx, productId, offer.locationId, offer);
   const held = await tx.$queryRaw<{ lot_id: string; held: bigint }[]>`
     SELECT c.lot_id,sum(a.quantity) AS held FROM stock_hold h
     JOIN lot_allocation a ON h.source='order' AND h.source_id=a.order_item_id
