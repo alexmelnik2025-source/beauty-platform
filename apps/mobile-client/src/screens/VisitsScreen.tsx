@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { visitRows } from './visitRows';
 import { visitCopy } from '../locales/visitCopy';
 import { VisitProductsCard } from './VisitProductsCard';
@@ -320,6 +321,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   const [outcomes, setOutcomes] = useState<
     Record<string, { expiresAt: string; result: OfferResult }>
   >({});
+  const large = useLargeText();
   const section = props.section;
   const profile = section === 'profile';
   useLayoutEffect(() => {
@@ -563,7 +565,10 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           </Text>
         )}
       </View>
-      <View style={profile ? styles.tiles : styles.tabs} accessibilityRole="tablist">
+      <View
+        style={profile ? (large ? styles.stack : styles.tiles) : styles.tabs}
+        accessibilityRole="tablist"
+      >
         {tabs.map((s) => {
           const selected = !profileOverview && s === tab;
           const label = {
@@ -585,7 +590,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
               onPress={() => selectTab(s)}
               style={
                 tile
-                  ? [styles.tile, selected && styles.selectedTile]
+                  ? [styles.tile, !large && { flex: 1 }, selected && styles.selectedTile]
                   : [styles.tab, selected && styles.tabActive]
               }
             >
@@ -1054,6 +1059,7 @@ export const VisitCard = memo(function VisitCard({
   onOpen: (visit: ClientAppointment, action?: 'move' | 'review') => void;
 }) {
   const [productsOpen, setProductsOpen] = useState(false);
+  const large = useLargeText();
   const statusId = useId();
   const status = visit.awaitingApproval ? t.visits.waiting : t.visits.status[visit.status];
   const faded = visit.status === 'cancelled' || visit.status === 'expired';
@@ -1073,7 +1079,12 @@ export const VisitCard = memo(function VisitCard({
         style={({ pressed }) => pressed && { opacity: 0.7 }}
       >
         <View style={{ gap: 6 }}>
-          <View style={styles.cardTop}>
+          <View
+            style={[
+              styles.cardTop,
+              large && { flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
+            ]}
+          >
             <Text style={[styles.time, faded && styles.faded]}>{visit.time}</Text>
             <Text
               nativeID={statusId}
@@ -1145,8 +1156,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   avatar: {
-    width: 56,
-    height: 56,
+    minWidth: 56,
+    minHeight: 56,
+    maxWidth: '100%',
     borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1156,7 +1168,6 @@ const styles = StyleSheet.create({
   profileName: { fontSize: 18, fontWeight: '700', color: colors.ink },
   tiles: { flexDirection: 'row', gap: 10 },
   tile: {
-    flex: 1,
     minWidth: 0,
     alignItems: 'flex-start',
     padding: 13,

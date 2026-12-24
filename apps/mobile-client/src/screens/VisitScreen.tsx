@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { selectVisitBonus, VisitBonus } from './booking/VisitBonus';
 import { ShippingCheckout } from './ShippingCheckout';
 import { bookingProductsWords } from './bookingProductsWords';
@@ -113,6 +114,7 @@ export function VisitScreen(props: {
   onChanged: (updated?: ClientAppointment) => void;
   onSessionEnded: () => void;
 }) {
+  const large = useLargeText();
   const { api, t, locale, onBack, onSessionEnded } = props;
   const [details, setVisit] = useState<ClientAppointment | null>(null);
   const visit = details ?? props.visit;
@@ -546,7 +548,7 @@ export function VisitScreen(props: {
       </View>
       <Card>
         <Heading>{visit.service.name}</Heading>
-        <View style={styles.when}>
+        <View style={[styles.when, large && { flexDirection: 'column', alignItems: 'flex-start' }]}>
           <Text style={[styles.day, faded && styles.faded]}>
             {day}, {fill(v.at, { time: visit.time })}
           </Text>
@@ -1002,7 +1004,7 @@ export function VisitPointsHint({ api, slug, t }: { api: ClientApi; slug: string
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.row}>
-      <Text style={styles.muted}>{label}</Text>
+      <Text style={[styles.muted, { maxWidth: '100%' }]}>{label}</Text>
       <Text style={styles.value}>{value}</Text>
     </View>
   );
