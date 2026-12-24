@@ -307,17 +307,10 @@ function CommissionEditor({
 
   return (
     <>
+      {!canSet && <Text style={styles.muted}>{r.commissionsReadOnly}</Text>}
       <Button
         kind="secondary"
-        label={
-          list
-            ? r.commissionsHide
-            : error
-              ? t.day.refresh
-              : canSet
-                ? r.commissionsSet
-                : r.commissions
-        }
+        label={list ? r.commissionsHide : error ? t.day.refresh : r.commissionsSet}
         busy={loading}
         disabled={!!busy}
         expanded={list !== null}

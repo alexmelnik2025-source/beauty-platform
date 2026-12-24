@@ -1346,6 +1346,7 @@ export const en: Dictionary = {
       "A percentage of what the specialist's paid visits brought (price after discounts). Tips are not included.",
     payoutRow: '+ tips {tips} = {total}',
     payoutTotal: 'Total to pay out (with tips): {amount}',
+    commissionsReadOnly: 'View only. Only the owner can change commissions.',
     commissionsSet: 'Set commissions',
     commissionsHide: 'Hide commissions',
     commissionsSetHint:

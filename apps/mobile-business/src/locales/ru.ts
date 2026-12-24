@@ -1347,6 +1347,7 @@ export const ru: Dictionary = {
       'Процент от того, что принесли оплаченные визиты мастера (цена после скидок). Чаевые не входят.',
     payoutRow: '+ чаевые {tips} = {total}',
     payoutTotal: 'Всего к выплате (с чаевыми): {amount}',
+    commissionsReadOnly: 'Только просмотр. Проценты меняет владелец.',
     commissionsSet: 'Задать проценты',
     commissionsHide: 'Свернуть проценты',
     commissionsSetHint:

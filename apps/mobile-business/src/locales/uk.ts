@@ -1346,6 +1346,7 @@ export const uk: Dictionary = {
       'Відсоток від того, що принесли оплачені візити майстра (ціна після знижок). Чайові не входять.',
     payoutRow: '+ чайові {tips} = {total}',
     payoutTotal: 'Разом до виплати (з чайовими): {amount}',
+    commissionsReadOnly: 'Тільки перегляд. Відсотки змінює власник.',
     commissionsSet: 'Задати відсотки',
     commissionsHide: 'Згорнути відсотки',
     commissionsSetHint:
