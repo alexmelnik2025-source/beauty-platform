@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { KeyboardSafe } from '../KeyboardSafe';
 import {
@@ -88,6 +89,7 @@ const noop = () => {};
 
 export function SignInScreen(props: SignInProps) {
   const { api, t, locale } = props;
+  const large = useLargeText();
   const [what, setWhat] = useState('');
   // Task 370: how many salons are open right now; the button is there only when some are.
   const [openNowCount, setOpenNowCount] = useState(0);
@@ -116,9 +118,10 @@ export function SignInScreen(props: SignInProps) {
       {/* Task 180b: the client looks for a salon first; signing in is only needed for "Moje wizyty". */}
       <View role="group" aria-label={t.catalog.searchGo} style={styles.search}>
         <Text style={styles.text}>{t.catalog.startLead}</Text>
+        {large && <Text style={styles.text}>{t.catalog.search}</Text>}
         <TextInput
           accessibilityLabel={t.catalog.startSearch}
-          placeholder={t.catalog.search}
+          placeholder={large ? undefined : t.catalog.search}
           placeholderTextColor={colors.muted}
           value={what}
           onChangeText={setWhat}
@@ -182,6 +185,7 @@ export const SignInForm = memo(function SignInForm(
   },
 ) {
   const { api, t, locale } = props;
+  const large = useLargeText();
   const [input, setInput] = useState(props.initialEmail ?? '');
   const [sentTo, setSentTo] = useState('');
   const [code, setCode] = useState('');
@@ -354,7 +358,7 @@ export const SignInForm = memo(function SignInForm(
               autoComplete="one-time-code"
               textContentType="oneTimeCode"
               inputMode="numeric"
-              style={styles.code}
+              style={[styles.code, large && { letterSpacing: 0, paddingHorizontal: 4 }]}
             />
             {retry}
             <Button

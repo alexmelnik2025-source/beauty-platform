@@ -1,3 +1,4 @@
+import { useLargeText } from '../useLargeText';
 import { MarketAddress } from '../MarketAddress';
 import { memo, useLayoutEffect, useRef, useMemo, useState } from 'react';
 import {
@@ -108,7 +109,9 @@ export function MarketCatalog(props: CatalogProps) {
     labels = marketText[locale];
   const count = basketCount(basket);
   const [editing, setEditing] = useState(false);
-  const cardWidth = (Math.min(640, useWindowDimensions().width) - 32 - 10) / 2;
+  const large = useLargeText();
+  const availableWidth = Math.min(640, useWindowDimensions().width) - 32;
+  const cardWidth = large ? availableWidth : (availableWidth - 10) / 2;
   const categories = useMemo(() => marketCategories(items), [items]);
   const brands = useMemo(
     () =>
@@ -192,7 +195,7 @@ export function MarketCatalog(props: CatalogProps) {
   const card = (item: ShopProduct) => (
     <CatalogCard
       product={item}
-      expanded={visible.length === 1}
+      expanded={large || visible.length === 1}
       t={t}
       locale={locale}
       actions={actions}
@@ -218,11 +221,12 @@ export function MarketCatalog(props: CatalogProps) {
       contentContainerStyle={styles.screen}
       data={data}
       keyExtractor={(item) => item.id}
-      numColumns={2}
+      key={large ? 'list' : 'grid'}
+      numColumns={large ? 1 : 2}
       initialNumToRender={4}
       maxToRenderPerBatch={4}
       windowSize={5}
-      columnWrapperStyle={{ gap: 10 }}
+      columnWrapperStyle={large ? undefined : { gap: 10 }}
       keyboardShouldPersistTaps="handled"
       renderItem={({ item }) => <View style={{ width: cardWidth }}>{card(item)}</View>}
       ListHeaderComponent={
@@ -262,7 +266,7 @@ export function MarketCatalog(props: CatalogProps) {
           </View>
           {home && props.tabs}
           <MarketAddress locale={locale} t={t} />
-          <View style={styles.search}>
+          <View style={[styles.search, large && { flexWrap: 'wrap' }]}>
             <View style={styles.lens}>
               <View style={styles.handle} />
             </View>
@@ -274,7 +278,7 @@ export function MarketCatalog(props: CatalogProps) {
               onChangeText={(query) => update({ query })}
               autoCorrect={false}
               inputMode="search"
-              style={styles.input}
+              style={[styles.input, large && { flexBasis: '80%' }]}
             />
             <Heart
               active={savedOnly}
@@ -289,7 +293,7 @@ export function MarketCatalog(props: CatalogProps) {
             >
               <BagIcon />
               {count > 0 && (
-                <View style={styles.badge}>
+                <View style={[styles.badge, large && { position: 'relative', top: 0 }]}>
                   <Text style={styles.badgeText}>{count}</Text>
                 </View>
               )}
@@ -323,7 +327,7 @@ export function MarketCatalog(props: CatalogProps) {
                     accessibilityLabel={label}
                     aria-pressed={false}
                     onPress={choose}
-                    style={styles.collection}
+                    style={[styles.collection, large && { maxWidth: availableWidth }]}
                   >
                     <View style={[styles.circle, !c && { backgroundColor: colors.ink }]}>
                       {photo ? (
@@ -412,8 +416,17 @@ export function MarketCatalog(props: CatalogProps) {
           )}
           {featured.length > 0 && (
             <View style={{ gap: 4 }}>
-              <View style={styles.line}>
-                <Text role="heading" aria-level={2} style={styles.section}>
+              <View
+                style={[
+                  styles.line,
+                  large && { flexDirection: 'column', alignItems: 'flex-start' },
+                ]}
+              >
+                <Text
+                  role="heading"
+                  aria-level={2}
+                  style={[styles.section, large ? { maxWidth: '100%' } : { flex: 1 }]}
+                >
                   {words.recommended}
                 </Text>
                 <Pressable
@@ -424,7 +437,7 @@ export function MarketCatalog(props: CatalogProps) {
                   <Text style={styles.count}>{t.shop.all} ›</Text>
                 </Pressable>
               </View>
-              {featured.length > 2 ? (
+              {featured.length > (large ? 1 : 2) ? (
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -459,7 +472,7 @@ const styles = StyleSheet.create({
   },
   heroPhoto: { position: 'absolute', right: 0, width: '46%', height: '100%', opacity: 0.25 },
   title: { fontSize: 26, fontWeight: '800', color: colors.ink, flex: 1 },
-  section: { fontSize: 20, fontWeight: '800', color: colors.ink, flex: 1 },
+  section: { fontSize: 20, fontWeight: '800', color: colors.ink },
   search: {
     flexDirection: 'row',
     alignItems: 'center',

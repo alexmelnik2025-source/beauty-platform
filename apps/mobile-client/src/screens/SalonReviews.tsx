@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { useBatchedRows } from './useBatchedRows';
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -90,6 +91,7 @@ export const ReviewRow = memo(function ReviewRow({
   t: Dictionary;
   divided: boolean;
 }) {
+  const large = useLargeText();
   const instant = parseInstant(review.createdAt);
   const days = Math.min(0, Math.ceil((instant - Date.now()) / 86400000));
   const when = !Number.isFinite(days)
@@ -109,7 +111,7 @@ export const ReviewRow = memo(function ReviewRow({
         {starText(review.rating)}
       </Text>
       {review.text ? <Text style={styles.text}>{review.text}</Text> : null}
-      <View style={styles.byline}>
+      <View style={[styles.byline, large && { flexDirection: 'column', alignItems: 'flex-start' }]}>
         {staff ? (
           <Text accessible={false} aria-hidden style={styles.initials}>
             {staff
@@ -120,7 +122,7 @@ export const ReviewRow = memo(function ReviewRow({
               .toLocaleUpperCase(locale)}
           </Text>
         ) : null}
-        <Text style={[styles.muted, { flex: 1, minWidth: 0 }]}>
+        <Text style={[styles.muted, large ? { maxWidth: '100%' } : { flex: 1, minWidth: 0 }]}>
           {[when, review.serviceName?.trim(), staff && fill(t.salon.withStaff, { name: staff })]
             .filter(Boolean)
             .join(' · ')}
@@ -395,7 +397,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipText: { color: colors.ink, fontSize: 14 },
+  chipText: { maxWidth: '100%', color: colors.ink, fontSize: 14 },
   chipTextOn: { color: colors.card },
   skeleton: { gap: 6, paddingVertical: 8 },
   skeletonLine: { height: 12, borderRadius: 6, backgroundColor: colors.soft },

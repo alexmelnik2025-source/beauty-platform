@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { SalonAction } from './SalonAction';
 import { type ComponentRef, memo, useEffect, useId, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
@@ -113,6 +114,7 @@ function VoucherForm({ api, t, locale, slug, onSalonFocusChange }: VoucherProps)
   const labelId = useId();
   const errorId = useId();
   const statusId = useId();
+  const large = useLargeText();
   const [open, setOpen] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const [code, setCode] = useState('');
@@ -209,7 +211,11 @@ function VoucherForm({ api, t, locale, slug, onSalonFocusChange }: VoucherProps)
         onSubmitEditing={() => void check()}
         autoCapitalize="characters"
         autoCorrect={false}
-        style={[styles.input, (invalidCode || voucher?.status === 'expired') && styles.invalid]}
+        style={[
+          styles.input,
+          large && { paddingHorizontal: 4, letterSpacing: 0 },
+          (invalidCode || voucher?.status === 'expired') && styles.invalid,
+        ]}
       />
       {message ? (
         <View nativeID={errorId}>

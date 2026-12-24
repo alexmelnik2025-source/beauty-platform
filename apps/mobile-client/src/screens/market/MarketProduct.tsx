@@ -1,3 +1,4 @@
+import { useLargeText } from '../useLargeText';
 import { useMarketPrice } from '../../clientMarket';
 import { Sizes, Gallery } from './Variants';
 import { OldPrice } from './OldPrice';
@@ -61,6 +62,7 @@ export function MarketProduct(
     onDelivery: (offer: ShopOffer) => void;
   },
 ) {
+  const large = useLargeText();
   const { api, t, locale, product: p } = props;
   const marketPrice = useMarketPrice();
   const surface = useProductSurface();
@@ -160,7 +162,11 @@ export function MarketProduct(
           style={[
             styles.hero,
             surface,
-            gallery ? { height: 60 } : photo && { aspectRatio: multi ? 1.55 : 1.16 },
+            gallery
+              ? large
+                ? { minHeight: 60 }
+                : { height: 60 }
+              : photo && { aspectRatio: multi ? 1.55 : 1.16 },
           ]}
         >
           {!gallery && <ProductPhoto id={photo} name={p.name} />}
@@ -239,7 +245,11 @@ export function MarketProduct(
                       aria-checked={active}
                       disabled={!o.available}
                       onPress={() => choose(o.productId)}
-                      style={[styles.offer, active && styles.selected]}
+                      style={[
+                        styles.offer,
+                        large && { flexDirection: 'column', alignItems: 'stretch' },
+                        active && styles.selected,
+                      ]}
                     >
                       <View
                         style={[
@@ -248,7 +258,7 @@ export function MarketProduct(
                           !o.available && { opacity: 0.55 },
                         ]}
                       />
-                      <View style={{ flex: 1, gap: 4 }}>
+                      <View style={[{ gap: 4 }, !large && { flex: 1 }]}>
                         <Text style={styles.name}>{o.salon.name}</Text>
                         {comparable && o.available && o.priceGrosze === cheapest?.priceGrosze && (
                           <Text style={styles.deal}>
@@ -262,7 +272,7 @@ export function MarketProduct(
                           </Text>
                         )}
                       </View>
-                      <View style={{ alignItems: 'flex-end', maxWidth: '40%' }}>
+                      <View style={!large && { alignItems: 'flex-end', maxWidth: '40%' }}>
                         <OldPrice offer={o} locale={locale} />
                         <Text style={styles.name}>{price(o)}</Text>
                         <Text style={{ color: o.available ? colors.inStock : colors.danger }}>
@@ -324,9 +334,9 @@ export function MarketProduct(
           {!!p.description && <Text style={styles.description}>{p.description}</Text>}
         </View>
       </ScrollView>
-      <View style={styles.footer}>
+      <View style={[styles.footer, large && { flexWrap: 'wrap' }]}>
         {selected && (
-          <View style={{ flex: 1 }}>
+          <View style={large ? { width: '100%' } : { flex: 1 }}>
             <Button
               label={(inCart ? words.added : words.add) + ' · ' + price(selected)}
               onPress={() => props.onAdd(selected)}

@@ -1,3 +1,4 @@
+import { useLargeText } from '../useLargeText';
 import { useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
 import { emptyMarketSelection } from '../../shop';
@@ -16,6 +17,7 @@ export function FilterScreen(
     onBack: () => void;
   },
 ) {
+  const large = useLargeText();
   const { t, locale, range } = props;
   const words = marketWords[locale];
   const [selection, setDraft] = useState(props.selection);
@@ -40,8 +42,16 @@ export function FilterScreen(
       </View>
       <ScrollView contentContainerStyle={{ gap: 18, paddingVertical: 12 }}>
         <Heading>{words.filters}</Heading>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={{ flex: 1, fontSize: 16 }}>{words.available}</Text>
+        <View
+          style={{
+            flexDirection: large ? 'column' : 'row',
+            alignItems: large ? 'flex-start' : 'center',
+            gap: 8,
+          }}
+        >
+          <Text style={[{ maxWidth: '100%', fontSize: 16 }, !large && { flex: 1 }]}>
+            {words.available}
+          </Text>
           <Switch
             accessibilityLabel={words.available}
             style={switchTouchTarget}
