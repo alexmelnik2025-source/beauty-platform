@@ -70,14 +70,22 @@ export function TeamHoursScreen(props: {
 
   /** Task 372: only the latest read is shown — an older answer arriving later is dropped. */
   const reads = useRef(0);
+  const freshUntil = useRef(0);
   const load = useCallback(async () => {
     const n = ++reads.current;
+    freshUntil.current = Infinity; // Back can reuse an in-flight profile refresh.
     setLoadError('');
     try {
       const staff = await withNetworkTimeout(api.staff(salon.orgId, salon.locationId));
-      if (n === reads.current) setTeam(teamForProfiles(staff));
+      if (n === reads.current) {
+        freshUntil.current = Date.now() + 60_000;
+        setTeam(teamForProfiles(staff));
+      }
     } catch (e) {
-      if (n === reads.current) setLoadError(errorText(e, t) || t.error.network);
+      if (n === reads.current) {
+        freshUntil.current = 0;
+        setLoadError(errorText(e, t) || t.error.network);
+      }
     }
   }, [api, salon, t]);
 
@@ -119,12 +127,21 @@ export function TeamHoursScreen(props: {
       if (i > from && center > middle) to = Math.max(to, i);
     });
     target.current = to;
-    setDrag({ from, to, dy, shift: origin.height + 10 });
+    const shift = origin.height + 10;
+    setDrag((previous) =>
+      previous?.from === from &&
+      previous.to === to &&
+      previous.dy === dy &&
+      previous.shift === shift
+        ? previous
+        : { from, to, dy, shift },
+    );
   }
 
   async function move(index: number, to: number) {
     if (!team || writing.current || index === to) return;
     reads.current++;
+    freshUntil.current = 0;
     writing.current = true;
     setBusy(true);
     setError('');
@@ -182,6 +199,7 @@ export function TeamHoursScreen(props: {
       }
       const services = await withNetworkTimeout(api.services(salon.orgId, salon.locationId));
       setPending({ name: displayName, ids: roster.map((person) => person.id) });
+      freshUntil.current = 0;
       submitted = true;
       const created = await staffWrite(
         api.createStaff(salon.orgId, salon.locationId, {
@@ -217,16 +235,18 @@ export function TeamHoursScreen(props: {
         ownProfile={open.id === props.mineId}
         staffName={open.name}
         notice={open.notice}
-        onRenamed={(name) =>
-          setOpen((current) => (current?.id === open.id ? { ...current, name } : current))
-        }
+        onRenamed={(name) => {
+          // A version conflict may reveal a rename without a successful local save.
+          freshUntil.current = 0;
+          setOpen((current) => (current?.id === open.id ? { ...current, name } : current));
+        }}
         // Task 372: "‹ Wróć" pressed while the profile was still saving must not leave the old list.
         onSaved={() => void load()}
         today={props.today}
         onBack={() => {
           setOpen(null);
           setInfo('');
-          void load();
+          if (Date.now() >= freshUntil.current) void load();
         }}
       />
     );
