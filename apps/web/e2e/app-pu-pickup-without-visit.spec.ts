@@ -202,14 +202,19 @@ for (const width of [320, 390]) {
         await enlargeText(marker, width);
         await expectAuditTextFits(marker);
         await openBusinessMenu(desk, 'Zamówienia');
-        await expect(desk.getByRole('button', { name: 'Do wydania' })).toBeVisible();
-        await expectAuditTextFits(desk.getByText('Maska PU × 1'));
-        await expectAuditTextFits(desk.getByText(/Odbiór .*~10:15/));
+        await expect(desk.getByRole('button', { name: 'Wydaj · 1' })).toBeVisible();
+        await expectAuditTextFits(desk.getByText('Maska PU', { exact: true }));
+        await expectAuditTextFits(desk.getByText(/10:15 · /));
+        const card = desk.getByRole('button', { name: /#ABC12345/ });
+        await card.click();
+        await expectAuditTextFits(desk.getByText(/10:15 .*±15 min/));
         await desk.getByRole('button', { name: 'Gotowe do odbioru' }).click();
+        await card.click();
         await expect(
           desk.getByRole('status').filter({ hasText: 'Gotowe do odbioru' }),
         ).toBeVisible();
         expect(orders[0]!.status).toBe('accepted');
+        await desk.getByTestId('order-sheet').getByRole('button', { name: 'Wróć' }).click();
         await openClientTab(page, 'market');
         const tab = (n: number) =>
           page.getByRole('tab', { name: 'Zamówienia (' + n + ')', exact: true });
@@ -232,13 +237,15 @@ for (const width of [320, 390]) {
         await button('Zapisz').click();
         await expect(page.getByText(/12.*10:00/)).toBeVisible();
         expect(orders[0]!.pickupAt).toBe(date + 'T09:00:00.000Z');
-        const field = desk.getByRole('textbox', { name: 'Kod zamówienia' });
+        const field = desk.getByRole('textbox', { name: 'Imię lub kod zamówienia' });
         await field.fill('FFFFFFFF');
         await expect(desk.getByText(/Nie znaleziono zamówienia/)).toBeVisible();
-        await expect(desk.getByText('Maska PU × 1')).toHaveCount(0);
+        await expect(desk.getByText('Maska PU', { exact: true })).toHaveCount(0);
         await field.fill('ABC1 2345');
-        await expect(desk.getByText('Maska PU × 1')).toBeVisible();
-        const hand = desk.getByRole('button', { name: 'Wydaj i przyjmij płatność' });
+        await expect(desk.getByText('Maska PU', { exact: true })).toBeVisible();
+        await card.click();
+        await expect(desk.getByTestId('order-sheet')).toContainText('Płatność w salonie');
+        const hand = desk.getByRole('button', { name: 'Gotowe, wydano' });
         await expectAuditTextFits(hand);
         await hand.click();
         await expect(hand).toHaveCount(0);

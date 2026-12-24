@@ -215,7 +215,9 @@ for (const width of [320, 1280]) {
           },
         });
       });
-      await doubleTap(hand);
+      await hand.click();
+      expect(handed).toBe(0);
+      await doubleTap(button(page, pl.businessMenu.orders.confirmHand));
       await expect(page.getByText(pl.products.toHandHanded, { exact: true })).toBeVisible();
       expect(handed).toBe(1);
     });

@@ -84,6 +84,7 @@ async function interruptWrite(
   path: string,
   control: Locator,
   pendingControl = control,
+  retryControl = control,
 ) {
   const pattern = `**${path}`;
   const writes: string[] = [];
@@ -110,7 +111,7 @@ async function interruptWrite(
     await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
       pl.offline.title,
     );
-    await expect(control).toBeEnabled();
+    await expect(retryControl).toBeEnabled();
     expect(writes).toHaveLength(1);
   } finally {
     release();
@@ -210,11 +211,10 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
 
     await test.step('reserved product and barcode sale can be retried', async () => {
       const hand = page.getByTestId('visit-to-hand');
-      await interruptWrite(
-        page,
-        `${path}/reservations/ce/hand-over`,
-        button(hand, fill(p.toHandGiveFor, { name: product })),
-      );
+      const give = button(hand, fill(p.toHandGiveFor, { name: product }));
+      await give.click();
+      const confirm = button(page, pl.businessMenu.orders.confirmHand);
+      await interruptWrite(page, `${path}/reservations/ce/hand-over`, confirm, confirm, give);
       const sales = page.getByTestId('visit-products');
       const code = sales.getByLabel(p.saleByCode);
       await code.fill(barcode);

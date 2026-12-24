@@ -176,7 +176,8 @@ for (const width of [320, 390]) {
     await enlargeText(line, width);
     await expectAuditTextFits(line);
     await expect(hand.getByText(wax.name, { exact: true })).toBeVisible();
-    await button(page, 'Wydaj i dolicz — ' + wax.name).click();
+    await button(page, 'Wydaj — ' + wax.name).click();
+    await button(page, 'Gotowe, wydano').click();
     await expect(hand.getByText('Wydano', { exact: false })).toBeVisible();
     await expect(line).toHaveCount(0);
   });

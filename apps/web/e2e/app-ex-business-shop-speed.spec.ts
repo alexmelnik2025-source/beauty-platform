@@ -46,13 +46,17 @@ test('fresh shop and orders survive a round trip, handover changes only its row'
   const o = pl.businessMenu.orders;
   const open = page.getByRole('button', { name: new RegExp('^' + o.tabOpen + ' ·') });
   await open.click();
-  await expect(page.getByText(/^Maska ×/)).toBeVisible();
+  await expect(page.getByText('Maska', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: pl.shop.back, exact: true }).click();
   await open.click();
-  await expect(page.getByText(/^Krem ×/)).toBeVisible();
+  await expect(page.getByText('Krem', { exact: true })).toBeVisible();
   expect(reads).toEqual({ products: 1, reservations: 1, shipping: 1 });
-  await page.getByRole('button', { name: o.handOver, exact: true }).first().click();
-  await expect(page.getByText(/^Maska ×/)).toHaveCount(0);
-  await expect(page.getByText(/^Krem ×/)).toBeVisible();
+  await page
+    .getByRole('group', { name: /Maska/ })
+    .getByRole('button', { name: o.handOver })
+    .click();
+  await page.getByRole('button', { name: o.confirmHand, exact: true }).click();
+  await expect(page.getByText('Maska', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Krem', { exact: true })).toBeVisible();
   expect(reads.reservations).toBe(1);
 });

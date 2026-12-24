@@ -113,6 +113,11 @@ for (const locale of ['pl', 'ru'] as const) {
           await expect(give).toBeVisible();
           await checkLayout(section);
           await give.click();
+          const sheet = page.getByTestId('order-sheet');
+          await checkLayout(sheet);
+          await sheet
+            .getByRole('button', { name: t.businessMenu.orders.confirmHand, exact: true })
+            .click();
           await expect(section.getByText(t.products.toHandHanded, { exact: true })).toBeVisible();
           await expect(give).toHaveCount(0);
           await checkLayout(section);
@@ -132,7 +137,17 @@ for (const locale of ['pl', 'ru'] as const) {
                 openCount: Number(waiting),
                 orders:
                   open === waiting
-                    ? [{ ...order, status, canHandOver: waiting, canCancel: waiting }]
+                    ? [
+                        {
+                          ...order,
+                          status,
+                          canHandOver: waiting,
+                          canCancel: waiting,
+                          saleStaffId: 'ilya',
+                          saleStaffName: 'Ilya',
+                          ...(role === 'owner' ? { earnsProductCommission: true } : {}),
+                        },
+                      ]
                     : [],
               },
             });
@@ -162,7 +177,17 @@ for (const locale of ['pl', 'ru'] as const) {
           await expect(row.getByText(order.clientName, { exact: true })).toBeVisible();
           await expect(alert).toHaveCount(0);
           await checkLayout(screen);
-          await row.getByRole('button', { name: o.handOver, exact: true }).click();
+          await row.getByRole('button', { name: o.handOver }).click();
+          const sheet = page.getByTestId('order-sheet');
+          await expect(sheet).toContainText(o.visitPayment);
+          await expect(sheet).toContainText('Ilya');
+          await expect(sheet.getByRole('button', { name: o.sale + ' · Ilya' })).toHaveCount(
+            role === 'owner' ? 1 : 0,
+          );
+          const commission = fill(o.commission, { name: 'Ilya' });
+          if (role === 'owner') await expect(sheet).toContainText(commission);
+          else await expect(sheet).not.toContainText(commission);
+          await button(o.confirmHand).click();
           await expect(screen.getByRole('status')).toHaveText(o.emptyOpen);
           await checkLayout(screen);
           await button(o.tabDone).click();
@@ -174,3 +199,187 @@ for (const locale of ['pl', 'ru'] as const) {
     });
   }
 }
+
+test.describe('V15 sale attribution', () => {
+  test.use({ viewport: { width: 320, height: 844 }, isMobile: true, locale: 'ru' });
+  const t = DICTIONARIES.ru;
+  const o = t.businessMenu.orders;
+  const recommendation = {
+    saleStaffId: 'ilya',
+    saleStaffName: 'Ilya',
+    earnsProductCommission: true,
+  };
+  const team = [
+    { staffId: 'anna', displayName: 'Anna', active: true, productCommissionPercent: 0 },
+    { staffId: 'ilya', displayName: 'Ilya', active: true, productCommissionPercent: 10 },
+    { staffId: 'old', displayName: 'Inactive', active: false, productCommissionPercent: 10 },
+    { staffId: 'nazar', displayName: 'Nazar', active: true, productCommissionPercent: 5 },
+  ];
+  const sold = {
+    ...order,
+    id: 'sale',
+    saleStaffName: 'Nazar',
+    saleStaffId: 'nazar',
+    earnsProductCommission: true,
+  };
+  const unassigned = {
+    ...sold,
+    saleStaffId: null,
+    saleStaffName: null,
+    earnsProductCommission: false,
+  };
+  const saleUrl = '**' + visitPath + '/products/sale';
+  test('owner searches both groups, keeps the bill and changes the credited specialist before and after handover', async ({
+    page,
+  }) => {
+    await installAuditSession(page, 'owner');
+    await mockVisit(page);
+    const writes: unknown[] = [];
+    const row = {
+      ...order,
+      ...recommendation,
+      status: 'reserved',
+      canHandOver: true,
+      canCancel: true,
+    };
+    await page.route('**' + auditBase + '/reports/commissions', (r) =>
+      r.fulfill({ json: { staff: team } }),
+    );
+    await page.route('**' + auditBase + '/shop/orders', (r) =>
+      r.fulfill({
+        json: {
+          orders: [
+            {
+              id: 'abc12345',
+              name: 'Marek Demo',
+              status: 'new',
+              pickupAt: date + 'T13:00:00Z',
+              pickupTimezone: 'Europe/Warsaw',
+              items: [{ name: 'Puder', quantity: 1 }],
+              currency: 'PLN',
+              totalGrosze: 3290,
+            },
+          ],
+        },
+      }),
+    );
+    await page.route('**' + auditBase + '/shop/reservations?*', (r) =>
+      r.fulfill({
+        json: {
+          currency: 'PLN',
+          openCount: writes.length ? 0 : 1,
+          orders: r.request().url().endsWith('=open')
+            ? [row]
+            : [
+                {
+                  ...row,
+                  status: 'handed',
+                  saleId: 'sale',
+                  saleStaffId: 'nazar',
+                  saleStaffName: 'Nazar',
+                  updatedAt: date + 'T14:00:00Z',
+                },
+                {
+                  ...row,
+                  id: 'cancelled',
+                  status: 'cancelled',
+                  updatedAt: '2026-12-10T12:00:00Z',
+                  clientName: 'Ola',
+                },
+              ],
+        },
+      }),
+    );
+    await page.route('**' + visitPath + '/reservations/item/hand-over', (r) => {
+      writes.push(r.request().postDataJSON());
+      return r.fulfill({ json: { reservations: [{ ...row, status: 'handed' }], toHandGrosze: 0 } });
+    });
+    await page.route(saleUrl, (r) => {
+      expect(r.request().method()).toBe('PATCH');
+      writes.push(r.request().postDataJSON());
+      return r.fulfill({ json: { sales: [unassigned], totalGrosze: sold.totalGrosze } });
+    });
+    await page.goto(appUrl());
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
+    await button(o.title).click();
+    const sheet = page.getByTestId('order-sheet');
+    const card = page.getByRole('group', { name: /Ewa/ });
+    const shop = page.getByRole('group', { name: /Marek/ });
+    await expect(button(o.handOver + ' · 2')).toBeVisible();
+    await expect(page.getByRole('heading', { name: o.forVisit })).toBeVisible();
+    await expect(page.getByRole('heading', { name: o.fromShop })).toBeVisible();
+    await expect(card).toContainText('Ilya');
+    await expect(shop).toContainText('14:00');
+    const search = page.getByRole('textbox', { name: o.search });
+    await search.fill('marek');
+    await expect(card).toHaveCount(0);
+    await shop.getByRole('button').click();
+    await expect(sheet).toContainText(o.shopPayment);
+    await expect(sheet).not.toContainText(o.sale);
+    await sheet.getByRole('button', { name: t.shipping.back }).click();
+    await search.fill('EWA');
+    await expect(shop).toHaveCount(0);
+    await card.getByRole('button').click();
+    await expect(sheet).toContainText(fill(o.commission, { name: 'Ilya' }));
+    await expect(sheet).toContainText('12:00');
+    await button(o.sale + ' · Ilya').click();
+    await expect(sheet.getByRole('heading')).toHaveText(o.whose);
+    await expect(sheet.getByRole('radio').first()).toHaveAccessibleName(/Ilya/);
+    await expect(sheet.getByRole('radio', { name: /Inactive/ })).toHaveCount(0);
+    await sheet.getByRole('radio', { name: /Anna/ }).click();
+    await sheet.getByRole('button', { name: o.tabDone }).click();
+    await expect(sheet).not.toContainText(fill(o.commission, { name: 'Anna' }));
+    await button(o.sale + ' · Anna').click();
+    await sheet.getByRole('radio', { name: 'Nazar' }).click();
+    await sheet.getByRole('button', { name: o.tabDone }).click();
+    await expect(sheet).toContainText(fill(o.commission, { name: 'Nazar' }));
+    await expect(sheet).toContainText(/48[,.]98/);
+    expect(writes).toEqual([]);
+    await button(o.confirmHand).click();
+    await expect(card).toHaveCount(0);
+    await expect(button(o.handOver + ' · 1')).toBeVisible();
+    expect(writes).toEqual([{ saleStaffId: 'nazar' }]);
+    await button(o.tabDone).click();
+    await expect(page.getByRole('heading', { name: t.day.today })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '10 декабря' })).toBeVisible();
+    await expect(card).toContainText(o.handed);
+    await card.getByRole('button').click();
+    await button(o.sale + ' · Nazar').click();
+    await sheet.getByRole('radio', { name: /Без мастера/ }).click();
+    await sheet.getByRole('button', { name: o.tabDone }).click();
+    await expect(button(o.sale + ' · ' + o.withoutStaff)).toBeVisible();
+    await expect(sheet).toContainText(/48[,.]98/);
+    expect(writes).toEqual([{ saleStaffId: 'nazar' }, { saleStaffId: null }]);
+  });
+  test('owner can reassign a sold product on the visit without adding a second sale', async ({
+    page,
+  }) => {
+    await installAuditSession(page, 'owner');
+    await mockVisit(page);
+    await page.route('**' + auditBase + '/reports/commissions', (r) =>
+      r.fulfill({ json: { staff: team } }),
+    );
+    await page.route('**' + visitPath + '/reservations', (r) =>
+      r.fulfill({ json: { reservations: [], toHandGrosze: 0 } }),
+    );
+    await page.route('**' + visitPath + '/products', (r) =>
+      r.fulfill({ json: { sales: [unassigned], totalGrosze: sold.totalGrosze } }),
+    );
+    const writes: unknown[] = [];
+    await page.route(saleUrl, (r) => {
+      expect(r.request().method()).toBe('PATCH');
+      writes.push(r.request().postDataJSON());
+      return r.fulfill({ json: { sales: [sold], totalGrosze: sold.totalGrosze } });
+    });
+    await page.goto(appUrl());
+    await page.getByRole('button', { name: /Ewa.*Strzyżenie/ }).click();
+    const sales = page.getByTestId('visit-products');
+    await sales.getByRole('button', { name: o.sale + ' · ' + o.withoutStaff }).click();
+    await page.getByRole('radio', { name: 'Nazar' }).click();
+    await page.getByTestId('order-sheet').getByRole('button', { name: o.tabDone }).click();
+    await expect(sales.getByRole('button', { name: o.sale + ' · Nazar' })).toBeVisible();
+    await expect(sales.getByText(order.name + ' × 2', { exact: true })).toHaveCount(1);
+    expect(writes).toEqual([{ saleStaffId: 'nazar' }]);
+  });
+});
