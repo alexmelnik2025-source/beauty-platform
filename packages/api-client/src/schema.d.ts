@@ -2273,7 +2273,8 @@ export interface paths {
         delete: operations["ProductsController_removeSale"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Owner only: change the specialist credited for a sale without changing the visit bill */
+        patch: operations["ProductsController_changeSaleStaff"];
         trace?: never;
     };
     "/v1/organizations/{orgId}/loyalty/program": {
@@ -4373,7 +4374,7 @@ export interface paths {
         put?: never;
         /**
          * "Rozlicz wizytę i produkt": the product is handed over and sold at this visit
-         * @description Task Q3 (part 4). The usual sale of task 394: the visit must be marked "came" (409 NOT_COMPLETED), the pieces leave the stock (409 OUT_OF_STOCK), the whole reservation is sold at its reserved unit price. Send an empty body. A product no longer waiting → 409 NOT_RESERVED.
+         * @description Task Q3 (part 4). The usual sale of task 394: the visit must be marked "came" (409 NOT_COMPLETED), the pieces leave the stock (409 OUT_OF_STOCK), the whole reservation is sold at its reserved unit price. Omit saleStaffId for the recommendation or visit specialist. A product no longer waiting → 409 NOT_RESERVED.
          */
         post: operations["VisitReservationsController_handOver"];
         delete?: never;
@@ -7041,6 +7042,8 @@ export interface components {
             }[];
             /** @description Visit receipts across specialists, in hundredths of the salon currency */
             totalGrosze: number;
+            /** @description Products without commission attribution, location summary only, in hundredths of the salon currency */
+            unassignedProductsGrosze?: number;
             /** @description null in a specialist’s own summary */
             ownerShareGrosze: number | null;
             payments: {
@@ -8951,7 +8954,7 @@ export interface components {
                 /** @description Clients whose first visit at this salon that took place is in the period */
                 newClients: number;
             };
-            /** @description Specialists with any visit in the period, by revenue */
+            /** @description Specialists with a visit or product sale in the period, by revenue */
             staff: {
                 id: string;
                 displayName: string;
@@ -9053,7 +9056,7 @@ export interface components {
             };
             /** @description Task 394: "Sprzedaż produktów" — not part of the visit revenue */
             products: {
-                /** @description Products sold at the visits of the period, in hundredths of the salon currency */
+                /** @description Products sold at visits or through the shop in the period, in hundredths of the salon currency */
                 totalGrosze: number;
                 /** @description Pieces sold */
                 quantity: number;
@@ -9066,12 +9069,12 @@ export interface components {
                     /** @description null when no piece had a purchase price, and always in a specialist’s own report */
                     marginGrosze: number | null;
                 }[];
-                /** @description By specialist of the visit, most money first */
+                /** @description By credited specialist, most money first */
                 staff: {
                     id: string;
                     displayName: string;
                     quantity: number;
-                    /** @description Products sold at this specialist’s visits, in hundredths of the salon currency */
+                    /** @description Products credited to this specialist, in hundredths of the salon currency */
                     totalGrosze: number;
                 }[];
                 /** @description Task 449: "Marża" — only pieces whose purchase price was written when sold; null when none, and always in a specialist’s own report */
@@ -9474,7 +9477,7 @@ export interface components {
             }[];
             /** @description null in a specialist’s own report */
             ownerEarningsGrosze: number | null;
-            /** @description RP (08.12): "Wypłaty dla zespołu" — each specialist with a visit in the period, in the order of `staff`; only the own row in a specialist’s own report */
+            /** @description RP (08.12): "Wypłaty dla zespołu" — each specialist with a visit or sale in the period, in the order of `staff`; only the own row in a specialist’s own report */
             payouts: {
                 staffId: string;
                 name: string;
@@ -9486,7 +9489,7 @@ export interface components {
                 commissionPercent: number | null;
                 /** @description revenue × commission, rounded once to whole hundredths for the period; 0 when not set, in hundredths of the salon currency */
                 commissionGrosze: number;
-                /** @description Owner 08.12.2026: products sold at their visits in the period, in hundredths of the salon currency */
+                /** @description Owner 08.12.2026: products credited to them in the period, in hundredths of the salon currency */
                 productsGrosze: number;
                 /** @description Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none */
                 productCommissionPercent: number;
@@ -9930,6 +9933,14 @@ export interface components {
             currency: string;
             /** @description open: waiting on a confirmed or "came" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first (at most 200) */
             orders: {
+                /** Format: uuid */
+                saleStaffId?: string | null;
+                saleStaffName?: string | null;
+                /** @description Only visible to the owner, manager or credited specialist */
+                earnsProductCommission?: boolean;
+                /** Format: uuid */
+                saleId: string | null;
+                photoId: string | null;
                 id: string;
                 appointmentId: string;
                 /** Format: date-time */
@@ -10567,6 +10578,11 @@ export interface components {
             usedProductIds?: string[];
             sales: {
                 id: string;
+                /** Format: uuid */
+                saleStaffId?: string | null;
+                saleStaffName?: string | null;
+                /** @description Only visible to the owner, manager or credited specialist */
+                earnsProductCommission?: boolean;
                 /** @description null when the product was removed later */
                 productId: string | null;
                 /** @description The name at the time of the sale */
@@ -10642,6 +10658,13 @@ export interface components {
                 photoId: string | null;
                 /** Format: date-time */
                 createdAt: string;
+                /** Format: uuid */
+                saleId: string | null;
+                /** Format: uuid */
+                saleStaffId?: string | null;
+                saleStaffName?: string | null;
+                /** @description Only visible to the owner, manager or credited specialist */
+                earnsProductCommission?: boolean;
             }[];
             /** @description Products still waiting to be handed over, in hundredths of the salon currency */
             toHandGrosze: number;
@@ -14929,6 +14952,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Owner only. An active specialist of this salon, or null for no commission. */
+                    saleStaffId?: string | null;
                     /** Format: uuid */
                     productId: string;
                     /** @default 1 */
@@ -14988,6 +15013,36 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitProductSales"];
+                };
+            };
+        };
+    };
+    ProductsController_changeSaleStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+                saleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Owner only. An active specialist of this salon, or null for no commission. */
+                    saleStaffId: string | null;
+                };
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -18653,7 +18708,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Owner only. An active specialist of this salon, or null for no commission. */
+                    saleStaffId?: string | null;
+                };
+            };
+        };
         responses: {
             200: {
                 headers: {

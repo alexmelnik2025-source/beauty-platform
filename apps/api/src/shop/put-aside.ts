@@ -43,7 +43,7 @@ export async function putAside(
   productId: string,
   quantity: number,
   market: CountrySettings,
-  options: { afterVisitPickup?: boolean } = {},
+  options: { afterVisitPickup?: boolean; recommendedById?: string } = {},
 ): Promise<{ reservation: ProductReservation } | { left: number } | null> {
   const afterVisitPickup = options.afterVisitPickup ?? false;
   await tx.$queryRaw`SELECT id FROM product WHERE id = ${productId}::uuid AND location_id = ${visit.locationId}::uuid FOR UPDATE`;
@@ -57,6 +57,43 @@ export async function putAside(
     const left = fresh.stockQuantity - (held.get(productId) ?? 0);
     if (left < quantity) return { left: Math.max(0, left) };
   }
+  // A deferred recommendation can also be consumed by choosing the same item while booking.
+  // Read its source before the pending choices are cleared below.
+  let recommendedById = options.recommendedById;
+  if (!recommendedById && !afterVisitPickup && visit.customerId) {
+    const chosen = await tx.nextVisitProduct.findFirst({
+      where: {
+        productId,
+        appointment: { locationId: visit.locationId, customerId: visit.customerId },
+      },
+      select: { appointment: { select: { staffId: true } } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    recommendedById = chosen?.appointment.staffId;
+  }
+  // Explicit and deferred recommendations take precedence over a cancelled visit.
+  const moving: Prisma.ProductReservationWhereInput | null =
+    !afterVisitPickup && visit.customerId
+      ? {
+          locationId: visit.locationId,
+          productId,
+          status: 'reserved',
+          appointment: {
+            id: { not: visit.id },
+            locationId: visit.locationId,
+            customerId: visit.customerId,
+            status: 'cancelled',
+          },
+        }
+      : null;
+  if (moving && !recommendedById) {
+    const source = await tx.productReservation.findFirst({
+      where: { ...moving, recommendedById: { not: null } },
+      select: { recommendedById: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    recommendedById = source?.recommendedById ?? undefined;
+  }
   const reservation = await tx.productReservation.create({
     data: {
       locationId: visit.locationId,
@@ -66,24 +103,16 @@ export async function putAside(
       quantity,
       unitPriceGrosze: fresh.priceGrosze,
       afterVisitPickup,
+      recommendedById,
     },
   });
   // An order to pick up after the visit is not a reservation for a visit: nothing moves.
-  if (!afterVisitPickup && visit.customerId) {
+  if (moving && visit.customerId) {
     // "Przenieść produkty na nowy termin?": the same product waiting on a cancelled visit of this
     // client is now moved here — the old reservation is settled, so neither the client's old
     // visit page nor the salon's card of the cancelled visit offers it again (task 605).
     await tx.productReservation.updateMany({
-      where: {
-        productId,
-        status: 'reserved',
-        appointment: {
-          id: { not: visit.id },
-          locationId: visit.locationId,
-          customerId: visit.customerId,
-          status: 'cancelled',
-        },
-      },
+      where: moving,
       data: { status: 'cancelled' },
     });
     // Audit EJ fix: "Odłóż na następną wizytę" chosen before this visit was booked is done now.
@@ -115,14 +144,17 @@ export async function moveChosenToVisit(
       appointment: { locationId: visit.locationId, customerId: visit.customerId },
       product: { locationId: visit.locationId, active: true, inSalonShop: true },
     },
-    select: { productId: true },
+    select: { productId: true, appointment: { select: { staffId: true } } },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
   if (!chosen.length) return 0;
   const market = await purchaseMarket(tx, visit.locationId);
   if (!market) return 0;
   let moved = 0;
-  for (const productId of new Set(chosen.map((c) => c.productId))) {
+  const seen = new Set<string>();
+  for (const { productId, appointment } of chosen) {
+    if (seen.has(productId)) continue;
+    seen.add(productId);
     const waiting = await tx.productReservation.count({
       where: { appointmentId: visit.id, productId, status: 'reserved' },
     });
@@ -135,7 +167,9 @@ export async function moveChosenToVisit(
       });
       continue;
     }
-    const result = await putAside(tx, visit, productId, 1, market);
+    const result = await putAside(tx, visit, productId, 1, market, {
+      recommendedById: appointment.staffId,
+    });
     if (result && 'reservation' in result) moved += 1;
   }
   return moved;

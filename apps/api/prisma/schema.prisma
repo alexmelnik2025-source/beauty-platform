@@ -796,6 +796,8 @@ model ServiceCategory {
 
 /// A person who performs services at a location. May or may not have a user account.
 model StaffMember {
+  creditedSales             ProductSale[]
+  recommendations           ProductReservation[]
   shiftSettlements          ShiftSettlement[]
   shiftReminders            ShiftReminder[]
   id                        String      @id @default(uuid(7)) @db.Uuid
@@ -2268,6 +2270,10 @@ model StockMovement {
 /// Task 394: a product sold at a visit, with its name and price at the time of the sale.
 /// Not part of the visit price, the loyalty points or the discounts.
 model ProductSale {
+  /// Null inherits the visit (including historical sales), unless the owner chose nobody.
+  saleStaffId     String?      @map("sale_staff_id") @db.Uuid
+  saleStaff       StaffMember? @relation(fields: [saleStaffId], references: [id], onDelete: NoAction)
+  withoutStaff    Boolean      @default(false) @map("without_staff")
   /// Snapshot for both unit price and cost. Never infer an unknown historical value at read time.
   country         String?           @db.Char(2)
   currency        String?           @db.Char(3)
@@ -2297,6 +2303,7 @@ model ProductSale {
 
   @@index([appointmentId])
   @@index([locationId])
+  @@index([saleStaffId])
   @@map("product_sale")
 }
 
@@ -2327,6 +2334,8 @@ enum ProductReservationStatus {
 /// for at a visit. Keeps the name and price of that moment; while `reserved` on a live visit it
 /// is taken from what clients see as available (the stock itself changes only at the sale).
 model ProductReservation {
+  recommendedById String?      @map("recommended_by_id") @db.Uuid
+  recommendedBy   StaffMember? @relation(fields: [recommendedById], references: [id], onDelete: NoAction)
   lotAllocations LotAllocation[]
   afterVisitPickup Boolean                  @default(false) @map("after_visit_pickup")
   id               String                   @id @default(uuid(7)) @db.Uuid
@@ -2359,6 +2368,7 @@ model ProductReservation {
   @@index([appointmentId])
   @@index([productId, status])
   @@index([locationId])
+  @@index([recommendedById])
   @@map("product_reservation")
 }
 

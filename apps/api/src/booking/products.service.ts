@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, forbidden, notFound } from '../common/app-exception';
+import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import type { Prisma, Product, StockMovementKind } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
@@ -13,6 +14,7 @@ import { offerFields } from '../shop/import-fields';
 import { heldQuantities } from '../shop/put-aside';
 import { instantToLocal } from '../scheduling/time';
 import { AppointmentsService } from './appointments.service';
+import { creditedStaff, saleStaffSelect, saleStaffView } from './sale-staff';
 import { stockCsv, toOrder } from './stock-csv';
 import type { CsvLocale } from '../reports/visits-csv';
 import type {
@@ -171,6 +173,7 @@ export class ProductsService {
     private readonly prisma: PrismaService,
     private readonly access: LocationAccessService,
     private readonly appointments: AppointmentsService,
+    private readonly audit: AuditService,
   ) {}
 
   async list(m: MembershipContext, locationId: string): Promise<ProductListResponse> {
@@ -622,7 +625,7 @@ export class ProductsService {
     appointmentId: string,
   ): Promise<VisitProductSalesResponse> {
     await this.appointments.visible(m, userId, locationId, appointmentId);
-    return this.view(appointmentId);
+    return this.view(appointmentId, m, userId);
   }
 
   async setUsedProduct(
@@ -658,7 +661,79 @@ export class ProductsService {
         await tx.visitUsedProduct.deleteMany({ where: { appointmentId, productId } });
       }
     });
-    return this.view(appointmentId);
+    return this.view(appointmentId, m, userId);
+  }
+
+  private async validateChoice(
+    tx: Prisma.TransactionClient,
+    locationId: string,
+    saleStaffId: string | null,
+    allowInactive = false,
+  ) {
+    if (
+      saleStaffId !== null &&
+      !(await tx.staffMember.findFirst({
+        where: { id: saleStaffId, locationId, active: allowInactive ? undefined : true },
+        select: { id: true },
+      }))
+    )
+      throw notFound('Staff member');
+  }
+
+  private recordChoice(
+    tx: Prisma.TransactionClient,
+    m: MembershipContext,
+    userId: string,
+    saleId: string,
+    previousStaffId: string | null,
+    saleStaffId: string | null,
+  ) {
+    return this.audit.record(
+      {
+        organizationId: m.organizationId,
+        actorUserId: userId,
+        action: 'product_sale.staff_changed',
+        entityType: 'product_sale',
+        entityId: saleId,
+        metadata: { previousStaffId, saleStaffId },
+      },
+      tx,
+    );
+  }
+
+  async changeSaleStaff(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    appointmentId: string,
+    saleId: string,
+    saleStaffId: string | null,
+  ): Promise<VisitProductSalesResponse> {
+    if (m.role !== 'owner') throw forbidden();
+    await this.access.readable(m, locationId);
+    await this.prisma.$transaction(async (tx) => {
+      // Serialize with hand-over and removal. The appointment and its payment stay untouched.
+      const [visit] = await tx.$queryRaw<{ staff_id: string }[]>`
+        SELECT staff_id FROM appointment WHERE id = ${appointmentId}::uuid AND location_id = ${locationId}::uuid FOR UPDATE`;
+      if (!visit) throw notFound('Appointment');
+      const sale = await tx.productSale.findFirst({
+        where: { id: saleId, locationId, appointmentId },
+        include: { reservation: { select: { recommendedById: true } } },
+      });
+      if (!sale) throw notFound('Product sale');
+      const restoring =
+        sale.withoutStaff &&
+        (saleStaffId === visit.staff_id || saleStaffId === sale.reservation?.recommendedById);
+      await this.validateChoice(tx, locationId, saleStaffId, restoring);
+      const previous = sale.withoutStaff ? null : (sale.saleStaffId ?? visit.staff_id);
+      if (previous === saleStaffId) return;
+      await tx.productSale.update({
+        where: { id: saleId },
+        data: { saleStaffId, withoutStaff: saleStaffId === null },
+      });
+      await this.recordChoice(tx, m, userId, saleId, previous, saleStaffId);
+    });
+    return this.view(appointmentId, m, userId);
   }
 
   async addSale(
@@ -669,6 +744,7 @@ export class ProductsService {
     input: AddProductSaleInput,
     reservationId?: string,
   ): Promise<VisitProductSalesResponse> {
+    if (input.saleStaffId !== undefined && m.role !== 'owner') throw forbidden();
     const visit = await this.appointments.changeable(m, userId, locationId, appointmentId);
     if (visit.status !== 'completed') {
       throw new AppException(
@@ -699,6 +775,9 @@ export class ProductsService {
         requireMatchingMarket(product, await requirePurchaseMarket(tx, locationId));
       if (!product.country || !product.currency)
         throw new AppException(409, 'MARKET_UNAVAILABLE', 'Unknown product market');
+      if (input.saleStaffId !== undefined)
+        await this.validateChoice(tx, locationId, input.saleStaffId);
+      let recommendedById: string | null = null;
       let reservedPrice: number | undefined;
       if (reservationId) {
         const claim = await tx.productReservation.updateMany({
@@ -722,6 +801,7 @@ export class ProductsService {
           where: { id: reservationId },
         });
         reservedPrice = reservation.unitPriceGrosze;
+        recommendedById = reservation.recommendedById;
       }
       const stockTaken = product.stockQuantity !== null;
       if (product.stockQuantity !== null) {
@@ -751,6 +831,8 @@ export class ProductsService {
         data: {
           locationId,
           appointmentId,
+          saleStaffId: input.saleStaffId === undefined ? recommendedById : input.saleStaffId,
+          withoutStaff: input.saleStaffId === null,
           productId: product.id,
           name: product.name,
           quantity: input.quantity,
@@ -763,13 +845,22 @@ export class ProductsService {
           createdByUserId: userId,
         },
       });
+      if (input.saleStaffId !== undefined)
+        await this.recordChoice(
+          tx,
+          m,
+          userId,
+          sale.id,
+          recommendedById ?? visit.staffId,
+          input.saleStaffId,
+        );
       if (reservationId)
         await tx.productReservation.update({
           where: { id: reservationId },
           data: { saleId: sale.id },
         });
     });
-    return this.view(appointmentId);
+    return this.view(appointmentId, m, userId);
   }
 
   async removeSale(
@@ -831,16 +922,25 @@ export class ProductsService {
         }
       }
     });
-    return this.view(appointmentId);
+    return this.view(appointmentId, m, userId);
   }
 
-  private async view(appointmentId: string): Promise<VisitProductSalesResponse> {
+  private async view(
+    appointmentId: string,
+    m: MembershipContext,
+    userId: string,
+  ): Promise<VisitProductSalesResponse> {
     const sales = await this.prisma.productSale.findMany({
       where: { appointmentId },
+      include: {
+        saleStaff: { select: saleStaffSelect },
+        appointment: { select: { staff: { select: saleStaffSelect } } },
+      },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     const rows = sales.map((s) => ({
       id: s.id,
+      ...saleStaffView(creditedStaff(s, s.appointment?.staff ?? null), m, userId),
       productId: s.productId,
       name: s.name,
       quantity: s.quantity,

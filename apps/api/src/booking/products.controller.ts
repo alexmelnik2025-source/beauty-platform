@@ -67,6 +67,7 @@ import {
   type WriteOffProductInput,
 } from './products.schemas';
 import { ProductsService } from './products.service';
+import { saleStaffChoice } from './sale-staff';
 
 const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFound(what) });
 
@@ -315,6 +316,31 @@ export class ProductsController {
     @Body(new ZodValidationPipe(addProductSaleSchema)) body: AddProductSaleInput,
   ): Promise<VisitProductSalesResponse> {
     return this.products.addSale(m, auth.userId, locationId, appointmentId, body);
+  }
+
+  @Patch('appointments/:appointmentId/products/:saleId')
+  @ApiOperation({
+    summary:
+      'Owner only: change the specialist credited for a sale without changing the visit bill',
+  })
+  @ApiZodBody(saleStaffChoice)
+  @ApiZodResponse(visitProductSalesSchema)
+  changeSaleStaff(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('appointmentId', uuid('Appointment')) appointmentId: string,
+    @Param('saleId', uuid('Product sale')) saleId: string,
+    @Body(new ZodValidationPipe(saleStaffChoice)) body: { saleStaffId: string | null },
+  ): Promise<VisitProductSalesResponse> {
+    return this.products.changeSaleStaff(
+      m,
+      auth.userId,
+      locationId,
+      appointmentId,
+      saleId,
+      body.saleStaffId,
+    );
   }
 
   @Delete('appointments/:appointmentId/products/:saleId')
