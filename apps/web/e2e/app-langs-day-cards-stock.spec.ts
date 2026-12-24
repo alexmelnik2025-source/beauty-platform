@@ -293,13 +293,16 @@ for (const [locale, tag] of [
         await expect(button(t.shop.back)).toHaveCount(0);
         await tab(t.navigation.more).click();
         await button(t.reports.open).click();
+        await button(t.reports.custom).click();
         await button(t.reports.last30).click();
+        await page.getByTestId('report-open-team').click();
         const section = page.getByTestId('report-commissions');
         const money = (amount: number) =>
           new Intl.NumberFormat(tag, { style: 'currency', currency: 'PLN' }).format(amount);
         const percent = new Intl.NumberFormat(tag).format(62.5);
         const row = page.getByTestId(/^report-payout-/).filter({ hasText: specialist });
         await expect(row.getByText(specialist, { exact: true })).toBeVisible();
+        await row.getByRole('button').click();
         await expect(row).toContainText(
           fill(t.reports.payoutDetail, {
             count: '1',
@@ -309,7 +312,7 @@ for (const [locale, tag] of [
             payout: money(12623.45),
           }),
         );
-        await expect(page.getByTestId('report-summary')).toContainText(money(12623.45));
+        await expect(page.getByTestId('report-team-totals')).toContainText(money(12623.45));
         await expectLayout(row);
         await expectLayout(section);
         await section

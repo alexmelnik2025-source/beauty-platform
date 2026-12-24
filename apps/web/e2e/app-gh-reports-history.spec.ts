@@ -137,9 +137,12 @@ for (const locale of ['pl', 'en'] as const) {
           page.getByRole('heading', { name: t.reports.title, exact: true }),
         );
         await expectAuditTextFits(page.getByText(t.reports.empty, { exact: true }));
+        await button(t.reports.custom).click();
         await button(t.reports.lastMonth).click();
         await expect.poll(() => !!delayed).toBe(true);
+        await button(t.reports.custom).click();
         await button(t.reports.last30).click();
+        await page.getByTestId('report-open-team').click();
         const payout = page.getByTestId('report-payout');
         const total = fill(t.reports.payoutTotal, { amount: formatPrice(132, 'PLN', locale) });
         await expect(payout).toHaveText(total);
@@ -154,12 +157,17 @@ for (const locale of ['pl', 'en'] as const) {
               requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
             ),
         );
-        await expect(button(t.reports.last30)).toHaveAttribute('aria-pressed', 'true');
+        await expect(
+          page.getByRole('heading', { level: 1, name: t.team.title, exact: true }),
+        ).toBeVisible();
         await expect(page.getByRole('alert')).toHaveCount(0);
         await expect(payout).toHaveText(total);
         await expectAuditTextFits(payout);
         await expect(button(t.reports.commissionsSet)).toHaveCount(own ? 0 : 1);
         await expect(page.getByText(t.reports.ownHint, { exact: true })).toHaveCount(own ? 1 : 0);
+        await button('‹ ' + t.reports.title).click();
+        await button(t.reports.custom).click();
+        await expect(button(t.reports.last30)).toHaveAttribute('aria-pressed', 'true');
       });
     }
   });
@@ -195,14 +203,15 @@ test('owner exports the selected period and sees export errors even without visi
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
   await button(t.reports.open).click();
-  await button(t.navigation.more).click();
+  await page.getByTestId('report-open-files').click();
   await button(t.reports.payoutCsv).click();
   await expect.poll(() => !!delayed).toBe(true);
+  await button('‹ ' + t.reports.title).click();
+  await button(t.reports.custom).click();
   await button(t.reports.lastMonth).click();
   await expect(page.getByText(t.reports.empty, { exact: true })).toBeVisible();
   await delayed!.fulfill({ contentType: 'text/csv', body: 'old' });
-  if ((await button(t.navigation.more).getAttribute('aria-expanded')) !== 'true')
-    await button(t.navigation.more).click();
+  await page.getByTestId('report-open-files').click();
   const next = page.waitForEvent('download', (d) => d.suggestedFilename().includes('2026-10-01'));
   await button(t.reports.payoutCsv).click();
   const file = await next;

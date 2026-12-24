@@ -201,6 +201,7 @@ test('commission drafts survive leaving reports and clear separately for each sp
   const commissions = page.getByTestId('report-commissions');
   const open = async () => {
     await openBusinessMenu(page, 'Raporty');
+    await page.getByTestId('report-open-team').click();
     await commissions.getByRole('button', { name: 'Ustaw prowizje' }).click();
   };
   const anna = commissions.getByLabel('Usługi % — Anna');
@@ -216,6 +217,7 @@ test('commission drafts survive leaving reports and clear separately for each sp
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
     'Brak połączenia z serwerem',
   );
+  await page.getByRole('button', { name: '‹ Raporty', exact: true }).click();
   await back.click();
   await open();
   await expect(commissions.getByRole('alert')).toHaveCount(0);
@@ -226,6 +228,7 @@ test('commission drafts survive leaving reports and clear separately for each sp
   await expect(anna).toHaveValue('12,5');
   await expect(marek).toHaveValue('41');
   await commissions.getByRole('button', { name: 'Anuluj — Marek' }).click();
+  await page.getByRole('button', { name: '‹ Raporty', exact: true }).click();
   await back.click();
   await open();
   await expect(anna).toHaveValue('12,5');

@@ -181,6 +181,7 @@ for (const locale of LOCALES) {
           expectAuditTextFits(heading(t.reports.title)),
           expectAuditTextFits(text(t.reports.empty)),
         ]);
+        await page.getByTestId('report-open-team').click();
         if (role === 'staff') {
           await expect(text(t.reports.ownHint)).toBeVisible();
           await expect(button(t.reports.commissionsSet)).toHaveCount(0);
@@ -188,6 +189,8 @@ for (const locale of LOCALES) {
           await button(t.reports.commissionsSet).click();
           await expect(button(t.reports.commissionsHide)).toBeVisible();
         }
+        await button('‹ ' + t.reports.title).click();
+        await button(t.reports.custom).click();
         let periodReads = 0;
         await page.route(atSalon + '/reports?*', (route) => {
           periodReads++;
