@@ -10,6 +10,7 @@ import {
   Switch,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { ApiError, type BusinessApi, type Location } from '../api';
@@ -185,6 +186,7 @@ export function MessagesScreen(props: {
 }) {
   const { api, t, salon, onBack } = props;
   const m = t.messages;
+  const { fontScale } = useWindowDimensions();
   const titles = {
     days: m.daysReminder,
     hours: m.reminder,
@@ -259,6 +261,7 @@ export function MessagesScreen(props: {
     const value = messageTiming(kind, savedForm!, t);
     const key = kind === 'hold' ? null : switches[kind];
     const enabled = key && Boolean(savedForm![key]);
+    const stack = !key && fontScale >= 1.5;
     function open() {
       if (saving.current) return;
       setInfo('');
@@ -277,14 +280,14 @@ export function MessagesScreen(props: {
           accessibilityLabel={title + ' — ' + value}
           aria-expanded={selected === kind}
           accessibilityState={{ expanded: selected === kind }}
-          style={[styles.summary, key && styles.switchSummary]}
+          style={[styles.summary, key && styles.switchSummary, stack && styles.stacked]}
           onPress={open}
         >
-          <View style={{ flex: 1, gap: 3 }}>
+          <View style={{ flex: stack ? 0 : 1, gap: 3, minWidth: 0 }}>
             <Text style={styles.title}>{title}</Text>
             <Text style={styles.small}>{key ? value : m.next}</Text>
           </View>
-          {!key && <Text style={[styles.muted, { maxWidth: '42%' }]}>{value} ›</Text>}
+          {!key && <Text style={[styles.muted, !stack && styles.summaryValue]}>{value} ›</Text>}
         </Pressable>
         {key && (
           <Switch
@@ -768,6 +771,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   switchSummary: { paddingRight: 8 },
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
+  summaryValue: { maxWidth: '42%' },
   summary: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { fontSize: 16, fontWeight: '600', color: colors.ink },
   screen: { padding: 20, gap: 12 },
@@ -811,5 +816,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipText: { fontSize: 15, color: colors.ink },
+  chipText: { maxWidth: '100%', fontSize: 15, color: colors.ink },
 });

@@ -96,11 +96,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  kind: { fontSize: 15, fontWeight: '700', color: colors.ink, flexShrink: 1 },
+  kind: { maxWidth: '100%', fontSize: 15, fontWeight: '700', color: colors.ink, flexShrink: 1 },
   bad: { color: colors.danger },
   value: { fontSize: 17, color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
-  small: { flexShrink: 1, color: colors.muted, fontSize: 13 },
+  small: { maxWidth: '100%', flexShrink: 1, color: colors.muted, fontSize: 13 },
 });
 
 const NoticeContent = memo(function NoticeContent({
