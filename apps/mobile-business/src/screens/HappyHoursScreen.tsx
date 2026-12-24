@@ -1,13 +1,13 @@
 import { screenRead } from '../network';
-import { withNetworkTimeout } from './HistoryScreen';
+import { SalonReadCache } from './HistoryScreen';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { promotionStaffCopy } from './promotionStaffCopy';
 import { chipStyles } from './chipStyles';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
-import { useEffect, useId, useRef, useState } from 'react';
+import { memo, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Locale } from '../api';
+import type { BusinessApi, Locale, ServiceList, StaffList } from '../api';
 import { errorText } from '../errors';
 import {
   canAddPromotion,
@@ -22,7 +22,13 @@ import {
 } from '../happyHours';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
-import type { SalonChoice } from './SalonsScreen';
+import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
+
+// The promotion picker and price list read the same salon catalog.
+export const catalogServices = new SalonReadCache<ServiceList>();
+export const catalogStaff = new SalonReadCache<StaffList>();
+
+export const promotionList = new SalonReadCache<{ rules: Rule[] }>();
 
 const WEEK = [1, 2, 3, 4, 5, 6, 7];
 const EMPTY_FORM = {
@@ -49,10 +55,12 @@ export function HappyHoursScreen(props: {
   onBack: () => void;
 }) {
   const { api, t, salon, onBack } = props;
+  const selection = salonSelectionKey(salon);
   const h = t.happyHours;
   const staffCopy = promotionStaffCopy[props.locale];
   const daysErrorId = useId();
-  const [rules, setRules] = useState<Rule[] | null>(null);
+  const [rules, setRules] = useState<ReturnType<typeof promotionRows> | null>(null);
+
   const [staffNames, setStaffNames] = useState(new Map<string, string>());
   const [serviceNames, setServiceNames] = useState(new Map<string, string>());
   const [staffOrder, setStaffOrder] = useState<{ id: string; name: string }[]>([]);
@@ -81,23 +89,26 @@ export function HappyHoursScreen(props: {
     setLoadError(null);
     const retry = () => setAttempt(attempt + 1);
     const controllers: AbortController[] = [];
-    function read<T>(request: (signal: AbortSignal) => Promise<T>) {
+    function read<T>(cache: SalonReadCache<T>, request: (signal: AbortSignal) => Promise<T>) {
+      if (attempt) cache.clear(salon);
       const controller = screenRead(retry);
       controllers.push(controller);
-      return withNetworkTimeout(request(controller.signal), controller.signal);
+      return cache.read(salon, () => request(controller.signal), selection, controller.signal);
     }
     const failed = (e: unknown) => {
       if (current) setLoadError(errorText(e, t));
     };
     const { orgId, locationId } = salon;
     void Promise.all([
-      read((signal) => api.happyHours(orgId, locationId, signal)).then((hours) => {
+      read(promotionList, (signal) => api.happyHours(orgId, locationId, signal)).then((hours) => {
         if (current && version === revision.current) {
+          // Recheck an empty list on return so the first promotion created elsewhere appears.
+          if (!hours.rules.length) promotionList.clear(salon);
           unconfirmed.current = null;
-          setRules(hours.rules);
+          setRules(promotionRows(hours.rules));
         }
       }, failed),
-      read((signal) => api.staff(orgId, locationId, signal)).then((staff) => {
+      read(catalogStaff, (signal) => api.staff(orgId, locationId, signal)).then((staff) => {
         if (!current) return;
         setStaffNames(new Map(staff.map((s) => [s.id, s.displayName])));
         setStaffOrder(
@@ -107,16 +118,19 @@ export function HappyHoursScreen(props: {
             .map((s) => ({ id: s.id, name: s.displayName })),
         );
       }, failed),
-      read((signal) => api.services(orgId, locationId, signal)).then((services) => {
-        if (current) setServiceNames(new Map(services.map((s) => [s.id, s.name])));
-      }, failed),
+      read(catalogServices, (signal) => api.services(orgId, locationId, signal)).then(
+        (services) => {
+          if (current) setServiceNames(new Map(services.map((s) => [s.id, s.name])));
+        },
+        failed,
+      ),
     ]);
     return () => {
       current = false;
       controllers.forEach((controller) => controller.abort());
       active.current = false;
     };
-  }, [api, salon, t, attempt]);
+  }, [api, salon, selection, t, attempt]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -137,6 +151,8 @@ export function HappyHoursScreen(props: {
     try {
       setInfo('');
       setError('');
+      // PUT replaces every rule. Merge with concurrent edits, never with a cached list.
+      promotionList.clear(salon);
       const fresh = await api.happyHours(salon.orgId, salon.locationId);
       if (!active.current) return;
       revision.current++;
@@ -146,11 +162,12 @@ export function HappyHoursScreen(props: {
           : fresh.rules;
       const next = mergePromotion(current, change);
       if (next && next.length > 20) {
-        setRules(fresh.rules);
+        setRules(promotionRows(fresh.rules));
         setError(t.error.generic);
         return;
       }
       const saved = next ? await api.saveHappyHours(salon.orgId, salon.locationId, next) : fresh;
+      promotionList.clear(salon);
       if (!active.current) return;
       revision.current++;
       // Some responses echo Last Minute without expanding its default weekdays.
@@ -160,7 +177,8 @@ export function HappyHoursScreen(props: {
         added?.kind === 'lastMinute' && !added.weekdays.length
           ? { ...added, weekdays: WEEK }
           : null;
-      setRules(saved.rules);
+      if (saved.rules.length && !unconfirmed.current) promotionList.set(salon, saved, selection);
+      setRules(promotionRows(saved.rules));
       setInfo(done);
       setError('');
       onSuccess?.();
@@ -187,11 +205,6 @@ export function HappyHoursScreen(props: {
       resetForm,
     );
   }
-
-  const summary = (rule: Rule) =>
-    rule.kind === 'lastMinute' && rule.lastMinuteHours !== null
-      ? fill(h.lastMinuteSummary, { hours: String(rule.lastMinuteHours) })
-      : `${daysText(rule.weekdays, props.locale, h.everyDay)} · ${rule.start}–${rule.end}`;
 
   function startForm(kind: PromotionDraft['kind']) {
     setForm({ ...EMPTY_FORM, kind });
@@ -410,16 +423,17 @@ export function HappyHoursScreen(props: {
         </Text>
       ) : (
         rules.map((rule) => (
-          <Card key={rule.id}>
-            <Text style={styles.discount}>{`−${rule.discountPercent}%`}</Text>
-            <Text style={styles.name}>{summary(rule)}</Text>
-            <Text style={styles.muted}>
-              {`${h.staff}: ${namesText(rule.staffIds, staffNames, rule.staffIds.length ? '…' : h.allStaff)}`}
-            </Text>
-            <Text style={styles.muted}>
-              {`${h.services}: ${namesText(rule.serviceIds, serviceNames, rule.serviceIds.length ? '…' : h.allServices)}`}
-            </Text>
-            {removeId === rule.id ? (
+          <PromotionRow
+            rule={rule}
+            key={rule.rowKey}
+            rowKey={rule.rowKey}
+            t={t}
+            locale={props.locale}
+            staffNames={staffNames}
+            serviceNames={serviceNames}
+            select={setRemoveId}
+          >
+            {removeId === rule.rowKey ? (
               <View style={{ gap: 8 }}>
                 <Text style={styles.text}>{h.removeAsk}</Text>
                 <View style={styles.row}>
@@ -436,20 +450,89 @@ export function HappyHoursScreen(props: {
                   />
                 </View>
               </View>
-            ) : (
-              <Button
-                kind="link"
-                label={h.remove}
-                a11yLabel={fill(h.removeOne, { what: summary(rule) })}
-                onPress={() => setRemoveId(rule.id)}
-              />
-            )}
-          </Card>
+            ) : null}
+          </PromotionRow>
         ))
       )}
     </ScrollView>
   );
 }
+
+// PUT regenerates every id. Keep identical promotions mounted, including duplicate offers.
+export function promotionRows(rules: Rule[]) {
+  const counts = new Map<string, number>();
+  return rules.map((rule) => {
+    const signature = JSON.stringify([
+      rule.kind,
+      rule.lastMinuteHours,
+      rule.weekdays,
+      rule.start,
+      rule.end,
+      rule.discountPercent,
+      rule.staffIds,
+      rule.serviceIds,
+    ]);
+    const occurrence = counts.get(signature) ?? 0;
+    counts.set(signature, occurrence + 1);
+    return { ...rule, rowKey: signature + ':' + occurrence };
+  });
+}
+
+const PromotionRow = memo(
+  function PromotionRow({
+    rowKey,
+    t,
+    locale,
+    staffNames,
+    serviceNames,
+    select,
+    children,
+    rule,
+  }: {
+    rowKey: string;
+    t: Dictionary;
+    locale: Locale;
+    staffNames: Map<string, string>;
+    serviceNames: Map<string, string>;
+    select: (key: string) => void;
+    children: ReactNode;
+    rule: Rule;
+  }) {
+    const h = t.happyHours;
+    const summary =
+      rule.kind === 'lastMinute' && rule.lastMinuteHours !== null
+        ? fill(h.lastMinuteSummary, { hours: String(rule.lastMinuteHours) })
+        : `${daysText(rule.weekdays, locale, h.everyDay)} · ${rule.start}–${rule.end}`;
+    return (
+      <Card>
+        <Text style={styles.discount}>{`−${rule.discountPercent}%`}</Text>
+        <Text style={styles.name}>{summary}</Text>
+        <Text style={styles.muted}>
+          {`${h.staff}: ${namesText(rule.staffIds, staffNames, rule.staffIds.length ? '…' : h.allStaff)}`}
+        </Text>
+        <Text style={styles.muted}>
+          {`${h.services}: ${namesText(rule.serviceIds, serviceNames, rule.serviceIds.length ? '…' : h.allServices)}`}
+        </Text>
+        {children ?? (
+          <Button
+            kind="link"
+            label={h.remove}
+            a11yLabel={fill(h.removeOne, { what: summary })}
+            onPress={() => select(rowKey)}
+          />
+        )}
+      </Card>
+    );
+  },
+  (prev, next) =>
+    prev.rowKey === next.rowKey &&
+    prev.t === next.t &&
+    prev.locale === next.locale &&
+    prev.staffNames === next.staffNames &&
+    prev.serviceNames === next.serviceNames &&
+    prev.select === next.select &&
+    prev.children === next.children,
+);
 
 function toggled<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
