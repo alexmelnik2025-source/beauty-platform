@@ -157,6 +157,7 @@ const ReviewRows = memo(function ReviewRows({
 });
 
 function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
+  const large = useLargeText();
   const r = t.salonReviews;
   const [all, setAll] = useState<PublicReviews | null>(null);
   const [staffId, setStaffId] = useState<string | null>(null);
@@ -303,7 +304,11 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
           </Text>
         ) : null}
         {!emptySalon && all && all.staff.length > 1 ? (
-          <View style={styles.chips} role="radiogroup" aria-label={r.bySpecialist}>
+          <View
+            style={large ? styles.staffList : styles.chips}
+            role="radiogroup"
+            aria-label={r.bySpecialist}
+          >
             {[
               { id: null, label: r.everyone, description: undefined },
               ...all.staff.map((s) => ({
@@ -383,6 +388,7 @@ const styles = StyleSheet.create({
   box: { gap: 8 },
   section: { color: colors.ink, fontSize: 17, fontWeight: '700' },
   summary: { color: colors.ink, fontSize: 16, fontWeight: '600' },
+  staffList: { gap: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     maxWidth: '100%',
@@ -408,6 +414,7 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 13 },
   byline: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   initials: {
+    maxWidth: '100%',
     padding: 6,
     borderRadius: 14,
     backgroundColor: colors.soft,

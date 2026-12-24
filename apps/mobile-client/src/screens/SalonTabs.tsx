@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { colors, Pressable } from '../ui';
@@ -14,10 +15,11 @@ export function SalonTabs({
   onSelect: (tab: Tab) => void;
   onLayout: (event: LayoutChangeEvent) => void;
 }) {
+  const large = useLargeText();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [width, setWidth] = useState(0);
   const [longest, setLongest] = useState(0);
-  const size = Math.max(width / tabs.length, longest + 10);
+  const size = large && width ? width / 2 : Math.max(width / tabs.length, longest + 10);
   useEffect(() => {
     if (width)
       scroll.current?.scrollTo({
@@ -44,13 +46,21 @@ export function SalonTabs({
               accessibilityLabel={labels[tab]}
               aria-selected={active === tab}
               onPress={() => onSelect(tab)}
-              style={[styles.tab, { minWidth: size }]}
+              style={[
+                styles.tab,
+                large && width ? { width: size, paddingVertical: 8 } : { minWidth: size },
+              ]}
             >
               {active === tab && <View style={styles.selected} />}
               <Text
-                numberOfLines={1}
-                style={[styles.label, active === tab && styles.active]}
+                numberOfLines={large ? undefined : 1}
+                style={[
+                  styles.label,
+                  large && { flexShrink: 1, textAlign: 'center', lineHeight: undefined },
+                  active === tab && styles.active,
+                ]}
                 onLayout={(e) => {
+                  if (large) return;
                   const measured = Math.ceil(e.nativeEvent.layout.width);
                   setLongest((prev) => Math.max(prev, measured));
                 }}

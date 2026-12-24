@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { useId } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Locale, PublicLocation } from '../api';
@@ -23,6 +24,7 @@ export function ServiceCard({
   selected?: boolean;
   onPress: () => void;
 }) {
+  const large = useLargeText();
   const detailId = useId();
   const duration = durationText(s.durationMinutes, t.units);
   const price = servicePriceText(s, currency, locale, t.book.priceFrom);
@@ -38,16 +40,16 @@ export function ServiceCard({
         accessibilityHint={selected === undefined ? `${price} · ${duration}` : undefined}
         aria-describedby={selected === undefined ? detailId : undefined}
         onPress={onPress}
-        style={styles.serviceRow}
+        style={[styles.serviceRow, large && { flexDirection: 'column', alignItems: 'stretch' }]}
       >
         {s.photoUrl ? <PhotoThumbnail url={s.photoUrl} size="service" /> : null}
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.body}>{s.name}</Text>
+        <View style={large ? undefined : { flex: 1, minWidth: 0 }}>
+          <Text style={[styles.body, large && { lineHeight: undefined }]}>{s.name}</Text>
           <Text nativeID={detailId} style={styles.small}>
             {price} · {duration}
           </Text>
         </View>
-        <View style={styles.actionPill}>
+        <View style={[styles.actionPill, large && { maxWidth: '100%' }]}>
           <Text style={styles.actionText}>{t.salon.bookService}</Text>
         </View>
       </Pressable>

@@ -8,6 +8,7 @@ import { colors, Pressable } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 
 export function SalonTierRow({
+  large,
   api,
   slug,
   t,
@@ -15,6 +16,7 @@ export function SalonTierRow({
   onPress,
 }: {
   api: ClientApi;
+  large?: boolean;
   slug: string;
   t: Dictionary;
   locale: Locale;
@@ -49,8 +51,8 @@ export function SalonTierRow({
       onPress={onPress}
       style={styles.row}
     >
-      <TierBadge t={t} tier={card.tier} />
-      <View style={{ flex: 1 }}>
+      {!large && <TierBadge t={t} tier={card.tier} />}
+      <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.title}>{tier.title}</Text>
         <Text nativeID={detailId} style={styles.detail}>
           {tier.detail}
