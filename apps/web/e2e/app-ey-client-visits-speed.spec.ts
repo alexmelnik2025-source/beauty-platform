@@ -56,6 +56,11 @@ test('Wizyty shows the listed visit before details arrive and shares fresh lists
     const row = page.getByRole('button', { name: '10:00 Strzyżenie, Studio' });
     await Promise.all([page.waitForRequest('**/v1/client/appointments/ey'), row.click()]);
     await expect(page.getByRole('heading', { name: visit.service.name })).toBeVisible();
+    await expect(
+      page
+        .getByRole('tabpanel', { name: pl.appTitle, exact: true })
+        .getByText(visit.salon.name, { exact: true }),
+    ).toBeVisible();
     release();
     await page.getByRole('button', { name: pl.visit.back, exact: true }).click();
     await page.getByRole('tab', { name: 'Minione' }).click();
