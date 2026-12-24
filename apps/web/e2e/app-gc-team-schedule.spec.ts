@@ -136,7 +136,7 @@ test('a specialist without services can change shifts, retry a lost response and
     await button(s.back).click();
     await button(pl.team.back).click();
     await page.getByRole('tab', { name: pl.navigation.calendar, exact: true }).click();
-    await button(pl.week.open).click();
+    await button('Obłożenie').click();
     if (weekday === 1) await button(pl.week.next).click();
     const row = page.getByRole('button', { name: new RegExp(dayTitle(tomorrow, 'pl')) });
     await expect(row).toHaveAccessibleName(/pracują: 1/);

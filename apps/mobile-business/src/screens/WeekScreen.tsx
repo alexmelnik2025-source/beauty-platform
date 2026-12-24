@@ -1,26 +1,20 @@
+import { calendarLoadWords } from '../locales/calendarLoadWords';
 import { useEffect, useId, useMemo, useState } from 'react';
-import {
-  BackHandler,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useColorScheme,
-  View,
-} from 'react-native';
+import { BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CalendarViewport } from '../CalendarGrid';
 import { useCalendarNavigation } from '../calendarNavigation';
 import type { BusinessApi, Locale, Calendar } from '../api';
 import { monthWeeks, weekLoad, type LoadDay } from '../calendarLoad';
-import { addDays, calendarDate, dayTitle } from '../day';
+import { addDays, dayTitle } from '../day';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Pressable } from '../ui';
 import { monthStart, weekStart } from '../week';
-import { LoadGrid, loadThemes } from './LoadGrid';
+import { colors, loadThemes } from '../colors';
+import { LoadGrid } from './LoadGrid';
 import type { SalonChoice } from './SalonsScreen';
 
-type Selection = { from: string; action: 'open' | 'browse' | 'refresh' };
+type Selection = { anchor: string; action: 'open' | 'browse' | 'refresh' };
 type Props = {
   api: BusinessApi;
   t: Dictionary;
@@ -51,18 +45,19 @@ export function WeekScreen({
   onOpenDay,
   onBack,
 }: Props) {
-  const { mode, timeZone, jump } = useCalendarNavigation();
+  const { mode, open, timeZone, jump } = useCalendarNavigation();
   function openDay(date: string, hour?: number) {
     jump.current = hour === undefined ? null : { date, hour, viewport };
     onOpenDay(date);
   }
   const w = t.week;
-  const theme = loadThemes[useColorScheme() === 'dark' ? 'dark' : 'light'];
+  const theme = loadThemes.light;
   const month = mode === 'month';
   const start = month ? monthStart : weekStart;
   const { orgId, locationId, role } = salon;
-  const [selection, select] = useState<Selection>(() => ({ from: start(date), action: 'open' }));
-  const { from, action } = selection;
+  const [selection, select] = useState<Selection>(() => ({ anchor: date, action: 'open' }));
+  const { anchor, action } = selection;
+  const from = start(anchor);
   // Share in-flight reads and neighbouring months' boundary weeks. Keep only summaries.
   const cache = useMemo(
     () => ({
@@ -74,13 +69,13 @@ export function WeekScreen({
   const [result, setResult] = useState<{
     selection: Selection;
     cache: typeof cache;
-    shown?: { from: string; days: LoadDay[] };
+    shown?: { month: boolean; from: string; days: LoadDay[] };
     failure?: { cause: unknown };
   } | null>(null);
   const current = result?.selection === selection && result.cache === cache ? result : null;
-  const shown = result?.cache === cache ? result.shown : undefined;
+  const shown = result?.cache === cache && result.shown?.month === month ? result.shown : undefined;
   const error = current?.failure ? errorText(current.failure.cause, t) : '';
-  const reload = () => select({ from, action: 'refresh' });
+  const reload = () => select({ anchor, action: 'refresh' });
 
   useEffect(() => {
     let active = true;
@@ -106,7 +101,7 @@ export function WeekScreen({
     function load() {
       Promise.all(starts.map(read)).then(
         (weeks) => {
-          if (active) setResult({ selection, cache, shown: { from, days: weeks.flat() } });
+          if (active) setResult({ selection, cache, shown: { month, from, days: weeks.flat() } });
         },
         (cause: unknown) => {
           if (active)
@@ -139,20 +134,28 @@ export function WeekScreen({
   }, [onBack]);
 
   const browse = (step: -1 | 1) =>
-    select(({ from }) => ({
-      from: month ? monthStart(from, step) : addDays(from, step * 7),
+    select(({ anchor }) => ({
+      anchor: month ? monthStart(anchor, step) : addDays(anchor, step * 7),
       action: 'browse',
     }));
   function range(first: string, full: boolean) {
-    if (month)
-      return new Intl.DateTimeFormat(locale, {
-        month: 'long',
-        year: 'numeric',
+    const format = (date: string, options: Intl.DateTimeFormatOptions) =>
+      new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {
+        ...options,
         timeZone: 'UTC',
-      }).format(new Date(first));
+      }).format(new Date(date));
+    if (month) {
+      const name = format(first, { month: 'long' });
+      return name.charAt(0).toUpperCase() + name.slice(1) + ' ' + first.slice(0, 4);
+    }
     const last = addDays(first, 6);
-    const format = full ? dayTitle : calendarDate;
-    return [format(first, locale), format(last, locale)].join(full ? ' – ' : '–');
+    if (full) return dayTitle(first, locale) + ' – ' + dayTitle(last, locale);
+    const day = (date: string) => format(date, { day: 'numeric', month: 'long' });
+    return (
+      (monthStart(first) === monthStart(last) ? Number(first.slice(-2)) : day(first)) +
+      '–' +
+      day(last)
+    );
   }
   const visible = shown?.from ?? from;
   const rangeId = useId();
@@ -166,13 +169,11 @@ export function WeekScreen({
         ? firstYear
         : '';
   const ink = { color: theme.ink };
-  function control(label: string, press: () => void, name = label, disabled = false) {
+  function control(label: string, press: () => void, name = label) {
     return (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={name}
-        disabled={disabled}
-        accessibilityState={{ disabled }}
         onPress={press}
         style={({ pressed }) => [
           s.control,
@@ -194,40 +195,55 @@ export function WeekScreen({
         {control(w.back, onBack)}
         <Text style={[s.salon, { color: theme.muted }]}>{salon.locationName}</Text>
       </View>
-      <View style={[s.row, s.wrap]}>
+      <View style={s.row}>
         <Text accessibilityRole="header" style={[s.title, ink]}>
-          {month ? w.month : w.title}
+          {t.week.open}
         </Text>
-        <Text
-          accessibilityLiveRegion="polite"
-          accessibilityLabel={range(visible, true)}
-          accessibilityHint={years || undefined}
-          aria-describedby={years ? rangeId : undefined}
-          style={{ color: theme.muted, maxWidth: '100%' }}
-        >
-          {range(visible, false)}
-        </Text>
-        {years ? (
-          <Text
-            nativeID={rangeId}
-            accessible={false}
-            aria-hidden
-            style={{ color: theme.muted, marginLeft: 'auto' }}
-          >
-            {years}
-          </Text>
-        ) : null}
       </View>
-      <View style={[s.row, s.controls]}>
+      <View style={s.switcher}>
+        {(['week', 'month'] as const).map((value) => (
+          <Pressable
+            key={value}
+            accessibilityLabel={value === 'week' ? w.title : w.month}
+            accessibilityRole="button"
+            accessibilityState={{ selected: mode === value }}
+            aria-pressed={mode === value}
+            onPress={() => {
+              if (value !== mode) {
+                open(value);
+                select({ anchor, action: 'open' });
+              }
+            }}
+            style={[s.segment, mode === value && s.selected]}
+          >
+            <Text style={[s.action, ink]}>{value === 'week' ? w.title : w.month}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={s.row}>
         {control('‹', () => browse(-1), month ? t.day.previousMonth : w.previous)}
-        {control(
-          month ? w.thisMonth : w.thisWeek,
-          () => select({ from: start(today), action: 'browse' }),
-          undefined,
-          from === start(today),
-        )}
+        <View style={s.period}>
+          <Text
+            accessibilityLiveRegion="polite"
+            accessibilityLabel={range(visible, true)}
+            accessibilityHint={years || undefined}
+            aria-describedby={years ? rangeId : undefined}
+            style={[s.periodTitle, ink]}
+          >
+            {range(visible, false)}
+          </Text>
+          {years ? (
+            <Text nativeID={rangeId} accessible={false} aria-hidden style={{ color: theme.muted }}>
+              {years}
+            </Text>
+          ) : null}
+        </View>
         {control('›', () => browse(1), month ? t.day.nextMonth : w.next)}
       </View>
+      {from !== start(today) &&
+        control(calendarLoadWords[locale].backToToday, () =>
+          select({ anchor: today, action: 'browse' }),
+        )}
       {error ? (
         <View style={s.message}>
           <Text accessibilityRole="alert" style={{ color: theme.danger }}>
@@ -263,10 +279,19 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  wrap: { flexWrap: 'wrap' },
+  switcher: {
+    flexDirection: 'row',
+    marginHorizontal: 14,
+    padding: 3,
+    borderRadius: 14,
+    backgroundColor: colors.soft,
+  },
+  segment: { flex: 1, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
+  selected: { backgroundColor: colors.card },
+  period: { flex: 1, alignItems: 'center' },
+  periodTitle: { fontSize: 17, fontWeight: '700', textAlign: 'center' },
   salon: { fontSize: 15, fontWeight: '600', flexShrink: 1, minWidth: 0, paddingRight: 8 },
   title: { marginRight: 'auto', fontSize: 26, fontWeight: '800' },
-  controls: { justifyContent: 'flex-start' },
   control: {
     justifyContent: 'center',
     alignItems: 'center',

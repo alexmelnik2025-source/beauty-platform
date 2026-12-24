@@ -58,7 +58,10 @@ for (const width of [320, 390]) {
         await enlargeText(dateButton.getByText('Dziś ⌄'), width);
         const filter = page.getByTestId('calendar-filter');
         const mode = header.getByTestId('calendar-summary-action');
-        await expect(header.getByRole('button')).toHaveCount(5);
+        await expect(header.getByRole('button')).toHaveCount(4);
+        await expect(header.getByRole('button', { name: 'Obłożenie', exact: true })).toHaveText(
+          'Obłożenie ›',
+        );
         await expect(
           header.getByRole('button', { name: /Specjalista|Lista \/ Siatka/ }),
         ).toHaveCount(0);

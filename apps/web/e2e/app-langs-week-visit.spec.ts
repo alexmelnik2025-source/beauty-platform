@@ -193,7 +193,7 @@ for (const [index, [lang, locale]] of languages.entries()) {
       // The staff picker replaces a label above Week and moves the button on a narrow screen.
       await expect(button(`${navigation.specialist}: ${navigation.allStaff}`)).toBeVisible();
       await button(week.open).click();
-      const heading = page.getByRole('heading', { name: week.title });
+      const heading = page.getByRole('heading', { name: week.open });
       await enlargeText(page, heading);
       await button(week.next).click();
       const format = new Intl.DateTimeFormat(locale, {
@@ -209,18 +209,23 @@ for (const [index, [lang, locale]] of languages.entries()) {
         page.getByRole('button', { name: new RegExp('^' + date) });
       await Promise.all(dates.map((date) => fits(dayButton(date))));
       const range = page.getByLabel(`${dates[0]} – ${dates[6]}`, { exact: true });
-      const shortDate = new Intl.DateTimeFormat(locale, {
-        day: '2-digit',
-        month: '2-digit',
+      const dayMonth = new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'long',
         timeZone: 'UTC',
       });
-      await expect(range).toHaveText(
-        `${shortDate.format(monday)}–${shortDate.format(monday.getTime() + 6 * 86_400_000)}`,
-      );
+      const sunday = new Date(monday.getTime() + 6 * 86_400_000);
+      const first =
+        monday.getUTCMonth() === sunday.getUTCMonth()
+          ? monday.getUTCDate()
+          : dayMonth.format(monday);
+      await expect(range).toHaveText(first + '–' + dayMonth.format(sunday));
       await Promise.all([
         sameRow([button(week.back), text(salonName)]),
-        sameRow([heading, range]),
-        sameRow([button(week.previous), button(week.thisWeek), button(week.next)]),
+        fits(heading),
+        sameRow([button(week.title), button(week.month)]),
+        fits(range),
+        sameRow([button(week.previous), range.locator('..'), button(week.next)]),
       ]);
       await dayButton(dates[0]!).click();
       await page.getByRole('button', { name: /Ewa Lis · Strzyżenie/ }).click();

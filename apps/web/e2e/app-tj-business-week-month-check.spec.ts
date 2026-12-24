@@ -1,3 +1,4 @@
+import { calendarLoadWords } from '../../mobile-business/src/locales/calendarLoadWords';
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES, fill, LOCALES } from '../../mobile-business/src/i18n';
 import { dayTitle } from '../../mobile-business/src/day';
@@ -95,14 +96,19 @@ for (const locale of LOCALES)
               expect(box!.x + box!.width).toBeLessThanOrEqual(width);
             }
           }
-          const week = button(w.open);
-          const month = button(w.openMonth);
-          await singleLine(week.getByText(w.short));
-          await singleLine(month.getByText(w.shortMonth));
+          const load = button(w.open);
+          const week = button(w.title);
+          const month = button(w.month);
+          await controls(w.open);
+          await singleLine(load.getByText(w.open + ' ›'));
+          await load.click();
+          await singleLine(week.getByText(w.title));
+          await singleLine(month.getByText(w.month));
           expect((await week.boundingBox())!.y).toBe((await month.boundingBox())!.y);
-          await week.click();
+          await expect(week).toHaveAttribute('aria-pressed', 'true');
+          await expect(button(calendarLoadWords[locale].backToToday)).toHaveCount(0);
           await expect(day(today)).toHaveAccessibleName(/100%/);
-          await controls(w.previous, w.thisWeek, w.next);
+          await controls(w.previous, w.title, w.month, w.next);
           const targets = map.getByRole('button');
           await expect(targets).toHaveCount(49);
           expect(
@@ -141,13 +147,20 @@ for (const locale of LOCALES)
             day('2026-12-07').locator('[style*="repeating-linear-gradient"]'),
           ).toHaveCount(1);
           await day('2026-12-07').click();
+          await load.click();
           await month.click();
+          await expect(month).toHaveAttribute('aria-pressed', 'true');
           await expect(day(today)).toBeVisible();
-          await controls(t.day.previousMonth, w.thisMonth, t.day.nextMonth);
+          const currentDay = day(today).locator('> div');
+          await expect(currentDay).toHaveCSS('background-color', 'rgb(47, 85, 212)');
+          await expect(currentDay).toHaveCSS('border-top-color', 'rgb(17, 17, 17)');
+          await expect(currentDay.getByText('16')).toHaveCSS('color', 'rgb(255, 255, 255)');
+          await controls(t.day.previousMonth, w.title, w.month, t.day.nextMonth);
           await button(t.day.previousMonth).click();
           await expect(day(past)).toHaveAccessibleName(new RegExp('^' + dayTitle(past, locale)));
           await expect(page.getByTestId('load-visits-' + past)).toHaveText('1');
           await expectAuditTextFits(map);
+          await controls(calendarLoadWords[locale].backToToday);
           await day(past).click();
           await expect(page.getByTestId('week-' + past)).toBeVisible();
         });

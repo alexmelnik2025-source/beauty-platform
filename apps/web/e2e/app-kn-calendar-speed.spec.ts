@@ -175,7 +175,7 @@ for (const width of [320, 1280]) {
         expect(await page.evaluate(() => window.knRows)).toBe(0);
         expect(await page.evaluate(() => window.knVisitModels)).toBe(builds);
         await button(page, pl.visit.back).click();
-        await button(page, pl.week.open).click();
+        await button(page, 'Obłożenie').click();
         const grid = (from: string) => page.getByTestId('load-' + from + '-17');
         await checkTime(grid(monday), monday, addDays(monday, 6));
         await expect(

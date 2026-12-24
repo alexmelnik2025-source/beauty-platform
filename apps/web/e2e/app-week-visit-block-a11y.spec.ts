@@ -154,7 +154,7 @@ for (const lang of LOCALES) {
       await salonCalendar(page);
       await Promise.all([page.waitForResponse('**/locations'), page.goto(app.url)]);
       await button(t.week.open).click();
-      const heading = page.getByRole('heading', { name: t.week.title });
+      const heading = page.getByRole('heading', { name: t.week.open });
       const size = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
       const normal = await size();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });

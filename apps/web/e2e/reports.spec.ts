@@ -720,8 +720,8 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
           2 * 86_400_000,
       ),
     );
-    await app.getByRole('button', { name: 'Widok tygodnia' }).click();
-    await expect(app.getByRole('heading', { name: 'Tydzień' })).toBeVisible();
+    await app.getByRole('button', { name: 'Obłożenie' }).click();
+    await expect(app.getByRole('heading', { name: 'Obłożenie' })).toBeVisible();
     await expect(app.getByText(/^Wizyty w tygodniu: \d+$/)).toBeVisible();
     const dayCard = app.getByRole('button', { name: new RegExp(`^${visitDay}( · dziś)?: `) });
     // On a Monday the visits' day is in the week before.
