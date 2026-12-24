@@ -184,6 +184,7 @@ export function parseEmail(input: string): string | null {
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
 type JsonBody = Record<string, unknown> & { locale?: Locale };
+type MarketRead = { country?: string; signal: AbortSignal };
 type PublicReadOptions = { locale: Locale; signal?: AbortSignal; refresh?: boolean };
 const PUBLIC_CACHE_TTL_MS = 30_000;
 const PUBLIC_CACHE_LIMIT = 32;
@@ -739,19 +740,31 @@ export class ClientApi {
    * it (cheapest available first). No sign-in. At the launch each is picked up and paid at the
    * salon.
    */
-  shop(query: { q?: string; category?: ShopCategory; page?: number } = {}): Promise<ShopList> {
+  shop(
+    query: { q?: string; category?: ShopCategory; page?: number } = {},
+    market?: MarketRead,
+  ): Promise<ShopList> {
     const params = new URLSearchParams({ page: String(query.page ?? 1), pageSize: '24' });
     if (query.q?.trim()) params.set('q', query.q.trim());
     if (query.category) params.set('category', query.category);
-    return this.call<ShopList>('GET', `/v1/public/shop/products?${params.toString()}`);
+    if (market?.country) params.set('country', market.country);
+    return this.call<ShopList>(
+      'GET',
+      `/v1/public/shop/products?${params}`,
+      undefined,
+      market ? (this.token ?? undefined) : undefined,
+      {},
+      market?.signal,
+    );
   }
 
-  salonProducts(slug: string, signal?: AbortSignal) {
+  salonProducts(slug: string, signal?: AbortSignal, country?: string) {
     return this.call<components['schemas']['PublicSalonProducts']>(
       'GET',
-      `/v1/public/locations/${encodeURIComponent(slug)}/products`,
+      `/v1/public/locations/${encodeURIComponent(slug)}/products` +
+        (country ? `?country=${encodeURIComponent(country)}` : ''),
       undefined,
-      undefined,
+      this.token ?? undefined,
       {},
       signal,
     );
@@ -804,8 +817,16 @@ export class ClientApi {
   }
 
   /** Task Q3: one product of the "Sklep" tab with every salon offering it. No sign-in. */
-  shopProduct(id: string): Promise<ShopProduct> {
-    return this.call<ShopProduct>('GET', `/v1/public/shop/products/${encodeURIComponent(id)}`);
+  shopProduct(id: string, market?: MarketRead): Promise<ShopProduct> {
+    const query = market?.country ? `?country=${encodeURIComponent(market.country)}` : '';
+    return this.call<ShopProduct>(
+      'GET',
+      `/v1/public/shop/products/${encodeURIComponent(id)}` + query,
+      undefined,
+      market ? (this.token ?? undefined) : undefined,
+      {},
+      market?.signal,
+    );
   }
 
   /**
