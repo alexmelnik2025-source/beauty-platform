@@ -186,7 +186,10 @@ for (const locale of LOCALES) {
           await expect(text(t.reports.ownHint)).toBeVisible();
           await expect(button(t.reports.commissionsSet)).toHaveCount(0);
         } else {
-          await button(t.reports.commissionsSet).click();
+          if (role === 'manager') await expect(button(t.reports.commissionsSet)).toHaveCount(0);
+          await button(
+            role === 'manager' ? t.reports.commissionsView : t.reports.commissionsSet,
+          ).click();
           await expect(button(t.reports.commissionsHide)).toBeVisible();
         }
         await button('‹ ' + t.reports.title).click();

@@ -15,8 +15,6 @@ const base = '**' + auditBase;
 const shift = {
   id: 'staff',
   name: 'Anna',
-  missing: 0,
-  visits: [],
   clients: 1,
   settled: false,
   snapshot: 'a'.repeat(64),
@@ -27,13 +25,36 @@ const shift = {
 };
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
-async function setup(page: Page, role: 'staff' | 'owner', locked: boolean) {
-  await page.clock.setFixedTime(
-    new Date((locked ? today : date) + (locked ? 'T07:00:00Z' : 'T18:30:00Z')),
-  );
+async function setup(page: Page, role: 'staff' | 'owner', locked: boolean, delayed = false) {
+  const time = new Date((locked ? today : date) + (locked ? 'T07:00:00Z' : 'T18:30:00Z'));
+  if (delayed) await page.clock.install({ time });
+  else await page.clock.setFixedTime(time);
   await installAuditSession(page, role);
+  if (delayed)
+    await page.route(base, (r) => r.fulfill({ json: { id: 'loc', controlledAccounting: true } }));
+  const visits =
+    delayed && !locked
+      ? [
+          {
+            id: 'one',
+            time: '11:00',
+            customer: 'Adam',
+            version: 1,
+            amountGrosze: 12000,
+            dueGrosze: 12000,
+            bonusGrosze: 0,
+            voucherGrosze: 0,
+            tipGrosze: 0,
+            tipPaidOut: false,
+            paid: false,
+            marked: false,
+            completed: true,
+            method: null,
+          },
+        ]
+      : [];
   const writes: unknown[] = [];
-  let snoozed = false,
+  let snoozed = delayed,
     settled = false,
     unlocked = false;
   await page.route(base + '/calendar?*', (r) => {
@@ -93,7 +114,15 @@ async function setup(page: Page, role: 'staff' | 'owner', locked: boolean) {
         controlled: true,
         servicesGrosze: 12000,
         productsGrosze: 0,
-        staff: [{ ...shift, settled, canUnlock: role === 'owner' && !unlocked }],
+        staff: [
+          {
+            ...shift,
+            visits,
+            missing: visits.length,
+            settled,
+            canUnlock: role === 'owner' && !unlocked,
+          },
+        ],
       },
     }),
   );
@@ -124,6 +153,45 @@ async function setup(page: Page, role: 'staff' | 'owner', locked: boolean) {
     },
   };
 }
+test.describe('VF7 reminders during the day summary', () => {
+  test.use({ viewport: { width: 390, height: 800 }, isMobile: true, locale: 'pl-PL' });
+
+  test('opens yesterday’s settlement from a mandatory reminder over the summary', async ({
+    page,
+  }) => {
+    const { expire } = await setup(page, 'staff', true, true);
+    await page.getByTestId('calendar-summary-action').click();
+    await expect(button(page, 'Mój dzień · 18.12')).toBeVisible();
+    expire();
+    await page.clock.fastForward(30_000);
+    await button(page, 'Rozlicz wczoraj').click();
+    await expect(page.getByRole('heading', { name: 'Mój dzień · 17.12' })).toBeVisible();
+    await button(page, 'Zakończ zmianę').click();
+    await expect(button(page, 'Zmiana zakończona')).toBeDisabled();
+    await button(page, '‹ Wróć').click();
+    await page.getByTestId('day-summary-back').click();
+    await expect(page.getByTestId('calendar-summary-action')).toBeVisible();
+  });
+
+  test('keeps the typed voucher when a reminder arrives during settlement', async ({ page }) => {
+    const { expire } = await setup(page, 'staff', false, true);
+    await page.getByTestId('calendar-summary-action').click();
+    await button(page, 'Mój dzień · 17.12').click();
+    await button(page, 'Bon').click();
+    const code = page.getByLabel('Kod bonu', { exact: true });
+    await code.fill('GOOD1234');
+    expire();
+    const refreshed = page.waitForResponse(base + '/calendar?*');
+    await page.clock.fastForward(30_000);
+    const calendar = await refreshed;
+    expect((await calendar.json()).reminder.date).toBe(date);
+    await expect(code).toHaveValue('GOOD1234');
+    await button(page, '‹ Wróć').click();
+    await button(page, 'Rozlicz teraz').click();
+    await expect(page.getByRole('heading', { name: 'Mój dzień · 17.12' })).toBeVisible();
+  });
+});
+
 for (const width of [320, 390]) {
   test.describe('CO3 ' + width, () => {
     test.use({ viewport: { width, height: 800 }, isMobile: true, locale: 'pl-PL' });
