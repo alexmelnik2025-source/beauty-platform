@@ -1,6 +1,7 @@
 import { verifiedSeller } from './seller-fixture';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { publishMarket } from './country-fixture';
+import { createClientSession } from '../src/client/client-session';
+import { publishMarket, suspendMarket } from './country-fixture';
 import { registeredResponseSchema } from '../src/common/openapi';
 import {
   createOrgWithLocation,
@@ -552,26 +553,159 @@ it('never compares prices across markets or relabels a stale offer after the loc
   await verifiedSeller(ctx, locationId, owner.userId);
   await verifiedSeller(ctx, otherLocationId, other.userId);
   await createProduct({ ...fields, priceGrosze: 900 }, other, otherBase);
-  const detail = () =>
-    ctx
+  const market = '/v1/public/shop/products';
+  const detail = market + '/' + card.id;
+  const shop = '/v1/public/locations/' + otherSlug + '/products';
+  for (const url of [market, detail, shop]) {
+    const missing = await ctx.http().get(url).expect(400);
+    expect(missing.body.error.details[0].path).toBe('country');
+    await ctx
       .http()
-      .get('/v1/public/shop/products/' + card.id)
+      .get(url)
+      .query({ country: ['PL', 'SK'] })
+      .expect(400);
+  }
+  for (const [country, currency, priceGrosze] of [
+    ['PL', 'PLN', 1000],
+    ['SK', 'EUR', 900],
+  ] as const) {
+    const expected = { fromPriceGrosze: priceGrosze, offers: [{ priceGrosze, currency }] };
+    const one = await ctx.http().get(detail).query({ country }).expect(200);
+    expect(one.body).toMatchObject(expected);
+    const list = await ctx
+      .http()
+      .get(market)
+      .query({ country, city: 'Warszawa', q: 'Pink' })
       .expect(200);
-  expect((await detail()).body).toMatchObject({
-    fromPriceGrosze: 1000,
-    offers: [
-      { priceGrosze: 1000, currency: 'PLN' },
-      { priceGrosze: 900, currency: 'EUR' },
-    ],
-  });
+    expect(list.body).toMatchObject({ total: 1, products: [expected] });
+    const salon = await ctx.http().get(shop).query({ country }).expect(200);
+    expect(salon.body.products).toHaveLength(country === 'SK' ? 1 : 0);
+  }
   await ctx.prisma.location.update({
     where: { slug: otherSlug },
     data: { country: 'PL', currency: 'PLN' },
   });
-  expect((await detail()).body.offers).toHaveLength(1);
-  const salon = await ctx
-    .http()
-    .get('/v1/public/locations/' + otherSlug + '/products')
-    .expect(200);
+  const remaining = await ctx.http().get(detail).query({ country: 'PL' }).expect(200);
+  expect(remaining.body.offers).toMatchObject([{ priceGrosze: 1000, currency: 'PLN' }]);
+  await ctx.http().get(detail).query({ country: 'SK' }).expect(404);
+  const salon = await ctx.http().get(shop).query({ country: 'PL' }).expect(200);
   expect(salon.body.products).toEqual([]);
+});
+
+async function publishedProduct() {
+  const seller = await verifiedSeller(ctx, locationId, owner.userId);
+  const card = await createCard(POMADE);
+  const product = await createProduct({
+    name: POMADE.name,
+    priceGrosze: 1000,
+    catalogProductId: card.id,
+    inSalonShop: true,
+    inMarketplace: true,
+  });
+  const market = '/v1/public/shop/products';
+  return {
+    sellerId: seller.id,
+    productId: product.id as string,
+    market,
+    detail: market + '/' + card.id,
+    shop: '/v1/public/locations/' + slug + '/products',
+  };
+}
+
+it('uses the saved A12 selection and distinguishes two countries sharing the same currency', async () => {
+  await publishMarket(ctx, 'LV', 'EUR', 'Europe/Riga');
+  await publishMarket(ctx, 'LT', 'EUR', 'Europe/Vilnius');
+  await ctx.prisma.location.update({
+    where: { id: locationId },
+    data: { country: 'LV', currency: 'EUR' },
+  });
+  const { shop, market, detail, productId } = await publishedProduct();
+  const { token } = await createClientSession(ctx.prisma, {
+    email: 'buyer@example.org',
+    clientType: 'mobile',
+    userAgent: null,
+  });
+  const auth = { Authorization: 'Bearer ' + token };
+  const select = (country: string) =>
+    ctx.http().put('/v1/client/market').set(auth).send({ country, address: null }).expect(200);
+  await select('LT');
+  for (const url of [shop, market]) {
+    const foreign = await ctx.http().get(url).set(auth).expect(200);
+    expect(foreign.body.products).toEqual([]);
+  }
+  await ctx.http().get(detail).set(auth).expect(404);
+  await ctx.http().get(detail).set(auth).query({ country: 'LV' }).expect(400);
+  await select('LV');
+  const local = await ctx.http().get(detail).set(auth).expect(200);
+  expect(local.body.offers).toMatchObject([{ productId, currency: 'EUR' }]);
+  const salon = await ctx.http().get(shop).set(auth).expect(200);
+  expect(salon.body.products).toMatchObject([{ id: productId, inMarketplace: true }]);
+});
+
+it('hides suspended markets from both channels and direct links', async () => {
+  const { shop, market, detail } = await publishedProduct();
+  const hidden = async (country: string) => {
+    for (const url of [shop, market]) {
+      const result = await ctx.http().get(url).query({ country }).expect(200);
+      expect(result.body.products).toEqual([]);
+    }
+    await ctx.http().get(detail).query({ country }).expect(404);
+  };
+  await hidden('ZZ');
+  await suspendMarket(ctx);
+  await hidden('PL');
+});
+
+it('checks the offer owner and both publication flags without closing the salon shop', async () => {
+  const { sellerId, productId, market, detail, shop } = await publishedProduct();
+  const patch = (data: object) =>
+    ctx
+      .http()
+      .patch(base + '/products/' + productId)
+      .set(owner.auth)
+      .send(data)
+      .expect(200);
+  const check = async (salon: boolean, published: boolean) => {
+    const result = await ctx.http().get(shop).expect(200);
+    expect(result.body.products).toMatchObject(
+      salon ? [{ id: productId, inMarketplace: published }] : [],
+    );
+    if (published) expect(result.body.products[0].marketOfferId).toBeTruthy();
+    else expect(result.text).not.toContain('marketOfferId');
+    const list = await ctx.http().get(market).expect(200);
+    expect(list.body.total).toBe(published ? 1 : 0);
+    expect(list.body.products).toHaveLength(published ? 1 : 0);
+    await ctx
+      .http()
+      .get(detail)
+      .expect(published ? 200 : 404);
+  };
+  // A pickup offer uses the A37L seller decision even without the old location flag.
+  await ctx.prisma.product.update({ where: { id: productId }, data: { courier: false } });
+  await check(true, true);
+  await ctx.prisma.location.update({ where: { id: locationId }, data: { marketVerified: true } });
+  const second = await verifiedSeller(ctx, locationId, owner.userId);
+  const status = (id: string, status: 'pending' | 'verified' | 'blocked') =>
+    ctx.prisma.seller.update({ where: { id }, data: { status } });
+  await status(second.id, 'pending');
+  await check(true, true);
+  await status(second.id, 'verified');
+  await status(sellerId, 'pending');
+  await check(true, false);
+  await status(sellerId, 'blocked');
+  await check(true, false);
+  await status(sellerId, 'verified');
+  await check(true, true);
+  await patch({ inMarketplace: false });
+  await check(true, false);
+  await patch({ inSalonShop: false });
+  await check(false, false);
+  await patch({ inSalonShop: true, inMarketplace: true, active: false });
+  await check(false, false);
+  // An inconsistent legacy row cannot bypass the salon flag.
+  await ctx.prisma.product.update({
+    where: { id: productId },
+    data: { active: true, inSalonShop: false },
+  });
+  await check(false, false);
 });

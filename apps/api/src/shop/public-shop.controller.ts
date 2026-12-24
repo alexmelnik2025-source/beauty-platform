@@ -13,6 +13,8 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Public } from '../auth/decorators';
+import { readClientToken } from '../client/client-auth';
+import { marketChoice } from '../client/client-market';
 import { notFound } from '../common/app-exception';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import { RateLimiterService } from '../common/rate-limiter.service';
@@ -37,6 +39,9 @@ import {
   type PublicShopQuery,
 } from './shop.schemas';
 import { ShopService } from './shop.service';
+
+const countryQuery = marketChoice.pick({ country: true }).partial().strip();
+type CountryQuery = { country?: string };
 
 const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFound(what) });
 
@@ -65,9 +70,10 @@ export class PublicShopController {
   salonProducts(
     @Req() req: AppRequest,
     @Param('slug') slug: string,
+    @Query(new ZodValidationPipe(countryQuery)) { country }: CountryQuery,
   ): Promise<PublicSalonProductsResponse> {
     this.limiter.hit(`public:ip:${req.ip}`, 300, 60_000);
-    return this.shop.salonProducts(slug);
+    return this.shop.salonProducts(slug, { country, token: readClientToken(req) });
   }
 
   @Get('shop/products')
@@ -98,10 +104,11 @@ export class PublicShopController {
   @ApiZodResponse(publicShopListSchema)
   list(
     @Req() req: AppRequest,
-    @Query(new ZodValidationPipe(publicShopQuerySchema)) query: PublicShopQuery,
+    @Query(new ZodValidationPipe(publicShopQuerySchema.extend(countryQuery.shape)))
+    query: PublicShopQuery & CountryQuery,
   ): Promise<PublicShopListResponse> {
     this.limiter.hit(`public:shop:ip:${req.ip}`, 120, 60_000);
-    return this.shop.list(query);
+    return this.shop.list(query, { country: query.country, token: readClientToken(req) });
   }
 
   @Get('shop/products/:cardId')
@@ -114,9 +121,10 @@ export class PublicShopController {
   product(
     @Req() req: AppRequest,
     @Param('cardId', uuid('Product')) cardId: string,
+    @Query(new ZodValidationPipe(countryQuery)) { country }: CountryQuery,
   ): Promise<PublicShopProductResponse> {
     this.limiter.hit(`public:shop:ip:${req.ip}`, 120, 60_000);
-    return this.shop.product(cardId);
+    return this.shop.product(cardId, { country, token: readClientToken(req) });
   }
 
   // ── Task Q3 (part 4): products put aside for a visit, by the "manage" link ──
