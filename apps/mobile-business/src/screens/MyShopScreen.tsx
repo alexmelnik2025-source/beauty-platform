@@ -1,4 +1,3 @@
-import { withNetworkTimeout } from './HistoryScreen';
 import { screenRead } from '../network';
 import { useTabPage } from '../tabPage';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -7,9 +6,11 @@ import type { BusinessApi, Locale, Product, ProductList } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { ShopOrdersScreen } from './ShopOrdersScreen';
+import { reservations } from './ShippingOrderRow';
 import { pickupQuantity } from './pickupQuantity';
 import { fill } from '../i18n';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
+import { inventoryCache, invalidateSaleStock } from './ProductSalesSection';
 import { ProductListSection } from './ProductListSection';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
 import type { SalonChoice } from './SalonsScreen';
@@ -30,12 +31,14 @@ export function MyShopScreen(props: {
   const inventoryRevision = useRef(0);
   const updateProducts = (products: Product[]) => {
     inventoryRevision.current++;
+    inventoryCache.clear(salon);
     setInventory((current) => current && { ...current, products });
   };
   const [error, setError] = useState<string | null>(null);
   const pendingRead = useRef<AbortController | null>(null);
   const load = useCallback(
-    async function readProducts() {
+    async function readProducts(force = true) {
+      if (force) inventoryCache.clear(salon);
       pendingRead.current?.abort();
       const revision = ++inventoryRevision.current;
       const controller = screenRead(() => {
@@ -44,8 +47,10 @@ export function MyShopScreen(props: {
       pendingRead.current = controller;
       setError(null);
       try {
-        const list = await withNetworkTimeout(
-          api.products(salon.orgId, salon.locationId, controller.signal),
+        const list = await inventoryCache.read(
+          salon,
+          () => api.products(salon.orgId, salon.locationId, controller.signal),
+          salon.orgId + '/' + salon.locationId,
           controller.signal,
         );
         if (revision === inventoryRevision.current) {
@@ -57,7 +62,7 @@ export function MyShopScreen(props: {
         }
       }
     },
-    [api, salon.orgId, salon.locationId, t],
+    [api, salon, salon.orgId, salon.locationId, t],
   );
 
   useEffect(() => {
@@ -65,13 +70,27 @@ export function MyShopScreen(props: {
       setTab('products');
       return;
     }
-    if (tab !== 'products') return;
-    void load();
+    if (tab === 'shopSettingsTab') {
+      // The first import can be made in the cabinet while Base is being configured.
+      if (!inventoryCache.peek(salon, salon.orgId + '/' + salon.locationId)?.products.length)
+        inventoryCache.clear(salon);
+      return;
+    }
+    if (tab === 'orders') {
+      return () => {
+        // This shortcut is only available for nonzero stock reservations.
+        // An empty or unfinished order read cannot confirm the badge on return.
+        const scope = salon.orgId + '/' + salon.locationId;
+        const open = reservations.open.peek(salon, scope);
+        if (!open?.orders.length) inventoryCache.clear(salon);
+      };
+    }
+    void load(false);
     return () => {
       inventoryRevision.current++;
       pendingRead.current?.abort();
     };
-  }, [active, load, tab]);
+  }, [active, load, tab, salon]);
 
   // Android's back button closes the screen instead of the app.
   useEffect(() => {
@@ -132,7 +151,13 @@ export function MyShopScreen(props: {
   );
 
   if (tab === 'shopSettingsTab') {
-    return <ShopSettingsScreen {...props} header={header} />;
+    return (
+      <ShopSettingsScreen
+        {...props}
+        header={header}
+        onSynced={() => invalidateSaleStock(salon, false)}
+      />
+    );
   }
   return (
     <ProductListSection

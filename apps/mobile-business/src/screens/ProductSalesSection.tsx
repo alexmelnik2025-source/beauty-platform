@@ -1,6 +1,12 @@
 import { memo, useMemo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { ApiError, type BusinessApi, type Locale, type VisitProductSales } from '../api';
+import {
+  ApiError,
+  type BusinessApi,
+  type Locale,
+  type ProductList,
+  type VisitProductSales,
+} from '../api';
 import { parseBarcode } from '../barcode';
 import { formatPrice } from '../day';
 import { errorText } from '../errors';
@@ -10,6 +16,7 @@ import { hasSaleStock, visitSaleProducts, visitStockLabel, type VisitSaleProduct
 import { Button, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
+import { reservations } from './ShippingOrderRow';
 import { ProductPickerSheet } from './ProductPickerSheet';
 import { PendingVisitWrites, VisitReadError } from './VisitCouponsSection';
 
@@ -20,6 +27,7 @@ function quantity(sales: VisitProductSales, productId: string) {
   );
 }
 
+export const inventoryCache = new SalonReadCache<ProductList>();
 const catalogueCache = new SalonReadCache<VisitSaleProduct[]>();
 const salesCache = new SalonReadCache<VisitProductSales>();
 type PendingSale = { id: string; before: number; confirmed?: () => void };
@@ -27,6 +35,9 @@ const pendingSales = new WeakMap<SalonChoice, Map<string, PendingSale>>();
 const salesWrites = new PendingVisitWrites();
 
 export function invalidateSaleStock(salon: SalonChoice, salesChanged: boolean) {
+  reservations.open.clear(salon);
+  reservations.done.clear(salon);
+  inventoryCache.clear(salon);
   catalogueCache.clear(salon);
   if (salesChanged) salesCache.clear(salon);
 }
@@ -168,7 +179,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
     const updateSales = async () => {
       try {
         const sold = await action();
-        catalogueCache.clear(salon);
+        invalidateSaleStock(salon, false);
         salesCache.set(salon, sold, appointmentId);
         onSold?.();
         return sold;
