@@ -113,6 +113,11 @@ export function ReportsScreen(props: {
   const [page, setPage] = useState<ReportPage | null>(null);
   const labels = reportLabels[locale];
   const titles = reportTitles(r, locale);
+  const openReportDay = useCallback((day: string) => {
+    setCustomRange({ from: day, to: day });
+    setPeriod('custom');
+    setEditingRange(false);
+  }, []);
   const range = period === 'custom' ? customRange : reportRange(period, today);
   const granularity = reportGranularity(period, range.from, range.to);
 
@@ -1415,7 +1420,15 @@ export function ReportsScreen(props: {
             </>
           )}
           {shown && (
-            <ReportOverview report={shown} r={r} locale={locale} money={money} open={setPage} />
+            <ReportOverview
+              key={period + range.from + range.to}
+              openDay={openReportDay}
+              report={shown}
+              r={r}
+              locale={locale}
+              money={money}
+              open={setPage}
+            />
           )}
           {totals?.visits === 0 && (
             <Text role="status" style={styles.muted}>

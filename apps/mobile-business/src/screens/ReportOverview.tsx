@@ -1,9 +1,15 @@
-import { memo } from 'react';
-import { Text, View, StyleSheet } from 'react-native';
+import { memo, useMemo, useRef, useState } from 'react';
+import { Platform, type GestureResponderEvent, Text, View, StyleSheet } from 'react-native';
 import type { Locale, SalonReport } from '../api';
 import { fill, type Dictionary } from '../i18n';
 import { Card, colors, Pressable } from '../ui';
-import { reportCount, reportDate, reportLabels } from './reportLabels';
+import {
+  reportCount,
+  reportDate,
+  reportDates,
+  reportLabels,
+  reportPointTitle,
+} from './reportLabels';
 
 export type ReportPage =
   'services' | 'team' | 'products' | 'stock' | 'clients' | 'payments' | 'files';
@@ -59,20 +65,40 @@ export const ReportOverview = memo(function ReportOverview({
   money,
   locale,
   open,
+  openDay,
 }: {
   report: SalonReport;
   r: Dictionary['reports'];
   money: (n: number) => string;
   locale: Locale;
+  openDay?: (day: string) => void;
   open: (page: ReportPage) => void;
 }) {
   const labels = reportLabels[locale];
   const titles = reportTitles(r, locale);
   const { series = [], totals, products, stocktakes, deliveries, staff, payouts } = report;
+  const dates = useMemo(() => series.map((item) => reportDate(item.key, locale)), [series, locale]);
   const highest = Math.max(0, ...series.map((p) => p.revenueGrosze));
   const lowest = Math.min(0, ...series.map((p) => p.revenueGrosze));
   const span = highest - lowest || 1;
   const revenue = money(totals.revenueGrosze);
+  const [selected, setSelected] = useState<string | null>(null);
+  const point = series.find((item) => item.key === selected);
+  const amount = point ? money(point.revenueGrosze) : revenue;
+  const title = point
+    ? reportPointTitle(point.key, locale)
+    : labels.revenue +
+      (report.from && report.to ? ' · ' + reportDates(report.from, report.to, locale) : '');
+  const width = useRef(0);
+  const gesture = useRef({ x: 0, y: 0, left: 0, dragged: false });
+
+  function selectAt(event: GestureResponderEvent) {
+    if (!width.current) return;
+    const x = event.nativeEvent.pageX - gesture.current.left;
+    const index = Math.floor((x * series.length) / width.current);
+    setSelected(series[Math.max(0, Math.min(series.length - 1, index))]!.key);
+  }
+
   const stock = stocktakes.extraQuantity
     ? ([labels.extra, stocktakes.extraQuantity] as const)
     : stocktakes.missingQuantity
@@ -100,9 +126,27 @@ export const ReportOverview = memo(function ReportOverview({
     <>
       <View testID="report-summary">
         <Card>
-          <View accessible role="group" accessibilityLabel={labels.revenue + ' · ' + revenue}>
-            <Text style={styles.label}>{labels.revenue}</Text>
-            <Text style={styles.amount}>{revenue}</Text>
+          <View style={styles.head}>
+            <View
+              accessible
+              role="group"
+              accessibilityLiveRegion="polite"
+              accessibilityLabel={title + ' · ' + amount}
+              style={styles.metric}
+            >
+              <Text style={styles.label}>{title}</Text>
+              <Text style={styles.amount}>{amount}</Text>
+            </View>
+            {point && report.granularity !== 'month' && openDay && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={labels.openDay}
+                onPress={() => openDay(point.key)}
+                style={styles.action}
+              >
+                <Text style={styles.actionText}>{labels.openDay} ›</Text>
+              </Pressable>
+            )}
           </View>
           {series.length > 0 && (
             <>
@@ -110,36 +154,77 @@ export const ReportOverview = memo(function ReportOverview({
                 style={styles.chart}
                 role="group"
                 accessibilityLabel={report.granularity === 'month' ? r.chartMonths : r.chartDays}
+                onLayout={(event) => {
+                  width.current = event.nativeEvent.layout.width;
+                }}
+                onMoveShouldSetResponderCapture={({ nativeEvent }) => {
+                  const dx = Math.abs(nativeEvent.pageX - gesture.current.x);
+                  return dx > 4 && dx > Math.abs(nativeEvent.pageY - gesture.current.y);
+                }}
+                onResponderGrant={(event) => {
+                  gesture.current.dragged = true;
+                  selectAt(event);
+                }}
+                onResponderMove={selectAt}
+                onResponderTerminationRequest={() => false}
               >
-                {series.map((point) => (
-                  <View
-                    key={point.key}
-                    accessible
-                    accessibilityRole="image"
-                    accessibilityLabel={
-                      reportDate(point.key, locale) + ' · ' + money(point.revenueGrosze)
-                    }
-                    style={styles.column}
-                  >
-                    <View
-                      style={[
-                        styles.fill,
-                        {
-                          bottom: (70 * (-lowest + Math.min(0, point.revenueGrosze))) / span,
-                          height: (70 * Math.abs(point.revenueGrosze)) / span,
-                        },
-                      ]}
-                    />
-                  </View>
-                ))}
+                {series.map((item, index) => {
+                  const label = dates[index] + ' · ' + money(item.revenueGrosze);
+                  const active = point === item;
+                  return (
+                    <Pressable
+                      key={item.key}
+                      accessibilityRole="button"
+                      accessibilityLabel={label}
+                      accessibilityState={{ selected: active }}
+                      aria-pressed={active}
+                      onStartShouldSetResponderCapture={({ nativeEvent: e }) => {
+                        // Anchor the entire plot to the touched column, even across nested scroll views.
+                        gesture.current = {
+                          x: e.pageX,
+                          y: e.pageY,
+                          left: e.pageX - e.locationX - (index * width.current) / series.length,
+                          dragged: false,
+                        };
+                        return false;
+                      }}
+                      onPress={() => {
+                        if (!gesture.current.dragged) setSelected(active ? null : item.key);
+                        gesture.current.dragged = false;
+                      }}
+                      style={styles.column}
+                    >
+                      <View
+                        pointerEvents="none"
+                        style={styles.bar}
+                        accessibilityRole="image"
+                        accessibilityLabel={label}
+                      >
+                        <View
+                          style={[
+                            styles.fill,
+                            {
+                              opacity: point && !active ? 0.26 : 1,
+                              bottom:
+                                (plotHeight * (-lowest + Math.min(0, item.revenueGrosze))) / span,
+                              height: Math.max(
+                                active ? 2 : 0,
+                                (plotHeight * Math.abs(item.revenueGrosze)) / span,
+                              ),
+                            },
+                          ]}
+                        />
+                      </View>
+                    </Pressable>
+                  );
+                })}
               </View>
               <View style={styles.axis}>
-                <Text style={styles.label}>{reportDate(series[0]!.key, locale)}</Text>
-                {series.length > 1 && (
-                  <Text style={styles.label}>
-                    {reportDate(series[series.length - 1]!.key, locale)}
-                  </Text>
+                <Text style={styles.label}>{dates[0]}</Text>
+                {series.length > 2 && (
+                  <Text style={styles.label}>{dates[Math.floor((series.length - 1) / 2)]}</Text>
                 )}
+                {series.length > 1 && <Text style={styles.label}>{dates[series.length - 1]}</Text>}
               </View>
             </>
           )}
@@ -161,6 +246,7 @@ export const ReportOverview = memo(function ReportOverview({
   );
 });
 
+const plotHeight = 106;
 const styles = StyleSheet.create({
   links: {
     backgroundColor: colors.card,
@@ -182,12 +268,16 @@ const styles = StyleSheet.create({
   value: { color: colors.muted, fontSize: 15, marginLeft: 'auto', maxWidth: '100%' },
   label: { color: colors.muted, fontSize: 14 },
   amount: { color: colors.ink, fontWeight: '800', fontSize: 30 },
+  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: 6 },
+  metric: { maxWidth: '100%', flexGrow: 1 },
+  action: { marginLeft: 'auto', justifyContent: 'center' },
+  actionText: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   chart: {
-    height: 71,
+    ...(Platform.OS === 'web' ? { touchAction: 'pan-y' } : {}),
+    height: plotHeight + 1,
     marginTop: 8,
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 2,
     borderBottomWidth: 1,
     borderColor: colors.line,
   },
@@ -200,6 +290,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 4,
     borderTopRightRadius: 4,
   },
-  column: { flex: 1, height: 70 },
+  column: { flex: 1, minWidth: 0, height: plotHeight },
+  bar: { flex: 1, marginHorizontal: 1 },
   axis: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
 });

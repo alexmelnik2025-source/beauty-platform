@@ -4,6 +4,7 @@ import { pluralForm } from '../plural';
 export const reportLabels = {
   pl: {
     period: 'Okres',
+    openDay: 'Otwórz dzień',
     revenue: 'Przychód z usług',
     team: 'Zespół',
     stock: 'Magazyn',
@@ -52,6 +53,7 @@ export const reportLabels = {
   },
   en: {
     period: 'Period',
+    openDay: 'Open day',
     revenue: 'Service revenue',
     team: 'Team',
     stock: 'Stock',
@@ -100,6 +102,7 @@ export const reportLabels = {
   },
   uk: {
     period: 'Період',
+    openDay: 'Відкрити день',
     revenue: 'Виторг від послуг',
     team: 'Команда',
     stock: 'Склад',
@@ -148,6 +151,7 @@ export const reportLabels = {
   },
   ru: {
     period: 'Период',
+    openDay: 'Открыть день',
     revenue: 'Выручка от услуг',
     team: 'Команда',
     stock: 'Склад',
@@ -224,4 +228,16 @@ export function reportDates(from: string, to: string, locale: Locale) {
   const end = new Date(to);
   if (from === to) return format.format(start);
   return format.formatRange?.(start, end) ?? format.format(start) + ' – ' + format.format(end);
+}
+
+export function reportPointTitle(key: string, locale: Locale) {
+  const monthly = key.length === 7;
+  const title = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {
+    timeZone: 'UTC',
+    weekday: monthly ? undefined : 'long',
+    day: monthly ? undefined : 'numeric',
+    month: 'long',
+    year: monthly ? 'numeric' : undefined,
+  }).format(new Date(monthly ? key + '-01' : key));
+  return title.charAt(0).toLocaleUpperCase(locale) + title.slice(1);
 }
