@@ -1,3 +1,4 @@
+import { useLargeText } from '../useLargeText';
 import { type ComponentRef, memo, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -35,6 +36,7 @@ type Props = {
 
 export const LocationPill = memo(function LocationPill(props: Props) {
   const { api, locale, t, name, gps, manual, onSelect, onOpenChange } = props;
+  const large = useLargeText();
   const words = placeWords(locale);
   const anchor = useRef<ComponentRef<typeof View>>(null);
   const { height } = useWindowDimensions();
@@ -143,7 +145,10 @@ export const LocationPill = memo(function LocationPill(props: Props) {
             <View
               accessibilityViewIsModal
               onAccessibilityEscape={close}
-              style={[styles.panel, { marginTop: Math.max(12, Math.min(top, height - 250)) }]}
+              style={[
+                styles.panel,
+                { marginTop: Math.max(12, Math.min(top, height - (large ? 420 : 250))) },
+              ]}
               {...swipe.panHandlers}
             >
               <View style={styles.arrow} />
@@ -161,9 +166,10 @@ export const LocationPill = memo(function LocationPill(props: Props) {
                   </View>
                   {!!gps && !manual && <Text aria-hidden>✓</Text>}
                 </Pressable>
+                {large && <Text style={styles.hint}>{words.search}</Text>}
                 <TextInput
                   accessibilityLabel={words.search}
-                  placeholder={words.search}
+                  placeholder={large ? undefined : words.search}
                   placeholderTextColor={colors.muted}
                   maxLength={100}
                   style={styles.search}

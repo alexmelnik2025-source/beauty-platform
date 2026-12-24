@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { changeFavorite, favoriteFailure as favoriteErrorText } from './FavoritesView';
 import {
   memo,
@@ -89,6 +90,7 @@ export function HomeScreen(props: {
   visible: boolean;
   active: boolean;
 }) {
+  const large = useLargeText();
   const { api, locale, t, recent, visible } = props;
   const words = homeWords(locale);
   const [recommended, setRecommended] = useState<DirectorySalon[]>([]);
@@ -286,11 +288,21 @@ export function HomeScreen(props: {
         role="button"
         accessibilityLabel={words.search}
         onPress={() => props.onSearch()}
-        style={styles.search}
+        style={[
+          styles.search,
+          large && { flexDirection: 'column', paddingHorizontal: 14, paddingVertical: 12 },
+        ]}
       >
         <HomeIcon name="search" size={22} />
         <Text style={styles.hint}>{words.search}</Text>
-        <Text style={styles.searchButton}>{t.catalog.searchGo}</Text>
+        <Text
+          style={[
+            styles.searchButton,
+            large && { marginLeft: 0, maxWidth: '100%', textAlign: 'center' },
+          ]}
+        >
+          {t.catalog.searchGo}
+        </Text>
       </Pressable>
       <View role="group" accessibilityLabel={words.location} style={styles.location}>
         <LocationPill
@@ -380,7 +392,7 @@ const styles = StyleSheet.create({
     columnGap: 8,
   },
   heading: { flexShrink: 1, fontSize: 21, fontWeight: '700', color: colors.ink },
-  action: { justifyContent: 'center' },
+  action: { maxWidth: '100%', justifyContent: 'center' },
   link: { color: colors.ink, fontWeight: '600' },
   location: { marginTop: -14, marginBottom: -8 },
   blur: { filter: 'blur(2px)' },

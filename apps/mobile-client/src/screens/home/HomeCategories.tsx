@@ -1,3 +1,4 @@
+import { useLargeText } from '../useLargeText';
 import { memo } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { Specialty } from '../../api';
@@ -17,7 +18,8 @@ export const HomeCategories = memo(function HomeCategories({
   t: Dictionary;
   onSearch: (specialty?: Specialty) => void;
 }) {
-  const { fontScale } = useWindowDimensions();
+  const large = useLargeText();
+  const { width, fontScale } = useWindowDimensions();
   return (
     <ScrollView
       horizontal
@@ -34,7 +36,10 @@ export const HomeCategories = memo(function HomeCategories({
                 role="button"
                 accessibilityLabel={label}
                 onPress={() => onSearch(kind === 'all' ? undefined : kind)}
-                style={[styles.tile, { width: 90 * Math.max(1, fontScale) }]}
+                style={[
+                  styles.tile,
+                  { width: Math.min(width - 40, 90 * Math.max(large ? 2 : 1, fontScale)) },
+                ]}
               >
                 <View style={styles.square}>
                   <HomeIcon name={kind} />
