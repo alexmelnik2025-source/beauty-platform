@@ -348,10 +348,13 @@ export function ServicesScreen(props: {
     [api, salon, selection, t, requests],
   );
 
+  // A restored draft only owns the edited fields. Refresh the base version and
+  // untouched fields before allowing the user to save over a colleague's changes.
+  const [restoringEdit] = useState(Boolean(editId || copyId || categoryEdit));
   useEffect(() => {
-    load(resources, true);
+    load(resources, !restoringEdit);
     return () => requests.clear();
-  }, [load, requests]);
+  }, [load, requests, restoringEdit]);
 
   function refresh() {
     if (notice?.retry) return notice.retry();

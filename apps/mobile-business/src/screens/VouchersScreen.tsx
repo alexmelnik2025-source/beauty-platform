@@ -526,6 +526,10 @@ export function VouchersScreen(props: {
     null,
   );
   const [found, setFound] = useState<GiftVoucherDetails | null>(null);
+  const currentCard = useRef<GiftVoucher | undefined>(undefined);
+  useEffect(() => {
+    currentCard.current = found?.voucher;
+  }, [found]);
   const [checkError, setCheckError] = useState('');
   const [checking, setChecking] = useState(false);
   const [lookupRevision, setLookupRevision] = useState(0);
@@ -561,32 +565,34 @@ export function VouchersScreen(props: {
   const [csvInfo, setCsvInfo] = useState('');
   const scroll = useRef<ScrollViewInstance>(null);
 
-  const load = useCallback(async () => {
-    if (!manager) return;
-    setSaleOffline(false);
-    const request = ++listRequest.current;
-    setLoadingList(true);
-    try {
-      await writes.waitFor(salon, 'list');
-      if (request !== listRequest.current) return;
-      const next = await voucherLists.read(
-        salon,
-        () => api.giftVouchers(salon.orgId, salon.locationId),
-        selection,
-      );
-      if (request !== listRequest.current) return;
-      ledger.current = next;
-      setList(next);
-      setLoadError('');
-    } catch (e) {
-      if (request === listRequest.current) setLoadError(voucherErrorText(e, t));
-    } finally {
-      if (request === listRequest.current) setLoadingList(false);
-    }
-  }, [api, manager, salon, selection, t]);
+  const load = useCallback(
+    async (reuse = false) => {
+      if (!manager) return;
+      setSaleOffline(false);
+      const request = ++listRequest.current;
+      setLoadingList(true);
+      try {
+        await writes.waitFor(salon, 'list');
+        if (request !== listRequest.current) return;
+        const read = () => api.giftVouchers(salon.orgId, salon.locationId);
+        // A sale changes list membership. Show the receipt's ledger now and check
+        // for sales from other counters on the next visit.
+        const next = reuse ? await voucherLists.read(salon, read, selection) : await read();
+        if (request !== listRequest.current) return;
+        ledger.current = next;
+        setList(next);
+        setLoadError('');
+      } catch (e) {
+        if (request === listRequest.current) setLoadError(voucherErrorText(e, t));
+      } finally {
+        if (request === listRequest.current) setLoadingList(false);
+      }
+    },
+    [api, manager, salon, selection, t],
+  );
 
   useEffect(() => {
-    void load();
+    void load(true);
     return () => {
       listRequest.current++;
     };
@@ -772,6 +778,13 @@ export function VouchersScreen(props: {
         setInfo(fill(v.cancelled, { code: voucher.code }));
         setConfirm(null);
         updateList(cancelled);
+        // After a lost payment receipt the card and the ledger can disagree.
+        // Keep the confirmed cancellation visible even if reconciliation fails.
+        const card = currentCard.current;
+        if (card?.id === voucher.id && card.balanceGrosze !== voucher.balanceGrosze) {
+          voucherLists.clear(salon);
+          void load();
+        }
       } catch (e) {
         setListError(voucherErrorText(e, t));
       } finally {
@@ -779,7 +792,7 @@ export function VouchersScreen(props: {
         setCancelling(false);
       }
     },
-    [api, salon, v.cancelled, t, updateList],
+    [api, salon, v.cancelled, t, updateList, load],
   );
 
   const rows = useMemo(
@@ -921,7 +934,7 @@ export function VouchersScreen(props: {
                     kind="secondary"
                     label={saleOffline ? t.retry : v.checkedList}
                     disabled={!saleOffline && (!list || loadingList || !!loadError)}
-                    onPress={saleOffline ? load : clearReview}
+                    onPress={saleOffline ? () => void load() : clearReview}
                   />
                 </>
               ) : null}
@@ -929,7 +942,9 @@ export function VouchersScreen(props: {
                 label={v.sell}
                 disabled={reviewSale && !saleOffline}
                 busy={selling}
-                onPress={saleOffline ? load : () => writes.track(salon, 'list', sell())}
+                onPress={
+                  saleOffline ? () => void load() : () => writes.track(salon, 'list', sell())
+                }
               />
             </>
           ) : null}
@@ -946,7 +961,12 @@ export function VouchersScreen(props: {
           {loadError ? (
             <>
               <ErrorText>{loadError}</ErrorText>
-              <Button kind="secondary" label={t.retry} busy={loadingList} onPress={load} />
+              <Button
+                kind="secondary"
+                label={t.retry}
+                busy={loadingList}
+                onPress={() => void load()}
+              />
             </>
           ) : null}
           {info ? (
