@@ -1,4 +1,4 @@
-import { memo, useMemo, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, memo, useMemo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
@@ -13,10 +13,11 @@ import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { hasSaleStock, visitSaleProducts, visitStockLabel, type VisitSaleProduct } from '../stock';
-import { Button, colors, ErrorText } from '../ui';
+import { Button, Card, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { reservations } from './ShippingOrderRow';
+import { usedProductsWords } from './usedProductsWords';
 import { ProductPickerSheet } from './ProductPickerSheet';
 import { PendingVisitWrites, VisitReadError } from './VisitCouponsSection';
 
@@ -64,10 +65,12 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   appointmentId: string;
   canChange: boolean;
   completed: boolean;
+  placeUsedProducts?: (card: ReactNode) => void;
   onTotal?: (value: number) => void;
 }) {
   const { api, t, salon, appointmentId, canChange } = props;
   const p = t.products;
+  const words = usedProductsWords[props.locale];
   const [codeError, setCodeError] = useState('');
   const [products, setProducts] = useState<VisitSaleProduct[]>([]);
   const [sales, setSales] = useState<VisitProductSales | null>(null);
@@ -260,10 +263,11 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
         </View>
       )}
       {canChange && products.length > 0 && (
-        <View style={{ gap: 6 }} testID="visit-used-products">
-          <Text role="heading" style={styles.label}>
-            {p.usedDuringService}
+        <UsedProductsCard place={props.placeUsedProducts}>
+          <Text role="heading" style={styles.usedTitle}>
+            {words.title}
           </Text>
+          <Text style={styles.muted}>{words.hint}</Text>
           {usedProducts.map((product) => (
             <View key={product.id} style={styles.row}>
               <Text style={styles.name}>{product.name}</Text>
@@ -293,7 +297,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
           ))}
           <Button
             kind="secondary"
-            label={p.openUsedPicker}
+            label={usedProducts.length ? words.more : words.mark}
             disabled={busy}
             onPress={() => {
               setUsedError('');
@@ -302,6 +306,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
           />
           {pickerOpen && (
             <ProductPickerSheet
+              locale={props.locale}
               api={api}
               salon={salon}
               t={t}
@@ -354,7 +359,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
             />
           )}
           {!pickerOpen && usedError ? <ErrorText>{usedError}</ErrorText> : null}
-        </View>
+        </UsedProductsCard>
       )}
       {props.completed && (
         <View style={{ gap: 6 }} testID="visit-products">
@@ -434,6 +439,27 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
     </>
   );
 });
+
+// The visit has a slot below the service. Checkout keeps the picker inline.
+function UsedProductsCard({
+  place,
+  children,
+}: {
+  place?: (card: ReactNode) => void;
+  children: ReactNode;
+}) {
+  const content = (
+    <View style={{ gap: 8 }} testID="visit-used-products">
+      {children}
+    </View>
+  );
+  useLayoutEffect(() => {
+    if (!place) return;
+    place(<Card>{content}</Card>);
+    return () => place(null);
+  }, [place, content]);
+  return place ? null : content;
+}
 
 export function ProductSalesHeading({
   sales,
@@ -525,6 +551,7 @@ function BarcodeForm({
 }
 
 const styles = StyleSheet.create({
+  usedTitle: { fontSize: 17, fontWeight: '700', color: colors.ink },
   label: { marginTop: 8, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   row: {
     flexDirection: 'row',

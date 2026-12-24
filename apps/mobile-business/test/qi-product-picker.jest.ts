@@ -40,6 +40,7 @@ function picker(failFirst = false) {
   const props = {
     api,
     t: pl,
+    locale: 'pl' as const,
     products,
     usedIds: ['soap'],
     busy: false,
@@ -151,7 +152,7 @@ it('keeps saved products checked, toggles new ones and submits both salon produc
   toggle('Wosk');
   toggle('Olejek');
   const { add, label } = render();
-  expect(label).toBe('Dodaj (2)');
+  expect(label).toBe('Gotowe · 2');
   expect(add.disabled).toBe(false);
   add.onPress!({} as Parameters<NonNullable<typeof add.onPress>>[0]);
   expect(onAdd.mock.calls).toEqual([[['wax', 'oil']]]);

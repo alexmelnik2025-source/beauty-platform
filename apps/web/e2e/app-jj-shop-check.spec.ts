@@ -1,3 +1,4 @@
+import { usedProductsWords } from '../../mobile-business/src/screens/usedProductsWords';
 import { formWords } from '../../mobile-business/src/screens/productFormWords';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { seedBusinessLocale } from './business-locale';
@@ -211,9 +212,9 @@ for (const locale of locales) {
         await checkpoint(8, 0, price);
 
         const used = page.getByTestId('visit-used-products');
-        await used.getByRole('button', { name: p.openUsedPicker }).click();
+        await used.getByRole('button', { name: usedProductsWords[locale].mark }).click();
         await page.getByRole('checkbox', { name, exact: true }).click();
-        await button(fill(p.addSelected, { n: '1' })).click();
+        await button(fill(usedProductsWords[locale].done, { n: '1' })).click();
         await expect(used.getByText(name, { exact: true })).toBeVisible();
         const reserve = async (path: string, quantity: number) =>
           expect(

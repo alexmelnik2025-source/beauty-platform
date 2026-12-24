@@ -2,7 +2,7 @@ import { VisitCheckout } from './VisitCheckout';
 import { CANCEL_WINDOW_MS, cancelRequiresOwner } from '../visitCancelRule';
 import { visitPrimaryAction, visitBadge } from './visitPrimaryAction';
 import { VisitActionLayout } from './VisitActionLayout';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, memo, useCallback, useEffect, useRef, useState } from 'react';
 import { RebookOfferSection } from './RebookOfferSection';
 import { ProductSalesSection } from './ProductSalesSection';
 import { ToHandSection } from './ToHandSection';
@@ -110,6 +110,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const busy = pendingAction !== null;
   const savingDraft = isDraftSave(pendingAction);
   // Task Q3 (screen D): a product handed over is a new sale — "Produkty" reloads.
+  const [usedProductsCard, setUsedProductsCard] = useState<ReactNode>(null);
   const [salesKey, setSalesKey] = useState(0);
   const [soldTotal, setSoldTotal] = useState<number>();
   const [checkout, setCheckout] = useState(false);
@@ -660,6 +661,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         ) : null}
       </Card>
 
+      {usedProductsCard}
+
       {props.canChange && visit.awaitingApproval ? (
         <>
           <Text style={styles.muted}>{v.approveHint}</Text>
@@ -821,6 +824,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           salon={salon}
           appointmentId={visit.id}
           onTotal={setSoldTotal}
+          placeUsedProducts={setUsedProductsCard}
           canChange={props.canChange && !visit.checkoutMethod && (!visit.paidAt || mayCorrect)}
         />
       ) : null}

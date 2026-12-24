@@ -89,8 +89,15 @@ for (const width of [320, 390]) {
       await expect(page.getByRole('button', { name: 'Nie przyszedł', exact: true })).toBeDisabled();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       const section = page.getByTestId('visit-used-products');
-      await section.getByRole('button', { name: '+ Dodaj produkty' }).click();
-      const search = page.getByRole('textbox', { name: 'Nazwa, marka lub kod EAN' });
+      await expect(section.getByRole('heading', { name: 'Użyte produkty' })).toBeVisible();
+      await expect(
+        section.getByText(
+          'Po wizycie klient dowie się, czego użyto podczas usługi, a aplikacja zaproponuje mu zakup u Was.',
+        ),
+      ).toBeVisible();
+      await expect(section.locator('../preceding-sibling::*[1]')).toContainText('Strzyżenie');
+      await section.getByRole('button', { name: '+ Zaznacz produkty' }).click();
+      const search = page.getByRole('textbox', { name: 'Szukaj lub wpisz kod kreskowy' });
       const cream = page.getByRole('checkbox', { name: 'Krem' });
       await search.fill('987654');
       await expect(cream).toBeVisible();
@@ -100,11 +107,12 @@ for (const width of [320, 390]) {
       await search.fill('wos');
       await expect(cream).toHaveCount(0);
       await page.getByRole('checkbox', { name: 'Wosk' }).click();
-      const submit = page.getByRole('button', { name: 'Dodaj (2)' });
+      const submit = page.getByRole('button', { name: 'Gotowe · 2' });
       await expectAuditTextFits(submit);
       await submit.click();
       await expect(search).toHaveCount(0);
       await expect(section.getByText('1 szt.', { exact: true })).toHaveCount(2);
+      await expect(section.getByRole('button', { name: '+ Dodaj kolejne' })).toBeVisible();
       const remove = section.getByRole('button', { name: 'Usuń z listy — Krem' });
       await expect(remove).toHaveText('×');
       await remove.click();
