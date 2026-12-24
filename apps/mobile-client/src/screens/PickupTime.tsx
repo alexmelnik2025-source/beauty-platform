@@ -8,6 +8,7 @@ import { invalidateProductLists, cartText } from '../shop';
 import { Button, Card, Chip, Pressable, colors, ErrorText, FieldInput } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { marketOrders, orderPickup, pickupSchedule, type Schedule } from './pickupOrder';
+import { useAnnounceSelection } from './booking/useAnnounceSelection';
 import { pickupWords } from './pickupWords';
 import { OrderSummary, type CartCheckout } from './market/OrderSummary';
 import { Address } from './market/MarketProduct';
@@ -298,18 +299,18 @@ export function PickupPicker({
     month: 'short',
   });
   const chosen = selected?.slots.find((slot) => slot.pickupAt === pickupAt);
+  const selection = selected
+    ? [dateLabel.format(new Date(selected.date)), chosen?.time].filter(Boolean).join(' · ')
+    : '';
+  useAnnounceSelection(selection);
   return (
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ expanded }}
+        accessibilityState={{ expanded, disabled: busy }}
         aria-expanded={expanded}
         accessibilityLabel={labels.when}
-        accessibilityValue={
-          chosen && selected
-            ? { text: dateLabel.format(new Date(selected.date)) + ' · ' + chosen.time }
-            : undefined
-        }
+        accessibilityValue={selection ? { text: selection } : undefined}
         aria-invalid={expired}
         disabled={busy}
         onPress={() => setExpanded(!expanded)}
@@ -325,11 +326,8 @@ export function PickupPicker({
         <Text style={{ fontWeight: '600' }}>
           {labels.when} {expanded ? '⌃' : '›'}
         </Text>
-        <Text style={{ color: colors.muted }}>
-          {selected && chosen
-            ? dateLabel.format(new Date(selected.date)) + ' · ' + chosen.time
-            : words.day + ' · ' + words.time}{' '}
-          (±15 min)
+        <Text aria-live="polite" style={{ color: colors.muted }}>
+          {selected && chosen ? selection : words.day + ' · ' + words.time} (±15 min)
         </Text>
       </Pressable>
       {expired && <ErrorText>{words.expired}</ErrorText>}

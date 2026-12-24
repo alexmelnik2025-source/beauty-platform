@@ -1,4 +1,4 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Platform, Image, StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../api';
 import type { BookingProducts } from '../bookingProducts';
 import { API_URL } from '../config';
@@ -45,12 +45,17 @@ export function BookingProductsCard({
           </>
         );
         return single ? (
-          <View key={p.id} style={styles.row}>
+          <View key={p.id} role="group" accessibilityLabel={p.name} style={styles.row}>
             {details}
             <Button
               kind="secondary"
               disabled={disabled}
               label={checked ? words.remove : words.add}
+              a11yLabel={
+                Platform.OS === 'web'
+                  ? undefined
+                  : [checked ? words.remove : words.add, p.name, price].join(', ')
+              }
               onPress={() => toggle(p.id)}
             />
           </View>
@@ -59,6 +64,7 @@ export function BookingProductsCard({
             key={p.id}
             role="checkbox"
             aria-checked={checked}
+            accessibilityState={{ checked, disabled }}
             accessibilityLabel={`${p.name}, ${price}`}
             disabled={disabled}
             onPress={() => toggle(p.id)}
@@ -82,8 +88,8 @@ const styles = StyleSheet.create({
   price: { color: colors.ink, fontSize: 15 },
   photo: { width: 48, height: 48, borderRadius: 8 },
   box: {
-    width: 24,
-    height: 24,
+    minWidth: 24,
+    minHeight: 24,
     borderRadius: 6,
     borderWidth: 2,
     borderColor: colors.muted,

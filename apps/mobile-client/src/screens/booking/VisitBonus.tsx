@@ -134,6 +134,7 @@ export function VisitBonus({
       <Button
         kind="secondary"
         disabled={disabled || busy}
+        a11yLabel={selected ? label.cancel + ' · ' + sum : undefined}
         label={selected ? '✓ ' + label.cancel + ' · ' + sum : label.pay + ' ' + sum}
         onPress={() => void toggle()}
       />
