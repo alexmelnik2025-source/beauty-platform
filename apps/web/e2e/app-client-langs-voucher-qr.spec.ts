@@ -192,17 +192,15 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
         await expect(alert).toHaveCount(0);
         await check.click();
         const result = page.getByRole('status').filter({ hasText: t.voucherCheck.payAtSalon });
+        await expect(result).toContainText(t.voucherCheck.remaining);
+        await expect(result).toContainText(formatPrice(1250, 'PLN', locale));
         await expect(result).toContainText(
-          fill(t.voucherCheck.left, {
-            left: formatPrice(1250, 'PLN', locale),
-            amount: formatPrice(5000, 'PLN', locale),
-          }),
+          fill(t.voucherCheck.total, { amount: formatPrice(5000, 'PLN', locale) }),
         );
-        await expect(result).toContainText(
-          t.voucherCheck.statusActive + ' · ' + t.voucherCheck.noEnd,
-        );
+        await expect(result).toContainText(t.voucherCheck.statusActive);
+        await expect(result).toContainText(t.voucherCheck.noEnd);
         await expectFits(result);
-
+        await button(t.voucherCheck.close).click();
         const reviews = page.getByRole('region', { name: t.salonReviews.title, exact: true });
         await expect(reviews.getByRole('status')).toHaveText(t.salonReviews.empty);
         await expectFits(reviews);

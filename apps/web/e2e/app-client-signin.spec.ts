@@ -90,8 +90,11 @@ for (const [from, to] of [
         await translatedCode.fill(await mailedCode(email, languages[to].subject));
         await button(after.signIn.confirm).click();
         await expect(
-          page.getByText(fill(after.visits.signedInAs, { email }), { exact: true }),
+          page.getByRole('tab', { name: after.visits.upcoming, selected: true }),
         ).toBeVisible();
+        await expect(
+          page.getByText(fill(after.visits.signedInAs, { email }), { exact: true }),
+        ).toHaveCount(0);
         await page.getByRole('tab', { name: after.navigation.home, exact: true }).click();
         const recent = page.getByRole('group', { name: after.catalog.recent, exact: true });
         await expect(recent.getByRole('button', { name: salon.name, exact: true })).toBeVisible();

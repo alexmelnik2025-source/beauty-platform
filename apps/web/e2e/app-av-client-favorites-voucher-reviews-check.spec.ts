@@ -179,9 +179,7 @@ for (const locale of auditLocales) {
         await button(t.retry).click();
         const expired = page.getByRole('status').filter({ hasText: t.voucherCheck.statusExpired });
         await fits(expired, false);
-        await expect(field).toHaveAccessibleDescription(
-          new RegExp(t.voucherCheck.statusExpired + '.*2025'),
-        );
+        await expect(expired).toContainText(new RegExp(t.voucherCheck.statusExpired + '.*2025'));
         await expect(expired).not.toContainText(t.voucherCheck.payAtSalon);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       });

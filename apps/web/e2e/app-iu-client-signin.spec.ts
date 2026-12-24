@@ -87,9 +87,10 @@ test('pastes all six digits and requires a changed code after a rejected attempt
   await expect(confirm).toBeEnabled();
   await confirm.click();
   await expect(page.getByText(t.visits.emptyUpcoming, { exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: t.visits.upcoming, selected: true })).toBeVisible();
   await expect(
     page.getByText(fill(t.visits.signedInAs, { email: account }), { exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   expect(verified).toEqual(['012345', '012346']);
 });
 

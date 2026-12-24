@@ -542,7 +542,11 @@ export function VisitScreen(props: {
     );
 
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
+    <ScrollView
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={styles.screen}
+    >
       <View style={styles.top}>
         <Button kind="link" label={v.back} disabled={busy} onPress={onBack} />
       </View>

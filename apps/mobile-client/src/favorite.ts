@@ -22,15 +22,48 @@ function tookPlace(visit: ClientAppointment, now: number): boolean {
   return visit.status === 'confirmed' && Date.parse(visit.end) <= now;
 }
 
+function bookableHistory(past: ClientAppointment[], now: number) {
+  // Latest first, so the first visit seen with a specialist is their latest one.
+  return past
+    .filter((v) => tookPlace(v, now) && v.bookAgain?.staffId === v.staff.id)
+    .sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+}
+
+export function recentSpecialists(past: ClientAppointment[], now = Date.now()) {
+  const specialists = new Map<string, FavoriteSpecialist>();
+  const names = new Map<string, number>();
+  for (const visit of bookableHistory(past, now)) {
+    const { slug, serviceId } = visit.bookAgain!;
+    const { id: staffId, displayName: staffName } = visit.staff;
+    const key = JSON.stringify([slug, staffId]);
+    const seen = specialists.get(key);
+    if (seen) {
+      seen.visits++;
+      continue;
+    }
+    specialists.set(key, {
+      slug,
+      staffName,
+      salonName: visit.salon.name,
+      serviceName: visit.service.name,
+      visits: 1,
+      preset: { serviceId, staffId },
+    });
+    const name = staffName.trim().toLowerCase();
+    names.set(name, (names.get(name) ?? 0) + 1);
+  }
+  return Array.from(specialists.values(), (specialist) => ({
+    ...specialist,
+    showSalon: names.get(specialist.staffName.trim().toLowerCase())! > 1,
+  }));
+}
+
 export function favoriteSpecialists(
   past: ClientAppointment[],
   limit = 3,
   now = Date.now(),
 ): FavoriteSpecialist[] {
-  // Latest first, so the first visit seen with a specialist is their latest one.
-  const visits = past
-    .filter((v) => tookPlace(v, now) && v.bookAgain?.staffId === v.staff.id)
-    .sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+  const visits = bookableHistory(past, now);
   const bySalon = new Map<string, Map<string, { latest: ClientAppointment; count: number }>>();
   for (const v of visits) {
     const slug = v.bookAgain!.slug;

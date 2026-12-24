@@ -587,7 +587,8 @@ test('the salon pays with cashback, the client sees the balance and can still us
     const appMail = await waitForEmail(ANNA, loginCode);
     await app.getByLabel('Kod z e-maila').fill(/\b(\d{6})\b/.exec(appMail.text)![1]!);
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
-    await expect(app.getByText(`Zalogowano jako ${ANNA}`)).toBeVisible();
+    await expect(app.getByRole('tab', { name: 'Nadchodzące', selected: true })).toBeVisible();
+    await expect(app.getByText(`Zalogowano jako ${ANNA}`)).toHaveCount(0);
     await app.getByRole('tab', { name: 'Profil', exact: true }).click();
     await app.getByRole('tab', { name: 'Moje bonusy' }).click();
     await expect(app.getByRole('tab', { name: 'Moje bonusy', selected: true })).toBeVisible();

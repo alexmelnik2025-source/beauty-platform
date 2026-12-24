@@ -20,7 +20,6 @@ import {
   ActivityIndicator,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Linking,
   Platform,
   ScrollView,
@@ -110,20 +109,6 @@ export function SalonScreen(props: {
   const [shopAttempt, setShopAttempt] = useState(0);
   const visitReads = useMemo(() => recentReads<ClientAppointmentList>(), [api, signedIn]);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const voucherFocused = useRef(false);
-  const voucherRow = useRef<ComponentRef<typeof View>>(null);
-  const scrollY = useRef(0);
-  // When the keyboard reduces the viewport, keep the code and its submit button together.
-  const revealVoucher = () => {
-    if (!voucherFocused.current) return;
-    scroll.current?.measureInWindow((_x, top, _width, height) => {
-      voucherRow.current?.measureInWindow((_left, y, _w, h) => {
-        if (!voucherFocused.current) return;
-        const delta = Math.min(y - top - tabHeight.current, y + h - top - height);
-        if (delta > 0) scroll.current?.scrollTo({ y: scrollY.current + delta, animated: false });
-      });
-    });
-  };
   const selectedSection = useRef<Tab | null>(null);
   const positions = useRef<Partial<Record<Tab, number>>>({});
   const sections = useRef<Partial<Record<Tab, ComponentRef<typeof View> | null>>>({});
@@ -367,21 +352,16 @@ export function SalonScreen(props: {
     </Pressable>
   );
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <View style={{ flex: 1 }}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         ref={scroll}
-        onLayout={revealVoucher}
         style={{ flex: 1 }}
         stickyHeaderIndices={[1]}
         scrollEventThrottle={32}
         onScroll={(e) => {
           const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-          scrollY.current = contentOffset.y;
           const selected = selectedSection.current;
           if (selected) {
             // Short sections near the end cannot always reach the sticky tab bar.
@@ -681,17 +661,7 @@ export function SalonScreen(props: {
                 })
               ))}
 
-            <View ref={voucherRow} collapsable={false}>
-              <VoucherCheck
-                onSalonFocusChange={(focused) => {
-                  voucherFocused.current = focused;
-                }}
-                api={api}
-                t={t}
-                locale={locale}
-                slug={salon.slug}
-              />
-            </View>
+            <VoucherCheck api={api} t={t} locale={locale} slug={salon.slug} />
             <SalonAction
               icon="share"
               title={t.salon.share}
@@ -765,7 +735,7 @@ export function SalonScreen(props: {
           onPress={() => props.onBook(salon)}
         />
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

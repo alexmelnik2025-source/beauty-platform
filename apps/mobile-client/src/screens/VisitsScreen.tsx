@@ -1,13 +1,10 @@
 import { useLargeText } from './useLargeText';
 import { visitRows } from './visitRows';
 import { visitCopy } from '../locales/visitCopy';
-import { VisitProductsCard } from './VisitProductsCard';
 import { statusText } from './orderWords';
 import { TrackingAction } from './ShippingOrders';
 import {
   Activity,
-  lazy,
-  Suspense,
   memo,
   useCallback,
   useEffect,
@@ -17,7 +14,6 @@ import {
   useRef,
   useState,
   type ComponentRef,
-  type ComponentProps,
 } from 'react';
 import {
   AccessibilityInfo,
@@ -43,8 +39,8 @@ import {
 } from '../api';
 import type { BookingPreset } from '../booking';
 import { errorText } from '../errors';
-import { formatDay, formatPrice, salonAddress, salonsOf, visitSummaryLines } from '../format';
-import { favoriteSpecialists, type FavoriteSpecialist } from '../favorite';
+import { formatDay, formatPrice, LOCALE_TAGS, salonsOf, visitSummaryLines } from '../format';
+import { recentSpecialists } from '../favorite';
 import { fill, type Dictionary } from '../i18n';
 import { ProfileIcon } from './profile/ProfileIcon';
 import { profileWords } from './profile/words';
@@ -54,10 +50,7 @@ import { withNetworkTimeout } from '../withNetworkTimeout';
 import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } from '../ui';
 import { BonusesView } from './BonusesView';
 import { FavoritesView, registerFavoriteSession, removeEntry } from './FavoritesView';
-import { VisitScreen, visitLabels, visitDrink } from './VisitScreen';
-const VoucherCheck = lazy(() =>
-  import('./VoucherCheck').then((module) => ({ default: module.VoucherCheck })),
-);
+import { VisitScreen, visitLabels } from './VisitScreen';
 import { WaitlistOfferCard, type OfferResult } from './WaitlistOfferCard';
 import { waitlistOfferWords } from './waitlistOfferWords';
 import { windowLabel } from '../waitlistOffer';
@@ -72,7 +65,7 @@ type TabData =
       tab: 'upcoming';
       items: ClientAppointment[];
       waitlist: ClientWaitlistEntry[];
-      mine: FavoriteSpecialist[];
+      mine: ReturnType<typeof recentSpecialists>;
     }
   | { tab: 'past'; items: ClientAppointment[]; summary: ClientVisitSummary }
   | { tab: 'orders'; items: ShippingOrder[] }
@@ -164,60 +157,8 @@ async function loadTab(
     tab,
     items: visits.items,
     waitlist: waiting.items,
-    mine: favoriteSpecialists(history.items),
+    mine: recentSpecialists(history.items),
   };
-}
-
-// The visit list does not include purchases. Read visible history groups newest first,
-// sharing the product detail cache and keeping the history usable during slow reads.
-function usePurchasedProducts(
-  api: ClientApi,
-  visits: ClientAppointment[],
-  limit: number,
-  visible: boolean,
-) {
-  const [byVisit, setByVisit] = useState<Record<string, string>>({});
-  // Expanding the same list continues with the next row. Refreshing or reopening
-  // history revalidates the visible rows, including any products changed on a visit.
-  const nextRow = useRef(0);
-  useEffect(() => {
-    nextRow.current = 0;
-  }, [api, visits, visible]);
-  useEffect(() => {
-    if (!visible) return;
-    let active = true;
-    async function read() {
-      while (active && nextRow.current < Math.min(limit, visits.length)) {
-        const visit = visits[nextRow.current]!;
-        if (visit.status === 'completed') {
-          try {
-            const products = await visitProductLists.read(api, visit.id, () =>
-              withNetworkTimeout(api.visitProducts(visit.id)),
-            );
-            if (!active) return;
-            const names = products.reservations
-              .filter((row) => row.status === 'handed')
-              .map((row) => row.name);
-            const summary = [...new Set(names)].join(', ');
-            setByVisit((previous) =>
-              (previous[visit.id] ?? '') === summary
-                ? previous
-                : { ...previous, [visit.id]: summary },
-            );
-          } catch {
-            if (!active) return;
-            // The visit still opens if its optional purchase summary is unavailable.
-          }
-        }
-        nextRow.current++;
-      }
-    }
-    void read();
-    return () => {
-      active = false;
-    };
-  }, [api, visits, limit, visible]);
-  return byVisit;
 }
 
 function focusControl(control: ComponentRef<typeof View> | null) {
@@ -341,11 +282,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<ClientAppointment | null>(null);
-  const [openAction, setOpenAction] = useState<'move' | 'review' | undefined>();
-  const openVisit = useCallback((visit: ClientAppointment, action?: 'move' | 'review') => {
-    setOpenAction(action);
-    setOpen(visit);
-  }, []);
   const changed = useRef<{ visit?: ClientAppointment } | null>(null);
   const readHistory = useMemo(() => historyReader(api), [api]);
   const cache = useRef(new Map<Tab, { data: TabData; until: number; version: number }>());
@@ -505,8 +441,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
 
   const items = panel?.tab === 'upcoming' || panel?.tab === 'past' ? panel.items : null;
   const history = panel?.tab === 'past' ? panel.items : null;
-  const voucherSalons = useMemo(() => (items ? salonsOf(items) : []), [items]);
-  const salons = history ? voucherSalons : [];
+  const salons = useMemo(() => (history ? salonsOf(history) : []), [history]);
   const selectedSalon = salons.some((s) => s.slug === salon) ? salon : null;
   const filteredVisits = useMemo(
     () =>
@@ -514,12 +449,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     [items, selectedSalon],
   );
   const rows = useMemo(() => visitRows(filteredVisits, visitLimit), [filteredVisits, visitLimit]);
-  const purchases = usePurchasedProducts(
-    api,
-    filteredVisits,
-    visitLimit,
-    visible && tab === 'past' && !open,
-  );
   const retryRemoval = error?.removal;
 
   const detail = open && (
@@ -528,7 +457,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       t={t}
       locale={locale}
       visit={open}
-      initialAction={openAction}
       onBack={closeVisit}
       onBook={props.onBook}
       onChanged={visitChanged}
@@ -559,11 +487,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         </Heading>
         {profile ? (
           <ProfileCard api={api} email={props.person.email} onSessionEnded={onSessionEnded} />
-        ) : (
-          <Text style={styles.muted}>
-            {fill(t.visits.signedInAs, { email: props.person.email })}
-          </Text>
-        )}
+        ) : null}
       </View>
       <View
         style={profile ? (large ? styles.stack : styles.tiles) : styles.tabs}
@@ -638,23 +562,31 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           onRemove={removeFavorite}
         />
       ) : null}
-      {panel?.tab === 'upcoming' && panel.mine.length > 0 ? (
-        <View role="region" aria-label={t.visits.mySpecialists} style={{ gap: 8 }}>
-          <Text role="heading" aria-level={2} style={styles.day}>
-            {t.visits.mySpecialists}
-          </Text>
-          {panel.mine.map((f) => (
-            <Card key={f.slug}>
-              <Text style={styles.service}>{f.staffName}</Text>
-              <Text style={styles.muted}>
-                {f.serviceName} · {fill(t.visits.visitsCount, { n: String(f.visits) })}
+    </>
+  );
+  const controls = (
+    <>
+      {salons.length > 1 ? (
+        <View style={styles.salonChips} role="group" aria-label={t.visits.salonFilter}>
+          {[{ slug: null, name: t.visits.allSalons }, ...salons].map((s) => (
+            <Pressable
+              accessibilityLabel={s.name}
+              key={s.slug ?? ''}
+              accessibilityRole="button"
+              accessibilityState={{ selected: selectedSalon === s.slug }}
+              aria-pressed={selectedSalon === s.slug}
+              onPress={() => {
+                if (selectedSalon !== s.slug) {
+                  setSalon(s.slug);
+                  setVisitLimit(visitsPerPage);
+                }
+              }}
+              style={[styles.salonChip, selectedSalon === s.slug && { borderColor: colors.ink }]}
+            >
+              <Text style={[styles.tabText, selectedSalon === s.slug && styles.tabTextActive]}>
+                {s.name}
               </Text>
-              <Text style={styles.salon}>{f.salonName}</Text>
-              <Button
-                label={fill(t.visits.bookWith, { staff: f.staffName })}
-                onPress={() => props.onBook(f.slug, f.salonName, f.preset)}
-              />
-            </Card>
+            </Pressable>
           ))}
         </View>
       ) : null}
@@ -761,6 +693,48 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           })}
         </>
       ) : null}
+    </>
+  );
+  const footer = (
+    <>
+      {filteredVisits.length > visitLimit ? (
+        <Button
+          kind="secondary"
+          label={t.catalog.more}
+          onPress={() => setVisitLimit(visitLimit + visitsPerPage)}
+        />
+      ) : null}
+      {panel?.tab === 'upcoming' && panel.mine.length > 0 ? (
+        <View role="region" aria-label={visitLabels[locale].again} style={{ gap: 8 }}>
+          <Text role="heading" aria-level={2} style={styles.service}>
+            {visitLabels[locale].again}
+          </Text>
+          <ScrollView horizontal contentContainerStyle={{ gap: 10 }}>
+            {panel.mine.map((f) => (
+              <Pressable
+                key={JSON.stringify([f.slug, f.preset.staffId])}
+                accessibilityRole="button"
+                accessibilityLabel={fill(t.visits.bookWith, {
+                  staff: f.showSalon ? f.staffName + ', ' + f.salonName : f.staffName,
+                })}
+                accessibilityHint={[
+                  f.serviceName,
+                  f.salonName,
+                  fill(t.visits.visitsCount, { n: String(f.visits) }),
+                ].join(', ')}
+                style={[styles.specialist, large && { width: 144 }]}
+                onPress={() => props.onBook(f.slug, f.salonName, f.preset)}
+              >
+                <View style={styles.circle}>
+                  <Text style={styles.time}>{Array.from(f.staffName.trim())[0]}</Text>
+                </View>
+                <Text style={styles.name}>{f.staffName}</Text>
+                {f.showSalon && <Text style={styles.name}>{f.salonName}</Text>}
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
       {panel?.tab === 'past' && panel.summary.completed > 0 ? (
         <SummaryCard summary={panel.summary} t={t} locale={locale} />
       ) : null}
@@ -783,50 +757,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             )}
         </View>
       ) : null}
-      {salons.length > 1 ? (
-        <View style={styles.salonChips} role="group" aria-label={t.visits.salonFilter}>
-          {[{ slug: null, name: t.visits.allSalons }, ...salons].map((s) => (
-            <Pressable
-              accessibilityLabel={s.name}
-              key={s.slug ?? ''}
-              accessibilityRole="button"
-              accessibilityState={{ selected: selectedSalon === s.slug }}
-              aria-pressed={selectedSalon === s.slug}
-              onPress={() => {
-                if (selectedSalon !== s.slug) {
-                  setSalon(s.slug);
-                  setVisitLimit(visitsPerPage);
-                }
-              }}
-              style={[styles.salonChip, selectedSalon === s.slug && styles.tabActive]}
-            >
-              <Text style={[styles.tabText, selectedSalon === s.slug && styles.tabTextActive]}>
-                {s.name}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-    </>
-  );
-  const footer = (
-    <>
-      {filteredVisits.length > visitLimit ? (
-        <Button
-          kind="secondary"
-          label={t.catalog.more}
-          onPress={() => setVisitLimit(visitLimit + visitsPerPage)}
-        />
-      ) : null}
-      {items &&
-        voucherSalons.map((s) => (
-          <View key={s.slug} style={{ gap: 4 }}>
-            <Text style={styles.salon}>{s.name}</Text>
-            <Suspense fallback={null}>
-              <VoucherCheck api={api} t={t} locale={locale} slug={s.slug} />
-            </Suspense>
-          </View>
-        ))}
       {profile && (
         <ProfileSettings
           api={api}
@@ -885,26 +815,27 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       {detail}
       <Activity mode={open ? 'hidden' : 'visible'}>
         <ScrollView
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
           ref={scroll}
           contentContainerStyle={styles.screen}
           refreshControl={refreshControl}
         >
           {!open && heading}
           {!open && content}
+          {!open && controls}
           {rows.length > 0 && (
-            <View>
-              {rows.map(({ visit, startsDay }, index) =>
+            <View style={{ gap: 10 }}>
+              {rows.map(({ visit }) =>
                 visit.id === open?.id ? null : (
-                  <VisitRow
+                  <VisitCard
                     key={visit.id}
-                    first={index === 0}
-                    startsDay={startsDay}
                     visit={visit}
-                    api={api}
-                    purchased={purchases[visit.id]}
+                    past={tab === 'past'}
                     t={t}
                     locale={locale}
-                    onOpen={openVisit}
+                    onOpen={setOpen}
+                    onBook={props.onBook}
                   />
                 ),
               )}
@@ -914,23 +845,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         </ScrollView>
       </Activity>
     </>
-  );
-});
-
-const VisitRow = memo(function VisitRow({
-  first,
-  startsDay,
-  ...props
-}: ComponentProps<typeof VisitCard> & { first: boolean; startsDay: boolean }) {
-  return (
-    <View style={{ gap: 8, marginTop: first ? 0 : startsDay ? 16 : 8 }}>
-      {startsDay && (
-        <Text role="heading" aria-level={2} style={styles.day}>
-          {formatDay(props.visit.date, props.locale)}
-        </Text>
-      )}
-      <VisitCard {...props} />
-    </View>
   );
 });
 
@@ -1044,102 +958,98 @@ function SummaryCard({
 }
 
 export const VisitCard = memo(function VisitCard({
-  api,
   visit,
-  purchased,
+  past,
   t,
   locale,
   onOpen,
+  onBook,
 }: {
   visit: ClientAppointment;
-  api: ClientApi;
-  purchased?: string;
+  past: boolean;
   t: Dictionary;
   locale: Locale;
-  onOpen: (visit: ClientAppointment, action?: 'move' | 'review') => void;
+  onOpen: (visit: ClientAppointment) => void;
+  onBook: (slug: string, name: string, preset: BookingPreset) => void;
 }) {
-  const [productsOpen, setProductsOpen] = useState(false);
   const large = useLargeText();
   const statusId = useId();
-  const status = visit.awaitingApproval ? t.visits.waiting : t.visits.status[visit.status];
-  const faded = visit.status === 'cancelled' || visit.status === 'expired';
-  const address = salonAddress(visit.salon);
-  const drink = visitDrink(visit, t);
-  const purchaseLine = purchased ? `${t.visitProducts.statusHanded}: ${purchased}` : '';
+  const status = visit.awaitingApproval
+    ? t.visits.waiting
+    : visit.status === 'confirmed'
+      ? null
+      : t.visits.status[visit.status];
+  const again = past && visit.bookAgain;
+  const date = new Date(visit.date);
+  const month = Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat(LOCALE_TAGS[locale], { month: 'short', timeZone: 'UTC' })
+        .format(date)
+        .replace(/\.$/, '')
+    : '';
   return (
-    <Card>
+    <View style={[styles.visit, large && { flexDirection: 'column', alignItems: 'stretch' }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${visit.time} ${visit.service.name}, ${visit.salon.name}`}
-        aria-describedby={statusId}
-        accessibilityHint={[formatDay(visit.date, locale), status, purchaseLine, t.visit.open]
+        aria-describedby={status ? statusId : undefined}
+        accessibilityHint={[
+          formatDay(visit.date, locale),
+          visit.staff.displayName,
+          status,
+          t.visit.open,
+        ]
           .filter(Boolean)
           .join('. ')}
         onPress={() => onOpen(visit)}
-        style={({ pressed }) => pressed && { opacity: 0.7 }}
+        style={({ pressed }) => [styles.row, !large && { flex: 1 }, pressed && { opacity: 0.7 }]}
       >
-        <View style={{ gap: 6 }}>
-          <View
-            style={[
-              styles.cardTop,
-              large && { flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
-            ]}
-          >
-            <Text style={[styles.time, faded && styles.faded]}>{visit.time}</Text>
+        <View style={{ alignItems: 'center', maxWidth: '30%' }}>
+          <Text style={styles.time}>{month ? date.getUTCDate() : '—'}</Text>
+          <Text style={styles.name}>{month}</Text>
+        </View>
+        <View style={{ flex: 1, gap: 3, alignItems: 'flex-start' }}>
+          <Text style={styles.lineTitle}>
+            {!past && visit.time + ' · '}
+            {visit.service.name}
+          </Text>
+          <Text style={styles.lineDetail}>
+            {visit.staff.displayName} · {visit.salon.name}
+          </Text>
+          {status && (
             <Text
               nativeID={statusId}
               style={[
                 styles.badge,
-                visit.status === 'confirmed' && styles.badgeOk,
                 (visit.status === 'cancelled' || visit.status === 'no_show') && styles.badgeOff,
               ]}
             >
-              {visit.awaitingApproval ? `⏳ ${status}` : status}
+              {status}
             </Text>
-          </View>
-          <Text style={[styles.service, faded && styles.faded]}>{visit.service.name}</Text>
-          <Text style={styles.muted}>
-            {fill(t.visits.with, { staff: visit.staff.displayName })} ·{' '}
-            {visit.service.durationMinutes} {t.visits.minutes} ·{' '}
-            {formatPrice(visit.service.priceGrosze, visit.currency, locale)}
-          </Text>
-          <Text style={styles.salon}>{visit.salon.name}</Text>
-          {address ? <Text style={styles.muted}>{address}</Text> : null}
-          {drink ? <Text style={styles.salon}>{drink}</Text> : null}
-          {purchaseLine ? <Text style={styles.muted}>{purchaseLine}</Text> : null}
-          <Text style={styles.more}>{t.visit.open} ›</Text>
-        </View>
-      </Pressable>
-      {visit.status === 'confirmed' && Date.parse(visit.end) > Date.now() ? (
-        <>
-          <Button
-            kind="link"
-            label={t.visitProducts.title}
-            expanded={productsOpen}
-            onPress={() => setProductsOpen(!productsOpen)}
-          />
-          <VisitProductsCard
-            api={api}
-            t={t}
-            locale={locale}
-            visitId={visit.id}
-            completed={false}
-            showEmpty
-            summaryOnly={!productsOpen}
-          />
-          {visit.canChange && (
-            <Button kind="secondary" label={t.visit.move} onPress={() => onOpen(visit, 'move')} />
           )}
-        </>
-      ) : null}
-      {visit.canRate && (
-        <Button
-          kind="secondary"
-          label={visitLabels[locale].rate}
-          onPress={() => onOpen(visit, 'review')}
-        />
+        </View>
+        {!again && (
+          <Text aria-hidden style={styles.muted}>
+            ›
+          </Text>
+        )}
+      </Pressable>
+      {again && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.visits.repeat}
+          accessibilityHint={visit.service.name + ', ' + visit.staff.displayName}
+          style={[styles.repeat, !large && { maxWidth: '40%' }]}
+          onPress={() =>
+            onBook(again.slug, visit.salon.name, {
+              serviceId: again.serviceId,
+              staffId: again.staffId,
+            })
+          }
+        >
+          <Text style={styles.repeatLabel}>{t.visits.repeat}</Text>
+        </Pressable>
       )}
-    </Card>
+    </View>
   );
 });
 
@@ -1187,28 +1097,29 @@ const styles = StyleSheet.create({
   tabs: {
     flexWrap: 'wrap',
     flexDirection: 'row',
-    gap: 6,
+    backgroundColor: colors.soft,
+    padding: 4,
+    borderRadius: 14,
   },
   tab: {
+    flexGrow: 1,
     maxWidth: '100%',
-    backgroundColor: colors.card,
-    borderColor: colors.line,
-    borderWidth: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 13,
-    borderRadius: 999,
+    paddingHorizontal: 4,
+    minHeight: 44,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: 4,
   },
-  tabActive: { backgroundColor: colors.ink },
+  tabActive: { backgroundColor: colors.card },
   tabText: {
     maxWidth: '100%',
-    color: colors.ink,
-    fontSize: 14,
+    color: colors.muted,
+    fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',
   },
-  tabTextActive: { color: colors.card },
+  tabTextActive: { color: colors.ink, fontWeight: '700' },
   salonChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   salonChip: {
     maxWidth: '100%',
@@ -1231,17 +1142,40 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     marginTop: 4,
   },
-  cardTop: {
-    flexWrap: 'wrap',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  specialist: { alignItems: 'center', gap: 5, width: 82 },
+  circle: {
+    minWidth: 52,
+    minHeight: 52,
+    borderRadius: 40,
+    backgroundColor: colors.soft,
     alignItems: 'center',
+    justifyContent: 'center',
   },
+  name: { fontSize: 13, color: colors.ink, textAlign: 'center', maxWidth: '100%' },
+  visit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+    gap: 8,
+  },
+  row: { flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 44 },
+  lineTitle: { fontSize: 15, fontWeight: '700', color: colors.ink, maxWidth: '100%' },
+  lineDetail: { fontSize: 13, color: colors.muted, maxWidth: '100%' },
+  repeat: {
+    minHeight: 44,
+    borderRadius: 12,
+    backgroundColor: colors.ink,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  repeatLabel: { textAlign: 'center', fontSize: 13, fontWeight: '700', color: colors.card },
   time: { fontSize: 22, fontWeight: '700', color: colors.ink },
   service: { fontSize: 17, fontWeight: '600', color: colors.ink },
-  more: { color: colors.ink, fontSize: 14, fontWeight: '600', marginTop: 6 },
   salon: { fontSize: 15, fontWeight: '600', color: colors.ink, marginTop: 6 },
-  faded: { color: colors.muted, textDecorationLine: 'line-through' },
   badge: {
     maxWidth: '100%',
     fontSize: 12,
@@ -1253,11 +1187,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 3,
     overflow: 'hidden',
-  },
-  badgeOk: {
-    color: colors.success,
-    borderColor: colors.successBorder,
-    backgroundColor: colors.successSurface,
   },
   badgeOff: { color: colors.danger, borderColor: colors.dangerBorder },
 });

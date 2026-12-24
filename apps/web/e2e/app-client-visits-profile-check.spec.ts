@@ -101,14 +101,10 @@ for (const locale of ['pl', 'ru'] as const) {
           name: '10:00 Strzyżenie, Studio SI',
           exact: true,
         });
-        for (const text of [
-          visit.time,
-          visit.service.name,
-          visit.salon.name,
-          t.visits.status.confirmed,
-        ]) {
-          await expect(card.getByText(text, { exact: true })).toBeVisible();
-        }
+        await expect(card).toContainText(visit.time + ' · ' + visit.service.name);
+        await expect(card).toContainText(visit.staff.displayName + ' · ' + visit.salon.name);
+        await expect(card).not.toContainText(t.visits.status.confirmed);
+        await expect(panel.getByText(t.voucherCheck.open)).toHaveCount(0);
         await expectReadable(card);
         const unnamed = panel.getByRole('button', { name: /^\s*$/ });
         await expect(unnamed).toHaveCount(0);

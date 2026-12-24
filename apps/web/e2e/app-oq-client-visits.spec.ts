@@ -57,14 +57,18 @@ for (const width of [320, 390]) {
       await expect(page.getByRole('tab', { name, exact: true })).toHaveText(name);
     }
     const button = (name: string) => page.getByRole('button', { name, exact: true });
-    await expect(button('Produkty do odbioru')).toHaveAttribute('aria-expanded', 'false');
-    for (const line of ['Szampon × 2', 'Olejek × 1']) {
-      await expect(page.getByText(line, { exact: true })).toBeVisible();
-    }
+    const row = button('10:00 Strzyżenie, Salon OQ');
+    await expect(row).toBeVisible();
+    await expect(button('Produkty do odbioru')).toHaveCount(0);
     const move = button('Zmień termin');
-    await expect(move).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(move).toHaveCount(0);
+    await expect(page.getByText('Szampon × 2')).toHaveCount(0);
+    await row.click();
+    const products = page.getByRole('region', { name: 'Produkty do odbioru' });
+    await expect(products).toContainText('Szampon × 2');
+    await expect(products).toContainText('Olejek');
     await expect(move).toHaveCSS('border-top-width', '1px');
-    await button('10:00 Strzyżenie, Salon OQ').click();
+
     await expect(move).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     for (const [label, success, url] of [
       ['Dodaj do kalendarza', 'Otwarto plik kalendarza.', calendarUrl],

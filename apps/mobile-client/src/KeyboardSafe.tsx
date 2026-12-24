@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   Dimensions,
   Keyboard,
@@ -30,7 +38,7 @@ export function revealGroup(group: ViewInstance, scroll: ScrollViewInstance, key
 
 // A fixed footer sits outside the form's ScrollView. Keep the action visible
 // and reveal the focused input after the available scroll height changes.
-export function useKeyboardFooter() {
+export function useKeyboardFooter(layout: 'page' | 'modal' = 'page') {
   const footer = useRef<ViewInstance>(null);
   const [inset, setInset] = useState(0);
   useEffect(() => {
@@ -40,7 +48,9 @@ export function useKeyboardFooter() {
         const node = footer.current as unknown as HTMLElement | null;
         if (!node) return;
         const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-        setInset(Math.max(0, node.getBoundingClientRect().bottom - bottom));
+        // A sliding modal is translated during its opening animation. Its final edge is the window bottom.
+        const edge = layout === 'modal' ? window.innerHeight : node.getBoundingClientRect().bottom;
+        setInset(Math.max(0, edge - bottom));
         requestAnimationFrame(() => {
           const field = document.activeElement;
           if (
@@ -59,6 +69,7 @@ export function useKeyboardFooter() {
         viewport?.removeEventListener('resize', resize);
       };
     }
+    if (layout === 'modal') return;
     const show = Keyboard.addListener('keyboardDidShow', (event) => {
       const field = TextInput.State.currentlyFocusedInput();
       const scroll = field && parentScroll(field);
@@ -78,11 +89,29 @@ export function useKeyboardFooter() {
       change.remove();
       hide.remove();
     };
-  }, []);
+  }, [layout]);
   return { footer, inset };
 }
 
-export function KeyboardSafe({
+// An enclosing form may already keep the submit button and error in view together.
+// In that case the input should not scroll independently of the form.
+const InsideKeyboardSafe = createContext(false);
+
+export function KeyboardSafe(props: {
+  children: ReactNode;
+  style?: ViewStyle;
+  embedded?: boolean;
+}) {
+  const inside = useContext(InsideKeyboardSafe);
+  if (inside) return <View style={props.style}>{props.children}</View>;
+  return (
+    <InsideKeyboardSafe.Provider value={true}>
+      <KeyboardGroup {...props} />
+    </InsideKeyboardSafe.Provider>
+  );
+}
+
+function KeyboardGroup({
   children,
   style,
   embedded = false,

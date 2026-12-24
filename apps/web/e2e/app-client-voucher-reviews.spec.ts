@@ -210,19 +210,23 @@ test('client app checks voucher balance and browses salon reviews in Polish at 3
     await expect(error).toBeHidden();
     await check.click();
     const balance = phone.getByRole('status').filter({ hasText: 'Zostało' });
-    await expect(balance).toContainText(/Zostało 150\s*zł z 200\s*zł/);
-    await expect(balance).toContainText('Ważny · Ważny do');
+    await expect(balance).toContainText(/Zostało\s*150\s*zł\s*z 200\s*zł/);
+    await expect(balance.getByText('Ważny', { exact: true })).toBeVisible();
+    await expect(balance.getByText(/^do \d/)).toBeVisible();
     const oldLookup = phone.waitForResponse(slowVoucher);
     await lookup.continue();
     expect((await oldLookup).status()).toBe(404);
-    await expect(code).toHaveAttribute('aria-invalid', 'false');
+    await expect(code).toHaveCount(0);
     await expect(balance).toBeVisible();
     await expect(phone.getByText('Jan Kowalski')).toHaveCount(0);
 
-    await code.fill('');
+    await phone.getByRole('button', { name: 'Sprawdź inny kod' }).click();
+    await expect(code).toHaveValue('');
+    await expect(code).toHaveAttribute('aria-invalid', 'false');
     await expect(balance).toHaveCount(0);
     await expect(check).toBeDisabled();
 
+    await phone.getByRole('button', { name: 'Zamknij', exact: true }).click();
     await expect(skeleton).toHaveCount(0);
     await expect(reviews).toContainText('★ 4,5 · opinie: 2');
     await expect(reviews.getByText(fiveStars.text)).toBeVisible();

@@ -78,21 +78,25 @@ for (const width of [320, 390]) {
     const code = page.getByRole('textbox', { name: t.voucherCheck.code });
     await enlargeText(code, width);
     await expect(code).toHaveAttribute('placeholder', 'ABCD-EFGH');
-    const help = button(t.voucherCheck.title);
-    const hint = page.getByText(t.voucherCheck.hint);
-    await expect(hint).toBeHidden();
-    await expect(help).toHaveText('?');
-    await help.click();
-    await expect(help).toHaveAttribute('aria-expanded', 'true');
-    await expect(hint).toBeVisible();
-    await help.click();
-    await expect(hint).toBeHidden();
+    await expect(
+      page.getByRole('heading', { name: t.voucherCheck.title, exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText(t.voucherCheck.hint)).toBeVisible();
+    await expect(code).toBeFocused();
+    await page.setViewportSize({ width, height: 420 });
+    await expect(code).toBeInViewport({ ratio: 0.99 });
+    await expect(button(t.voucherCheck.check)).toBeInViewport({ ratio: 0.99 });
     await code.fill('abcd-efgh');
     await button(t.voucherCheck.check).click();
     await expect(code).toHaveAccessibleDescription(t.error.network);
+    await expect(code).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByRole('alert')).toBeInViewport({ ratio: 0.99 });
+    await expect(button(t.retry)).toBeInViewport({ ratio: 0.99 });
     await expect(code).toHaveValue('abcd-efgh');
     await button(t.retry).click();
-    await expect(page.getByText(/Zostało 15/)).toBeVisible();
+    const result = page.getByRole('status').filter({ hasText: t.voucherCheck.remaining });
+    await expect(result).toContainText(/15\s*zł/);
+    await expect(result.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '30');
     expect(requests).toEqual(['ABCD-EFGH', 'ABCD-EFGH']);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });

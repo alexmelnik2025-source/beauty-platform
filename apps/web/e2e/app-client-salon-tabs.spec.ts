@@ -95,7 +95,7 @@ for (const width of [320, 390]) {
     await page.getByRole('button', { name: 'Mam bon podarunkowy' }).click();
     const code = page.getByRole('textbox', { name: 'Kod bonu' });
     await expect(code).toBeVisible();
-    await expect(code).not.toBeFocused();
+    await expect(code).toBeFocused();
     await code.fill('ABCD');
     const submit = page.getByRole('button', { name: 'Sprawdź', exact: true });
     await expect(submit).toBeEnabled();
@@ -104,7 +104,8 @@ for (const width of [320, 390]) {
     await expect(submit).toBeInViewport({ ratio: 0.99 });
     await submit.click({ trial: true });
     await expect(code).toBeFocused();
+    await page.getByRole('button', { name: 'Zamknij', exact: true }).click();
+    await expect(code).toHaveCount(0);
     await tabs.nth(1).click();
-    await expect(code).not.toBeFocused();
   });
 }

@@ -192,10 +192,15 @@ test('"Twoi specjaliści" in the client app books the usual specialist in one ta
     const signIn = await waitForEmail(CLIENT, /Kod logowania do Twoich wizyt/);
     await app.getByLabel('Kod z e-maila').fill(/\b(\d{6})\b/.exec(signIn.text)![1]!);
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
-    const mine = app.getByRole('region', { name: 'Twoi specjaliści' });
+    const mine = app.getByRole('region', { name: 'Zapisz ponownie' });
     await expect(mine.getByText('Kasia', { exact: true })).toBeVisible();
-    await expect(mine.getByText('Strzyżenie fade · wizyty: 2')).toBeVisible();
-    await expect(mine.getByText('Marek', { exact: true })).toHaveCount(0);
+    await expect(mine.getByText('K', { exact: true })).toBeVisible();
+    await expect(mine.getByText('Strzyżenie fade · wizyty: 2')).toHaveCount(0);
+    await expect(mine.getByText('Marek', { exact: true })).toBeVisible();
+    await expect(mine.getByRole('button')).toHaveCount(3);
+    for (const [index, name] of ['Ilian', 'Kasia', 'Marek'].entries()) {
+      await expect(mine.getByRole('button').nth(index)).toHaveAccessibleName('Umów u: ' + name);
+    }
     await shot(app, '165d-client-app-my-specialists');
     // Task 293: "Twoje wizyty" on top of the history in the app.
     await app.getByRole('tab', { name: 'Minione', exact: true }).click();
@@ -208,11 +213,11 @@ test('"Twoi specjaliści" in the client app books the usual specialist in one ta
     // Task 298: only the second salon's visit.
     const salons = app.getByRole('group', { name: 'Salony' });
     await salons.getByRole('button', { name: SALON2 }).click();
-    await expect(app.getByText(/^u: Ilian ·/)).toBeVisible();
-    await expect(app.getByText(/^u: Kasia ·/)).toHaveCount(0);
+    await expect(app.getByText(/^Ilian ·/)).toBeVisible();
+    await expect(app.getByText(/^Kasia ·/)).toHaveCount(0);
     await shot(app, '298-client-app-history-salon');
     await salons.getByRole('button', { name: 'Wszystkie' }).click();
-    await expect(app.getByText(/^u: Kasia ·/).first()).toBeVisible();
+    await expect(app.getByText(/^Kasia ·/).first()).toBeVisible();
     await app.getByRole('tab', { name: 'Nadchodzące', exact: true }).click();
     await mine.getByRole('button', { name: 'Umów u: Kasia' }).click();
     await expect(app.getByRole('heading', { name: 'Wybierz termin' })).toBeVisible();

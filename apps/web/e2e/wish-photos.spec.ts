@@ -406,7 +406,8 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
 
     // Task 80j: signed in, the visit card in "Moje wizyty" shows the photo; removable before the visit.
     await app.getByRole('button', { name: 'Moje wizyty', exact: true }).click();
-    await expect(app.getByText(`Zalogowano jako ${CLIENT3}`)).toBeVisible();
+    await expect(app.getByRole('tab', { name: 'Nadchodzące', selected: true })).toBeVisible();
+    await expect(app.getByText(`Zalogowano jako ${CLIENT3}`)).toHaveCount(0);
     await app
       .getByRole('button', { name: new RegExp(`Strzyżenie fade, ${SALON}`) })
       .first()

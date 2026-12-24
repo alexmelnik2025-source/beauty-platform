@@ -222,6 +222,7 @@ test('voucher code, error and review filters fit at 200%', async ({ page }) => {
   await fits(code);
   await tap(button(page, t.voucherCheck.check));
   await fits(page.getByRole('alert').filter({ hasText: t.voucherCheck.notFound }));
+  await tap(button(page, t.voucherCheck.close));
   const reviews = page.getByRole('region', { name: t.salonReviews.title });
   await fits(reviews.getByText(review.text));
   await fits(reviews.getByText(/Aleksandra Nowak/));
