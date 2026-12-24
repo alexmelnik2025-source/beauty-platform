@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { memo, useEffect, useId, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale } from '../api';
 import { formatKm, formatPrice } from '../format';
@@ -18,7 +18,7 @@ const NEARBY_COUNT = 3;
  * salons of the catalogue nearest to this one (within 30 km), with the distance, "Otwarte teraz",
  * the stars and the lowest price; a tap opens that salon. Nothing without neighbours.
  */
-export function NearbySalons(props: {
+export const NearbySalons = memo(function NearbySalons(props: {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
@@ -30,11 +30,12 @@ export function NearbySalons(props: {
 
   const detailsId = useId();
   const [attempt, setAttempt] = useState(0);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ reason: unknown } | null>(null);
+  const error = failure ? errorText(failure.reason, t) : '';
 
   useEffect(() => {
-    setSalons([]);
-    setError('');
+    setSalons((old) => (old.length ? [] : old));
+    setFailure(null);
     const controller = new AbortController();
     withNetworkTimeout(
       api.directory(
@@ -48,12 +49,12 @@ export function NearbySalons(props: {
       .catch((reason) => {
         if (controller.signal.aborted) return;
         controller.abort();
-        setError(errorText(reason, t));
+        setFailure({ reason });
       });
     return () => {
       controller.abort();
     };
-  }, [api, slug, locale, attempt, t]);
+  }, [api, slug, locale, attempt]);
 
   if (!error && salons.length === 0) return null;
   return (
@@ -114,7 +115,7 @@ export function NearbySalons(props: {
       </View>
     </Card>
   );
-}
+});
 
 const styles = StyleSheet.create({
   section: { color: colors.ink, fontSize: 17, fontWeight: '700' },

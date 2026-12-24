@@ -1,5 +1,5 @@
 import { withNetworkTimeout } from '../withNetworkTimeout';
-import { useCallback, useEffect, useId, useRef, useState, type ComponentRef } from 'react';
+import { memo, useCallback, useEffect, useId, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -114,11 +114,23 @@ export function mergeSalons(previous: DirectorySalon[], incoming: DirectorySalon
 
 type CatalogResult = { data: PublicSalonDirectory } | { error: unknown };
 
+type CatalogRequest = { current: AbortController | null; page?: number };
+
 export async function readCatalogPage(
-  request: { current: AbortController | null },
+  request: CatalogRequest,
   read: (signal: AbortSignal) => Promise<PublicSalonDirectory>,
   commit: (result: CatalogResult) => void,
+  page?: number,
 ) {
+  // A changed query aborts the controller in effect cleanup. Ignore double taps within it.
+  if (
+    page !== undefined &&
+    request.page === page &&
+    request.current &&
+    !request.current.signal.aborted
+  )
+    return;
+  request.page = page;
   request.current?.abort();
   const controller = new AbortController();
   request.current = controller;
@@ -131,7 +143,10 @@ export async function readCatalogPage(
     commit({ error });
     return;
   }
-  if (!controller.signal.aborted) commit({ data });
+  if (!controller.signal.aborted) {
+    request.page = undefined;
+    commit({ data });
+  }
 }
 
 /**
@@ -184,7 +199,7 @@ export function CatalogScreen(props: {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const failedPage = useRef(1);
-  const request = useRef<AbortController | null>(null);
+  const [request] = useState<CatalogRequest>(() => ({ current: null }));
   const covered = useRef(false);
   const [mapVisible, setMapVisible] = useState(true);
   const pending = useRef<{ nextPage: number; append: boolean; refresh: boolean } | null>(null);
@@ -203,6 +218,7 @@ export function CatalogScreen(props: {
   const chosen = languages ?? EMPTY_LANGUAGES;
   const choose = (next: SpokenLanguage[]) => {
     leaveLocationLookup();
+    if (!next.length && languages?.length === 0) return;
     setLanguages(next);
     void catalogLanguagesStore.set(next);
   };
@@ -216,7 +232,7 @@ export function CatalogScreen(props: {
       if (covered.current) return;
       setBusy(true);
       setError('');
-      if (!append) setItems([]);
+      if (!append) setItems((old) => (old.length ? [] : old));
       await readCatalogPage(
         request,
         (signal) =>
@@ -248,15 +264,16 @@ export function CatalogScreen(props: {
           setPageCount(res.pageCount);
           setTotal(res.total);
         },
+        nextPage,
       );
     },
-    [api, locale, languages, specialty, search, near, openNow, bestRated, typing],
+    [api, locale, languages, specialty, search, near, openNow, bestRated, typing, request],
   );
 
   useEffect(() => {
     void load(1, false);
     return () => request.current?.abort();
-  }, [load]);
+  }, [load, request]);
 
   // A permission prompt can finish after the client has already chosen manual search.
   const leaveLocationLookup = () => {
@@ -291,7 +308,7 @@ export function CatalogScreen(props: {
       request.current?.abort();
       onOpen(salon);
     },
-    [onOpen],
+    [onOpen, request],
   );
   const selectView = (next: 'map' | 'list') => {
     leaveLocationLookup();
@@ -301,53 +318,7 @@ export function CatalogScreen(props: {
   const shown = showResults ? items : [];
   const renderSalon = useCallback(
     ({ item: s }: { item: DirectorySalon }) => (
-      <View role="article" aria-label={s.name}>
-        <Card>
-          <Text role="heading" aria-level={2} style={styles.name}>
-            {s.name}
-          </Text>
-          <Text style={styles.text}>{addressText(s)}</Text>
-          <OpenNow salon={s} t={t} locale={locale} />
-          {s.distanceKm !== null ? (
-            <Text style={styles.small}>
-              {fill(t.catalog.distance, { km: formatKm(s.distanceKm, locale) })}
-            </Text>
-          ) : null}
-          <SalonRating salon={s} t={t} locale={locale} style={styles.price} />
-          {s.priceFromGrosze !== null ? (
-            <Text style={styles.price}>
-              {fill(t.catalog.priceFrom, {
-                price: formatPrice(s.priceFromGrosze, s.currency, locale),
-              })}
-            </Text>
-          ) : null}
-          {chosen.length > 0 && s.staffSpeaking ? (
-            <Text style={styles.small}>
-              {fill(t.catalog.speakingStaff, {
-                language: chosen.map((l) => t.spoken[l]).join(', '),
-                n: String(s.staffSpeaking),
-              })}
-            </Text>
-          ) : null}
-          {s.languages.length > 0 ? (
-            <Text
-              role="note"
-              aria-label={`${t.salon.speaks}: ${s.languages.map((l) => t.spoken[l]).join(', ')}`}
-              style={styles.small}
-            >
-              {t.salon.speaks}: {s.languages.map((l) => t.spoken[l]).join(', ')}
-            </Text>
-          ) : null}
-          <View style={{ marginTop: 8 }}>
-            <Button
-              kind="secondary"
-              label={t.catalog.open}
-              a11yLabel={`${t.catalog.open}, ${s.name}`}
-              onPress={() => openSalon(s)}
-            />
-          </View>
-        </Card>
-      </View>
+      <SalonRow s={s} chosen={chosen} t={t} locale={locale} openSalon={openSalon} />
     ),
     [chosen, openSalon, t, locale],
   );
@@ -637,6 +608,67 @@ export function CatalogScreen(props: {
     </>
   );
 }
+
+const SalonRow = memo(function SalonRow({
+  s,
+  chosen,
+  t,
+  locale,
+  openSalon,
+}: {
+  s: DirectorySalon;
+  chosen: SpokenLanguage[];
+  t: Dictionary;
+  locale: Locale;
+  openSalon: (salon: DirectorySalon) => void;
+}) {
+  const spoken = s.languages.map((l) => t.spoken[l]).join(', ');
+  return (
+    <View role="article" aria-label={s.name}>
+      <Card>
+        <Text role="heading" aria-level={2} style={styles.name}>
+          {s.name}
+        </Text>
+        <Text style={styles.text}>{addressText(s)}</Text>
+        <OpenNow salon={s} t={t} locale={locale} />
+        {s.distanceKm !== null ? (
+          <Text style={styles.small}>
+            {fill(t.catalog.distance, { km: formatKm(s.distanceKm, locale) })}
+          </Text>
+        ) : null}
+        <SalonRating salon={s} t={t} locale={locale} style={styles.price} />
+        {s.priceFromGrosze !== null ? (
+          <Text style={styles.price}>
+            {fill(t.catalog.priceFrom, {
+              price: formatPrice(s.priceFromGrosze, s.currency, locale),
+            })}
+          </Text>
+        ) : null}
+        {chosen.length > 0 && s.staffSpeaking ? (
+          <Text style={styles.small}>
+            {fill(t.catalog.speakingStaff, {
+              language: chosen.map((l) => t.spoken[l]).join(', '),
+              n: String(s.staffSpeaking),
+            })}
+          </Text>
+        ) : null}
+        {s.languages.length > 0 ? (
+          <Text role="note" aria-label={`${t.salon.speaks}: ${spoken}`} style={styles.small}>
+            {t.salon.speaks}: {spoken}
+          </Text>
+        ) : null}
+        <View style={{ marginTop: 8 }}>
+          <Button
+            kind="secondary"
+            label={t.catalog.open}
+            a11yLabel={`${t.catalog.open}, ${s.name}`}
+            onPress={() => openSalon(s)}
+          />
+        </View>
+      </Card>
+    </View>
+  );
+});
 
 const styles = StyleSheet.create({
   group: { gap: 14 },

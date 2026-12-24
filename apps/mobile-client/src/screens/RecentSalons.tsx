@@ -24,12 +24,24 @@ export const RecentSalons = memo(function RecentSalons(props: {
       </Text>
       <View style={width <= 390 || fontScale >= 1.3 ? styles.recentColumn : styles.recentRow}>
         {props.recent.map((salon) => (
-          <View key={salon.slug} style={styles.salon}>
-            <Button kind="link" label={salon.name} onPress={() => props.onOpen(salon)} />
-          </View>
+          <RecentLink key={salon.slug} slug={salon.slug} name={salon.name} onOpen={props.onOpen} />
         ))}
       </View>
       <Button kind="link" label={t.catalog.recentClear} onPress={props.onClear} />
+    </View>
+  );
+});
+
+const RecentLink = memo(function RecentLink({
+  slug,
+  name,
+  onOpen,
+}: RecentSalon & {
+  onOpen: (salon: RecentSalon) => void;
+}) {
+  return (
+    <View style={styles.salon}>
+      <Button kind="link" label={name} onPress={() => onOpen({ slug, name })} />
     </View>
   );
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
   Image,
@@ -30,7 +30,7 @@ function focusSalonHeading(heading: ComponentRef<typeof View> | null) {
  * card: photo, name, address, how many specialists speak the chosen language, whether there is
  * a free time today, "Umów" → the salon's page.
  */
-export function SalonMap(props: {
+export const SalonMap = memo(function SalonMap(props: {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
@@ -42,7 +42,7 @@ export function SalonMap(props: {
   /** A salon detail page already identifies its pin. Tapping it opens directions. */
   directionsOnly?: boolean;
 }) {
-  const { t } = props;
+  const { t, directionsOnly, onOpen, languages } = props;
   const heading = useRef<ComponentRef<typeof View>>(null);
   const [width, setWidth] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
@@ -72,22 +72,70 @@ export function SalonMap(props: {
     focusSalonHeading(heading.current);
   }, [salon?.slug]);
 
+  const activeSlug = props.visible ? salon?.slug : undefined;
   useEffect(() => {
     setFreeToday(null);
-    if (!selected || !props.visible) return;
+    if (!activeSlug) return;
     const controller = new AbortController();
     props.api
-      .freeToday(selected, { locale: props.locale, signal: controller.signal })
+      .freeToday(activeSlug, { locale: props.locale, signal: controller.signal })
       .then((res) => !controller.signal.aborted && setFreeToday(res.staffIds.length > 0))
       .catch(() => undefined);
     return () => controller.abort();
-  }, [props.api, props.locale, props.visible, selected]);
+  }, [props.api, props.locale, activeSlug]);
 
   // A salon filtered away closes its card.
-  const slugs = points.map((s) => s.slug).join('|');
   useEffect(() => {
-    if (selected && !slugs.split('|').includes(selected)) setSelected(null);
-  }, [slugs, selected]);
+    if (selected && !salon) setSelected(null);
+  }, [salon, selected]);
+
+  const { attempt } = tiles;
+  const tileImages = useMemo(
+    () =>
+      layout?.tiles.map((tile) => (
+        <Image
+          key={`${attempt}/${tile.key}`}
+          accessible={false}
+          source={{ uri: tile.url }}
+          style={[styles.tile, { left: tile.x, top: tile.y }]}
+          onError={() =>
+            setTiles((current) =>
+              current.attempt !== attempt || current.failed.includes(tile.key)
+                ? current
+                : { ...current, failed: [...current.failed, tile.key] },
+            )
+          }
+        />
+      )),
+    [attempt, layout],
+  );
+  const markers = useMemo(
+    () =>
+      layout?.markers.map(({ item, x, y }) => {
+        const on = item.slug === selected;
+        const speaking = languages.length > 0 ? item.staffSpeaking : null;
+        return (
+          <Pressable
+            key={item.slug}
+            accessibilityRole="button"
+            accessibilityLabel={fill(t.catalog.marker, { name: item.name })}
+            accessibilityState={{ selected: on }}
+            aria-pressed={on}
+            onPress={() => {
+              if (directionsOnly) onOpen(item);
+              else if (on) focusSalonHeading(heading.current);
+              else setSelected(item.slug);
+            }}
+            style={[styles.marker, { left: x - MARKER_SIZE / 2, top: y - MARKER_SIZE / 2 }]}
+          >
+            <View style={[styles.pin, on && styles.pinOn]}>
+              {speaking ? <Text style={styles.markerText}>{speaking}</Text> : null}
+            </View>
+          </Pressable>
+        );
+      }),
+    [layout, selected, languages, t, directionsOnly, onOpen],
+  );
 
   return (
     <View style={{ gap: 10 }}>
@@ -97,44 +145,8 @@ export function SalonMap(props: {
         style={[styles.map, { minHeight: height }]}
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       >
-        {layout?.tiles.map((tile) => (
-          <Image
-            key={`${tiles.attempt}/${tile.key}`}
-            accessible={false}
-            source={{ uri: tile.url }}
-            style={[styles.tile, { left: tile.x, top: tile.y }]}
-            onError={() =>
-              setTiles((current) =>
-                current.attempt !== tiles.attempt || current.failed.includes(tile.key)
-                  ? current
-                  : { ...current, failed: [...current.failed, tile.key] },
-              )
-            }
-          />
-        ))}
-        {layout?.markers.map(({ item, x, y }) => {
-          const on = item.slug === selected;
-          const speaking = props.languages.length > 0 ? item.staffSpeaking : null;
-          return (
-            <Pressable
-              key={item.slug}
-              accessibilityRole="button"
-              accessibilityLabel={fill(t.catalog.marker, { name: item.name })}
-              accessibilityState={{ selected: on }}
-              aria-pressed={on}
-              onPress={() => {
-                if (props.directionsOnly) props.onOpen(item);
-                else if (on) focusSalonHeading(heading.current);
-                else setSelected(item.slug);
-              }}
-              style={[styles.marker, { left: x - MARKER_SIZE / 2, top: y - MARKER_SIZE / 2 }]}
-            >
-              <View style={[styles.pin, on && styles.pinOn]}>
-                {speaking ? <Text style={styles.markerText}>{speaking}</Text> : null}
-              </View>
-            </Pressable>
-          );
-        })}
+        {tileImages}
+        {markers}
         {width > 0 && (!hasMarkers || offline) ? (
           <View
             style={[
@@ -236,7 +248,7 @@ export function SalonMap(props: {
       </Pressable>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   map: {
