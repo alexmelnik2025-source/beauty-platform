@@ -1,5 +1,5 @@
 import { test, type Page } from '@playwright/test';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize } from 'node:path';
@@ -21,6 +21,17 @@ const TYPES: Record<string, string> = {
 export async function serveApp(app: string): Promise<{ url: string; server: Server }> {
   const root = join(process.cwd(), '..', app, 'dist');
   if (!existsSync(join(root, 'index.html'))) throw new Error(`${root} is not built`);
+  // Run before Expo in every mobile preview, including reloads and deep links.
+  const html = readFileSync(join(root, 'index.html'), 'utf8').replace(
+    '<head>',
+    `<head>
+    <script>
+      delete Intl.NumberFormat.prototype.formatToParts;
+      delete Intl.PluralRules;
+      delete Intl.RelativeTimeFormat;
+      delete Intl.DisplayNames;
+    </script>`,
+  );
   const mocked = test.info().project.name === 'app-mocked';
   const api = new URL(process.env.API_URL ?? 'http://localhost:4000');
 
@@ -53,6 +64,10 @@ export async function serveApp(app: string): Promise<{ url: string; server: Serv
       file = join(root, 'index.html');
     }
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
+    if (file === join(root, 'index.html')) {
+      res.end(html);
+      return;
+    }
     createReadStream(file).pipe(res);
   });
   // Let the OS reserve a free port atomically for each preview, including on worker retries.

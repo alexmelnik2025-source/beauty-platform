@@ -52,12 +52,13 @@ export function reportMoney(currency: string, locale: keyof typeof INTL_LOCALE) 
     if (Number.isSafeInteger(grosze) && Math.abs(grosze) >= 2 ** 52) {
       const cents = grosze % 100;
       const whole = (grosze - cents) / 100;
-      return formatter
-        .formatToParts(whole)
-        .map((part) =>
-          part.type === 'fraction' ? String(Math.abs(cents)).padStart(2, '0') : part.value,
-        )
-        .join('');
+      if (!cents) return formatter.format(whole);
+      const digits = formatter.resolvedOptions().maximumFractionDigits;
+      if (!digits)
+        return formatter.format(whole + Math.sign(cents) * Math.round(Math.abs(cents) / 100));
+      // The supported locales use Latin digits. Replace only the trailing fractional zeros.
+      const fraction = String(Math.abs(cents)).padStart(2, '0').padEnd(digits, '0');
+      return formatter.format(whole).replace(/0+(?=\D*$)/, fraction);
     }
     return formatter.format(grosze / 100);
   };

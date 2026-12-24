@@ -27,6 +27,45 @@ const product = {
   priceGrosze: 4200,
   available: true,
 };
+test('iPhone Intl: Market, product, basket and salon products open with prices', async ({
+  page,
+}) => {
+  const t = DICTIONARIES.pl;
+  const cart = cartText.pl;
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.route('**/v1/**', (route) => route.fulfill({ status: 404, json: {} }));
+  await recentMarketSalons(page, salon);
+  await mockMarketSalon(page, salon);
+  await page.route(shopUrl, (route) => route.fulfill({ json: salonStock([product]) }));
+  await page.goto(app.url);
+  expect(
+    await page.evaluate(() => [
+      typeof Intl.NumberFormat.prototype.formatToParts,
+      typeof Intl.PluralRules,
+      typeof Intl.RelativeTimeFormat,
+      typeof Intl.DisplayNames,
+      typeof Intl.DateTimeFormat.prototype.formatToParts,
+    ]),
+  ).toEqual(['undefined', 'undefined', 'undefined', 'undefined', 'function']);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.getByRole('tab', { name: t.navigation.market, exact: true }).click();
+  const row = page.getByRole('button', { name: /^Serum,/ });
+  await expect(row).toContainText('42 zł');
+  await row.click();
+  const title = page.getByRole('heading', { name: product.name, exact: true });
+  await expect(title).toBeVisible();
+  await button(cart.pickup).click();
+  await expect(page.getByRole('heading', { name: cart.seller + ' · ' + salon.name })).toBeVisible();
+  await button(cart.close).click();
+  await page.getByRole('link', { name: salon.name, exact: true }).click();
+  await button(t.shop.title).click();
+  await expect(row).toContainText('42 zł');
+  await row.click();
+  await expect(title).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 const service = {
   id: '22400000-0000-4000-8000-000000000001',
   name: 'Laminacja',
