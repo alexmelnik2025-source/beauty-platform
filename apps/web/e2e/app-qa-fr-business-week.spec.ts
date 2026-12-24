@@ -342,7 +342,7 @@ async function closeDay(
   goods: number,
 ) {
   const till = page.getByTestId('till');
-  await till.getByRole('button', { name: 'Zamknij kasę' }).click();
+  await page.getByRole('button', { name: 'Zamknij kasę' }).click();
   const form = till.getByTestId('till-close-form');
   await expect(form.getByText('Gotówka za wizyty tego dnia: ' + money(total))).toBeVisible();
   if (goods)
@@ -389,6 +389,7 @@ for (const width of [320, 1280]) {
             ]);
             const instant = f.date + (outcome === 'rescheduled' ? 'T08:00:00Z' : 'T18:00:00Z');
             await openDay(page, app.url, tokens.refreshToken, instant);
+            await page.getByTestId('calendar-summary-action').click();
             const till = page.getByTestId('till');
             await expect(
               till.getByText(
@@ -396,6 +397,7 @@ for (const width of [320, 1280]) {
               ),
             ).toBeVisible();
             await expectStock(request, f, openingStock);
+            await page.getByTestId('day-summary-back').click();
             await performVisit(page, outcome);
             await expectStock(request, f, stock);
 
@@ -411,6 +413,7 @@ for (const width of [320, 1280]) {
                 [balm, 3, outcome === 'all' ? 'handed' : 'reserved'],
               ]);
             }
+            await page.getByTestId('calendar-summary-action').click();
             await expect(till.getByText(/^Gotówka /)).toBeVisible();
             // B6 (PR #173): the owner's header currently omits sold products.
             // Check the whole receipt in the persisted till close below for every outcome.
@@ -425,9 +428,10 @@ for (const width of [320, 1280]) {
             }
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
             if (role === 'staff') {
-              await expect(till.getByRole('button', { name: 'Zamknij kasę' })).toHaveCount(0);
+              await expect(page.getByRole('button', { name: 'Zamknij kasę' })).toHaveCount(0);
               const ownerPage = await context.newPage();
               await openDay(ownerPage, app.url, f.owner.refreshToken, instant);
+              await ownerPage.getByTestId('calendar-summary-action').click();
               await closeDay(ownerPage, request, f, services + goods, goods);
             } else {
               await closeDay(page, request, f, services + goods, goods);

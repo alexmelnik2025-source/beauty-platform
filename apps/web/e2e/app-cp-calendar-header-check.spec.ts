@@ -125,16 +125,35 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             await expect(summary).not.toContainText('999');
           }
           await expectAuditTextFits(header);
+          await expect(page.getByTestId('day-summary-screen')).toHaveCount(0);
+          await expect(page.getByTestId('clients-now')).toHaveCount(0);
+          await expect(page.getByTestId('till')).toHaveCount(0);
+          const scroll = page.getByTestId('day-scroll');
+          const position = await scroll.evaluate((el) => el.scrollTop);
           await action.click();
-          await expect(action).toHaveAccessibleName(back);
-          await expect(action).toHaveAttribute('aria-expanded', 'true');
-          await expect(page.getByTestId('calendar-columns')).toHaveCount(0);
+          const screen = page.getByTestId('day-summary-screen');
+          await expect(
+            screen.getByRole('heading', { name: open.split(' · ')[1]!, exact: true }),
+          ).toBeVisible();
+          await expect(
+            screen.getByRole('group', {
+              name: t.day.visits + ' (' + (role === 'owner' ? 2 : 1) + ')',
+              exact: true,
+            }),
+          ).toBeVisible();
+          await expect(page.getByTestId('day-summary-back')).toHaveAccessibleName(back);
+          await expect(page.getByTestId('calendar-columns')).toBeHidden();
+          await expect(page.getByRole('tablist')).toHaveCount(0);
+          await expectAuditTextFits(screen);
           if (role === 'staff') {
             await expect(page.getByText('Client 0', { exact: true })).toBeVisible();
             await expect(page.getByText('Client 1', { exact: true })).toHaveCount(0);
             await expect(page.getByTestId('till')).toHaveCount(0);
             expect(reads).toEqual([]);
           }
+          await page.getByTestId('day-summary-back').click();
+          await expect(screen).toHaveCount(0);
+          await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(position);
           await page.getByTestId('day-' + tomorrow).click();
           await expect(summary).toContainText(empty);
           await expect(summary).not.toContainText('999');
@@ -146,8 +165,8 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await page.getByTestId('day-' + tomorrow).click();
           await expect(summary).toContainText(empty);
           await expect(page.getByRole('alert').filter({ hasText: t.error.generic })).toHaveCount(0);
-          await action.click();
-          await expect(action).toHaveAttribute('aria-expanded', 'false');
+          await expect(action).toBeVisible();
+          await expect(screen).toHaveCount(0);
           await expect(page.getByTestId(/^calendar-column-/)).toHaveCount(1);
           if (role === 'owner')
             await expect(filter.getByRole('button', { pressed: true })).toHaveAccessibleName(
@@ -295,6 +314,7 @@ test.describe('touch', () => {
     await (await response).finished();
     await page.getByTestId('calendar-summary-action').click();
     await expect(page.getByText(pl.day.empty, { exact: true })).toBeVisible();
+    await page.getByTestId('day-summary-back').click();
     await expect(summary).toContainText('0 wizyt');
     expect(writes).toBe(1);
   });

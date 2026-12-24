@@ -1,5 +1,6 @@
 export const calendarHeaderWords = {
   pl: {
+    byStaff: 'Według specjalistów',
     title: 'Podsumowanie dnia',
     open: 'Otwórz',
     back: 'Kalendarz',
@@ -9,6 +10,7 @@ export const calendarHeaderWords = {
     visits: { one: 'wizyta', few: 'wizyty', other: 'wizyt' },
   },
   en: {
+    byStaff: 'By specialist',
     title: 'Day summary',
     open: 'Open',
     back: 'Calendar',
@@ -18,6 +20,7 @@ export const calendarHeaderWords = {
     visits: { one: 'visit', few: 'visits', other: 'visits' },
   },
   uk: {
+    byStaff: 'За майстрами',
     title: 'Підсумок дня',
     open: 'Відкрити',
     back: 'Календар',
@@ -27,6 +30,7 @@ export const calendarHeaderWords = {
     visits: { one: 'візит', few: 'візити', other: 'візитів' },
   },
   ru: {
+    byStaff: 'По мастерам',
     title: 'Итог дня',
     open: 'Открыть',
     back: 'Календарь',
@@ -36,6 +40,7 @@ export const calendarHeaderWords = {
     visits: { one: 'визит', few: 'визита', other: 'визитов' },
   },
   sq: {
+    byStaff: 'Sipas specialistit',
     title: 'Përmbledhja e ditës',
     open: 'Hap',
     back: 'Kalendari',
@@ -45,6 +50,7 @@ export const calendarHeaderWords = {
     visits: { one: 'vizitë', few: 'vizita', other: 'vizita' },
   },
   tr: {
+    byStaff: 'Uzmana göre',
     title: 'Gün özeti',
     open: 'Aç',
     back: 'Takvim',

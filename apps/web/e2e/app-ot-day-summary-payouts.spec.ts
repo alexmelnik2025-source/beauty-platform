@@ -90,6 +90,7 @@ for (const width of [320, 390]) {
         );
         await page.goto(preview());
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+        await page.getByTestId('calendar-summary-action').click();
         const toggle = page.getByRole('button', { name: 'Podsumowanie dnia', exact: true });
         await toggle.click();
         const card = page.getByRole('heading', { name: 'Anna', exact: true }).locator('..');

@@ -117,14 +117,14 @@ for (const width of [320, 390]) {
         }
         await expect(page.getByTestId('calendar-visit-new')).toContainText('Nowa · potwierdź');
         await mode.click();
-        await expect(mode).toHaveAttribute('aria-expanded', 'true');
-        await expect(mode).toHaveText('‹ Kalendarz');
-        await expectAuditTextFits(header);
-        await expect(page.getByTestId('calendar-visit-paid')).toHaveCount(0);
+        await expect(mode).toBeHidden();
+        await expect(page.getByTestId('day-summary-back')).toHaveText('‹ Kalendarz');
+        await expectAuditTextFits(page.getByTestId('day-summary-screen'));
+        await expect(page.getByTestId('calendar-visit-paid')).toBeHidden();
         const row = page.getByRole('button', { name: /Klient paid · Strzyżenie/ });
         await expect(row).toContainText('Matcha');
         await expect(row).not.toContainText(/600100200|Potwierdzona|private note|Anna/);
-        await mode.click();
+        await page.getByTestId('day-summary-back').click();
         await expect(page.getByTestId('calendar-visit-paid')).toBeVisible();
       } finally {
         app.server.close();

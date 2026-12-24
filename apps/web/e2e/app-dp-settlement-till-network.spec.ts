@@ -74,6 +74,7 @@ for (const role of ['staff', 'owner'] as const) {
       { times: 1 },
     );
     await page.goto(preview());
+    await page.getByTestId('calendar-summary-action').click();
     await expect.poll(() => stalled).toBe(true);
     await page.clock.fastForward(16000);
     await button(t.offline.retry).click();

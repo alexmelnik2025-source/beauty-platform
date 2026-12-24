@@ -49,13 +49,13 @@ export function useCalendarNavigation() {
   return navigation;
 }
 
-/** DayOverview mounts once the selected day's own data is ready, including on a retry. */
-export function useCalendarJump(calendar: Calendar, date: string, staffId: string | null) {
+/** Wait for the selected day to load, including on a retry. */
+export function useCalendarJump(calendar: Calendar | null, date: string, staffId: string | null) {
   const { jump, strip } = useCalendarNavigation();
   const { fontScale } = useWindowDimensions();
   useLayoutEffect(() => {
     const target = jump.current;
-    if (!target || target.date !== date) return;
+    if (calendar?.from !== date || !target || target.date !== date) return;
     let active = true;
     const frame = requestAnimationFrame(() => {
       const view = target.viewport.current;

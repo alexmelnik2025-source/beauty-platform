@@ -204,8 +204,9 @@ for (const locale of LOCALES) {
     await stepCalendarDay(page, -1);
     const visit = page.getByRole('button', { name: /Jan Nowak · Strzyżenie$/ });
     await expect(visit).toBeVisible();
-    // The till loads above yesterday's visits and moves the row under the pointer.
+    await page.getByTestId('calendar-summary-action').click();
     await expect(button(t.day.tillClose)).toBeVisible();
+    await page.getByTestId('day-summary-back').click();
     await visit.click();
     await expect(button(t.visit.back)).toBeVisible();
 

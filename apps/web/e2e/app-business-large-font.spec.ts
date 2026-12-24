@@ -154,8 +154,9 @@ test('day till opens the cash count with its full field label at double text siz
   page,
 }) => {
   await openTab(page, pl.navigation.calendar);
+  await page.getByTestId('calendar-summary-action').click();
   const till = page.getByTestId('till');
-  const open = till.getByRole('button', { name: pl.day.tillClose, exact: true });
+  const open = page.getByRole('button', { name: pl.day.tillClose, exact: true });
   await fits(open);
   await open.click();
   const name = fill(pl.day.tillCounted, { currency: 'PLN' });

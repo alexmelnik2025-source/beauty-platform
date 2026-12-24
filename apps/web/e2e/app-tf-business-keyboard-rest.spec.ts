@@ -147,6 +147,7 @@ for (const width of [320, 390]) {
         }),
       );
       await page.goto(url());
+      await page.getByTestId('calendar-summary-action').click();
       await button(page, d.tillClose).click();
       await keyboard(page, fill(d.tillCounted, { currency: 'PLN' }), d.tillSave, '1,345');
       await expect(page.getByText('! ' + d.tillInvalid, { exact: true })).toBeInViewport({

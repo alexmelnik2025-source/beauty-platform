@@ -185,8 +185,9 @@ for (const width of [320, 1280]) {
         writes.push(route);
       });
       await page.goto(app.url);
+      await page.getByTestId('calendar-summary-action').click();
       const box = page.getByTestId('till');
-      await box.getByRole('button', { name: t.day.tillClose, exact: true }).click();
+      await page.getByRole('button', { name: t.day.tillClose, exact: true }).click();
       const counted = box.getByRole('textbox', {
         name: fill(t.day.tillCounted, { currency: 'PLN' }),
       });

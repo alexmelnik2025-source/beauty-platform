@@ -102,9 +102,6 @@ test('changing a day filter reuses the day cards', async ({ page }) => {
   const reads = await prepare(page);
   await page.goto(app.url);
   const current = page.getByTestId('clients-now');
-  await expect(current.getByRole('heading')).toHaveAccessibleDescription(
-    t.clientsNow.openUntilMidnight,
-  );
   const setup = page.getByRole('group', { name: t.setup.title });
   await expect(setup.getByRole('button')).toBeVisible();
   const picker = page.getByRole('button', {
@@ -113,20 +110,28 @@ test('changing a day filter reuses the day cards', async ({ page }) => {
   });
   const paths = [base, publicPath, base + '/services', base + '/staff'];
   const initial = paths.map(reads);
-  await page.coverage.startJSCoverage();
+
   await page.getByTestId('calendar-filter').getByRole('button', { name: /Anna/ }).click();
   await expect(picker).toHaveAttribute('aria-pressed', 'false');
   await picker.click();
   await expect(picker).toHaveAttribute('aria-pressed', 'true');
+  expect(paths.map(reads)).toEqual(initial);
+  await page.getByTestId('calendar-summary-action').click();
+  await expect(current.getByRole('heading')).toHaveAccessibleDescription(
+    t.clientsNow.openUntilMidnight,
+  );
+  const opened = paths.map(reads);
+  await page.coverage.startJSCoverage();
   // Include one update inside the card as a positive control for the profiler.
   await current.getByRole('button').click();
   await expect(current.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
   expect(await renderCount(page, 'clients-now')).toBe(1);
+  await page.getByTestId('day-summary-back').click();
   await setup.getByRole('button', { name: `${t.navigation.more}: ${t.setup.title}` }).click();
   await expect(
     setup.getByRole('button', { name: `${t.navigation.more}: ${t.setup.title}` }),
   ).toHaveAttribute('aria-expanded', 'true');
-  expect(paths.map(reads)).toEqual(initial);
+  expect(paths.map(reads)).toEqual(opened);
 });
 
 test('returning to today discards the old pending hours', async ({ page }) => {
@@ -150,11 +155,16 @@ test('returning to today discards the old pending hours', async ({ page }) => {
     return route.fulfill({ json: hours(false) });
   });
   await page.goto(app.url);
+  await page.getByTestId('calendar-summary-action').click();
   await expect.poll(() => !!first).toBe(true);
   const card = page.getByTestId('clients-now');
+  await page.getByTestId('day-summary-back').click();
   await stepCalendarDay(page, 1);
+  await page.getByTestId('calendar-summary-action').click();
   await expect(card).toHaveCount(0);
+  await page.getByTestId('day-summary-back').click();
   await stepCalendarDay(page, -1);
+  await page.getByTestId('calendar-summary-action').click();
   await expect(card.getByRole('heading')).toHaveAccessibleDescription(t.clientsNow.closedNow);
   const finished = page.waitForEvent('requestfinished', (r) => r === first!.request());
   await first!.fulfill({ json: hours(true) });
@@ -236,7 +246,7 @@ test('returning to Base reuses its status and typing a count renders one stockta
   const stock = page.getByTestId('stocktake');
   await expect(stock.getByTestId('stocktake-row')).toHaveCount(products.length);
   const initialReads = reads(base + '/products');
-  await page.coverage.startJSCoverage();
+
   await stock
     .getByRole('textbox', {
       name: fill(t.products.stocktakeCount, { name: products[0]!.name }),

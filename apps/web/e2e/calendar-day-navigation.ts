@@ -23,7 +23,7 @@ export async function stepCalendarDay(page: Page, step: 1 | -1) {
 
 /** Pull down from the top of the day in the mobile web preview. */
 export async function refreshCalendarDay(page: Page) {
-  const scroll = page.getByTestId('day-scroll');
+  const scroll = page.getByTestId(/^(day-scroll|day-summary-scroll)$/).filter({ visible: true });
   await scroll.evaluate(async (element) => {
     element.scrollTop = 0;
     await new Promise<void>((resolve) =>

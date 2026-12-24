@@ -1,10 +1,9 @@
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Calendar, Locale, ServiceList } from '../api';
-import { useCalendarJump } from '../calendarNavigation';
 import { clock } from '../calendarTouch';
 import { DaySummaryPanel } from './DaySummaryPanel';
-import { calendarDate } from '../day';
+import { calendarHeaderWords } from './calendarHeaderWords';
 import { reportMoney } from '../reports';
 import { dayWindows, overview } from '../dayOverview';
 import { fill } from '../i18n';
@@ -28,7 +27,6 @@ interface Props extends DayWaitlistProps {
   canReport: boolean;
   canWait: boolean;
   mineId: string | null;
-  staffId: string | null;
 }
 
 function Tile(props: {
@@ -53,8 +51,7 @@ function Tile(props: {
 }
 
 export function DayOverview(props: Props) {
-  const { api, salon, date, today, calendar, t, locale, staffId, mineId } = props;
-  useCalendarJump(calendar, date, salon.role === 'staff' ? mineId : staffId);
+  const { api, salon, date, today, calendar, t, locale, mineId } = props;
   const network = useContext(BusinessNetworkContext);
   const [services, setServices] = useState<ServiceList | null>(null);
   const [expanded, setExpanded] = useState<'windows' | 'waiting' | null>(null);
@@ -84,10 +81,7 @@ export function DayOverview(props: Props) {
     };
   }, [network, api, salon, props.reload, hasShifts, date, today, retry]);
   const staff = salon.role === 'staff';
-  const visits = staffId
-    ? calendar.appointments.filter((v) => v.staff?.id === staffId)
-    : calendar.appointments;
-  const totals = overview(visits, date, props.canReport, staff ? mineId : undefined);
+  const totals = overview(calendar.appointments, date, props.canReport, staff ? mineId : undefined);
   // The remaining gaps change even when no calendar request is made.
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -100,9 +94,9 @@ export function DayOverview(props: Props) {
       !hasShifts || date < today
         ? []
         : services && (!staff || mineId)
-          ? dayWindows(calendar, services, date, staff ? mineId : staffId, now)
+          ? dayWindows(calendar, services, date, staff ? mineId : null, now)
           : null,
-    [calendar, services, date, staff, mineId, staffId, hasShifts, today, now],
+    [calendar, services, date, staff, mineId, hasShifts, today, now],
   );
   const waiting = !staff && date >= today && props.canWait;
   const currency = calendar.location.currency ?? salon.currency;
@@ -120,73 +114,73 @@ export function DayOverview(props: Props) {
     </View>
   );
   const progress = fill(t.day.arrived, { x: String(totals.arrived), y: String(totals.visits) });
-  const title = date === today ? t.day.today : calendarDate(date, locale);
+  const title = staff ? t.accounting.myDay : calendarHeaderWords[locale].byStaff;
   const render = (count: number | null, details: ReactNode) => (
-    <Card>
-      {props.canReport && date <= today ? (
-        <DaySummaryPanel
-          api={api}
-          salon={salon}
-          t={t}
-          locale={locale}
-          date={date}
-          currency={currency}
-          refresh={props.reload}
-          title={title}
-        />
-      ) : (
-        <Text accessibilityRole="header" style={styles.title}>
-          {title}
-        </Text>
-      )}
-      <View style={styles.row}>
-        {metric(totals.visits, t.day.visits)}
-        {metric(totals.clients, t.clients.open)}
-        {totals.expected !== null && metric(amount(totals.expected), t.day.ifAll)}
-      </View>
-      <View style={styles.track}>
-        <View
-          style={[
-            styles.fill,
-            { width: totals.visits ? `${(100 * totals.arrived) / totals.visits}%` : '0%' },
-          ]}
-        />
-      </View>
-      <Text style={styles.caption}>
-        {progress}
-        {totals.earned !== null && ' · ' + fill(t.day.earned, { amount: amount(totals.earned) })}
-      </Text>
-      <View style={styles.row}>
-        <Tile
-          name={t.day.windows}
-          label={date === today ? t.day.windowsToday : t.day.windows}
-          count={windows?.length ?? null}
-          open={expanded === 'windows'}
-          onPress={() => setExpanded(expanded === 'windows' ? null : 'windows')}
-        />
-        {waiting && (
-          <Tile
-            label={t.day.waiting}
-            count={count}
-            open={expanded === 'waiting'}
-            onPress={() => setExpanded(expanded === 'waiting' ? null : 'waiting')}
+    <>
+      <Card>
+        <View style={styles.row}>
+          {metric(totals.visits, t.day.visits)}
+          {metric(totals.clients, t.clients.open)}
+          {totals.expected !== null && metric(amount(totals.expected), t.day.ifAll)}
+        </View>
+        <View style={styles.track}>
+          <View
+            style={[
+              styles.fill,
+              { width: totals.visits ? `${(100 * totals.arrived) / totals.visits}%` : '0%' },
+            ]}
           />
-        )}
-      </View>
-      {expanded === 'windows' &&
-        (windows?.length ? (
-          windows.map((w) => (
-            <Text key={w.staffId + w.start}>
-              {w.name} · {clock(w.start)}–{clock(w.end)}
-            </Text>
-          ))
-        ) : failed && !windows ? (
-          <Button kind="secondary" label={t.retry} onPress={() => setRetry((n) => n + 1)} />
-        ) : (
-          <Text>{windows ? t.day.noWindows : t.loading}</Text>
-        ))}
-      {expanded === 'waiting' && details}
-    </Card>
+        </View>
+        <Text style={styles.caption}>
+          {progress}
+          {totals.earned !== null && ' · ' + fill(t.day.earned, { amount: amount(totals.earned) })}
+        </Text>
+        <View style={styles.row}>
+          <Tile
+            name={t.day.windows}
+            label={date === today ? t.day.windowsToday : t.day.windows}
+            count={windows?.length ?? null}
+            open={expanded === 'windows'}
+            onPress={() => setExpanded(expanded === 'windows' ? null : 'windows')}
+          />
+          {waiting && (
+            <Tile
+              label={t.day.waiting}
+              count={count}
+              open={expanded === 'waiting'}
+              onPress={() => setExpanded(expanded === 'waiting' ? null : 'waiting')}
+            />
+          )}
+        </View>
+        {expanded === 'windows' &&
+          (windows?.length ? (
+            windows.map((w) => (
+              <Text key={w.staffId + w.start}>
+                {w.name} · {clock(w.start)}–{clock(w.end)}
+              </Text>
+            ))
+          ) : failed && !windows ? (
+            <Button kind="secondary" label={t.retry} onPress={() => setRetry((n) => n + 1)} />
+          ) : (
+            <Text>{windows ? t.day.noWindows : t.loading}</Text>
+          ))}
+        {expanded === 'waiting' && details}
+      </Card>
+      {props.canReport && date <= today && (
+        <Card>
+          <DaySummaryPanel
+            api={api}
+            salon={salon}
+            t={t}
+            locale={locale}
+            date={date}
+            currency={currency}
+            refresh={props.reload}
+            title={title}
+          />
+        </Card>
+      )}
+    </>
   );
   return waiting ? <WaitlistSection {...props} renderSummary={render} /> : render(null, null);
 }
@@ -194,7 +188,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   metric: { flexGrow: 1, flexShrink: 1, flexBasis: 64, minWidth: 0 },
   number: { fontSize: 18, fontWeight: '700' },
-  title: { fontSize: 18, fontWeight: '700' },
   caption: { fontSize: 12, color: colors.muted },
   tile: {
     minWidth: 0,

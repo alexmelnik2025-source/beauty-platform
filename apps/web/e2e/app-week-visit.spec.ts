@@ -158,7 +158,8 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     const calendarHeader = page.getByTestId('calendar-header');
     await expect(calendarHeader.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     const listMode = calendarHeader.getByTestId('calendar-summary-action');
-    await expect(listMode).toHaveAttribute('aria-expanded', 'false');
+    await expect(listMode).toBeVisible();
+    await expect(page.getByTestId('day-summary-screen')).toHaveCount(0);
     await button('Obłożenie').click();
     await expect(page.getByText('Wizyty w tygodniu: 0')).toBeVisible();
     await page.addStyleTag({ content: 'html { -webkit-text-size-adjust: 130% !important; }' });
@@ -216,7 +217,7 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await bookedDay.click();
     await expect(page.getByTestId('week-' + date)).toBeVisible();
     await listMode.click();
-    await expect(listMode).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('day-summary-screen')).toBeVisible();
     await button(/^\d\d:\d\d Ewa Lis · Strzyżenie$/).click();
     await button('Odwołaj wizytę').click();
     const reason = page.getByLabel('Powód (klient go zobaczy)');
@@ -251,9 +252,14 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await expect(page.getByText(/^Wizyta przeniesiona\./)).toBeVisible();
     await expect(page.getByRole('heading', { name: '09:00–09:30' })).toBeVisible();
     await button('‹ Wróć').click();
-    await expect(page.getByText('Brak wizyt tego dnia.')).toBeVisible();
+    await expect(
+      page.getByTestId('day-summary-screen').getByText('Brak wizyt tego dnia.'),
+    ).toBeVisible();
+    await page.getByTestId('day-summary-back').click();
     await stepCalendarDay(page, 1);
+    await page.getByTestId('calendar-summary-action').click();
     await expect(button('09:00 Ewa Lis · Strzyżenie')).toBeVisible();
+    await page.getByTestId('day-summary-back').click();
 
     await button('Działania kalendarza').click();
     await button('Zablokuj czas').click();
@@ -262,7 +268,9 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await expectFitsPhone(page);
     await button('Zablokuj').click();
     await listMode.click();
-    await expect(listMode).toHaveAttribute('aria-expanded', 'false');
+    await page.getByTestId('day-summary-back').click();
+    await expect(listMode).toBeVisible();
+    await expect(page.getByTestId('day-summary-screen')).toHaveCount(0);
     const blockedTime = page.getByRole('button', {
       name: /Zablokowany czas .*Przerwa obiadowa.*12:00–13:00$/,
     });

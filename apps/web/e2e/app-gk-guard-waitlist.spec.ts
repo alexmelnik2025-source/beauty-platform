@@ -112,6 +112,7 @@ for (const lang of ['pl', 'en'] as const) {
       const list = { from: date, items: [waiting] };
       await reply(page, waitlist, list);
       await openSalon(page);
+      await page.getByTestId('calendar-summary-action').click();
       await page.getByRole('button', { name: new RegExp(t.day.waiting + '$') }).click();
       const clientName = page.getByText(customer.name, { exact: true });
       await scaleAuditText(page, clientName);

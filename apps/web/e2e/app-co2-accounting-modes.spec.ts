@@ -81,7 +81,9 @@ for (const width of [320, 390]) {
         return r.fulfill({ json: { ...(await location), version: 2, controlledAccounting: true } });
       });
       await page.goto(preview());
+      await page.getByTestId('calendar-summary-action').click();
       await expect(page.getByText(/8 klientów · 960\s*zł/)).toBeVisible();
+      await page.getByTestId('day-summary-back').click();
       await openBusinessMenu(page, 'Ustawienia');
       await page.getByRole('button', { name: 'Tryb rozliczeń' }).click();
       await enlargeText(page.getByText('Tryb rozliczeń', { exact: true }), width);
@@ -140,11 +142,14 @@ for (const width of [320, 390]) {
         }),
       );
       await page.goto(preview());
+      await page.getByTestId('calendar-summary-action').click();
       const count = page.getByRole('button', { name: 'Zamknij kasę', exact: true });
       await expect(page.getByText(/1 klient · 120\s*zł/)).toBeVisible();
       await expect(page.getByTestId('till-reminder')).toHaveCount(0);
       await expect(count).toHaveCount(0);
+      await page.getByTestId('day-summary-back').click();
       await stepCalendarDay(page, -1);
+      await page.getByTestId('calendar-summary-action').click();
       await fits(count, width);
       await expect(page.getByTestId('till-close-form')).toHaveCount(0);
       await count.click();
@@ -223,6 +228,7 @@ for (const width of [320, 390]) {
           });
         });
         await page.goto(preview());
+        await page.getByTestId('calendar-summary-action').click();
         const button = (name: string | RegExp) =>
           page.getByRole('button', { name, exact: typeof name === 'string' });
         const entry = button((own ? 'Mój dzień' : 'Kasa') + ' · 17.12');

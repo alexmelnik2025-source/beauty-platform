@@ -73,6 +73,7 @@ for (const width of [320, 390]) {
       await expect(header.getByText(/^(Tydz\.|Mies\.)$/)).toHaveCount(0);
       await expectAuditTextFits(header);
       await header.getByTestId('calendar-summary-action').click();
+      await page.getByTestId('day-summary-back').click();
       await load.click();
       await expect(page.getByText('14–20 grudnia')).toBeVisible();
       await expect(button('Wróć do dzisiaj')).toHaveCount(0);
@@ -94,10 +95,8 @@ for (const width of [320, 390]) {
       await button('Wróć do dzisiaj').click();
       await cell.click();
       await expect(page.getByTestId('week-' + thursday)).toBeAttached();
-      await expect(header.getByTestId('calendar-summary-action')).toHaveAttribute(
-        'aria-expanded',
-        'false',
-      );
+      await expect(header.getByTestId('calendar-summary-action')).toBeVisible();
+      await expect(page.getByTestId('day-summary-screen')).toHaveCount(0);
       await expect(page.getByTestId('calendar-visit-Anna')).toBeInViewport();
       await expect
         .poll(() => page.getByTestId('day-scroll').evaluate((el) => el.scrollTop))
