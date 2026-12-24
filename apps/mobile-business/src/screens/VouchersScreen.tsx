@@ -3,7 +3,7 @@ import { PendingVisitWrites } from './VisitCouponsSection';
 import { OfflineError, screenRead } from '../network';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import {
   ApiError,
@@ -37,7 +37,30 @@ import { csvTools, orderShareTools } from './csvTools';
 import type { PaymentMethod } from '../payment';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { invalidateVisitVoucherPayments } from './VisitVoucherSection';
-import type { SalonChoice } from './SalonsScreen';
+import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
+import { SalonReadCache } from './HistoryScreen';
+
+export const voucherLists = new SalonReadCache<GiftVoucherList>();
+
+export function replaceVoucher(list: GiftVoucherList, next: GiftVoucher): GiftVoucherList {
+  const old = list.vouchers.find((row) => row.id === next.id);
+  if (!old) return list;
+  // Remove the previous contribution before adding the new balance and expiry.
+  const removed = old.status === 'active' ? markCancelled(list, next)! : list;
+  const base =
+    removed === list
+      ? { ...list, vouchers: list.vouchers.map((row) => (row.id === next.id ? next : row)) }
+      : removed;
+  if (next.status !== 'active') return base;
+  const soon = base.expiringSoon;
+  return {
+    ...base,
+    activeBalanceGrosze: base.activeBalanceGrosze + next.balanceGrosze,
+    expiringSoon: endsSoon(next, soon.until)
+      ? { ...soon, count: soon.count + 1, balanceGrosze: soon.balanceGrosze + next.balanceGrosze }
+      : soon,
+  };
+}
 
 // Returning to the screen must not read the ledger before the previous write settles.
 const writes = new PendingVisitWrites();
@@ -147,6 +170,8 @@ function VoucherCard(props: {
   }, []);
 
   function trackWrite(operation: Promise<void>) {
+    voucherLists.clear(salon);
+    writes.track(salon, 'list', operation);
     writes.track(salon, 'id:' + voucher.id, operation);
     writes.track(salon, 'code:' + voucher.code, operation);
   }
@@ -509,6 +534,8 @@ export function VouchersScreen(props: {
   const [loadError, setLoadError] = useState('');
   const [loadingList, setLoadingList] = useState(false);
   const listRequest = useRef(0);
+  const selection = salonSelectionKey(salon);
+  const ledger = useRef<GiftVoucherList | null>(null);
   const [sale, setSale, clearSale] = useFormDraft<{
     amount?: string;
     validUntil?: string;
@@ -540,10 +567,15 @@ export function VouchersScreen(props: {
     const request = ++listRequest.current;
     setLoadingList(true);
     try {
-      await writes.waitFor(salon, 'sale');
+      await writes.waitFor(salon, 'list');
       if (request !== listRequest.current) return;
-      const next = await api.giftVouchers(salon.orgId, salon.locationId);
+      const next = await voucherLists.read(
+        salon,
+        () => api.giftVouchers(salon.orgId, salon.locationId),
+        selection,
+      );
       if (request !== listRequest.current) return;
+      ledger.current = next;
       setList(next);
       setLoadError('');
     } catch (e) {
@@ -551,7 +583,7 @@ export function VouchersScreen(props: {
     } finally {
       if (request === listRequest.current) setLoadingList(false);
     }
-  }, [api, manager, salon, t]);
+  }, [api, manager, salon, selection, t]);
 
   useEffect(() => {
     void load();
@@ -559,6 +591,26 @@ export function VouchersScreen(props: {
       listRequest.current++;
     };
   }, [load]);
+
+  const updateList = useCallback(
+    (voucher: GiftVoucher) => {
+      if (!manager) return;
+      const current = ledger.current;
+      const updated = current && replaceVoucher(current, voucher);
+      // A code lookup can reach a voucher outside the latest 500. Only the server knows its prior contribution.
+      if (!updated || current === updated) {
+        voucherLists.clear(salon);
+        void load();
+        return;
+      }
+      listRequest.current++;
+      setLoadingList(false);
+      ledger.current = updated;
+      voucherLists.set(salon, updated, selection);
+      setList(updated);
+    },
+    [manager, salon, selection, load],
+  );
 
   // Give the connection time to recover. A manual retry only reads the list too.
   useEffect(() => {
@@ -613,7 +665,9 @@ export function VouchersScreen(props: {
     request.then(
       (details) => {
         if (!live) return;
-        setFound(details);
+        // A lookup started before cancellation can finish after the receipt.
+        const row = ledger.current?.vouchers.find((item) => item.id === details.voucher.id);
+        setFound(row?.status === 'cancelled' ? { ...details, voucher: row } : details);
         setChecking(false);
       },
       (e) => {
@@ -651,6 +705,7 @@ export function VouchersScreen(props: {
     setInvalidAmount(grosze === null);
     setDateError(until === undefined ? 'wrongDate' : null);
     if (grosze === null || until === undefined) return;
+    voucherLists.clear(salon);
     sellingRef.current = true;
     setSelling(true);
     setReviewSale(true);
@@ -684,36 +739,69 @@ export function VouchersScreen(props: {
   }
 
   /** Task 503: "Pokaż" — the voucher's card from the list, without typing the code. */
-  function show(voucher: GiftVoucher) {
-    setCheckError('');
-    setFound(null);
-    setLookup({ id: voucher.id });
-    setCode(voucher.code);
-    scroll.current?.scrollTo({ y: 0, animated: true });
-  }
+  const show = useCallback(
+    (voucher: GiftVoucher) => {
+      setCheckError('');
+      setFound(null);
+      setLookup({ id: voucher.id });
+      setCode(voucher.code);
+      scroll.current?.scrollTo({ y: 0, animated: true });
+    },
+    [setLookup, setCode],
+  );
 
-  async function cancel(voucher: GiftVoucher) {
+  const ask = useCallback((id: string | null) => {
     if (cancellingRef.current) return;
-    cancellingRef.current = true;
-    setCancelling(true);
     setInfo('');
-    setListError('');
-    try {
-      const cancelled = await api.cancelGiftVoucher(salon.orgId, salon.locationId, voucher.id);
-      setFound((current) =>
-        current?.voucher.id === voucher.id ? { ...current, voucher: cancelled } : current,
-      );
-      setInfo(fill(v.cancelled, { code: voucher.code }));
-      setConfirm(null);
-      setList((current) => markCancelled(current, cancelled));
-      await load();
-    } catch (e) {
-      setListError(voucherErrorText(e, t));
-    } finally {
-      cancellingRef.current = false;
-      setCancelling(false);
-    }
-  }
+    setConfirm(id);
+  }, []);
+
+  const cancel = useCallback(
+    async (voucher: GiftVoucher) => {
+      if (cancellingRef.current) return;
+      voucherLists.clear(salon);
+      cancellingRef.current = true;
+      setCancelling(true);
+      setInfo('');
+      setListError('');
+      try {
+        const cancelled = await api.cancelGiftVoucher(salon.orgId, salon.locationId, voucher.id);
+        setFound((current) =>
+          current?.voucher.id === voucher.id ? { ...current, voucher: cancelled } : current,
+        );
+        setInfo(fill(v.cancelled, { code: voucher.code }));
+        setConfirm(null);
+        updateList(cancelled);
+      } catch (e) {
+        setListError(voucherErrorText(e, t));
+      } finally {
+        cancellingRef.current = false;
+        setCancelling(false);
+      }
+    },
+    [api, salon, v.cancelled, t, updateList],
+  );
+
+  const rows = useMemo(
+    () =>
+      list?.vouchers.map((x, i) => (
+        <VoucherRow
+          key={x.id}
+          x={x}
+          divider={i > 0}
+          t={t}
+          locale={locale}
+          salon={salon}
+          until={list.expiringSoon.until}
+          confirm={confirm === x.id}
+          cancelling={confirm === x.id && cancelling}
+          show={show}
+          ask={ask}
+          cancel={cancel}
+        />
+      )),
+    [list, t, locale, salon, confirm, cancelling, show, ask, cancel],
+  );
 
   return (
     <ScrollView
@@ -761,11 +849,12 @@ export function VouchersScreen(props: {
           refreshing={checking}
           onRefresh={() => {
             setLookupRevision((revision) => revision + 1);
+            voucherLists.clear(salon);
             void load();
           }}
           onChange={(next) => {
             setFound((current) => (current?.voucher.id === next.voucher.id ? next : current));
-            void load();
+            updateList(next.voucher);
           }}
         />
       ) : null}
@@ -840,7 +929,7 @@ export function VouchersScreen(props: {
                 label={v.sell}
                 disabled={reviewSale && !saleOffline}
                 busy={selling}
-                onPress={saleOffline ? load : () => writes.track(salon, 'sale', sell())}
+                onPress={saleOffline ? load : () => writes.track(salon, 'list', sell())}
               />
             </>
           ) : null}
@@ -893,57 +982,7 @@ export function VouchersScreen(props: {
                 onPress={() => downloadCsv(true)}
               />
               {csvInfo ? <Text style={styles.muted}>{csvInfo}</Text> : null}
-              <Card>
-                {list.vouchers.map((x, i) => (
-                  <View key={x.id} style={[styles.row, i > 0 && styles.divider]}>
-                    <VoucherSummary
-                      voucher={x}
-                      t={t}
-                      locale={locale}
-                      currency={salon.currency}
-                      until={list.expiringSoon.until}
-                    />
-                    <Button
-                      kind="link"
-                      label={v.show}
-                      a11yLabel={`${v.show} ${x.code}`}
-                      onPress={() => show(x)}
-                    />
-                    {x.status === 'active' ? (
-                      confirm === x.id ? (
-                        <View style={styles.confirm}>
-                          <Text style={styles.text}>{fill(v.cancelAsk, { code: x.code })}</Text>
-                          <View style={styles.buttons}>
-                            <Button
-                              kind="secondary"
-                              label={v.cancelYes}
-                              disabled={cancelling}
-                              onPress={() => cancel(x)}
-                            />
-                            <Button
-                              kind="link"
-                              label={v.cancelNo}
-                              disabled={cancelling}
-                              onPress={() => setConfirm(null)}
-                            />
-                          </View>
-                        </View>
-                      ) : (
-                        <Button
-                          kind="link"
-                          label={v.cancel}
-                          disabled={cancelling}
-                          a11yLabel={`${v.cancel} ${x.code}`}
-                          onPress={() => {
-                            setInfo('');
-                            setConfirm(x.id);
-                          }}
-                        />
-                      )
-                    ) : null}
-                  </View>
-                ))}
-              </Card>
+              <Card>{rows}</Card>
             </>
           )}
         </>
@@ -951,6 +990,75 @@ export function VouchersScreen(props: {
     </ScrollView>
   );
 }
+
+const VoucherRow = memo(function VoucherRow({
+  x,
+  divider,
+  t,
+  locale,
+  salon,
+  until,
+  confirm,
+  cancelling,
+  show,
+  ask,
+  cancel,
+}: {
+  x: GiftVoucher;
+  divider: boolean;
+  t: Dictionary;
+  locale: Locale;
+  salon: SalonChoice;
+  until: string;
+  confirm: boolean;
+  cancelling: boolean;
+  show: (voucher: GiftVoucher) => void;
+  ask: (id: string | null) => void;
+  cancel: (voucher: GiftVoucher) => Promise<void>;
+}) {
+  const v = t.vouchers;
+  const currency = salon.currency;
+  return (
+    <View style={[styles.row, divider && styles.divider]}>
+      <VoucherSummary voucher={x} t={t} locale={locale} currency={currency} until={until} />
+      <Button
+        kind="link"
+        label={v.show}
+        a11yLabel={`${v.show} ${x.code}`}
+        onPress={() => show(x)}
+      />
+      {x.status === 'active' ? (
+        confirm ? (
+          <View style={styles.confirm}>
+            <Text style={styles.text}>{fill(v.cancelAsk, { code: x.code })}</Text>
+            <View style={styles.buttons}>
+              <Button
+                kind="secondary"
+                label={v.cancelYes}
+                disabled={cancelling}
+                onPress={() => writes.track(salon, 'list', cancel(x))}
+              />
+              <Button
+                kind="link"
+                label={v.cancelNo}
+                disabled={cancelling}
+                onPress={() => ask(null)}
+              />
+            </View>
+          </View>
+        ) : (
+          <Button
+            kind="link"
+            label={v.cancel}
+            disabled={cancelling}
+            a11yLabel={`${v.cancel} ${x.code}`}
+            onPress={() => ask(x.id)}
+          />
+        )
+      ) : null}
+    </View>
+  );
+});
 
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },

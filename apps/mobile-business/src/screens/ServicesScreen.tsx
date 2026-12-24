@@ -62,7 +62,12 @@ import {
   type Service,
 } from '../services';
 import { BusinessNetworkContext, Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
-import type { SalonChoice } from './SalonsScreen';
+import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
+import { SalonReadCache } from './HistoryScreen';
+import { catalogServices, catalogStaff } from './HappyHoursScreen';
+
+const catalogCategories = new SalonReadCache<ServiceCategoryList>();
+const catalogRates = new SalonReadCache<StaffPrices>();
 
 const resources = ['services', 'categories', 'staff', 'rates'] as const;
 type Resource = (typeof resources)[number];
@@ -93,6 +98,7 @@ export function ServicesScreen(props: {
   onBack: () => void;
 }) {
   const { api, t, salon, locale, onBack } = props;
+  const selection = salonSelectionKey(salon);
   const u = t.services;
   const [services, setServices] = useState<Service[] | null>(null);
   const [categories, setCategories] = useState<ServiceCategoryList>([]);
@@ -267,6 +273,9 @@ export function ServicesScreen(props: {
     setInfo('');
     setError('');
     setErrorAt(target);
+    catalogServices.clear(salon);
+    catalogCategories.clear(salon);
+    catalogRates.clear(salon);
     writing.current = true;
     setBusy(true);
     return true;
@@ -277,9 +286,19 @@ export function ServicesScreen(props: {
     setBusy(false);
   }
 
+  // Publish confirmed rows only. Optimistic reorder positions stay on this screen.
+  useEffect(() => {
+    if (busy || error || !services || loading.length || Object.keys(missing).length) return;
+    if (catalogServices.peek(salon, selection) !== services)
+      catalogServices.set(salon, services, selection);
+    if (catalogCategories.peek(salon, selection) !== categories)
+      catalogCategories.set(salon, categories, selection);
+    if (catalogRates.peek(salon, selection) !== rates) catalogRates.set(salon, rates, selection);
+  }, [salon, selection, services, categories, rates, busy, error, loading, missing]);
+
   const [requests] = useState(() => new PriceListReads());
   const load = useCallback(
-    (keys: readonly Resource[] = resources) => {
+    (keys: readonly Resource[] = resources, reuse = false) => {
       const args = [salon.orgId, salon.locationId] as const;
       setLoading((current) => [...new Set([...current, ...keys])]);
       setMissing((current) => {
@@ -288,37 +307,49 @@ export function ServicesScreen(props: {
         return next;
       });
       for (const key of keys) {
-        const run = <T,>(read: (signal: AbortSignal) => Promise<T>, apply: (data: T) => void) =>
+        const run = <T,>(
+          cache: SalonReadCache<T>,
+          read: (signal: AbortSignal) => Promise<T>,
+          apply: (data: T) => void,
+        ) => {
+          if (!reuse) cache.clear(salon);
           void requests.load(
             key,
-            read,
+            (signal) => cache.read(salon, () => read(signal), selection, signal),
             () => load([key]),
             apply,
-            (e) =>
-              setMissing((current) => ({ ...current, [key]: errorText(e, t) || t.error.network })),
+            (e) => {
+              cache.clear(salon);
+              setMissing((current) => ({ ...current, [key]: errorText(e, t) || t.error.network }));
+            },
             () => setLoading((current) => current.filter((k) => k !== key)),
           );
+        };
         switch (key) {
           case 'services':
-            run((signal) => api.services(...args, signal), setServices);
+            run(catalogServices, (signal) => api.services(...args, signal), setServices);
             break;
           case 'categories':
-            run((signal) => api.serviceCategories(...args, signal), setCategories);
+            run(
+              catalogCategories,
+              (signal) => api.serviceCategories(...args, signal),
+              setCategories,
+            );
             break;
           case 'staff':
-            run((signal) => api.staff(...args, signal), setStaff);
+            run(catalogStaff, (signal) => api.staff(...args, signal), setStaff);
             break;
           case 'rates':
-            run((signal) => api.staffPrices(...args, signal), setRates);
+            run(catalogRates, (signal) => api.staffPrices(...args, signal), setRates);
             break;
         }
       }
     },
-    [api, salon.orgId, salon.locationId, t, requests],
+    [api, salon, selection, t, requests],
   );
 
   useEffect(() => {
-    load();
+    load(resources, true);
     return () => requests.clear();
   }, [load, requests]);
 
@@ -1028,7 +1059,7 @@ export function ServicesScreen(props: {
     }
   }
 
-  const namedCategories = groups?.filter((group) => group.id).length ?? 0;
+  const namedCategories = useMemo(() => groups?.filter((group) => group.id).length ?? 0, [groups]);
   const visibleGroups = useMemo(
     () => visibleServiceGroups(groups ?? [], query, activeOnly, [editId, copyId, removeId]),
     [groups, query, activeOnly, editId, copyId, removeId],
