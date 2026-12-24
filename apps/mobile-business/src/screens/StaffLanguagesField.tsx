@@ -70,9 +70,11 @@ export function StaffLanguagesField({
         style={styles.toggle}
         onPress={() => setOpen(!open)}
       >
-        <Text style={{ flex: 1, color: colors.ink, fontSize: 16 }}>{t.team.languages}</Text>
+        <Text style={{ flexGrow: 1, flexShrink: 1, color: colors.ink, fontSize: 16 }}>
+          {t.team.languages}
+        </Text>
         {codes ?? <Text style={styles.codes}>—</Text>}
-        <Text aria-hidden style={styles.codes}>
+        <Text aria-hidden style={[styles.codes, { flexShrink: 0 }]}>
           {open ? '▾' : '›'}
         </Text>
       </Pressable>
@@ -122,7 +124,14 @@ export function StaffLanguagesField({
 
 const styles = StyleSheet.create({
   codes: { textAlign: 'left', color: colors.ink, fontWeight: '600', fontSize: 15, flexShrink: 1 },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 44 },
+  toggle: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    minWidth: 44,
+  },
   field: { gap: 8 },
   invalid: { borderWidth: 1, borderColor: colors.danger, padding: 4, borderRadius: 12 },
   option: {

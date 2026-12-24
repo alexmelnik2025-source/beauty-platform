@@ -1,7 +1,7 @@
 import { ActionError } from './BookingLinkScreen';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
-import { Image, Modal, Platform, Text, View } from 'react-native';
+import { Image, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type PortfolioPhotos, type ServiceList, Upload } from '../api';
 import { errorText } from '../errors';
 import { FormField } from '../formFields';
@@ -515,18 +515,18 @@ function PortfolioGallery({
       )}
       {selected && (
         <Modal visible onRequestClose={() => setSelected(null)}>
-          <View style={{ flex: 1, padding: 16, gap: 8 }}>
+          <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 16, gap: 8 }}>
             <Button label={t.visit.close} onPress={() => setSelected(null)} />
             <Image
               resizeMode="contain"
               source={{ uri: api.absoluteUrl(selected.url) }}
               accessibilityLabel={selected.caption}
-              style={{ flex: 1 }}
+              style={{ flex: 1, minHeight: 160 }}
             />
             <Text>
               {selected.caption} · {selected.serviceName}
             </Text>
-          </View>
+          </ScrollView>
         </Modal>
       )}
     </View>

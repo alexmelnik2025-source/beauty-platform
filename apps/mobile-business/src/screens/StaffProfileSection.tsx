@@ -574,7 +574,9 @@ export function StaffProfileSection(props: {
                       }
                       style={styles.check}
                     >
-                      <Text style={[styles.box, on && styles.boxOn]}>{on ? '✓' : ''}</Text>
+                      <View style={[styles.box, on && styles.boxOn]}>
+                        {on && <Text style={styles.tick}>✓</Text>}
+                      </View>
                       <Text style={[styles.text, { flexShrink: 1 }]}>{label}</Text>
                     </Pressable>
                   );
@@ -641,7 +643,14 @@ function initials(name: string): string {
 const styles = StyleSheet.create({
   photoRow: { flexDirection: 'row', gap: 12, alignItems: 'center', flexWrap: 'wrap' },
   photo: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.soft },
-  initials: { alignItems: 'center', justifyContent: 'center' },
+  initials: {
+    width: 'auto',
+    height: 'auto',
+    minWidth: 72,
+    minHeight: 72,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   initialsText: { fontSize: 22, fontWeight: '700', color: colors.muted },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   section: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
@@ -677,13 +686,15 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 15, color: colors.ink },
   check: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   box: {
-    width: 24,
-    height: 24,
+    minWidth: 24,
+    minHeight: 24,
     borderWidth: 2,
     borderColor: colors.ink,
     borderRadius: 6,
-    textAlign: 'center',
-    lineHeight: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tick: {
     color: colors.card,
     fontWeight: '700',
   },

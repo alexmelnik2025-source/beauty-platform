@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   optionOn: { borderColor: colors.accent, borderWidth: 2 },
-  summary: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  summary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   summaryText: { textAlign: 'left', color: colors.muted, fontSize: 14 },
   optionText: { fontSize: 16, fontWeight: '600', color: colors.ink, flex: 1 },
   tick: { fontSize: 18, fontWeight: '700', color: colors.ink, minWidth: 20, textAlign: 'center' },
