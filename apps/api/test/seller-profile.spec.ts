@@ -84,6 +84,24 @@ it('stores the owner and server time, audits consent, and keeps legal data out o
   expect(await read()).toEqual(body);
 });
 
+it('shows permission for the salon country after verification even when registration is elsewhere', async () => {
+  const admin = await signUp(ctx, 'admin@example.com', 'Platform Admin');
+  await ctx.prisma.location.update({ where: { id: salon.locationId }, data: { country: 'DE' } });
+  await submit(submission).expect(200);
+  await ctx
+    .http()
+    .patch('/v1/admin/sellers/' + sellerId + '/status')
+    .set(admin.auth)
+    .send({ status: 'verified', version: 2 })
+    .expect(200);
+  const { body } = await ctx.http().get(path).set(owner.auth).expect(200);
+  expect(body).toMatchObject({
+    seller: { status: 'verified' },
+    profile: { registrationCountry: 'PL' },
+    permittedCountries: ['DE'],
+  });
+});
+
 it('requires complete details, current consent and platform-controlled verification and permissions', async () => {
   for (const invalid of [
     { returnAddress: ' ' },
