@@ -102,6 +102,45 @@ export function ScheduleScreen(props: {
   const canEdit = salon.role !== 'staff' || props.manageTeam === true;
   const key = salonSelectionKey(salon) + ':' + staffId;
   const onRenamed = useCallback((name: string) => props.onRenamed?.(name), [props.onRenamed]);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState(props.notice ?? '');
+  const writing = useRef(false);
+  const [busy, setBusy] = useState(false);
+  /** Time off being added; task 338: `part` = the hours of one day ("12:00–15:00"), null = whole days. */
+  const [form, setForm, resetForm] = useFormDraft<TimeOffDraft | null>(
+    `schedule.${staffId}.form`,
+    null,
+  );
+  const [offProblem, setProblem] = useState('');
+  const [offField, setOffField] = useState('end');
+  function setOffProblem(message: string, field = 'end') {
+    setProblem(message);
+    setOffField(field);
+  }
+  const verifyWeek = useRef(false);
+  const offErrorId = useId();
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [weekEdits, setWeekEdits, resetWeek] = useFormDraft<Record<number, string> | null>(
+    `schedule.${staffId}.week`,
+    null,
+  );
+  const [badDay, setBadDay] = useState<number | null>(null);
+  /** Task 335: "Dzień specjalny" — the date and the hours being typed, and what to fix. */
+  const [special, setSpecial, resetSpecial] = useFormDraft<{
+    date: string;
+    text?: string;
+    carryFromDate?: string;
+  } | null>(`schedule.${staffId}.special`, null);
+  // Restored drafts merge edits with server values for untouched fields.
+  // Clear before the mount reads, without reloading as the user types.
+  const [restoring] = useState(Boolean(weekEdits || special || form));
+  useEffect(() => {
+    if (!props.manageTeam || restoring) {
+      scheduleReads.hours.clear(salon);
+      scheduleReads.offs.clear(salon);
+    }
+  }, [salon, props.manageTeam, restoring]);
+
   const hoursRead = useTeamRead(
     useCallback(
       () =>
@@ -129,36 +168,7 @@ export function ScheduleScreen(props: {
   const { data: hours, setData: setHours } = hoursRead;
   const { data: offs, setData: setOffs } = offRead;
   const loadError = hoursRead.error || offRead.error;
-  const [error, setError] = useState('');
-  const [info, setInfo] = useState(props.notice ?? '');
-  const writing = useRef(false);
-  const [busy, setBusy] = useState(false);
-  /** Time off being added; task 338: `part` = the hours of one day ("12:00–15:00"), null = whole days. */
-  const [form, setForm, resetForm] = useFormDraft<TimeOffDraft | null>(
-    `schedule.${staffId}.form`,
-    null,
-  );
-  const [offProblem, setProblem] = useState('');
-  const [offField, setOffField] = useState('end');
-  function setOffProblem(message: string, field = 'end') {
-    setProblem(message);
-    setOffField(field);
-  }
-  const verifyWeek = useRef(false);
-  const offErrorId = useId();
-  const [removing, setRemoving] = useState<string | null>(null);
-  const [weekEdits, setWeekEdits, resetWeek] = useFormDraft<Record<number, string> | null>(
-    `schedule.${staffId}.week`,
-    null,
-  );
   const week = weekEdits && hours ? { ...weekInputs(hours), ...weekEdits } : null;
-  const [badDay, setBadDay] = useState<number | null>(null);
-  /** Task 335: "Dzień specjalny" — the date and the hours being typed, and what to fix. */
-  const [special, setSpecial, resetSpecial] = useFormDraft<{
-    date: string;
-    text?: string;
-    carryFromDate?: string;
-  } | null>(`schedule.${staffId}.special`, null);
   const savedHours = special && hours ? specialInput(hours, special.date) : '';
   const carriedHours =
     special?.carryFromDate && hours ? specialInput(hours, special.carryFromDate) : '';

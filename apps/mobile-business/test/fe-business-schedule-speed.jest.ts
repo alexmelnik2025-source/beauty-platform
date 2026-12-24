@@ -4,7 +4,10 @@ import { pl as t } from '../src/locales/pl';
 import { ScheduleScreen } from '../src/screens/ScheduleScreen';
 import { ShiftReminderScreen } from '../src/screens/ShiftReminderScreen';
 
-jest.mock('react-native', () => jest.requireActual('react-native-web'));
+jest.mock('react-native', () => ({
+  ...jest.requireActual<object>('react-native-web'),
+  BackHandler: { addEventListener: jest.fn() },
+}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
@@ -14,7 +17,7 @@ jest.mock('react', () => ({
   useState: (value: unknown) => [typeof value === 'function' ? value() : value, jest.fn()],
   useRef: (current: unknown) => ({ current }),
   useCallback: (fn: unknown) => fn,
-  useEffect: jest.fn(),
+  useEffect: (effect: () => void) => effect(),
   useContext: () => null,
   useId: () => 'field',
   useSyncExternalStore: (_: unknown, read: () => unknown) => read(),
@@ -41,10 +44,11 @@ it('shares simultaneous opens, retries only failed reads and isolates staff and 
     city: '',
     currency: 'PLN',
   } as const;
-  const open = (staffId: string, selection = salon) => {
+  const open = (staffId: string, selection = salon, manageTeam = true) => {
     ScheduleScreen({
       api,
       salon: selection,
+      manageTeam,
       staffId,
       t,
       locale: 'pl',
@@ -62,6 +66,10 @@ it('shares simultaneous opens, retries only failed reads and isolates staff and 
   await open('b', { ...salon });
   expect(workingHours).toHaveBeenCalledTimes(3);
   expect(timeOff).toHaveBeenCalledTimes(4);
+  await open('a', salon, false);
+  await open('a', salon, false);
+  expect(workingHours).toHaveBeenCalledTimes(5);
+  expect(timeOff).toHaveBeenCalledTimes(6);
 });
 
 it('ignores a second refresh until the first settles and releases the guard on failure', async () => {
