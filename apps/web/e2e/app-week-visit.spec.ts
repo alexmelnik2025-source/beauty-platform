@@ -25,6 +25,7 @@ async function expectFitsPhone(page: Page) {
         const rect = el.getBoundingClientRect();
         return (
           rect.width > 0 &&
+          getComputedStyle(el).visibility !== 'hidden' &&
           (rect.left < -1 || rect.right > width + 1 || el.scrollWidth > el.clientWidth + 1)
         );
       })

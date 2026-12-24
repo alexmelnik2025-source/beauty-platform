@@ -272,7 +272,8 @@ for (const [index, [lang, locale]] of languages.entries()) {
         await expect(button(day.tillClose)).toBeVisible();
         await page.getByRole('button', { name: new RegExp(` ${name} · Strzyżenie$`) }).click();
         await expect(button(visit.back)).toBeVisible();
-        await expect(text(name)).toBeVisible();
+        // The calendar keeps the same name mounted behind the visit.
+        await expect(text(name).filter({ visible: true })).toBeVisible();
         await fits(text(status));
         await button(visit.back).click();
       }
