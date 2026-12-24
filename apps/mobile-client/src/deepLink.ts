@@ -83,3 +83,11 @@ export function parseDeepLink(url: string | null | undefined): DeepLink | null {
   if (!ID.test(service)) return ID.test(staff) ? { slug, preset: { staffId: staff } } : { slug };
   return { slug, preset: { serviceId: service, ...(ID.test(staff) ? { staffId: staff } : {}) } };
 }
+
+/** A product link identifies only the card. The buyer's Market determines the country. */
+export function marketCardLink(url: string | null | undefined) {
+  const path = url && split(url)?.path;
+  if (!path || path.length !== 3 || path[0] !== 'market' || path[1] !== 'products') return;
+  const id = path[2];
+  return id && ID.test(id) ? id.toLowerCase() : undefined;
+}
