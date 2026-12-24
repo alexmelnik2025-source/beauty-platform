@@ -3,7 +3,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { BusinessApi, type SalonReport } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
 import { ReportsScreen } from '../src/screens/ReportsScreen';
-import * as reports from '../src/reports';
+import * as labels from '../src/screens/reportLabels';
 
 const mockButtons = new Map<string, () => void>();
 jest.mock('react-native', () => ({
@@ -17,6 +17,16 @@ jest.mock('../src/ui', () => ({
   colors: {},
   Button: ({ label, onPress }: { label: string; onPress: () => void }) => {
     mockButtons.set(label, onPress);
+    return null;
+  },
+  Pressable: ({
+    accessibilityLabel,
+    onPress,
+  }: {
+    accessibilityLabel: string;
+    onPress: () => void;
+  }) => {
+    mockButtons.set(accessibilityLabel, onPress);
     return null;
   },
   Card: () => null,
@@ -50,7 +60,8 @@ it('reads each period once, ignores late data and reuses the summary while editi
     to: today,
     scope: 'location',
     location: { currency: 'PLN' },
-    totals: { visits: 1, revenueGrosze: 100 },
+    totals: { visits: 1, paid: 1, revenueGrosze: 100 },
+    staff: [],
     weekdays: [],
     payments: [],
     tips: { totalGrosze: 0, staff: [] },
@@ -68,7 +79,7 @@ it('reads each period once, ignores late data and reuses the summary while editi
     ownerEarningsGrosze: 100,
   } as unknown as SalonReport;
   const read = jest.spyOn(api, 'report').mockReturnValueOnce(old).mockResolvedValue(current);
-  const amounts = jest.spyOn(reports, 'reportAmounts');
+  const counts = jest.spyOn(labels, 'reportCount');
   Object.assign(globalThis, {
     window: { HTMLIFrameElement: class {} },
     IS_REACT_ACT_ENVIRONMENT: true,
@@ -102,13 +113,15 @@ it('reads each period once, ignores late data and reuses the summary while editi
       [today, today],
     ]);
     expect(read.mock.calls[0]![4]?.aborted).toBe(true);
-    expect(amounts).toHaveBeenCalledWith(current);
+    expect(counts).toHaveBeenCalledWith('pl', 'paid', 1);
+    expect(counts).toHaveBeenCalledTimes(2);
     await act(async () => release({ ...current, from: '2026-12-01' }));
     const edit = mockButtons.get(t.reports.custom)!;
     mockButtons.clear();
     await act(async () => edit());
-    expect(mockButtons.has(t.reports.details)).toBe(true);
-    expect(amounts).toHaveBeenCalledTimes(1);
+    expect(mockButtons.has(t.reports.lastMonth)).toBe(true);
+    expect(mockButtons.has(t.reports.last30)).toBe(true);
+    expect(counts).toHaveBeenCalledTimes(2);
     expect(read).toHaveBeenCalledTimes(2);
   } finally {
     await act(async () => root.unmount());

@@ -3,7 +3,7 @@ import { createElement, type ReactNode } from 'react';
 import { BusinessApi } from '../src/api';
 import { DICTIONARIES, LOCALES } from '../src/i18n';
 import { statementLabels } from '../src/screens/myStatementLabels';
-import { ReportsScreen } from '../src/screens/ReportsScreen';
+import { ReportsScreen, ReportStatement } from '../src/screens/ReportsScreen';
 
 jest.mock('react-native', () => ({
   ...jest.requireActual<object>('react-native-web'),
@@ -12,13 +12,14 @@ jest.mock('react-native', () => ({
 jest.mock('../src/screens/ClientScreen', () => ({}));
 jest.mock('../src/screens/ClientsScreen', () => ({}));
 
-it.each(LOCALES)('keeps the staff statement after the report period controls in %s', (locale) => {
-  const { renderToStaticMarkup } = jest.requireActual<{
-    renderToStaticMarkup(node: ReactNode): string;
-  }>('react-dom/server');
-  const t = DICTIONARIES[locale];
-  const html = renderToStaticMarkup(
-    createElement(ReportsScreen, {
+it.each(LOCALES)(
+  'keeps only four period controls on the overview and the statement in the team report in %s',
+  (locale) => {
+    const { renderToStaticMarkup } = jest.requireActual<{
+      renderToStaticMarkup(node: ReactNode): string;
+    }>('react-dom/server');
+    const t = DICTIONARIES[locale];
+    const props = {
       api: new BusinessApi('', { get: async () => null, set: async () => {} }),
       salon: {
         orgId: 'org',
@@ -34,21 +35,18 @@ it.each(LOCALES)('keeps the staff statement after the report period controls in 
       t,
       timeZone: 'Europe/Warsaw',
       onBack: jest.fn(),
-    }),
-  );
-  expect(html).toContain('aria-expanded="false"');
-  const statement = html.indexOf(statementLabels[locale].title);
-  expect(statement).toBeGreaterThan(-1);
-  for (const label of [
-    t.reports.today,
-    t.reports.month,
-    t.reports.year,
-    t.reports.custom,
-    t.reports.lastMonth,
-    t.reports.last30,
-  ]) {
-    const control = html.indexOf('aria-label="' + label + '"');
-    expect(control).toBeGreaterThan(-1);
-    expect(control).toBeLessThan(statement);
-  }
-});
+    } as const;
+    const html = renderToStaticMarkup(createElement(ReportsScreen, props));
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain(statementLabels[locale].title);
+    expect(renderToStaticMarkup(createElement(ReportStatement, props))).toContain(
+      statementLabels[locale].title,
+    );
+    expect(html).not.toContain(t.reports.lastMonth);
+    expect(html).not.toContain(t.reports.last30);
+    for (const label of [t.reports.today, t.reports.month, t.reports.year, t.reports.custom]) {
+      const control = html.indexOf('aria-label="' + label + '"');
+      expect(control).toBeGreaterThan(-1);
+    }
+  },
+);

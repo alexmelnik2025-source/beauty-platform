@@ -107,13 +107,15 @@ for (const width of [320, 390]) {
       await page.getByLabel('Do', { exact: true }).fill(to);
       await button(r.showReport).click();
       await expect(summary.getByText(/170,00/).first()).toBeInViewport({ ratio: 1 });
-      await button(r.details).click();
+      await page.getByTestId('report-open-services').click();
       await expect(page.getByText('Kolor', { exact: true })).toBeVisible();
       await expect(page.getByText(fill(r.paidCount, { n: '1' }), { exact: true })).toBeVisible();
       const note = page.getByText(r.note, { exact: true });
-      await expect(note).toBeHidden();
-      await button(r.note).click();
+      await expect(button(r.note)).toHaveCount(0);
+      await expect(button('i')).toHaveCount(0);
       await expect(note).toBeVisible();
+      await button('‹ ' + r.title).click();
+      await page.getByTestId('report-open-files').click();
       const [request, file] = await Promise.all([
         page.waitForRequest((req) => new URL(req.url()).pathname === csvPath),
         page.waitForEvent('download'),
@@ -167,18 +169,179 @@ test('the monthly summary arriving during a press keeps the 30-day shortcut and 
   await page.goto(preview());
   await openBusinessMenu(page, r.open);
   await expect.poll(() => !!deliverMonth).toBe(true);
+  await page.getByRole('button', { name: r.custom, exact: true }).click();
   const shortcut = page.getByRole('button', { name: r.last30, exact: true });
   await shortcut.hover();
   await page.mouse.down();
   await deliverMonth!();
   await expect(page.getByTestId('report-summary')).toBeAttached();
   await page.mouse.up();
+  const period = page.getByRole('button', { name: r.custom, exact: true });
+  await expect(period).toHaveAttribute('aria-pressed', 'true');
+  await period.click();
   await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
-  const details = page.getByRole('button', { name: r.details, exact: true });
-  await expect(details).toHaveAttribute('aria-expanded', 'true');
-  await details.click();
-  await expect(details).toHaveAttribute('aria-expanded', 'false');
-  for (const id of ['report-write-offs', 'report-till-closes']) {
-    await expect(page.getByTestId(id)).toContainText(/123,00\s*zł/);
+  await period.click();
+  await expect(period).toHaveAttribute('aria-expanded', 'false');
+  for (const [section, id] of [
+    ['stock', 'report-write-offs'],
+    ['payments', 'report-till-closes'],
+  ]) {
+    await page.getByTestId('report-open-' + section).click();
+    await expect(page.getByTestId(id!)).toContainText(/123,00\s*zł/);
+    await page.getByRole('button', { name: '‹ Raporty', exact: true }).click();
   }
 });
+
+for (const width of [320, 390]) {
+  test.describe('V10 · Russian reports at ' + width, () => {
+    test.use({ viewport: { width, height: 844 }, isMobile: true, locale: 'ru-RU' });
+    test('seven reports share one period, including stock differences and all five exports', async ({
+      page,
+    }) => {
+      const r = DICTIONARIES.ru.reports;
+      await installAuditSession(page, 'owner');
+      await page.clock.setFixedTime(new Date('2026-12-24T12:00:00Z'));
+      let reads = 0;
+      await page.route('**' + auditBase + '/reports?*', (route) => {
+        const base = emptyReport(new URL(route.request().url()));
+        if (base.from === '2026-12-01') reads++;
+        const payouts = [158000, 140000, 136000, 120000].map((revenueGrosze, i) => ({
+          staffId: String(i),
+          name: 'Мастер ' + (i + 1),
+          revenueGrosze,
+          servicesCount: 10,
+          commissionPercent: 50,
+          commissionGrosze: revenueGrosze / 2,
+          productCommissionPercent: 0,
+          tipsGrosze: 100,
+          payoutGrosze: revenueGrosze / 2 + 100,
+        }));
+        return route.fulfill({
+          json: {
+            ...base,
+            totals: {
+              ...base.totals,
+              visits: 40,
+              paid: 40,
+              completed: 40,
+              revenueGrosze: 554000,
+              clients: 20,
+            },
+            series: Array.from({ length: 24 }, (_, i) => ({
+              key: '2026-12-' + String(i + 1).padStart(2, '0'),
+              revenueGrosze: i === 2 || i === 3 ? 265000 : i === 7 ? 24000 : 0,
+            })),
+            payouts,
+            ownerEarningsGrosze: 306839,
+            staff: payouts.map((p) => ({
+              id: p.staffId,
+              displayName: p.name,
+              revenueGrosze: p.revenueGrosze,
+              completed: p.servicesCount,
+              noShow: 0,
+              cancelledByClient: 0,
+              cancelledBySalon: 0,
+            })),
+            servicesRanking: {
+              best: [{ id: 'one', name: 'Стрижка', completed: 40, revenueGrosze: 554000 }],
+              worst: [],
+              unsold: [],
+            },
+            products: {
+              ...base.products,
+              quantity: 1,
+              totalGrosze: 29839,
+              items: [{ name: 'Маска', quantity: 1, totalGrosze: 29839, marginGrosze: null }],
+            },
+            stocktakes: {
+              missingQuantity: 0,
+              missingGrosze: 0,
+              extraQuantity: 42,
+              extraGrosze: 42000,
+              items: Array.from({ length: 7 }, (_, i) => ({
+                name: 'Шампунь ' + (i + 1),
+                extra: 6,
+                extraGrosze: 6000,
+                missing: 0,
+                missingGrosze: 0,
+              })),
+            },
+            deliveries: {
+              quantity: 253,
+              costGrosze: null,
+              suppliers: [],
+              items: [{ name: 'Бальзам', quantity: 253, costGrosze: null }],
+            },
+            topClients: [{ id: 'a', name: 'Клиент А', revenueGrosze: 10000, completed: 1 }],
+            payments: [{ method: 'cash', revenueGrosze: 554000, paid: 40 }],
+          },
+        });
+      });
+      await page.goto(preview());
+      await page.getByRole('tab', { name: DICTIONARIES.ru.navigation.more, exact: true }).click();
+      await page.getByRole('button', { name: r.open, exact: true }).click();
+      if (width === 320)
+        await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+      const button = (name: string) => page.getByRole('button', { name, exact: true });
+      const links = page.getByTestId(/^report-open-/);
+      await expect(links).toHaveCount(7);
+      await expect(page.getByTestId('report-summary')).toContainText('Выручка от услуг');
+      await expect(page.getByRole('img', { name: /1 дек ·/ }).first()).toBeVisible();
+      await expect(page.getByTestId('report-open-team')).toContainText('4 мастера');
+      await expect(page.getByTestId('report-open-payments')).toContainText('40 оплат');
+      await expect(page.getByTestId('report-open-stock')).toContainText('излишек 42 шт.');
+      await expect(page.locator('body')).not.toContainText('2026-12-01');
+      for (const [index, title] of [
+        'Услуги',
+        'Команда',
+        'Товары',
+        'Склад',
+        'Клиенты',
+        'Оплаты и касса',
+        'Файлы для бухгалтера',
+      ].entries()) {
+        const link = links.nth(index);
+        await expect(link).toHaveAccessibleName(new RegExp('^' + title));
+        await link.click();
+        await expect(
+          page.getByRole('heading', { name: title, level: 1, exact: true }),
+        ).toBeVisible();
+        await expect(page.getByText('1–24 декабря', { exact: true })).toBeVisible();
+        await expect(links).toHaveCount(0);
+        await expect(button('i')).toHaveCount(0);
+        if (index === 0) {
+          await expect(page.getByText('Стрижка', { exact: false })).toBeVisible();
+          await expect(page.getByText(r.worst)).toHaveCount(0);
+          await expect(page.getByText(r.unsold)).toHaveCount(0);
+        }
+        if (index === 1) {
+          const first = page.getByTestId('report-payout-0');
+          await expect(first).not.toContainText('К выплате');
+          await first.getByRole('button').click();
+          await expect(first).toContainText(/Комиссия: 50%.*К выплате:.*Чаевые:/);
+        }
+        if (index === 2) await expect(page.getByTestId('report-products')).toContainText('Маска');
+        if (index === 3) {
+          const items = page.getByText(/^Шампунь /);
+          await expect(items).toHaveCount(5);
+          await button('Показать все').click();
+          await expect(items).toHaveCount(7);
+          const supplies = page.getByTestId('report-deliveries');
+          await expect(supplies).not.toContainText('Бальзам');
+          await supplies.getByRole('button').click();
+          await expect(supplies).toContainText('Бальзам');
+        }
+        if (index === 4)
+          await expect(page.getByTestId('report-top-clients')).toContainText('Клиент А');
+        if (index === 5)
+          await expect(page.getByTestId('report-payments')).toContainText(r.payments);
+        for (const label of [r.csv, r.productsCsv, r.stockHistoryCsv, r.tillCsv, r.payoutCsv])
+          await expect(button(label)).toHaveCount(index === 6 ? 1 : 0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        await button('‹ ' + r.title).click();
+        await expect(button(r.month)).toHaveAttribute('aria-pressed', 'true');
+      }
+      expect(reads).toBe(1);
+    });
+  });
+}

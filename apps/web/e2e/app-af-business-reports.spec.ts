@@ -134,7 +134,8 @@ for (const [locale, language] of [
           await expect(summary).toContainText(amount);
           await expectAuditTextFits(page.locator('body'));
           if (own) {
-            await expect(summary).not.toContainText(r.ownerEarnings);
+            await page.getByTestId('report-open-team').click();
+            await expect(page.getByTestId('report-team-totals')).not.toContainText(r.ownerEarnings);
             await expect(button(r.commissionsSet)).toHaveCount(0);
             const card = page
               .getByRole('heading', { name: labels.title, exact: true })
@@ -146,13 +147,14 @@ for (const [locale, language] of [
             await expect(card).not.toContainText(amount);
             expect(months).toEqual(['2026-11', '2026-10']);
             // A location-wide response must never replace a personal report.
+            await button('‹ ' + r.title).click();
             await button(r.today).click();
             await expect(page.getByText(t.error.generic, { exact: false })).toBeVisible();
             await expect(summary).toHaveCount(0);
             await expect(button(r.commissionsSet)).toHaveCount(0);
             return;
           }
-          await button(r.details).click();
+          await page.getByTestId('report-open-files').click();
           let pending: Route | undefined;
           await page.route('**' + auditBase + '/reports/visits-csv?*', (route) => {
             pending = route;
@@ -166,7 +168,7 @@ for (const [locale, language] of [
           await pending!.fulfill({ contentType: 'text/csv', body: 'Data;Kwota' });
           expect((await download).suggestedFilename()).toBe('visits-2026-12-01-2026-12-08.csv');
           await expect(csv).toBeEnabled();
-          await button(r.details).click();
+          await button('‹ ' + r.title).click();
           const beforeEdit = requests.slice();
           await button(r.custom).click();
           await expect(button(r.custom)).toHaveAttribute('aria-expanded', 'true');
