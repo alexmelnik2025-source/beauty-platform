@@ -90,9 +90,12 @@ async function expectFieldError(page: Page, field: Locator, message: string) {
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(field).toHaveAccessibleDescription(message);
   await expect(alert).toHaveText(message);
-  const input = await field.boundingBox();
-  const error = await alert.boundingBox();
-  const gap = error!.y - (input!.y + input!.height);
+  // The keyboard and email preview can move the sheet between two Playwright calls.
+  // Read both rectangles in the same frame.
+  const gap = await field.evaluate((input) => {
+    const error = document.querySelector('[role="alert"]')!;
+    return error.getBoundingClientRect().top - input.getBoundingClientRect().bottom;
+  });
   expect(gap).toBeGreaterThanOrEqual(0);
   expect(gap).toBeLessThanOrEqual(8);
 }
