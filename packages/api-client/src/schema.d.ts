@@ -8731,6 +8731,11 @@ export interface components {
             /** @description Available ones first, then by name */
             products: {
                 inMarketplace?: boolean;
+                /**
+                 * Format: uuid
+                 * @description Use instead of the salon product ID for Market checkout
+                 */
+                marketOfferId?: string;
                 productType?: string;
                 photoIds?: string[];
                 variantLabel?: string;
@@ -8772,6 +8777,11 @@ export interface components {
                 fromPriceGrosze: number;
                 /** @description Cheapest first; available ones first */
                 offers: {
+                    /**
+                     * Format: uuid
+                     * @description Use instead of the salon product ID for Market checkout
+                     */
+                    marketOfferId?: string;
                     variantLabel?: string;
                     /** @description Original price, in hundredths of the salon currency */
                     compareAtPriceGrosze?: number;
@@ -8820,6 +8830,11 @@ export interface components {
             fromPriceGrosze: number;
             /** @description Cheapest first; available ones first */
             offers: {
+                /**
+                 * Format: uuid
+                 * @description Use instead of the salon product ID for Market checkout
+                 */
+                marketOfferId?: string;
                 variantLabel?: string;
                 /** @description Original price, in hundredths of the salon currency */
                 compareAtPriceGrosze?: number;
@@ -15701,7 +15716,10 @@ export interface operations {
                     currency?: string;
                     shippingCurrency?: string;
                     items: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description Salon product ID or the published Market offer ID
+                         */
                         productId: string;
                         quantity: number;
                         currency?: string;
@@ -15745,7 +15763,10 @@ export interface operations {
                     currency?: string;
                     shippingCurrency?: string;
                     items: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description Salon product ID or the published Market offer ID
+                         */
                         productId: string;
                         quantity: number;
                         currency?: string;
@@ -17334,7 +17355,10 @@ export interface operations {
                     currency?: string;
                     shippingCurrency?: string;
                     items: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description Salon product ID or the published Market offer ID
+                         */
                         productId: string;
                         quantity: number;
                         currency?: string;
@@ -17380,7 +17404,10 @@ export interface operations {
                     currency?: string;
                     shippingCurrency?: string;
                     items: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description Salon product ID or the published Market offer ID
+                         */
                         productId: string;
                         quantity: number;
                         currency?: string;

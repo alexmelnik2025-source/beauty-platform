@@ -1,4 +1,3 @@
-import { seedApprovedCosmetic } from './approved-cosmetic';
 import { seedVerifiedSeller } from './verified-seller';
 import { openSalonProductFromMarket } from './market-fixture';
 import { openVisitsSignIn } from './client-tabs';
@@ -214,7 +213,7 @@ test('"Dodać coś do wizyty?" on the booked screen (task Q3, screen A)', async 
         data: { name: balm, brand: 'Gestalt', category: 'beard' },
       }),
     );
-    const offer = await json<{ id: string }>(
+    await json(
       await request.post(`${salon.base}/products`, {
         headers: salon.auth,
         data: {
@@ -227,7 +226,6 @@ test('"Dodać coś do wizyty?" on the booked screen (task Q3, screen A)', async 
         },
       }),
     );
-    seedApprovedCosmetic(offer.id);
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await app.getByRole('tab', { name: 'Market', exact: true }).click();
     await app.getByLabel('Szukaj produktu lub marki').fill(balm);

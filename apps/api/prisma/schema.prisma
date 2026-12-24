@@ -324,6 +324,7 @@ model Country {
 
 /// Published versions. PostgreSQL excludes overlapping [validFrom, validTo) intervals.
 model CountrySettings {
+  requireMarketCosmetics Boolean @default(false) @map("require_market_cosmetics")
   cosmeticChecks CosmeticCompliance[]
   countryCode       String    @map("country_code") @db.Char(2)
   version           Int
@@ -1964,6 +1965,8 @@ enum ProductStatus {
 /// Task 394: "Produkty" — what the salon sells at the visit (pomade, shampoo…). Only the salon's
 /// own list with a price; no stock and no payment systems.
 model Product {
+  /// Separate checkout reference for published Market offers. Stock always uses id.
+  marketOfferId String @unique @default(dbgenerated("gen_random_uuid()")) @map("market_offer_id") @db.Uuid
   /// One market for price, compare-at price and purchase cost. Unresolved legacy prices stay unpriced for purchases.
   country              String?       @db.Char(2)
   currency             String?       @db.Char(3)
@@ -2562,7 +2565,15 @@ model ShopOrderCode {
   @@map("shop_order_code")
 }
 
+enum ShopOrderSource {
+  salon
+  market
+
+  @@map("shop_order_source")
+}
+
 model ShopOrder {
+  source         ShopOrderSource @default(salon)
   messages       ShopOrderMail[]
   id             String          @id @default(uuid(7)) @db.Uuid
   locationId     String          @map("location_id") @db.Uuid

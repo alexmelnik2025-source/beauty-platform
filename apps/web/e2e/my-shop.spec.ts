@@ -1,4 +1,3 @@
-import { seedApprovedCosmetic } from './approved-cosmetic';
 import { seedVerifiedSeller } from './verified-seller';
 import {
   expect,
@@ -386,7 +385,6 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
     await expect(client.getByRole('button', { name: 'Produkty salonu (1)' })).toBeVisible();
 
     // Part 4b (screen B): a booked client puts the pomade aside by the visit link.
-    seedApprovedCosmetic(pomade.id);
     const cut = await json<{ id: string }>(
       await request.post(`${salon.base}/services`, {
         headers: salon.auth,

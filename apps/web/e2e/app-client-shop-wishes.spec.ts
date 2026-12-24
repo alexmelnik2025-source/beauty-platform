@@ -1,4 +1,3 @@
-import { seedApprovedCosmetic } from './approved-cosmetic';
 import { seedVerifiedSeller } from './verified-seller';
 import { openSalonProductFromMarket } from './market-fixture';
 import { signInForBooking } from './booking-account';
@@ -133,19 +132,19 @@ test('a client books with wishes and photos, then reserves a shop product for th
       data: { name: product, category: 'hair_care' },
     });
     await expect(catalog).toBeOK();
-    const offer = await request.post(`${base}/products`, {
-      headers,
-      data: {
-        name: product,
-        catalogProductId: (await catalog.json()).id,
-        inSalonShop: true,
-        inMarketplace: true,
-        priceGrosze: 4900,
-        stockQuantity: 5,
-      },
-    });
-    await expect(offer).toBeOK();
-    seedApprovedCosmetic((await offer.json()).id);
+    await expect(
+      await request.post(`${base}/products`, {
+        headers,
+        data: {
+          name: product,
+          catalogProductId: (await catalog.json()).id,
+          inSalonShop: true,
+          inMarketplace: true,
+          priceGrosze: 4900,
+          stockQuantity: 5,
+        },
+      }),
+    ).toBeOK();
     await page.setExtraHTTPHeaders(freshAddress());
     await page.goto(`${app.url}/pl/b/${salon.slug}?service=${serviceId}`);
     await signInForBooking(page, email);

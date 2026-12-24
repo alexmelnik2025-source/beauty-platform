@@ -10,7 +10,13 @@ import type { Prisma } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { matchesMarket, requireMatchingMarket, requirePurchaseMarket } from './country-settings';
+import { marketplaceWhere } from './shop.service';
+import {
+  countrySettingsAt,
+  matchesMarket,
+  requireMatchingMarket,
+  requirePurchaseMarket,
+} from './country-settings';
 import { heldQuantities } from './put-aside';
 import { codeSubject, queueOrderMail } from './shipping-mail';
 import { pickupTimes } from './pickup-times';
@@ -218,13 +224,33 @@ export class ShippingService {
       checkExpectation('shippingCurrency', input.shippingCurrency, location.currency);
       if ('street' in input && !new RegExp(market.postalCodePattern).test(input.postalCode))
         throw new AppException(400, 'VALIDATION_ERROR', 'Invalid postal code');
-      const productIds = input.items.map((item) => item.productId);
+      // Resolve server-issued offer references before locking the underlying products.
+      // A single order cannot mix channels, even for the same product.
+      const refs = input.items.map((item) => item.productId);
+      const offers = await tx.product.findMany({
+        where: { locationId: location.id, marketOfferId: { in: refs } },
+        select: { id: true },
+      });
+      const source = offers.length ? 'market' : 'salon';
+      if (offers.length && offers.length !== refs.length) throw notFound('Product');
+      const productIds = offers.length ? offers.map((p) => p.id) : refs;
       await lockProducts(tx, location.id, productIds);
       if (pickupAt) await pickupTimes(tx, location, pickupAt);
       const products = await tx.product.findMany({
-        where: { id: { in: productIds }, locationId: location.id, active: true, inSalonShop: true },
+        where: {
+          ...(source === 'market'
+            ? await marketplaceWhere(tx)
+            : { active: true, inSalonShop: true }),
+          id: { in: productIds },
+          locationId: location.id,
+        },
       });
-      const byId = new Map(products.map((product) => [product.id, product]));
+      const byId = new Map(
+        products.map((product) => [
+          source === 'market' ? product.marketOfferId : product.id,
+          product,
+        ]),
+      );
       const held = await heldQuantities(tx, productIds);
       const items = [];
       for (const [index, row] of input.items.entries()) {
@@ -237,7 +263,10 @@ export class ShippingService {
           product.stockQuantity - (held.get(product.id) ?? 0) < row.quantity
         )
           throw unavailable();
-        const plan = await requireLots(tx, product.id, row.quantity, { market });
+        const plan =
+          source === 'market' && market.requireMarketCosmetics
+            ? await requireLots(tx, product.id, row.quantity, market)
+            : undefined;
         items.push({
           lotAllocations: plan ? { create: plan.parts } : undefined,
           productId: product.id,
@@ -272,6 +301,7 @@ export class ShippingService {
       const created = await tx.shopOrder.create({
         data: {
           id,
+          source,
           tokenHash: hashToken(this.token(id)),
           locationId: location.id,
           personId: 'personId' in identity ? identity.personId : null,
@@ -410,7 +440,14 @@ export class ShippingService {
         data: { ...action, ...(action.status === 'delivered' ? { deliveredAt: new Date() } : {}) },
         include,
       });
-      if (action.status === 'delivered' || action.status === 'shipped') {
+      const market =
+        order.source === 'market' && (action.status === 'delivered' || action.status === 'shipped')
+          ? await countrySettingsAt(tx, order.country, new Date())
+          : null;
+      if (
+        action.status === 'delivered' ||
+        (action.status === 'shipped' && market?.requireMarketCosmetics)
+      ) {
         const ids = order.items.map((item) => {
           if (!item.productId) throw notFound('Product');
           return item.productId;
@@ -422,10 +459,12 @@ export class ShippingService {
         for (const item of order.items) {
           const product = item.productId && byId.get(item.productId);
           if (!product) throw notFound('Product');
-          const plan = await requireLots(tx, product.id, item.quantity, {
-            order,
-            source: { orderItemId: item.id },
-          });
+          const plan = market?.requireMarketCosmetics
+            ? await requireLots(tx, product.id, item.quantity, market, {
+                order,
+                orderItemId: item.id,
+              })
+            : undefined;
           if (action.status === 'shipped') continue;
           const stockTaken = product.stockQuantity !== null;
           if (product.stockQuantity !== null) {

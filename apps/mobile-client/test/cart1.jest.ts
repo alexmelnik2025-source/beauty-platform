@@ -119,3 +119,11 @@ it.each([true, false])(
     }
   },
 );
+
+it('uses Market references at checkout and salon product IDs when matching receipts', () => {
+  const item = product('salon-product', 3000);
+  item.offers[0]!.marketOfferId = 'market-offer';
+  const order = sellerOrder([item], new Map([[item.id, 2]]));
+  expect(order.checkoutItems).toEqual([{ productId: 'market-offer', quantity: 2 }]);
+  expect(order.items).toEqual([{ productId: 'salon-product', quantity: 2 }]);
+});

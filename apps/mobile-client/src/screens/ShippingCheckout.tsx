@@ -224,7 +224,7 @@ export function ShippingCheckout({
           city: form.city.trim(),
           country: 'PL' as const,
           locale,
-          items: cart?.order.items ?? [{ productId: offer.productId, quantity: 1 }],
+          items: cart?.order.checkoutItems ?? [{ productId: offer.productId, quantity: 1 }],
         };
         const guest = signedIn ? undefined : { email, code: form.code };
         const payload = JSON.stringify([body, guest]);
@@ -255,7 +255,7 @@ export function ShippingCheckout({
                 payload,
                 key: newRequestKey(),
                 started: Date.now(),
-                items: body.items,
+                items: cart?.order.items ?? body.items,
                 uncertain: false,
               };
         retry.current = attempt;

@@ -1,7 +1,8 @@
 import { dossier } from './cosmetics-fixture';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, onTestFinished } from 'vitest';
 import { generateToken, hashToken } from '../src/common/crypto';
-import { suspendMarket } from './country-fixture';
+import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
+import { publishMarket, suspendMarket } from './country-fixture';
 import { reconcileLot } from '../src/shop/stock-lots';
 import {
   createOrgWithLocation,
@@ -17,6 +18,7 @@ import { verifiedSeller } from './seller-fixture';
 let ctx: TestContext;
 let owner: SignedInUser, admin: SignedInUser;
 let locationId: string, sellerId: string, productId: string, variantId: string, lotId: string;
+let marketOfferId: string;
 let base: string, checkout: string, path: string;
 
 const submit = (batch = lotId, version = 0, fields: object = {}) =>
@@ -63,7 +65,7 @@ async function batch(code: string, quantity: number) {
   );
   return lot.id;
 }
-async function guest(quantity = 1) {
+async function guest(quantity = 1, ref = marketOfferId) {
   const email = 'client@example.org';
   await ctx
     .http()
@@ -80,7 +82,7 @@ async function guest(quantity = 1) {
     locale: 'pl',
     email,
     code: ctx.mail.lastTo(email)?.text.match(/\b\d{6}\b/)?.[0],
-    items: [{ productId, quantity }],
+    items: [{ productId: ref, quantity }],
   };
 }
 const place = (input: Awaited<ReturnType<typeof guest>>) => ctx.http().post(checkout).send(input);
@@ -137,7 +139,13 @@ beforeEach(async () => {
   variantId = (
     await ctx.prisma.sellerOffer.findUniqueOrThrow({ where: { legacyProductId: productId } })
   ).variantId!;
-  lotId = await batch('A', 2);
+  const { body } = await ctx
+    .http()
+    .get('/v1/public/locations/' + salon.slug + '/products')
+    .expect(200);
+  marketOfferId = body.products[0].marketOfferId;
+  expect(marketOfferId).toBeTruthy();
+  expect(marketOfferId).not.toBe(productId);
   path =
     '/v1/organizations/' +
     salon.orgId +
@@ -148,7 +156,253 @@ beforeEach(async () => {
     '/compliance';
 });
 
+const settings = { countryCode_version: { countryCode: 'PL', version: 1 } };
+async function enableChecks() {
+  await ctx.prisma.countrySettings.update({
+    where: settings,
+    data: { requireMarketCosmetics: true },
+  });
+  onTestFinished(async () => {
+    await ctx.prisma.countrySettings.update({
+      where: settings,
+      data: { requireMarketCosmetics: false },
+    });
+  });
+}
+
+async function makeVisit() {
+  const service = await ctx
+    .http()
+    .post(base + '/services')
+    .set(owner.auth)
+    .send({ name: 'Cut', durationMinutes: 30, priceGrosze: 1000 })
+    .expect(201);
+  const staff = await ctx
+    .http()
+    .post(base + '/staff')
+    .set(owner.auth)
+    .send({ displayName: 'Ola', serviceIds: [service.body.id] })
+    .expect(201);
+  const end = new Date(Date.now() + 86400000);
+  const visit = await ctx.prisma.appointment.create({
+    data: {
+      locationId,
+      staffId: staff.body.id,
+      serviceId: service.body.id,
+      startAt: new Date(end.getTime() - 1800000),
+      endAt: end,
+      blockedUntil: end,
+      status: 'confirmed',
+      source: 'online',
+      priceGrosze: 1000,
+      durationMinutes: 30,
+      bufferMinutes: 0,
+    },
+  });
+  const token = generateToken();
+  await ctx.prisma.appointmentAccessToken.create({
+    data: { appointmentId: visit.id, tokenHash: hashToken(token), expiresAt: end },
+  });
+  const day = addDays(localToday(Date.now(), 'Europe/Warsaw'), 1);
+  await ctx.prisma.workingHoursOverride.create({
+    data: { staffId: staff.body.id, date: new Date(day), startMinute: 600, endMinute: 660 },
+  });
+  return {
+    visit,
+    token,
+    url: base + '/appointments/' + visit.id,
+    pickupAt: new Date(zonedToInstant(day, 600, 'Europe/Warsaw')).toISOString(),
+  };
+}
+
+const holds = () => ctx.prisma.$queryRaw`
+  SELECT source, quantity FROM stock_hold WHERE product_id = ${productId}::uuid ORDER BY source`;
+
+async function checkSales(stock: number | null, sold: number) {
+  expect(
+    await ctx.prisma.productSale.count({ where: { productId, stockTaken: stock !== null } }),
+  ).toBe(sold);
+  expect(await ctx.prisma.stockMovement.count({ where: { productId, kind: 'sale' } })).toBe(
+    stock === null ? 0 : sold,
+  );
+  expect(
+    (await ctx.prisma.product.findUniqueOrThrow({ where: { id: productId } })).stockQuantity,
+  ).toBe(stock === null ? null : stock - sold);
+  expect(await ctx.prisma.lotAllocation.count()).toBe(0);
+}
+
+const scenarios = [
+  { enabled: false, stock: 4 },
+  { enabled: false, stock: null },
+  { enabled: true, stock: 4 },
+  { enabled: true, stock: null },
+];
+
+async function prepareStock(enabled: boolean, stock: number | null) {
+  expect(
+    (await ctx.prisma.countrySettings.findUniqueOrThrow({ where: settings }))
+      .requireMarketCosmetics,
+  ).toBe(false);
+  if (enabled) await enableChecks();
+  await ctx.prisma.product.update({ where: { id: productId }, data: { stockQuantity: stock } });
+}
+
+it.each(scenarios)(
+  'allows the till, visit and used products without a dossier or LOT (Market checks $enabled, stock $stock)',
+  async ({ enabled, stock }) => {
+    await prepareStock(enabled, stock);
+    const { visit, token, url } = await makeVisit();
+    const publicVisit = '/v1/public/appointments/' + token + '/products';
+    await ctx.http().post(publicVisit).send({ productId }).expect(200);
+    expect(await holds()).toEqual([{ source: 'visit', quantity: 1 }]);
+    await ctx
+      .http()
+      .put(url + '/used-products/' + productId)
+      .set(owner.auth)
+      .send({ used: true })
+      .expect(200);
+    await ctx.prisma.appointment.update({ where: { id: visit.id }, data: { status: 'completed' } });
+    await ctx
+      .http()
+      .post(publicVisit + '/pickup')
+      .send({ productId })
+      .expect(200);
+    const reservations = await ctx.prisma.productReservation.findMany({ where: { productId } });
+    expect(reservations).toHaveLength(2);
+    for (const reservation of reservations) {
+      await ctx
+        .http()
+        .post(url + '/reservations/' + reservation.id + '/hand-over')
+        .set(owner.auth)
+        .expect(200);
+    }
+    await ctx
+      .http()
+      .post(url + '/products')
+      .set(owner.auth)
+      .send({ productId, quantity: 1 })
+      .expect(201);
+    expect(await holds()).toEqual([]);
+
+    await checkSales(stock, 3);
+  },
+);
+
+it.each(scenarios)(
+  'checks only Market pickup and courier orders for the same card (Market checks $enabled, stock $stock)',
+  async ({ enabled, stock }) => {
+    await prepareStock(enabled, stock);
+    const { pickupAt } = await makeVisit();
+    for (const source of ['salon', 'market']) {
+      for (const pickup of [true, false]) {
+        const request = await guest(1, source === 'salon' ? productId : marketOfferId);
+        const { email, code, items } = request;
+        const response = pickup
+          ? await ctx
+              .http()
+              .post(checkout.replace('/orders', '/pickups'))
+              .send({ email, code, items, pickupAt })
+          : await place(request);
+        if (enabled && source === 'market') {
+          expect(response.status).toBe(409);
+          expect(response.body.error.code).toBe('COMPLIANCE_REQUIRED');
+          expect(await holds()).toEqual([]);
+          continue;
+        }
+        expect(response.status).toBe(201);
+        const id = response.body.id;
+        expect(response.body.items[0].productId).toBe(productId);
+        expect(await ctx.prisma.shopOrder.findUniqueOrThrow({ where: { id } })).toMatchObject({
+          source,
+        });
+        expect(await holds()).toEqual([{ source: 'order', quantity: 1 }]);
+        await change(id, { status: 'accepted' }).expect(200);
+        if (!pickup) {
+          await change(id, ship).expect(200);
+          expect(await holds()).toEqual([{ source: 'order', quantity: 1 }]);
+        }
+        await change(id, { status: 'delivered' }).expect(200);
+        expect(await holds()).toEqual([]);
+      }
+    }
+    await checkSales(stock, enabled ? 2 : 4);
+  },
+);
+
+it('keeps Market checks independent by country, including an order already in transit', async () => {
+  await publishMarket(ctx, 'LV', 'EUR', 'Europe/Riga');
+  const order = (await place(await guest()).expect(201)).body;
+  await change(order.id, { status: 'accepted' }).expect(200);
+  await change(order.id, ship).expect(200);
+  await enableChecks();
+  await change(order.id, { status: 'delivered' }).expect(200);
+  const local = { country: 'LV', currency: 'EUR' };
+  await ctx.prisma.location.update({ where: { id: locationId }, data: local });
+  await ctx.prisma.product.update({ where: { id: productId }, data: local });
+  await ctx.prisma.sellerCountry.create({ data: { sellerId, countryCode: 'LV' } });
+  const result = await place({ ...(await guest()), country: 'LV', postalCode: 'LV-1001' }).expect(
+    201,
+  );
+  expect(
+    await ctx.prisma.shopOrder.findUniqueOrThrow({ where: { id: result.body.id } }),
+  ).toMatchObject({ source: 'market', country: 'LV' });
+});
+
+it('rejects forged sources and mixed references, and uses the stored channel at dispatch', async () => {
+  const request = await guest();
+  await ctx
+    .http()
+    .post(checkout)
+    .send({ ...request, source: 'salon' })
+    .expect(400);
+  await ctx
+    .http()
+    .post(checkout)
+    .send({ ...request, items: [...request.items, { productId, quantity: 1 }] })
+    .expect(404);
+  const market = (await place(request).expect(201)).body;
+  const salon = (await place(await guest(1, productId)).expect(201)).body;
+  await enableChecks();
+  await ctx.prisma.product.update({ where: { id: productId }, data: { inMarketplace: false } });
+  await place(await guest()).expect(404);
+  for (const order of [market, salon]) await change(order.id, { status: 'accepted' }).expect(200);
+  expect((await change(market.id, ship).expect(409)).body.error.code).toBe('COMPLIANCE_REQUIRED');
+  await change(salon.id, ship).expect(200);
+  await change(salon.id, { status: 'delivered' }).expect(200);
+  expect(await holds()).toEqual([{ source: 'order', quantity: 1 }]);
+  await change(market.id, { status: 'cancelled' }).expect(200);
+  expect(await holds()).toEqual([]);
+});
+
+it('rechecks the allocated Market LOT at pickup and leaves the salon pickup unrestricted', async () => {
+  await enableChecks();
+  lotId = await batch('A', 2);
+  const approval = await approve();
+  const { pickupAt } = await makeVisit();
+  const pickup = async (ref: string) => {
+    const { email, code, items } = await guest(1, ref);
+    return (
+      await ctx
+        .http()
+        .post(checkout.replace('/orders', '/pickups'))
+        .send({ email, code, items, pickupAt })
+        .expect(201)
+    ).body.id;
+  };
+  const market = await pickup(marketOfferId);
+  const salon = await pickup(productId);
+  expect(await ctx.prisma.lotAllocation.count()).toBe(1);
+  await expire(approval);
+  expect((await change(market, { status: 'delivered' }).expect(409)).body.error.code).toBe(
+    'COMPLIANCE_REQUIRED',
+  );
+  await change(salon, { status: 'delivered' }).expect(200);
+  expect(await holds()).toEqual([{ source: 'order', quantity: 1 }]);
+});
+
 it('requires local information and evidence, independent physical inspection and the current submission', async () => {
+  lotId = await batch('A', 2);
+  await enableChecks();
   for (const fields of [
     { mandatory: { ...dossier.mandatory, language: 'en' } },
     { mandatory: { ...dossier.mandatory, warnings: ' ' } },
@@ -190,6 +444,8 @@ it('requires local information and evidence, independent physical inspection and
 });
 
 it('does not disclose the dossier to another seller or expose evidence on the public card', async () => {
+  lotId = await batch('A', 2);
+  await enableChecks();
   const id = await approve();
   const other = await signUp(ctx, 'other@example.org');
   const salon = await createOrgWithLocation(ctx, other, 'Other');
@@ -220,6 +476,8 @@ it('does not disclose the dossier to another seller or expose evidence on the pu
 });
 
 it('only holds approved quantities and rechecks the exact LOT before dispatch even if another is valid', async () => {
+  lotId = await batch('A', 2);
+  await enableChecks();
   const second = await batch('B', 2);
   const request = await guest();
   await ctx.http().post(checkout).send(request).expect(409);
@@ -227,7 +485,7 @@ it('only holds approved quantities and rechecks the exact LOT before dispatch ev
   await ctx
     .http()
     .post(checkout)
-    .send({ ...request, items: [{ productId, quantity: 3 }] })
+    .send({ ...request, items: [{ productId: marketOfferId, quantity: 3 }] })
     .expect(409);
   const order = (await ctx.http().post(checkout).send(request).expect(201)).body;
   await change(order.id, { status: 'accepted' }).expect(200);
@@ -253,6 +511,8 @@ it('only holds approved quantities and rechecks the exact LOT before dispatch ev
 });
 
 it('dispatches approved pieces once and leaves other LOTs and pending stock intact', async () => {
+  lotId = await batch('A', 2);
+  await enableChecks();
   const second = await batch('B', 2);
   await approve();
   const order = (await place(await guest()).expect(201)).body;
@@ -268,74 +528,9 @@ it('dispatches approved pieces once and leaves other LOTs and pending stock inta
   await place(await guest(2)).expect(409);
 });
 
-it('shares the approved stock with visit holds, blocks expired handover and refuses a direct sale', async () => {
-  const service = await ctx
-    .http()
-    .post(base + '/services')
-    .set(owner.auth)
-    .send({ name: 'Cut', durationMinutes: 30, priceGrosze: 1000 })
-    .expect(201);
-  const staff = await ctx
-    .http()
-    .post(base + '/staff')
-    .set(owner.auth)
-    .send({ displayName: 'Ola', serviceIds: [service.body.id] })
-    .expect(201);
-  const end = new Date(Date.now() + 86400000);
-  const visit = await ctx.prisma.appointment.create({
-    data: {
-      locationId,
-      staffId: staff.body.id,
-      serviceId: service.body.id,
-      startAt: new Date(end.getTime() - 1800000),
-      endAt: end,
-      blockedUntil: end,
-      status: 'confirmed',
-      source: 'online',
-      priceGrosze: 1000,
-      durationMinutes: 30,
-      bufferMinutes: 0,
-    },
-  });
-  const token = generateToken();
-  await ctx.prisma.appointmentAccessToken.create({
-    data: { appointmentId: visit.id, tokenHash: hashToken(token), expiresAt: end },
-  });
-  const reserve = () =>
-    ctx
-      .http()
-      .post('/v1/public/appointments/' + token + '/products')
-      .send({ productId, quantity: 1 });
-  await reserve().expect(409);
-  const id = await approve();
-  await reserve().expect(200);
-  await place(await guest(2)).expect(409);
-  await expire(id);
-  await reserve().expect(409);
-  await ctx.prisma.appointment.update({ where: { id: visit.id }, data: { status: 'completed' } });
-  const reservation = await ctx.prisma.productReservation.findFirstOrThrow({
-    where: { productId },
-  });
-  const url = base + '/appointments/' + visit.id;
-  await ctx
-    .http()
-    .post(url + '/reservations/' + reservation.id + '/hand-over')
-    .set(owner.auth)
-    .expect(409);
-  await ctx
-    .http()
-    .post(url + '/products')
-    .set(owner.auth)
-    .set('Idempotency-Key', 'sale-test')
-    .send({ productId, quantity: 1 })
-    .expect(409);
-  expect(
-    await ctx.prisma.productReservation.findUnique({ where: { id: reservation.id } }),
-  ).toMatchObject({ status: 'reserved' });
-  expect(await ctx.prisma.productSale.count()).toBe(0);
-});
-
 it('requires a new decision when another version of the same market takes effect', async () => {
+  lotId = await batch('A', 2);
+  await enableChecks();
   await approve();
   await suspendMarket(ctx);
   await ctx.prisma.countrySettings.update({
@@ -347,6 +542,8 @@ it('requires a new decision when another version of the same market takes effect
 });
 
 it('does not lend the approval to a second offer of the same variant and LOT', async () => {
+  lotId = await batch('A', 2);
+  await enableChecks();
   await approve();
   const other = await signUp(ctx, 'another@example.org');
   const salon = await createOrgWithLocation(ctx, other, 'Second');
@@ -362,6 +559,7 @@ it('does not lend the approval to a second offer of the same variant and LOT', a
       priceGrosze: 2500,
       stockQuantity: 2,
       inSalonShop: true,
+      inMarketplace: true,
       country: 'PL',
       currency: 'PLN',
     },
@@ -383,11 +581,14 @@ it('does not lend the approval to a second offer of the same variant and LOT', a
   });
   checkout = '/v1/public/locations/' + salon.slug + '/shop/orders';
   productId = product.id;
+  marketOfferId = product.marketOfferId;
   const result = await place(await guest()).expect(409);
   expect(result.body.error.code).toBe('COMPLIANCE_REQUIRED');
 });
 
 it('rejects a corrected EAN and a recalled or expired LOT', async () => {
+  lotId = await batch('A', 2);
+  await enableChecks();
   const id = await approve();
   const status = async () =>
     (

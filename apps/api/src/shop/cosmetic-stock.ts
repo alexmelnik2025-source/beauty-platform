@@ -1,48 +1,46 @@
 import type { CountrySettings, Prisma, ShopOrder } from '../generated/prisma/client';
 import { complianceConflict, complianceStatus, offerDetails } from './cosmetics';
-import { purchaseMarket } from './country-settings';
 
 type Tx = Prisma.TransactionClient;
 type Plan = {
   parts: { complianceId: string; quantity: number }[];
   remaining: Prisma.StockBalanceCreateManyInput[];
 };
-type Source = { reservationId: string } | { orderItemId: string };
-type Context = {
-  market?: CountrySettings;
-  source?: Source;
-  order?: ShopOrder;
-};
+type Allocation = { order: ShopOrder; orderItemId: string };
 
 /**
  * Caller holds the Product lock. A10 counts pieces once across all channels.
  * Subdivide those holds by LOT, without reserving them a second time.
  * undefined = no cosmetic offer, null = no approved allocation.
  */
-export async function planLots(
+async function planLots(
   tx: Tx,
   productId: string,
   quantity: number,
-  context: Context,
+  market: CountrySettings,
+  allocation?: Allocation,
 ): Promise<Plan | null | undefined> {
+  const assigned = allocation
+    ? await tx.lotAllocation.findMany({ where: { orderItemId: allocation.orderItemId } })
+    : [];
+  // An order sent before activation cannot acquire a LOT retroactively.
+  if (allocation?.order.status === 'shipped' && !assigned.length) return undefined;
   const offer = await tx.sellerOffer.findUnique({
     where: { legacyProductId: productId },
     include: { ...offerDetails, cosmeticChecks: true },
   });
-  // Legacy salon-only products have no A07 offer. A detached offer, on the
-  // other hand, must not become saleable merely because it lost its variant.
-  if (!offer) return undefined;
+  if (!offer) return null;
   const category = offer.product.catalogProduct?.category;
   if (!offer.cosmeticChecks.length && (category === 'tools' || category === 'accessories'))
     return undefined;
   if (!offer.variantId || !offer.cosmeticChecks.length) return null;
-  const { order, source } = context;
+  const order = allocation?.order;
   // A courier delivery records the departure already checked at shipment.
   const dispatched = order?.status === 'shipped';
-  const market = context.market ?? (await purchaseMarket(tx, offer.locationId));
+
   if (
     !dispatched &&
-    (!market ||
+    (!market.marketEnabled ||
       (order &&
         (order.country !== market.countryCode ||
           order.destinationCountry !== market.countryCode ||
@@ -61,23 +59,17 @@ export async function planLots(
   });
   const held = await tx.$queryRaw<{ lot_id: string; held: bigint }[]>`
     SELECT c.lot_id,sum(a.quantity) AS held FROM stock_hold h
-    JOIN lot_allocation a ON (h.source='visit' AND h.source_id=a.reservation_id)
-      OR (h.source='order' AND h.source_id=a.order_item_id)
+    JOIN lot_allocation a ON h.source='order' AND h.source_id=a.order_item_id
     JOIN cosmetic_compliance c ON c.id=a.compliance_id
     WHERE h.product_id=${productId}::uuid
-      AND (a.order_item_id IS NULL OR a.order_item_id IS DISTINCT FROM ${source && 'orderItemId' in source ? source.orderItemId : null}::uuid)
+      AND a.order_item_id IS DISTINCT FROM ${allocation?.orderItemId ?? null}::uuid
     GROUP BY c.lot_id`;
   const otherHolds = new Map(held.map((row) => [row.lot_id, Number(row.held)]));
-  const assigned = source ? await tx.lotAllocation.findMany({ where: source }) : [];
   const fixed = new Map(assigned.map((a) => [a.complianceId, a.quantity]));
   const now = new Date();
   const checks = new Map(
     offer.cosmeticChecks
-      .filter(
-        (c) =>
-          c.sellerId === offer.sellerId &&
-          c.countryCode === (order?.country ?? market?.countryCode),
-      )
+      .filter((c) => c.sellerId === offer.sellerId && c.countryCode === market.countryCode)
       .map((c) => [c.lotId, c]),
   );
   const plan: Plan = { parts: [], remaining: [] };
@@ -92,7 +84,7 @@ export async function planLots(
       (dispatched || complianceStatus(check, lot, offer, market, now) === 'approved')
     ) {
       const free = Math.max(0, count - (otherHolds.get(lot.id) ?? 0));
-      take = source ? (fixed.get(check.id) ?? 0) : Math.min(free, needed);
+      take = allocation ? (fixed.get(check.id) ?? 0) : Math.min(free, needed);
       if (take > free || take > needed) return null;
       if (take) {
         plan.parts.push({ complianceId: check.id, quantity: take });
@@ -110,8 +102,14 @@ export async function planLots(
   return needed ? null : plan;
 }
 
-export async function requireLots(tx: Tx, productId: string, quantity: number, context: Context) {
-  const plan = await planLots(tx, productId, quantity, context);
+export async function requireLots(
+  tx: Tx,
+  productId: string,
+  quantity: number,
+  market: CountrySettings,
+  allocation?: Allocation,
+) {
+  const plan = await planLots(tx, productId, quantity, market, allocation);
   if (plan === null) throw complianceConflict();
   return plan;
 }

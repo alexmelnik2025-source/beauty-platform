@@ -1,4 +1,3 @@
-import { seedApprovedCosmetic } from './approved-cosmetic';
 import { seedVerifiedSeller } from './verified-seller';
 import { openClientTab } from './client-tabs';
 import { openSalonProductFromMarket, recentMarketSalons } from './market-fixture';
@@ -83,19 +82,18 @@ for (const width of [320, 1280]) {
       data: { name: product, category: 'hair_care' },
     });
     await expect(catalog).toBeOK();
-    const offer = await request.post(base + '/products', {
-      headers,
-      data: {
-        name: product,
-        catalogProductId: (await catalog.json()).id,
-        inSalonShop: true,
-        inMarketplace: true,
-        priceGrosze: 4500,
-        stockQuantity: 5,
-      },
-    });
-    await expect(offer).toBeOK();
-    seedApprovedCosmetic((await offer.json()).id);
+    await expect(
+      await request.post(base + '/products', {
+        headers,
+        data: {
+          name: product,
+          catalogProductId: (await catalog.json()).id,
+          inSalonShop: true,
+          inMarketplace: true,
+          priceGrosze: 4500,
+        },
+      }),
+    ).toBeOK();
     await page.setViewportSize({ width, height: 844 });
     await page.setExtraHTTPHeaders(freshAddress());
     const signedIn = width === 1280;
