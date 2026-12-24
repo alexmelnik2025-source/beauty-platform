@@ -1,3 +1,4 @@
+import { useLargeText } from '../useLargeText';
 import { useId, useState } from 'react';
 import { Image, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { DirectorySalon, Locale } from '../../api';
@@ -23,6 +24,7 @@ export function HomeSalonCard(props: {
   favoriteHint?: string;
 }) {
   const { salon, details, variant, locale, t } = props;
+  const large = useLargeText();
   const nameId = useId();
   const scoreId = useId();
   const locationId = useId();
@@ -30,7 +32,7 @@ export function HomeSalonCard(props: {
   const { width } = useWindowDimensions();
   const [failedPhoto, setFailedPhoto] = useState<string>();
   const compact = variant === 'recent';
-  const cardWidth = Math.min(width - 40, compact ? 184 : 280);
+  const cardWidth = Math.min(width - 40, compact && !large ? 184 : 280);
   const photo = details?.photoUrl;
   const rating =
     details?.rating != null && details.reviewCount > 0 ? oneDecimal(details.rating, locale) : '';
@@ -76,7 +78,13 @@ export function HomeSalonCard(props: {
         onPress={() => props.onOpen(salon)}
         style={styles.card}
       >
-        <View style={[styles.cover, { minHeight: cardWidth / (compact ? 1.8 : 280 / 180) }]}>
+        <View
+          style={[
+            styles.cover,
+            large && !!badge && { flexDirection: 'column-reverse', justifyContent: 'flex-end' },
+            { minHeight: cardWidth / (compact ? 1.8 : 280 / 180) },
+          ]}
+        >
           {photo && failedPhoto !== photo ? (
             <Image
               accessible={false}
@@ -88,22 +96,22 @@ export function HomeSalonCard(props: {
             />
           ) : (
             <Text
-              numberOfLines={badge ? 2 : undefined}
-              style={[styles.placeholder, !!badge && styles.underBadge]}
+              numberOfLines={badge && !large ? 2 : undefined}
+              style={[styles.placeholder, !!badge && !large && styles.underBadge]}
             >
               {salon.name}
             </Text>
           )}
           {!!badge && (
-            <View aria-hidden style={styles.badge}>
+            <View aria-hidden style={[styles.badge, large && styles.flowBadge]}>
               <Text nativeID={variant === 'ranked' ? scoreId : undefined} style={styles.badgeText}>
                 {badge}
               </Text>
             </View>
           )}
         </View>
-        <View style={styles.title}>
-          <Text nativeID={nameId} style={styles.name}>
+        <View style={[styles.title, large && { flexDirection: 'column', alignItems: 'stretch' }]}>
+          <Text nativeID={nameId} style={[styles.name, large && { flex: 0 }]}>
             {salon.name}
           </Text>
           {!!score && variant !== 'ranked' && (
@@ -180,6 +188,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     paddingHorizontal: 9,
     paddingVertical: 4,
+  },
+  flowBadge: {
+    position: 'relative',
+    left: 0,
+    top: 0,
+    alignSelf: 'flex-start',
+    margin: 10,
+    marginRight: 64,
+    maxWidth: '70%',
   },
   badgeText: { fontWeight: '600', color: colors.ink, fontSize: 12 },
   heart: {
