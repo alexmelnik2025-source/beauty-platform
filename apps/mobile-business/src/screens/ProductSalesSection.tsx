@@ -88,7 +88,8 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   const [checking, setChecking] = useState(false);
   const submitting = useRef(false);
   const [writing, setWriting] = useState(false);
-  const busy = writing || checking;
+  const [refreshingCatalogue, setRefreshingCatalogue] = useState(false);
+  const busy = writing || checking || refreshingCatalogue;
   const [error, setError] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const checkUsed = useRef(false);
@@ -157,6 +158,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
         const list = await readCatalogue(api, salon);
         if (!active) return;
         setProducts(list);
+        setRefreshingCatalogue(false);
         setCatalogueFailure(null);
       } catch (cause) {
         if (active) setCatalogueFailure({ cause, attempt: catalogueAttempt });
@@ -170,9 +172,10 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   const run = async (
     action: () => Promise<VisitProductSales>,
     onSold?: () => void,
-    onFailure: (message: string) => void = setError,
+    kind: 'sale' | 'barcode' | 'used' = 'sale',
     saleId?: string,
   ) => {
+    const onFailure = kind === 'used' ? setUsedError : kind === 'barcode' ? setCodeError : setError;
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || checking || submitting.current) return;
     submitting.current = true;
@@ -216,7 +219,8 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
       if (!sold || signal.aborted) return;
       setSales(sold);
       if (canChange) {
-        setProducts([]);
+        if (kind === 'used') setRefreshingCatalogue(true);
+        else setProducts([]);
         setCatalogueAttempt((n) => n + 1);
       }
     } finally {
@@ -251,7 +255,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
 
   return (
     <>
-      {canChange && catalogueFailure && (
+      {canChange && catalogueFailure && !refreshingCatalogue && (
         <View style={{ gap: 6 }}>
           <VisitReadError
             title={p.sold}
@@ -289,7 +293,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                         false,
                       ),
                     undefined,
-                    setUsedError,
+                    'used',
                   );
                 }}
               />
@@ -353,10 +357,22 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                   () => {
                     if (!signal?.aborted) setPickerOpen(false);
                   },
-                  setUsedError,
+                  'used',
                 );
               }}
             />
+          )}
+          {refreshingCatalogue && catalogueFailure && (
+            <>
+              <ErrorText>{errorText(catalogueFailure.cause, t) || t.error.network}</ErrorText>
+              <Button
+                kind="secondary"
+                label={t.retry}
+                a11yLabel={t.retry + ': ' + words.title}
+                disabled={catalogueFailure.attempt !== catalogueAttempt}
+                onPress={() => setCatalogueAttempt((n) => n + 1)}
+              />
+            </>
           )}
           {!pickerOpen && usedError ? <ErrorText>{usedError}</ErrorText> : null}
         </UsedProductsCard>
@@ -398,7 +414,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                 void run(
                   () => api.addProductSale(salon.orgId, salon.locationId, appointmentId, id),
                   onSold,
-                  setCodeError,
+                  'barcode',
                   id,
                 )
               }
@@ -424,7 +440,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                         () =>
                           api.addProductSale(salon.orgId, salon.locationId, appointmentId, x.id),
                         undefined,
-                        setError,
+                        'sale',
                         x.id,
                       )
                     }

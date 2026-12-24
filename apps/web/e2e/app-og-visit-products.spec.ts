@@ -1,3 +1,4 @@
+import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { expect, test } from '@playwright/test';
 import {
   auditBase,
@@ -109,13 +110,39 @@ for (const width of [320, 390]) {
       await page.getByRole('checkbox', { name: 'Wosk' }).click();
       const submit = page.getByRole('button', { name: 'Gotowe · 2' });
       await expectAuditTextFits(submit);
+      const catalogue = '**' + auditBase + '/products';
+      let release!: () => void;
+      const delayed = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(
+        catalogue,
+        async (route) => {
+          await delayed;
+          await route.fallback();
+        },
+        { times: 1 },
+      );
+      const refresh = page.waitForRequest(catalogue);
       await submit.click();
+      await refresh;
       await expect(search).toHaveCount(0);
       await expect(section.getByText('1 szt.', { exact: true })).toHaveCount(2);
       await expect(section.getByRole('button', { name: '+ Dodaj kolejne' })).toBeVisible();
       const remove = section.getByRole('button', { name: 'Usuń z listy — Krem' });
       await expect(remove).toHaveText('×');
+      release();
+      await expect(remove).toBeEnabled();
+      await page.route(
+        catalogue,
+        (route) => route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE' } } }),
+        { times: 1 },
+      );
       await remove.click();
+      const t = DICTIONARIES.pl;
+      await expect(section.getByText(t.error.generic)).toBeVisible();
+      await section.getByRole('button', { name: new RegExp(t.retry) }).click();
+      await expect(section.getByText(t.error.generic)).toHaveCount(0);
       await expect(section.getByText('Krem', { exact: true })).toHaveCount(0);
       await expect(section.getByText('Wosk', { exact: true })).toBeVisible();
       expect(writes).toEqual(['+cream', '+wax', '-cream']);
