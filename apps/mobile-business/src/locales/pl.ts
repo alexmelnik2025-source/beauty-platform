@@ -1344,6 +1344,7 @@ export const pl = {
     payoutRow: '+ napiwki {tips} = {total}',
     payoutTotal: 'Razem do wypłaty (z napiwkami): {amount}',
     commissionsReadOnly: 'Tylko podgląd. Prowizje zmienia właściciel.',
+    commissionsView: 'Zobacz prowizje',
     commissionsSet: 'Ustaw prowizje',
     commissionsHide: 'Zwiń prowizje',
     commissionsSetHint:
