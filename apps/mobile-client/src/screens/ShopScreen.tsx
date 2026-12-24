@@ -1,6 +1,6 @@
 import { Sizes, Gallery } from './market/Variants';
 import { OldPrice } from './market/OldPrice';
-import { memo, useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { memo, useEffect, useContext, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type {
   ClientApi,
@@ -15,12 +15,13 @@ import { API_URL } from '../config';
 import { errorText } from '../errors';
 import { formatMoment } from '../format';
 import { fill, type Dictionary } from '../i18n';
-import { recentSalonsStore } from '../storage';
+import { ClientMarketContext } from '../clientMarket';
+import { MarketCard } from './market/MarketCard';
+import { useMarketStock } from './market/useMarketStock';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import {
   sizeName,
   deliveryFee,
-  clientMarket,
   setQuantity,
   recentReads,
   type Basket,
@@ -36,13 +37,16 @@ import { visitCopy } from '../locales/visitCopy';
 import { CartPickup } from './CartPickup';
 import { MarketCatalog, initialCatalog } from './market/MarketCatalog';
 import { MarketProduct } from './market/MarketProduct';
-import { cardId, groupProducts, type StockItem } from './market/catalog';
+import { cardId, groupProducts, offerRows, type Channel, type StockItem } from './market/catalog';
 import { useSavedProducts } from './market/useSavedProducts';
 import { ShippingCheckout } from './ShippingCheckout';
 
 const photoUri = (id: string) => `${API_URL}/v1/public/photos/${encodeURIComponent(id)}`;
 
+type OpenCard = { id: string; offerId: string; country?: string; salonRows?: StockItem[] };
+
 export function ShopScreen(props: {
+  initialCardId?: string;
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
@@ -68,64 +72,106 @@ export function ShopScreen(props: {
   };
   const [catalog, setCatalog] = useState(initialCatalog);
   const saved = useSavedProducts();
-  const [items, setItems] = useState<StockItem[]>([]);
-  const [attempt, setAttempt] = useState(0);
-  const [busy, setBusy] = useState(true);
-  const [failure, setFailure] = useState<unknown>(null);
+  const market = useContext(ClientMarketContext);
+  const profile = market?.profile;
+  const country =
+    market?.selected?.country ??
+    (!profile?.selection && profile?.countries.length === 1
+      ? profile.countries[0]?.country
+      : undefined);
+  const pending = !!market && !profile && !market.error;
+  const blocked = !!profile && !country && (!!profile.selection || profile.countries.length !== 1);
+  const [channel, setChannel] = useState<Channel>(props.initialCardId ? 'market' : 'salon');
   const [basket, setBasket] = useState<Basket>(new Map());
+  const [cartRows, setCartRows] = useState<StockItem[]>([]);
   const [sheet, setSheet] = useState<{ courier?: string } | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const open = items.find((product) => product.id === openId);
-  const detail = useMemo(
-    () => open && groupProducts(items.filter((row) => cardId(row) === cardId(open)))[0],
-    [items, open],
+  const [open, setOpen] = useState<OpenCard | null>(
+    props.initialCardId ? { id: props.initialCardId, offerId: '' } : null,
   );
-  // Stream the first load, but keep the last snapshot intact during retries.
-  const hasSnapshot = useEffectEvent(() => items.length > 0);
-  const loaded = useEffectEvent((rows: StockItem[]) => {
-    const fresh = new Map(rows.map((row) => [row.id, row]));
-    const retained = items.filter(
-      (row) => !fresh.has(row.id) && (basket.has(row.id) || row.id === openId),
-    );
-    setItems([...rows, ...retained]);
-    // Missing stock is inconclusive (e.g. a salon returned 404).
-    setBasket(
-      (current) =>
-        new Map([...current].filter(([id]) => fresh.get(id)?.offers[0]?.available !== false)),
-    );
-  });
-  useEffect(() => {
-    const controller = new AbortController();
-    setBusy(true);
-    setFailure(null);
-    const refresh = hasSnapshot();
-    withNetworkTimeout(
-      recentSalonsStore.get().then((recent) =>
-        clientMarket(api, recent, props.signedIn, controller.signal, (rows) => {
-          if (!refresh && !controller.signal.aborted) setItems(rows);
-        }),
-      ),
-    )
-      .then((rows) => {
-        if (controller.signal.aborted) return;
-        loaded(rows);
-      })
-      .catch((error) => {
-        if (controller.signal.aborted) return;
-        setFailure(error);
-        setBusy(false);
-        controller.abort();
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setBusy(false);
-      });
-    return () => controller.abort();
-  }, [api, props.signedIn, attempt]);
+  // A country change from Profile must also close a salon card retained in the hidden tab.
+  if (!pending && open?.salonRows && open.country !== country) setOpen(null);
+  const stock = useMarketStock(
+    api,
+    props.signedIn,
+    channel,
+    channel === 'salon' ? market?.selected?.country : country,
+    !pending && !blocked,
+    catalog.query,
+    catalog.category,
+    catalog.savedOnly ? saved.ids : undefined,
+  );
+  const [soldOut, setSoldOut] = useState(new Set<string>());
+  const items = useMemo(
+    () => stock.rows.map((row) => (soldOut.has(row.id) ? markOfferSoldOut(row, row.id) : row)),
+    [stock.rows, soldOut],
+  );
+  const salonDetail = useMemo(
+    () =>
+      open?.salonRows &&
+      groupProducts(
+        open.salonRows.map((row) => (soldOut.has(row.id) ? markOfferSoldOut(row, row.id) : row)),
+      )[0],
+    [open, soldOut],
+  );
+  const heart = open ? (salonDetail?.id ?? 'catalog-' + open.id) : '';
+  const detailProps = {
+    api,
+    locale,
+    t,
+    basket,
+    initialOfferId: open?.offerId ?? '',
+    saved: saved.ids.includes(heart),
+    onSave: () => saved.toggle(heart),
+    onOpenSalon: props.onOpenSalon,
+    onBack: () => setOpen(null),
+  };
 
-  function add(offer: ShopOffer, courier = false) {
-    setBasket((current) =>
-      current.has(offer.productId) ? current : setQuantity(current, offer.productId, 1),
+  function show(row: StockItem, rows: StockItem[]) {
+    if (row.channel === 'market' && row.catalogProductId) {
+      setOpen({ id: row.catalogProductId, offerId: row.id });
+    } else {
+      setOpen({
+        id: cardId(row),
+        country,
+        offerId: row.id,
+        salonRows: rows.filter(
+          (item) =>
+            item.channel === row.channel &&
+            item.country === row.country &&
+            cardId(item) === cardId(row),
+        ),
+      });
+    }
+  }
+
+  // Keep the chosen seller and its variants for the basket, never as catalog results.
+  function remember(id: string, rows: StockItem[]) {
+    const row = rows.find((item) => item.id === id);
+    if (!row || basket.has(id)) return;
+    const variants = rows.filter(
+      (item) =>
+        cardId(item) === cardId(row) && item.offers[0]?.salon.slug === row.offers[0]?.salon.slug,
     );
+    setCartRows((current) => {
+      const byId = new Map(
+        current
+          .filter(
+            (item) =>
+              basket.has(item.id) ||
+              cardId(item) !== cardId(row) ||
+              item.offers[0]?.salon.slug !== row.offers[0]?.salon.slug,
+          )
+          .map((item) => [item.id, item]),
+      );
+      for (const variant of variants)
+        if (!basket.has(variant.id)) byId.set(variant.id, { ...variant, country });
+      return [...byId.values()];
+    });
+    setBasket((current) => setQuantity(current, id, 1));
+  }
+
+  function add(offer: ShopOffer, rows: StockItem[], courier = false) {
+    remember(offer.productId, rows);
     setSheet(courier ? { courier: offer.salon.slug } : {});
   }
 
@@ -163,43 +209,59 @@ export function ShopScreen(props: {
             data={orders}
             open={(o) => setTicketId(o.id)}
           />
-        ) : open && detail ? (
+        ) : open && !pending && !blocked && salonDetail ? (
           <MarketProduct
+            {...detailProps}
             key={open.id}
-            api={api}
-            t={t}
-            locale={locale}
-            product={detail}
-            initialOfferId={open.id}
-            basket={basket}
-            saved={saved.ids.includes(cardId(open))}
-            onSave={() => saved.toggle(cardId(open))}
-            onAdd={add}
-            onDelivery={(offer) => add(offer, true)}
-            onOpenSalon={props.onOpenSalon}
-            onBack={() => setOpenId(null)}
+            product={salonDetail}
+            onAdd={(offer) => add(offer, open.salonRows!)}
+            onDelivery={(offer) => add(offer, open.salonRows!, true)}
+          />
+        ) : open && !pending && !blocked ? (
+          <MarketCard
+            {...detailProps}
+            key={open.id + country}
+            id={open.id}
+            country={country}
+            soldOut={soldOut}
+            onRefresh={stock.refreshCard}
+            onAdd={(card, offer) => add(offer, offerRows(card, country))}
+            onDelivery={(card, offer) => add(offer, offerRows(card, country), true)}
           />
         ) : (
           <MarketCatalog
             tabs={<MarketTabs {...tabs} />}
             t={t}
             locale={locale}
+            channel={channel}
+            onChannel={(next) => {
+              if (channel === next) return;
+              setOpen(null);
+              setCatalog(initialCatalog);
+              setChannel(next);
+            }}
+            onMore={stock.loadMore}
             items={items}
-            busy={busy}
-            failure={failure}
+            busy={!blocked && stock.busy}
+            blocked={blocked}
+            failure={stock.failure}
             state={catalog}
             onChange={setCatalog}
             basket={basket}
             saved={saved.ids}
             onSave={saved.toggle}
-            onOpen={(product) => setOpenId(product.offers[0]?.productId ?? null)}
-            onToggle={(id) =>
-              setBasket((current) => setQuantity(current, id, current.has(id) ? 0 : 1))
-            }
+            onOpen={(product) => {
+              const row = items.find((item) => item.id === product.offers[0]?.productId);
+              if (row) show(row, items);
+            }}
+            onToggle={(id) => {
+              if (basket.has(id)) setBasket((current) => setQuantity(current, id, 0));
+              else remember(id, items);
+            }}
             onCart={() => setSheet({})}
             // While the modal is open the catalogue must not enable the root tab swipe.
             onBack={sheet ? () => setSheet(null) : props.onBack}
-            onRetry={() => setAttempt((n) => n + 1)}
+            onRetry={stock.retry}
           />
         )}
       </View>
@@ -209,7 +271,7 @@ export function ShopScreen(props: {
           onOrder={orders.update}
           onOrders={() => {
             setSheet(null);
-            setOpenId(null);
+            setOpen(null);
             setTicketId('');
             setShowOrders(true);
             void orders.refresh?.();
@@ -218,21 +280,21 @@ export function ShopScreen(props: {
           t={t}
           locale={locale}
           signedIn={props.signedIn}
-          items={items}
+          items={cartRows}
           basket={basket}
           initialCourier={sheet.courier}
           onChange={setBasket}
           onClose={() => setSheet(null)}
           onSoldOut={(id) => {
             setBasket((current) => setQuantity(current, id, 0));
-            setItems((rows) =>
-              rows.map((row) => (row.id === id ? markOfferSoldOut(row, id) : row)),
-            );
+            setSoldOut((current) => new Set(current).add(id));
+            setCartRows((rows) => rows.filter((row) => row.id !== id));
           }}
           onOpen={(id) => {
             setShowOrders(false);
             setTicketId('');
-            setOpenId(id);
+            const row = cartRows.find((item) => item.id === id);
+            if (row) show(row, cartRows);
             setSheet(null);
           }}
         />
