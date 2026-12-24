@@ -18,14 +18,12 @@ import { Button, colors, Pressable } from '../ui';
 export function StaffLanguagesField({
   locale,
   staff,
-  editable,
   onSave,
   t,
 }: {
   locale: Locale;
   staff: Specialist;
-  editable: boolean;
-  onSave: (languages: SpokenLanguage[]) => Promise<void>;
+  onSave?: (languages: SpokenLanguage[]) => Promise<void>;
   t: Dictionary;
 }) {
   const saved = staff.languages ?? [];
@@ -37,7 +35,7 @@ export function StaffLanguagesField({
   const chosen = selectedLanguages(saved, edits);
   const summary = staffLanguageCodes(saved, locale);
   async function save() {
-    if (!editable || writing.current || !languagesChanged(saved, chosen)) return;
+    if (!onSave || writing.current || !languagesChanged(saved, chosen)) return;
     writing.current = true;
     setBusy(true);
     setError('');
@@ -58,7 +56,7 @@ export function StaffLanguagesField({
       {summary.text}
     </Text>
   );
-  if (!editable) return codes;
+  if (!onSave) return codes;
   return (
     <View style={styles.field}>
       <Pressable
@@ -72,9 +70,10 @@ export function StaffLanguagesField({
         style={styles.toggle}
         onPress={() => setOpen(!open)}
       >
-        {codes ?? <Text style={styles.codes}>{t.team.languages}</Text>}
+        <Text style={{ flex: 1, color: colors.ink, fontSize: 16 }}>{t.team.languages}</Text>
+        {codes ?? <Text style={styles.codes}>—</Text>}
         <Text aria-hidden style={styles.codes}>
-          {open ? '▾' : '▸'}
+          {open ? '▾' : '›'}
         </Text>
       </Pressable>
       {open && (
@@ -122,7 +121,7 @@ export function StaffLanguagesField({
 }
 
 const styles = StyleSheet.create({
-  codes: { textAlign: 'left', color: colors.muted, fontSize: 14, flexShrink: 1 },
+  codes: { textAlign: 'left', color: colors.ink, fontWeight: '600', fontSize: 15, flexShrink: 1 },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 44 },
   field: { gap: 8 },
   invalid: { borderWidth: 1, borderColor: colors.danger, padding: 4, borderRadius: 12 },

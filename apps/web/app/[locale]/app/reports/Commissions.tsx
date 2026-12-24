@@ -20,7 +20,7 @@ type Field = 'services' | 'products';
 type Draft = Record<Field, string>;
 
 /**
- * Task 374: "Prowizje" — owners and managers (scope "location") set each specialist's percents.
+ * Task 374: "Prowizje" — only owners set each specialist's percents.
  * Owner 08.12.2026: only the settings are left here (the old table of amounts is gone — the
  * amounts are in "Wypłaty dla zespołu"), and besides the percent of the services there is a
  * separate percent of the products sold at the specialist's visits (0 = none).
@@ -37,7 +37,9 @@ export function Commissions({
   const { t } = useI18n();
   const session = useSession();
   // A "Specjalista Pro" with "Raporty" sees the salon's figures, not the percents' setting.
-  const canSet = report.scope === 'location' && session.role !== 'staff';
+  const canView =
+    report.scope === 'location' && (session.role === 'owner' || session.role === 'manager');
+  const canSet = session.role === 'owner';
   const [list, setList] = useState<StaffCommissions['staff'] | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [saving, setSaving] = useState('');
@@ -76,7 +78,7 @@ export function Commissions({
   }
 
   useEffect(() => {
-    if (!canSet) return;
+    if (!canView) return;
     let live = true;
     api<StaffCommissions>(base)
       .then((next) => {
@@ -89,11 +91,12 @@ export function Commissions({
       live = false;
     };
     // `show` only formats what came; the list is read again when the salon changes.
-  }, [base, canSet]);
+  }, [base, canView]);
 
-  if (!canSet) return null;
+  if (!canView) return null;
 
   async function save(staffId: string) {
+    if (!canSet) return;
     const draft = drafts[staffId] ?? { services: '', products: '' };
     const commissionPercent = parsePercent(draft.services);
     const productCommissionPercent = parsePercent(draft.products);
@@ -124,6 +127,15 @@ export function Commissions({
   }
 
   function field(s: StaffCommissions['staff'][number], key: Field) {
+    if (!canSet) {
+      const percent = key === 'services' ? s.commissionPercent : s.productCommissionPercent;
+      return (
+        <span>
+          {key === 'services' ? t.reports.commissionServices : t.reports.commissionProducts}{' '}
+          {percent === null ? t.reports.commissionNone : typed(percent) + '%'}
+        </span>
+      );
+    }
     const id = `${key === 'services' ? 'commission' : 'product-commission'}-${s.staffId}`;
     const wrong = bad?.staffId === s.staffId && bad.field === key;
     return (
@@ -169,17 +181,19 @@ export function Commissions({
               </span>
               {field(s, 'services')}
               {field(s, 'products')}
-              <button
-                type="button"
-                className="btn btn--small"
-                disabled={saving !== ''}
-                aria-describedby={
-                  rowError?.staffId === s.staffId ? `commission-${s.staffId}-error` : undefined
-                }
-                onClick={() => void save(s.staffId)}
-              >
-                {saving === s.staffId ? t.reports.commissionSaving : t.reports.commissionSave}
-              </button>
+              {canSet && (
+                <button
+                  type="button"
+                  className="btn btn--small"
+                  disabled={saving !== ''}
+                  aria-describedby={
+                    rowError?.staffId === s.staffId ? `commission-${s.staffId}-error` : undefined
+                  }
+                  onClick={() => void save(s.staffId)}
+                >
+                  {saving === s.staffId ? t.reports.commissionSaving : t.reports.commissionSave}
+                </button>
+              )}
               {saved === s.staffId ? (
                 <span className="small" role="status">
                   {t.reports.commissionSaved}
@@ -199,7 +213,7 @@ export function Commissions({
           ))}
         </ul>
       ) : null}
-      <p className="small muted">{t.reports.commissionsSetHint}</p>
+      {canSet && <p className="small muted">{t.reports.commissionsSetHint}</p>}
     </section>
   );
 }

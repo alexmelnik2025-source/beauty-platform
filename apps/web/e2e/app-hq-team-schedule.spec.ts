@@ -68,7 +68,10 @@ test('the owner can validate special hours and retry leave after a lost response
   await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   const name = page.getByText('Anna', { exact: true });
   await scaleAuditText(page, name);
+  await button(page, 'Anna').click();
+  await button(page, pl.team.access).click();
   await expectAuditTextFits(button(page, pl.team.invite + ': Anna'));
+  await button(page, '‹ ' + pl.team.title).click();
   await page.getByRole('button', { name: s.teamOpen, exact: true }).click();
   await expectAuditTextFits(button(page, 'Anna'));
   await button(page, 'Anna').click();

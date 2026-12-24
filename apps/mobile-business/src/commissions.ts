@@ -1,3 +1,4 @@
+import { fill, type Dictionary } from './i18n';
 import type { SalonReport, StaffCommissions } from './api';
 
 /**
@@ -73,4 +74,13 @@ export function commissionSummary(staff: SalonReport['staff'], tips: SalonReport
     });
   }
   return { rows, total, payout };
+}
+
+export function rateSummary(person: Rates, t: Dictionary, locale: keyof typeof INTL_LOCALE) {
+  if (person.commissionPercent === null && !person.productCommissionPercent) return t.team.unset;
+  return fill(t.team.rates, {
+    services:
+      person.commissionPercent === null ? '—' : percentText(person.commissionPercent, locale),
+    products: percentText(person.productCommissionPercent ?? 0, locale),
+  });
 }
