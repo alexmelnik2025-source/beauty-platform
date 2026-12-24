@@ -436,6 +436,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   option: {
+    minWidth: 0,
     minHeight: 44,
     flex: 1,
     paddingVertical: 14,

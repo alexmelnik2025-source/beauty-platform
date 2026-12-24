@@ -28,6 +28,7 @@ export function StaffDragHandle({
     <View
       style={{
         width: 48,
+        flexShrink: 0,
         minHeight: 44,
         alignSelf: 'stretch',
         alignItems: 'center',

@@ -491,22 +491,24 @@ export function TeamScreen(props: {
               accessibilityLabel={z.access}
               accessibilityState={{ expanded: accessOpen }}
               disabled={busy}
-              style={[styles.inviteRow, styles.tableDivider]}
+              style={[styles.inviteRow, styles.tableDivider, { flexWrap: 'wrap' }]}
               onPress={() => setAccessOpen(!accessOpen)}
             >
-              <Text style={[styles.text, styles.rowSummary]}>{z.access}</Text>
-              <Text style={[styles.name, { flexShrink: 1 }]}>
-                {!accessReady
-                  ? '…'
-                  : row.state === 'account'
-                    ? z.hasAccount
-                    : row.state === 'invited'
-                      ? z.invited
-                      : t.reports.commissionNone}
-              </Text>
-              <Text aria-hidden style={styles.muted}>
-                {accessOpen ? '▾' : '›'}
-              </Text>
+              <Text style={[styles.text, { flexGrow: 1, flexBasis: 64 }]}>{z.access}</Text>
+              <View style={styles.accessStatus}>
+                <Text style={[styles.name, { flexShrink: 1 }]}>
+                  {!accessReady
+                    ? '…'
+                    : row.state === 'account'
+                      ? z.hasAccount
+                      : row.state === 'invited'
+                        ? z.invited
+                        : t.reports.commissionNone}
+                </Text>
+                <Text aria-hidden style={styles.muted}>
+                  {accessOpen ? '▾' : '›'}
+                </Text>
+              </View>
             </Pressable>
             {accessOpen && accessReady && (
               <>
@@ -703,7 +705,8 @@ export function TeamScreen(props: {
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },
   inviteRow: { minWidth: 44, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  rowSummary: { flex: 1 },
+  accessStatus: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
+  rowSummary: { flex: 1, minWidth: 0 },
   tableRow: { gap: 4 },
   tableDivider: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
