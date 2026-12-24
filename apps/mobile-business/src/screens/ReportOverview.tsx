@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Text, View, StyleSheet } from 'react-native';
 import type { Locale, SalonReport } from '../api';
 import { percentText } from '../commissions';
@@ -5,7 +6,7 @@ import { fill, type Dictionary } from '../i18n';
 import { reportAmounts } from '../reports';
 import { Card, colors, Disclosure } from '../ui';
 
-export function ReportOverview({
+export const ReportOverview = memo(function ReportOverview({
   report,
   r,
   money,
@@ -138,7 +139,7 @@ export function ReportOverview({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   payoutDetail: { paddingEnd: 8 },
