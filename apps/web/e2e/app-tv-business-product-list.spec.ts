@@ -83,6 +83,15 @@ for (const width of [320, 390]) {
         .toBe(true);
       await expect(row(last.name)).toBeVisible();
       await expect(row(last.name)).toBeInViewport();
+      const offset = () => list.evaluate((el) => el.scrollTop);
+      const before = await offset();
+      expect(before).toBeGreaterThan(844);
+      await row(last.name).click();
+      const back = page.getByRole('button', { name: t.shop.back, exact: true });
+      await expect(back).toBeInViewport();
+      await back.click();
+      await expect.poll(offset).toBeCloseTo(before, 0);
+      await expect(row(last.name)).toBeInViewport();
       await list.evaluate((el) => (el.scrollTop = 0));
       const search = page.getByRole('textbox', { name: t.products.search });
       await search.fill('missing');
