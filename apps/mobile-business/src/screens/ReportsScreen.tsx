@@ -1357,7 +1357,9 @@ export function ReportsScreen(props: {
         <>
           <ReportOverview report={shown} r={r} locale={locale} money={money} />
           {products ? (
-            <Card>{products.render()}</Card>
+            <Card>
+              <SectionContent section={products} />
+            </Card>
           ) : (
             <Card>
               <Text>{fill(r.products, { amount: money(shown.products.totalGrosze) })}</Text>

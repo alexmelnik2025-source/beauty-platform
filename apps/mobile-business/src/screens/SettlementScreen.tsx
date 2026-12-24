@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useMemo, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { BusinessApi, Checkout, DaySettlement, Locale, Shift, TillClose } from '../api';
 import { screenRead } from '../network';
-import { formatPrice } from '../day';
+import { reportMoney } from '../reports';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { fiscalReport, quantity, settlementFailure, shiftLabel } from '../settlement';
@@ -288,6 +288,66 @@ function ShiftTotals({ row, t, money }: { row: Shift; t: Dictionary; money: Mone
   );
 }
 
+const ShiftCard = memo(function ShiftCard({
+  person,
+  t,
+  money,
+  manager,
+  owner,
+  busy,
+  stale,
+  select,
+  unlock,
+}: {
+  person: Shift;
+  t: Dictionary;
+  money: Money;
+  manager: boolean;
+  owner: boolean;
+  busy: boolean;
+  stale: boolean;
+  select: (id: string) => void;
+  unlock: (id: string) => void;
+}) {
+  const w = t.accounting;
+  return (
+    <Card>
+      <View style={s.row}>
+        <Text style={s.bold}>{person.name}</Text>
+        <Text style={[s.bold, { color: person.settled ? colors.success : colors.danger }]}>
+          {person.settled ? w.done : w.pending}
+        </Text>
+      </View>
+      <Text style={s.muted}>
+        {w.visits} · {person.visits.length}
+        {person.missing ? ' · ' + w.missing + ' ' + person.missing : ''}
+      </Text>
+      <Line label={t.visit.paymentMethods.cash} value={money(person.cashGrosze)} />
+      <Line
+        label={t.visit.paymentMethods.card + ' / ' + t.visit.paymentMethods.blik}
+        value={money(person.cardGrosze)}
+      />
+      {!!person.tipsOutGrosze && <Line label={w.tips} value={money(-person.tipsOutGrosze)} />}
+      {(!manager || !person.settled) && (
+        <Button
+          label={manager ? fill(w.cover, { name: person.name }) : w.myDay + ' · ' + person.name}
+          kind="link"
+          disabled={busy}
+          onPress={() => select(person.id)}
+        />
+      )}
+      {owner && person.canUnlock && !person.settled && (
+        <Button
+          kind="secondary"
+          label={fill(t.reminder.unlock, { name: person.name })}
+          disabled={busy || stale}
+          onPress={() => unlock(person.id)}
+        />
+      )}
+    </Card>
+  );
+});
+
 export function SettlementScreen(props: Props & { onBack: () => void }) {
   const { api, salon, date, t, locale, onBack } = props;
   const w = t.accounting;
@@ -311,22 +371,36 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
   const [saved, setSaved] = useState(false);
   const submitted = useRef<CloseInput | null>(null);
   const begin = useDayRead();
+  const beginTill = useDayRead();
   const [revision, retry] = useState(0);
   const loaded = useRef(false);
-  const money = (n: number) => formatPrice(n, salon.currency, locale);
+  const money = useMemo(() => reportMoney(salon.currency, locale), [salon.currency, locale]);
   const refresh = useCallback(
     async (initial = false) => {
-      const { signal } = begin(() => retry((n) => n + 1));
-      const data = await dayRead(
-        signal,
-        api.settlement(orgId, locationId, date, undefined, signal),
-      );
+      // Each request needs its own timeout/retry registration in BusinessNetwork.
+      const retryDay = () => retry((n) => n + 1);
+      const shiftRead = begin(retryDay);
+      const tillRead = manager ? beginTill(retryDay) : undefined;
+      const { signal } = shiftRead;
+      const [data, view] = await Promise.all([
+        dayRead(signal, api.settlement(orgId, locationId, date, undefined, signal)).catch(
+          (error) => {
+            if (!signal.aborted) tillRead?.abort();
+            throw error;
+          },
+        ),
+        tillRead &&
+          dayRead(tillRead.signal, api.tillClose(orgId, locationId, date, tillRead.signal)).catch(
+            (error) => {
+              if (!tillRead.signal.aborted) shiftRead.abort();
+              throw error;
+            },
+          ),
+      ]);
       if (data.date !== date || !data.controlled || data.scope !== (manager ? 'location' : 'own'))
         throw new Error();
-      const view = manager
-        ? await dayRead(signal, api.tillClose(orgId, locationId, date, signal))
-        : undefined;
-      if (signal.aborted || (view && view.date !== date)) throw new Error('Stale day');
+      if (signal.aborted || tillRead?.signal.aborted || (view && view.date !== date))
+        throw new Error('Stale day');
       loaded.current = true;
       if (submitted.current && view) {
         setSaved(matchesClose(view.close, submitted.current));
@@ -346,7 +420,7 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
         }
       }
     },
-    [api, date, locationId, orgId, manager, begin],
+    [api, date, locationId, orgId, manager, begin, beginTill],
   );
   const run = useCallback(
     async (
@@ -404,7 +478,11 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
     });
     return () => sub.remove();
   });
-  const waiting = day?.staff.find((r) => !r.settled);
+  const waiting = useMemo(() => day?.staff.find((r) => !r.settled), [day]);
+  const unlock = useCallback(
+    (id: string) => run(() => api.changeReminder(orgId, locationId, date, id, 'unlock')),
+    [run, api, orgId, locationId, date],
+  );
   const cash = parseCash(counted);
   const fiscal = fiscalReport(total, split, services, products);
   const finish = () => {
@@ -534,48 +612,18 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
         day && (
           <>
             {day.staff.map((person) => (
-              <Card key={person.id}>
-                <View style={s.row}>
-                  <Text style={s.bold}>{person.name}</Text>
-                  <Text
-                    style={[s.bold, { color: person.settled ? colors.success : colors.danger }]}
-                  >
-                    {person.settled ? w.done : w.pending}
-                  </Text>
-                </View>
-                <Text style={s.muted}>
-                  {w.visits} · {person.visits.length}
-                  {person.missing ? ' · ' + w.missing + ' ' + person.missing : ''}
-                </Text>
-                <Line label={t.visit.paymentMethods.cash} value={money(person.cashGrosze)} />
-                <Line
-                  label={t.visit.paymentMethods.card + ' / ' + t.visit.paymentMethods.blik}
-                  value={money(person.cardGrosze)}
-                />
-                {!!person.tipsOutGrosze && (
-                  <Line label={w.tips} value={money(-person.tipsOutGrosze)} />
-                )}
-                {(!manager || !person.settled) && (
-                  <Button
-                    label={
-                      manager ? fill(w.cover, { name: person.name }) : w.myDay + ' · ' + person.name
-                    }
-                    kind="link"
-                    disabled={busy}
-                    onPress={() => select(person.id)}
-                  />
-                )}
-                {salon.role === 'owner' && person.canUnlock && !person.settled && (
-                  <Button
-                    kind="secondary"
-                    label={fill(t.reminder.unlock, { name: person.name })}
-                    disabled={busy || stale}
-                    onPress={() =>
-                      run(() => api.changeReminder(orgId, locationId, date, person.id, 'unlock'))
-                    }
-                  />
-                )}
-              </Card>
+              <ShiftCard
+                key={person.id}
+                person={person}
+                t={t}
+                money={money}
+                manager={manager}
+                owner={salon.role === 'owner'}
+                busy={busy}
+                stale={stale}
+                select={select}
+                unlock={unlock}
+              />
             ))}
             {till && (
               <Card>
