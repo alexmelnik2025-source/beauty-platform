@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { forbidden } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import { cameOnce, dueToComeBack, missedVisits } from '../booking/customers.service';
+import { creditedStaff, ownSales } from '../booking/sale-staff';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -13,7 +14,7 @@ import {
   localToday,
   zonedToInstant,
 } from '../scheduling/time';
-import type { Location, PaymentMethod } from '../generated/prisma/client';
+import type { Location, PaymentMethod, Prisma } from '../generated/prisma/client';
 import type { InstantRange, LocalInterval } from '../scheduling/slots';
 import { commissionGrosze, permilleToPercent } from './commissions.service';
 import { occupancy, occupancyPercent } from './occupancy';
@@ -27,6 +28,22 @@ import { stockHistoryCsv } from './stock-history-csv';
 import { otherPaymentsOfDay } from './till-close.service';
 import { visitsCsv, type CsvLocale } from './visits-csv';
 import { seesPrivateReviews } from '../reviews/took-place';
+
+const staffName = { select: { id: true, displayName: true } };
+
+// The bill determines the date, the credited specialist determines visibility.
+function salesInPeriod(
+  locationId: string,
+  staffIds: string[] | null,
+  from: Date,
+  to: Date,
+): Prisma.ProductSaleWhereInput {
+  const period = { gte: from, lt: to };
+  const visit = { appointment: { startAt: period } };
+  return staffIds
+    ? { locationId, ...visit, ...ownSales(staffIds) }
+    : { locationId, OR: [visit, { appointmentId: null, createdAt: period }] };
+}
 
 /** Task 227: a payment method, or "unknown" when the staff did not say. */
 type PaymentKey = PaymentMethod | 'unknown';
@@ -418,7 +435,11 @@ export class ReportsService {
       totals.newClients = clients.size - earlier.length;
     }
 
-    // Task 373: "Prowizja" of each specialist with a visit, as the salon set it.
+    // A recommendation can earn a payout in a period without any visits of one's own.
+    const products = await this.products(locationId, staffIds, rangeStart, rangeEnd, own);
+    for (const { id, displayName } of products.staff) {
+      if (!staff.has(id)) staff.set(id, { id, displayName, name: displayName, ...emptyCounts() });
+    }
     const commissions = new Map(
       (
         await this.prisma.staffMember.findMany({
@@ -428,10 +449,9 @@ export class ReportsService {
       ).map((s) => [s.id, s]),
     );
 
-    const products = await this.products(locationId, staffIds, rangeStart, rangeEnd, own);
     const staffRows = [...staff.values()].sort(byRevenue);
     // RP (08.12): what each specialist is paid out and what stays with the owner; owner
-    // 08.12.2026: with the commission on the products sold at their visits.
+    // 08.12.2026: with commission on the products credited to them.
     const payoutRows = payouts(
       staffRows.map((s) => ({
         ...s,
@@ -1317,7 +1337,7 @@ export class ReportsService {
   }
 
   /**
-   * Task 391: "CSV wypłat" — each specialist with a visit in the period: visits, revenue,
+   * Task 391: "CSV wypłat" — each specialist with a visit or sale in the period: visits, revenue,
    * commission, tips and the total to pay out. Owners and managers of the location only.
    */
   async payoutCsv(
@@ -1351,7 +1371,7 @@ export class ReportsService {
 
   /**
    * Task 422: every product sold at the visits of the period as CSV (same access as the report —
-   * a specialist with own results gets only their own visits), oldest visit first.
+   * a specialist with own results gets only their credited sales), oldest visit first.
    */
   async productsCsv(
     m: MembershipContext,
@@ -1367,27 +1387,16 @@ export class ReportsService {
       query,
     );
     const sales = await this.prisma.productSale.findMany({
-      where: {
-        locationId,
-        OR: [
-          {
-            appointment: {
-              startAt: { gte: rangeStart, lt: rangeEnd },
-              ...(staffIds ? { staffId: { in: staffIds } } : {}),
-            },
-          },
-          ...(staffIds
-            ? []
-            : [{ appointmentId: null, createdAt: { gte: rangeStart, lt: rangeEnd } }]),
-        ],
-      },
+      where: salesInPeriod(locationId, staffIds, rangeStart, rangeEnd),
       select: {
+        saleStaff: staffName,
+        withoutStaff: true,
         createdAt: true,
         name: true,
         quantity: true,
         unitPriceGrosze: true,
         unitCostGrosze: true,
-        appointment: { select: { startAt: true, staff: { select: { displayName: true } } } },
+        appointment: { select: { startAt: true, staff: staffName } },
       },
       orderBy: [{ appointment: { startAt: 'asc' } }, { createdAt: 'asc' }, { id: 'asc' }],
     });
@@ -1400,7 +1409,7 @@ export class ReportsService {
         return {
           date: local.date,
           time: local.time,
-          staff: s.appointment?.staff.displayName ?? '',
+          staff: creditedStaff(s, s.appointment?.staff ?? null)?.displayName ?? '',
           product: s.name,
           quantity: s.quantity,
           unitPriceGrosze: s.unitPriceGrosze,
@@ -1504,7 +1513,10 @@ export class ReportsService {
         customer: { select: { name: true } },
         staff: { select: { displayName: true, commissionPermille: true } },
         service: { select: { name: true, category: { select: { name: true } } } },
-        productSales: { select: { quantity: true, unitPriceGrosze: true } },
+        productSales: {
+          where: staffIds ? ownSales(staffIds) : undefined,
+          select: { quantity: true, unitPriceGrosze: true },
+        },
         voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true } },
       },
       orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
@@ -1610,28 +1622,17 @@ export class ReportsService {
     own: boolean,
   ): Promise<SalonReport['products']> {
     const sales = await this.prisma.productSale.findMany({
-      where: {
-        locationId,
-        OR: [
-          {
-            appointment: {
-              startAt: { gte: rangeStart, lt: rangeEnd },
-              ...(staffIds ? { staffId: { in: staffIds } } : {}),
-            },
-          },
-          ...(staffIds
-            ? []
-            : [{ appointmentId: null, createdAt: { gte: rangeStart, lt: rangeEnd } }]),
-        ],
-      },
+      where: salesInPeriod(locationId, staffIds, rangeStart, rangeEnd),
       select: {
+        saleStaff: staffName,
+        withoutStaff: true,
         createdAt: true,
         name: true,
         quantity: true,
         unitPriceGrosze: true,
         unitCostGrosze: true,
         product: { select: { supplier: true } },
-        appointment: { select: { staff: { select: { id: true, displayName: true } } } },
+        appointment: { select: { staff: staffName } },
       },
     });
     // Task 471: by supplier — the key is the name in lower case, '' for products without one.
@@ -1689,8 +1690,8 @@ export class ReportsService {
           group.marginGrosze = (group.marginGrosze ?? 0) + sum - s.quantity * s.unitCostGrosze;
         }
       }
-      if (!s.appointment) continue;
-      const who = s.appointment.staff;
+      const who = creditedStaff(s, s.appointment?.staff ?? null);
+      if (!who) continue;
       const row =
         staff.get(who.id) ??
         staff.set(who.id, { ...who, quantity: 0, totalGrosze: 0 }).get(who.id)!;
@@ -2038,26 +2039,35 @@ export class ReportsService {
     const location = await this.access.readable(m, locationId);
     const own = m.role === 'staff';
     if (own && !m.permissions.viewOwnEarnings) throw forbidden();
+    const specialist = {
+      select: {
+        id: true,
+        userId: true,
+        displayName: true,
+        commissionPermille: true,
+        productCommissionPermille: true,
+      },
+    };
     const visits = await this.prisma.appointment.findMany({
       where: {
         locationId,
         status: 'completed',
         paidAt: { not: null },
-        ...(own ? { staff: { userId } } : {}),
+        ...(own
+          ? {
+              OR: [
+                { staff: { userId } },
+                { productSales: { some: { saleStaff: { userId }, withoutStaff: false } } },
+              ],
+            }
+          : {}),
         startAt: {
           gte: new Date(zonedToInstant(date, 0, location.timezone)),
           lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
         },
       },
       select: {
-        staff: {
-          select: {
-            id: true,
-            displayName: true,
-            commissionPermille: true,
-            productCommissionPermille: true,
-          },
-        },
+        staff: specialist,
         service: { select: { id: true, name: true } },
         priceGrosze: true,
         discountGrosze: true,
@@ -2069,7 +2079,14 @@ export class ReportsService {
         tipPaidOut: true,
         tipMethod: true,
         tipGrosze: true,
-        productSales: { select: { quantity: true, unitPriceGrosze: true } },
+        productSales: {
+          select: {
+            quantity: true,
+            unitPriceGrosze: true,
+            withoutStaff: true,
+            saleStaff: specialist,
+          },
+        },
         voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true } },
       },
       orderBy: [{ staff: { displayName: 'asc' } }, { startAt: 'asc' }, { id: 'asc' }],
@@ -2077,22 +2094,45 @@ export class ReportsService {
     const unpaidTips = new Map<string, number>();
     const staff = new Map<string, DaySummary['staff'][number]>();
     const payments = new Map<DaySummary['payments'][number]['method'], number>();
-    for (const visit of visits) {
-      const tender = visitTender(visit);
-      const row: DaySummary['staff'][number] = staff.get(visit.staff.id) ?? {
-        id: visit.staff.id,
-        name: visit.staff.displayName,
+    type Person = (typeof visits)[number]['staff'];
+    const permille = new Map<string, Person>();
+    function rowFor(person: Person) {
+      const row: DaySummary['staff'][number] = staff.get(person.id) ?? {
+        id: person.id,
+        name: person.displayName,
         services: [],
         productsQuantity: 0,
         productsGrosze: 0,
         tipsGrosze: 0,
         totalGrosze: 0,
-        commissionPercent: permilleToPercent(visit.staff.commissionPermille),
+        commissionPercent: permilleToPercent(person.commissionPermille),
         commissionGrosze: 0,
-        productCommissionPercent: visit.staff.productCommissionPermille / 10,
+        productCommissionPercent: person.productCommissionPermille / 10,
         productCommissionGrosze: 0,
         payoutGrosze: 0,
       };
+      staff.set(person.id, row);
+      permille.set(person.id, person);
+      return row;
+    }
+    let unassignedProductsGrosze = 0;
+    for (const visit of visits) {
+      // Sales earn commission independently of the service. Receipts and payment methods
+      // still describe the actual visit bill, including voucher, split and bonus payments.
+      for (const sale of visit.productSales) {
+        const seller = creditedStaff(sale, visit.staff);
+        const amount = sale.quantity * sale.unitPriceGrosze;
+        if (!seller) {
+          if (!own) unassignedProductsGrosze += amount;
+        } else if (!own || seller.userId === userId) {
+          const products = rowFor(seller);
+          products.productsQuantity += sale.quantity;
+          products.productsGrosze += amount;
+        }
+      }
+      if (own && visit.staff.userId !== userId) continue;
+      const tender = visitTender(visit);
+      const row = rowFor(visit.staff);
       let service = row.services.find((item) => item.id === visit.service.id);
       if (!service) {
         service = { ...visit.service, quantity: 0, amountGrosze: 0 };
@@ -2100,13 +2140,10 @@ export class ReportsService {
       }
       service.quantity++;
       service.amountGrosze += tender.service;
-      row.productsQuantity += visit.productSales.reduce((sum, sale) => sum + sale.quantity, 0);
-      row.productsGrosze += tender.products;
       row.tipsGrosze += visit.tipGrosze;
       if (!visit.tipPaidOut && visit.tipMethod !== 'cash')
         unpaidTips.set(row.id, (unpaidTips.get(row.id) ?? 0) + visit.tipGrosze);
       row.totalGrosze += tender.received;
-      staff.set(row.id, row);
       for (const [method, amount] of [
         [visit.paymentMethod ?? 'unknown', tender.received - visit.splitCashGrosze],
         ['cash', visit.splitCashGrosze],
@@ -2118,21 +2155,21 @@ export class ReportsService {
     }
     // RP (08.12): the commission of the day's services after discounts (as in the report), the
     // payout with the tips, and what stays in the salon (services + products − commissions).
-    // Owner 08.12.2026: plus the commission on the products sold at the specialist's visits.
-    const permille = new Map(visits.map((v) => [v.staff.id, v.staff]));
-    const rows = [...staff.values()].map((row) => {
-      const services = row.services.reduce((sum, item) => sum + item.amountGrosze, 0);
-      const rates = permille.get(row.id);
-      const commission = commissionGrosze(services, rates?.commissionPermille ?? null) ?? 0;
-      const productCommission =
-        commissionGrosze(row.productsGrosze, rates?.productCommissionPermille ?? 0) ?? 0;
-      return {
-        ...row,
-        commissionGrosze: commission,
-        productCommissionGrosze: productCommission,
-        payoutGrosze: commission + productCommission + (unpaidTips.get(row.id) ?? 0),
-      };
-    });
+    const rows = [...staff.values()]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((row) => {
+        const services = row.services.reduce((sum, item) => sum + item.amountGrosze, 0);
+        const rates = permille.get(row.id);
+        const commission = commissionGrosze(services, rates?.commissionPermille ?? null) ?? 0;
+        const productCommission =
+          commissionGrosze(row.productsGrosze, rates?.productCommissionPermille ?? 0) ?? 0;
+        return {
+          ...row,
+          commissionGrosze: commission,
+          productCommissionGrosze: productCommission,
+          payoutGrosze: commission + productCommission + (unpaidTips.get(row.id) ?? 0),
+        };
+      });
     const ownerShare = rows.reduce(
       (sum, row) =>
         sum +
@@ -2140,7 +2177,7 @@ export class ReportsService {
         row.productsGrosze -
         row.commissionGrosze -
         row.productCommissionGrosze,
-      0,
+      unassignedProductsGrosze,
     );
     return {
       date,
@@ -2148,6 +2185,7 @@ export class ReportsService {
       staff: rows,
       totalGrosze: rows.reduce((sum, row) => sum + row.totalGrosze, 0),
       ownerShareGrosze: own ? null : ownerShare,
+      ...(!own ? { unassignedProductsGrosze } : {}),
       payments: [...payments].map(([method, amountGrosze]) => ({ method, amountGrosze })),
     };
   }

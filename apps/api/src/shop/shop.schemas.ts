@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { saleStaffFields } from '../booking/sale-staff';
 import { appointmentStatusSchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
 
@@ -307,7 +308,9 @@ export type UsedProductsResponse = z.infer<typeof usedProductsSchema>;
 export const visitReservationsSchema = responseSchema(
   'VisitReservations',
   z.strictObject({
-    reservations: z.array(reservation).describe('Oldest first, every status'),
+    reservations: z
+      .array(reservation.extend({ saleId: z.uuid().nullable(), ...saleStaffFields }))
+      .describe('Oldest first, every status'),
     toHandGrosze: money('Products still waiting to be handed over'),
   }),
 );
@@ -323,6 +326,9 @@ export type ShopOrdersQuery = z.infer<typeof shopOrdersQuerySchema>;
 
 /** One product put aside or ordered for a visit, with the visit it waits for. */
 const shopOrder = z.strictObject({
+  ...saleStaffFields,
+  saleId: z.uuid().nullable(),
+  photoId: z.string().nullable(),
   id: z.string(),
   appointmentId: z.string(),
   visitStart: z.iso.datetime(),
