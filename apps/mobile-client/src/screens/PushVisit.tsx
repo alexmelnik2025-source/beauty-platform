@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import { ApiError, type ClientAppointment } from '../api';
 import { withNetworkTimeout } from '../withNetworkTimeout';
@@ -14,6 +14,7 @@ export function PushVisit(props: Props) {
 
 function VisitRequest({ id, ...props }: Props) {
   const { api, t, onSessionEnded } = props;
+  const sessionEnded = useEffectEvent(onSessionEnded);
   const request = useRef<AbortController | null>(null);
   const [visit, setVisit] = useState<{ api: Props['api']; data: ClientAppointment }>();
   const [error, setError] = useState<{ cause: unknown }>();
@@ -32,14 +33,14 @@ function VisitRequest({ id, ...props }: Props) {
       (cause) => {
         if (controller.signal.aborted || (api.signedIn && api.sessionId !== session)) return;
         controller.abort();
-        if (!api.signedIn || (cause instanceof ApiError && cause.status === 401)) onSessionEnded();
+        if (!api.signedIn || (cause instanceof ApiError && cause.status === 401)) sessionEnded();
         else setError({ cause });
       },
     );
     return () => {
       controller.abort();
     };
-  }, [api, id, attempt, onSessionEnded]);
+  }, [api, id, attempt]);
   if (visit?.api === api && api.signedIn) return <VisitScreen {...props} visit={visit.data} />;
   return (
     <View style={{ padding: 20, gap: 12 }}>

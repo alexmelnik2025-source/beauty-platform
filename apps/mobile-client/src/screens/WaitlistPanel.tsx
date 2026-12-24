@@ -1,5 +1,14 @@
 import { KeyboardSafe } from '../KeyboardSafe';
-import { useEffect, useId, useMemo, useRef, useState, type ComponentRef } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
 import {
   Keyboard,
   Platform,
@@ -46,7 +55,10 @@ const times = Array.from(
   (_, i) => String(Math.floor(i / 2)).padStart(2, '0') + (i % 2 ? ':30' : ':00'),
 );
 
-function TimeChoice(props: {
+const startTimes = times.slice(0, -1);
+const endTimes = times.slice(1);
+
+const TimeChoice = memo(function TimeChoice(props: {
   label: string;
   value: string;
   options: string[];
@@ -54,6 +66,7 @@ function TimeChoice(props: {
   error?: string;
   controlRef?: React.Ref<ComponentRef<typeof View>>;
   change: (time: string) => void;
+  clearFeedback: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const errorId = useId();
@@ -95,6 +108,7 @@ function TimeChoice(props: {
               disabled={props.disabled}
               onPress={() => {
                 props.change(time);
+                props.clearFeedback();
                 setOpen(false);
               }}
             >
@@ -105,7 +119,7 @@ function TimeChoice(props: {
       )}
     </FieldGroup>
   );
-}
+});
 
 export function WaitlistPanel(props: {
   api: ClientApi;
@@ -155,7 +169,7 @@ export function WaitlistPanel(props: {
   const [dateError, setDateError] = useState<{ date: string; message: string } | null>(null);
   useEffect(() => {
     setBusy(null);
-    setJoinedDates({});
+    setJoinedDates((dates) => (Object.keys(dates).length ? {} : dates));
     setLastDate(null);
     setFailure(null);
     setDateError(null);
@@ -168,28 +182,30 @@ export function WaitlistPanel(props: {
 
   const days = useMemo(
     () =>
-      Array.from(props.days)
-        .filter(
-          ([, day]) =>
-            !day.slots.some(
-              (slot) =>
-                !limited ||
-                (slot.time >= from &&
-                  minutes(slot.time) + (day.durationMinutes ?? props.duration) <= minutes(to)),
-            ),
-        )
-        .map(([date]) => date)
-        .sort()
-        .map((date) => ({ date, chip: dayChip(date, locale), label: formatDay(date, locale) })),
-    [props.days, props.duration, limited, from, to, locale],
+      !open || !props.signedIn
+        ? []
+        : Array.from(props.days)
+            .filter(
+              ([, day]) =>
+                !day.slots.some(
+                  (slot) =>
+                    !limited ||
+                    (slot.time >= from &&
+                      minutes(slot.time) + (day.durationMinutes ?? props.duration) <= minutes(to)),
+                ),
+            )
+            .map(([date]) => date)
+            .sort()
+            .map((date) => ({ date, chip: dayChip(date, locale), label: formatDay(date, locale) })),
+    [open, props.signedIn, props.days, props.duration, limited, from, to, locale],
   );
   const windowKey = limited ? from + '/' + to : 'all';
-  function clearWindowFeedback() {
+  const clearWindowFeedback = useCallback(() => {
     setWindowError(undefined);
     setFailure(null);
     setDateError(null);
     setLastDate(null);
-  }
+  }, []);
 
   if (!open)
     return <Button expanded={false} kind="link" label={w.open} onPress={() => setOpen(true)} />;
@@ -329,23 +345,19 @@ export function WaitlistPanel(props: {
             controlRef={fromInput}
             error={windowError === 'windowFrom' ? words.invalid : undefined}
             disabled={busy !== null}
-            options={times.slice(0, -1)}
-            change={(value) => {
-              setFrom(value);
-              clearWindowFeedback();
-            }}
+            options={startTimes}
+            change={setFrom}
+            clearFeedback={clearWindowFeedback}
           />
           <TimeChoice
             label={words.to}
             value={to}
             disabled={busy !== null}
             controlRef={toInput}
-            options={times.slice(1)}
+            options={endTimes}
             error={windowError === 'windowTo' ? words.invalid : undefined}
-            change={(value) => {
-              setTo(value);
-              clearWindowFeedback();
-            }}
+            change={setTo}
+            clearFeedback={clearWindowFeedback}
           />
         </>
       )}
