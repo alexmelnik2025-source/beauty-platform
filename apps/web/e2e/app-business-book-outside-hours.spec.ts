@@ -101,6 +101,7 @@ for (const width of [320, 390]) {
       await reply(base + '/appointments/saved/photos', { items: [] });
       const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
       await page.goto(app());
+      await page.getByTestId('calendar-summary-action').click();
       const waiting = button(new RegExp(pl.day.waiting + '$'));
       await waiting.click();
       const book = button(fill(pl.waitlist.bookFor, { name: customer.name }));
@@ -127,6 +128,7 @@ for (const width of [320, 390]) {
       ]);
       await expect(page.getByText('18:00–19:00', { exact: true }).first()).toBeVisible();
       await expect(page.getByText(customer.name, { exact: true }).first()).toBeVisible();
+      await page.getByTestId('calendar-summary-action').click();
       await waiting.click();
       await expect(page.getByText('Zarezerwowano z listy')).toBeVisible();
       await expect(book).toHaveCount(0);

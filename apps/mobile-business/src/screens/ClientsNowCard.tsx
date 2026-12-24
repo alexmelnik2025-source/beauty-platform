@@ -1,16 +1,16 @@
 import { memo, useEffect, useId, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Location } from '../api';
+import type { BusinessApi } from '../api';
 import type { DayLocale } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { openStatus, openStatusText, salonNow, todayHoursText, type PublicHours } from '../openNow';
 import { Button, colors, ErrorText } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
-import { readSalonCard } from './SetupCard';
+import { readSalonCard, menuLocationCache } from './SetupCard';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 
-export const menuLocationCache = new SalonReadCache<Location>();
+export { menuLocationCache } from './SetupCard';
 const hoursCache = new SalonReadCache<PublicHours | null>();
 
 export const ClientsNowCard = memo(function ClientsNowCard(props: {

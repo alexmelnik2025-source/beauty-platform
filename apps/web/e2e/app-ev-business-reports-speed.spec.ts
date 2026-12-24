@@ -47,6 +47,7 @@ test('loads the till alongside the shift and switches staff without rereading th
     return route.fulfill({ json: { date, controlled: true, expectedCashGrosze: 0, close: null } });
   });
   await page.goto(preview());
+  await page.getByTestId('calendar-summary-action').click();
   const open = button(t.accounting.till + ' · 22.12');
   await expect(open).toBeVisible();
   tills = 0;

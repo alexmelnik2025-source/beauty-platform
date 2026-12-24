@@ -102,19 +102,20 @@ for (const locale of ['pl', 'ru'] as const) {
           const plus = button(t.day.actions);
           const gridVisit = await checkVisit(page);
           expect(gridVisit.y + gridVisit.height).toBeLessThanOrEqual((await plus.boundingBox())!.y);
-          async function checkControl(tile: Locator) {
+          async function checkControl(tile: Locator, bottom: Locator | null = bar) {
             const box = await reveal(tile);
             expect(box.height).toBeGreaterThanOrEqual(44);
             expect(box.width).toBeGreaterThanOrEqual(44);
             await expectAuditTextFits(tile);
-            expect(box.y + box.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+            expect(box.y + box.height).toBeLessThanOrEqual(
+              bottom ? (await bottom.boundingBox())!.y : page.viewportSize()!.height,
+            );
           }
           for (const tile of [
             button(t.notifications.open),
             button(t.week.open),
             plus,
-            page.getByRole('button', { name: new RegExp(t.day.windows + '$') }),
-            ...(role === 'owner' ? [page.getByTestId('clients-now'), button(t.day.summary)] : []),
+            page.getByTestId('calendar-summary-action'),
           ])
             await checkControl(tile);
           await Promise.all([page.waitForRequest('**/calendar?*'), refreshCalendarDay(page)]);
@@ -124,11 +125,16 @@ for (const locale of ['pl', 'ru'] as const) {
           await plus.click();
           const mode = page.getByTestId('calendar-summary-action');
           await mode.click();
-          await expect(mode).toHaveAttribute('aria-expanded', 'true');
+          await expect(page.getByTestId('day-summary-screen')).toBeVisible();
+          for (const tile of [
+            page.getByRole('button', { name: new RegExp(t.day.windows + '$') }),
+            ...(role === 'owner' ? [page.getByTestId('clients-now'), button(t.day.summary)] : []),
+          ])
+            await checkControl(tile, null);
           const last = page.getByRole('button', { name: customer + ' · Cut' });
           const row = await reveal(last);
-          expect(row.y + row.height).toBeLessThanOrEqual((await plus.boundingBox())!.y);
-          await mode.click();
+          expect(row.y + row.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+          await page.getByTestId('day-summary-back').click();
           await expect(page.locator('body')).not.toContainText(/undefined|NaN/);
           await button(t.week.open).click();
           await expectAuditTextFits(page.getByRole('heading', { name: t.week.open }));

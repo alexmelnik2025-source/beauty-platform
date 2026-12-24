@@ -141,6 +141,7 @@ test('business app: the owner sees the salon as clients see it now', async ({
     await actions.click();
     await expect(phone.getByRole('button', { name: 'Wyślij plan dnia' })).toBeEnabled();
     await actions.click();
+    await phone.getByTestId('calendar-summary-action').click();
     await expect(open).toBeVisible();
     const loading = phone.getByRole('progressbar', { name: 'Klienci widzą teraz: Ładowanie…' });
     await phone.route(
@@ -166,9 +167,13 @@ test('business app: the owner sees the salon as clients see it now', async ({
     await shot(phone, '366-business-app-clients-now');
 
     // Not on other days: it is about now.
+    await phone.getByTestId('day-summary-back').click();
     await stepCalendarDay(phone, 1);
+    await phone.getByTestId('calendar-summary-action').click();
     await expect(card).toHaveCount(0);
+    await phone.getByTestId('day-summary-back').click();
     await stepCalendarDay(phone, -1);
+    await phone.getByTestId('calendar-summary-action').click();
     await expect(open).toBeVisible();
 
     // A vacation for the whole of today: after pulling to refresh, closed until tomorrow.

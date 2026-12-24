@@ -282,10 +282,14 @@ test('vouchers in the till: a visit paid partly with a voucher, a voucher sold f
     await phone.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
     const appTill = phone.getByTestId('till');
-    for (let back = 0; back < 3 && !(await appTill.isVisible()); back++) {
+    for (
+      let back = 0;
+      back < 3 && !(await phone.getByTestId('week-' + visit.date).count());
+      back++
+    ) {
       await stepCalendarDay(phone, -1);
-      await phone.waitForTimeout(800);
     }
+    await phone.getByTestId('calendar-summary-action').click();
     await expect(appTill.getByTestId('till-diff')).toHaveText('Zgadza się');
     // Task 554: the mark saved in the cabinet.
     await expect(appTill.getByTestId('till-noncash-checked')).toContainText(
@@ -306,6 +310,7 @@ test('vouchers in the till: a visit paid partly with a voucher, a voucher sold f
     await appForm.scrollIntoViewIfNeeded();
     await shot(phone, '548-business-app-till-with-vouchers');
 
+    await phone.getByTestId('day-summary-back').click();
     await phone.getByTestId('calendar-date').click();
     await phone.getByTestId('calendar-sheet').getByRole('button', { name: 'Dziś' }).click();
     await openBusinessMenu(phone, 'Bony podarunkowe');

@@ -142,6 +142,7 @@ for (const [locale, width, role, currency, cash] of [
       );
       await page.goto(preview());
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+      await page.getByTestId('calendar-summary-action').click();
       const summary = button(t.day.summary);
       await target(summary);
       const card = page.getByTestId('clients-now');
@@ -168,6 +169,7 @@ for (const [locale, width, role, currency, cash] of [
         await summary.click();
         await expect(page.getByTestId('till-close-form')).toHaveCount(1);
       }
+      await page.getByTestId('day-summary-back').click();
       await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
       await button(r.open).click();
       const metrics = page.getByTestId('report-summary');
@@ -254,6 +256,7 @@ test.describe('day clock', () => {
     );
     await page.goto(preview());
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+    await page.getByTestId('calendar-summary-action').click();
     await expect(page.getByRole('group', { name: 'Wizyty (0)' })).toBeVisible();
     const tile = page.getByRole('button', { name: '1 · wolne okna', exact: true });
     await target(tile);

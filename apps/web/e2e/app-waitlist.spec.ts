@@ -176,7 +176,9 @@ test('business app: the day’s waiting list — remove one client, book the oth
     await phone.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(code.text)![1]!);
     await phone.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(phone.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
+    await phone.getByTestId('calendar-summary-action').click();
     await expect(phone.getByRole('button', { name: '0 · na liście oczekujących' })).toBeVisible();
+    await phone.getByTestId('day-summary-back').click();
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(
       new Date(),
     );
@@ -186,7 +188,9 @@ test('business app: the day’s waiting list — remove one client, book the oth
     }
 
     // ── The full day: both waiting clients with their contacts ─────────────
+    await expect(phone.getByRole('button', { name: /^Kasia · / })).toBeVisible();
     await expect(phone.getByText('Jan Nowak')).toBeVisible();
+    await phone.getByTestId('calendar-summary-action').click();
     await phone.getByRole('button', { name: '2 · na liście oczekujących' }).click();
     await expect(phone.getByText('Lista oczekujących (2)')).toBeVisible();
     await expect(phone.getByText(annaName)).toBeVisible();
@@ -194,7 +198,6 @@ test('business app: the day’s waiting list — remove one client, book the oth
     const janBlock = phone.getByRole('button', { name: /Jan Nowak · Strzyżenie męskie/ });
     await expect(janBlock).toBeVisible();
     await expect(janBlock).not.toContainText('Kasia');
-    await expect(phone.getByRole('button', { name: /^Kasia · / })).toBeVisible();
     await expect(phone.getByText('Strzyżenie męskie · Kasia', { exact: true })).toBeVisible();
     await expect(phone.getByText('Strzyżenie męskie · dowolny specjalista')).toBeVisible();
     await expect(phone.getByRole('button', { name: '+48600222333' })).toBeVisible();

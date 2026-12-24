@@ -83,7 +83,7 @@ for (const [locale, t] of [
       const till = page.getByTestId('till');
       const d = t.day;
       const button = (name: string) => till.getByRole('button', { name, exact: true });
-      const open = button(d.tillClose);
+      const open = page.getByRole('button', { name: d.tillClose, exact: true });
       await open.dblclick();
       const countedLabel = fill(d.tillCounted, { currency: 'PLN' });
       const counted = till.getByRole('textbox', { name: countedLabel });

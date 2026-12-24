@@ -227,6 +227,7 @@ test('the current booking status and its expanded details are readable at 320 px
   );
   await page.clock.setFixedTime(new Date('2026-12-03T11:00:00Z'));
   await page.goto(app.url);
+  await page.getByTestId('calendar-summary-action').click();
   const card = page.getByRole('group', { name: t.clientsNow.label, exact: true });
   const heading = card.getByRole('heading', { name: t.clientsNow.label });
   await scaleAuditText(page, heading);

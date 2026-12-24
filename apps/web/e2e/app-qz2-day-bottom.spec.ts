@@ -136,6 +136,7 @@ for (const width of [320, 390]) {
           },
         }),
       );
+      await page.getByTestId('calendar-summary-action').click();
       await expect(page.getByRole('group', { name: 'Wizyty (0)' })).toBeVisible();
       await refreshCalendarDay(page);
       await expect(page.getByRole('group', { name: 'Wizyty (2)' })).toBeVisible();
@@ -153,6 +154,7 @@ for (const width of [320, 390]) {
     });
     test('day tiles, pull to refresh, three actions and the unread bell', async ({ page }) => {
       const button = (name: string) => page.getByRole('button', { name, exact: true });
+      await page.getByTestId('calendar-summary-action').click();
       const windows = button('0 · wolne okna');
       const waiting = button('0 · na liście oczekujących');
       await expectAuditTextFits(windows);
@@ -167,6 +169,7 @@ for (const width of [320, 390]) {
       await waiting.click();
       await expect(page.getByRole('heading', { name: 'Lista oczekujących (0)' })).toBeVisible();
       await Promise.all([page.waitForRequest('**/calendar?*'), refreshCalendarDay(page)]);
+      await page.getByTestId('day-summary-back').click();
       for (const label of [
         'Pracują',
         'Udostępnij plan dnia',

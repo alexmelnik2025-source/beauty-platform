@@ -128,15 +128,14 @@ for (const lang of LOCALES) {
         await openAuditSalon(page, auditUrl());
         const empty = text(t.day.empty);
         await scaleAuditText(page, empty);
-        await Promise.all([
-          expectAuditTextFits(empty),
-          expectAuditTextFits(text(t.day.windowsToday)),
-        ]);
+        await expectAuditTextFits(empty);
         const todayHeading = page.getByRole('heading', {
           name: dayTitle(date, lang),
           exact: true,
         });
         await expect(todayHeading).toBeVisible();
+        await page.getByTestId('calendar-summary-action').click();
+        await expectAuditTextFits(text(t.day.windowsToday));
         if (role !== 'staff') {
           await page.getByRole('button', { name: new RegExp(t.day.waiting + '$') }).click();
           const waiting = page.getByLabel(t.waitlist.title, { exact: true });
@@ -152,11 +151,13 @@ for (const lang of LOCALES) {
           await expect(waiting.getByRole('status')).toHaveCount(0);
           await expectAuditTextFits(page.getByRole('heading', { name: t.clientsNow.label }));
           await expect(text(t.salon.onlineOff)).toBeVisible();
+          await page.getByTestId('day-summary-back').click();
           await button(t.navigation.more + ': ' + t.setup.title).click();
           await expectAuditTextFits(text(t.setup.steps.hours));
         } else {
           await expect(text(t.waitlist.title + ' (0)')).toHaveCount(0);
           await expect(page.getByTestId('clients-now')).toHaveCount(0);
+          await page.getByTestId('day-summary-back').click();
         }
 
         await page.route(

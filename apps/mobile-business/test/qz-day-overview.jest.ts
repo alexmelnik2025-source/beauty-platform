@@ -1,6 +1,6 @@
 import { expect, it } from '@jest/globals';
 import type { Calendar, ServiceList } from '../src/api';
-import { dayWindows, overview } from '../src/dayOverview';
+import { dayWindows, overview, summaryAppointments } from '../src/dayOverview';
 import { monthStart, weekStart } from '../src/week';
 
 const date = '2026-12-11';
@@ -88,4 +88,17 @@ it('uses the salon clock, excludes time off and ignores disabled and unassigned 
   const gaps = dayWindows(cal, services, date, null, new Date(date + 'T09:00:01Z'));
   expect(gaps).toMatchObject([{ start: 705, end: 780, staffId: 'a' }]);
   expect(dayWindows(cal, services, date, null, new Date('2026-12-12T00:00:00Z'))).toEqual([]);
+});
+
+it('keeps colleagues out of personal counts even with wider calendar access', () => {
+  const personal = summaryAppointments(visits, 'a');
+  expect(overview(personal, date, true, 'a')).toEqual({
+    visits: 1,
+    clients: 1,
+    arrived: 1,
+    expected: 1000,
+    earned: 800,
+  });
+  expect(summaryAppointments(visits, null)).toEqual([]);
+  expect(overview(personal, date, false, 'a')).toMatchObject({ expected: null, earned: null });
 });

@@ -106,6 +106,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       });
       await page.route(base + '/reports/till-close', (route) => route.abort('connectionreset'));
       await page.goto(url());
+      await page.getByTestId('calendar-summary-action').click();
       const till = page.getByTestId('till');
       const button = (name: string) => till.getByRole('button', { name, exact: true });
       const refresh = button(d.refresh + ': ' + d.tillClose);
@@ -140,7 +141,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       await remove.last().click();
       await expect(remove.last().locator('..').getByRole('alert')).toHaveText(t.error.network);
       await expect(remove.first().locator('..').getByRole('alert')).toHaveCount(0);
-      await button(d.tillClose).click();
+      await page.getByRole('button', { name: d.tillClose, exact: true }).click();
       const count = till.getByTestId('till-close-form');
       const counted = count.getByLabel(fill(d.tillCounted, { currency: 'PLN' }));
       await counted.fill('25');

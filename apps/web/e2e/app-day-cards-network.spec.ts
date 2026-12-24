@@ -81,7 +81,9 @@ test('a failed setup card retries independently and returning to the day reuses 
   await page.route(`**${base}/staff/*/working-hours`, async (route) => {
     if (++setupReads === 1) {
       await expect(setup.getByRole('progressbar')).toBeVisible();
+      await page.getByTestId('calendar-summary-action').click();
       await expect(now).toHaveAccessibleDescription(t.salon.onlineOff);
+      await page.getByTestId('day-summary-back').click();
       await expect(calendar).toBeVisible();
       await route.abort('connectionreset');
     } else await route.continue();
@@ -100,6 +102,7 @@ test('a failed setup card retries independently and returning to the day reuses 
   await expect(setup).toBeHidden();
   await page.getByRole('tab', { name: t.navigation.calendar, exact: true }).click();
   await expect(setup.getByRole('heading')).toHaveAccessibleDescription(summary);
+  await page.getByTestId('calendar-summary-action').click();
   await expect(now).toHaveAccessibleDescription(t.salon.onlineOff);
   expect(setupReads).toBe(2);
   expect(locationReads).toBe(readsBeforeLeaving);

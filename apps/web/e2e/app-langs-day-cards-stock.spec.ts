@@ -255,6 +255,7 @@ for (const [locale, tag] of [
           fill(t.setup.lead, { n: '1' }),
           t.setup.steps.hours,
         );
+        await page.getByTestId('calendar-summary-action').click();
         await checkDisclosure(
           page,
           t.clientsNow.label,
@@ -263,6 +264,7 @@ for (const [locale, tag] of [
           t.clientsNow.closedToday,
         );
 
+        await page.getByTestId('day-summary-back').click();
         await tab(t.shop.open).click();
         await tab(t.navigation.shopSettingsTab).click();
         await checkDisclosure(

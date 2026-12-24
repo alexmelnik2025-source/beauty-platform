@@ -477,6 +477,7 @@ test('a full day: the client joins the waiting list and leaves it from the email
         for (let i = 0; i < daysAhead; i++) {
           await stepCalendarDay(app, 1);
         }
+        await app.getByTestId('calendar-summary-action').click();
         await app.getByRole('button', { name: new RegExp('na liście oczekujących' + '$') }).click();
         await expect(app.getByText('Dana Lis', { exact: true })).toBeVisible();
         // Owner 08.12.2026: nobody is booked automatically any more.
