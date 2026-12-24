@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { ServiceCard } from './ServiceCard';
 import { changeFavorite, favoriteFailure } from './FavoritesView';
 import { OldPrice } from './market/OldPrice';
@@ -93,6 +94,8 @@ export function SalonScreen(props: {
   /** Task 402: the salon's page opened — for "Ostatnio oglądane". */
   onViewed?: (salon: { slug: string; name: string }) => void;
 }) {
+  const large = useLargeText();
+  const body = large ? styles.largeBody : styles.body;
   const { api, t, locale, signedIn, onFavoriteChanged } = props;
   const [salon, setSalon] = useState<PublicLocation | null>(null);
   // Task 120: "Wolne dziś" — who can still be booked today.
@@ -346,7 +349,7 @@ export function SalonScreen(props: {
       accessibilityLabel={label}
       disabled={disabled}
       onPress={press}
-      style={styles.circle}
+      style={[styles.circle, large && { width: 60, height: 60, borderRadius: 30 }]}
     >
       <Text style={styles.icon}>{symbol}</Text>
     </Pressable>
@@ -388,7 +391,21 @@ export function SalonScreen(props: {
         <View>
           <View style={{ minHeight: 66, backgroundColor: colors.soft }}>
             <SalonGallery key={salon.slug} salon={salon} unavailable={t.salon.photoUnavailable} />
-            <View pointerEvents="box-none" style={styles.actions}>
+            <View
+              pointerEvents="box-none"
+              style={[
+                styles.actions,
+                large && {
+                  position: 'relative',
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  paddingHorizontal: 12,
+                  paddingTop: 10,
+                  paddingBottom: 24,
+                },
+              ]}
+            >
               {icon(t.salon.back, '‹', props.onBack)}
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 {icon(t.salon.shareSalon, '↗', () => {
@@ -402,7 +419,7 @@ export function SalonScreen(props: {
                     accessibilityLabel={t.favorites.remove}
                     disabled={saving}
                     onPress={toggleFavorite}
-                    style={styles.saved}
+                    style={[styles.saved, large && { maxWidth: 150 }]}
                   >
                     <Text style={styles.small}>{t.favorites.saved}</Text>
                   </Pressable>
@@ -428,12 +445,11 @@ export function SalonScreen(props: {
                 .join(' · ')}
             </Text>
             {directorySalon?.rating != null && (
-              <Text style={styles.body}>
-                {ratingText(directorySalon, t.catalog.rating, locale)}
-              </Text>
+              <Text style={body}>{ratingText(directorySalon, t.catalog.rating, locale)}</Text>
             )}
             {signedIn && salon.loyaltyEnabled && (
               <SalonTierRow
+                large={large}
                 api={api}
                 slug={salon.slug}
                 t={t}
@@ -466,7 +482,9 @@ export function SalonScreen(props: {
           onLayout={sectionLayout('services')}
         >
           <Section title={t.salon.services}>
-            {groups.length === 0 ? <Text style={styles.text}>{t.salon.noServices}</Text> : null}
+            {groups.length === 0 ? (
+              <Text style={large ? styles.largeText : styles.text}>{t.salon.noServices}</Text>
+            ) : null}
             {salon.categories.length > 0 && (
               <View style={styles.chips}>
                 {groups.map((g) => (
@@ -480,7 +498,7 @@ export function SalonScreen(props: {
                       setAllServices(false);
                     }}
                   >
-                    <Text style={styles.body}>{g.name ?? t.salon.uncategorized}</Text>
+                    <Text style={body}>{g.name ?? t.salon.uncategorized}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -534,7 +552,7 @@ export function SalonScreen(props: {
                         codes ? m.displayName + ', ' + codes.label : m.displayName
                       }
                       onPress={() => props.onBook(salon, { staffId: m.id })}
-                      style={styles.person}
+                      style={[styles.person, large && styles.stack]}
                     >
                       <View style={{ alignItems: 'center' }}>
                         {m.photoUrl ? (
@@ -556,8 +574,8 @@ export function SalonScreen(props: {
                           </Text>
                         )}
                       </View>
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={styles.body}>{m.displayName}</Text>
+                      <View style={large ? undefined : { flex: 1, minWidth: 0 }}>
+                        <Text style={body}>{m.displayName}</Text>
                         {codes && <Text style={styles.small}>{codes.text}</Text>}
                         {freeToday.has(m.id) ? (
                           <Text role="note" style={styles.freeToday}>
@@ -597,16 +615,16 @@ export function SalonScreen(props: {
           </Text>
           {address || salon.languages.length || salon.description?.trim() ? (
             <View style={styles.details}>
-              {address ? <Text style={styles.text}>{address}</Text> : null}
+              {address ? (
+                <Text style={large ? styles.largeText : styles.text}>{address}</Text>
+              ) : null}
               {salon.languages.length > 0 ? (
                 <Text style={styles.small}>
                   {t.salon.speaks}: {salon.languages.map((l) => t.spoken[l]).join(', ')}
                 </Text>
               ) : null}
 
-              {salon.description?.trim() ? (
-                <Text style={styles.body}>{salon.description}</Text>
-              ) : null}
+              {salon.description?.trim() ? <Text style={body}>{salon.description}</Text> : null}
             </View>
           ) : null}
           <View style={styles.actionList}>
@@ -639,14 +657,18 @@ export function SalonScreen(props: {
                       key={item.id}
                       accessibilityRole="button"
                       accessibilityLabel={label}
-                      style={({ pressed }) => [styles.productRow, pressed && { opacity: 0.6 }]}
+                      style={({ pressed }) => [
+                        styles.productRow,
+                        large && styles.stack,
+                        pressed && { opacity: 0.6 },
+                      ]}
                       onPress={() => setProductId(item.id)}
                     >
                       <View style={[styles.productPhoto, surface]}>
                         <ProductPhoto id={item.photoId} />
                       </View>
-                      <View style={{ flex: 1, gap: 3 }}>
-                        <ProductName name={item.name} />
+                      <View style={{ flex: large ? undefined : 1, gap: 3 }}>
+                        <ProductName expanded={large} name={item.name} />
                         <OldPrice
                           offer={{ ...item, currency: products.currency }}
                           locale={locale}
@@ -725,8 +747,8 @@ export function SalonScreen(props: {
           />
         </View>
       </ScrollView>
-      <View style={styles.footer}>
-        <Text style={styles.body}>
+      <View style={[styles.footer, large && styles.stack]}>
+        <Text style={body}>
           {count} {countLabel}
         </Text>
         <Button
@@ -748,12 +770,14 @@ function SalonHours({
   t: Dictionary;
   locale: Locale;
 }) {
+  const large = useLargeText();
+  const body = large ? styles.largeBody : styles.body;
   return (
     <Section title={t.salon.hours}>
       {openingRows(salon, locale).map((row) => (
-        <View key={row.weekday} style={styles.row}>
-          <Text style={styles.body}>{row.name}</Text>
-          <Text style={[styles.body, !row.hours && { color: colors.muted }]}>
+        <View key={row.weekday} style={[styles.row, large && styles.stack]}>
+          <Text style={body}>{row.name}</Text>
+          <Text style={[body, !row.hours && { color: colors.muted }]}>
             {row.hours ?? t.salon.closed}
           </Text>
         </View>
@@ -772,12 +796,13 @@ function SalonStatus({
   locale: Locale;
 }) {
   // Task 362: "Otwarte · do 20:00" — refreshed every minute while the page is open.
+  const large = useLargeText();
   const minute = useCurrentMinute();
   const status = openStatus(salon, salonNow(minute * 60_000, salon.timezone));
   const label = openStatusText(status, t.salon, locale);
   return (
     <Text
-      style={[styles.body, styles.openStatus]}
+      style={[large ? styles.largeBody : styles.body, styles.openStatus]}
       testID="salon-open-status"
       role="status"
       aria-live="polite"
@@ -849,6 +874,7 @@ function Section(props: { title: string; children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  stack: { flexDirection: 'column', alignItems: 'stretch' },
   productRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -915,6 +941,7 @@ const styles = StyleSheet.create({
   block: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
   chips: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   chip: {
+    maxWidth: '100%',
     backgroundColor: colors.soft,
     borderRadius: 18,
     paddingHorizontal: 12,
@@ -940,6 +967,8 @@ const styles = StyleSheet.create({
   small: { color: colors.muted, fontSize: 14 },
   freeToday: { color: colors.open, fontSize: 14, fontWeight: '600' },
   openStatus: { fontWeight: '600' },
+  largeBody: { color: colors.ink, fontSize: 15 },
+  largeText: { color: colors.muted, fontSize: 15 },
   body: { color: colors.ink, fontSize: 15, lineHeight: 21 },
   section: { color: colors.ink, fontSize: 17, fontWeight: '700' },
   group: { color: colors.accent, fontSize: 13, fontWeight: '700', letterSpacing: 1, marginTop: 4 },

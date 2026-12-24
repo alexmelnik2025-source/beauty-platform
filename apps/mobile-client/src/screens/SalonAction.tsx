@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, Pressable } from '../ui';
@@ -17,6 +18,7 @@ export function SalonAction({
   expanded?: boolean;
   onPress: () => void;
 }) {
+  const large = useLargeText();
   const lastShare = useRef(-Infinity);
   function press() {
     // A clipboard share can finish before the second tap arrives.
@@ -37,24 +39,26 @@ export function SalonAction({
       onPress={press}
       style={[styles.row, icon !== 'bag' && styles.border]}
     >
-      <View aria-hidden style={styles.icon}>
-        {icon === 'share' ? (
-          <Text style={styles.arrow}>↗</Text>
-        ) : (
-          <>
-            <View style={styles.box} />
-            {icon === 'bag' ? (
-              <View style={styles.handle} />
-            ) : (
-              <>
-                <View style={styles.ribbon} />
-                <View style={styles.lid} />
-              </>
-            )}
-          </>
-        )}
-      </View>
-      <View style={{ flex: 1 }}>
+      {!large && (
+        <View aria-hidden style={styles.icon}>
+          {icon === 'share' ? (
+            <Text style={styles.arrow}>↗</Text>
+          ) : (
+            <>
+              <View style={styles.box} />
+              {icon === 'bag' ? (
+                <View style={styles.handle} />
+              ) : (
+                <>
+                  <View style={styles.ribbon} />
+                  <View style={styles.lid} />
+                </>
+              )}
+            </>
+          )}
+        </View>
+      )}
+      <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.hint}>{hint}</Text>
       </View>
