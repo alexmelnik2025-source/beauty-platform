@@ -42,9 +42,11 @@ export function ClientBonusSection(props: {
   customerId: string;
   timeZone: string;
   account: LoyaltyAccount;
+  readProgram?: (orgId: string) => ReturnType<BusinessApi['loyaltyProgram']>;
+  onWrite?: () => void;
   onAccount: (account: LoyaltyAccount) => void;
 }) {
-  const { api, t, salon, customerId, account } = props;
+  const { api, t, salon, customerId, account, readProgram } = props;
   const c = t.clients;
   const b = c.bonus;
   const [enabled, setEnabled] = useState<boolean | null>(null);
@@ -74,7 +76,7 @@ export function ClientBonusSection(props: {
 
   useEffect(() => {
     let alive = true;
-    void api.loyaltyProgram(salon.orgId).then(
+    void (readProgram ? readProgram(salon.orgId) : api.loyaltyProgram(salon.orgId)).then(
       (program) => {
         if (!alive) return;
         setLoadError(null);
@@ -86,7 +88,7 @@ export function ClientBonusSection(props: {
     return () => {
       alive = false;
     };
-  }, [api, salon.orgId, attempt, t]);
+  }, [api, salon.orgId, readProgram, attempt, t]);
 
   async function run(action: () => Promise<void>) {
     if (actionPending.current) return;
@@ -140,6 +142,7 @@ export function ClientBonusSection(props: {
     void run(async () => {
       setProblem(null);
       try {
+        props.onWrite?.();
         await api.cancelLoyaltyCoupon(salon.orgId, coupon.id, coupon.version);
       } catch (cause) {
         if (!alive.current) return;
@@ -175,6 +178,7 @@ export function ClientBonusSection(props: {
       };
       setAdjust(submitted);
       try {
+        props.onWrite?.();
         const updated = await api.adjustLoyaltyBalance(
           salon.orgId,
           customerId,
