@@ -223,11 +223,11 @@ test('"Czym Cię stylizowaliśmy" in the client app (task Q3, screen C)', async 
       .first()
       .click();
     const used = phone.getByTestId('visit-used-products');
-    await used.getByRole('button', { name: '+ Dodaj produkty' }).click();
+    await used.getByRole('button', { name: '+ Zaznacz produkty', exact: true }).click();
     for (const name of ['Pomada Reuzel różowa', 'Wosk matowy']) {
       await phone.getByRole('checkbox', { name, exact: true }).click();
     }
-    await phone.getByRole('button', { name: 'Dodaj (2)' }).click();
+    await phone.getByRole('button', { name: 'Gotowe · 2', exact: true }).click();
     for (const name of ['Pomada Reuzel różowa', 'Wosk matowy']) {
       await expect(used.getByText(name, { exact: true })).toBeVisible();
     }
