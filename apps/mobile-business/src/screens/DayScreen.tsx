@@ -705,11 +705,8 @@ export function DayScreen(props: {
         }}
       />
     );
-    if (!summaryOpen) return summaryDetail;
-  }
-
-  if (reminder)
-    return (
+  } else if (reminder) {
+    summaryDetail = (
       <ShiftReminderScreen
         key={reminder.date + reminder.staffId}
         t={t}
@@ -737,6 +734,9 @@ export function DayScreen(props: {
         }
       />
     );
+  }
+  // Keep the calendar and an active settlement mounted across reminder refreshes.
+  if (summaryDetail && !summaryOpen) return summaryDetail;
 
   if (weekOpen) {
     return (
@@ -1059,7 +1059,7 @@ export function DayScreen(props: {
     );
   }
 
-  if (openId) {
+  if (openId && !summaryDetail) {
     const openVisit = calendar?.appointments.find((visit) => visit.id === openId);
     const mayChangeOpenVisit =
       salon.role !== 'staff' ||
