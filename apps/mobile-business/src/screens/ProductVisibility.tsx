@@ -1,3 +1,4 @@
+import { ShopStockPanel } from './ShopStockPanel';
 import { simpleShopWords } from './simpleShopWords';
 import { useInlineError } from './SalonDraft';
 import { useScreenLifetime } from './HistoryScreen';
@@ -147,6 +148,20 @@ export function ProductVisibility({
         )}
       </Card>
       {children}
+      {more && (
+        <ShopStockPanel
+          key={[
+            salon.orgId,
+            salon.locationId,
+            product.id,
+            product.catalogProductId,
+            product.stockQuantity,
+            product.priceGrosze,
+          ].join('/')}
+          {...{ api, salon, t, locale, onReload }}
+          productId={product.id}
+        />
+      )}
       {more && catalogReady && (
         <Card>
           {card ? (
