@@ -1,6 +1,6 @@
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type LoyaltyAccount } from '../api';
 import {
@@ -34,7 +34,7 @@ async function readAccount(request: Promise<LoyaltyAccount>) {
 }
 
 /** The salon balance, existing coupons, manual adjustments and operation history. */
-export function ClientBonusSection(props: {
+export const ClientBonusSection = memo(function ClientBonusSection(props: {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
@@ -395,7 +395,7 @@ export function ClientBonusSection(props: {
       ) : null}
     </Card>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },

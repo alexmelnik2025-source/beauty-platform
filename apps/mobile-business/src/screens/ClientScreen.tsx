@@ -3,6 +3,7 @@ import { chipStyles } from './chipStyles';
 import { FormField } from '../formFields';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import {
+  useCallback,
   useContext,
   useSyncExternalStore,
   memo,
@@ -124,6 +125,7 @@ export function loadClientCard(
   role: SalonChoice['role'],
   apply: {
     version?: number;
+    registerRetry?: (retry: () => void) => void;
     client: (value: CustomerDetail) => void;
     start: () => void;
     error: (e: unknown) => void;
@@ -138,14 +140,17 @@ export function loadClientCard(
   const protection = new ClientRead();
   const labels = new ClientRead();
   const rights = new ClientRead();
-  detail.run(
-    (signal) => {
-      apply.start();
-      return reads.detail(id, signal, apply.version);
-    },
-    apply.client,
-    apply.error,
-  );
+  const readDetail = () =>
+    detail.run(
+      (signal) => {
+        apply.start();
+        return reads.detail(id, signal, apply.version);
+      },
+      apply.client,
+      apply.error,
+    );
+  apply.registerRetry?.(readDetail);
+  readDetail();
   // Each optional section owns its retry. Access errors leave it hidden.
   if (role !== 'staff') {
     loyalty.run((signal) => reads.loyalty(id, signal), apply.account);
@@ -186,6 +191,7 @@ export function ClientScreen(props: {
   const { api, t, salon, id, onBack } = props;
   const c = t.clients;
   const [client, setClient] = useState<CustomerDetail | null>(null);
+  const retryDetail = useRef<(() => void) | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const retryRead = useClientReadRetry();
   const [downloading, setDownloading] = useState(false);
@@ -229,13 +235,27 @@ export function ClientScreen(props: {
   /** Task 334: what happened, shown inside the card (it is at the bottom of a long screen). */
   const [privacyNote, setPrivacyNote] = useState<{ text: string; bad: boolean } | null>(null);
 
+  const changeContacts = useCallback(
+    (next: ContactsForm) => {
+      if (!contacts) return;
+      if (duplicate && next[duplicate.field] !== contacts[duplicate.field]) setDuplicate(null);
+      if (contactsProblem && next[contactsProblem] !== contacts[contactsProblem])
+        setContactsProblem(null);
+      setContacts(next);
+    },
+    [contacts, duplicate, contactsProblem, setContacts],
+  );
+
   const reads = useMemo(
     () => (loadAttempt === 0 && props.reads ? props.reads : clientReads(api, salon)),
-    [api, salon, props.reads, loadAttempt],
+    [api, salon.orgId, salon.locationId, salon.role, props.reads, loadAttempt],
   );
   useEffect(() => {
     mounted.current = true;
     const cancel = loadClientCard(reads, id, salon.role, {
+      registerRetry: (retry) => {
+        retryDetail.current = retry;
+      },
       start: () => setError(''),
       version: props.initialClient?.version,
       client: setClient,
@@ -571,7 +591,7 @@ export function ClientScreen(props: {
             <Button
               kind="secondary"
               label={t.day.refresh}
-              onPress={() => setLoadAttempt((attempt) => attempt + 1)}
+              onPress={() => retryDetail.current?.()}
             />
           </>
         ) : (
@@ -822,13 +842,7 @@ export function ClientScreen(props: {
                 t={t}
                 form={contacts}
                 disabled={busy}
-                onChange={(next) => {
-                  if (duplicate && next[duplicate.field] !== contacts[duplicate.field])
-                    setDuplicate(null);
-                  if (contactsProblem && next[contactsProblem] !== contacts[contactsProblem])
-                    setContactsProblem(null);
-                  setContacts(next);
-                }}
+                onChange={changeContacts}
                 duplicate={duplicate ?? undefined}
                 problem={contactsProblem}
                 timeZone={props.timeZone}
