@@ -86,8 +86,11 @@ test('a newer day or specialist wins, and returning reuses days and services', a
     await route.fulfill({ json: { slots: slots.filter((s) => s.date >= from && s.date <= to) } });
   });
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
-  const row = button(/^Umów: Kasia, Marek,/);
+  const row = button(/^Strzyżenie,/);
+  await expect(row).toContainText(/od 90\s*zł · 30 min/);
+  await expect(page.getByText(/Kasia|Marek|Ola/)).toHaveCount(0);
   await row.click();
+  await button(/^Dowolny mistrz,/).click();
   await expect.poll(() => delayed.length).toBe(1);
   await button(formatDay(today, 'pl')).click();
   await expect.poll(() => delayed.length).toBe(2);
@@ -112,10 +115,12 @@ test('a newer day or specialist wins, and returning reuses days and services', a
   await expect(button(/^14:00/)).toBeVisible();
   expect(calls).toHaveLength(afterLoad);
 
+  await button(t.book.anyMaster).click();
   await button('Kasia').click();
   await expect.poll(() => delayed.length).toBe(3);
   const stale = delayed[2]!;
   const canceledStaff = page.waitForEvent('requestfailed', (r) => r === stale.request());
+  await button('Kasia').click();
   await button('Marek').click();
   await expect(button(/^16:00/)).toBeVisible();
   await stale.fulfill({ json: { slots: [slot(tomorrow, '11:00')] } });
@@ -124,7 +129,9 @@ test('a newer day or specialist wins, and returning reuses days and services', a
   await expect(button(t.waitlist.open)).toBeVisible();
   const afterStaff = calls.length;
   await button(t.book.back).click();
+  await button(t.book.back).click();
   await row.click();
+  await button(/^Dowolny mistrz,/).click();
   await expect(button(/^14:00/)).toBeVisible();
   expect(calls).toHaveLength(afterStaff);
   expect(loads()).toBe(1);
@@ -137,9 +144,13 @@ test('a failed day can be retried and rapid confirmation sends one request', asy
   await page.route(base + '/availability?*', (route) =>
     route.fulfill({ json: { slots: [slot(date, time)] } }),
   );
-  await page.route(base + '/availability?*', (route) => route.abort('connectionreset'), {
-    times: 1,
-  });
+  await page.route(
+    base + '/availability?*staffId=Kasia*',
+    (route) => route.abort('connectionreset'),
+    {
+      times: 1,
+    },
+  );
   await page.route(base + '/holds', (route) =>
     route.fulfill({
       json: {
@@ -164,7 +175,8 @@ test('a failed day can be retried and rapid confirmation sends one request', asy
   });
 
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
-  await button(/^Umów: Kasia, Marek,/).click();
+  await button(/^Strzyżenie,/).click();
+  await button(/^Kasia,/).click();
   await expect(page.getByRole('alert')).toContainText(t.error.network);
   await button(t.retry).click();
   await button(/^14:00/).click();

@@ -154,11 +154,12 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
 
       const choice = page.getByRole('button', { name: new RegExp('^' + service + ',.*45.*90') });
       await expect(choice).toBeVisible();
-      await expect(
-        page.getByRole('button', {
-          name: new RegExp(specialist + '.*90'),
-        }),
-      ).toHaveAccessibleDescription(service);
+      await expect(choice).toHaveAccessibleName(
+        new RegExp('^' + service + ',.*45.*' + t.book.priceFrom.replace('{price}', '90.*zł') + '$'),
+      );
+      await expect(choice.getByText(t.salon.bookService, { exact: true })).toBeVisible();
+      await expect(page.getByText(specialist)).toHaveCount(0);
+      await expect(page.getByText('Marek')).toHaveCount(0);
       await checkLayout(page);
       await choice.click();
       const person = page.getByRole('button', {

@@ -291,8 +291,9 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
       .getByRole('button', { name: /^\d{2}:\d{2}$/ })
       .first()
       .click();
-    await expect(app.getByText(/^Rezerwujemy na:/)).toContainText(CLIENT);
-    await expect(app.getByRole('button', { name: 'Zmień', exact: true })).toBeVisible();
+    const editContact = app.getByRole('button', { name: 'Zmień', exact: true });
+    await expect(editContact).toBeVisible();
+    await expect(editContact.locator('..').getByText(CLIENT, { exact: true })).toBeVisible();
     await expect(app.getByRole('button', { name: 'Wyślij kod' })).toHaveCount(0);
     await app.getByRole('button', { name: 'Dalej', exact: true }).click();
     await app.getByRole('button', { name: 'Pomiń', exact: true }).click();

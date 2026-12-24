@@ -1,3 +1,4 @@
+import { ServiceCard } from './ServiceCard';
 import { changeFavorite, favoriteFailure } from './FavoritesView';
 import { OldPrice } from './market/OldPrice';
 import { staffLanguageCodes } from '../staffLanguageCodes';
@@ -9,7 +10,6 @@ import { pluralForm } from '../plural';
 import {
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -46,11 +46,10 @@ import { API_URL, WEB_URL } from '../config';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { speakersFirst } from '../booking';
-import { ratingText, servicePriceText } from '../format';
+import { ratingText } from '../format';
 import {
   addressText,
   directionsUrl,
-  durationText,
   openingRows,
   openStatus,
   openStatusText,
@@ -110,7 +109,6 @@ export function SalonScreen(props: {
   const [shopError, setShopError] = useState('');
   const [shopAttempt, setShopAttempt] = useState(0);
   const visitReads = useMemo(() => recentReads<ClientAppointmentList>(), [api, signedIn]);
-  const serviceListId = useId();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const voucherFocused = useRef(false);
   const voucherRow = useRef<ComponentRef<typeof View>>(null);
@@ -511,36 +509,16 @@ export function SalonScreen(props: {
               <View key={g.id ?? 'other'} style={{ gap: 6 }}>
                 {g.services
                   .filter((s) => shown.has(s.id))
-                  .map((s) => {
-                    const duration = durationText(s.durationMinutes, t.units);
-                    const price = servicePriceText(s, salon.currency, locale, t.book.priceFrom);
-                    const detailId = `${serviceListId}-${s.id}`;
-                    return (
-                      <View key={s.id} style={styles.serviceCard}>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={s.name}
-                          accessibilityHint={`${price} · ${duration}`}
-                          aria-describedby={detailId}
-                          onPress={() =>
-                            props.onBook(salon, { serviceId: s.id, chooseStaff: true })
-                          }
-                          style={styles.serviceRow}
-                        >
-                          {s.photoUrl ? <PhotoThumbnail url={s.photoUrl} size="service" /> : null}
-                          <View style={{ flex: 1, minWidth: 0 }}>
-                            <Text style={styles.body}>{s.name}</Text>
-                            <Text nativeID={detailId} style={styles.small}>
-                              {price} · {duration}
-                            </Text>
-                          </View>
-                          <View style={styles.actionPill}>
-                            <Text style={styles.actionText}>{t.salon.bookService}</Text>
-                          </View>
-                        </Pressable>
-                      </View>
-                    );
-                  })}
+                  .map((s) => (
+                    <ServiceCard
+                      key={s.id}
+                      service={s}
+                      currency={salon.currency}
+                      locale={locale}
+                      t={t}
+                      onPress={() => props.onBook(salon, { serviceId: s.id, chooseStaff: true })}
+                    />
+                  ))}
               </View>
             ))}
             {!allServices && matching.some((g) => g.services.some((s) => !shown.has(s.id))) && (
@@ -972,16 +950,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     justifyContent: 'center',
   },
-  serviceCard: { padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, gap: 2 },
-  serviceRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
-  actionPill: {
-    backgroundColor: colors.ink,
-    borderRadius: 22,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    maxWidth: '45%',
-  },
-  actionText: { textAlign: 'center', color: 'white', fontWeight: '700' },
   footer: {
     backgroundColor: 'white',
     borderTopColor: colors.line,

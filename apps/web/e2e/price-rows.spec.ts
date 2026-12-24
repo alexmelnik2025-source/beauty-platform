@@ -262,33 +262,38 @@ test('the client app shows the price lines and books the specialists of a line',
     await app.getByRole('button', { name: 'Umów wizytę' }).click();
     await signInForBooking(app, 'nk-price-' + Date.now() + '@example.com');
     await expect(app.getByRole('heading', { name: 'Wybierz usługę' })).toBeVisible();
-    await expect(app.getByRole('button', { name: /^Umów: Kasia, 75\s*zł/ })).toBeVisible();
-    await expect(app.getByRole('button', { name: /^Umów: Wszyscy specjaliści/ })).toHaveCount(0);
+    const cut = app.getByRole('button', { name: /^Strzyżenie męskie,/ });
+    await expect(cut).toContainText(/od 75\s*zł · 45 min/);
+    await expect(cut.getByText('Zapisz', { exact: true })).toBeVisible();
+    await expect(app.getByRole('button', { name: /^Broda,/ })).toContainText(/od 60\s*zł · 30 min/);
+    await expect(app.getByRole('button', { name: /^Umów:/ })).toHaveCount(0);
+    await expect(app.getByText(/Kasia|Marek|Tomek|Ola/)).toHaveCount(0);
+    await shot(app, '83d-client-app-services');
+    await cut.click();
+    await expect(app.getByRole('heading', { name: 'Wybierz mistrza' })).toBeVisible();
+    await expect(app.getByRole('button', { name: /^Kasia,.*75\s*zł$/ })).toBeVisible();
+    await expect(app.getByRole('button', { name: /^Marek,.*90\s*zł$/ })).toBeVisible();
+    await app.getByRole('button', { name: /^Tomek,.*90\s*zł$/ }).click();
+    await expect(app.getByRole('heading', { name: 'Wybierz termin' })).toBeVisible();
+    await app.getByRole('button', { name: 'Tomek', exact: true }).click();
     await expect(
       app
-        .getByRole('button', { name: /^Umów: Marek, Tomek, 90\s*zł/ })
-        .getByText('Marek, Tomek', { exact: true }),
-    ).toBeVisible();
-    await shot(app, '83d-client-app-price-rows');
-    // "Marek, Tomek": both over the times, "Dowolny" first; the visit goes to one of them.
-    await app.getByRole('button', { name: /^Umów: Marek, Tomek,/ }).click();
-    await expect(app.getByRole('heading', { name: 'Wybierz termin' })).toBeVisible();
+        .getByRole('group', { name: 'Wybierz specjalistę' })
+        .getByRole('button', { name: 'Tomek' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await app.getByRole('button', { name: 'Dowolny', exact: true }).click();
+    await app.getByRole('button', { name: 'Dowolny mistrz', exact: true }).click();
     await expect(app.getByRole('button', { name: 'Dowolny', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
     await app.getByRole('button', { name: 'Tomek', exact: true }).click();
-    await expect(app.getByRole('button', { name: 'Tomek', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await app.getByRole('button', { name: 'Dowolny', exact: true }).click();
     await shot(app, '83e-client-app-row-specialists');
     const time = app.getByRole('button', { name: /^\d{2}:\d{2}$/ }).first();
     await expect(time).toBeVisible();
     await time.click();
     await expect(app.getByText(/^Rezerwujemy na:/)).toBeVisible();
-    await expect(app.getByText(/Strzyżenie męskie · (Marek|Tomek) ·/)).toBeVisible();
+    await expect(app.getByText(/Strzyżenie męskie · Tomek ·/)).toBeVisible();
   } finally {
     await phone.close();
     clientApp.server.close();

@@ -43,7 +43,7 @@ for (const width of [320, 390]) {
     await enlargeText(page.getByRole('heading', { name: 'Studio OO' }), width);
     for (const [name, detail] of [
       ['Strzyżenie', 'od 120 zł · 45 min'],
-      ['Broda', '99,50 zł · 45 min'],
+      ['Broda', 'od 99,50 zł · 45 min'],
     ] as const) {
       const row = page.getByRole('button', { name, exact: true });
       await expect(row).toHaveAccessibleDescription(detail);
