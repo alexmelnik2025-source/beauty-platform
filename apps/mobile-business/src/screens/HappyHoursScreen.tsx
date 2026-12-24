@@ -67,6 +67,7 @@ export function HappyHoursScreen(props: {
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [info, setInfo] = useState('');
+  const [wrapDays, setWrapDays] = useState(false);
   const [staffExpanded, setStaffExpanded] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [problem, setProblem] = useState<
@@ -258,7 +259,13 @@ export function HappyHoursScreen(props: {
             </>
           ) : (
             <>
-              <Text style={styles.label}>{h.days}</Text>
+              {/* Measure rendered text because mobile browsers can scale it independently of fontScale. */}
+              <Text
+                style={styles.label}
+                onLayout={({ nativeEvent }) => setWrapDays(nativeEvent.layout.height > 22)}
+              >
+                {h.days}
+              </Text>
               <View
                 role="group"
                 accessibilityLabel={h.days}
@@ -266,7 +273,12 @@ export function HappyHoursScreen(props: {
                 aria-describedby={problem === 'days' ? daysErrorId : undefined}
                 style={problem === 'days' && styles.invalidDays}
               >
-                <View style={[styles.row, styles.daysRow]}>
+                <ScrollView
+                  horizontal={!wrapDays}
+                  scrollEnabled={!wrapDays}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={[styles.daysRow, wrapDays && styles.wrapDays]}
+                >
                   {WEEK.map((d) => {
                     const on = form.weekdays.includes(d);
                     return (
@@ -283,7 +295,7 @@ export function HappyHoursScreen(props: {
                       />
                     );
                   })}
-                </View>
+                </ScrollView>
               </View>
               {problem === 'days' ? (
                 <ErrorText nativeID={daysErrorId}>! {h.problem.days}</ErrorText>
@@ -560,6 +572,7 @@ const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   daysRow: { gap: 2 },
+  wrapDays: { flexDirection: 'row', flexWrap: 'wrap' },
   dayChip: { paddingHorizontal: 4 },
   staffToggle: {
     flexDirection: 'row',

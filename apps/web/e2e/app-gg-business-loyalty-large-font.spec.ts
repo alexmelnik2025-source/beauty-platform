@@ -16,6 +16,9 @@ test.beforeEach(async ({ page }) => {
 });
 async function open(page: Page, name: string, title: string) {
   await button(page, name).click();
+  await scaleText(page, title);
+}
+async function scaleText(page: Page, title: string) {
   const heading = page.getByRole('heading', { name: title, exact: true });
   const size = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   const normal = await size();
@@ -109,10 +112,17 @@ test('voucher sale at 200%', async ({ page }) => {
 test('scheduled discount at 200%', async ({ page }) => {
   const h = pl.happyHours;
   await page.route('**' + auditBase + '/happy-hours', (r) => r.fulfill({ json: { rules: [] } }));
-  await open(page, h.open, h.title);
+  await button(page, h.open).click();
   await button(page, h.add).click();
   await button(page, h.scheduled).click();
-  await page.getByRole('group', { name: h.days }).getByRole('button').last().click();
+  const days = page.getByRole('group', { name: h.days }).getByRole('button');
+  await expect(days).toHaveCount(7);
+  const rows = () =>
+    days.evaluateAll((nodes) => new Set(nodes.map((el) => el.getBoundingClientRect().top)).size);
+  expect(await rows()).toBe(1);
+  await scaleText(page, h.title);
+  await expect.poll(rows).toBeGreaterThan(1);
+  await days.last().click();
   await fits(page);
   await button(page, h.cancel).click();
 });
