@@ -1,7 +1,7 @@
 import { FieldError, FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
-import { useLoyaltyLoad } from './useLoyaltyLoad';
-import { useCallback, useRef, useState } from 'react';
+import { loyaltySections, useLoyaltyLoad } from './useLoyaltyLoad';
+import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type LoyaltyTiers } from '../api';
 import { loyaltyMoney } from '../loyalty';
@@ -32,9 +32,8 @@ export function TiersSection(props: {
   const l = t.loyalty;
   const w = loyaltyWords[props.locale];
   const [editing, setEditing] = useState<string[]>([]);
-  const { orgId } = salon;
-  const { data, setData, notice, refresh, blocked } = useLoyaltyLoad(
-    useCallback(() => api.loyaltyTiers(orgId), [api, orgId]),
+  const { data, commit, notice, refresh, blocked } = useLoyaltyLoad(
+    loyaltySections(api, salon).tiers,
     t,
     l.tiers,
   );
@@ -111,7 +110,7 @@ export function TiersSection(props: {
     pending.current = true;
     setBusy(true);
     try {
-      setData(await api.saveLoyaltyTiers(salon.orgId, checked.save));
+      if (!(await commit(api.saveLoyaltyTiers(salon.orgId, checked.save)))) return;
       setDraft((current) => (current?.session === session ? null : current));
       setEditing([]);
       setNote({ text: l.tiersSaved, bad: false });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type LoyaltyProgram } from '../api';
 import { toggled } from '../bonusRules';
@@ -18,7 +18,8 @@ import { fill, type Dictionary } from '../i18n';
 import { earnGroups, loyaltyMoney, replaceEarnGroup } from '../loyalty';
 import { loyaltyWords, loyaltyCount } from '../loyaltyWords';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
-import { AddButton, Choice, LoyaltySheet, styles } from './LoyaltyControls';
+import { AddButton, CatalogChoice, LoyaltySheet, styles } from './LoyaltyControls';
+import { loyaltySections } from './useLoyaltyLoad';
 import type { SalonChoice } from './SalonsScreen';
 
 type Draft = { base?: boolean; previous: number | null; rate: string; ids: string[] };
@@ -32,7 +33,7 @@ export function EarnRulesSection(props: {
   services: EarnService[] | null;
   onConflict: () => void;
   refreshNotice: ReactNode;
-  onSaved: (program: LoyaltyProgram) => void;
+  onSaved: () => void;
   general: string;
   field: ReactNode;
   saveGeneral: (cashback: string) => Promise<void>;
@@ -58,6 +59,32 @@ export function EarnRulesSection(props: {
       active.current = false;
     };
   }, []);
+  const services = useMemo(
+    () => earnServices(program, salon.locationId, props.services ?? []),
+    [program, salon.locationId, props.services],
+  );
+  const overrides = useMemo(() => earnRows(program, salon.locationId), [program, salon.locationId]);
+  const groups = useMemo(() => earnGroups(services, overrides), [services, overrides]);
+  const query = search.trim().toLocaleLowerCase(locale);
+  const names = useMemo(
+    () => services.map((s) => s.name.toLocaleLowerCase(locale)),
+    [services, locale],
+  );
+  const results = useMemo(
+    () => (query ? services.filter((_, index) => names[index]!.includes(query)) : services),
+    [services, names, query],
+  );
+  const selected = useMemo(
+    () =>
+      new Set(
+        base ? services.filter((s) => overrides[s.id] === undefined).map((s) => s.id) : draft?.ids,
+      ),
+    [base, services, overrides, draft?.ids],
+  );
+  const toggle = useCallback(
+    (id: string) => setDraft((current) => current && { ...current, ids: toggled(current.ids, id) }),
+    [setDraft],
+  );
   if (!props.services)
     return (
       <>
@@ -67,16 +94,8 @@ export function EarnRulesSection(props: {
         {props.field}
       </>
     );
-  const services = earnServices(program, salon.locationId, props.services);
-  const overrides = earnRows(program, salon.locationId);
-  const groups = earnGroups(services, overrides);
   const money = (amount: number) => loyaltyMoney(amount, salon.currency, locale);
   const other = groups.find((g) => g.rate && g.rate !== Number(general));
-  const query = search.trim().toLocaleLowerCase(locale);
-  const results = services.filter((s) => s.name.toLocaleLowerCase(locale).includes(query));
-  const selected = new Set(
-    base ? services.filter((s) => overrides[s.id] === undefined).map((s) => s.id) : draft?.ids,
-  );
   function close() {
     if (busy) return;
     setSearch('');
@@ -98,8 +117,13 @@ export function EarnRulesSection(props: {
         const next = replaceEarnGroup(overrides, draft.previous, rate, draft.ids);
         const checked = checkEarnRows(next, services);
         if ('invalidId' in checked) return setInvalid(true);
-        const saved = await api.saveLoyaltyEarnRules(salon.orgId, salon.locationId, checked.save);
-        if (active.current) props.onSaved(saved);
+        if (
+          !(await loyaltySections(api, salon).program.save(
+            api.saveLoyaltyEarnRules(salon.orgId, salon.locationId, checked.save),
+          ))
+        )
+          return;
+        if (active.current) props.onSaved();
       }
       if (active.current) close();
     } catch (e) {
@@ -235,12 +259,13 @@ export function EarnRulesSection(props: {
           />
           <View>
             {results.map((s) => (
-              <Choice
+              <CatalogChoice
+                id={s.id}
                 key={s.id}
                 disabled={busy || base}
                 label={s.name}
                 checked={selected.has(s.id)}
-                select={() => setDraft({ ...draft, ids: toggled(draft.ids, s.id) })}
+                toggle={toggle}
                 hint={
                   selected.has(s.id)
                     ? undefined

@@ -4,8 +4,8 @@ import { LoyaltySaveError, AddButton, Setting, styles as layout, Choice } from '
 import { chipStyles } from './chipStyles';
 import { FieldError, FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
-import { useLoyaltyLoad } from './useLoyaltyLoad';
-import { useCallback, useRef, useState } from 'react';
+import { loyaltySections, useLoyaltyLoad } from './useLoyaltyLoad';
+import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale } from '../api';
 import {
@@ -76,20 +76,9 @@ export function BonusRulesSection(props: {
   const w = loyaltyWords[locale];
   const [chooseStaff, setChooseStaff] = useState(false);
   const money = (value: number) => loyaltyMoney(value, salon.currency, locale);
-  const { orgId, locationId } = salon;
-  const { data, setData, notice, refresh, blocked } = useLoyaltyLoad(
-    useCallback(() => api.loyaltyBonusRules(orgId), [api, orgId]),
-    t,
-    w.promos,
-  );
-  const team = useLoyaltyLoad(
-    useCallback(
-      (signal: AbortSignal) => api.staff(orgId, locationId, signal),
-      [api, orgId, locationId],
-    ),
-    t,
-    w.specialist,
-  );
+  const sections = loyaltySections(api, salon);
+  const { data, commit, notice, refresh, blocked } = useLoyaltyLoad(sections.promos, t, w.promos);
+  const team = useLoyaltyLoad(sections.team, t, w.specialist);
   const [draft, setDraft] = useFormDraft<{
     session: symbol;
     custom?: boolean;
@@ -140,7 +129,7 @@ export function BonusRulesSection(props: {
     pending.current = true;
     setBusy(true);
     try {
-      setData(await api.saveLoyaltyBonusRules(salon.orgId, checked.save));
+      if (!(await commit(api.saveLoyaltyBonusRules(salon.orgId, checked.save)))) return;
       setDraft((current) => (current?.session === draft?.session ? null : current));
       setChooseStaff(false);
       setNote({ text: l.bonusSaved, bad: false });

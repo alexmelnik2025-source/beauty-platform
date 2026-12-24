@@ -1,0 +1,91 @@
+import { afterEach, expect, it, jest } from '@jest/globals';
+import type { BusinessApi, LoyaltyProgram } from '../src/api';
+import type { SalonChoice } from '../src/screens/SalonsScreen';
+import { loyaltySections } from '../src/screens/useLoyaltyLoad';
+
+jest.mock('react-native', () => jest.requireActual('react-native-web'));
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+function setup() {
+  const api = {
+    loyaltyProgram: jest
+      .fn<BusinessApi['loyaltyProgram']>()
+      .mockResolvedValue({ version: 1 } as LoyaltyProgram),
+    loyaltyTransactions: jest.fn(async () => []),
+    services: jest.fn(async () => []),
+    products: jest.fn(async () => ({ products: [] })),
+    loyaltyTiers: jest.fn(async () => ({ tiers: [] })),
+    loyaltyBonusRules: jest.fn(async () => ({ rules: [] })),
+    staff: jest.fn(async () => []),
+  };
+  const salon = { orgId: 'org', locationId: 'loc' } as SalonChoice;
+  const sections = (choice = salon) => loyaltySections(api as unknown as BusinessApi, choice);
+  const open = () =>
+    Promise.all(Object.values(sections()).map((load) => load.read(new AbortController().signal)));
+  return { api, sections, open, salon };
+}
+
+it('reads each section once, reuses successful writes and refreshes only the conflicting section', async () => {
+  jest.useFakeTimers();
+  const { api, sections, open, salon } = setup();
+  await open();
+  await open();
+  const { program, tiers, promos } = sections();
+  await program.save(Promise.resolve({ version: 2 } as LoyaltyProgram));
+  await tiers.save(Promise.resolve({ ...tiers.fresh()!, periodDays: 180 }));
+  await promos.save(Promise.resolve({ ...promos.fresh()!, rules: [] }));
+  await open();
+  expect(sections().program.fresh()?.version).toBe(2);
+  expect(sections().tiers.fresh()?.periodDays).toBe(180);
+  for (const read of Object.values(api)) expect(read).toHaveBeenCalledTimes(1);
+  tiers.invalidate();
+  await open();
+  for (const read of Object.values(api))
+    expect(read).toHaveBeenCalledTimes(read === api.loyaltyTiers ? 2 : 1);
+  expect(sections({ ...salon }).program.fresh()).toBeNull();
+  jest.advanceTimersByTime(30001);
+  await open();
+  expect(api.loyaltyProgram).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the newest save when an earlier read and write finish late', async () => {
+  const { api, sections } = setup();
+  const { program } = sections();
+  let finishRead!: (data: LoyaltyProgram) => void;
+  let finishWrite!: (data: LoyaltyProgram) => void;
+  api.loyaltyProgram.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishRead = resolve;
+    }),
+  );
+  const read = program.read(new AbortController().signal);
+  const write = program.save(
+    new Promise((resolve) => {
+      finishWrite = resolve;
+    }),
+  );
+  const latest = { version: 3 } as LoyaltyProgram;
+  await program.save(Promise.resolve(latest));
+  finishWrite({ version: 2 } as LoyaltyProgram);
+  finishRead({ version: 1 } as LoyaltyProgram);
+  expect(await write).toBe(false);
+  expect(await read).toBe(latest);
+  expect(program.fresh()).toBe(latest);
+  expect(api.loyaltyProgram).toHaveBeenCalledTimes(1);
+});
+
+it('does not cache failed or cancelled reads', async () => {
+  const { api, sections } = setup();
+  const { program } = sections();
+  api.loyaltyProgram.mockRejectedValueOnce(new Error('offline'));
+  await expect(program.read(new AbortController().signal)).rejects.toThrow('offline');
+  api.loyaltyProgram.mockReturnValueOnce(new Promise(() => {}));
+  const controller = new AbortController();
+  const request = program.read(controller.signal);
+  controller.abort();
+  await expect(request).rejects.toThrow('Screen closed');
+  await program.read(new AbortController().signal);
+  expect(api.loyaltyProgram).toHaveBeenCalledTimes(3);
+});

@@ -4,8 +4,8 @@ import { LoyaltySaveError, LoyaltyCloseLabel, Setting, styles } from './LoyaltyC
 import { LoyaltySpendSheet } from './LoyaltySpendSheet';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
-import { useLoyaltyLoad } from './useLoyaltyLoad';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { loyaltySections, useLoyaltyLoad } from './useLoyaltyLoad';
+import { useEffect, useRef, useState } from 'react';
 import { BackHandler, type ScrollViewInstance, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale } from '../api';
 import { errorText } from '../errors';
@@ -42,39 +42,17 @@ export function LoyaltyScreen(props: LoyaltyProps) {
 function LoyaltyContent(props: LoyaltyProps) {
   const { api, t, salon, onBack } = props;
   const l = t.loyalty;
-  const { orgId, locationId } = salon;
-  const rules = useLoyaltyLoad(
-    useCallback((signal: AbortSignal) => api.loyaltyProgram(orgId, signal), [api, orgId]),
-    t,
-    l.title,
-  );
-  const { data: program, setData: setProgram } = rules;
-  const history = useLoyaltyLoad(
-    useCallback((signal: AbortSignal) => api.loyaltyTransactions(orgId, 100, signal), [api, orgId]),
-    t,
-    l.history,
-  );
-  const services = useLoyaltyLoad(
-    useCallback(
-      async (signal: AbortSignal) =>
-        (await api.services(orgId, locationId, signal)).filter((s) => s.active),
-      [api, orgId, locationId],
-    ),
-    t,
-    t.services.title,
-  );
-  const products = useLoyaltyLoad(
-    useCallback(
-      async (signal: AbortSignal) => (await api.products(orgId, locationId, signal)).products,
-      [api, orgId, locationId],
-    ),
-    t,
-    t.products.title,
-  );
+  const sections = loyaltySections(api, salon);
+  const rules = useLoyaltyLoad(sections.program, t, l.title);
+  const { data: program } = rules;
+  const history = useLoyaltyLoad(sections.history, t, l.history);
+  const services = useLoyaltyLoad(sections.services, t, t.services.title);
+  const products = useLoyaltyLoad(sections.products, t, t.products.title);
   const [changes, setChanges, clearSubmitted] = useFormDraft<Partial<CashbackForm>>(
     `loyalty.cashback.${salon.orgId}.${salon.locationId}`,
     {},
   );
+
   const [openedExtras, setOpenedExtras] = useState(false);
   const [section, setSection] = useState<'tiers' | 'promos' | 'main'>('main');
   const scroll = useRef<ScrollViewInstance>(null);
@@ -113,6 +91,8 @@ function LoyaltyContent(props: LoyaltyProps) {
 
   const form = program && { ...cashbackForm(program), ...changes };
   function edit(patch: Partial<CashbackForm>) {
+    // On return, apply the draft over the latest version of the untouched fields.
+    sections.program.invalidate();
     setChanges((current) => ({ ...current, ...patch }));
     setError('');
     setInfo('');
@@ -137,9 +117,9 @@ function LoyaltyContent(props: LoyaltyProps) {
     setBusy(true);
     setInfo('');
     try {
-      const saved = await api.saveLoyaltyProgram(salon.orgId, result.body);
+      if (!(await rules.commit(api.saveLoyaltyProgram(salon.orgId, result.body)))) return;
       if (!active.current) return;
-      setProgram(saved);
+      if (expanded && !spend) sections.program.invalidate();
       setError('');
       clearSubmitted();
       setSpend(undefined);
@@ -191,8 +171,8 @@ function LoyaltyContent(props: LoyaltyProps) {
   }
   const saveError =
     !spend && error ? <LoyaltySaveError message={error} offline={t.offline.title} /> : null;
-  // Prioritize the main rules on slow connections. Load the extra sections on demand
-  // or prefetch them once the initial catalog requests have settled.
+  // The offline banner retries all pending reads together. Let the catalog
+  // recover separately, but never wait for the program or block an explicit open.
   const loadingCatalog = services.initial || products.initial;
   const catalogOffline = services.offline || products.offline;
   const toggleLabel = form?.enabled ? l.on : l.off;
@@ -274,14 +254,12 @@ function LoyaltyContent(props: LoyaltyProps) {
                     program.version,
                   ).body;
                   if (!body) throw new Error();
-                  const saved = await api.saveLoyaltyProgram(salon.orgId, body);
+                  if (!(await rules.commit(api.saveLoyaltyProgram(salon.orgId, body)))) return;
                   if (!active.current) return;
-                  setProgram(saved);
                   setInfo(l.rulesSaved);
                 }}
                 disabled={busy}
-                onSaved={(next) => {
-                  setProgram(next);
+                onSaved={() => {
                   setInfo(l.earnSaved);
                 }}
               />
@@ -388,64 +366,66 @@ function LoyaltyContent(props: LoyaltyProps) {
               </Text>
             </>
           )}
-          <View
-            style={
-              main
-                ? { backgroundColor: colors.card, paddingHorizontal: 16, borderRadius: 16 }
-                : undefined
-            }
-          >
-            <View style={{ display: section === 'promos' ? 'none' : 'flex' }}>
-              {loadingCatalog && !openedExtras ? (
-                <Setting label={l.tiers} value="" onPress={() => open('tiers')} />
-              ) : (
-                <TiersSection
-                  api={api}
-                  t={t}
-                  locale={props.locale}
-                  salon={salon}
-                  open={section === 'tiers'}
-                  onOpen={() => open('tiers')}
-                />
-              )}
-            </View>
-            <View style={{ display: section === 'tiers' ? 'none' : 'flex' }}>
-              {loadingCatalog && !openedExtras ? (
-                <Setting label={w.promos} value="" onPress={() => open('promos')} />
-              ) : (
-                <BonusRulesSection
-                  api={api}
-                  t={t}
-                  locale={props.locale}
-                  salon={salon}
-                  open={section === 'promos'}
-                  onOpen={() => open('promos')}
-                  general={program.cashbackPercent ?? 5}
-                />
-              )}
-            </View>
-          </View>
-          {main && (
-            <>
-              <Text style={styles.section} role="heading">
-                {l.history}
-              </Text>
-              {!history.data ? (
-                history.notice
-              ) : history.data.length === 0 ? (
-                <Text style={styles.muted}>{l.noHistory}</Text>
-              ) : (
-                history.data.map((entry) => (
-                  <Card key={entry.id}>
-                    <Text style={styles.text}>{operationTitle(entry, t)}</Text>
-                    <Text style={styles.muted}>
-                      {operationLine(entry, t, props.locale, props.timeZone, salon.currency)}
-                    </Text>
-                    {entry.note ? <Text style={styles.muted}>{entry.note}</Text> : null}
-                  </Card>
-                ))
-              )}
-            </>
+        </>
+      )}
+      <View
+        style={
+          !program
+            ? { display: 'none' }
+            : main
+              ? { backgroundColor: colors.card, paddingHorizontal: 16, borderRadius: 16 }
+              : undefined
+        }
+      >
+        <View style={{ display: section === 'promos' ? 'none' : 'flex' }}>
+          {loadingCatalog && !openedExtras ? (
+            <Setting label={l.tiers} value="" onPress={() => open('tiers')} />
+          ) : (
+            <TiersSection
+              api={api}
+              t={t}
+              locale={props.locale}
+              salon={salon}
+              open={section === 'tiers'}
+              onOpen={() => open('tiers')}
+            />
+          )}
+        </View>
+        <View style={{ display: section === 'tiers' ? 'none' : 'flex' }}>
+          {loadingCatalog && !openedExtras ? (
+            <Setting label={w.promos} value="" onPress={() => open('promos')} />
+          ) : (
+            <BonusRulesSection
+              api={api}
+              t={t}
+              locale={props.locale}
+              salon={salon}
+              open={section === 'promos'}
+              onOpen={() => open('promos')}
+              general={program?.cashbackPercent ?? 5}
+            />
+          )}
+        </View>
+      </View>
+      {program && main && (
+        <>
+          <Text style={styles.section} role="heading">
+            {l.history}
+          </Text>
+          {!history.data ? (
+            history.notice
+          ) : history.data.length === 0 ? (
+            <Text style={styles.muted}>{l.noHistory}</Text>
+          ) : (
+            history.data.map((entry) => (
+              <Card key={entry.id}>
+                <Text style={styles.text}>{operationTitle(entry, t)}</Text>
+                <Text style={styles.muted}>
+                  {operationLine(entry, t, props.locale, props.timeZone, salon.currency)}
+                </Text>
+                {entry.note ? <Text style={styles.muted}>{entry.note}</Text> : null}
+              </Card>
+            ))
           )}
         </>
       )}

@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, type ReactNode } from 'react';
+import { memo, createContext, useContext, useRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import { FormScrollView } from '../FormScrollView';
 import { Button, colors, ErrorText, Pressable } from '../ui';
@@ -315,4 +315,19 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   info: { color: colors.success, fontSize: 15 },
+});
+
+export const CatalogChoice = memo(function CatalogChoice({
+  id,
+  toggle,
+  ...choice
+}: {
+  id: string;
+  toggle: (id: string) => void;
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  hint?: string;
+}) {
+  return <Choice {...choice} select={() => toggle(id)} />;
 });

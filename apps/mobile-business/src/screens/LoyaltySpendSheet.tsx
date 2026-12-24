@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useCallback, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import type { Locale } from '../api';
 import { toggled } from '../bonusRules';
@@ -7,7 +7,7 @@ import type { Dictionary } from '../i18n';
 import type { CashbackForm } from '../loyalty';
 import { loyaltyWords } from '../loyaltyWords';
 import { Button, ErrorText } from '../ui';
-import { Choice, LoyaltySheet, Segments, styles } from './LoyaltyControls';
+import { CatalogChoice, Choice, LoyaltySheet, Segments, styles } from './LoyaltyControls';
 
 export function LoyaltySpendSheet(props: {
   t: Dictionary;
@@ -31,6 +31,12 @@ export function LoyaltySpendSheet(props: {
   const ids = products ? 'spendProductIds' : 'spendServiceIds';
   const items = products ? props.products : props.services;
   const selected = current[ids];
+  const checked = useMemo(() => new Set(selected), [selected]);
+  const toggle = useCallback(
+    (id: string) =>
+      setChanges((previous) => ({ ...previous, [ids]: toggled(previous[ids] ?? form[ids], id) })),
+    [ids, form],
+  );
   const count = (on: boolean, list: string[], all: number) => (on ? list.length || all : 0);
   return (
     <LoyaltySheet
@@ -84,12 +90,13 @@ export function LoyaltySpendSheet(props: {
               select={() => setChanges({ ...changes, [ids]: [] })}
             />
             {items?.map((item) => (
-              <Choice
+              <CatalogChoice
+                id={item.id}
                 key={item.id}
                 label={item.name}
                 disabled={busy}
-                checked={selected.includes(item.id)}
-                select={() => setChanges({ ...changes, [ids]: toggled(selected, item.id) })}
+                checked={checked.has(item.id)}
+                toggle={toggle}
               />
             ))}
           </>
