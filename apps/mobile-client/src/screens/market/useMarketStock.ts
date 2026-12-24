@@ -30,7 +30,7 @@ export function useMarketStock(
   const q = general ? query.trim() : '';
   const filter = general ? (category ?? undefined) : undefined;
   const hearts = general && !q ? saved : undefined;
-  const key = JSON.stringify([channel, country, enabled, q, filter, !!hearts]);
+  const key = JSON.stringify([api.sessionId, channel, country, enabled, q, filter, !!hearts]);
   const [snapshot, setSnapshot] = useState(empty);
   const [request, setRequest] = useState({ key, page: 1 });
   if (request.key !== key) setRequest({ key, page: 1 });

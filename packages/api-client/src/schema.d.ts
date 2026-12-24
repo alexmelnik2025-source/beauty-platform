@@ -18101,7 +18101,10 @@ export interface operations {
     };
     PublicShopController_salonProducts: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Buyer country. Required when multiple markets are available and no country is saved. Must match the saved country if present. */
+                country?: string;
+            };
             header?: never;
             path: {
                 slug: string;
@@ -18123,6 +18126,8 @@ export interface operations {
     PublicShopController_list: {
         parameters: {
             query?: {
+                /** @description Buyer country. Required when multiple markets are available and no country is saved. Must match the saved country if present. */
+                country?: string;
                 pageSize?: number;
                 page?: number;
                 /** @description Only the offers of salons in this city */
@@ -18148,7 +18153,10 @@ export interface operations {
     };
     PublicShopController_product: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Buyer country. Required when multiple markets are available and no country is saved. Must match the saved country if present. */
+                country?: string;
+            };
             header?: never;
             path: {
                 cardId: string;

@@ -43,9 +43,15 @@ import { ShippingCheckout } from './ShippingCheckout';
 
 const photoUri = (id: string) => `${API_URL}/v1/public/photos/${encodeURIComponent(id)}`;
 
-type OpenCard = { id: string; offerId: string; country?: string; salonRows?: StockItem[] };
+type OpenCard = {
+  session?: number;
+  id: string;
+  offerId: string;
+  country?: string;
+  salonRows?: StockItem[];
+};
 
-export function ShopScreen(props: {
+type ShopProps = {
   initialCardId?: string;
   api: ClientApi;
   t: Dictionary;
@@ -54,8 +60,23 @@ export function ShopScreen(props: {
   signedIn: boolean;
   onOpenSalon: (salon: { slug: string; name: string }) => void;
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
-}) {
-  const { api, t, locale } = props;
+};
+
+// Keep quantities and the corresponding seller/variant rows across navigation and sign-in.
+// Orders, contact details and checkout drafts must never be part of this state.
+function useShopBasket() {
+  const [basket, setBasket] = useState<Basket>(new Map());
+  const [cartRows, setCartRows] = useState<StockItem[]>([]);
+  return { basket, setBasket, cartRows, setCartRows };
+}
+
+export function ShopScreen({ routeKey, ...props }: ShopProps & { routeKey: number }) {
+  const cart = useShopBasket();
+  return <ShopContent key={routeKey} {...props} {...cart} />;
+}
+
+function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
+  const { api, t, locale, basket, setBasket, cartRows, setCartRows } = props;
   const orders = useMarketOrders(props.signedIn, t);
   const [showOrders, setShowOrders] = useState(false);
   const [ticketId, setTicketId] = useState('');
@@ -82,14 +103,13 @@ export function ShopScreen(props: {
   const pending = !!market && !profile && !market.error;
   const blocked = !!profile && !country && (!!profile.selection || profile.countries.length !== 1);
   const [channel, setChannel] = useState<Channel>(props.initialCardId ? 'market' : 'salon');
-  const [basket, setBasket] = useState<Basket>(new Map());
-  const [cartRows, setCartRows] = useState<StockItem[]>([]);
   const [sheet, setSheet] = useState<{ courier?: string } | null>(null);
   const [open, setOpen] = useState<OpenCard | null>(
     props.initialCardId ? { id: props.initialCardId, offerId: '' } : null,
   );
   // A country change from Profile must also close a salon card retained in the hidden tab.
-  if (!pending && open?.salonRows && open.country !== country) setOpen(null);
+  if (open?.salonRows && (open.session !== api.sessionId || (!pending && open.country !== country)))
+    setOpen(null);
   const stock = useMarketStock(
     api,
     props.signedIn,
@@ -132,6 +152,7 @@ export function ShopScreen(props: {
     } else {
       setOpen({
         id: cardId(row),
+        session: api.sessionId,
         country,
         offerId: row.id,
         salonRows: rows.filter(
@@ -267,6 +288,7 @@ export function ShopScreen(props: {
       </View>
       {sheet && (
         <CartPickup
+          key={api.sessionId}
           orderData={orders}
           onOrder={orders.update}
           onOrders={() => {

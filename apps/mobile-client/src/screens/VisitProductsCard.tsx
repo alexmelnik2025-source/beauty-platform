@@ -11,6 +11,8 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useSalonMarket } from '../clientMarket';
+import { MarketAddress } from './MarketAddress';
 import { productCount } from './marketWords';
 import { ProductPhoto } from './market/ProductCard';
 import type { BookingPreset } from '../booking';
@@ -616,17 +618,19 @@ export function CompletedVisitProducts({
   const words = visitProductsWords[locale];
   const [shop, setShop] = useState<Awaited<ReturnType<ClientApi['salonProducts']>>>();
   const hasAvailable = data?.products.some((p) => p.available);
+  const { country, choose, ready } = useSalonMarket(!!hasAvailable);
   useEffect(() => {
-    if (!hasAvailable) return;
+    setShop(undefined);
+    if (!hasAvailable || !ready) return;
     const controller = new AbortController();
-    void withNetworkTimeout(api.salonProducts(salon.slug, controller.signal)).then(
+    void withNetworkTimeout(api.salonProducts(salon.slug, controller.signal, country)).then(
       (result) => {
         if (!controller.signal.aborted && result.fulfillment?.includes('shipping')) setShop(result);
       },
       () => {},
     );
     return () => controller.abort();
-  }, [api, salon.slug, hasAvailable]);
+  }, [api, salon.slug, hasAvailable, ready, country]);
   const s = t.visitProducts;
   if (!data)
     return (
@@ -663,6 +667,7 @@ export function CompletedVisitProducts({
         {words.title}
       </Text>
       {feedback}
+      {hasAvailable && choose && <MarketAddress t={t} locale={locale} />}
       {data.products.map((p) => {
         const item = shop?.products.find((item) => item.id === p.id && item.available);
         const delivery =

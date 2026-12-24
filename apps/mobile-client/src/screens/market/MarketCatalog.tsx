@@ -39,6 +39,7 @@ export const initialCatalog = {
   query: '',
   category: null as ShopCategory | null,
   filters: emptyMarketSelection as Filters,
+  priceBounds: undefined as ReturnType<typeof priceRange>,
   savedOnly: false,
   all: false,
 };
@@ -110,7 +111,28 @@ export function MarketCatalog(props: CatalogProps) {
   const { category, query, savedOnly } = state;
   // The server also matches EANs and variant codes that are absent from the card title.
   const localQuery = props.channel === 'market' ? '' : query;
-  const range = useMemo(() => priceRange(items), [items]);
+  // Server search temporarily empties the list and may return just one price.
+  // Keep the slider's original limits so even a single out-of-range offer stays excluded.
+  const range = useMemo(() => {
+    const current = priceRange(items);
+    const bounds = state.priceBounds;
+    if (
+      props.channel !== 'market' ||
+      !bounds ||
+      (state.filters.min == null && state.filters.max == null)
+    )
+      return current;
+    if (!current)
+      return items.every((row) => row.offers.every((offer) => offer.currency === bounds.currency))
+        ? bounds
+        : undefined;
+    if (current.currency !== bounds.currency) return current;
+    return {
+      ...current,
+      min: Math.min(bounds.min, current.min),
+      max: Math.max(bounds.max, current.max),
+    };
+  }, [items, props.channel, state.priceBounds, state.filters]);
   const filters = useMemo(() => priceSelection(state.filters, range), [state.filters, range]);
   const words = marketWords[locale],
     labels = marketText[locale];
@@ -155,7 +177,7 @@ export function MarketCatalog(props: CatalogProps) {
     filters.max != null
   );
   const home = !filtered && !savedOnly && !state.all && !filters.price;
-  const update = (patch: Partial<CatalogState>) => props.onChange({ ...state, filters, ...patch });
+  const update = (patch: Partial<CatalogState>) => props.onChange({ ...state, ...patch });
   const reset = () => props.onChange(initialCatalog);
   const controls = {
     locale,
@@ -193,7 +215,7 @@ export function MarketCatalog(props: CatalogProps) {
         }}
         onBack={() => setEditing(false)}
         onChange={(draft) => {
-          update({ filters: draft, all: true });
+          update({ filters: draft, priceBounds: range, all: true });
           setEditing(false);
         }}
       />

@@ -1,8 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { addressWords } from '../../mobile-client/src/locales/marketAddress';
 import { marketWords } from '../../mobile-client/src/screens/marketWords';
-import { recentMarketSalons, salonStock } from './market-fixture';
+import { openClientTab } from './client-tabs';
+import { mockMarketSalon, recentMarketSalons, salonStock } from './market-fixture';
 import { serveApp } from './mobile-app';
 
 test.use({ viewport: { width: 320, height: 844 }, locale: 'pl-PL', isMobile: true });
@@ -144,6 +145,7 @@ test('changing country clears every page and blocks the previous basket even for
         countries: ['LV', 'LT'].map((country) => ({
           ...countries[0],
           country,
+          name: country === 'LV' ? 'Łotwa' : 'Litwa',
           currency: 'EUR',
           addressFields: ['street', 'city', 'postalCode'],
         })),
@@ -188,4 +190,188 @@ test('changing country clears every page and blocks the previous basket even for
   await button('Koszyk, 1').click();
   await expect(page.getByRole('dialog').getByText(w.unavailableItems)).toBeVisible();
   await expect(page.getByRole('dialog').getByRole('button', { name: /^Serum 2,/ })).toHaveCount(0);
+});
+
+const cream = { id: 'cream', name: 'Krem', available: true, priceGrosze: 2500 };
+const salon = { name: 'Studio', slug: 'studio', city: 'Warszawa', addressLine: 'Prosta 1' };
+const person = { id: 'client', email: 'client@example.test', locale: 'pl' };
+
+async function account(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'a14-test'));
+  await page.route('**/v1/client/me', (r) => r.fulfill({ json: person }));
+}
+
+test('the guest basket keeps its seller and quantity on sign-in and session expiry, but the address disappears', async ({
+  page,
+}) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await recentMarketSalons(page, salon);
+  await page.route('**/v1/public/locations/studio/products*', (r) =>
+    r.fulfill({ json: salonStock([cream]) }),
+  );
+  await page.route('**/v1/client/auth/code', (r) =>
+    r.fulfill({ json: { codeExpiresAt: new Date(Date.now() + 600000).toISOString() } }),
+  );
+  await page.route('**/v1/client/auth/verify', (r) =>
+    r.fulfill({ json: { person, token: 'a14-test' } }),
+  );
+  await page.route('**/v1/client/market', (r) =>
+    r.fulfill({
+      json: {
+        countries,
+        selection: {
+          country: 'PL',
+          address: {
+            city: 'Kraków',
+            street: 'Polna 5',
+            postalCode: '31-001',
+            phone: '+48501234567',
+          },
+        },
+      },
+    }),
+  );
+  await page.route('**/v1/client/shop/orders', (r) => r.fulfill({ json: { orders: [] } }));
+  for (const path of ['appointments?scope=*', 'waitlist', 'favorites'])
+    await page.route('**/v1/client/' + path, (r) => r.fulfill({ json: { items: [] } }));
+  await page.goto(app.url);
+  await openClientTab(page, 'market');
+  await button('Dodaj do koszyka: Krem, Studio').click();
+  await openClientTab(page, 'profile');
+  await page.getByRole('textbox', { name: pl.signIn.email }).fill(person.email);
+  await button(pl.signIn.sendCode).click();
+  await page.getByRole('textbox', { name: pl.signIn.code }).fill('234567');
+  await button(pl.signIn.confirm).click();
+  await expect(page.getByText(person.email, { exact: true })).toBeVisible();
+  await openClientTab(page, 'market');
+  await expect(button('Polska · Kraków · PLN')).toBeVisible();
+  const checkBasket = async () => {
+    await button('Koszyk, 1').click();
+    await expect(
+      page.getByRole('dialog').getByRole('button', { name: 'Krem, Studio, 25 zł' }),
+    ).toBeVisible();
+    await button('Zamknij koszyk').click();
+  };
+  await checkBasket();
+  await page.route('**/v1/client/waitlist', (r) =>
+    r.fulfill({ status: 401, json: { error: { code: 'UNAUTHORIZED', message: 'Expired' } } }),
+  );
+  await openClientTab(page, 'visits');
+  await expect(page.getByText(pl.discovery.emptyVisits)).toBeVisible();
+  await openClientTab(page, 'market');
+  await expect(button(addressWords.pl.choose)).toBeVisible();
+  await expect(page.getByText(/Kraków/)).toHaveCount(0);
+  await checkBasket();
+});
+
+async function twoMarkets(page: Page, signedIn: boolean) {
+  if (signedIn) await account(page);
+  const choices = [
+    ...countries,
+    { ...countries[0], country: 'LV', name: 'Latvija', currency: 'EUR' },
+  ].map((c) => ({ ...c, addressFields: ['street', 'city', 'postalCode'] }));
+  const reads: string[] = [];
+  const writes: unknown[] = [];
+  await page.route('**/v1/client/market' + (signedIn ? '' : '/countries'), (r) => {
+    const selection = r.request().method() === 'PUT' ? r.request().postDataJSON() : null;
+    if (selection) writes.push(selection);
+    return r.fulfill({ json: { countries: choices, selection } });
+  });
+  await page.route('**/v1/public/locations/studio/products*', (r) => {
+    const country = new URL(r.request().url()).searchParams.get('country');
+    reads.push(country ?? '');
+    return country === 'PL'
+      ? r.fulfill({ json: { ...salonStock([cream]), fulfillment: ['shipping'] } })
+      : r.fulfill({ status: 400, json: {} });
+  });
+  return async () => {
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await button(addressWords.pl.choose).click();
+    expect(reads).toEqual([]);
+    await button('Polska').click();
+    await button(addressWords.pl.save).click();
+    await expect.poll(() => reads).toEqual(['PL']);
+    expect(writes).toEqual(signedIn ? [{ country: 'PL', address: null }] : []);
+  };
+}
+
+for (const signedIn of [false, true]) {
+  test(
+    'salon shop waits for the country of a ' + (signedIn ? 'signed-in client' : 'guest'),
+    async ({ page }) => {
+      const choose = await twoMarkets(page, signedIn);
+      await mockMarketSalon(page, salon);
+      await page.goto(app.url + '/pl/b/studio');
+      await page.getByRole('button', { name: pl.shop.title, exact: true }).click();
+      await choose();
+      await expect(page.getByRole('button', { name: /^Krem,/ })).toBeVisible();
+    },
+  );
+}
+
+test('a completed visit offers delivery after the client selects a country', async ({ page }) => {
+  const choose = await twoMarkets(page, true);
+  const visit = {
+    id: 'visit',
+    salon,
+    status: 'completed',
+    date: '2026-10-02',
+    time: '10:00',
+    start: '2026-10-02T08:00:00Z',
+    end: '2026-10-02T08:30:00Z',
+    timezone: 'Europe/Warsaw',
+    currency: 'PLN',
+    service: { id: 'cut', name: 'Classic', durationMinutes: 30, priceGrosze: 8000 },
+    staff: { id: 'ola', displayName: 'Ola' },
+    coupons: [],
+    discountGrosze: 0,
+  };
+  for (const [path, json] of Object.entries({
+    'me/summary': { completed: 1, salons: 1, spent: [], firstVisitAt: visit.start },
+    waitlist: { items: [] },
+    'appointments?scope=upcoming': { items: [] },
+    'appointments?scope=past': { items: [visit] },
+    'appointments/visit': visit,
+    'appointments/visit/photos': { items: [] },
+    'appointments/visit/review': { canReview: true, review: null },
+    'appointments/visit/products': { reservations: [], available: [], canChange: false },
+    'appointments/visit/products/used': { currency: 'PLN', products: [cream] },
+  }))
+    await page.route('**/v1/client/' + path, (r) => r.fulfill({ json }));
+  await page.goto(app.url);
+  await openClientTab(page, 'visits');
+  await page.getByRole('tab', { name: 'Minione' }).click();
+  await page.getByRole('button', { name: '10:00 Classic, Studio' }).click();
+  await choose();
+  await expect(page.getByRole('button', { name: 'Zamów z dostawą: Krem' })).toBeVisible();
+});
+
+test('typing a search keeps the price limit even when only a more expensive offer matches', async ({
+  page,
+}) => {
+  const words = marketWords.pl;
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.route('**/v1/public/shop/products?*', (r) => {
+    const query = new URL(r.request().url()).searchParams.get('q');
+    const offers = query ? product.offers.slice(1, 2) : product.offers.slice(0, 2);
+    return r.fulfill({
+      json: { products: [{ ...product, offers }], total: 1, page: 1, pageSize: 24 },
+    });
+  });
+  await page.goto(app.url);
+  await openClientTab(page, 'market');
+  await button(words.allSalons).click();
+  await button(words.filters).click();
+  const high = page.getByRole('slider', { name: words.price + ' ' + words.max });
+  await high.press('Home');
+  await expect(high).toHaveValue('2500');
+  await page.getByRole('button', { name: /^Pokaż 1 produkt/ }).click();
+  const search = page.getByRole('searchbox', { name: pl.shop.search });
+  await search.pressSequentially('Se');
+  await expect(page.getByText(pl.shop.noMatch)).toBeVisible();
+  await button(words.filters).click();
+  await expect(high).toHaveValue('2500');
+  await button(pl.salon.back).click();
+  await search.fill('');
+  await expect(page.getByRole('button', { name: /^Serum,/ })).toContainText('25 zł');
 });
