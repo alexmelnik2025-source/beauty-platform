@@ -1,10 +1,16 @@
-import { withNetworkTimeout } from './HistoryScreen';
+import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
-import { ApiError, type BusinessApi, type Locale, type WorkingHours } from '../api';
+import {
+  ApiError,
+  type BusinessApi,
+  type Locale,
+  type TimeOffList,
+  type WorkingHours,
+} from '../api';
 import { addDays, dayTitle, timeOffText, weekRows } from '../day';
 import { useTeamRead } from '../team';
 import { errorText } from '../errors';
@@ -21,8 +27,37 @@ import {
   weekInputs,
 } from '../hours';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
-import type { SalonChoice } from './SalonsScreen';
+import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 import { StaffProfileSection } from './StaffProfileSection';
+
+const scheduleReads = {
+  hours: new SalonReadCache<WorkingHours>(),
+  offs: new SalonReadCache<TimeOffList>(),
+};
+
+const Profile = memo(function Profile(props: Parameters<typeof StaffProfileSection>[0]) {
+  return <StaffProfileSection {...props} />;
+});
+
+// The API replaces snapshots on edits. Keep expensive Intl formatting off the typing path.
+function localizedRows<T extends object, R>(format: (snapshot: T, locale: Locale) => R) {
+  const rows = new WeakMap<T, { locale: Locale; value: R }>();
+  return (snapshot: T, locale: Locale) => {
+    const cached = rows.get(snapshot);
+    if (cached?.locale === locale) return cached.value;
+    const value = format(snapshot, locale);
+    rows.set(snapshot, { locale, value });
+    return value;
+  };
+}
+
+const weekDisplay = localizedRows((hours: WorkingHours, locale) => weekRows(hours, locale));
+const specialDisplay = localizedRows((days: WorkingHours['overrides'], locale) =>
+  days.map((day) => ({ day, title: dayTitle(day.date, locale) })),
+);
+const offDisplay = localizedRows((offs: TimeOffList, locale) =>
+  offs.map((off) => ({ off, title: timeOffText(off, locale) })),
+);
 
 function sameWeek(hours: WorkingHours, days: WorkingHours['weekly']) {
   const saved = weekInputs(hours);
@@ -65,15 +100,30 @@ export function ScheduleScreen(props: {
   const { api, t, salon, staffId, onBack } = props;
   const s = t.schedule;
   const canEdit = salon.role !== 'staff' || props.manageTeam === true;
+  const key = salonSelectionKey(salon) + ':' + staffId;
+  const onRenamed = useCallback((name: string) => props.onRenamed?.(name), [props.onRenamed]);
   const hoursRead = useTeamRead(
     useCallback(
-      () => api.workingHours(salon.orgId, salon.locationId, staffId),
-      [api, salon, staffId],
+      () =>
+        scheduleReads.hours.read(
+          salon,
+          () => withNetworkTimeout(api.workingHours(salon.orgId, salon.locationId, staffId)),
+          key,
+        ),
+      [api, salon, staffId, key],
     ),
     t,
   );
   const offRead = useTeamRead(
-    useCallback(() => api.timeOff(salon.orgId, salon.locationId, staffId), [api, salon, staffId]),
+    useCallback(
+      () =>
+        scheduleReads.offs.read(
+          salon,
+          () => withNetworkTimeout(api.timeOff(salon.orgId, salon.locationId, staffId)),
+          key,
+        ),
+      [api, salon, staffId, key],
+    ),
     t,
   );
   const { data: hours, setData: setHours } = hoursRead;
@@ -134,6 +184,8 @@ export function ScheduleScreen(props: {
   ) {
     if (!canEdit || writing.current) return;
     writing.current = true;
+    // Verification reads must reach the server, even after an uncertain write.
+    scheduleReads[section].clear(salon);
     setBusy(true);
     setError('');
     setInfo('');
@@ -145,6 +197,7 @@ export function ScheduleScreen(props: {
       failedWrite.current = section;
       setError(errorText(e, t) || t.error.network);
     } finally {
+      scheduleReads[section].clear(salon);
       writing.current = false;
       setBusy(false);
     }
@@ -296,13 +349,13 @@ export function ScheduleScreen(props: {
       <Heading>{props.staffName ? fill(s.staffTitle, { name: props.staffName }) : s.title}</Heading>
       <Text style={styles.muted}>{salon.locationName}</Text>
       {props.staffName && canEdit ? (
-        <StaffProfileSection
+        <Profile
           api={api}
           t={t}
           salon={salon}
           staffId={staffId}
           ownProfile={props.ownProfile}
-          onRenamed={(name) => props.onRenamed?.(name)}
+          onRenamed={onRenamed}
           onSaved={props.onSaved}
         />
       ) : null}
@@ -344,7 +397,7 @@ export function ScheduleScreen(props: {
           {canEdit && week ? (
             <Card>
               <Text style={styles.small}>{s.weekHint}</Text>
-              {weekRows(hours, props.locale).map((d) => (
+              {weekDisplay(hours, props.locale).map((d) => (
                 <View key={d.weekday} style={styles.dateRow}>
                   <Text style={styles.dayName}>{d.name}</Text>
                   <FormField
@@ -377,7 +430,7 @@ export function ScheduleScreen(props: {
             </Card>
           ) : (
             <Card>
-              {weekRows(hours, props.locale).map((d) => (
+              {weekDisplay(hours, props.locale).map((d) => (
                 <View key={d.weekday} style={styles.dayRow}>
                   <Text style={styles.dayName}>{d.name}</Text>
                   <Text style={d.hours ? styles.value : styles.muted}>{d.hours ?? s.dayOff}</Text>
@@ -403,10 +456,10 @@ export function ScheduleScreen(props: {
           ) : null}
           {hours.overrides.length > 0 ? (
             <Card>
-              {hours.overrides.map((o) => (
+              {specialDisplay(hours.overrides, props.locale).map(({ day: o, title }) => (
                 <View key={o.date} style={styles.specialRow}>
                   <View style={styles.dayRow}>
-                    <Text style={styles.dayName}>{dayTitle(o.date, props.locale)}</Text>
+                    <Text style={styles.dayName}>{title}</Text>
                     <Text style={o.intervals.length ? styles.value : styles.muted}>
                       {o.intervals.length ? hoursInput(o.intervals) : s.dayOff}
                     </Text>
@@ -450,7 +503,7 @@ export function ScheduleScreen(props: {
                       <Button
                         kind="link"
                         label={s.specialRemove}
-                        a11yLabel={`${s.specialRemove}: ${dayTitle(o.date, props.locale)}`}
+                        a11yLabel={`${s.specialRemove}: ${title}`}
                         onPress={() => {
                           setInfo('');
                           setRemovingSpecial(o.date);
@@ -542,9 +595,9 @@ export function ScheduleScreen(props: {
               {s.noTimeOff}
             </Text>
           ) : null}
-          {offs.map((o) => (
+          {offDisplay(offs, props.locale).map(({ off: o, title }) => (
             <Card key={o.id}>
-              <Text style={styles.value}>{timeOffText(o, props.locale)}</Text>
+              <Text style={styles.value}>{title}</Text>
               {o.note ? <Text style={styles.muted}>{o.note}</Text> : null}
               {canEdit && removing === o.id ? (
                 <View style={styles.row}>
@@ -578,7 +631,7 @@ export function ScheduleScreen(props: {
                   <Button
                     kind="link"
                     label={s.remove}
-                    a11yLabel={`${s.remove}: ${timeOffText(o, props.locale)}`}
+                    a11yLabel={`${s.remove}: ${title}`}
                     onPress={() => setRemoving(o.id)}
                   />
                 </View>

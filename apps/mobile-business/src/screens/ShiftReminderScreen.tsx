@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Calendar, Locale } from '../api';
@@ -6,6 +6,28 @@ import { dayTitle } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+
+const ShiftVisits = memo(function ShiftVisits({
+  schedule,
+  walkIn,
+}: {
+  schedule: NonNullable<Calendar['reminder']>['schedule'];
+  walkIn: string;
+}) {
+  return (
+    <>
+      {' '}
+      {schedule?.map((v, i) => (
+        <Card key={i}>
+          <View accessible style={s.row}>
+            <Text style={s.label}>{v.time}</Text>
+            <Text style={[s.label, { flex: 1, textAlign: 'left' }]}>{v.customer || walkIn}</Text>
+          </View>
+        </Card>
+      ))}
+    </>
+  );
+});
 
 export function ShiftReminderScreen({
   reminder: r,
@@ -32,6 +54,16 @@ export function ShiftReminderScreen({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
   const submitting = useRef(false);
+  const reloading = useRef(false);
+  async function reload() {
+    if (refreshing || reloading.current) return;
+    reloading.current = true;
+    try {
+      await refresh();
+    } finally {
+      reloading.current = false;
+    }
+  }
   const retrySnooze = failure && !r.locked && r.canSnooze;
   const w = t.reminder;
   const missing = r.missing ? fill(w.missing, { n: String(r.missing) }) : w.review;
@@ -55,7 +87,7 @@ export function ShiftReminderScreen({
           disabled={busy}
           label={retrySnooze ? t.retry : t.day.refresh}
           kind="link"
-          onPress={retrySnooze ? later : refresh}
+          onPress={retrySnooze ? later : reload}
         />
       </View>
     ) : null;
@@ -83,7 +115,7 @@ export function ShiftReminderScreen({
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={refresh}
+          onRefresh={reload}
           tintColor={r.locked ? colors.ink : colors.card}
         />
       }
@@ -99,16 +131,7 @@ export function ShiftReminderScreen({
             {action}
           </View>
           {message}
-          {r.schedule?.map((v, i) => (
-            <Card key={i}>
-              <View accessible style={s.row}>
-                <Text style={s.label}>{v.time}</Text>
-                <Text style={[s.label, { flex: 1, textAlign: 'left' }]}>
-                  {v.customer || t.day.walkIn}
-                </Text>
-              </View>
-            </Card>
-          ))}
+          <ShiftVisits schedule={r.schedule} walkIn={t.day.walkIn} />
           <Text style={s.hint}>{w.hint}</Text>
           {changeSalon && <Button kind="link" label={t.changeSalon} onPress={changeSalon} />}
         </>
