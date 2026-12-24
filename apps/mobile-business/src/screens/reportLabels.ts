@@ -1,4 +1,5 @@
 import type { Locale } from '../api';
+import { pluralForm } from '../plural';
 
 export const reportLabels = {
   pl: {
@@ -196,7 +197,7 @@ export const reportLabels = {
 } as const;
 
 export function reportCount(locale: Locale, key: 'staff' | 'paid' | 'visits', count: number) {
-  const form = new Intl.PluralRules(locale).select(count);
+  const form = pluralForm(locale, count);
   const words = reportLabels[locale][key];
   return count + ' ' + words[form === 'one' ? 0 : form === 'few' ? 1 : 2];
 }
