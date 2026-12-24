@@ -656,7 +656,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.line,
-    borderRadius: 999,
+    borderRadius: 22, // Keep the 44-point pill ends even when the label wraps.
     paddingHorizontal: 12,
     paddingVertical: 8,
     backgroundColor: colors.card,
