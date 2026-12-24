@@ -266,11 +266,7 @@ export function HappyHoursScreen(props: {
                 aria-describedby={problem === 'days' ? daysErrorId : undefined}
                 style={problem === 'days' && styles.invalidDays}
               >
-                <ScrollView
-                  horizontal
-                  keyboardShouldPersistTaps="handled"
-                  contentContainerStyle={styles.daysRow}
-                >
+                <View style={[styles.row, styles.daysRow]}>
                   {WEEK.map((d) => {
                     const on = form.weekdays.includes(d);
                     return (
@@ -287,7 +283,7 @@ export function HappyHoursScreen(props: {
                       />
                     );
                   })}
-                </ScrollView>
+                </View>
               </View>
               {problem === 'days' ? (
                 <ErrorText nativeID={daysErrorId}>! {h.problem.days}</ErrorText>
