@@ -1,3 +1,4 @@
+import { visitProductsWords } from '../../mobile-client/src/screens/visitProductsWords';
 import { cartText } from '../../mobile-client/src/shop';
 import { marketWords } from '../../mobile-client/src/screens/marketWords';
 import { openClientTab } from './client-tabs';
@@ -200,7 +201,13 @@ async function mockVisits(
         available: [product],
         totalGrosze: product.priceGrosze,
         reservations: [
-          { ...product, quantity: 1, status: 'reserved', totalGrosze: product.priceGrosze },
+          {
+            ...product,
+            productId: product.id,
+            quantity: 1,
+            status: 'reserved',
+            totalGrosze: product.priceGrosze,
+          },
         ],
       },
     }),
@@ -375,16 +382,22 @@ for (const { code, tag, t, name } of locales) {
       await expect(photos).toHaveCount(0);
       const s = t.visitProducts;
       const pickup = page.getByRole('region', { name: s.title });
-      await pickup.getByRole('button', { name: s.add }).click();
       await expect(
         pickup.getByRole('button', { name: s.giveBack + ': ' + product.name }),
       ).toBeVisible();
-      await expect(
-        pickup.getByRole('button', { name: s.reserve + ': ' + product.name }),
-      ).toBeVisible();
       await expect(pickup.getByText(product.name, { exact: true })).toBeVisible();
-      await expect(pickup.getByText(price, { exact: true })).toHaveCount(2);
+      await expect(pickup.getByText(price, { exact: true })).toHaveCount(1);
       await expectReadable(pickup);
+      await pickup.getByRole('button', { name: s.add }).click();
+      const picker = page.getByTestId('visit-product-picker');
+      await expect(
+        picker.getByRole('button', { name: s.reserve + ': ' + product.name }),
+      ).toBeVisible();
+      await expect(picker.getByText(price, { exact: true })).toHaveCount(1);
+      await expectReadable(picker.getByText(price, { exact: true }));
+      await expectReadable(picker.getByRole('heading'));
+      await expectReadable(picker.getByRole('button', { name: visitProductsWords[code].done }));
+      await picker.getByRole('button', { name: visitProductsWords[code].close }).click();
       await page.getByRole('button', { name: t.visit.back, exact: true }).click();
       await page.getByRole('tab', { name: visitCopy[code].pastTab }).click();
       await visit.click();

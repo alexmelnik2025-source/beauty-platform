@@ -1,3 +1,4 @@
+import { visitProductsWords } from '../../mobile-client/src/screens/visitProductsWords';
 import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { execFileSync } from 'node:child_process';
@@ -195,8 +196,14 @@ for (const [index, locale] of auditLocales.entries()) {
       await button(labels.add).click();
       for (const product of [oil, wax]) {
         await button(labels.reserve + ': ' + product.name).click();
-        await expect(button(labels.giveBack + ': ' + product.name)).toBeVisible();
+        await expect(button(labels.reserve + ': ' + product.name)).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
       }
+      await button(visitProductsWords[locale].done).click();
+      for (const product of [oil, wax])
+        await expect(button(labels.giveBack + ': ' + product.name)).toBeVisible();
       const original = (await reservations(base)).reservations;
       expect(original.map((r) => r.productId).sort()).toEqual([oil.id, wax.id].sort());
       day.setUTCHours(13);
@@ -303,6 +310,11 @@ for (const [index, locale] of auditLocales.entries()) {
       const removeWax = button(labels.giveBack + ': ' + wax.name);
       await expect(removeWax).toHaveCount(0);
       await button(labels.reserve + ': ' + wax.name).click();
+      await expect(button(labels.reserve + ': ' + wax.name)).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await button(visitProductsWords[locale].done).click();
       await expect(removeWax).toBeVisible();
     });
   });
