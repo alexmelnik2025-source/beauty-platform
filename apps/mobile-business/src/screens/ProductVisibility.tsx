@@ -1,15 +1,20 @@
+import { simpleShopWords } from './simpleShopWords';
 import { useInlineError } from './SalonDraft';
 import { useScreenLifetime } from './HistoryScreen';
 import { FormGroup } from '../FormScrollView';
-import { useEffect, useContext, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { ApiError, type BusinessApi, type CatalogProduct, type Product } from '../api';
+import { type ReactNode, useEffect, useContext, useRef, useState } from 'react';
+import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ApiError, type Locale, type BusinessApi, type CatalogProduct, type Product } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
-import { BusinessNetworkContext, Button, colors, ErrorText } from '../ui';
+import { BusinessNetworkContext, Button, Card, colors, ErrorText, switchTouchTarget } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
 export function ProductVisibility({
+  locale,
+  more,
+  children,
+  catalogReady,
   product,
   api,
   salon,
@@ -17,6 +22,10 @@ export function ProductVisibility({
   card,
   onReload,
 }: {
+  locale: Locale;
+  more: boolean;
+  children: ReactNode;
+  catalogReady: boolean;
   product: Product;
   api: BusinessApi;
   salon: SalonChoice;
@@ -25,6 +34,7 @@ export function ProductVisibility({
   onReload: () => Promise<void>;
 }) {
   const s = t.shop;
+  const words = simpleShopWords[locale];
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<CatalogProduct[] | null>(null);
@@ -111,133 +121,170 @@ export function ProductVisibility({
   return (
     <View style={styles.section}>
       {error ? <ErrorText>{inlineError(error)}</ErrorText> : null}
-      <Button
-        kind="secondary"
-        label={product.inSalonShop ? s.hideFromSalon : s.showInSalon}
-        disabled={busy}
-        onPress={() =>
-          void patch({
-            inSalonShop: !product.inSalonShop,
-            ...(product.inSalonShop ? { inMarketplace: false } : {}),
-          })
-        }
-      />
-      {product.canPublishToMarket === false && !product.inMarketplace ? null : canMarket ? (
-        <Button
-          kind="secondary"
-          label={product.inMarketplace ? s.stopMarketplace : s.startMarketplace}
+      <Card>
+        <VisibilitySwitch
+          label={words.salon}
+          value={product.inSalonShop}
           disabled={busy}
-          onPress={() => void patch({ inMarketplace: !product.inMarketplace })}
+          onChange={(value) =>
+            void patch({ inSalonShop: value, ...(!value ? { inMarketplace: false } : {}) })
+          }
         />
-      ) : (
-        <Text style={styles.small}>
-          {!product.inSalonShop ? s.marketNeedsSalonShop : s.marketNeedsCard}
-        </Text>
-      )}
-      {card ? (
-        <View style={styles.cardRow}>
-          <Text style={styles.small}>
-            {s.card}: {card.name}
-            {card.brand ? ` · ${card.brand}` : ''}
-            {card.ean ? ` · EAN ${card.ean}` : ''}
-            {card.sellers > 1 ? ` · ${fill(s.sellers, { n: String(card.sellers) })}` : ''}
-          </Text>
-          <Button
-            kind="link"
-            label={s.unlink}
-            disabled={busy}
-            onPress={() => void patch({ catalogProductId: null, inMarketplace: false })}
-          />
-        </View>
-      ) : (
-        <View style={styles.cardRow}>
-          <Text style={styles.small}>{s.noCard}</Text>
-          <Button
-            kind="link"
-            expanded={picking}
-            label={picking ? s.pickClose : s.pick}
-            disabled={busy}
-            onPress={() => {
-              setPicking(!picking);
-              if (picking) revision.current++;
-              else void search(product.barcode ?? product.name);
-            }}
-          />
-        </View>
-      )}
-      {picking ? (
-        <View style={styles.picker}>
-          <Text style={styles.label}>{s.search}</Text>
-          <FormGroup>
-            <TextInput
-              accessibilityLabel={s.search}
-              accessibilityHint={searchError || undefined}
-              aria-invalid={Boolean(searchError)}
-              aria-describedby={
-                inlineError(searchError) ? `catalog-search-error-${product.id}` : undefined
-              }
-              value={query}
-              onChangeText={(v) => void search(v)}
-              style={[styles.input, !!searchError && { borderColor: colors.danger }]}
+        {(product.canPublishToMarket !== false || product.inMarketplace) && (
+          <>
+            <VisibilitySwitch
+              label={words.market}
+              value={product.inMarketplace}
+              disabled={busy || (!canMarket && !product.inMarketplace)}
+              onChange={(value) => void patch({ inMarketplace: value })}
             />
-            {searchError ? (
-              <>
-                <ErrorText nativeID={`catalog-search-error-${product.id}`}>
-                  {inlineError(searchError) && '! ' + searchError}
-                </ErrorText>
-                <Button
-                  kind="secondary"
-                  label={t.retry}
-                  a11yLabel={`${t.retry}: ${s.search}`}
-                  onPress={() => search(query)}
+            {!canMarket && (
+              <Text style={styles.small}>
+                {!product.inSalonShop ? s.marketNeedsSalonShop : s.marketNeedsCard}
+              </Text>
+            )}
+          </>
+        )}
+      </Card>
+      {children}
+      {more && catalogReady && (
+        <Card>
+          {card ? (
+            <View style={styles.cardRow}>
+              <Text style={styles.small}>
+                {s.card}: {card.name}
+                {card.brand ? ` · ${card.brand}` : ''}
+                {card.ean ? ` · EAN ${card.ean}` : ''}
+                {card.sellers > 1 ? ` · ${fill(s.sellers, { n: String(card.sellers) })}` : ''}
+              </Text>
+              <Button
+                kind="link"
+                label={s.unlink}
+                disabled={busy}
+                onPress={() => void patch({ catalogProductId: null, inMarketplace: false })}
+              />
+            </View>
+          ) : (
+            <View style={styles.cardRow}>
+              <Text style={styles.small}>{s.noCard}</Text>
+              <Button
+                kind="link"
+                expanded={picking}
+                label={picking ? s.pickClose : s.pick}
+                disabled={busy}
+                onPress={() => {
+                  setPicking(!picking);
+                  if (picking) revision.current++;
+                  else void search(product.barcode ?? product.name);
+                }}
+              />
+            </View>
+          )}
+          {picking ? (
+            <View style={styles.picker}>
+              <Text style={styles.label}>{s.search}</Text>
+              <FormGroup>
+                <TextInput
+                  accessibilityLabel={s.search}
+                  accessibilityHint={searchError || undefined}
+                  aria-invalid={Boolean(searchError)}
+                  aria-describedby={
+                    inlineError(searchError) ? `catalog-search-error-${product.id}` : undefined
+                  }
+                  value={query}
+                  onChangeText={(v) => void search(v)}
+                  style={[styles.input, !!searchError && { borderColor: colors.danger }]}
                 />
-              </>
-            ) : null}
-          </FormGroup>
-          {found && found.length > 0 ? (
-            found.map((c) => (
-              <View key={c.id} style={styles.foundRow}>
-                <Text style={styles.small}>
-                  {c.name}
-                  {c.brand ? ` · ${c.brand}` : ''}
-                  {c.ean ? ` · EAN ${c.ean}` : ''}
-                  {c.sellers > 0 ? ` · ${fill(s.sellers, { n: String(c.sellers) })}` : ''}
+                {searchError ? (
+                  <>
+                    <ErrorText nativeID={`catalog-search-error-${product.id}`}>
+                      {inlineError(searchError) && '! ' + searchError}
+                    </ErrorText>
+                    <Button
+                      kind="secondary"
+                      label={t.retry}
+                      a11yLabel={`${t.retry}: ${s.search}`}
+                      onPress={() => search(query)}
+                    />
+                  </>
+                ) : null}
+              </FormGroup>
+              {found && found.length > 0 ? (
+                found.map((c) => (
+                  <View key={c.id} style={styles.foundRow}>
+                    <Text style={styles.small}>
+                      {c.name}
+                      {c.brand ? ` · ${c.brand}` : ''}
+                      {c.ean ? ` · EAN ${c.ean}` : ''}
+                      {c.sellers > 0 ? ` · ${fill(s.sellers, { n: String(c.sellers) })}` : ''}
+                    </Text>
+                    <Button
+                      kind="secondary"
+                      label={s.choose}
+                      a11yLabel={fill(s.chooseCard, { name: c.name })}
+                      disabled={busy}
+                      onPress={() => void patch({ catalogProductId: c.id })}
+                    />
+                  </View>
+                ))
+              ) : found ? (
+                <Text role="status" accessibilityLiveRegion="polite" style={styles.small}>
+                  {s.nothingFound}
                 </Text>
-                <Button
-                  kind="secondary"
-                  label={s.choose}
-                  a11yLabel={fill(s.chooseCard, { name: c.name })}
-                  disabled={busy}
-                  onPress={() => void patch({ catalogProductId: c.id })}
-                />
-              </View>
-            ))
-          ) : found ? (
-            <Text role="status" accessibilityLiveRegion="polite" style={styles.small}>
-              {s.nothingFound}
-            </Text>
+              ) : null}
+              <Button
+                kind="secondary"
+                label={fill(s.newCard, { name: product.name })}
+                disabled={busy}
+                onPress={() =>
+                  void run(async () => {
+                    const signal = lifetime.current!.signal;
+                    const made = await api.createCatalogCard(salon.orgId, salon.locationId, {
+                      name: product.name,
+                      ean:
+                        product.barcode && /^\d{8,14}$/.test(product.barcode)
+                          ? product.barcode
+                          : null,
+                    });
+                    if (signal.aborted) return;
+                    await api.updateProduct(salon.orgId, salon.locationId, product.id, {
+                      catalogProductId: made.id,
+                    });
+                  })
+                }
+              />
+            </View>
           ) : null}
-          <Button
-            kind="secondary"
-            label={fill(s.newCard, { name: product.name })}
-            disabled={busy}
-            onPress={() =>
-              void run(async () => {
-                const signal = lifetime.current!.signal;
-                const made = await api.createCatalogCard(salon.orgId, salon.locationId, {
-                  name: product.name,
-                  ean:
-                    product.barcode && /^\d{8,14}$/.test(product.barcode) ? product.barcode : null,
-                });
-                if (signal.aborted) return;
-                await api.updateProduct(salon.orgId, salon.locationId, product.id, {
-                  catalogProductId: made.id,
-                });
-              })
-            }
-          />
-        </View>
-      ) : null}
+        </Card>
+      )}
+    </View>
+  );
+}
+
+function VisibilitySwitch({
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: boolean;
+  disabled: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 48 }}>
+      <Text style={{ flex: 1, fontSize: 16, fontWeight: '600', color: colors.ink }}>{label}</Text>
+      <Switch
+        style={switchTouchTarget}
+        accessibilityLabel={label}
+        value={value}
+        disabled={disabled}
+        onValueChange={onChange}
+        trackColor={{ true: colors.accent, false: colors.line }}
+        ios_backgroundColor={colors.line}
+        thumbColor={colors.card}
+      />
     </View>
   );
 }

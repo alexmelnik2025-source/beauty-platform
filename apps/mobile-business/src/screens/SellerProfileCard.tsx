@@ -5,25 +5,37 @@ import { errorText } from '../errors';
 import { FormField, FieldGroup } from '../formFields';
 import { fill, type Dictionary } from '../i18n';
 import { screenRead } from '../network';
-import { Button, Card, colors, ErrorText, Pressable } from '../ui';
+import { Button, colors, ErrorText, Pressable } from '../ui';
 import { withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 import { fields, sellerFields, sellerSubmission, type Field } from './sellerProfile';
 
 type Props = { api: BusinessApi; salon: SalonChoice; t: Dictionary };
 
-export function SellerProfileCard(props: Props) {
+export function SellerProfileCard(props: Props & { subtitle: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <Card>
-      <Button
-        kind="secondary"
-        label={props.t.sellerProfile.title}
-        expanded={open}
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={props.t.sellerProfile.title}
+        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         onPress={() => setOpen(!open)}
-      />
+        style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+      >
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: '600', color: colors.ink, fontSize: 16 }}>
+            {props.t.sellerProfile.title}
+          </Text>
+          <Text style={{ color: colors.muted }}>{props.subtitle}</Text>
+        </View>
+        <Text aria-hidden style={{ color: colors.muted, fontSize: 20 }}>
+          {open ? '⌄' : '›'}
+        </Text>
+      </Pressable>
       {open && <Shops {...props} />}
-    </Card>
+    </>
   );
 }
 

@@ -91,6 +91,7 @@ for (const width of [320, 390]) {
       await expect(row(last.name)).toContainText(/123\s*456,78/);
       await row(last.name).click();
       await expect(row(last.name)).toHaveAttribute('aria-expanded', 'true');
+      await row(last.name).click();
       await search.fill('');
       await expect(row(first.name)).toBeVisible();
     });

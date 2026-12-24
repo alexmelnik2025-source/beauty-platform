@@ -1,3 +1,4 @@
+import { simpleShopWords } from '../../mobile-business/src/screens/simpleShopWords';
 import { expect, test } from '@playwright/test';
 import type { ProductList } from '../../mobile-business/src/api';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
@@ -55,12 +56,26 @@ for (const width of [320, 390]) {
       const bounds = await row.boundingBox();
       expect(bounds!.x).toBeGreaterThanOrEqual(0);
       expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+      await expect(row).not.toContainText(t.navigation.active);
+      await expect(row).not.toContainText(t.products.onSalonPage);
+      await expect(row).not.toContainText(t.products.lowBadge);
       await row.click();
       await expect(row).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByTestId('products-search')).toHaveCount(0);
+      await expect(page.getByRole('switch', { name: simpleShopWords.pl.salon })).toBeChecked();
+      await expect(page.getByRole('switch', { name: simpleShopWords.pl.market })).toBeDisabled();
+      await expect(button(t.shop.pick)).toHaveCount(0);
+      await button(t.navigation.more).click();
+      await expect(button(t.shop.pick)).toBeVisible();
+      await button(t.shop.back).click();
       await tab(t.navigation.shopSettingsTab).click();
-      await expect(
-        page.getByRole('heading', { name: t.businessMenu.shopSettings, exact: true }),
-      ).toBeVisible();
+      await expect(page.getByRole('heading', { name: t.shop.title, exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: t.businessMenu.shopSettings })).toHaveCount(0);
+      const courier = page.getByRole('switch', { name: t.shipping.enable });
+      await expect(courier).toBeVisible();
+      await expect(courier).not.toBeChecked();
+      await expect(button(t.shipping.save)).toHaveCount(0);
+      await expect(button(t.sellerProfile.title)).toBeVisible();
       await tab(t.navigation.products).click();
       await expect(row).toBeVisible();
     });

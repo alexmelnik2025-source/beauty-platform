@@ -226,9 +226,12 @@ for (const locale of LOCALES)
             await button(t.shop.back).click();
             await button(name).click();
             await expect(pickup).toHaveCount(0);
+            await button(t.navigation.more).click();
             await button(t.shop.pick).click();
             await expect(page.getByText(t.shop.nothingFound)).toBeVisible();
             await expect(page.getByRole('textbox', { name: t.shop.search })).toBeVisible();
+            await layout(page);
+            await button(t.shop.back).click();
           } else {
             await expect(page.getByText(t.products.empty)).toBeVisible();
             await expect(button(t.products.add)).toHaveCount(1);

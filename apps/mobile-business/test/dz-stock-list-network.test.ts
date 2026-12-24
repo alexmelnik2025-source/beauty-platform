@@ -1,3 +1,4 @@
+import { simpleShopWords } from '../src/screens/simpleShopWords';
 import {
   createElement,
   Children,
@@ -36,15 +37,19 @@ type Control = {
   onToggle?: (id: string | null) => void;
   testID?: string;
   label?: string;
+  a11yLabel?: string;
   accessibilityLabel?: string;
   children?: ReactNode;
+  primary?: ReactNode;
   disabled?: boolean;
   onPress?: () => void;
   onChangeText?: (s: string) => void;
 };
 function controls(node: ReactNode): Control[] {
   return Children.toArray(node).flatMap((child) =>
-    isValidElement<Control>(child) ? [child.props, ...controls(child.props.children)] : [],
+    isValidElement<Control>(child)
+      ? [child.props, ...controls(child.props.primary), ...controls(child.props.children)]
+      : [],
   );
 }
 
@@ -86,6 +91,7 @@ function mount(render: () => ReactNode) {
 }
 vi.mock('../src/share', () => ({ shareCsv: vi.fn() }));
 
+const words = simpleShopWords.pl;
 const p = pl.products;
 const historyCsv = pl.reports.stockHistoryCsv + ' · ' + pl.reports.last30;
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -124,10 +130,15 @@ function setup(role: 'staff' | 'owner' = 'owner') {
   const products = [wax, { ...wax, id: 'b', name: 'Oil' }];
   const onReload = vi.fn().mockResolvedValue(undefined);
   const onProductsChanged = vi.fn();
+  let expandedId: string | null = null;
   const render = mount(() => {
     const list = ProductListSection({
       api: api as unknown as BusinessApi,
       t: pl,
+      expandedId,
+      onSelect: (id) => {
+        expandedId = id;
+      },
       locale: 'pl',
       salon: {
         orgId: 'org',
@@ -145,23 +156,25 @@ function setup(role: 'staff' | 'owner' = 'owner') {
       header: createElement('div'),
     }) as React.ReactElement<{
       ListHeaderComponent: ReactNode;
+      ListFooterComponent: ReactNode;
       renderItem: (args: { item: Product }) => ReactNode;
     }>;
     return [
       list.props.ListHeaderComponent,
+      list.props.ListFooterComponent,
       ...products.map((item) => list.props.renderItem({ item })),
     ];
   });
   const select = (id: string | null) => render().items.find((c) => c.onToggle)!.onToggle!(id);
   const press = (s: string) => render().find(s)!.onPress!();
   const has = (text: string) => render().items.some((c) => c.children === text);
-  select('a');
+  if (role === 'owner') select('a');
   return { api, onReload, onProductsChanged, render, press, select, has, wax };
 }
 
 it.each([
-  [p.writeOff, p.writeOffAdd, 'writeOffProduct', 3],
-  [p.restock, p.restockAdd, 'restockProduct', 7],
+  [words.writeOff, p.writeOffAdd, 'writeOffProduct', 3],
+  [words.receive, p.restockAdd, 'restockProduct', 7],
 ] as const)(
   'checks a lost %s before allowing another write',
   async (open, save, method, stockQuantity) => {
@@ -186,7 +199,7 @@ it.each([
     await flush();
     expect(api.products).toHaveBeenCalledTimes(2);
     expect(onProductsChanged).toHaveBeenCalledWith([{ ...wax, stockQuantity }]);
-    expect(render().find(save)).toBeUndefined();
+    expect(render().items.find((item) => item.label === save && !item.a11yLabel)).toBeUndefined();
     expect(api[method]).toHaveBeenCalledTimes(1);
   },
 );
@@ -198,6 +211,7 @@ it.each([
   const { api, press, render, wax } = setup();
   api[method].mockImplementation(hang);
   api.products.mockResolvedValue({ products: open === p.remove ? [] : [{ ...wax, name: 'New' }] });
+  if (open === p.remove) press(pl.navigation.more);
   press(open);
   if (open === p.change) render().find(p.name)!.onChangeText!('New');
   press(save);
@@ -214,6 +228,7 @@ it('does not treat a 401 as a lost write or a failed reload as a failed write', 
   api.removeProduct
     .mockRejectedValueOnce(new ApiError(401, 'expired'))
     .mockResolvedValue(undefined);
+  press(pl.navigation.more);
   press(p.remove);
   press(p.removeYes);
   await flush();
@@ -230,7 +245,8 @@ it('does not treat a 401 as a lost write or a failed reload as a failed write', 
 it.each(['location', 'stockHistoryCsv', 'stockCsv'] as const)(
   'releases %s on timeout and shares only the retry',
   async (method) => {
-    const { api, press, render, has } = setup();
+    const { api, press, render, has, select } = setup();
+    select(null);
     api[method].mockImplementationOnce(hang);
     press(pl.navigation.more + ' ▸');
     const label = method === 'stockCsv' ? p.stockCsv : historyCsv;
@@ -258,17 +274,17 @@ it('ignores late history on close and when switching products', async () => {
     .mockReturnValueOnce(first.promise)
     .mockReturnValueOnce(second.promise)
     .mockResolvedValue({ movements: [] });
-  const open = render().find(p.history)!.onPress!;
+  const open = render().find(words.history)!.onPress!;
   open();
   open();
   expect(api.stockHistory).toHaveBeenCalledTimes(1);
-  press(p.history);
+  press(words.history);
   first.resolve({ movements: [] });
   await flush();
   expect(render().items.some((c) => c.testID === 'stock-history')).toBe(false);
-  press(p.history);
+  press(words.history);
   select('b');
-  press(p.history);
+  press(words.history);
   await flush();
   second.resolve({ movements: [] });
   await flush();
@@ -283,11 +299,12 @@ it('retries stalled history and keeps existing movements when refresh fails', as
       movements: [{ id: 'one', kind: 'delivery', change: 2, quantityAfter: 5, note: 'Delivery' }],
     })
     .mockRejectedValue(new Error());
-  press(p.history);
+  press(words.history);
   await timeout();
   expect(has(pl.error.network)).toBe(true);
   press(pl.retry);
   await flush();
+  press(pl.navigation.more);
   press(p.stopSelling);
   await flush();
   expect(has(pl.error.network)).toBe(true);

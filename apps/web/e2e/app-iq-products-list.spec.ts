@@ -87,9 +87,11 @@ test('540 linked products load by window and repeated local searches reuse their
   }
   await row.click();
   await expect(row).toHaveAttribute('aria-expanded', 'true');
+  await button(page, t.navigation.more).click();
   await expect(
     page.getByText(t.shop.card + ': ' + last.catalogProductId, { exact: true }),
   ).toBeVisible();
+  await button(page, t.shop.back).click();
   await search.fill('');
   await expect(first).toBeVisible();
   await search.fill('szampon 539');
@@ -167,7 +169,9 @@ for (const accepted of [false, true]) {
     await save.click();
     await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
     await expect(quantity).toHaveValue('2');
+    await button(page, t.shop.back).click();
     await expect(search).toHaveValue('IQ-3');
+    await row.click();
     await expect(save).toBeDisabled();
     expect(writes).toBe(1);
     expect(reads).toBe(1);
@@ -181,14 +185,18 @@ for (const accepted of [false, true]) {
     if (accepted) {
       await expect(quantity).toHaveCount(0);
       await expect(row).toContainText(fill(t.shop.pieces, { n: '5' }));
+      await button(page, t.shop.back).click();
       await expect(search).toHaveValue('IQ-3');
+      await row.click();
       expect(writes).toBe(1);
       expect(reads).toBe(2);
       return;
     }
     await expect(save).toBeEnabled();
     await expect(quantity).toHaveValue('2');
+    await button(page, t.shop.back).click();
     await expect(search).toHaveValue('IQ-3');
+    await row.click();
     expect(writes).toBe(1);
     await save.evaluate((el) => {
       (el as HTMLElement).click();
@@ -200,7 +208,9 @@ for (const accepted of [false, true]) {
     await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
     await expect(quantity).toHaveCount(0);
     await expect(row).toContainText(fill(t.shop.pieces, { n: '5' }));
+    await button(page, t.shop.back).click();
     await expect(search).toHaveValue('IQ-3');
+    await row.click();
     expect(writes).toBe(2);
     expect(reads).toBe(4);
   });
@@ -227,7 +237,9 @@ test('a failed linked card retries independently and keeps the selected product'
   await button(page, wax.name).click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
   await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
+  await button(page, t.navigation.more).click();
   await expect(page.getByText(t.shop.card + ': Karta IQ', { exact: true })).toBeVisible();
+  await button(page, t.shop.back).click();
   await expect(search).toHaveValue('IQ-1');
   expect(reads).toBe(1);
   expect(attempts).toBe(2);

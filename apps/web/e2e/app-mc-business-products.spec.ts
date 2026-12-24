@@ -1,3 +1,4 @@
+import { simpleShopWords } from '../../mobile-business/src/screens/simpleShopWords';
 import { formWords } from '../../mobile-business/src/screens/productFormWords';
 import { expect, test } from '@playwright/test';
 import type { Product } from '../../mobile-business/src/api';
@@ -113,6 +114,7 @@ for (const width of [320, 1280]) {
       await button(p.save).click();
       await expect(button(name)).toBeVisible();
       expect(writes[1]).toMatchObject({ priceGrosze: 1239, stockQuantity: 0 });
+      await button(t.shop.back).click();
       await button(p.delivery).click();
       await field(fill(p.deliveryCame, { name })).fill('4');
       await button(fill(p.deliverySave, { n: '4' })).click();
@@ -138,8 +140,12 @@ for (const width of [320, 1280]) {
       });
       await expect(page.getByTestId('stocktake-done')).toBeVisible();
       expect(attempts).toBe(2);
-      await button(t.shop.showInSalon).click();
-      await expect(button(t.shop.hideFromSalon)).toBeVisible();
+      await button(name).click();
+      const toggle = page.getByRole('switch', { name: simpleShopWords.pl.salon });
+      await expect(toggle).not.toBeChecked();
+      await toggle.click();
+      await expect(toggle).toBeChecked();
+      await button(t.shop.back).click();
       expect(writes.at(-1)).toEqual({ inSalonShop: true });
       await expect(search).toHaveValue('ŻYW');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);

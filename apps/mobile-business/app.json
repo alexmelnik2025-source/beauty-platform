@@ -5,7 +5,7 @@
     "scheme": "beauty-business",
     "version": "0.1.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": { "bundleIdentifier": "dev.beautyplatform.business", "supportsTablet": true },
     "android": { "softwareKeyboardLayoutMode": "resize", "package": "dev.beautyplatform.business" },
     "web": { "output": "single", "bundler": "metro" },

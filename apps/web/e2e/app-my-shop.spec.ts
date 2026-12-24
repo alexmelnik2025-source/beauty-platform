@@ -1,3 +1,4 @@
+import { simpleShopWords } from '../../mobile-business/src/screens/simpleShopWords';
 import { seedVerifiedSeller } from './verified-seller';
 import {
   expect,
@@ -133,15 +134,22 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
       1,
     );
     await expect(app.getByText(/4 szt\./)).toBeVisible();
-    await app.getByRole('button', { name: 'Pomada Reuzel różowa', exact: true }).click();
     await expect(app.getByText('Pokazane klientom: 0 z 1 produktów.')).toBeVisible();
+    const row = app.getByRole('button', { name: 'Pomada Reuzel różowa', exact: true });
+    await row.click();
 
-    await app.getByRole('button', { name: 'Pokaż klientom na stronie salonu' }).click();
+    const salonSwitch = app.getByRole('switch', { name: simpleShopWords.pl.salon });
+    await expect(salonSwitch).not.toBeChecked();
+    await salonSwitch.click();
+    await expect(salonSwitch).toBeChecked();
+    await row.click();
     await expect(app.getByText('Pokazane klientom: 1 z 1 produktów.')).toBeVisible();
-    await expect(app.getByRole('button', { name: 'Ukryj ze strony salonu' })).toBeVisible();
+    await row.click();
+    await expect(salonSwitch).toBeChecked();
     await expect(app.getByText(/wybierz kartę produktu z katalogu/)).toBeVisible();
     await shot(app, 'Q3-my-shop-app');
 
+    await app.getByRole('button', { name: 'Więcej', exact: true }).click();
     // The card by its EAN — the other salon's one.
     await app.getByRole('button', { name: 'Wybierz z katalogu' }).click();
     await app.getByLabel('Nazwa, marka lub kod EAN').fill(EAN);
@@ -153,8 +161,9 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
     await expect(app.getByText(/liczba salonów: 2/)).toBeVisible();
 
     // Now the Shop too.
-    await app.getByRole('button', { name: 'Sprzedawaj też w Sklepie' }).click();
-    await expect(app.getByRole('button', { name: 'Nie sprzedawaj w Sklepie' })).toBeVisible();
+    const market = app.getByRole('switch', { name: simpleShopWords.pl.market });
+    await market.click();
+    await expect(market).toBeChecked();
 
     // A wax, shown to clients at once.
     await app.getByRole('button', { name: 'Pomada Reuzel różowa', exact: true }).click();
@@ -170,7 +179,7 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
     await visible.click();
     await app.getByRole('button', { name: 'Zapisz produkt', exact: true }).click();
     await expect(app.getByText('Wosk matowy', { exact: true })).toBeVisible();
-    await expect(app.getByRole('button', { name: 'Wosk matowy' })).toContainText(
+    await expect(app.getByRole('button', { name: 'Wosk matowy' })).not.toContainText(
       'Na stronie salonu',
     );
     await expect(app.getByText('Pokazane klientom: 2 z 2 produktów.')).toBeVisible();

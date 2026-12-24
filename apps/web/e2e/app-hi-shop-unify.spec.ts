@@ -1,3 +1,4 @@
+import { simpleShopWords } from '../../mobile-business/src/screens/simpleShopWords';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { auditBase, expectAuditTextFits, installAuditSession } from './audit-business';
@@ -55,8 +56,8 @@ for (const language of ['pl', 'en'] as const) {
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
         await expect.poll(font).toBeCloseTo(original * 1.3, 1);
         await expectAuditTextFits(row);
-        await expect(row).toContainText(p.onSalonPage);
-        await expect(row).toContainText(p.lowBadge);
+        await expect(row).not.toContainText(p.onSalonPage);
+        await expect(row).not.toContainText(p.lowBadge);
         await expect(button(p.add)).toBeVisible();
         await expectAuditTextFits(button(p.delivery));
         await expectAuditTextFits(button(p.stocktake));
@@ -81,8 +82,10 @@ for (const language of ['pl', 'en'] as const) {
           expectAuditTextFits(button(fill(p.historyFor, { name: product.name }))),
           expectAuditTextFits(button(fill(p.restockFor, { name: product.name }))),
           expectAuditTextFits(button(fill(p.writeOffFor, { name: product.name }))),
-          expect(button(t.shop.hideFromSalon)).toBeVisible(),
+          expect(page.getByRole('switch', { name: simpleShopWords[language].salon })).toBeChecked(),
         ]);
+        await button(t.navigation.more).click();
+        await expect(page.getByText(p.lowBadge, { exact: false }).first()).toBeVisible();
         const edit = button(fill(p.changeFor, { name: product.name }));
         await edit.click();
         await Promise.all([
@@ -93,9 +96,10 @@ for (const language of ['pl', 'en'] as const) {
         await button(p.cancel).click();
         await expect(page.getByRole('textbox', { name: p.name, exact: true })).toHaveCount(0);
         await expect(button(p.importSettings)).toHaveCount(0);
+        await button(t.shop.back).click();
         await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
         await Promise.all([
-          expect(page.getByRole('heading', { name: t.businessMenu.shopSettings })).toBeVisible(),
+          expect(page.getByRole('heading', { name: t.shop.title, exact: true })).toBeVisible(),
           expect(page.getByRole('heading', { name: t.shop.base.title })).toBeVisible(),
         ]);
       });

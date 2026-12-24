@@ -114,7 +114,7 @@ for (const locale of ['pl', 'ru'] as const)
         await expect(page.getByRole('tabpanel')).toHaveAccessibleName(t.clients.open);
         await tab(t.shop.open).click();
         await tab(t.navigation.shopSettingsTab).click();
-        await expectAuditTextFits(page.getByRole('heading', { name: t.businessMenu.shopSettings }));
+        await expectAuditTextFits(page.getByRole('heading', { name: t.shop.title, exact: true }));
         await expectAuditTextFits(
           page.getByRole('heading', { name: t.shipping.title, exact: true }),
         );

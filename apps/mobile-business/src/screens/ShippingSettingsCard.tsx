@@ -1,14 +1,15 @@
+import { simpleShopWords } from './simpleShopWords';
 import { useScreenLifetime } from './HistoryScreen';
 import { matchesSettings, useInlineError } from './SalonDraft';
 import { OfflineError } from '../network';
 import { useContext, useRef, useState } from 'react';
-import { Switch, Text } from 'react-native';
-import { ApiError, type BusinessApi, type Location } from '../api';
+import { Switch, Text, View } from 'react-native';
+import { ApiError, type BusinessApi, type Locale, type Location } from '../api';
 import { errorText } from '../errors';
 import { FieldError, FormField } from '../formFields';
 import type { Dictionary } from '../i18n';
 import { shippingAmount, shippingAmountErrors } from '../shipping';
-import { BusinessNetworkContext, Button, Card, colors, Heading, switchTouchTarget } from '../ui';
+import { BusinessNetworkContext, Button, colors, Pressable, switchTouchTarget } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
 export function shippingSaveErrors(cause: unknown, enabled: boolean, t: Dictionary) {
@@ -34,6 +35,7 @@ export function shippingSwitchState(confirmed: boolean, draft: boolean | null, f
 }
 
 export function ShippingSettingsCard({
+  locale,
   api,
   salon,
   location,
@@ -42,6 +44,7 @@ export function ShippingSettingsCard({
   onRefresh,
   t,
 }: {
+  locale: Locale;
   api: BusinessApi;
   salon: SalonChoice;
   location: Location;
@@ -51,9 +54,10 @@ export function ShippingSettingsCard({
   t: Dictionary;
 }) {
   const s = t.shipping;
+  const words = simpleShopWords[locale];
   const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
   const [draft, setDraft] = useState<boolean | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const [price, setPrice] = useState(String((location.shippingPriceGrosze ?? 0) / 100));
   const [threshold, setThreshold] = useState(
     location.freeShippingFromGrosze == null ? '' : String(location.freeShippingFromGrosze / 100),
@@ -67,13 +71,15 @@ export function ShippingSettingsCard({
   const uncertain = useRef(false);
   const editable = canEdit && !busy;
   const hasErrors = Object.values(errors).some(Boolean);
+  const confirmed = location.shopFulfillment?.includes('shipping') ?? false;
   const { enabled, checked, retryToggle } = shippingSwitchState(
-    location.shopFulfillment?.includes('shipping') ?? false,
+    confirmed,
     draft,
     errors.form !== undefined,
   );
   const toggleError = retryToggle ? inlineError(errors.form ?? '') || t.offline.title : '';
-  const showDetails = enabled && expanded;
+  const changed = enabled !== confirmed;
+  const showDetails = (enabled || changed) && expanded;
   function edit(field?: string) {
     setErrors((previous) => (field ? { ...previous, [field]: undefined, form: undefined } : {}));
     setSaved(false);
@@ -138,7 +144,7 @@ export function ShippingSettingsCard({
       if (signal.aborted) return;
       setDraft(enabled);
       uncertain.current = cause instanceof OfflineError || cause instanceof TypeError;
-      setExpanded(enabled);
+      setExpanded(true);
       setErrors(shippingSaveErrors(cause, enabled, t));
       if (cause instanceof ApiError && cause.status === 409) onRefresh();
     } finally {
@@ -147,31 +153,37 @@ export function ShippingSettingsCard({
     }
   }
   return (
-    <Card>
-      {enabled ? (
-        <Button
-          kind="secondary"
-          label={s.title + (showDetails ? ' ▾' : ' ▸')}
-          a11yLabel={s.title}
-          expanded={showDetails}
-          disabled={hasErrors || busy}
+    <>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Pressable
+          style={{ flex: 1, minHeight: 48, justifyContent: 'center' }}
+          accessibilityRole={enabled ? 'button' : 'header'}
+          accessibilityLabel={s.title}
+          accessibilityState={{ expanded: enabled ? showDetails : undefined }}
+          aria-expanded={enabled ? showDetails : undefined}
+          disabled={!enabled || hasErrors || busy}
           onPress={() => setExpanded(!showDetails)}
+        >
+          <Text style={{ fontWeight: '600', fontSize: 16, color: colors.ink }}>
+            {words.courier}
+          </Text>
+          <Text style={{ color: colors.muted }}>{words.payment}</Text>
+        </Pressable>
+        <Switch
+          trackColor={{ true: colors.accent, false: colors.line }}
+          ios_backgroundColor={colors.line}
+          thumbColor={colors.card}
+          style={switchTouchTarget}
+          accessibilityLabel={toggleError ? s.enable + '. ' + toggleError : s.enable}
+          value={checked}
+          disabled={!editable}
+          onValueChange={(value) => {
+            edit();
+            setDraft(value);
+            setExpanded(true);
+          }}
         />
-      ) : (
-        <Heading>{s.title}</Heading>
-      )}
-      <Text>{s.enable}</Text>
-      <Switch
-        style={switchTouchTarget}
-        accessibilityLabel={toggleError ? s.enable + '. ' + toggleError : s.enable}
-        value={checked}
-        disabled={!editable}
-        onValueChange={(value) => {
-          edit();
-          setDraft(value);
-          setExpanded(value);
-        }}
-      />
+      </View>
       {retryToggle &&
         (errors.form ? (
           <FieldError message={inlineError(errors.form ?? '')} />
@@ -197,7 +209,7 @@ export function ShippingSettingsCard({
               label={label}
               value={value}
               note={field === 'shippingNote'}
-              editable={editable}
+              editable={editable && enabled}
               error={errors[field]}
               onChange={(next) => {
                 edit(field);
@@ -209,7 +221,7 @@ export function ShippingSettingsCard({
         </>
       )}
       {!retryToggle && <FieldError message={inlineError(errors.form ?? '')} />}
-      {canEdit && (
+      {canEdit && (enabled || changed) && (
         <Button
           label={retryToggle ? s.save + ' · ' + (enabled ? t.visit.yes : t.visit.no) : s.save}
           busy={busy}
@@ -221,7 +233,7 @@ export function ShippingSettingsCard({
           {t.salon.saved}
         </Text>
       )}
-    </Card>
+    </>
   );
 }
 

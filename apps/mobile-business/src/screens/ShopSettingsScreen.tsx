@@ -1,19 +1,21 @@
+import { simpleShopWords } from './simpleShopWords';
 import { withNetworkTimeout } from './HistoryScreen';
 import { screenRead } from '../network';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Text } from 'react-native';
-import type { BusinessApi, Location } from '../api';
+import { Text, View } from 'react-native';
+import type { BusinessApi, Location, Locale } from '../api';
 import { canSeeBase } from '../baseStatus';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
-import { Button, colors, ErrorText, Heading } from '../ui';
+import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import { SellerProfileCard } from './SellerProfileCard';
 import { ShippingSettingsCard } from './ShippingSettingsCard';
 import { BaseStatusCard } from './BaseStatusCard';
 import type { SalonChoice } from './SalonsScreen';
 
 export function ShopSettingsScreen({
+  locale,
   api,
   salon,
   t,
@@ -22,6 +24,7 @@ export function ShopSettingsScreen({
   header,
   onSynced,
 }: {
+  locale: Locale;
   api: BusinessApi;
   salon: SalonChoice;
   t: Dictionary;
@@ -66,7 +69,7 @@ export function ShopSettingsScreen({
       contentContainerStyle={{ padding: 16, gap: 12 }}
     >
       {header ?? <Button kind="link" label={t.shop.back} onPress={onBack} />}
-      <Heading>{m.shopSettings}</Heading>
+      {!header && <Heading>{m.shopSettings}</Heading>}
       {!location && loading && (
         <Text role="status" accessibilityLiveRegion="polite">
           {t.loading}
@@ -78,18 +81,34 @@ export function ShopSettingsScreen({
           <Button label={t.retry} onPress={() => retry((n) => n + 1)} />
         </>
       )}
-      {location && (
-        <ShippingSettingsCard
-          api={api}
-          salon={salon}
-          t={t}
-          location={location}
-          canEdit={canEdit && !loading && error === null}
-          onSaved={(saved) => setLoaded({ key, location: saved })}
-          onRefresh={() => retry((n) => n + 1)}
-        />
+      {(location || salon.role === 'owner') && (
+        <Card>
+          {location && (
+            <ShippingSettingsCard
+              locale={locale}
+              api={api}
+              salon={salon}
+              t={t}
+              location={location}
+              canEdit={canEdit && !loading && error === null}
+              onSaved={(saved) => setLoaded({ key, location: saved })}
+              onRefresh={() => retry((n) => n + 1)}
+            />
+          )}
+          {location && salon.role === 'owner' && (
+            <View style={{ height: 1, backgroundColor: colors.line, marginVertical: 6 }} />
+          )}
+          {salon.role === 'owner' && (
+            <SellerProfileCard
+              subtitle={simpleShopWords[locale].company}
+              key={key}
+              api={api}
+              salon={salon}
+              t={t}
+            />
+          )}
+        </Card>
       )}
-      {salon.role === 'owner' && <SellerProfileCard key={key} api={api} salon={salon} t={t} />}
       {canSeeBase(salon.role) && (
         <BaseStatusCard api={api} t={t} salon={salon} onSynced={onSynced ?? (() => {})} />
       )}

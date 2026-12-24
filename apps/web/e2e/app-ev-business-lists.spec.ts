@@ -1,3 +1,4 @@
+import { simpleShopWords } from '../../mobile-business/src/screens/simpleShopWords';
 import { expect, test, type Locator } from '@playwright/test';
 import { auditBase, installAuditSession } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
@@ -67,6 +68,7 @@ test('a long inventory keeps the edited product when its row leaves the window',
   const field = page.getByRole('textbox', { name: 'Nazwa produktu', exact: true });
   await field.fill('Zmieniona nazwa');
   await field.blur();
+  await row('‹ Wróć').click();
   await expect(async () => {
     await scrollList(search, false);
     await expect(field).toHaveCount(0, { timeout: 100 });
@@ -82,7 +84,7 @@ test('a long inventory keeps the edited product when its row leaves the window',
     await expect(page.getByText('Produkt 249', { exact: true })).toHaveCount(0, { timeout: 100 });
   }).toPass({ timeout: 20000, intervals: [16, 50] });
   await row('Produkt 0').click();
-  await expect(row('Pokaż klientom na stronie salonu')).toBeVisible();
+  await expect(page.getByRole('switch', { name: simpleShopWords.pl.salon })).not.toBeChecked();
 });
 
 test('clients load the next page only when requested', async ({ page }) => {

@@ -1,3 +1,4 @@
+import { simpleShopWords } from '../../mobile-business/src/screens/simpleShopWords';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
@@ -253,10 +254,12 @@ for (const [locale, role, width] of [
         });
         await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
         await button(page, product.name).click();
-        await press(button(page, t.shop.showInSalon));
+        const toggle = page.getByRole('switch', { name: simpleShopWords[locale].salon });
+        await expect(toggle).not.toBeChecked();
+        await press(toggle);
         await expect(page.getByText(t.salon.saved, { exact: true })).toBeVisible();
         await press(button(page, t.retry));
-        await expect(button(page, t.shop.hideFromSalon)).toBeVisible();
+        await expect(toggle).toBeChecked();
         expect(writes).toBe(1);
       });
     if (locale === 'ru')
