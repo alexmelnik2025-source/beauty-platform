@@ -175,7 +175,7 @@ export function HistoryScreen(props: {
 }) {
   const { api, t, salon, onBack } = props;
   const h = t.history;
-  const [showHint, setShowHint] = useState(false);
+
   const [page, setPage] = useState<AuditLog | null>(() => historyCache.peek(salon) ?? null);
   const [failure, setFailure] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -272,23 +272,12 @@ export function HistoryScreen(props: {
       data={page?.items ?? []}
       renderItem={renderItem}
       ListHeaderComponent={
-        <View style={styles.header}>
-          <View style={styles.actions}>
-            <Button kind="link" label={h.back} onPress={onBack} />
-            {page?.items.length ? (
-              <Button
-                kind="link"
-                label="ⓘ"
-                a11yLabel={`${t.navigation.more}: ${h.title}`}
-                expanded={showHint}
-                onPress={() => setShowHint((open) => !open)}
-              />
-            ) : null}
-          </View>
-          <Heading>{h.title}</Heading>
-          {showHint ? <Text style={styles.muted}>{h.hint}</Text> : null}
-          {!page && retry}
-        </View>
+        <HistoryHeader
+          t={t}
+          onBack={onBack}
+          hasItems={!!page?.items.length}
+          retry={!page && retry}
+        />
       }
       ListEmptyComponent={
         page ? (
@@ -327,4 +316,38 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 16, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
+});
+
+const HistoryHeader = memo(function HistoryHeader({
+  t,
+  onBack,
+  hasItems,
+  retry,
+}: {
+  t: Dictionary;
+  onBack: () => void;
+  hasItems: boolean;
+  retry: React.ReactNode;
+}) {
+  const [showHint, setShowHint] = useState(false);
+  const h = t.history;
+  return (
+    <View style={styles.header}>
+      <View style={styles.actions}>
+        <Button kind="link" label={h.back} onPress={onBack} />
+        {hasItems ? (
+          <Button
+            kind="link"
+            label="ⓘ"
+            a11yLabel={`${t.navigation.more}: ${h.title}`}
+            expanded={showHint}
+            onPress={() => setShowHint((open) => !open)}
+          />
+        ) : null}
+      </View>
+      <Heading>{h.title}</Heading>
+      {showHint ? <Text style={styles.muted}>{h.hint}</Text> : null}
+      {retry}
+    </View>
+  );
 });
