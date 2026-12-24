@@ -241,3 +241,87 @@ test('history loads purchases only on opening a visit, and filters across the en
   await rows.first().click();
   await expect.poll(() => reads).toEqual(['/v1/client/appointments/past-49/products']);
 });
+
+test('offers and filters precede visits, all recent specialists scroll in one row at 200%', async ({
+  page,
+}) => {
+  const history = Array.from({ length: 15 }, (_, i) => {
+    const index = i % 5;
+    const slug = ['a', 'b', 'c', 'd', 'a'][index]!;
+    const date = '2026-12-' + String(i + 10);
+    const staff = { id: String(index), displayName: ['Ola', 'Jan', 'Ewa', 'Ola', 'Adam'][index]! };
+    return {
+      ...visit,
+      id: String(i),
+      status: 'completed',
+      date,
+      start: date + 'T09:00:00Z',
+      end: date + 'T09:45:00Z',
+      staff,
+      salon: { ...visit.salon, slug, name: 'Salon ' + slug },
+      bookAgain: { slug, staffId: staff.id, serviceId: visit.service.id },
+    };
+  });
+  await reply(page, appointments + '?scope=past', { items: history });
+  await reply(page, appointments + '?scope=upcoming', { items: [visit] });
+  await reply(page, '**/v1/client/waitlist', {
+    items: [
+      {
+        id: 'slot',
+        salon: visit.salon,
+        date: visit.date,
+        serviceName: 'Kolor',
+        staffName: null,
+        windowFrom: null,
+        windowTo: null,
+        status: 'offered',
+        offer: {
+          date: visit.date,
+          time: '12:00',
+          expiresAt: '2027-01-15T08:15:00Z',
+          durationMinutes: 30,
+          staffName: 'Ola',
+          needsPhone: false,
+        },
+      },
+    ],
+  });
+  await page.goto(app.url);
+  await openClientTab(page, 'visits');
+  const heading = page.getByRole('heading', { name: t.visits.title, exact: true });
+  await expect(heading).toBeVisible();
+  await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+  const row = page.getByRole('region', { name: 'Zapisz ponownie' });
+  const people = row.getByRole('button');
+  await expect(people).toHaveCount(5);
+  const upcoming = button(page, visit.time + ' ' + visit.service.name + ', ' + visit.salon.name);
+  const above = async (first: Locator, second: Locator) => {
+    await expect(first).toBeVisible();
+    await expect(second).toBeVisible();
+    const box = (await first.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual((await second.boundingBox())!.y);
+  };
+  await above(button(page, 'Potwierdź'), upcoming);
+  await above(upcoming, row);
+  const labels = ['Adam', 'Ola, Salon d', 'Ewa', 'Jan', 'Ola, Salon a'];
+  await expect(row.getByText(/^Salon /)).toHaveCount(2);
+  const boxes = await people.evaluateAll((nodes) =>
+    nodes.map((el) => el.getBoundingClientRect().toJSON()),
+  );
+  expect(new Set(boxes.map((box) => box.top)).size).toBe(1);
+  expect(boxes[4].left).toBeGreaterThan(320);
+  for (const [i, staff] of labels.entries()) {
+    const person = people.nth(i);
+    await expect(person).toHaveAccessibleName(fill(t.visits.bookWith, { staff }));
+    await person.scrollIntoViewIfNeeded();
+    await expect(person).toBeInViewport({ ratio: 0.99 });
+    await expectTarget(person);
+  }
+  await page.getByRole('tab', { name: 'Minione' }).click();
+  const filter = page.getByRole('group', { name: t.visits.salonFilter });
+  const visits = page.getByRole('button', { name: /^10:00 Strzyżenie/ });
+  await expect(visits).toHaveCount(15);
+  await above(filter, visits.first());
+  await button(filter, 'Salon a').click();
+  await expect(visits).toHaveCount(6);
+});

@@ -40,7 +40,7 @@ import {
 import type { BookingPreset } from '../booking';
 import { errorText } from '../errors';
 import { formatDay, formatPrice, LOCALE_TAGS, salonsOf, visitSummaryLines } from '../format';
-import { favoriteSpecialists, type FavoriteSpecialist } from '../favorite';
+import { recentSpecialists } from '../favorite';
 import { fill, type Dictionary } from '../i18n';
 import { ProfileIcon } from './profile/ProfileIcon';
 import { profileWords } from './profile/words';
@@ -65,7 +65,7 @@ type TabData =
       tab: 'upcoming';
       items: ClientAppointment[];
       waitlist: ClientWaitlistEntry[];
-      mine: FavoriteSpecialist[];
+      mine: ReturnType<typeof recentSpecialists>;
     }
   | { tab: 'past'; items: ClientAppointment[]; summary: ClientVisitSummary }
   | { tab: 'orders'; items: ShippingOrder[] }
@@ -157,7 +157,7 @@ async function loadTab(
     tab,
     items: visits.items,
     waitlist: waiting.items,
-    mine: favoriteSpecialists(history.items),
+    mine: recentSpecialists(history.items),
   };
 }
 
@@ -564,41 +564,30 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       ) : null}
     </>
   );
-  const footer = (
+  const controls = (
     <>
-      {filteredVisits.length > visitLimit ? (
-        <Button
-          kind="secondary"
-          label={t.catalog.more}
-          onPress={() => setVisitLimit(visitLimit + visitsPerPage)}
-        />
-      ) : null}
-      {panel?.tab === 'upcoming' && panel.mine.length > 0 ? (
-        <View role="region" aria-label={visitLabels[locale].again} style={{ gap: 8 }}>
-          <Text role="heading" aria-level={2} style={styles.service}>
-            {visitLabels[locale].again}
-          </Text>
-          <View style={styles.salonChips}>
-            {panel.mine.map((f) => (
-              <Pressable
-                key={f.slug}
-                accessibilityRole="button"
-                accessibilityLabel={fill(t.visits.bookWith, { staff: f.staffName })}
-                accessibilityHint={[
-                  f.serviceName,
-                  f.salonName,
-                  fill(t.visits.visitsCount, { n: String(f.visits) }),
-                ].join(', ')}
-                style={styles.specialist}
-                onPress={() => props.onBook(f.slug, f.salonName, f.preset)}
-              >
-                <View style={styles.circle}>
-                  <Text style={styles.time}>{Array.from(f.staffName.trim())[0]}</Text>
-                </View>
-                <Text style={styles.name}>{f.staffName}</Text>
-              </Pressable>
-            ))}
-          </View>
+      {salons.length > 1 ? (
+        <View style={styles.salonChips} role="group" aria-label={t.visits.salonFilter}>
+          {[{ slug: null, name: t.visits.allSalons }, ...salons].map((s) => (
+            <Pressable
+              accessibilityLabel={s.name}
+              key={s.slug ?? ''}
+              accessibilityRole="button"
+              accessibilityState={{ selected: selectedSalon === s.slug }}
+              aria-pressed={selectedSalon === s.slug}
+              onPress={() => {
+                if (selectedSalon !== s.slug) {
+                  setSalon(s.slug);
+                  setVisitLimit(visitsPerPage);
+                }
+              }}
+              style={[styles.salonChip, selectedSalon === s.slug && { borderColor: colors.ink }]}
+            >
+              <Text style={[styles.tabText, selectedSalon === s.slug && styles.tabTextActive]}>
+                {s.name}
+              </Text>
+            </Pressable>
+          ))}
         </View>
       ) : null}
       {panel?.tab === 'upcoming' && panel.waitlist.length > 0 ? (
@@ -704,6 +693,48 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           })}
         </>
       ) : null}
+    </>
+  );
+  const footer = (
+    <>
+      {filteredVisits.length > visitLimit ? (
+        <Button
+          kind="secondary"
+          label={t.catalog.more}
+          onPress={() => setVisitLimit(visitLimit + visitsPerPage)}
+        />
+      ) : null}
+      {panel?.tab === 'upcoming' && panel.mine.length > 0 ? (
+        <View role="region" aria-label={visitLabels[locale].again} style={{ gap: 8 }}>
+          <Text role="heading" aria-level={2} style={styles.service}>
+            {visitLabels[locale].again}
+          </Text>
+          <ScrollView horizontal contentContainerStyle={{ gap: 10 }}>
+            {panel.mine.map((f) => (
+              <Pressable
+                key={JSON.stringify([f.slug, f.preset.staffId])}
+                accessibilityRole="button"
+                accessibilityLabel={fill(t.visits.bookWith, {
+                  staff: f.showSalon ? f.staffName + ', ' + f.salonName : f.staffName,
+                })}
+                accessibilityHint={[
+                  f.serviceName,
+                  f.salonName,
+                  fill(t.visits.visitsCount, { n: String(f.visits) }),
+                ].join(', ')}
+                style={[styles.specialist, large && { width: 144 }]}
+                onPress={() => props.onBook(f.slug, f.salonName, f.preset)}
+              >
+                <View style={styles.circle}>
+                  <Text style={styles.time}>{Array.from(f.staffName.trim())[0]}</Text>
+                </View>
+                <Text style={styles.name}>{f.staffName}</Text>
+                {f.showSalon && <Text style={styles.name}>{f.salonName}</Text>}
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
       {panel?.tab === 'past' && panel.summary.completed > 0 ? (
         <SummaryCard summary={panel.summary} t={t} locale={locale} />
       ) : null}
@@ -724,30 +755,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                 onPress={() => void load(true)}
               />
             )}
-        </View>
-      ) : null}
-      {salons.length > 1 ? (
-        <View style={styles.salonChips} role="group" aria-label={t.visits.salonFilter}>
-          {[{ slug: null, name: t.visits.allSalons }, ...salons].map((s) => (
-            <Pressable
-              accessibilityLabel={s.name}
-              key={s.slug ?? ''}
-              accessibilityRole="button"
-              accessibilityState={{ selected: selectedSalon === s.slug }}
-              aria-pressed={selectedSalon === s.slug}
-              onPress={() => {
-                if (selectedSalon !== s.slug) {
-                  setSalon(s.slug);
-                  setVisitLimit(visitsPerPage);
-                }
-              }}
-              style={[styles.salonChip, selectedSalon === s.slug && { borderColor: colors.ink }]}
-            >
-              <Text style={[styles.tabText, selectedSalon === s.slug && styles.tabTextActive]}>
-                {s.name}
-              </Text>
-            </Pressable>
-          ))}
         </View>
       ) : null}
       {profile && (
@@ -816,6 +823,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         >
           {!open && heading}
           {!open && content}
+          {!open && controls}
           {rows.length > 0 && (
             <View style={{ gap: 10 }}>
               {rows.map(({ visit }) =>
@@ -1134,7 +1142,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     marginTop: 4,
   },
-  specialist: { alignItems: 'center', gap: 5, width: 82, maxWidth: '100%' },
+  specialist: { alignItems: 'center', gap: 5, width: 82 },
   circle: {
     minWidth: 52,
     minHeight: 52,

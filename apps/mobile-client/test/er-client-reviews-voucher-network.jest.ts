@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
-import { act, createElement, useLayoutEffect, type ReactNode } from 'react';
+import {
+  useImperativeHandle,
+  type Ref,
+  act,
+  createElement,
+  useLayoutEffect,
+  type ReactNode,
+} from 'react';
 import { createRoot } from 'react-dom/client';
 import { ApiError, ClientApi, type PublicReviews, type PublicGiftVoucher } from '../src/api';
 import { pl } from '../src/locales/pl';
@@ -29,6 +36,25 @@ function MockControl(props: Control) {
 function MockGroup({ children }: Control) {
   return children;
 }
+const mockScrollToEnd = jest.fn();
+const mockAvoidance = jest.fn();
+function MockSheet({
+  children,
+  ref,
+  onLayout,
+}: Control & { ref?: Ref<unknown>; onLayout?: () => void }) {
+  useImperativeHandle(ref, () => ({ scrollToEnd: mockScrollToEnd }));
+  useLayoutEffect(() => onLayout?.(), [onLayout]);
+  return children;
+}
+function MockInput(props: Control & { ref?: Ref<unknown> }) {
+  useImperativeHandle(props.ref, () => ({ isFocused: () => true, focus: jest.fn() }));
+  return createElement(MockControl, props);
+}
+function MockAvoidance({ children, behavior }: Control & { behavior?: string }) {
+  mockAvoidance(behavior);
+  return children;
+}
 jest.mock('../src/KeyboardSafe', () => ({
   KeyboardSafe: MockGroup,
   useKeyboardFooter: () => ({ inset: 0 }),
@@ -38,10 +64,11 @@ jest.mock('react-native', () => ({
   ...jest.requireActual<object>('react-native-web'),
   View: MockGroup,
   Modal: MockGroup,
-  ScrollView: MockGroup,
-  KeyboardAvoidingView: MockGroup,
+  Platform: { OS: 'android' },
+  ScrollView: MockSheet,
+  KeyboardAvoidingView: MockAvoidance,
   Text: MockControl,
-  TextInput: MockControl,
+  TextInput: MockInput,
 }));
 jest.mock('../src/ui', () => ({
   colors: {},
@@ -264,4 +291,13 @@ it('keeps the new balance when the old code times out after a successful lookup'
   expect(field()).toBeUndefined();
   expect(texts()).toContainEqual(expect.stringMatching(/22\s*zł/));
   expect(texts()).not.toContain(pl.error.network);
+});
+
+it('pads the Android voucher sheet and reveals the focused code and action on layout', async () => {
+  mockScrollToEnd.mockClear();
+  mockAvoidance.mockClear();
+  await render(VoucherCheck, 'studio');
+  await press(pl.salon.voucherTitle);
+  expect(mockAvoidance).toHaveBeenCalledWith('padding');
+  expect(mockScrollToEnd).toHaveBeenCalledWith({ animated: false });
 });

@@ -145,6 +145,7 @@ function VoucherForm({ api, t, locale, slug, close }: VoucherProps & { close: ()
       controller.abort();
     };
   }, [api]);
+  const sheet = useRef<ComponentRef<typeof ScrollView>>(null);
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const errorId = useId();
   const large = useLargeText();
@@ -191,10 +192,17 @@ function VoucherForm({ api, t, locale, slug, close }: VoucherProps & { close: ()
   return (
     <KeyboardAvoidingView
       style={styles.overlay}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'web' ? undefined : 'padding'}
     >
       <View ref={footer} style={{ maxHeight: '100%', paddingBottom: inset }}>
         <ScrollView
+          ref={sheet}
+          onLayout={() => {
+            // The input and action end the sheet. Reveal both after Android applies IME padding.
+            if (Platform.OS === 'android' && field.current?.isFocused()) {
+              sheet.current?.scrollToEnd({ animated: false });
+            }
+          }}
           keyboardShouldPersistTaps="handled"
           style={styles.sheet}
           contentContainerStyle={styles.content}

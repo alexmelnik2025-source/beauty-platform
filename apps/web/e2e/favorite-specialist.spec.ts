@@ -196,7 +196,11 @@ test('"Twoi specjaliści" in the client app books the usual specialist in one ta
     await expect(mine.getByText('Kasia', { exact: true })).toBeVisible();
     await expect(mine.getByText('K', { exact: true })).toBeVisible();
     await expect(mine.getByText('Strzyżenie fade · wizyty: 2')).toHaveCount(0);
-    await expect(mine.getByText('Marek', { exact: true })).toHaveCount(0);
+    await expect(mine.getByText('Marek', { exact: true })).toBeVisible();
+    await expect(mine.getByRole('button')).toHaveCount(3);
+    for (const [index, name] of ['Ilian', 'Kasia', 'Marek'].entries()) {
+      await expect(mine.getByRole('button').nth(index)).toHaveAccessibleName('Umów u: ' + name);
+    }
     await shot(app, '165d-client-app-my-specialists');
     // Task 293: "Twoje wizyty" on top of the history in the app.
     await app.getByRole('tab', { name: 'Minione', exact: true }).click();
