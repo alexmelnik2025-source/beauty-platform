@@ -28,6 +28,7 @@ import {
   catalogResults,
   priceRange,
   priceSelection,
+  type Channel,
   type Filters,
   type StockItem,
 } from './catalog';
@@ -45,6 +46,10 @@ type CatalogState = typeof initialCatalog;
 
 type CatalogProps = {
   tabs?: React.ReactNode;
+  channel?: Channel;
+  onChannel?: (channel: Channel) => void;
+  onMore?: () => void;
+  blocked?: boolean;
   items: StockItem[];
   busy: boolean;
   failure: unknown;
@@ -103,6 +108,8 @@ export function BagIcon() {
 export function MarketCatalog(props: CatalogProps) {
   const { t, locale, items, state, basket, saved, busy, failure } = props;
   const { category, query, savedOnly } = state;
+  // The server also matches EANs and variant codes that are absent from the card title.
+  const localQuery = props.channel === 'market' ? '' : query;
   const range = useMemo(() => priceRange(items), [items]);
   const filters = useMemo(() => priceSelection(state.filters, range), [state.filters, range]);
   const words = marketWords[locale],
@@ -131,8 +138,8 @@ export function MarketCatalog(props: CatalogProps) {
   // All offers of a grouped card share the same saved id. Keep the grouped
   // objects stable when a heart removes a card from the saved list.
   const results = useMemo(
-    () => catalogResults(items, filters, category, query, locale),
-    [items, filters, category, query, locale],
+    () => catalogResults(items, filters, category, localQuery, locale),
+    [items, filters, category, localQuery, locale],
   );
   const visible = useMemo(
     () => (savedOnly ? results.filter((item) => savedIds.has(item.id)) : results),
@@ -179,7 +186,7 @@ export function MarketCatalog(props: CatalogProps) {
         t={t}
         range={range}
         count={(draft) => {
-          const matches = catalogResults(items, draft, category, query, locale);
+          const matches = catalogResults(items, draft, category, localQuery, locale);
           return savedOnly
             ? matches.filter((item) => savedIds.has(item.id)).length
             : matches.length;
@@ -232,6 +239,11 @@ export function MarketCatalog(props: CatalogProps) {
       columnWrapperStyle={large ? undefined : { gap: 10 }}
       keyboardShouldPersistTaps="handled"
       renderItem={({ item }) => <View style={{ width: cardWidth }}>{card(item)}</View>}
+      ListFooterComponent={
+        props.onMore ? (
+          <Button kind="secondary" label={t.shop.more} onPress={props.onMore} />
+        ) : undefined
+      }
       ListHeaderComponent={
         <View style={{ gap: 14 }}>
           <View style={[styles.top, category && styles.hero]}>
@@ -268,6 +280,18 @@ export function MarketCatalog(props: CatalogProps) {
             </View>
           </View>
           {home && props.tabs}
+          {props.onChannel && (
+            <View style={styles.pills}>
+              {(['salon', 'market'] as const).map((channel) => (
+                <Chip
+                  key={channel}
+                  pressed={channel === props.channel}
+                  label={channel === 'salon' ? words.mySalon : words.allSalons}
+                  onPress={() => props.onChannel?.(channel)}
+                />
+              ))}
+            </View>
+          )}
           <MarketAddress locale={locale} t={t} />
           <View style={[styles.search, large && { flexWrap: 'wrap' }]}>
             <View style={styles.lens}>
@@ -280,6 +304,7 @@ export function MarketCatalog(props: CatalogProps) {
               value={query}
               onChangeText={(query) => update({ query })}
               autoCorrect={false}
+              maxLength={props.channel === 'market' ? 120 : undefined}
               inputMode="search"
               style={[styles.input, large && { flexBasis: '80%' }]}
             />
@@ -403,7 +428,7 @@ export function MarketCatalog(props: CatalogProps) {
               color={colors.ink}
             />
           )}
-          {!busy && !failure && !visible.length && (
+          {!props.blocked && !busy && !failure && !visible.length && !props.onMore && (
             <View style={{ gap: 12 }}>
               <Text role="status" aria-live="polite" style={styles.count}>
                 {filtered ? t.shop.noMatch : savedOnly ? words.noSaved : t.shop.empty}
@@ -453,7 +478,7 @@ export function MarketCatalog(props: CatalogProps) {
               )}
             </View>
           )}
-          {featured.length > 0 && visible.length > featured.length && (
+          {!props.onMore && featured.length > 0 && visible.length > featured.length && (
             <Button kind="secondary" label={t.shop.more} onPress={() => update({ all: true })} />
           )}
         </View>
