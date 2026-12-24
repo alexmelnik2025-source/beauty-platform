@@ -7,6 +7,7 @@ import { LocationAccessService } from '../organizations/location-access.service'
 import { PrismaService } from '../prisma/prisma.service';
 import { photoUrl, readImageBody, type PhotoResponse } from '../scheduling/photos.service';
 import { locationCountries } from './country-settings';
+import { buyerMarket, offerWhere, type BuyerMarket } from './offer-visibility';
 import { ReservationsService } from './reservations.service';
 import type {
   CatalogProductResponse,
@@ -40,46 +41,12 @@ const cardShared = (): AppException =>
 const isUniqueViolation = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: string }).code === 'P2002';
 
-/** A salon's product that clients may see on the salon's own page. */
-const salonShopWhere: Prisma.ProductWhereInput = { active: true, inSalonShop: true };
-
-/** A salon's product that every client sees in the "Sklep" tab: the salon must be bookable too. */
+/** Checkout already scopes the purchase to one location and checks its market. */
 export async function marketplaceWhere(
   db: Prisma.TransactionClient,
 ): Promise<Prisma.ProductWhereInput> {
   const markets = await locationCountries(db);
-  return {
-    ...salonShopWhere,
-    inMarketplace: true,
-    // The existing fulfillment check is additional to verification, including for legacy rows.
-    AND: [
-      { OR: [{ courier: null }, { location: { marketVerified: true } }] },
-      // Never label a price with the new currency of a salon that moved.
-      {
-        OR: markets.map(({ country, currency }) => ({
-          country,
-          currency,
-          location: {
-            country,
-            currency,
-            // Until offers identify their seller, no other shop at this location can
-            // lend an unverified seller its status or its country permission.
-            sellerLocations: {
-              some: {},
-              every: {
-                seller: {
-                  status: 'verified',
-                  profile: { isNot: null },
-                  countries: { some: { countryCode: country } },
-                },
-              },
-            },
-          },
-        })),
-      },
-    ],
-    location: { onlineBookingEnabled: true },
-  };
+  return { OR: markets.map((market) => offerWhere(market, 'market')) };
 }
 
 /** The salon counts its pieces and has none left (after what clients already put aside). */
@@ -165,7 +132,6 @@ const byOffer =
   (a: OfferRow, b: OfferRow): number =>
     Number(available(b.stockQuantity, held.get(b.id))) -
       Number(available(a.stockQuantity, held.get(a.id))) ||
-    a.country!.localeCompare(b.country!) ||
     a.priceGrosze - b.priceGrosze ||
     a.location.name.localeCompare(b.location.name) ||
     a.id.localeCompare(b.id);
@@ -429,7 +395,7 @@ export class ShopService {
   // ── The client's side ───────────────────────────────────
 
   /** "Produkty salonu": what this salon sells to its clients, to pick up at a visit. */
-  async salonProducts(slug: string): Promise<PublicSalonProductsResponse> {
+  async salonProducts(slug: string, buyer: BuyerMarket): Promise<PublicSalonProductsResponse> {
     const location = await this.prisma.location.findUnique({
       where: { slug: slug.toLowerCase() },
       select: {
@@ -444,23 +410,23 @@ export class ShopService {
       },
     });
     if (!location || !location.onlineBookingEnabled) throw notFound('Salon');
-    const products = await this.prisma.product.findMany({
-      where: {
-        locationId: location.id,
-        country: location.country,
-        currency: location.currency,
-        ...salonShopWhere,
-      },
-      include: { catalogProduct: { include: { gallery, photo: { select: { id: true } } } } },
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    });
+    const market = await buyerMarket(this.prisma, buyer);
+    // Keep the terms read above in the same currency even if the salon moves mid-request.
+    const products =
+      market?.country === location.country && market.currency === location.currency
+        ? await this.prisma.product.findMany({
+            where: { ...offerWhere(market, 'salon'), locationId: location.id },
+            include: { catalogProduct: { include: { gallery, photo: { select: { id: true } } } } },
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+          })
+        : [];
     // The mobile Market also reads salon lists. Keep all salon products visible there,
     // but always send an explicit flag, even for rows predating the courier setting.
     const published = new Set(
       products.some((p) => p.inMarketplace)
         ? (
             await this.prisma.product.findMany({
-              where: { ...(await marketplaceWhere(this.prisma)), locationId: location.id },
+              where: { ...offerWhere(market, 'market'), locationId: location.id },
               select: { id: true },
             })
           ).map((p) => p.id)
@@ -501,21 +467,11 @@ export class ShopService {
   }
 
   /** The "Sklep" tab: every card at least one salon sells online, with all its offers. */
-  async list(query: PublicShopQuery): Promise<PublicShopListResponse> {
-    const market = await marketplaceWhere(this.prisma);
-    const offerWhere: Prisma.ProductWhereInput = query.city
-      ? {
-          ...market,
-          location: {
-            onlineBookingEnabled: true,
-            city: { equals: query.city, mode: 'insensitive' },
-          },
-        }
-      : market;
+  async list(query: PublicShopQuery, buyer: BuyerMarket): Promise<PublicShopListResponse> {
+    const offers = offerWhere(await buyerMarket(this.prisma, buyer), 'market', query.city);
     // A card is listed while someone has it: the salon counts no pieces, or has some left.
     const inStock: Prisma.ProductWhereInput = {
-      ...offerWhere,
-      OR: [{ stockQuantity: null }, { stockQuantity: { gt: 0 } }],
+      AND: [offers, { OR: [{ stockQuantity: null }, { stockQuantity: { gt: 0 } }] }],
     };
     const where: Prisma.CatalogProductWhereInput = {
       offers: { some: inStock },
@@ -539,7 +495,7 @@ export class ShopService {
       this.prisma.catalogProduct.count({ where }),
       this.prisma.catalogProduct.findMany({
         where,
-        include: this.publicInclude(offerWhere),
+        include: this.publicInclude(offers),
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
@@ -557,8 +513,8 @@ export class ShopService {
   }
 
   /** One card of the "Sklep" tab; 404 unless some salon sells it online. */
-  async product(cardId: string): Promise<PublicShopProductResponse> {
-    const market = await marketplaceWhere(this.prisma);
+  async product(cardId: string, buyer: BuyerMarket): Promise<PublicShopProductResponse> {
+    const market = offerWhere(await buyerMarket(this.prisma, buyer), 'market');
     const card = await this.prisma.catalogProduct.findFirst({
       where: { id: cardId, offers: { some: market } },
       include: this.publicInclude(market),
