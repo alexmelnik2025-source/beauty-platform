@@ -1,3 +1,4 @@
+import { wrapText } from './profile/text';
 import { memo, useMemo, useContext, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Locale, MarketChoice, MarketCountry } from '../api';
@@ -44,7 +45,7 @@ export const MarketAddress = memo(function MarketAddress({ t, locale }: Props) {
         style={styles.trigger}
       >
         <Text style={styles.title}>{title}</Text>
-        <Text aria-hidden style={styles.title}>
+        <Text aria-hidden style={[styles.title, { flexShrink: 0 }]}>
           {open ? '⌃' : '›'}
         </Text>
       </Pressable>
@@ -241,8 +242,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
   },
-  title: { fontSize: 15, fontWeight: '600', color: colors.ink, flexShrink: 1 },
-  label: { fontSize: 15, color: colors.ink },
+  title: { ...wrapText, fontSize: 15, fontWeight: '600', color: colors.ink, flexShrink: 1 },
+  label: { ...wrapText, fontSize: 15, color: colors.ink },
   form: { gap: 12, paddingBottom: 14 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   countries: { gap: 6 },

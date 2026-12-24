@@ -1,6 +1,8 @@
+import { wrapText } from './profile/text';
 import { useBatchedRows } from './useBatchedRows';
 import { ProfileEmpty } from './ProfileEmpty';
 import { TierBadge } from '../TierBadge';
+import { useLargeText } from './useLargeText';
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientLoyaltyCard, Locale } from '../api';
@@ -65,16 +67,27 @@ const BonusCard = memo(function BonusCard({
   card: ClientLoyaltyCard;
   onBook: (slug: string, name: string) => void;
 }) {
+  const large = useLargeText();
   const tier = tierText(t, card, locale);
+  const level = card.enabled && card.tier?.current?.name.trim();
 
   return (
     <View role="region" aria-label={card.organization.name}>
       <Card>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text role="heading" aria-level={2} style={styles.salon}>
+        <View style={large ? { gap: 8 } : { flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text role="heading" aria-level={2} style={[styles.salon, !large && { flex: 1 }]}>
             {card.organization.name}
           </Text>
-          {card.enabled && <TierBadge t={t} tier={card.tier} />}
+          {card.enabled && !large ? (
+            <TierBadge t={t} tier={card.tier} />
+          ) : large && level && tier ? (
+            <Text
+              accessibilityLabel={tier.title}
+              style={[styles.badge, card.tier?.next ? styles.silver : styles.top]}
+            >
+              {card.tier?.next ? level : '★ ' + level}
+            </Text>
+          ) : null}
         </View>
         <Text style={styles.balance}>{bonusMoney(card.balance, locale, false, card.currency)}</Text>
         {!card.enabled ? <Text style={styles.muted}>{t.bonuses.programOff}</Text> : null}
@@ -268,12 +281,36 @@ function BonusDetails({
 }
 
 const styles = StyleSheet.create({
-  salon: { flex: 1, fontSize: 19, fontWeight: '700', color: colors.ink },
-  balance: { fontSize: 17, fontWeight: '700', color: colors.ink },
+  badge: {
+    alignSelf: 'flex-start',
+    ...wrapText,
+    maxWidth: '100%',
+    overflow: 'hidden',
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  top: { backgroundColor: colors.ink, borderColor: colors.ink, color: colors.card },
+  silver: {
+    backgroundColor: colors.line,
+    borderColor: colors.silverBorder,
+    color: colors.silverText,
+    backgroundImage: `linear-gradient(135deg, ${colors.silverEdge}, ${colors.silverHighlight}, ${colors.silverEdge})`,
+  },
+  salon: {
+    ...wrapText,
+    fontSize: 19,
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  balance: { ...wrapText, fontSize: 17, fontWeight: '700', color: colors.ink },
   section: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  text: { color: colors.ink, fontSize: 15, lineHeight: 21 },
-  strong: { color: colors.ink, fontSize: 15, fontWeight: '600' },
-  muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  text: { ...wrapText, color: colors.ink, fontSize: 15, lineHeight: 21 },
+  strong: { ...wrapText, color: colors.ink, fontSize: 15, fontWeight: '600' },
+  muted: { ...wrapText, color: colors.muted, fontSize: 14, lineHeight: 20 },
   description: { flexBasis: 140, flexGrow: 1, flexShrink: 1 },
   row: {
     flexWrap: 'wrap',
@@ -286,6 +323,7 @@ const styles = StyleSheet.create({
   },
   code: { fontFamily: 'monospace', fontWeight: '700', letterSpacing: 1 },
   chip: {
+    ...wrapText,
     maxWidth: '100%',
     fontSize: 12,
     fontWeight: '700',

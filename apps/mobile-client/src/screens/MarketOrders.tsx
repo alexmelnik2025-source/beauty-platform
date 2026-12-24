@@ -1,3 +1,4 @@
+import { wrapText } from './profile/text';
 import { memo, useMemo, useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type Locale } from '../api';
@@ -139,7 +140,7 @@ export function MarketTabs({ locale, count, selected = false, onCart, onOrders }
               onPress={i ? onOrders : onCart}
               style={[s.tab, chosen && s.selected]}
             >
-              <Text style={[s.center, chosen && s.bold]}>{label}</Text>
+              <Text style={[s.center, { maxWidth: '100%' }, chosen && s.bold]}>{label}</Text>
             </Pressable>
           );
         },
@@ -443,7 +444,7 @@ function TicketForm({
             {receipt && <Text role="status">{t.shipping.done}</Text>}
             <Badge order={o} locale={locale} t={t} />
             <Text style={s.bold}>{cart.address}</Text>
-            <Text>{address}</Text>
+            <Text style={wrapText}>{address}</Text>
             {o.status === 'shipped' && (
               <>
                 <Text>
@@ -479,7 +480,7 @@ function TicketForm({
                 </View>
                 <View style={{ flex: 1 }}>
                   {!!row.brand && <Text style={s.caption}>{row.brand}</Text>}
-                  <Text>{row.name}</Text>
+                  <Text style={wrapText}>{row.name}</Text>
                   <Text>
                     {row.quantity} × {price(row.unitPriceGrosze)}
                   </Text>
@@ -582,10 +583,16 @@ const s = StyleSheet.create({
   tabs: { flexDirection: 'row', backgroundColor: colors.soft, padding: 4, borderRadius: 14 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 11, padding: 4 },
   selected: { backgroundColor: colors.card },
-  center: { textAlign: 'center' },
-  bold: { fontWeight: '700', color: colors.ink },
-  muted: { color: colors.muted },
-  caption: { color: colors.muted, textTransform: 'uppercase', fontWeight: '600', fontSize: 13 },
+  center: { ...wrapText, textAlign: 'center' },
+  bold: { ...wrapText, fontWeight: '700', color: colors.ink },
+  muted: { ...wrapText, color: colors.muted },
+  caption: {
+    ...wrapText,
+    color: colors.muted,
+    textTransform: 'uppercase',
+    fontWeight: '600',
+    fontSize: 13,
+  },
   row: {
     flexDirection: 'row',
     gap: 10,
@@ -597,14 +604,16 @@ const s = StyleSheet.create({
     padding: 14,
   },
   initial: {
-    width: 42,
-    height: 42,
+    minWidth: 42,
+    minHeight: 42,
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.ink,
   },
   badge: {
+    ...wrapText,
+    maxWidth: '100%',
     fontWeight: '600',
     fontSize: 13,
     alignSelf: 'flex-start',
@@ -613,8 +622,9 @@ const s = StyleSheet.create({
     borderRadius: 16,
     overflow: 'hidden',
   },
-  date: { fontWeight: '800', fontSize: 28, textAlign: 'center', color: colors.ink },
+  date: { ...wrapText, fontWeight: '800', fontSize: 28, textAlign: 'center', color: colors.ink },
   code: {
+    ...wrapText,
     letterSpacing: 3,
     fontSize: 23,
     fontWeight: '800',

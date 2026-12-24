@@ -1,3 +1,4 @@
+import { wrapText } from './profile/text';
 import { memo, createContext, useContext } from 'react';
 import { Text } from 'react-native';
 import { Button, colors } from '../ui';
@@ -17,7 +18,13 @@ export const ProfileEmpty = memo(function ProfileEmpty({
       <Text
         role="status"
         aria-live="polite"
-        style={{ color: colors.muted, fontSize: 16, textAlign: 'center', paddingVertical: 12 }}
+        style={{
+          ...wrapText,
+          color: colors.muted,
+          fontSize: 16,
+          textAlign: 'center',
+          paddingVertical: 12,
+        }}
       >
         {message}
       </Text>
