@@ -156,7 +156,7 @@ for (const width of [320, 1280]) {
       });
       await openSection(m.open);
       await openMessageRow(page, m.rebook);
-      await page.getByRole('switch', { name: m.rebookOn }).check();
+      await page.getByRole('button', { name: m.other, exact: true }).click();
       const days = page.getByRole('textbox', { name: m.rebookDays });
       const save = page.getByRole('button', { name: m.save, exact: true });
       await days.fill('6');
@@ -246,8 +246,10 @@ for (const [locale, t] of Object.entries({ pl, en, uk, ru })) {
         await page.getByRole('button', { name: section.open, exact: true }).click();
         await expect(page.getByRole('heading', { name: section.title, exact: true })).toBeVisible();
         if (section === t.messages) {
-          await openMessageRow(page, t.messages.rebook);
           await expect(page.getByRole('switch', { name: t.messages.rebookOn })).toBeVisible();
+          await openMessageRow(page, t.messages.rebook);
+          await expect(page.getByRole('group', { name: t.messages.rebookDays })).toBeVisible();
+          await page.getByRole('button', { name: t.visit.close, exact: true }).click();
         } else
           await expect(page.getByRole('status')).toHaveText(
             section === t.reviews ? t.reviews.none : t.notifications.empty,

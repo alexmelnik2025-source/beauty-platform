@@ -77,8 +77,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             .filter({ has: page.getByText(m.rebook, { exact: true }) })
             .click();
           const toggle = (name: string) => page.getByRole('switch', { name, exact: true }).click();
-          await toggle(m.rebookOn);
-          await page.getByLabel(m.rebookDays, { exact: true }).fill('30');
+          await expect(page.getByRole('button', { name: '30', pressed: true })).toBeVisible();
+          await page.getByRole('button', { name: m.other, exact: true }).click();
+          await page.getByRole('textbox', { name: m.rebookDays }).fill('30');
           await toggle(m.rebookText);
           const input = page.getByRole('textbox', { name: m.rebookText, exact: true });
           await input.fill('   ');
@@ -93,6 +94,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await expect(page.getByRole('alert')).toHaveCount(0);
           await page.setViewportSize({ width, height: 844 });
           await layout(page);
+          await page.getByRole('button', { name: t.visit.close, exact: true }).click();
           await button(m.back).click();
           if (role === 'owner') {
             await page.route(org + '/audit-log?*', (route) => route.abort(), { times: 1 });

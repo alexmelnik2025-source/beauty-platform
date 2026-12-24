@@ -115,12 +115,14 @@ test('the owner sets the messages to clients in the business app (task 208)', as
 
     await expect(app.getByRole('heading', { name: 'Wiadomości do klientów' })).toBeVisible();
     // The salon's defaults: a reminder 3 hours before, nothing held, no "next visit" email.
-    await openMessageRow(app, 'Przypomnienie e-mail przed wizytą');
+    await openMessageRow(app, 'Kilka godzin wcześniej');
     await expect(app.getByRole('button', { name: '3 godz. przed', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    await openMessageRow(app, 'Lista oczekujących: termin dla pierwszej osoby');
+    await app.getByRole('button', { name: 'Zapisz', exact: true }).click();
+    await expect(app.getByRole('dialog')).toBeHidden();
+    await openMessageRow(app, 'Trzymaj termin dla pierwszej osoby');
     const noHold = app.getByRole('button', {
       name: 'Nie trzymaj — e-mail do wszystkich z wolnymi godzinami',
     });
@@ -129,12 +131,17 @@ test('the owner sets the messages to clients in the business app (task 208)', as
     await app.getByRole('button', { name: 'Zapisz' }).click();
     await expect(app.getByText('Nic się nie zmieniło.')).toBeVisible();
 
-    await openMessageRow(app, 'Przypomnienie e-mail przed wizytą');
+    await openMessageRow(app, 'Kilka godzin wcześniej');
     await app.getByRole('button', { name: '2 godz. przed', exact: true }).click();
-    await openMessageRow(app, 'Lista oczekujących: termin dla pierwszej osoby');
+    await app.getByRole('button', { name: 'Zapisz', exact: true }).click();
+    await expect(app.getByRole('dialog')).toBeHidden();
+    await openMessageRow(app, 'Trzymaj termin dla pierwszej osoby');
     await app.getByRole('button', { name: '15 min', exact: true }).click();
+    await app.getByRole('button', { name: 'Zapisz', exact: true }).click();
+    await expect(app.getByRole('dialog')).toBeHidden();
     await openMessageRow(app, 'Pora na kolejną wizytę');
-    await app.getByLabel('Wysyłaj klientom przypomnienie „Pora na kolejną wizytę?”').click();
+    await app.getByRole('button', { name: 'Inne' }).click();
+    await app.getByRole('textbox', { name: 'Ile dni po ostatniej wizycie (7–365)' }).fill('');
     await app.getByRole('button', { name: 'Zapisz' }).click();
     const days = app.getByRole('textbox', { name: 'Ile dni po ostatniej wizycie (7–365)' });
     await expect(days).toHaveAccessibleDescription('! Wpisz liczbę dni od 7 do 365.');
@@ -146,6 +153,7 @@ test('the owner sets the messages to clients in the business app (task 208)', as
     const save = app.getByRole('button', { name: 'Zapisz' });
     await save.click();
     await expect(app.getByText('Zapisano.')).toBeVisible();
+    await openMessageRow(app, 'Pora na kolejną wizytę');
     await expect(template).toBeHidden();
     await custom.click();
     for (const blank of ['', '   ']) {
@@ -180,7 +188,10 @@ test('the owner sets the messages to clients in the business app (task 208)', as
     await app.getByRole('button', { name: '‹ Wróć' }).click();
     await openBusinessMenu(app, 'Wiadomości do klientów');
     await openMessageRow(app, 'Pora na kolejną wizytę');
-    await expect(app.getByLabel('Ile dni po ostatniej wizycie (7–365)')).toHaveValue('30');
+    await expect(app.getByRole('button', { name: '30', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expect(custom).toBeChecked();
     await expect(template).toHaveValue('Dawno Cię nie było — wpadnij!');
     await shot(app, '208a-business-app-messages-saved');
@@ -192,7 +203,9 @@ test('the owner sets the messages to clients in the business app (task 208)', as
     );
     expect(standard).toMatchObject({ rebookReminderText: null, rebookReminderDays: 30 });
     await app.getByLabel('Wysyłaj klientom przypomnienie „Pora na kolejną wizytę?”').click();
-    await app.getByRole('button', { name: 'Zapisz' }).click();
+    await expect(
+      app.getByRole('switch', { name: 'Wysyłaj klientom przypomnienie „Pora na kolejną wizytę?”' }),
+    ).not.toBeChecked();
     await expect(app.getByText('Zapisano.')).toBeVisible();
     const off = await json<{ rebookReminderDays: number }>(
       await request.get(base, { headers: owner }),

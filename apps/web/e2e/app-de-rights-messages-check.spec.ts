@@ -184,12 +184,14 @@ for (const [locale, width] of [
       await button(page, m.open).click();
       await openMessageRow(page, m.daysReminder);
       const field = page.getByRole('textbox', { name: m.reminderDaysBefore });
+      await page.getByRole('button', { name: m.other, exact: true }).click();
       await field.fill('5');
       const save = button(page, m.save);
       await twice(save);
       await expect(page.getByText(t.error.network)).toBeVisible();
       await save.click();
       await expect(page.getByText(m.saved, { exact: true })).toBeVisible();
+      await openMessageRow(page, m.daysReminder);
       await field.fill('7');
       await save.click();
       await expect(page.getByText(m.changedMeanwhile, { exact: true })).toBeVisible();
@@ -199,7 +201,7 @@ for (const [locale, width] of [
       expect(writes).toHaveLength(4);
       expect(writes[3]).toEqual({ version: 3, reminderDaysBefore: 7 });
       await page.route('**' + auditBase + '/notification-preview', (route) => route.abort());
-      await button(page, m.preview + ' — ' + m.daysReminder).click();
+      await openMessageRow(page, m.daysReminder);
       await expect(page.getByText(t.error.network)).toBeVisible();
       await expect(page.getByRole('alert')).toHaveCount(1);
     });

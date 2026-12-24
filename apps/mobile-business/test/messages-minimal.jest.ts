@@ -23,13 +23,19 @@ const values: MessagesForm = {
 };
 it.each(Object.entries(DICTIONARIES))('shows each message’s own timing in %s', (_, t) => {
   for (const [kind, days] of [
-    ['days', '2'],
-    ['birthday', '14'],
     ['winback', '60'],
     ['rebook', '28'],
   ] as const) {
-    expect(messageTiming(kind, values, t)).toBe(fill(t.clients.inactiveDays, { days }));
+    expect(messageTiming(kind, values, t)).toBe(
+      fill(t.messages.afterDays, { days: fill(t.clients.inactiveDays, { days }) }),
+    );
   }
+  expect(messageTiming('days', values, t)).toBe(
+    fill(t.messages.beforeDays, { days: '2 ' + t.messages.dayForms.few }),
+  );
+  expect(messageTiming('birthday', values, t)).toBe(
+    '20% · ' + fill(t.clients.inactiveDays, { days: '14' }),
+  );
   expect(messageTiming('hours', values, t)).toBe(fill(t.messages.reminderHours, { n: '6' }));
   expect(messageTiming('hold', values, t)).toBe(fill(t.messages.holdMinutes, { n: '15' }));
   expect(messageTiming('winback', { ...values, winbackEnabled: false }, t)).toBe(

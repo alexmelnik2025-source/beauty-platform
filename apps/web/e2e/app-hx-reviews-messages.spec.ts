@@ -216,6 +216,7 @@ test('pasting a message preserves the whole draft and validates the trimmed text
   await field.fill(' ' + limit + ' ');
   await save.click();
   await expect(page.getByRole('status')).toHaveText(m.saved);
+  await openMessageRow(page, m.rebook);
   await expect(field).toHaveValue(limit);
   expect(writes).toEqual([{ version: 1, rebookReminderText: limit }]);
   expect(

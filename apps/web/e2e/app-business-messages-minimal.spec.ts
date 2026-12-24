@@ -13,9 +13,10 @@ for (const width of [320, 390]) {
       await installAuditSession(page, 'owner');
       const m = pl.messages;
       const button = (name: string) => page.getByRole('button', { name, exact: true });
-      const preview = (title: string) => button(m.preview + ' — ' + title);
+      const requests: string[] = [];
       await page.route('**' + auditBase + '/notification-preview', async (route) => {
-        expect(route.request().postDataJSON()).toEqual({ kind: 'hours' });
+        const { kind } = route.request().postDataJSON();
+        requests.push(kind);
         await route.fulfill({ json: { subject: 'Wizyta', text: 'Treść przypomnienia' } });
       });
       await page.route('**' + auditBase, async (route) => {
@@ -37,26 +38,40 @@ for (const width of [320, 390]) {
       const originalSize = await fontSize();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       expect(await fontSize()).toBeCloseTo(originalSize * 1.3, 1);
-      await expect(page.getByRole('switch')).toHaveCount(0);
+      await expect(page.getByRole('switch')).toHaveCount(5);
+      for (const group of [m.before, m.returnGroup, m.waitlist])
+        await expect(page.getByText(group, { exact: true })).toBeVisible();
+      await expect(button(m.save)).toHaveCount(0);
+      await expect(button('ⓘ — ' + m.title)).toHaveCount(0);
       await expect(page.getByText(m.hint)).toHaveCount(0);
-      await button('ⓘ — ' + m.title).click();
-      await expect(page.getByText(m.hint)).toBeVisible();
-      await button(m.daysReminder + ' — 3 dni').click();
-      await expect(preview(m.daysReminder)).toBeVisible();
+      await button(m.daysReminder + ' — 3 dni przed').click();
+      await expect(page.getByText('Treść przypomnienia')).toBeVisible();
+      await button('7').click();
+      await button(pl.visit.close).click();
+      await expect(button(m.daysReminder + ' — 3 dni przed')).toBeVisible();
       const original = button(m.reminder + ' — 24 godz. przed');
       await original.click();
-      await expect(preview(m.daysReminder)).toHaveCount(0);
+      await expect(page.getByText(m.dayQuestion)).toHaveCount(0);
       await button('6 godz. przed').click();
-      await preview(m.reminder).click();
-      await expect(page.getByText(m.reminder + ' — 6 godz. przed', { exact: true })).toBeVisible();
+      await expect(button('6 godz. przed')).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByText('Treść przypomnienia')).toBeVisible();
-      await button(pl.visit.close).click();
+      expect(requests).toEqual(['days', 'hours']);
       await expect(original).toBeVisible();
       await button(m.save).click();
       await expect(page.getByRole('status')).toHaveText(m.saved);
       const saved = button(m.reminder + ' — 6 godz. przed');
-      await saved.click();
       await expect(saved).toHaveAttribute('aria-expanded', 'false');
+      await saved.click();
+      await expect(button('6 godz. przed')).toHaveAttribute('aria-pressed', 'true');
+      await button(pl.visit.close).click();
+      const birthday = page.getByRole('switch', { name: m.birthday });
+      await birthday.click();
+      await button('15%').click();
+      await button('14').click();
+      await expect(page.getByText(/15%.*14 dni/)).toBeVisible();
+      await button(pl.visit.close).click();
+      await expect(birthday).not.toBeChecked();
+      await expect(button(m.birthday + ' — ' + m.reminderNone)).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       );

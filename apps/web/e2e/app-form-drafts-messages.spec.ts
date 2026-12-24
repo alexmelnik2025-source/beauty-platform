@@ -144,6 +144,7 @@ test('message edits survive a failed save while untouched settings follow the se
   const message = page.getByRole('textbox', { name: m.rebookText });
   await openBusinessMenu(page, m.open);
   await openMessageRow(page, m.rebook);
+  await page.getByRole('button', { name: m.other, exact: true }).click();
   await days.fill('21');
   await page.getByRole('switch', { name: m.rebookText }).check();
   await message.fill(draft);
@@ -152,14 +153,22 @@ test('message edits survive a failed save while untouched settings follow the se
     pl.offline.title,
   );
 
-  await button(page, m.back).click();
-  await openBusinessMenu(page, m.open);
-  await openMessageRow(page, m.rebook);
   await expect(message).toHaveValue(draft);
   await expect(days).toHaveValue('21');
+  await page.getByRole('button', { name: pl.visit.close, exact: true }).click();
+  await button(page, m.back).click();
+  await openBusinessMenu(page, m.open);
   await openMessageRow(page, m.hold);
   await expect(button(page, '30 min')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.getByRole('button', { name: pl.visit.close, exact: true }).click();
+  await openMessageRow(page, m.rebook);
+  await expect(message).toBeHidden();
+  await expect(button(page, '14')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: m.other, exact: true }).click();
+  await days.fill('21');
+  await page.getByRole('switch', { name: m.rebookText }).check();
+  await message.fill(draft);
   await button(page, m.save).click();
   await expect(page.getByText(m.saved, { exact: true })).toBeVisible();
   await button(page, m.back).click();

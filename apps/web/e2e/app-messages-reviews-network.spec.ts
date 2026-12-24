@@ -127,6 +127,7 @@ test('a stalled template load can be retried and a failed save keeps the draft',
     { ...location, rebookReminderText: draft, version: 2 },
   );
   await expect(page.getByText(m.saved)).toBeVisible();
+  await openMessageRow(page, m.rebook);
   await expect(field).toHaveValue(draft);
 });
 

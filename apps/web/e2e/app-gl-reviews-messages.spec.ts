@@ -141,6 +141,7 @@ for (const [locale, t] of [
       await button(t.messages.open).click();
       await openMessageRow(page, t.messages.rebook);
       const days = page.getByRole('textbox', { name: t.messages.rebookDays });
+      await page.getByRole('button', { name: t.messages.other, exact: true }).click();
       await days.fill('1000');
       await button(t.messages.save).click();
       await expect(days).toHaveValue('1000');

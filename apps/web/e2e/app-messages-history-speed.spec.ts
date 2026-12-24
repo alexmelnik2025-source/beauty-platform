@@ -78,10 +78,11 @@ test('typing and returning to message settings reuse the saved location', async 
   await field.press('End');
   await field.pressSequentially('12345');
   await expect(field).toHaveValue(location.rebookReminderText + '12345');
+  await page.getByRole('button', { name: pl.visit.close, exact: true }).click();
   await page.getByRole('button', { name: m.back, exact: true }).click();
   await openBusinessMenu(page, m.open);
   await openMessageRow(page, m.rebook);
-  await expect(field).toHaveValue(location.rebookReminderText + '12345');
+  await expect(field).toHaveValue(location.rebookReminderText);
   expect(reads).toBe(1);
 });
 

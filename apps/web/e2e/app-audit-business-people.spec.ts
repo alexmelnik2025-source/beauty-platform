@@ -165,16 +165,17 @@ for (const locale of LOCALES) {
             await button(page, t.messages.open).click();
             await expectReadError(page, t);
             await tapTwice(refresh);
+            await openMessageRow(page, t.messages.reminder);
             const save = button(page, t.messages.save);
             await expectAuditTextFits(save);
             await tapTwice(save);
             await expect(page.getByRole('status')).toHaveText(t.messages.nothing);
-            await openMessageRow(page, t.messages.reminder);
-            await button(page, t.messages.reminderNone).click();
+            const toggle = page.getByRole('switch', { name: t.messages.reminder, exact: true });
+            await expect(toggle).toBeChecked();
             await retryWrite(
               page,
               t,
-              save,
+              toggle,
               path,
               { version: 1, reminderHoursBefore: 0 },
               { ...location, version: 2, reminderHoursBefore: 0 },
