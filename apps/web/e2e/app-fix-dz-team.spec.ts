@@ -39,6 +39,7 @@ test.beforeEach(async ({ page }) => {
   });
   await reply(page, org + '/locations', [salon]);
   await reply(page, location + '/staff', staff);
+  await reply(page, location + '/reports/commissions', { staff: [] });
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.navigation.more, exact: true }).click();
   const label = button(page, pl.businessMenu.teamAndHours).getByText(pl.businessMenu.teamAndHours, {
@@ -61,7 +62,10 @@ test('team reloads its roster in place when the first membership read fails', as
   const alert = page.getByRole('alert');
   await expect(alert).toHaveText(pl.offline.title);
   await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
+  await button(page, 'Anna').click();
+  await button(page, pl.team.access).click();
   await expect(button(page, pl.team.invite + ': Anna')).toBeVisible();
+  await button(page, '‹ ' + pl.team.title).click();
   await expect(alert).toHaveCount(0);
   await expect(button(page, pl.day.refresh)).toHaveCount(0);
   expect(memberReads).toBe(2);
@@ -73,7 +77,10 @@ test('team hours retries a disconnected staff read and moves specialists within 
   await reply(page, org + '/members', []);
   await reply(page, org + '/invitations', []);
   await button(page, pl.businessMenu.teamAndHours).click();
+  await button(page, 'Anna').click();
+  await button(page, pl.team.access).click();
   await expect(button(page, pl.team.invite + ': Anna')).toBeVisible();
+  await button(page, '‹ ' + pl.team.title).click();
   let reads = 0;
   await page.route(location + '/staff', (route) => {
     if (++reads === 1) return route.abort('internetdisconnected');

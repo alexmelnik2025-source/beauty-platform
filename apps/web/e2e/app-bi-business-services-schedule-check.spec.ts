@@ -121,6 +121,7 @@ for (const locale of LOCALES)
         });
         await menu(page);
         await button(page, t.businessMenu.teamAndHours).click();
+        await button(page, 'Anna').click();
         const toggle = button(page, 'Anna · ' + t.team.languages);
         await target(toggle);
         await toggle.click();
@@ -134,6 +135,7 @@ for (const locale of LOCALES)
         }
         await group.getByRole('button', { name: t.profile.save }).click();
         await expectAuditTextFits(page.getByText('PL UA RU BY EN', { exact: true }));
+        await button(page, '‹ ' + t.team.title).click();
         await button(page, s.teamOpen).click();
         await target(button(page, 'Anna'));
         await button(page, 'Anna').click();

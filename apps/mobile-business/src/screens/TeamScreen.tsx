@@ -1,3 +1,5 @@
+import { TeamRates } from './TeamRates';
+import { rateSummary } from '../commissions';
 import { withNetworkTimeout } from './HistoryScreen';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { chipStyles } from './chipStyles';
@@ -90,11 +92,36 @@ export function TeamScreen(props: {
     ),
     t,
   );
+  const rates = useTeamRead(
+    useCallback(
+      () =>
+        canManageAccess
+          ? withNetworkTimeout(api.commissions(salon.orgId, salon.locationId))
+          : Promise.resolve(null),
+      [api, salon, canManageAccess],
+    ),
+    t,
+  );
+  const [selected, select] = useState(form?.staffMemberId ?? null);
+  const [accessOpen, setAccessOpen] = useState(!!form?.staffMemberId);
   const resources = [staff, members, invitations];
   const loadError = resources.find((part) => part.error)?.error;
   const team = resources.some((part) => part.data)
     ? teamOf(staff.data ?? [], members.data ?? [], invitations.data ?? [], salon.locationId)
     : null;
+  const row = canManageAccess
+    ? team?.specialists.find((entry) => entry.staff.id === selected)
+    : undefined;
+  const byId = new Map(rates.data?.staff.map((entry) => [entry.staffId, entry]));
+  const person = row && byId.get(row.staff.id);
+  const back = useCallback(() => {
+    if (!selected) return onBack();
+    select(null);
+    setAccessOpen(false);
+    setRemoveId(null);
+    setInfo('');
+    setError('');
+  }, [selected, onBack]);
   const accessReady =
     !!members.data &&
     !!invitations.data &&
@@ -110,11 +137,11 @@ export function TeamScreen(props: {
   useEffect(() => {
     if (rights && canManageAccess) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
+      back();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, rights, canManageAccess]);
+  }, [back, rights, canManageAccess]);
 
   function openForm(next: Form) {
     if (busy) return;
@@ -378,26 +405,15 @@ export function TeamScreen(props: {
     ) : null;
 
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      key={row?.staff.id ?? 'team'}
+      contentContainerStyle={styles.screen}
+      keyboardShouldPersistTaps="handled"
+    >
       <View style={styles.row}>
-        <Button kind="link" label={z.back} onPress={onBack} />
+        <Button kind="link" label={row ? '‹ ' + z.title : z.back} onPress={back} />
       </View>
-      <Heading>{z.title}</Heading>
-      <Button kind="secondary" label={t.schedule.teamOpen} onPress={props.onOpenHours} />
-      {canManageAccess && (
-        <Disclosure label={t.navigation.more}>
-          <View style={styles.row}>
-            <Button
-              kind="secondary"
-              label={t.rights.open}
-              onPress={() => {
-                setInfo('');
-                setRights(true);
-              }}
-            />
-          </View>
-        </Disclosure>
-      )}
+      <Heading>{row?.staff.displayName ?? z.title}</Heading>
       {info ? (
         <Text role="status" style={styles.info}>
           {info}
@@ -430,156 +446,254 @@ export function TeamScreen(props: {
         </>
       ) : null}
 
-      {form && !form.staffMemberId ? (
-        inviteForm
-      ) : canManageAccess ? (
+      {rates.error && canManageAccess && (
         <Button
-          label={z.newPerson}
-          disabled={busy || !accessReady}
-          onPress={() => openForm({ staffMemberId: null, name: null })}
+          kind="secondary"
+          label={t.reports.commissions + ' · ' + t.day.refresh}
+          onPress={() => void rates.reload()}
         />
-      ) : null}
-
-      {team === null ? (
-        !loadError ? (
-          <LoadingCards label={t.loading} />
-        ) : null
-      ) : (
+      )}
+      {row ? (
         <>
-          <Text role="heading" aria-level={2} style={styles.section}>
-            {z.specialists}
-          </Text>
-          {staff.data && team.specialists.length === 0 ? (
-            <Text style={styles.muted}>{z.none}</Text>
-          ) : null}
-          {team.specialists.length > 0 ? (
-            <Card>
-              {team.specialists.map((row, index) => (
-                <View
-                  key={row.staff.id}
-                  style={[styles.tableRow, index > 0 && styles.tableDivider]}
-                >
-                  {canManageAccess && accessReady && row.state === 'none' ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={fill(z.inviteFor, { name: row.staff.displayName })}
-                      accessibilityState={{
-                        expanded: form?.staffMemberId === row.staff.id,
-                        disabled: busy,
-                      }}
-                      disabled={busy}
-                      onPress={() => {
-                        if (form?.staffMemberId === row.staff.id) closeForm();
-                        else openForm({ staffMemberId: row.staff.id, name: row.staff.displayName });
-                      }}
-                      style={styles.inviteRow}
-                    >
-                      <View style={styles.rowSummary}>
-                        <Text style={styles.name}>{row.staff.displayName}</Text>
-                        <Text style={styles.muted}>{z.noAccount}</Text>
-                      </View>
-                      <Text aria-hidden style={styles.muted}>
-                        {form?.staffMemberId === row.staff.id ? '▾' : '▸'}
-                      </Text>
-                    </Pressable>
-                  ) : (
-                    <Text style={styles.name}>{row.staff.displayName}</Text>
-                  )}
-                  {row.state === 'none' && form?.staffMemberId === row.staff.id ? inviteForm : null}
-                  <StaffLanguagesField
-                    locale={props.locale}
-                    staff={row.staff}
-                    t={t}
-                    editable={canManageAccess}
-                    onSave={async (languages) => {
-                      const updated = await api.setStaffLanguages(
-                        salon.orgId,
-                        salon.locationId,
-                        row.staff.id,
-                        languages,
-                      );
-                      staff.setData(
-                        (current) =>
-                          current?.map((entry) =>
-                            entry.id === updated.id
-                              ? { ...entry, languages: updated.languages }
-                              : entry,
-                          ) ?? null,
-                      );
-                    }}
-                  />
-                  {!canManageAccess ? null : row.state === 'account' ? (
-                    <>
-                      <Text style={styles.ok}>
-                        {row.member ? `${z.hasAccount} · ${row.member.user.email}` : z.hasAccount}
-                      </Text>
-                      {row.member ? removeButtons(row.member, row.staff.displayName) : null}
-                    </>
-                  ) : row.state === 'invited' ? (
-                    <>
-                      <Text style={styles.waiting}>
-                        {[z.invited, row.invitation.email, row.invitation.phone]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </Text>
+          {person && (
+            <TeamRates
+              api={api}
+              salon={salon}
+              t={t}
+              locale={props.locale}
+              person={person}
+              onSaved={rates.setData}
+            />
+          )}
+          <Card>
+            <StaffLanguagesField
+              locale={props.locale}
+              staff={row.staff}
+              t={t}
+              onSave={async (languages) => {
+                const updated = await api.setStaffLanguages(
+                  salon.orgId,
+                  salon.locationId,
+                  row.staff.id,
+                  languages,
+                );
+                staff.setData(
+                  (current) =>
+                    current?.map((entry) =>
+                      entry.id === updated.id ? { ...entry, languages: updated.languages } : entry,
+                    ) ?? null,
+                );
+              }}
+            />
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={z.access}
+              accessibilityState={{ expanded: accessOpen }}
+              disabled={busy}
+              style={[styles.inviteRow, styles.tableDivider]}
+              onPress={() => setAccessOpen(!accessOpen)}
+            >
+              <Text style={[styles.text, styles.rowSummary]}>{z.access}</Text>
+              <Text style={[styles.name, { flexShrink: 1 }]}>
+                {!accessReady
+                  ? '…'
+                  : row.state === 'account'
+                    ? z.hasAccount
+                    : row.state === 'invited'
+                      ? z.invited
+                      : t.reports.commissionNone}
+              </Text>
+              <Text aria-hidden style={styles.muted}>
+                {accessOpen ? '▾' : '›'}
+              </Text>
+            </Pressable>
+            {accessOpen && accessReady && (
+              <>
+                {row.state === 'none' && (
+                  <>
+                    <Text style={styles.muted}>{z.noAccount}</Text>
+                    {form?.staffMemberId === row.staff.id ? (
+                      inviteForm
+                    ) : (
                       <Button
-                        kind="link"
-                        disabled={busy || !mayCancelInvitation(salon.role, row.invitation.role)}
-                        label={z.cancelInvitation}
-                        a11yLabel={`${z.cancelInvitation}: ${row.staff.displayName}`}
-                        onPress={() => void cancel(row.invitation.id)}
+                        label={z.invite}
+                        a11yLabel={fill(z.inviteFor, { name: row.staff.displayName })}
+                        disabled={busy}
+                        onPress={() =>
+                          openForm({ staffMemberId: row.staff.id, name: row.staff.displayName })
+                        }
                       />
-                    </>
-                  ) : null}
-                </View>
-              ))}
-            </Card>
-          ) : null}
-
-          {canManageAccess && team.managers.length > 0 ? (
-            <>
-              <Text role="heading" aria-level={2} style={styles.section}>
-                {z.managers}
-              </Text>
-              <Card>
-                {team.managers.map((m, index) => (
-                  <View
-                    key={m.membershipId}
-                    style={[styles.tableRow, index > 0 && styles.tableDivider]}
-                  >
-                    <Text style={styles.name}>{m.user.name}</Text>
-                    <Text style={styles.muted}>{`${roleName(m.role)} · ${m.user.email}`}</Text>
-                    {removeButtons(m, m.user.name)}
-                  </View>
-                ))}
-              </Card>
-            </>
-          ) : null}
-
-          {canManageAccess && team.invitations.length > 0 ? (
-            <>
-              <Text role="heading" aria-level={2} style={styles.section}>
-                {z.invitations}
-              </Text>
-              <Card>
-                {team.invitations.map((i, index) => (
-                  <View key={i.id} style={[styles.tableRow, index > 0 && styles.tableDivider]}>
-                    <Text style={styles.name}>{i.email}</Text>
+                    )}
+                  </>
+                )}
+                {row.state === 'account' ? (
+                  <>
+                    <Text style={styles.ok}>
+                      {row.member ? `${z.hasAccount} · ${row.member.user.email}` : z.hasAccount}
+                    </Text>
+                    {row.member ? removeButtons(row.member, row.staff.displayName) : null}
+                  </>
+                ) : row.state === 'invited' ? (
+                  <>
                     <Text style={styles.waiting}>
-                      {[roleName(i.role), i.phone].filter(Boolean).join(' · ')}
+                      {[z.invited, row.invitation.email, row.invitation.phone]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </Text>
                     <Button
                       kind="link"
-                      disabled={busy || !mayCancelInvitation(salon.role, i.role)}
+                      disabled={busy || !mayCancelInvitation(salon.role, row.invitation.role)}
                       label={z.cancelInvitation}
-                      a11yLabel={`${z.cancelInvitation}: ${i.email}`}
-                      onPress={() => void cancel(i.id)}
+                      a11yLabel={`${z.cancelInvitation}: ${row.staff.displayName}`}
+                      onPress={() => void cancel(row.invitation.id)}
                     />
-                  </View>
-                ))}
-              </Card>
-            </>
+                  </>
+                ) : null}
+              </>
+            )}
+          </Card>
+        </>
+      ) : (
+        <>
+          {!canManageAccess && (
+            <Text role="heading" aria-level={2} style={styles.section}>
+              {z.specialists}
+            </Text>
+          )}
+          {staff.data && team?.specialists.length === 0 ? (
+            <Text style={styles.muted}>{z.none}</Text>
           ) : null}
+          {team && team.specialists.length > 0 ? (
+            <Card>
+              {team.specialists.map((row, index) => {
+                const rate = canManageAccess && byId.get(row.staff.id);
+                const summary = rate ? rateSummary(rate, t, props.locale) : '';
+                return (
+                  <View
+                    key={row.staff.id}
+                    style={[styles.tableRow, index > 0 && styles.tableDivider]}
+                  >
+                    {canManageAccess ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={row.staff.displayName}
+                        accessibilityHint={summary}
+                        style={styles.inviteRow}
+                        onPress={() => {
+                          select(row.staff.id);
+                          setAccessOpen(form?.staffMemberId === row.staff.id);
+                          setInfo('');
+                          setError('');
+                        }}
+                      >
+                        <View style={styles.rowSummary}>
+                          <Text style={styles.name}>{row.staff.displayName}</Text>
+                          {!!summary && (
+                            <Text
+                              style={[
+                                styles.muted,
+                                summary === z.unset && { color: colors.danger },
+                              ]}
+                            >
+                              {summary}
+                            </Text>
+                          )}
+                        </View>
+                        <Text aria-hidden style={styles.muted}>
+                          ›
+                        </Text>
+                      </Pressable>
+                    ) : (
+                      <>
+                        <Text style={styles.name}>{row.staff.displayName}</Text>
+                        <StaffLanguagesField locale={props.locale} staff={row.staff} t={t} />
+                      </>
+                    )}
+                  </View>
+                );
+              })}
+            </Card>
+          ) : null}
+
+          {form && !form.staffMemberId ? (
+            inviteForm
+          ) : canManageAccess ? (
+            <Button
+              kind="secondary"
+              label={z.newPerson}
+              disabled={busy || !accessReady}
+              onPress={() => openForm({ staffMemberId: null, name: null })}
+            />
+          ) : null}
+
+          <Button kind="secondary" label={t.schedule.teamOpen} onPress={props.onOpenHours} />
+          {canManageAccess && (
+            <Disclosure label={t.navigation.more}>
+              <View style={styles.row}>
+                <Button
+                  kind="secondary"
+                  label={t.rights.open}
+                  onPress={() => {
+                    setInfo('');
+                    setRights(true);
+                  }}
+                />
+              </View>
+            </Disclosure>
+          )}
+          {team === null ? (
+            !loadError ? (
+              <LoadingCards label={t.loading} />
+            ) : null
+          ) : (
+            <>
+              {canManageAccess && team.managers.length > 0 ? (
+                <>
+                  <Text role="heading" aria-level={2} style={styles.section}>
+                    {z.managers}
+                  </Text>
+                  <Card>
+                    {team.managers.map((m, index) => (
+                      <View
+                        key={m.membershipId}
+                        style={[styles.tableRow, index > 0 && styles.tableDivider]}
+                      >
+                        <Text style={styles.name}>{m.user.name}</Text>
+                        <Text style={styles.muted}>{`${roleName(m.role)} · ${m.user.email}`}</Text>
+                        {removeButtons(m, m.user.name)}
+                      </View>
+                    ))}
+                  </Card>
+                </>
+              ) : null}
+
+              {canManageAccess && team.invitations.length > 0 ? (
+                <>
+                  <Text role="heading" aria-level={2} style={styles.section}>
+                    {z.invitations}
+                  </Text>
+                  <Card>
+                    {team.invitations.map((i, index) => (
+                      <View key={i.id} style={[styles.tableRow, index > 0 && styles.tableDivider]}>
+                        <Text style={styles.name}>{i.email}</Text>
+                        <Text style={styles.waiting}>
+                          {[roleName(i.role), i.phone].filter(Boolean).join(' · ')}
+                        </Text>
+                        <Button
+                          kind="link"
+                          disabled={busy || !mayCancelInvitation(salon.role, i.role)}
+                          label={z.cancelInvitation}
+                          a11yLabel={`${z.cancelInvitation}: ${i.email}`}
+                          onPress={() => void cancel(i.id)}
+                        />
+                      </View>
+                    ))}
+                  </Card>
+                </>
+              ) : null}
+            </>
+          )}
         </>
       )}
     </ScrollView>

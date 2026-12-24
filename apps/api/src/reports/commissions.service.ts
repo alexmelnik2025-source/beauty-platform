@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../common/audit.service';
-import { notFound } from '../common/app-exception';
+import { forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -18,7 +18,7 @@ export const commissionGrosze = (revenueGrosze: number, permille: number | null)
 /**
  * Task 373: "Prowizje" — each specialist's share of what their paid visits brought (price
  * minus discounts; tips are theirs anyway and are not part of it). Only owners and managers
- * of the location see and set them: a commission is a team member's pay, so it is not part
+ * of the location see them, and only owners set them: a commission is a team member's pay, so it is not part
  * of the staff list everyone in the salon reads. In the report a specialist with
  * "viewOwnEarnings" sees their own.
  */
@@ -42,7 +42,8 @@ export class CommissionsService {
     staffId: string,
     input: StaffCommissionInput,
   ): Promise<StaffCommissionsResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.readable(m, locationId);
+    if (m.role !== 'owner') throw forbidden();
     const data: { commissionPermille?: number | null; productCommissionPermille?: number } = {};
     if (input.commissionPercent !== undefined) {
       data.commissionPermille =

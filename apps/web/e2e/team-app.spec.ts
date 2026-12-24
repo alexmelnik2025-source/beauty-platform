@@ -110,8 +110,17 @@ test('the owner gives access from the business app: invite, cancel, remove (task
     await signInToApp(app, businessApp.url, OWNER);
     await openBusinessMenu(app, 'Zespół i grafik');
     await expect(app.getByRole('heading', { name: 'Zespół', exact: true })).toBeVisible();
-    await expect(app.getByText('Bez konta')).toHaveCount(2);
+    const openAccess = async (name: string) => {
+      await app.getByRole('button', { name, exact: true }).click();
+      await app.getByRole('button', { name: 'Dostęp do aplikacji' }).click();
+    };
+    const back = app.getByRole('button', { name: '‹ Zespół' });
+    await openAccess('Marek Wiśniewski');
+    await expect(app.getByText('Bez konta')).toBeVisible();
+    await back.click();
     await expect(app.getByText(`Właściciel · ${OWNER}`)).toBeVisible();
+    await openAccess('Kasia Nowak');
+    await expect(app.getByText('Bez konta')).toBeVisible();
     await app.getByRole('button', { name: 'Zaproś: Kasia Nowak' }).click();
     await expect(app.getByRole('heading', { name: 'Zaproś: Kasia Nowak' })).toBeVisible();
     await app.getByLabel('E-mail', { exact: true }).fill(KASIA);
@@ -123,8 +132,9 @@ test('the owner gives access from the business app: invite, cancel, remove (task
       app.getByText(`Zaproszenie wysłane, czeka · ${KASIA} · +48600100200`),
     ).toBeVisible();
 
-    // ── A manager: "+ Zaproś nową osobę" → role "Menedżer" ─────────────────
-    await app.getByRole('button', { name: '+ Zaproś nową osobę' }).click();
+    // ── A manager: "Zaproś do zespołu" → role "Menedżer" ─────────────────
+    await back.click();
+    await app.getByRole('button', { name: 'Zaproś do zespołu' }).click();
     await app.getByLabel('E-mail', { exact: true }).fill(ANIA);
     await app.getByRole('button', { name: 'Menedżer' }).click();
     await app.getByRole('button', { name: 'Wyślij zaproszenie' }).click();
@@ -158,6 +168,7 @@ test('the owner gives access from the business app: invite, cancel, remove (task
     // ── The owner sees her access and removes her again ───────────────────
     await app.getByRole('button', { name: '‹ Wróć' }).click();
     await openBusinessMenu(app, 'Zespół i grafik');
+    await openAccess('Kasia Nowak');
     await expect(app.getByText(`Ma dostęp · ${KASIA}`)).toBeVisible();
     await app.getByRole('button', { name: 'Usuń z zespołu: Kasia Nowak' }).click();
     await expect(app.getByText(/Usunąć: Kasia Nowak\?/)).toBeVisible();
