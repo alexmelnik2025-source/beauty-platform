@@ -29,6 +29,7 @@ import { errorText } from '../errors';
 import { formatDay, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import {
+  cartText,
   salonShopProduct,
   usedProductLists,
   visitProductLists,
@@ -36,6 +37,7 @@ import {
   type recentReads,
 } from '../shop';
 import { Button, colors, ErrorText, Pressable } from '../ui';
+import { quantityChange, removeReservations, visitRows } from '../visitQuantity';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 
 // Keep the last successful list on screen if a refresh fails.
@@ -209,8 +211,7 @@ function VisitProductsContent(props: Props) {
   const { api, t, locale, visitId } = props;
   const s = t.visitProducts;
   const [open, setOpen] = useState(false);
-  // Collapsing the list unmounts its buttons. Keep the pre-write IDs until reconciled.
-  const pendingReservations = useRef(new Map<string, VisitProducts>());
+  const [failures, setFailures] = useState<Record<string, QuantityFailure>>({});
   const lock = useProductLock();
   const { data, setData, feedback, refresh } = useVisitProductList(
     api,
@@ -221,8 +222,8 @@ function VisitProductsContent(props: Props) {
   );
   if (props.summaryOnly)
     return (
-      data?.reservations
-        .filter((row) => row.status === 'reserved')
+      (data && visitRows(data.reservations))
+        ?.filter((row) => row.status === 'reserved')
         .map((row) => (
           <Text key={row.id} style={styles.name}>
             {row.name} × {row.quantity}
@@ -241,7 +242,45 @@ function VisitProductsContent(props: Props) {
         </View>
       )
     );
-  const reserved = data.reservations.filter((r) => r.status !== 'cancelled');
+  const reserved = visitRows(data.reservations);
+  async function change(productId: string, direction: 1 | -1) {
+    if (!data || !lock.acquire()) return;
+    const pending = failures[productId]?.change;
+    const operation = pending ?? quantityChange(data, productId, direction);
+    let failure: QuantityFailure | undefined;
+    try {
+      const current = pending ? await withNetworkTimeout(api.visitProducts(visitId)) : data;
+      setData(await operation.run(api, visitId, current));
+    } catch (e) {
+      const current = await withNetworkTimeout(api.visitProducts(visitId)).catch(() => null);
+      if (current) setData(current);
+      if (!current || !operation.done(current)) {
+        const soldOut =
+          (e instanceof ApiError && e.code === 'OUT_OF_STOCK') ||
+          (direction === 1 && current?.available.some((p) => p.id === productId && !p.available));
+        if (soldOut && direction === 1 && !current) {
+          setData({
+            ...data,
+            available: data.available.map((p) =>
+              p.id === productId ? { ...p, available: false } : p,
+            ),
+          });
+        }
+        failure = soldOut
+          ? { message: s.unavailable }
+          : { message: errorText(e, t), change: operation };
+      }
+    } finally {
+      setFailures((previous) => {
+        const next = { ...previous };
+        if (failure) next[productId] = failure;
+        else delete next[productId];
+        return next;
+      });
+      invalidateProductLists(api);
+      lock.release();
+    }
+  }
   if (reserved.length === 0 && (!data.canChange || data.available.length === 0))
     return props.showEmpty ? <Text role="status">{visitProductsWords[locale].empty}</Text> : null;
   const reservedStatus = props.completed ? s.statusPickup : s.statusReserved;
@@ -254,7 +293,7 @@ function VisitProductsContent(props: Props) {
       </Text>
       {feedback}
       {reserved.map((r) => (
-        <View key={r.id} style={styles.row}>
+        <View key={r.key} style={styles.row}>
           <ProductDetails
             name={r.name}
             photoId={r.photoId}
@@ -280,18 +319,8 @@ function VisitProductsContent(props: Props) {
               label={s.giveBack}
               a11yLabel={`${s.giveBack}: ${r.name}`}
               action={async (retry) => {
-                if (retry) {
-                  const current = await withNetworkTimeout(api.visitProducts(visitId));
-                  if (
-                    !current.reservations.some(
-                      (item) => item.id === r.id && item.status === 'reserved',
-                    )
-                  ) {
-                    setData(current);
-                    return;
-                  }
-                }
-                setData(await withNetworkTimeout(api.unreserveProduct(visitId, r.id)));
+                const current = retry ? await withNetworkTimeout(api.visitProducts(visitId)) : data;
+                setData(await removeReservations(api, visitId, current, r.ids, setData));
               }}
             />
           ) : null}
@@ -308,24 +337,17 @@ function VisitProductsContent(props: Props) {
               data={data}
               locale={locale}
               close={() => setOpen(false)}
-              renderTile={(p, added) => (
+              renderTile={(p, quantity, removable) => (
                 <ProductTile
                   product={p}
                   price={money(p.priceGrosze)}
-                  added={added}
-                  api={api}
+                  quantity={quantity}
+                  removable={removable}
                   t={t}
-                  lock={lock}
-                  refresh={refresh}
-                  label={s.reserve}
-                  a11yLabel={`${s.reserve}: ${p.name}`}
-                  action={async () => {
-                    const pending = pendingReservations.current;
-                    const previous = pending.get(p.id);
-                    if (!previous) pending.set(p.id, data);
-                    setData(await reserveOne(api, visitId, p.id, previous ?? data)(!!previous));
-                    pending.delete(p.id);
-                  }}
+                  locale={locale}
+                  busy={lock.busy}
+                  failure={failures[p.id]}
+                  change={(direction) => void change(p.id, direction)}
                 />
               )}
             />
@@ -348,7 +370,7 @@ function ProductPicker({
   data: VisitProducts;
   locale: Locale;
   close: () => void;
-  renderTile: (product: Product, added: boolean) => React.ReactElement;
+  renderTile: (product: Product, quantity: number, removable: boolean) => React.ReactElement;
 }) {
   const words = visitProductsWords[locale];
   const [query, setQuery] = useState('');
@@ -372,7 +394,13 @@ function ProductPicker({
   const selected = data.reservations.filter(
     (r) => r.status === 'reserved' || r.status === 'handed',
   );
-  const ids = new Set(selected.map((r) => r.productId));
+  const quantities = new Map<string, number>();
+  const removable = new Set<string>();
+  for (const r of selected) {
+    if (!r.productId) continue;
+    quantities.set(r.productId, (quantities.get(r.productId) ?? 0) + r.quantity);
+    if (r.status === 'reserved') removable.add(r.productId);
+  }
   const count = selected.reduce((sum, r) => sum + r.quantity, 0);
 
   return (
@@ -447,7 +475,9 @@ function ProductPicker({
                 {words.noResults}
               </Text>
             }
-            renderItem={({ item }) => renderTile(item, ids.has(item.id))}
+            renderItem={({ item }) =>
+              renderTile(item, quantities.get(item.id) ?? 0, removable.has(item.id))
+            }
           />
           {!keyboard && (
             <View style={styles.footer}>
@@ -470,10 +500,33 @@ function ProductPicker({
   );
 }
 
-function ProductTile(props: ActionProps & { product: Product; added: boolean; price: string }) {
-  const { product: p, added, price, t, lock } = props;
-  const { failure, press } = useProductAction(props);
-  const disabled = added || !p.available || lock.busy;
+type QuantityFailure = { message: string; change?: ReturnType<typeof quantityChange> };
+
+function ProductTile({
+  product: p,
+  quantity,
+  removable,
+  price,
+  t,
+  locale,
+  busy,
+  failure,
+  change,
+}: {
+  product: Product;
+  quantity: number;
+  removable: boolean;
+  price: string;
+  t: Dictionary;
+  locale: Locale;
+  busy: boolean;
+  failure?: QuantityFailure;
+  change: (direction: 1 | -1) => void;
+}) {
+  const added = quantity > 0;
+  const plus = t.visitProducts.reserve + ': ' + p.name;
+  const minus = cartText[locale].decrease + ': ' + p.name;
+  const retry = failure?.change;
   const volume = p.name.match(/(?:^|[\s·,(-]+)(\d+(?:[.,]\d+)?)\s*(ml|мл)\)?$/i);
   const name = (volume?.index ? p.name.slice(0, volume.index).trim() : p.name).replace(
     /(\d)\s+(ml|мл)(?![a-zа-я])/gi,
@@ -487,45 +540,51 @@ function ProductTile(props: ActionProps & { product: Product; added: boolean; pr
       <View style={styles.tile}>
         <View style={styles.image}>
           <ProductPhoto id={p.photoId} name={p.name} />
-          {!failure || added ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={props.a11yLabel}
-              accessibilityState={{ disabled, selected: added }}
-              aria-pressed={added}
-              disabled={disabled}
-              style={[
-                styles.plus,
-                added && styles.checked,
-                !added && !p.available && { opacity: 0.45 },
-              ]}
-              onPress={() => void press()}
-            >
-              <Text
-                allowFontScaling={false}
-                style={{ fontSize: 22, color: added ? colors.success : colors.card }}
-              >
-                {added ? '✓' : '+'}
-              </Text>
-            </Pressable>
-          ) : null}
         </View>
-        <Text numberOfLines={2} accessibilityLabel={p.name} style={styles.tileName}>
+        <Text accessibilityLabel={p.name} style={styles.tileName}>
           {name}
         </Text>
         {!!details && <Text style={styles.details}>{details}</Text>}
+        {!p.available && !added && !failure && (
+          <Text style={styles.muted}>{t.visitProducts.unavailable}</Text>
+        )}
         <Text style={styles.tilePrice}>{price}</Text>
-        {!p.available && !added && <Text style={styles.muted}>{t.visitProducts.unavailable}</Text>}
-        {failure && !added && (
-          <>
-            <ErrorText>{failure.message}</ErrorText>
-            <Button
-              label={t.retry}
-              a11yLabel={`${t.retry}: ${props.a11yLabel}`}
-              disabled={disabled}
-              onPress={() => void press()}
-            />
-          </>
+        <View style={[styles.counter, added && styles.selected]}>
+          {added && (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={minus}
+                disabled={busy || !removable || !!retry}
+                onPress={() => change(-1)}
+                style={[styles.center, !removable && styles.dim]}
+              >
+                <Text style={styles.sign}>−</Text>
+              </Pressable>
+              <Text adjustsFontSizeToFit numberOfLines={1} style={styles.quantity}>
+                {quantity}
+              </Text>
+            </>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={plus}
+            accessibilityHint={!p.available ? t.visitProducts.unavailable : undefined}
+            disabled={busy || !p.available || !!retry}
+            onPress={() => change(1)}
+            style={[styles.center, !added && styles.full, !p.available && styles.dim]}
+          >
+            <Text style={[styles.sign, !added && styles.dark]}>+</Text>
+          </Pressable>
+        </View>
+        {failure && <ErrorText>{failure.message}</ErrorText>}
+        {retry && (
+          <Button
+            label={t.retry}
+            a11yLabel={t.retry + ': ' + (retry.direction === 1 ? plus : minus)}
+            disabled={busy}
+            onPress={() => change(retry.direction)}
+          />
         )}
       </View>
     </View>
@@ -829,20 +888,20 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginBottom: 4,
   },
-  plus: {
-    position: 'absolute',
-    bottom: 2,
-    right: 2,
-    backgroundColor: colors.ink,
-    borderRadius: 22,
+  counter: {
+    marginTop: 4,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.background,
   },
-  checked: {
-    backgroundColor: colors.successSurface,
-    borderColor: colors.successBorder,
-    borderWidth: 1,
-  },
+  selected: { backgroundColor: colors.ink },
+  full: { flex: 1 },
+  dim: { opacity: 0.45 },
+  sign: { fontSize: 22, color: colors.card },
+  dark: { color: colors.ink },
+  quantity: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.card },
   tileName: { fontSize: 14, fontWeight: '600', color: colors.ink },
   details: { fontSize: 13, color: colors.muted },
   tilePrice: { fontSize: 16, fontWeight: '700', color: colors.ink, marginTop: 'auto' },

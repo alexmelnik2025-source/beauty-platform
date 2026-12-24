@@ -194,17 +194,17 @@ for (const [index, locale] of auditLocales.entries()) {
       await signIn(page, email, locale);
       await open(visit, 'confirmed');
       await button(labels.add).click();
-      for (const product of [oil, wax]) {
-        await button(labels.reserve + ': ' + product.name).click();
-        await expect(button(labels.reserve + ': ' + product.name)).toHaveAttribute(
-          'aria-pressed',
-          'true',
-        );
+      async function addOne(name: string) {
+        const plus = button(labels.reserve + ': ' + name);
+        await plus.click();
+        await expect(plus.locator('..').getByText('1', { exact: true })).toBeVisible();
       }
+      for (const product of [oil, wax]) await addOne(product.name);
       await button(visitProductsWords[locale].done).click();
       for (const product of [oil, wax])
         await expect(button(labels.giveBack + ': ' + product.name)).toBeVisible();
       const original = (await reservations(base)).reservations;
+      expect(original.map((r) => r.quantity)).toEqual([1, 1]);
       expect(original.map((r) => r.productId).sort()).toEqual([oil.id, wax.id].sort());
       day.setUTCHours(13);
       const moved = await json<Visit>(
@@ -309,11 +309,7 @@ for (const [index, locale] of auditLocales.entries()) {
       await button(labels.add).click();
       const removeWax = button(labels.giveBack + ': ' + wax.name);
       await expect(removeWax).toHaveCount(0);
-      await button(labels.reserve + ': ' + wax.name).click();
-      await expect(button(labels.reserve + ': ' + wax.name)).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
+      await addOne(wax.name);
       await button(visitProductsWords[locale].done).click();
       await expect(removeWax).toBeVisible();
     });

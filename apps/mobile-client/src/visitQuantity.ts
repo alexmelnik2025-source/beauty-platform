@@ -1,0 +1,94 @@
+import { ApiError, type ClientApi, type VisitProducts } from './api';
+import { withNetworkTimeout } from './withNetworkTimeout';
+
+type Reservation = VisitProducts['reservations'][number];
+
+export function visitRows(items: Reservation[]) {
+  const groups = new Map<string, Reservation & { key: string; ids: string[] }>();
+  for (const item of items) {
+    if (item.status === 'cancelled') continue;
+    const key = JSON.stringify([item.productId ?? item.id, item.unitPriceGrosze, item.status]);
+    const group = groups.get(key);
+    if (!group) groups.set(key, { ...item, key, ids: [item.id] });
+    else {
+      group.quantity += item.quantity;
+      group.totalGrosze += item.totalGrosze;
+      group.ids.push(item.id);
+    }
+  }
+  return [...groups.values()];
+}
+
+const reserved = (data: VisitProducts, id: string) =>
+  data.reservations.some((r) => r.id === id && r.status === 'reserved');
+
+// Only cancel the original IDs, even if a retry follows another addition.
+export async function removeReservations(
+  api: ClientApi,
+  visitId: string,
+  data: VisitProducts,
+  ids: string[],
+  update: (data: VisitProducts) => void,
+) {
+  for (const id of ids) {
+    if (!reserved(data, id)) continue;
+    data = await withNetworkTimeout(api.unreserveProduct(visitId, id));
+    update(data);
+  }
+  return data;
+}
+
+// Keep the identity of both sides of a change across a lost response or a closed picker.
+export function quantityChange(before: VisitProducts, productId: string, direction: 1 | -1) {
+  const rows = before.reservations.filter(
+    (r) => r.productId === productId && r.status === 'reserved',
+  );
+  const target = direction === -1 ? (rows.find((r) => r.quantity === 1) ?? rows[0]) : undefined;
+  const quantity = target ? target.quantity - 1 : 1;
+  const previous = new Set(before.reservations.map((r) => r.id));
+  const created = (data: VisitProducts) =>
+    data.reservations.find(
+      (r) => r.productId === productId && r.quantity === quantity && !previous.has(r.id),
+    );
+  function done(data: VisitProducts) {
+    return target ? !reserved(data, target.id) : !!created(data);
+  }
+  async function apply(api: ClientApi, visitId: string, data: VisitProducts) {
+    if (done(data) || !data.canChange || (direction === -1 && !target)) return data;
+    // Secure a smaller legacy reservation first. A failed POST must leave the original intact.
+    if (quantity && !created(data)) {
+      if (!data.available.find((p) => p.id === productId)?.available)
+        throw new ApiError(409, 'Unavailable', 'OUT_OF_STOCK');
+      data = await api.reserveProduct(visitId, productId, quantity);
+    }
+    if (!target || !reserved(data, target.id)) return data;
+    if (quantity && created(data)?.status !== 'reserved')
+      throw new TypeError('Missing replacement');
+    try {
+      return await api.unreserveProduct(visitId, target.id);
+    } catch (error) {
+      if (!quantity) throw error;
+      // The deletion may have succeeded. Roll back only our own replacement
+      // and only while the original is still held.
+      const current = await api.visitProducts(visitId);
+      if (!reserved(current, target.id)) return current;
+      const replacement = created(data);
+      if (replacement && reserved(current, replacement.id)) {
+        await api.unreserveProduct(visitId, replacement.id);
+      }
+      throw error;
+    }
+  }
+
+  // A timeout ends the wait, not the write. A retry can observe the completed
+  // change on the server or join the same request, but cannot race a second POST.
+  let pending: Promise<VisitProducts> | undefined;
+  function run(api: ClientApi, visitId: string, data: VisitProducts) {
+    if (done(data)) return Promise.resolve(data);
+    pending ??= apply(api, visitId, data).finally(() => {
+      pending = undefined;
+    });
+    return withNetworkTimeout(pending);
+  }
+  return { direction, done, run };
+}

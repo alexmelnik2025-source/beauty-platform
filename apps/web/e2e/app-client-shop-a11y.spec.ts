@@ -281,8 +281,8 @@ test('photos, wishes and reservation actions stay readable and tappable at 130% 
   const picker = page.getByTestId('visit-product-picker');
   const selected = picker.getByRole('button', { name: 'Odbiorę przy wizycie: ' + product.name });
   await expectTarget(selected);
-  await expect(selected).toHaveAttribute('aria-pressed', 'true');
-  await expect(selected).toBeDisabled();
+  await expectTarget(picker.getByRole('button', { name: 'Zmniejsz ilość: ' + product.name }));
+  await expect(selected).toBeEnabled();
   await expectTarget(picker.getByRole('button', { name: 'Gotowe' }));
   await expectTarget(picker.getByRole('button', { name: 'Zamknij' }));
 });
