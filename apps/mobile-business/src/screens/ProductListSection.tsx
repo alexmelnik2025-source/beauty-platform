@@ -5,7 +5,6 @@ import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import {
   memo,
-  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -143,7 +142,17 @@ export function ProductListSection(props: {
   const [writeOff, setWriteOff] = useFormDraft('products.writeOff', { quantity: '', note: '' });
   /** Task 522: "Szukaj" over the list (name or barcode). */
   const [search, setSearch] = useState('');
-  const query = useDeferredValue(search.trim());
+  const normalized = search.trim().toLocaleLowerCase();
+  const [delayed, setDelayed] = useState('');
+  useEffect(() => {
+    if (!normalized) {
+      setDelayed('');
+      return;
+    }
+    const timer = setTimeout(() => setDelayed(normalized), 120);
+    return () => clearTimeout(timer);
+  }, [normalized]);
+  const query = normalized ? delayed : '';
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -209,6 +218,14 @@ export function ProductListSection(props: {
     historyRequest.current = null;
     setHistory(null);
   };
+
+  const toggleProduct = useMemo(
+    () => (id: string | null) => {
+      closeHistory();
+      setExpandedId(id);
+    },
+    [],
+  );
 
   const readHistory = async (id: string, rows: StockHistory['movements'] | null = null) => {
     if (historyRequest.current?.id === id && historyRequest.current.pending) return;
@@ -812,10 +829,7 @@ export function ProductListSection(props: {
             onReload={onReload}
             locale={props.locale}
             expanded={expandedId === x.id}
-            onToggle={(id) => {
-              closeHistory();
-              setExpandedId(id);
-            }}
+            onToggle={toggleProduct}
           >
             {expandedId === x.id ? (
               <>

@@ -1,9 +1,17 @@
-import { useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  type ComponentProps,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Text, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
   type Locale,
+  type ShopOrders,
   type ShippingAction,
   type ShippingOrder,
 } from '../api';
@@ -12,8 +20,26 @@ import { errorText } from '../errors';
 import { FormField, FieldError, FieldGroup } from '../formFields';
 import type { Dictionary } from '../i18n';
 import { shippingDone, shippingErrorPath } from '../shipping';
-import { Button, Card, colors } from '../ui';
+import { Button as ActionButton, Card, colors } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+import { SalonReadCache } from './HistoryScreen';
+
+export const reservations = {
+  open: new SalonReadCache<ShopOrders>(),
+  done: new SalonReadCache<ShopOrders>(),
+};
+
+// Only controls need to observe the screen-wide write lock.
+export const OrdersBusy = createContext(false);
+export function OrderButton(props: ComponentProps<typeof ActionButton>) {
+  const busy = useContext(OrdersBusy);
+  return <ActionButton {...props} disabled={busy || props.disabled} />;
+}
+
+function TrackingField(props: ComponentProps<typeof FormField>) {
+  const busy = useContext(OrdersBusy);
+  return <FormField {...props} editable={!busy && props.editable} />;
+}
 
 export function OrderRowMenu({
   t,
@@ -24,7 +50,7 @@ export function OrderRowMenu({
 }: {
   t: Dictionary;
   label: string;
-  disabled: boolean;
+  disabled?: boolean;
   onCancel?: () => void;
   children?: ReactNode;
 }) {
@@ -32,7 +58,7 @@ export function OrderRowMenu({
   return (
     <View style={{ maxWidth: '100%' }}>
       <View style={{ minWidth: 44, alignSelf: 'flex-start' }}>
-        <Button
+        <OrderButton
           kind="secondary"
           compact
           label="⋯"
@@ -44,7 +70,7 @@ export function OrderRowMenu({
       </View>
       {expanded && children}
       {expanded && onCancel && (
-        <Button kind="link" disabled={disabled} label={label} onPress={onCancel} />
+        <OrderButton kind="link" disabled={disabled} label={label} onPress={onCancel} />
       )}
     </View>
   );
@@ -157,17 +183,17 @@ export function ShippingOrderRow({
         {!form && !shippingDone(order) && (
           <>
             {order.status === 'new' && (
-              <Button
+              <OrderButton
                 disabled={busy}
                 label={s.accept}
                 onPress={() => change({ status: 'accepted' })}
               />
             )}
             {order.status === 'accepted' && (
-              <Button disabled={busy} label={s.ship} onPress={() => show('ship')} />
+              <OrderButton disabled={busy} label={s.ship} onPress={() => show('ship')} />
             )}
             {order.status === 'shipped' && (
-              <Button
+              <OrderButton
                 disabled={busy}
                 label={s.deliver}
                 onPress={() => change({ status: 'delivered' })}
@@ -181,7 +207,7 @@ export function ShippingOrderRow({
             <FieldGroup error={error?.field === 'carrier' ? error.text : undefined}>
               <Text>{s.carrier}</Text>
               {(Object.keys(carriers) as Carrier[]).map((key) => (
-                <Button
+                <OrderButton
                   key={key}
                   disabled={busy}
                   kind="secondary"
@@ -195,7 +221,7 @@ export function ShippingOrderRow({
               ))}
             </FieldGroup>
             <Text>{s.tracking}</Text>
-            <FormField
+            <TrackingField
               accessibilityLabel={s.tracking}
               value={tracking}
               editable={!busy}
@@ -213,7 +239,7 @@ export function ShippingOrderRow({
                 borderColor: colors.line,
               }}
             />
-            <Button
+            <OrderButton
               busy={saving}
               disabled={disabled}
               label={s.ship}
@@ -228,7 +254,7 @@ export function ShippingOrderRow({
             <Text role="alert" accessibilityLiveRegion="polite">
               {s.confirm}
             </Text>
-            <Button
+            <OrderButton
               busy={saving}
               disabled={disabled}
               label={s.cancel}
@@ -237,7 +263,9 @@ export function ShippingOrderRow({
             />
           </>
         )}
-        {form && <Button kind="link" disabled={busy} label={s.back} onPress={() => show(null)} />}
+        {form && (
+          <OrderButton kind="link" disabled={busy} label={s.back} onPress={() => show(null)} />
+        )}
         {error && !error.field && <FieldError message={error.text} />}
       </Card>
     </View>

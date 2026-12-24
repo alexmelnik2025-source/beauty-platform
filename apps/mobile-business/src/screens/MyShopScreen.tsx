@@ -1,4 +1,3 @@
-import { withNetworkTimeout } from './HistoryScreen';
 import { screenRead } from '../network';
 import { useTabPage } from '../tabPage';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -10,6 +9,7 @@ import { ShopOrdersScreen } from './ShopOrdersScreen';
 import { pickupQuantity } from './pickupQuantity';
 import { fill } from '../i18n';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
+import { inventoryCache } from './ProductSalesSection';
 import { ProductListSection } from './ProductListSection';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
 import type { SalonChoice } from './SalonsScreen';
@@ -30,12 +30,14 @@ export function MyShopScreen(props: {
   const inventoryRevision = useRef(0);
   const updateProducts = (products: Product[]) => {
     inventoryRevision.current++;
+    inventoryCache.clear(salon);
     setInventory((current) => current && { ...current, products });
   };
   const [error, setError] = useState<string | null>(null);
   const pendingRead = useRef<AbortController | null>(null);
   const load = useCallback(
-    async function readProducts() {
+    async function readProducts(force = true) {
+      if (force) inventoryCache.clear(salon);
       pendingRead.current?.abort();
       const revision = ++inventoryRevision.current;
       const controller = screenRead(() => {
@@ -44,8 +46,10 @@ export function MyShopScreen(props: {
       pendingRead.current = controller;
       setError(null);
       try {
-        const list = await withNetworkTimeout(
-          api.products(salon.orgId, salon.locationId, controller.signal),
+        const list = await inventoryCache.read(
+          salon,
+          () => api.products(salon.orgId, salon.locationId, controller.signal),
+          salon.orgId + '/' + salon.locationId,
           controller.signal,
         );
         if (revision === inventoryRevision.current) {
@@ -57,7 +61,7 @@ export function MyShopScreen(props: {
         }
       }
     },
-    [api, salon.orgId, salon.locationId, t],
+    [api, salon, salon.orgId, salon.locationId, t],
   );
 
   useEffect(() => {
@@ -66,7 +70,7 @@ export function MyShopScreen(props: {
       return;
     }
     if (tab !== 'products') return;
-    void load();
+    void load(false);
     return () => {
       inventoryRevision.current++;
       pendingRead.current?.abort();
