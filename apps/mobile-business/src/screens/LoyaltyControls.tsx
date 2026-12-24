@@ -172,11 +172,15 @@ export function Setting({
       accessibilityLabel={label}
       accessibilityValue={{ text: value }}
       onPress={onPress}
-      style={[styles.row, styles.line]}
+      style={[styles.row, styles.wrap, styles.line]}
     >
-      <Text style={[styles.text, styles.flex]}>{label}</Text>
-      <Text style={[styles.bold, { maxWidth: '48%', textAlign: 'right' }]}>{value}</Text>
-      <Text style={styles.muted}>›</Text>
+      <Text style={[styles.text, { flexBasis: 105, flexGrow: 1 }]}>{label}</Text>
+      <View style={[styles.row, { maxWidth: '100%', marginStart: 'auto' }]}>
+        <Text style={[styles.bold, { flexShrink: 1, textAlign: 'right', paddingStart: 2 }]}>
+          {value}
+        </Text>
+        <Text style={styles.muted}>›</Text>
+      </View>
     </Pressable>
   );
 }
@@ -235,8 +239,8 @@ export const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   box: {
-    width: 24,
-    height: 24,
+    minWidth: 24,
+    minHeight: 24,
     borderWidth: 1,
     borderRadius: 6,
     borderColor: colors.muted,
@@ -284,7 +288,8 @@ export const styles = StyleSheet.create({
   segment: {
     minHeight: 44,
     flexGrow: 1,
-    flexBasis: 120,
+    minWidth: 120,
+    maxWidth: '100%',
     justifyContent: 'center',
     padding: 5,
     borderRadius: 9,
