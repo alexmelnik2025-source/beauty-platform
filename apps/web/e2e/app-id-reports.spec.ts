@@ -97,12 +97,14 @@ test('one read per selection and one retry after losing the network', async ({ p
   const empty = page.getByText(t.reports.empty, { exact: true });
   await scaleAuditText(page, page.getByRole('heading', { name: t.reports.title, exact: true }));
   await expectAuditTextFits(empty);
+  await button(t.reports.custom).click();
   await button(t.reports.lastMonth).dblclick();
   await expect.poll(() => !!previous).toBe(true);
   const cancelled = page.waitForEvent(
     'requestfailed',
     (request) => request === previous!.request(),
   );
+  await button(t.reports.custom).click();
   await button(t.reports.last30).dblclick();
   expect((await cancelled).failure()?.errorText).toContain('ABORTED');
   await expectAuditTextFits(page.getByRole('alert'));
@@ -110,10 +112,12 @@ test('one read per selection and one retry after losing the network', async ({ p
   await expect(empty).toHaveCount(0);
   await page.getByRole('button', { name: t.offline.retry, exact: true }).click();
   await expect.poll(() => !!retry).toBe(true);
+  await button(t.reports.custom).click();
   await button(t.reports.last30).click();
   const url = new URL(retry!.request().url());
   await retry!.fulfill({ json: emptyReport(url) });
   await expectAuditTextFits(empty);
+  await button(t.reports.custom).click();
   await expect(button(t.reports.last30)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(starts).toEqual(['2026-11-01', '2026-10-01', '2026-10-20', '2026-10-20']);
@@ -151,6 +155,7 @@ test('refund, one grosz and a large payout fit at 320px with 130% text', async (
   await page.goto(app.url);
   await openBusinessMenu(page, t.reports.open);
   await scaleAuditText(page, page.getByRole('heading', { name: t.reports.title, exact: true }));
+  await page.getByTestId('report-open-team').click();
   const section = page.getByTestId('report-legacy-payouts');
   const payout = section.getByTestId('report-payout');
   await expect(payout).toHaveText(fill(t.reports.payoutTotal, { amount: '21 474 836,46 zł' }));
@@ -159,6 +164,8 @@ test('refund, one grosz and a large payout fit at 320px with 130% text', async (
   await expect(refunded).toHaveAccessibleName(/-0,01.*-0,02/);
   const first = section.getByRole('group', { name: /Anna Kowalska/ });
   await expect(first).toHaveAccessibleName(/0,01.*21\s474\s836,48/);
+  await page.getByRole('button', { name: '‹ ' + t.reports.title }).click();
+  await page.getByTestId('report-open-services').click();
   const days = page.getByTestId('report-days');
   await expectAuditTextFits(days.getByText('21 474 836,47 zł', { exact: true }));
   await expectAuditTextFits(days.getByText('-0,01 zł', { exact: true }));
@@ -192,6 +199,7 @@ test('commission retry keeps the edited value and refreshes the report once afte
   await page.goto(app.url);
   await openBusinessMenu(page, t.reports.open);
   await scaleAuditText(page, page.getByRole('heading', { name: t.reports.title, exact: true }));
+  await page.getByTestId('report-open-team').click();
   const section = page.getByTestId('report-commissions');
   const button = (name: string) => section.getByRole('button', { name, exact: true });
   await button(t.reports.commissionsSet).click();

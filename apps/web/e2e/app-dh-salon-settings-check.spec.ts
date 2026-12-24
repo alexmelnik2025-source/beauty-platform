@@ -161,6 +161,7 @@ for (const [locale, role, width] of [
         });
         await page.getByRole('tab', { name: t.navigation.more }).click();
         await button(page, t.reports.open).click();
+        await page.getByTestId('report-open-team').click();
         await button(page, t.reports.commissionsSet).click();
         const rate = page.getByRole('textbox', {
           name: t.reports.commissionProducts + ' % — Anna',

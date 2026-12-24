@@ -152,6 +152,7 @@ test('Base retries locally and a failed stocktake keeps both counts for the next
 test('a slow commissions request can be retried from the report', async ({ page }) => {
   await page.goto(app.url);
   await openBusinessMenu(page, t.reports.open);
+  await page.getByTestId('report-open-team').click();
   const section = page.getByTestId('report-commissions');
   const open = section.getByRole('button', { name: t.reports.commissionsSet });
   let reads = 0;

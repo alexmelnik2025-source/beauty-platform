@@ -1,169 +1,205 @@
 import { memo } from 'react';
 import { Text, View, StyleSheet } from 'react-native';
 import type { Locale, SalonReport } from '../api';
-import { percentText } from '../commissions';
 import { fill, type Dictionary } from '../i18n';
-import { reportAmounts } from '../reports';
-import { Card, colors, Disclosure } from '../ui';
+import { Card, colors, Pressable } from '../ui';
+import { reportCount, reportDate, reportLabels } from './reportLabels';
+
+export type ReportPage =
+  'services' | 'team' | 'products' | 'stock' | 'clients' | 'payments' | 'files';
+
+export function reportTitles(r: Dictionary['reports'], locale: Locale) {
+  const labels = reportLabels[locale];
+  return {
+    services: r.byService,
+    team: labels.team,
+    products: r.commissionProducts,
+    stock: labels.stock,
+    clients: r.clients,
+    payments: labels.payments,
+    files: labels.files,
+  };
+}
+
+export function ReportLink({
+  title,
+  value,
+  onPress,
+  testID,
+  expanded,
+}: {
+  title: string;
+  value?: string;
+  onPress: () => void;
+  testID?: string;
+  expanded?: boolean;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={value ? title + ' · ' + value : title}
+      accessibilityState={{ expanded }}
+      aria-expanded={expanded}
+      onPress={onPress}
+      style={({ pressed }) => [styles.link, pressed && { opacity: 0.6 }]}
+    >
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.value}>
+        {value ? value + ' ' : ''}
+        {expanded ? '⌄' : '›'}
+      </Text>
+    </Pressable>
+  );
+}
 
 export const ReportOverview = memo(function ReportOverview({
   report,
   r,
   money,
   locale,
+  open,
 }: {
   report: SalonReport;
   r: Dictionary['reports'];
   money: (n: number) => string;
   locale: Locale;
+  open: (page: ReportPage) => void;
 }) {
-  const { turnover, owner, payout } = reportAmounts(report);
-  const metrics = [
-    [r.turnover, turnover],
-    [r.ownerEarnings, owner],
-    [report.scope === 'own' ? r.ownPayout : r.teamPayout, payout],
-  ] as const;
-  const { series, servicesRanking } = report;
+  const labels = reportLabels[locale];
+  const titles = reportTitles(r, locale);
+  const { series = [], totals, products, stocktakes, deliveries, staff, payouts } = report;
   const highest = Math.max(0, ...series.map((p) => p.revenueGrosze));
   const lowest = Math.min(0, ...series.map((p) => p.revenueGrosze));
   const span = highest - lowest || 1;
+  const revenue = money(totals.revenueGrosze);
+  const stock = stocktakes.extraQuantity
+    ? ([labels.extra, stocktakes.extraQuantity] as const)
+    : stocktakes.missingQuantity
+      ? ([labels.missing, stocktakes.missingQuantity] as const)
+      : ([labels.received, deliveries.quantity] as const);
+  const rows: [ReportPage, string?][] = [
+    ['services', revenue],
+    ['team', reportCount(locale, 'staff', staff.length || payouts?.length || 0)],
+    ['products', money(products.totalGrosze)],
+  ];
+  if (report.scope === 'location')
+    rows.push([
+      'stock',
+      stock[0].toLocaleLowerCase(locale) + ' ' + fill(r.deliveriesPieces, { n: String(stock[1]) }),
+    ]);
+  rows.push(['clients', labels.clients], ['payments', reportCount(locale, 'paid', totals.paid)]);
+  if (
+    report.scope === 'location' ||
+    totals.visits > 0 ||
+    products.quantity > 0 ||
+    products.totalGrosze !== 0
+  )
+    rows.push(['files']);
   return (
-    <View style={{ gap: 10 }}>
-      <View testID="report-summary" style={styles.group}>
-        {metrics.map(
-          ([label, amount]) =>
-            amount !== null && (
-              <View
-                key={label}
-                accessible
-                role="group"
-                accessibilityLabel={label + ' · ' + money(amount)}
-                style={styles.metric}
-              >
-                <Text style={styles.label}>{label}</Text>
-                <Text style={styles.amount}>{money(amount)}</Text>
-              </View>
-            ),
-        )}
-      </View>
-      {series.length > 0 && (
+    <>
+      <View testID="report-summary">
         <Card>
-          <Text accessibilityRole="header" style={styles.title}>
-            {report.granularity === 'month' ? r.chartMonths : r.chartDays}
-          </Text>
-          <View style={styles.chart}>
-            {series.map((point) => (
+          <View accessible role="group" accessibilityLabel={labels.revenue + ' · ' + revenue}>
+            <Text style={styles.label}>{labels.revenue}</Text>
+            <Text style={styles.amount}>{revenue}</Text>
+          </View>
+          {series.length > 0 && (
+            <>
               <View
-                key={point.key}
-                accessible
-                accessibilityRole="image"
-                accessibilityLabel={point.key + ' · ' + money(point.revenueGrosze)}
-                style={styles.column}
+                style={styles.chart}
+                role="group"
+                accessibilityLabel={report.granularity === 'month' ? r.chartMonths : r.chartDays}
               >
-                <View
-                  style={{
-                    position: 'absolute',
-                    bottom: (80 * (Math.max(0, -lowest) + Math.min(0, point.revenueGrosze))) / span,
-                    height: (80 * Math.abs(point.revenueGrosze)) / span,
-                    backgroundColor: colors.ink,
-                    left: 0,
-                    right: 0,
-                    maxWidth: 40,
-                  }}
-                />
+                {series.map((point) => (
+                  <View
+                    key={point.key}
+                    accessible
+                    accessibilityRole="image"
+                    accessibilityLabel={
+                      reportDate(point.key, locale) + ' · ' + money(point.revenueGrosze)
+                    }
+                    style={styles.column}
+                  >
+                    <View
+                      style={[
+                        styles.fill,
+                        {
+                          bottom: (70 * (-lowest + Math.min(0, point.revenueGrosze))) / span,
+                          height: (70 * Math.abs(point.revenueGrosze)) / span,
+                        },
+                      ]}
+                    />
+                  </View>
+                ))}
               </View>
-            ))}
-          </View>
-          <View style={styles.axis}>
-            <Text>{series[0]?.key}</Text>
-            {series.length > 1 && <Text>{series[series.length - 1]?.key}</Text>}
-          </View>
-        </Card>
-      )}
-      {(['best', 'worst'] as const).map((key) => (
-        <Card key={key}>
-          <Text accessibilityRole="header" style={styles.title}>
-            {r[key]}
-          </Text>
-          {servicesRanking[key].length ? (
-            servicesRanking[key].map((row) => (
-              <Text key={row.id}>
-                {row.name} · {fill(r.weekdayVisits, { n: String(row.completed) })} ·{' '}
-                {money(row.revenueGrosze)}
-              </Text>
-            ))
-          ) : (
-            <Text style={styles.label}>{r.noSales}</Text>
+              <View style={styles.axis}>
+                <Text style={styles.label}>{reportDate(series[0]!.key, locale)}</Text>
+                {series.length > 1 && (
+                  <Text style={styles.label}>
+                    {reportDate(series[series.length - 1]!.key, locale)}
+                  </Text>
+                )}
+              </View>
+            </>
           )}
         </Card>
-      ))}
-      {servicesRanking.unsold.length > 0 && (
-        <Disclosure label={r.unsold}>
-          {servicesRanking.unsold.map((row) => (
-            <Text key={row.id}>
-              {row.name} · {money(row.priceGrosze)}
-            </Text>
-          ))}
-        </Disclosure>
-      )}
-      {report.payouts.length > 0 && (
-        <Card>
-          <Text accessibilityRole="header" style={styles.title}>
-            {report.scope === 'own' ? r.ownPayout : r.teamPayout}
-          </Text>
-          {report.payouts.map((row) => (
-            <View key={row.staffId} testID={`report-payout-${row.staffId}`}>
-              <Text accessibilityRole="header" style={styles.title}>
-                {row.name}
-              </Text>
-              <Text style={styles.payoutDetail}>
-                {fill(r.payoutDetail, {
-                  count: String(row.servicesCount),
-                  revenue: money(row.revenueGrosze),
-                  percent:
-                    row.commissionPercent === null
-                      ? r.commissionNone
-                      : `${percentText(row.commissionPercent, locale)} = ${money(row.commissionGrosze)}`,
-                  payout: money(row.payoutGrosze),
-                  tips: money(row.tipsGrosze),
-                })}
-                {row.productCommissionPercent > 0 &&
-                  fill(r.payoutRowProducts, {
-                    products: money(row.productsGrosze),
-                    commission: `${percentText(row.productCommissionPercent, locale)} = ${money(row.productCommissionGrosze)}`,
-                  })}
-              </Text>
-            </View>
-          ))}
-        </Card>
-      )}
-    </View>
+      </View>
+      <View style={styles.links}>
+        {rows.map(([page, value], i) => (
+          <View key={page} style={i > 0 && styles.divider}>
+            <ReportLink
+              testID={'report-open-' + page}
+              title={titles[page]}
+              value={value}
+              onPress={() => open(page)}
+            />
+          </View>
+        ))}
+      </View>
+    </>
   );
 });
 
 const styles = StyleSheet.create({
-  payoutDetail: { paddingEnd: 8 },
-  group: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  metric: {
-    flexBasis: 220,
-    flexShrink: 1,
-    maxWidth: '100%',
-    flexGrow: 1,
+  links: {
     backgroundColor: colors.card,
-    borderRadius: 14,
-    padding: 10,
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 14,
   },
-  title: { color: colors.ink, fontSize: 16, fontWeight: '600' },
+  divider: { borderTopWidth: 1, borderTopColor: colors.line },
+  link: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 6,
+    paddingVertical: 9,
+    minHeight: 44,
+  },
+  title: { color: colors.ink, fontSize: 15, fontWeight: '600', flexGrow: 1, maxWidth: '100%' },
+  value: { color: colors.muted, fontSize: 15, marginLeft: 'auto', maxWidth: '100%' },
   label: { color: colors.muted, fontSize: 14 },
-  amount: { color: colors.ink, fontWeight: '700', fontSize: 20 },
+  amount: { color: colors.ink, fontWeight: '800', fontSize: 30 },
   chart: {
-    height: 81,
+    height: 71,
+    marginTop: 8,
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 1,
+    gap: 2,
     borderBottomWidth: 1,
     borderColor: colors.line,
   },
-  column: { flex: 1, height: 80 },
+  fill: {
+    position: 'absolute',
+    backgroundColor: colors.tabActive,
+    left: 0,
+    right: 0,
+    maxWidth: 40,
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+  },
+  column: { flex: 1, height: 70 },
   axis: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
 });
