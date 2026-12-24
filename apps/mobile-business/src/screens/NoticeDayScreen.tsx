@@ -6,7 +6,7 @@ import { dayTitle, visitsOfDay, type DayVisit } from '../day';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Button, ErrorText, Heading } from '../ui';
-import { LoadingSkeleton, withNetworkTimeout } from './HistoryScreen';
+import { type SalonReadCache, LoadingSkeleton, withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 import { dayVisitLabel } from './useDayList';
 
@@ -14,6 +14,7 @@ type Props = {
   api: BusinessApi;
   salon: SalonChoice;
   date: string;
+  days?: SalonReadCache<DayVisit[]>;
   locale: Locale;
   t: Dictionary;
   onBack: () => void;
@@ -25,11 +26,12 @@ export function NoticeDayScreen(props: Props) {
   return <DayContent key={JSON.stringify([salon.orgId, salon.locationId, date])} {...props} />;
 }
 
-function DayContent({ api, salon, date, locale, t, onBack, onVisit }: Props) {
-  const [visits, setVisits] = useState<DayVisit[] | null>(null);
+function DayContent({ days, api, salon, date, locale, t, onBack, onVisit }: Props) {
+  const [visits, setVisits] = useState<DayVisit[] | null>(days?.peek(salon, date) ?? null);
   const [failure, setFailure] = useState<unknown>(null);
   const [revision, retry] = useState(0);
   useEffect(() => {
+    if (days?.peek(salon, date)) return;
     const controller = screenRead(() => retry((n) => n + 1));
     setFailure(null);
     void withNetworkTimeout(
@@ -37,13 +39,16 @@ function DayContent({ api, salon, date, locale, t, onBack, onVisit }: Props) {
       controller.signal,
     )
       .then((calendar) => {
-        if (!controller.signal.aborted) setVisits(visitsOfDay(calendar, date));
+        if (controller.signal.aborted) return;
+        const next = visitsOfDay(calendar, date);
+        if (next.length) days?.set(salon, next, date);
+        setVisits(next);
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) setFailure(cause);
       });
     return () => controller.abort();
-  }, [api, salon.orgId, salon.locationId, date, revision]);
+  }, [api, days, salon, salon.orgId, salon.locationId, date, revision]);
   const message = failure ? errorText(failure, t) : null;
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>

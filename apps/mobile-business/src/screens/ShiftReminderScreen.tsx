@@ -18,12 +18,7 @@ const ShiftVisits = memo(function ShiftVisits({
     <>
       {' '}
       {schedule?.map((v, i) => (
-        <Card key={i}>
-          <View accessible style={s.row}>
-            <Text style={s.label}>{v.time}</Text>
-            <Text style={[s.label, { flex: 1, textAlign: 'left' }]}>{v.customer || walkIn}</Text>
-          </View>
-        </Card>
+        <ShiftVisit key={i} time={v.time} customer={v.customer || walkIn} />
       ))}
     </>
   );
@@ -222,4 +217,21 @@ const s = StyleSheet.create({
   later: { justifyContent: 'center', minHeight: 44 },
   hint: { color: colors.muted, fontSize: 14 },
   error: { backgroundColor: colors.card, padding: 10, borderRadius: 12 },
+});
+
+const ShiftVisit = memo(function ShiftVisit({
+  time,
+  customer,
+}: {
+  time: string;
+  customer: string;
+}) {
+  return (
+    <Card>
+      <View accessible style={s.row}>
+        <Text style={s.label}>{time}</Text>
+        <Text style={[s.label, { flex: 1, textAlign: 'left' }]}>{customer}</Text>
+      </View>
+    </Card>
+  );
 });
