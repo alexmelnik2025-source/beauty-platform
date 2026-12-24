@@ -144,6 +144,7 @@ for (const width of [320, 390]) {
       await expect(card('Ewa')).toContainText('Do wypłaty · 0,00');
       await expect(card('Ewa')).not.toContainText('Prowizja od produktów');
       await openBusinessMenu(page, 'Raporty');
+      await page.getByTestId('report-open-team').click();
       const section = page.getByTestId('report-commissions');
       await section.getByRole('button', { name: 'Ustaw prowizje' }).click();
       const products = section.getByLabel('Produkty % — Anna');
@@ -158,6 +159,7 @@ for (const width of [320, 390]) {
       await expect(save).toBeDisabled();
       await expect(section).not.toContainText('zł');
       const payout = page.getByTestId('report-payout-anna');
+      await payout.getByRole('button').click();
       await expect(payout).toContainText(/produkty 20,00.*prowizja od produktów 10,5% = 2,10/);
       await expect(payout).toContainText('Do wypłaty: 47,10');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);

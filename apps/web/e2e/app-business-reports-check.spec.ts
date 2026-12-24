@@ -184,9 +184,13 @@ for (const locale of ['pl', 'ru'] as const)
         await button(r.today).click();
         await expect(summary).toContainText(money(12000));
         await button(r.month).click();
-        await expect(summary).toContainText(money(ownerIncome));
+        await expect(summary).toContainText(money(revenue));
+        await page.getByTestId('report-open-team').click();
+        await expect(page.getByTestId('report-team-totals')).toContainText(money(ownerIncome));
         const row = page.getByTestId('report-payout-other');
         await expect(row).toContainText(name);
+        await expect(row).not.toContainText(money(payout));
+        await row.getByRole('button').click();
         await expect(row).toContainText(money(payout));
         await button(r.commissionsSet).click();
         const list = page.getByTestId('commission-list');
@@ -194,6 +198,7 @@ for (const locale of ['pl', 'ru'] as const)
         await expect(list.getByLabel(r.commissionProducts + ' % — ' + name)).toHaveValue('10');
         await checkLayout(page);
         await aboveCapsule(page, list.getByText(r.commissionsSetHint));
+        await button('‹ ' + r.title).click();
         await button(r.custom).click();
         await page.getByLabel(t.schedule.from, { exact: true }).fill('2026-03-05');
         await page.getByLabel(t.schedule.to, { exact: true }).fill('2026-03-12');
@@ -204,8 +209,9 @@ for (const locale of ['pl', 'ru'] as const)
         ]);
         const query = new URL(request.url()).searchParams;
         expect([query.get('from'), query.get('to')]).toEqual(['2026-03-05', '2026-03-12']);
-        await button(r.details).click();
+        await expect(button(r.details)).toHaveCount(0);
         await expect(page.getByText(r.empty, { exact: true })).toBeVisible();
+        await page.getByTestId('report-open-team').click();
         await expect(row).toHaveCount(0);
         await checkLayout(page);
       });
@@ -236,10 +242,12 @@ for (const locale of ['pl', 'ru'] as const)
           });
         });
         const { button, summary } = await open(page, 'staff');
-        await expect(summary).toContainText(r.ownPayout);
+        await expect(summary).not.toContainText(r.ownPayout);
+        await page.getByTestId('report-open-team').click();
+        await expect(page.getByTestId('report-team-totals')).toContainText(r.ownPayout);
         await expect(page.getByTestId('report-payout-staff')).toContainText('Anna');
         await expect(page.getByText(r.teamPayout, { exact: true })).toHaveCount(0);
-        await expect(summary).not.toContainText(r.ownerEarnings);
+        await expect(page.getByTestId('report-team-totals')).not.toContainText(r.ownerEarnings);
         await expect(page.locator('body')).not.toContainText(money(ownerIncome));
         await expect(page.getByText(name)).toHaveCount(0);
         await expect(page.getByTestId('report-commissions')).toHaveCount(0);

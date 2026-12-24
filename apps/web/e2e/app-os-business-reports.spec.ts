@@ -124,8 +124,14 @@ for (const width of [320, 390]) {
       expect(await page.evaluate(() => innerWidth)).toBe(width);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const summary = page.getByTestId('report-summary');
-      for (const value of ['125,00', '95,00', '32,00'])
-        await expect(summary.getByText(new RegExp(value))).toBeInViewport({ ratio: 1 });
+      await expect(summary.getByText(/120,00/)).toBeInViewport({ ratio: 1 });
+      await page.getByTestId('report-open-team').click();
+      for (const value of ['125,00', '95,00', '32,00']) {
+        const metric = page.getByTestId('report-team-totals').getByText(new RegExp(value));
+        await metric.scrollIntoViewIfNeeded();
+        await expect(metric).toBeInViewport({ ratio: 1 });
+      }
+      await button('‹ ' + r.title).click();
       for (const [label, request] of [
         [r.today, '2026-12-08/2026-12-08/day'],
         [r.month, '2026-12-01/2026-12-08/day'],
@@ -145,8 +151,12 @@ for (const width of [320, 390]) {
       await page.getByLabel('Do', { exact: true }).fill('2026-04-04');
       await button(r.showReport).click();
       await expect.poll(() => requests.at(-1)).toBe('2026-01-15/2026-04-04/month');
-      await expect(page.getByText(r.chartMonths)).toBeVisible();
+      await expect(page.getByRole('group', { name: r.chartMonths })).toBeVisible();
+      await page.getByTestId('report-open-team').click();
+      await page.getByTestId('report-payout-m').getByRole('button').click();
       await expect(page.getByText(/Do wypłaty: 32,00/)).toBeVisible();
+      await button('‹ ' + r.title).click();
+      await page.getByTestId('report-open-products').click();
       await expect(page.getByText('Szampon', { exact: true })).toBeVisible();
     });
   });
