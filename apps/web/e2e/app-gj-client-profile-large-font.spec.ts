@@ -21,7 +21,7 @@ async function doubleText(sample: Locator) {
   const size = () => sample.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   const normal = await size();
   await sample.page().addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
-  expect(await size()).toBeCloseTo(normal * 2, 1);
+  await expect.poll(size).toBeCloseTo(normal * 2, 1);
 }
 
 async function fits(item: Locator) {
