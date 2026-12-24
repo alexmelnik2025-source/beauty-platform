@@ -159,10 +159,15 @@ function SalonPermissions(props: Props) {
     const existing = categoriesById.get(categoryId);
     return categoryId === 'new' || existing ? categoryForm(existing ?? null, catalog) : null;
   }, [catalog, categoryId, categoriesById]);
-  const catForm = savedCategory && {
-    name: categoryDraft?.name ?? savedCategory.name,
-    permissions: { ...savedCategory.permissions, ...categoryDraft?.permissions },
-  };
+  const categoryPermissions = useMemo(
+    () => savedCategory && { ...savedCategory.permissions, ...categoryDraft?.permissions },
+    [savedCategory, categoryDraft?.permissions],
+  );
+  const catForm = savedCategory &&
+    categoryPermissions && {
+      name: categoryDraft?.name ?? savedCategory.name,
+      permissions: categoryPermissions,
+    };
   const active = useRef<AbortController | null>(null);
   const [loadFailure, setLoadFailure] = useState<{ cause: unknown } | null>(null);
   const load = useCallback(
@@ -488,6 +493,25 @@ function SalonPermissions(props: Props) {
     );
   }
 
+  const visiblePermissions =
+    showConfirmed && savedCategory ? savedCategory.permissions : categoryPermissions;
+  const categorySwitches = useMemo(
+    () =>
+      visiblePermissions &&
+      catalog &&
+      catalog.map(({ key }) => (
+        <CategoryPermission
+          key={key}
+          permission={key}
+          label={permissionLabel(key, t)}
+          on={visiblePermissions[key]}
+          busy={busy}
+          onChange={toggleCategoryPermission}
+        />
+      )),
+    [catalog, t, visiblePermissions, busy, toggleCategoryPermission],
+  );
+
   function categoryEditor() {
     if (!catForm || !catalog || !savedCategory) return null;
     const dirty =
@@ -527,16 +551,7 @@ function SalonPermissions(props: Props) {
             ! {nameError}
           </Text>
         ) : null}
-        {catalog.map(({ key }) => (
-          <CategoryPermission
-            key={key}
-            permission={key}
-            label={permissionLabel(key, t)}
-            on={showConfirmed ? savedCategory.permissions[key] : catForm.permissions[key]}
-            busy={busy}
-            onChange={toggleCategoryPermission}
-          />
-        ))}
+        {categorySwitches}
         {dirty ? (
           <Text role="status" style={styles.label}>
             {t.navigation.unsaved}
