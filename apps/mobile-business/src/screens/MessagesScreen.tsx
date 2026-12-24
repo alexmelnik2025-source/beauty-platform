@@ -277,7 +277,7 @@ export function MessagesScreen(props: {
           accessibilityLabel={title + ' — ' + value}
           aria-expanded={selected === kind}
           accessibilityState={{ expanded: selected === kind }}
-          style={styles.summary}
+          style={[styles.summary, key && styles.switchSummary]}
           onPress={open}
         >
           <View style={{ flex: 1, gap: 3 }}>
@@ -763,11 +763,11 @@ const styles = StyleSheet.create({
   messageRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
     paddingVertical: 10,
   },
+  switchSummary: { paddingRight: 8 },
   summary: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { fontSize: 16, fontWeight: '600', color: colors.ink },
   screen: { padding: 20, gap: 12 },
