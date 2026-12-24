@@ -136,39 +136,45 @@ it('keeps the booking indicator mounted and delivers the salon to the latest han
   expect(loaded).toHaveBeenCalledWith(salon);
 });
 
-it('reports expiry once at the minute boundary even when the parent replaces onResult', async () => {
-  jest.useFakeTimers();
-  const entry = {
-    id: 'gb',
-    salon: { timezone: 'Europe/Warsaw' },
-    offer: {
-      date: '2027-01-15',
-      time: '12:00',
-      expiresAt: new Date(Date.now() + 61000).toISOString(),
-    },
-  } as ClientWaitlistEntry;
-  const result = jest.fn<(action: string) => void>();
-  const render = () =>
-    act(async () =>
-      root.render(
-        createElement(WaitlistOfferCard, {
-          entry,
-          api,
-          t,
-          locale: 'pl',
-          onSessionEnded: noop,
-          onResult: (action) => result(action),
-        }),
-      ),
-    );
-  await render();
-  await act(async () => {
-    jest.advanceTimersByTime(60999);
-  });
-  expect(result).not.toHaveBeenCalled();
-  await act(async () => {
-    jest.advanceTimersByTime(1);
-  });
-  await render();
-  expect(result.mock.calls).toEqual([['offerGone']]);
-});
+it.each(['normal', 'clock jump'])(
+  'reports expiry once even when the parent replaces onResult (%s)',
+  async (mode) => {
+    jest.useFakeTimers();
+    const entry = {
+      id: 'gb',
+      salon: { timezone: 'Europe/Warsaw' },
+      offer: {
+        date: '2027-01-15',
+        time: '12:00',
+        expiresAt: new Date(Date.now() + 61000).toISOString(),
+      },
+    } as ClientWaitlistEntry;
+    const result = jest.fn<(action: string) => void>();
+    const render = () =>
+      act(async () =>
+        root.render(
+          createElement(WaitlistOfferCard, {
+            entry,
+            api,
+            t,
+            locale: 'pl',
+            onSessionEnded: noop,
+            onResult: (action) => result(action),
+          }),
+        ),
+      );
+    await render();
+    await act(async () => {
+      if (mode === 'clock jump') {
+        jest.setSystemTime(Date.now() + 61000);
+        jest.advanceTimersByTime(999);
+      } else jest.advanceTimersByTime(60999);
+    });
+    expect(result).not.toHaveBeenCalled();
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    await render();
+    expect(result.mock.calls).toEqual([['offerGone']]);
+  },
+);

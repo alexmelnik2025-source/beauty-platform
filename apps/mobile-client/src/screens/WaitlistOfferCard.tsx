@@ -42,14 +42,18 @@ export function WaitlistOfferCard({
   useEffect(() => {
     setBusy(false);
     let timer: ReturnType<typeof setTimeout>;
+    let displayed: number | undefined;
     const deadline = parseInstant(offer.expiresAt);
     function tick() {
-      const now = Date.now();
-      const remaining = minutesLeft(offer.expiresAt, now);
-      setLeft(remaining);
+      const ms = deadline - Date.now();
+      const remaining = Number.isFinite(ms) ? Math.max(0, Math.ceil(ms / 60000)) : 0;
+      if (remaining !== displayed) {
+        displayed = remaining;
+        setLeft(remaining);
+      }
       if (!remaining) return;
-      // Wake at the next visible minute change, including the exact expiry.
-      timer = setTimeout(tick, deadline - now - (remaining - 1) * 60000);
+      // Detect wall-clock jumps promptly, but update React only when the label changes.
+      timer = setTimeout(tick, Math.min(1000, ms - (remaining - 1) * 60000));
     }
     tick();
     return () => {
