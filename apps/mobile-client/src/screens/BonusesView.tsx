@@ -17,25 +17,11 @@ export const BonusesView = memo(function BonusesView(props: {
   onBook: (slug: string, name: string) => void;
 }) {
   const { t, locale, items } = props;
-  const [showCouponHint, setShowCouponHint] = useState(false);
   return (
     <View style={{ gap: 16 }}>
       {items.length === 0 && <ProfileEmpty message={t.bonuses.empty} action={t.catalog.title} />}
       <Text style={styles.muted}>{t.bonuses.appOnly}</Text>
-      {items.some((card) => card.coupons.length > 0) && (
-        <View>
-          <View style={{ alignSelf: 'flex-start', minWidth: 44 }}>
-            <Button
-              kind="link"
-              label="ⓘ"
-              a11yLabel={t.bonuses.coupons}
-              expanded={showCouponHint}
-              onPress={() => setShowCouponHint((open) => !open)}
-            />
-          </View>
-          {showCouponHint && <Text style={styles.muted}>{t.bonuses.couponHint}</Text>}
-        </View>
-      )}
+      <CouponHint t={t} visible={items.some((card) => card.coupons.length > 0)} />
       {items.map((card) => (
         <BonusCard
           key={card.organization.id}
@@ -49,6 +35,25 @@ export const BonusesView = memo(function BonusesView(props: {
   );
 });
 
+function CouponHint({ t, visible }: { t: Dictionary; visible: boolean }) {
+  const [showCouponHint, setShowCouponHint] = useState(false);
+  if (!visible) return null;
+  return (
+    <View>
+      <View style={{ alignSelf: 'flex-start', minWidth: 44 }}>
+        <Button
+          kind="link"
+          label="ⓘ"
+          a11yLabel={t.bonuses.coupons}
+          expanded={showCouponHint}
+          onPress={() => setShowCouponHint((open) => !open)}
+        />
+      </View>
+      {showCouponHint && <Text style={styles.muted}>{t.bonuses.couponHint}</Text>}
+    </View>
+  );
+}
+
 const BonusCard = memo(function BonusCard({
   t,
   locale,
@@ -60,7 +65,6 @@ const BonusCard = memo(function BonusCard({
   card: ClientLoyaltyCard;
   onBook: (slug: string, name: string) => void;
 }) {
-  const [showHistory, setShowHistory] = useState(false);
   const tier = tierText(t, card, locale);
 
   return (
@@ -123,28 +127,7 @@ const BonusCard = memo(function BonusCard({
           </View>
         ) : null}
 
-        {card.history.length ? (
-          <View style={{ gap: 6, marginTop: 10 }}>
-            <Button
-              kind="link"
-              label={showHistory ? t.bonuses.hideHistory : t.bonuses.showHistory}
-              expanded={showHistory}
-              onPress={() => setShowHistory((v) => !v)}
-            />
-            {showHistory ? (
-              <>
-                <View role="list" aria-label={t.bonuses.history}>
-                  <HistoryRows card={card} t={t} locale={locale} />
-                </View>
-                <Text style={styles.muted}>
-                  {fill(t.bonuses.lifetime, {
-                    count: bonusMoney(card.lifetimeEarned, locale, false, card.currency),
-                  })}
-                </Text>
-              </>
-            ) : null}
-          </View>
-        ) : null}
+        <BonusHistory card={card} t={t} locale={locale} />
 
         {card.bookingSlug ? (
           <View style={{ marginTop: 10 }}>
@@ -159,6 +142,41 @@ const BonusCard = memo(function BonusCard({
     </View>
   );
 });
+
+function BonusHistory({
+  card,
+  t,
+  locale,
+}: {
+  card: ClientLoyaltyCard;
+  t: Dictionary;
+  locale: Locale;
+}) {
+  const [showHistory, setShowHistory] = useState(false);
+  if (!card.history.length) return null;
+  return (
+    <View style={{ gap: 6, marginTop: 10 }}>
+      <Button
+        kind="link"
+        label={showHistory ? t.bonuses.hideHistory : t.bonuses.showHistory}
+        expanded={showHistory}
+        onPress={() => setShowHistory((v) => !v)}
+      />
+      {showHistory ? (
+        <>
+          <View role="list" aria-label={t.bonuses.history}>
+            <HistoryRows card={card} t={t} locale={locale} />
+          </View>
+          <Text style={styles.muted}>
+            {fill(t.bonuses.lifetime, {
+              count: bonusMoney(card.lifetimeEarned, locale, false, card.currency),
+            })}
+          </Text>
+        </>
+      ) : null}
+    </View>
+  );
+}
 
 function HistoryRows({
   card,
