@@ -1,5 +1,5 @@
 import { MarketAddress } from './MarketAddress';
-import { useId, useState, useCallback, useEffect, useRef } from 'react';
+import { memo, useEffectEvent, useId, useState, useCallback, useEffect, useRef } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import { ApiError, myDataFileName, ClientApi, type Locale } from '../api';
 import { withNetworkTimeout } from '../withNetworkTimeout';
@@ -24,6 +24,7 @@ async function readSummary(api: ClientApi, signal: AbortSignal) {
     ({ tokenStore }) => tokenStore,
     () => null,
   );
+  if (signal.aborted) return;
   const token = await store?.get();
   if (signal.aborted) return;
   // Private browsing can leave the current session in memory only.
@@ -47,7 +48,7 @@ async function readSummary(api: ClientApi, signal: AbortSignal) {
   return person.receiveVisitSummary ?? true;
 }
 
-export function ProfileSettings(props: {
+type SettingsProps = {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
@@ -56,79 +57,10 @@ export function ProfileSettings(props: {
   onSessionEnded: () => void;
   busy: ReadonlySet<string>;
   runAction: (key: string, action: () => Promise<void>) => Promise<void>;
-}) {
-  const { api, t, locale, onSessionEnded, busy, runAction } = props;
-  const summaryErrorId = useId();
-  const [summary, setSummary] = useState<boolean>();
-  const [summaryError, setSummaryError] = useState<{ cause: unknown; next?: boolean }>();
-  const [attempt, setAttempt] = useState(0);
-  const current = useRef<AbortController | null>(null);
-  const [pending, setPending] = useState(false);
-  useEffect(() => {
-    const request = new AbortController();
-    current.current = request;
-    setSummary(undefined);
-    setSummaryError(undefined);
-    setPending(false);
-    withNetworkTimeout(readSummary(api, request.signal))
-      .then(
-        (value) => {
-          if (!request.signal.aborted) setSummary(value);
-        },
-        (cause) => {
-          if (request.signal.aborted) return;
-          if (sessionEnded(api, cause)) onSessionEnded();
-          else setSummaryError({ cause });
-        },
-      )
-      .finally(() => {
-        request.abort();
-        if (current.current === request) current.current = null;
-      });
-    return () => {
-      current.current?.abort();
-      current.current = null;
-    };
-  }, [api, onSessionEnded, attempt]);
+};
 
-  const summaryMessage = summaryError ? errorText(summaryError.cause, t) : undefined;
-  async function toggleSummary(next: boolean) {
-    if (summary === undefined || current.current) return;
-    const request = new AbortController();
-    current.current = request;
-    setPending(true);
-    setSummaryError(undefined);
-    setSummary(next);
-    try {
-      await withNetworkTimeout(api.setReceiveVisitSummary(next));
-    } catch (cause) {
-      if (request.signal.aborted) return;
-      if (sessionEnded(api, cause)) return onSessionEnded();
-      let failure = cause;
-      if (isNetworkError(cause)) {
-        try {
-          const saved = await withNetworkTimeout(readSummary(api, request.signal));
-          if (request.signal.aborted || saved === next) return;
-          if (saved === undefined) {
-            setSummary(undefined);
-            return;
-          }
-        } catch (error) {
-          if (request.signal.aborted) return;
-          if (sessionEnded(api, error)) return onSessionEnded();
-          failure = error;
-        }
-      }
-      setSummary(summary);
-      setSummaryError({ cause: failure, next });
-    } finally {
-      request.abort();
-      if (current.current === request) {
-        current.current = null;
-        setPending(false);
-      }
-    }
-  }
+export const ProfileSettings = memo(function ProfileSettings(props: SettingsProps) {
+  const { api, t, locale, onSessionEnded, busy, runAction } = props;
   // Task 97: "Download my data" (GDPR), as on the site.
   const [downloadError, setDownloadError] = useState<{ cause: unknown } | null>(null);
   const downloadData = useCallback(async () => {
@@ -191,46 +123,7 @@ export function ProfileSettings(props: {
           <View style={styles.divider}>
             <MarketAddress locale={locale} t={t} />
           </View>
-          <View style={styles.divider}>
-            <View
-              role={summaryMessage ? 'group' : undefined}
-              aria-describedby={summaryMessage ? summaryErrorId : undefined}
-              style={styles.row}
-            >
-              <ProfileIcon name="summary" />
-              <Text style={styles.label}>{words.summary}</Text>
-              <Switch
-                {...(Platform.OS === 'web' ? { activeThumbColor: colors.card } : {})}
-                trackColor={{ true: colors.ink, false: colors.placeholder }}
-                thumbColor={colors.card}
-                accessibilityRole={Platform.OS === 'web' ? undefined : 'switch'}
-                style={Platform.OS === 'web' ? styles.webSwitch : switchTouchTarget}
-                accessibilityHint={summaryMessage}
-                accessibilityLabel={words.summary}
-                accessibilityState={{
-                  checked: summary ?? true,
-                  disabled: pending || summary === undefined,
-                  busy: pending,
-                }}
-                value={summary ?? true}
-                disabled={pending || summary === undefined}
-                onValueChange={toggleSummary}
-              />
-            </View>
-            {summaryMessage && <ErrorText nativeID={summaryErrorId}>{summaryMessage}</ErrorText>}
-            {summaryError && (
-              <Button
-                kind="link"
-                label={t.retry}
-                a11yLabel={`${t.retry}: ${words.summary}`}
-                onPress={() => {
-                  if (summaryError.next !== undefined) return void toggleSummary(summaryError.next);
-                  setSummaryError(undefined);
-                  setAttempt((n) => n + 1);
-                }}
-              />
-            )}
-          </View>
+          <SummarySetting api={api} t={t} locale={locale} onSessionEnded={onSessionEnded} />
           <View style={styles.divider}>
             <Pressable
               accessibilityRole="button"
@@ -290,7 +183,152 @@ export function ProfileSettings(props: {
       </View>
     </>
   );
-}
+});
+
+// Adding the refresh control on the first profile tab remounts the web scroll
+// content. Hand off only a confirmed value during that same React commit.
+const remountSummary = new WeakMap<ClientApi, { session: number; value: boolean }>();
+
+const SummarySetting = memo(function SummarySetting({
+  api,
+  t,
+  locale,
+  onSessionEnded,
+}: Pick<SettingsProps, 'api' | 't' | 'locale' | 'onSessionEnded'>) {
+  const words = profileWords[locale];
+  const summaryErrorId = useId();
+  const [summary, setSummary] = useState<boolean>();
+  const [summaryError, setSummaryError] = useState<{ cause: unknown; next?: boolean }>();
+  const [attempt, setAttempt] = useState(0);
+  const current = useRef<AbortController | null>(null);
+  const [pending, setPending] = useState(false);
+  const session = api.sessionId;
+  const endSession = useEffectEvent(onSessionEnded);
+  const confirmedSummary = useEffectEvent(() => (pending || summaryError ? undefined : summary));
+  useEffect(() => {
+    const saved = remountSummary.get(api);
+    if (!attempt && saved && saved.session === session && api.signedIn) {
+      remountSummary.delete(api);
+      setSummary(saved.value);
+      return cleanup;
+    }
+    const request = new AbortController();
+    current.current = request;
+    setSummary(undefined);
+    setSummaryError(undefined);
+    setPending(false);
+    withNetworkTimeout(readSummary(api, request.signal))
+      .then(
+        (value) => {
+          if (!request.signal.aborted) setSummary(value);
+        },
+        (cause) => {
+          if (request.signal.aborted) return;
+          if (sessionEnded(api, cause)) endSession();
+          else setSummaryError({ cause });
+        },
+      )
+      .finally(() => {
+        request.abort();
+        if (current.current === request) current.current = null;
+      });
+    return cleanup;
+
+    function cleanup() {
+      const value = confirmedSummary();
+      if (!current.current && value !== undefined) {
+        const confirmed = { session, value };
+        remountSummary.set(api, confirmed);
+        queueMicrotask(() => {
+          if (remountSummary.get(api) === confirmed) remountSummary.delete(api);
+        });
+      }
+      current.current?.abort();
+      current.current = null;
+    }
+  }, [api, session, attempt]);
+
+  const summaryMessage = summaryError ? errorText(summaryError.cause, t) : undefined;
+  async function toggleSummary(next: boolean) {
+    if (summary === undefined || current.current) return;
+    const request = new AbortController();
+    current.current = request;
+    setPending(true);
+    setSummaryError(undefined);
+    setSummary(next);
+    try {
+      await withNetworkTimeout(api.setReceiveVisitSummary(next));
+    } catch (cause) {
+      if (request.signal.aborted) return;
+      if (sessionEnded(api, cause)) return onSessionEnded();
+      let failure = cause;
+      if (isNetworkError(cause)) {
+        try {
+          const saved = await withNetworkTimeout(readSummary(api, request.signal));
+          if (request.signal.aborted || saved === next) return;
+          if (saved === undefined) {
+            setSummary(undefined);
+            return;
+          }
+        } catch (error) {
+          if (request.signal.aborted) return;
+          if (sessionEnded(api, error)) return onSessionEnded();
+          failure = error;
+        }
+      }
+      setSummary(summary);
+      setSummaryError({ cause: failure, next });
+    } finally {
+      request.abort();
+      if (current.current === request) {
+        current.current = null;
+        setPending(false);
+      }
+    }
+  }
+  return (
+    <View style={styles.divider}>
+      <View
+        role={summaryMessage ? 'group' : undefined}
+        aria-describedby={summaryMessage ? summaryErrorId : undefined}
+        style={styles.row}
+      >
+        <ProfileIcon name="summary" />
+        <Text style={styles.label}>{words.summary}</Text>
+        <Switch
+          {...(Platform.OS === 'web' ? { activeThumbColor: colors.card } : {})}
+          trackColor={{ true: colors.ink, false: colors.placeholder }}
+          thumbColor={colors.card}
+          accessibilityRole={Platform.OS === 'web' ? undefined : 'switch'}
+          style={Platform.OS === 'web' ? styles.webSwitch : switchTouchTarget}
+          accessibilityHint={summaryMessage}
+          accessibilityLabel={words.summary}
+          accessibilityState={{
+            checked: summary ?? true,
+            disabled: pending || summary === undefined,
+            busy: pending,
+          }}
+          value={summary ?? true}
+          disabled={pending || summary === undefined}
+          onValueChange={toggleSummary}
+        />
+      </View>
+      {summaryMessage && <ErrorText nativeID={summaryErrorId}>{summaryMessage}</ErrorText>}
+      {summaryError && (
+        <Button
+          kind="link"
+          label={t.retry}
+          a11yLabel={`${t.retry}: ${words.summary}`}
+          onPress={() => {
+            if (summaryError.next !== undefined) return void toggleSummary(summaryError.next);
+            setSummaryError(undefined);
+            setAttempt((n) => n + 1);
+          }}
+        />
+      )}
+    </View>
+  );
+});
 
 function Chevron({ open = false }: { open?: boolean }) {
   return (

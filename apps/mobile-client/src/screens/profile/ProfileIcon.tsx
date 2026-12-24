@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Image, View } from 'react-native';
 import { colors } from '../../ui';
 import bonuses from './bonuses.png';
@@ -8,7 +9,7 @@ import download from './download.png';
 import consents from './consents.png';
 
 const icons = { bonuses, favorites, language, summary, download, consents };
-export function ProfileIcon({ name }: { name: keyof typeof icons }) {
+export const ProfileIcon = memo(function ProfileIcon({ name }: { name: keyof typeof icons }) {
   return (
     <View aria-hidden style={{ backgroundColor: colors.background, borderRadius: 9, padding: 7 }}>
       <Image
@@ -22,4 +23,4 @@ export function ProfileIcon({ name }: { name: keyof typeof icons }) {
       />
     </View>
   );
-}
+});

@@ -1,10 +1,16 @@
-import { createContext, useContext } from 'react';
+import { memo, createContext, useContext } from 'react';
 import { Text } from 'react-native';
 import { Button, colors } from '../ui';
 
 export const ProfileCatalogContext = createContext<(() => void) | null>(null);
 
-export function ProfileEmpty({ message, action }: { message: string; action: string }) {
+export const ProfileEmpty = memo(function ProfileEmpty({
+  message,
+  action,
+}: {
+  message: string;
+  action: string;
+}) {
   const openCatalog = useContext(ProfileCatalogContext);
   return (
     <>
@@ -18,4 +24,4 @@ export function ProfileEmpty({ message, action }: { message: string; action: str
       {openCatalog && <Button kind="secondary" label={action} onPress={() => openCatalog()} />}
     </>
   );
-}
+});

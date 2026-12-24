@@ -85,15 +85,7 @@ export const FavoritesView = memo(function FavoritesView(props: {
       {items.map((salon) => (
         <View key={salon.slug} role="article" aria-label={salon.name}>
           <Card>
-            <Text role="heading" aria-level={2} style={styles.name}>
-              {salon.name}
-            </Text>
-            <Text style={styles.muted}>{addressText(salon)}</Text>
-            {salon.bookable ? (
-              <View style={styles.status}>
-                <OpenNow salon={salon} t={t} locale={props.locale} />
-              </View>
-            ) : null}
+            <FavoriteInfo salon={salon} t={t} locale={props.locale} />
             {salon.bookable ? (
               <Button
                 label={t.salon.book}
@@ -127,6 +119,30 @@ export const FavoritesView = memo(function FavoritesView(props: {
         </View>
       ))}
     </View>
+  );
+});
+
+const FavoriteInfo = memo(function FavoriteInfo({
+  salon,
+  t,
+  locale,
+}: {
+  salon: FavoriteSalon;
+  t: Dictionary;
+  locale: Locale;
+}) {
+  return (
+    <>
+      <Text role="heading" aria-level={2} style={styles.name}>
+        {salon.name}
+      </Text>
+      <Text style={styles.muted}>{addressText(salon)}</Text>
+      {salon.bookable ? (
+        <View style={styles.status}>
+          <OpenNow salon={salon} t={t} locale={locale} />
+        </View>
+      ) : null}
+    </>
   );
 });
 
