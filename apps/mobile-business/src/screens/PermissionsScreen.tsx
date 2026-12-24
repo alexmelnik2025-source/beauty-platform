@@ -848,7 +848,7 @@ const CategoryPermission = memo(function CategoryPermission({
       <View style={[styles.box, on && styles.boxOn]}>
         {on ? <Text style={styles.tick}>✓</Text> : null}
       </View>
-      <Text style={[styles.text, { flexShrink: 1 }]}>{label}</Text>
+      <Text style={[styles.text, { flexShrink: 1, minWidth: 0 }]}>{label}</Text>
     </Pressable>
   );
 });
@@ -993,6 +993,7 @@ const styles = StyleSheet.create({
   segText: { maxWidth: '100%', textAlign: 'center', fontSize: 14, color: colors.ink },
   check: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   box: {
+    flexShrink: 0,
     minWidth: 24,
     minHeight: 24,
     alignItems: 'center',
