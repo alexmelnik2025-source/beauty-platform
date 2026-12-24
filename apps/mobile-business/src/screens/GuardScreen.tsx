@@ -742,7 +742,7 @@ function Field(props: {
 const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   field: { gap: 4, minWidth: 0 },
-  pairedField: { flexBasis: 140, flexGrow: 1 },
+  pairedField: { flexBasis: 140, flexGrow: 1, maxWidth: '100%' },
   toggleLabel: { flexShrink: 1 },
   toggle: {
     minHeight: 44,
@@ -752,7 +752,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   box: {
-    width: 24,
+    minWidth: 24,
     minHeight: 24,
     borderRadius: 6,
     borderWidth: 1,
@@ -763,6 +763,7 @@ const styles = StyleSheet.create({
   },
   boxOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   choice: {
+    maxWidth: '100%',
     minHeight: 44,
     justifyContent: 'center',
     borderWidth: 1,

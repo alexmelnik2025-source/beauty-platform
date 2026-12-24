@@ -117,7 +117,7 @@ export function SalonDraftInput({
   return (
     <TextInput
       {...props}
-      style={[props.style, { maxWidth: '100%' }]}
+      style={[props.style, { minWidth: 0, maxWidth: '100%' }]}
       value={value}
       onChangeText={(text) => {
         draft.change(field, text);

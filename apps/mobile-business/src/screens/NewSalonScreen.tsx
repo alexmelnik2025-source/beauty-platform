@@ -1,8 +1,10 @@
-import { FormScrollView as ScrollView } from '../FormScrollView';
+import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   BackHandler,
   FlatList,
+  KeyboardAvoidingView,
+  useWindowDimensions,
   Modal,
   Platform,
   StyleSheet,
@@ -192,6 +194,7 @@ type ChoiceKey = 'timezone' | 'country' | 'company';
 
 function NewSalonFormScreen(props: NewSalonProps) {
   const { t, locale, onBack } = props;
+  const { fontScale } = useWindowDimensions();
   const n = t.newSalon;
   const [initial] = useState(() => ({
     ...emptyNewSalon(),
@@ -396,37 +399,39 @@ function NewSalonFormScreen(props: NewSalonProps) {
           </Text>
           {options.hint && helpButton(key, label)}
         </View>
-        <TextInput
-          ref={(input) => {
-            inputs.current[key] = input;
-          }}
-          accessibilityLabel={label}
-          aria-labelledby={`${fieldId}-label`}
-          accessibilityHint={invalid ? problems[problem] : options.hint}
-          editable={!busy && !(key === 'orgName' && props.organization)}
-          aria-invalid={invalid}
-          aria-describedby={invalid ? `${fieldId}-error` : hintId}
-          value={form[key]}
-          multiline={key === 'addressLine'}
-          numberOfLines={key === 'addressLine' ? 2 : undefined}
-          submitBehavior="blurAndSubmit"
-          maxLength={options.maxLength}
-          keyboardType={options.numeric ? 'numbers-and-punctuation' : undefined}
-          placeholder={options.placeholder}
-          placeholderTextColor={colors.placeholder}
-          onChangeText={(value) => {
-            setForm((current) => ({
-              ...current,
-              [key]: key === 'addressLine' ? value.replace(/[\r\n]+/g, ' ') : value,
-            }));
-            if (
-              invalid ||
-              (key === 'orgName' && problem === 'locationName' && !form.locationName.trim())
-            )
-              setProblem(null);
-          }}
-          style={[styles.input, invalid && styles.invalid]}
-        />
+        <FormGroup>
+          <TextInput
+            ref={(input) => {
+              inputs.current[key] = input;
+            }}
+            accessibilityLabel={label}
+            aria-labelledby={`${fieldId}-label`}
+            accessibilityHint={invalid ? problems[problem] : options.hint}
+            editable={!busy && !(key === 'orgName' && props.organization)}
+            aria-invalid={invalid}
+            aria-describedby={invalid ? `${fieldId}-error` : hintId}
+            value={form[key]}
+            multiline={key === 'addressLine'}
+            numberOfLines={key === 'addressLine' ? 2 : undefined}
+            submitBehavior="blurAndSubmit"
+            maxLength={options.maxLength}
+            keyboardType={options.numeric ? 'numbers-and-punctuation' : undefined}
+            placeholder={options.placeholder}
+            placeholderTextColor={colors.placeholder}
+            onChangeText={(value) => {
+              setForm((current) => ({
+                ...current,
+                [key]: key === 'addressLine' ? value.replace(/[\r\n]+/g, ' ') : value,
+              }));
+              if (
+                invalid ||
+                (key === 'orgName' && problem === 'locationName' && !form.locationName.trim())
+              )
+                setProblem(null);
+            }}
+            style={[styles.input, invalid && styles.invalid]}
+          />
+        </FormGroup>
         {invalid ? (
           <Text
             nativeID={`${fieldId}-error`}
@@ -472,7 +477,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
             }}
             style={[
               styles.choice,
-              key !== 'timezone' && styles.countryChoice,
+              (key !== 'timezone' || fontScale >= 1.5) && styles.countryChoice,
               invalid && styles.invalid,
             ]}
           >
@@ -567,7 +572,10 @@ function NewSalonFormScreen(props: NewSalonProps) {
           accessibilityLabel={pickerLabel}
           onRequestClose={() => setPicker(null)}
         >
-          <View style={[styles.screen, styles.picker]}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={[styles.screen, styles.picker]}
+          >
             <Heading>{pickerLabel}</Heading>
             <Button
               kind="link"
@@ -622,7 +630,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
                 </Pressable>
               )}
             />
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
       )}
       <Text style={styles.small}>{n.after}</Text>
