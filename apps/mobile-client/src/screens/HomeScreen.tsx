@@ -1,5 +1,14 @@
 import { changeFavorite, favoriteFailure as favoriteErrorText } from './FavoritesView';
-import { useEffect, useId, useRef, useState } from 'react';
+import {
+  memo,
+  type ComponentProps,
+  useCallback,
+  useMemo,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { AppState, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type ClientApi, type DirectorySalon, type Locale, type Specialty } from '../api';
 import { errorText } from '../errors';
@@ -15,7 +24,17 @@ import { homeDistrict } from './home/homeDistrict';
 import { LocationPill } from './home/LocationPill';
 import { fallbackCity, placesFor } from './home/homePlaces';
 import { homePosition } from './home/homePosition';
+import { useRecentDetails } from './home/useRecentDetails';
 import { homeWords } from './homeWords';
+
+const SalonCard = memo(function SalonCard({
+  toggle,
+  ...props
+}: ComponentProps<typeof HomeSalonCard> & {
+  toggle?: (slug: string, saved: boolean) => void;
+}) {
+  return <HomeSalonCard {...props} onFavorite={() => toggle?.(props.salon.slug, !!props.saved)} />;
+});
 
 function SectionTitle({
   title,
@@ -85,7 +104,6 @@ export function HomeScreen(props: {
     : null;
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [recentDetails, setRecentDetails] = useState<DirectorySalon[]>([]);
   const [favorites, setFavorites] = useState<string[] | null>(null);
   const pending = useRef(new Set<string>());
   const [saving, setSaving] = useState<string[]>([]);
@@ -93,15 +111,18 @@ export function HomeScreen(props: {
   const [favoriteFailure, setFavoriteFailure] = useState('');
   const signedIn = api.signedIn;
   const [loadedLocale, setLoadedLocale] = useState<Locale>();
-  const local =
-    !located && !manual ? recommended.filter((s) => placesFor(s).includes(fallbackCity)) : [];
-  const suggestions = local.length ? local : recommended;
+  const refreshLocation = useCallback(() => setRefresh((n) => n + 1), []);
+  const suggestions = useMemo(() => {
+    const local =
+      !located && !manual ? recommended.filter((s) => placesFor(s).includes(fallbackCity)) : [];
+    return local.length ? local : recommended;
+  }, [located, manual, recommended]);
   const hasRecommended = suggestions.length > 0;
   useEffect(() => {
     const controller = new AbortController();
     setLoadedLocale(undefined);
     setFailure('');
-    setRecommended([]);
+    setRecommended((old) => (old.length ? [] : old));
     setOpenCount(0);
     const q = manual?.split(', ').at(-1);
     withNetworkTimeout(
@@ -122,7 +143,6 @@ export function HomeScreen(props: {
       .catch((err) => {
         if (!controller.signal.aborted) {
           controller.abort();
-          setRecommended([]);
           setFailure(errorText(err, t));
           setLoadedLocale(locale);
         }
@@ -133,7 +153,7 @@ export function HomeScreen(props: {
     if (!visible) return;
     const controller = new AbortController();
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') setRefresh((n) => n + 1);
+      if (state === 'active') refreshLocation();
     });
     async function load() {
       const place = await homePosition();
@@ -144,7 +164,7 @@ export function HomeScreen(props: {
         if (!controller.signal.aborted) setDistrict(name);
       });
       if (!place) {
-        setNearby([]);
+        setNearby((old) => (old.length ? [] : old));
         return;
       }
       const res = await withNetworkTimeout(
@@ -155,37 +175,25 @@ export function HomeScreen(props: {
     void load().catch(() => {
       if (controller.signal.aborted) return;
       controller.abort();
-      setNearby([]);
+      setNearby((old) => (old.length ? [] : old));
     });
     return () => {
       controller.abort();
       subscription.remove();
     };
-  }, [api, locale, visible, refresh]);
-  useEffect(() => {
-    const controller = new AbortController();
-    if (loadedLocale !== locale) return;
-    // Device history contains only names and slugs. Keep it usable when a salon goes offline.
-    const missing = recent.filter((s) => !recommended.some((item) => item.slug === s.slug));
-    void Promise.all(
-      missing
-        .map(async (salon) => {
-          const list = await withNetworkTimeout(
-            api.directory({ q: salon.name }, { locale, signal: controller.signal }),
-          );
-          return list.items.find((item) => item.slug === salon.slug);
-        })
-        .map((request) => request.catch(() => undefined)),
-    ).then((items) => {
-      if (!controller.signal.aborted)
-        setRecentDetails(items.filter((s): s is DirectorySalon => !!s));
-    });
-    return () => controller.abort();
-  }, [api, locale, recent, recommended, loadedLocale]);
+  }, [api, locale, visible, refresh, refreshLocation]);
+  const recentDetails = useRecentDetails(
+    api,
+    locale,
+    loadedLocale === locale,
+    recent,
+    recommended,
+    nearby,
+  );
   useEffect(() => {
     const requests = new Set<string>();
     pending.current = requests;
-    setSaving([]);
+    setSaving((old) => (old.length ? [] : old));
     setFavorites(null);
     setFavoriteFailure('');
     if (signedIn && visible && hasRecommended)
@@ -201,35 +209,39 @@ export function HomeScreen(props: {
       pending.current = new Set();
     };
   }, [api, signedIn, visible, hasRecommended, t, favoriteAttempt]);
-  async function toggleFavorite(slug: string) {
-    const requests = pending.current;
-    if (!favorites || !api.signedIn || requests.has(slug)) return;
-    requests.add(slug);
-    setSaving([...requests]);
-    setFavoriteFailure('');
-    const saved = favorites.includes(slug);
-    try {
+  const toggleFavorite = useCallback(
+    async (slug: string, saved: boolean) => {
+      const requests = pending.current;
+      if (!api.signedIn || requests.has(slug)) return;
+      requests.add(slug);
+      setSaving([...requests]);
+      setFavoriteFailure('');
       try {
-        await changeFavorite(api, slug, saved);
-      } catch (error) {
-        if (error instanceof ApiError || !api.signedIn || pending.current !== requests) throw error;
-        // Only reconcile this heart: other salons may still be saving.
-        const { items } = await withNetworkTimeout(api.favorites());
-        const next = items.some((item) => item.slug === slug);
-        if (next === saved) throw error;
+        try {
+          await changeFavorite(api, slug, saved);
+        } catch (error) {
+          if (error instanceof ApiError || !api.signedIn || pending.current !== requests)
+            throw error;
+          // Only reconcile this heart: other salons may still be saving.
+          const { items } = await withNetworkTimeout(api.favorites());
+          const next = items.some((item) => item.slug === slug);
+          if (next === saved) throw error;
+        }
+        if (pending.current !== requests || !api.signedIn) return;
+        setFavorites(
+          (current) =>
+            current &&
+            (saved ? current.filter((s) => s !== slug) : [...new Set([...current, slug])]),
+        );
+      } catch (err) {
+        if (pending.current === requests) setFavoriteFailure(favoriteErrorText(api, err, t));
+      } finally {
+        requests.delete(slug);
+        if (pending.current === requests) setSaving([...requests]);
       }
-      if (pending.current !== requests || !api.signedIn) return;
-      setFavorites(
-        (current) =>
-          current && (saved ? current.filter((s) => s !== slug) : [...new Set([...current, slug])]),
-      );
-    } catch (err) {
-      if (pending.current === requests) setFavoriteFailure(favoriteErrorText(api, err, t));
-    } finally {
-      requests.delete(slug);
-      if (pending.current === requests) setSaving([...requests]);
-    }
-  }
+    },
+    [api, t],
+  );
   function cards(items: RecentSalon[], variant: 'recommended' | 'recent' | 'ranked' | 'nearby') {
     return (
       <ScrollView
@@ -240,10 +252,12 @@ export function HomeScreen(props: {
         {items.map((salon) => {
           const details =
             variant === 'recent'
-              ? [...recommended, ...nearby, ...recentDetails].find((s) => s.slug === salon.slug)
+              ? (recommended.find((s) => s.slug === salon.slug) ??
+                nearby.find((s) => s.slug === salon.slug) ??
+                recentDetails.get(salon.name)?.find((s) => s.slug === salon.slug))
               : (salon as DirectorySalon);
           return (
-            <HomeSalonCard
+            <SalonCard
               key={salon.slug}
               salon={salon}
               details={details}
@@ -254,9 +268,11 @@ export function HomeScreen(props: {
               saved={
                 variant === 'recommended' ? (favorites?.includes(salon.slug) ?? false) : undefined
               }
-              saving={favorites === null || saving.includes(salon.slug)}
+              saving={
+                variant === 'recommended' && (favorites === null || saving.includes(salon.slug))
+              }
               favoriteHint={signedIn ? undefined : t.discovery.emailCode}
-              onFavorite={() => void toggleFavorite(salon.slug)}
+              toggle={variant === 'recommended' && favorites ? toggleFavorite : undefined}
             />
           );
         })}
@@ -285,7 +301,7 @@ export function HomeScreen(props: {
           gps={gps}
           manual={!!manual}
           onSelect={setManual}
-          onRefresh={() => setRefresh((n) => n + 1)}
+          onRefresh={refreshLocation}
           onOpenChange={setPopup}
         />
       </View>

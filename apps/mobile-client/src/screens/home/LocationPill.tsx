@@ -1,4 +1,4 @@
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, memo, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Linking,
@@ -33,7 +33,7 @@ type Props = {
   onOpenChange: (open: boolean) => void;
 };
 
-export function LocationPill(props: Props) {
+export const LocationPill = memo(function LocationPill(props: Props) {
   const { api, locale, t, name, gps, manual, onSelect, onOpenChange } = props;
   const words = placeWords(locale);
   const anchor = useRef<ComponentRef<typeof View>>(null);
@@ -201,7 +201,7 @@ export function LocationPill(props: Props) {
       )}
     </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row' },
