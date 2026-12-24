@@ -43,7 +43,9 @@ test('booking announces the selected date and held time at 200% text', async ({ 
     const time = page.getByRole('button', { name: slot.time, exact: true });
     await expectFits(time);
     await time.click();
-    await expect(live).toHaveText(date + ' · ' + slot.time);
+    await expect(live).toHaveText(slot.time + ' · ' + date);
+    await expect(live).toHaveAttribute('aria-live', 'polite');
+    await expectFits(live);
     const next = page.getByTestId('booking-step-footer').getByRole('button', { name: b.next });
     await expectFits(next);
     await expect(next).toBeInViewport({ ratio: 1 });

@@ -87,7 +87,7 @@ import { directionsUrl, durationText, serviceGroups, specialtyText } from '../sa
 import { shareSalon, visitShareMessage } from '../share';
 import { shareTools } from './shareTools';
 import { Button, Card, Chip, colors, ErrorText, FieldInput, Heading, Pressable } from '../ui';
-import { SelectionStatus } from './booking/SelectionStatus';
+import { useAnnounceSelection } from './booking/useAnnounceSelection';
 import { StepFooter, StepHeader } from './booking/BookingStepLayout';
 import { SlotList } from './booking/SlotList';
 import { WaitlistPanel } from './WaitlistPanel';
@@ -881,6 +881,13 @@ export function BookingScreen(props: {
     } else if (step === 'wishes') setStep('summary');
     else if (step === 'summary') void confirmSignedIn(!!currentNotice);
   }
+  useAnnounceSelection(
+    step === 'time' && day
+      ? [formatDay(day, locale), heldOnDay?.time].filter(Boolean).join(' · ')
+      : step === 'details' && selectedHold
+        ? formatDay(selectedHold.date, locale) + ' · ' + selectedHold.time
+        : '',
+  );
   if (!person)
     return (
       <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
@@ -895,15 +902,6 @@ export function BookingScreen(props: {
     );
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <SelectionStatus
-        value={
-          step === 'time' && day
-            ? [formatDay(day, locale), heldOnDay?.time].filter(Boolean).join(' · ')
-            : step === 'details' && selectedHold
-              ? formatDay(selectedHold.date, locale) + ' · ' + selectedHold.time
-              : ''
-        }
-      />
       <ScrollView
         ref={scroll}
         contentContainerStyle={styles.screen}
@@ -1133,7 +1131,11 @@ export function BookingScreen(props: {
                     );
                   })}
                 </ScrollView>
-                {day ? <Text style={styles.strong}>{formatDay(day, locale)}</Text> : null}
+                {day ? (
+                  <Text testID="booking-selection" aria-live="polite" style={styles.strong}>
+                    {formatDay(day, locale)}
+                  </Text>
+                ) : null}
                 {!daySlots && !result?.error ? (
                   <Text aria-live="polite" style={styles.muted}>
                     {t.visit.loadingSlots}
@@ -1202,7 +1204,7 @@ export function BookingScreen(props: {
 
         {(step === 'details' || step === 'summary') && hold ? (
           <Card>
-            <Text style={styles.big}>
+            <Text testID="booking-selection" aria-live="polite" style={styles.big}>
               {hold.time} · {formatDay(hold.date, locale)}
             </Text>
             <Text

@@ -8,7 +8,7 @@ import { invalidateProductLists, cartText } from '../shop';
 import { Button, Card, Chip, Pressable, colors, ErrorText, FieldInput } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { marketOrders, orderPickup, pickupSchedule, type Schedule } from './pickupOrder';
-import { SelectionStatus } from './booking/SelectionStatus';
+import { useAnnounceSelection } from './booking/useAnnounceSelection';
 import { pickupWords } from './pickupWords';
 import { OrderSummary, type CartCheckout } from './market/OrderSummary';
 import { Address } from './market/MarketProduct';
@@ -302,9 +302,9 @@ export function PickupPicker({
   const selection = selected
     ? [dateLabel.format(new Date(selected.date)), chosen?.time].filter(Boolean).join(' · ')
     : '';
+  useAnnounceSelection(selection);
   return (
     <>
-      <SelectionStatus value={selection} />
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded, disabled: busy }}
@@ -326,7 +326,7 @@ export function PickupPicker({
         <Text style={{ fontWeight: '600' }}>
           {labels.when} {expanded ? '⌃' : '›'}
         </Text>
-        <Text style={{ color: colors.muted }}>
+        <Text aria-live="polite" style={{ color: colors.muted }}>
           {selected && chosen ? selection : words.day + ' · ' + words.time} (±15 min)
         </Text>
       </Pressable>
