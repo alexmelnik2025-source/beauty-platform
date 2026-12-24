@@ -264,7 +264,10 @@ export function TillReminder(props: {
       {({ unclosedDay, controlled }) =>
         unclosedDay && controlled !== false ? (
           <View style={styles.reminder} testID="till-reminder">
-            <Text role="status" style={[styles.diff, { flex: 1 }]}>
+            <Text
+              role="status"
+              style={[styles.diff, { flexGrow: 1, flexShrink: 1, flexBasis: 120 }]}
+            >
               {fill(t.day.tillUnclosed, { day: dayTitle(unclosedDay, props.locale) })}
             </Text>
             <Button
@@ -799,18 +802,20 @@ const styles = StyleSheet.create({
   box: { gap: 6, paddingTop: 8 },
   check: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   checkBox: {
-    width: 24,
-    height: 24,
+    flexShrink: 0,
+    minWidth: 24,
+    minHeight: 24,
     borderWidth: 2,
     borderColor: colors.ink,
     borderRadius: 4,
     textAlign: 'center',
-    lineHeight: 20,
+    textAlignVertical: 'center',
     color: colors.card,
   },
   checkBoxOn: { backgroundColor: colors.ink },
   checkLabel: { color: colors.ink, fontSize: 15, flexShrink: 1 },
   reminder: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -828,6 +833,7 @@ const styles = StyleSheet.create({
   changed: { fontSize: 14, fontWeight: '600', color: colors.ink },
   muted: { fontSize: 14, color: colors.muted, maxWidth: '100%' },
   chip: {
+    maxWidth: '100%',
     minHeight: 44,
     minWidth: 44,
     justifyContent: 'center',
