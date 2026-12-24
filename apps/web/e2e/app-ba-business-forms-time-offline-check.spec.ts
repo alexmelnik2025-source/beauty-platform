@@ -135,7 +135,7 @@ for (const locale of LOCALES)
           }),
         );
         await open(page);
-        await page.getByTestId('free-09:00').click({ position: { x: 10, y: 5 } });
+        await page.getByTestId('free-09:00').click({ position: { x: 10, y: 2 } });
         await button(page, t.blocks.add).click();
         const u = t.touch;
         const wheel = (field: string, unit: string) =>

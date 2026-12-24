@@ -231,7 +231,7 @@ test('changing the end date clears a block overlap and resubmits the corrected r
       : r.fulfill({ status: 201, json: { id: 'block' } });
   });
   await page.goto(app.url);
-  await page.getByTestId('free-09:00').click({ position: { x: 10, y: 10 } });
+  await page.getByTestId('free-09:00').click({ position: { x: 10, y: 5 } });
   await button(page, pl.blocks.add).click();
   await scaleAuditText(page, page.getByRole('heading', { name: pl.blocks.add }));
   const end = page.getByRole('group', { name: pl.touch.end, exact: true });
