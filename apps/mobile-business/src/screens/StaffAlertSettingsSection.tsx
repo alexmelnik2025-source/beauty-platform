@@ -219,7 +219,7 @@ export function StaffAlertSettingsSection({
                       invalid.includes(key) && styles.invalid,
                     ]}
                   >
-                    <Text style={{ flex: 1 }}>{words[key]}</Text>
+                    <Text style={{ flex: 1, minWidth: 0 }}>{words[key]}</Text>
                     <View style={[styles.track, form[key] && styles.enabled]}>
                       <View style={styles.thumb} />
                     </View>
@@ -272,6 +272,7 @@ export function StaffAlertSettingsSection({
 const styles = StyleSheet.create({
   invalid: { borderWidth: 1, borderColor: colors.danger, borderRadius: 12, padding: 4 },
   track: {
+    flexShrink: 0,
     width: 40,
     height: 24,
     borderRadius: 12,
