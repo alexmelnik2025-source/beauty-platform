@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi } from '../api';
+import type { BusinessApi, Location } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { bookableStaff, hasWeeklyHours, setupFinished, setupState, type SetupStep } from '../setup';
@@ -20,6 +20,7 @@ export function readSalonCard<T>(
   return cache.read(salon, load, key, signal);
 }
 
+export const menuLocationCache = new SalonReadCache<Location>();
 const setupCache = new SalonReadCache<ReturnType<typeof setupState>>();
 
 export function SetupCard(props: {
@@ -49,7 +50,11 @@ export function SetupCard(props: {
       signal,
       async () => {
         const [location, services, staff] = await Promise.all([
-          api.location(salon.orgId, salon.locationId),
+          api.location(salon.orgId, salon.locationId).then((location) => {
+            // The menu still needs the booking link before the summary is first opened.
+            if (!signal.aborted) menuLocationCache.set(salon, location, salonSelectionKey(salon));
+            return location;
+          }),
           api.services(salon.orgId, salon.locationId),
           api.staff(salon.orgId, salon.locationId),
         ]);

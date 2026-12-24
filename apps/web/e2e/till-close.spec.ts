@@ -273,10 +273,10 @@ test('the owner closes the till: counted cash beside the cash visits of the day'
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
     const appTill = app.getByTestId('till');
-    for (let back = 0; back < 3 && !(await appTill.isVisible()); back++) {
+    for (let back = 0; back < 3 && !(await app.getByTestId('week-' + visit.date).count()); back++) {
       await stepCalendarDay(app, -1);
-      await app.waitForTimeout(800);
     }
+    await app.getByTestId('calendar-summary-action').click();
     await expect(appTill.getByTestId('till-diff')).toHaveText('Zgadza się');
     await appTill.getByRole('button', { name: 'Policz ponownie' }).click();
     const appForm = app.getByTestId('till-close-form');
@@ -306,6 +306,7 @@ test('the owner closes the till: counted cash beside the cash visits of the day'
     await expect(appMoves).toHaveCount(0);
 
     // Task 235: "Zamknięcia kasy" in the business app's report.
+    await app.getByTestId('day-summary-back').click();
     await openBusinessMenu(app, 'Raporty');
     await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
     const appCloses = app.getByTestId('report-till-closes');

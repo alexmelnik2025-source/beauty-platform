@@ -246,7 +246,7 @@ test('returning to Base reuses its status and typing a count renders one stockta
   const stock = page.getByTestId('stocktake');
   await expect(stock.getByTestId('stocktake-row')).toHaveCount(products.length);
   const initialReads = reads(base + '/products');
-
+  await page.coverage.startJSCoverage();
   await stock
     .getByRole('textbox', {
       name: fill(t.products.stocktakeCount, { name: products[0]!.name }),

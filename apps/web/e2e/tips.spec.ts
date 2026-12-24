@@ -241,6 +241,7 @@ test('the owner notes a tip; the till and the report show it apart from the reve
     for (let back = 0; back < daysBack; back++) {
       await stepCalendarDay(app, -1);
     }
+    await app.getByTestId('calendar-summary-action').click();
     await expect(appTill.getByTestId('till-tips')).toHaveText(/Napiwki 15,50\s*zł/);
     await app
       .getByRole('button', { name: /Jan Kowalski/ })
@@ -256,6 +257,7 @@ test('the owner notes a tip; the till and the report show it apart from the reve
     await shot(app, '229-c-business-app-visit-tip');
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await expect(appTill.getByTestId('till-tips')).toHaveText(/Napiwki 20,00\s*zł/);
+    await app.getByTestId('day-summary-back').click();
     await openBusinessMenu(app, 'Raporty');
     await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
     const appTips = app.getByTestId('report-tips');
