@@ -689,8 +689,9 @@ export function DayScreen(props: {
   }
   const reminder =
     dayResponse?.from === date && salon.role === 'staff' ? dayResponse?.reminder : undefined;
-  if (settlementDate && (!reminder?.locked || settlementDate === reminder.date))
-    return (
+  let summaryDetail: ReactNode = null;
+  if (settlementDate && (!reminder?.locked || settlementDate === reminder.date)) {
+    summaryDetail = (
       <SettlementScreen
         key={settlementDate}
         api={api}
@@ -704,6 +705,8 @@ export function DayScreen(props: {
         }}
       />
     );
+    if (!summaryOpen) return summaryDetail;
+  }
 
   if (reminder)
     return (
@@ -1065,7 +1068,7 @@ export function DayScreen(props: {
         (openVisit.staff.id === mineId
           ? myPerms.permissions.changeOwnAppointments
           : myPerms.permissions.manageAllAppointments));
-    return (
+    summaryDetail = (
       <VisitScreen
         api={api}
         t={t}
@@ -1088,6 +1091,7 @@ export function DayScreen(props: {
         }
       />
     );
+    if (!summaryOpen) return summaryDetail;
   }
   /** Task 351: the day as text for the team chat or printing — the list as it is on the screen. */
   async function sharePlan() {
@@ -1380,8 +1384,15 @@ export function DayScreen(props: {
   // Keep both scroll axes and the selected column mounted while viewing the summary.
   return (
     <>
-      <View style={summaryOpen ? { display: 'none' } : styles.shell}>{calendarPage}</View>
-      {summaryOpen && (
+      <View
+        style={summaryOpen ? hiddenCalendar : styles.shell}
+        aria-hidden={summaryOpen}
+        pointerEvents={summaryOpen ? 'none' : 'auto'}
+      >
+        {calendarPage}
+      </View>
+      {summaryDetail}
+      {summaryOpen && !summaryDetail && (
         <DaySummaryScreen
           refreshProps={refreshProps}
           date={date}
@@ -1496,6 +1507,13 @@ function textShareTools(): TextShareTools {
     copy: nav?.clipboard ? (text) => nav.clipboard.writeText(text) : undefined,
   };
 }
+
+// A zero-width calendar drops its columns and loses the scroll position.
+const hiddenCalendar = {
+  ...StyleSheet.absoluteFill,
+  opacity: 0,
+  ...(Platform.OS === 'web' && { visibility: 'hidden' }),
+};
 
 const styles = StyleSheet.create({
   shell: { flex: 1 },

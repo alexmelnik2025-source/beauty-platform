@@ -128,6 +128,7 @@ function CommissionEditor({
 }: Omit<CommissionProps, 'money'>) {
   const r = t.reports;
   const canSet = salon.role === 'owner';
+  const openLabel = canSet ? r.commissionsSet : r.commissionsView;
   const [list, setList] = useState<StaffCommissions['staff'] | null>(null);
   const [drafts, setDrafts] = useFormDraft(
     `commissions.${salon.orgId}.${salon.locationId}`,
@@ -310,7 +311,7 @@ function CommissionEditor({
       {!canSet && <Text style={styles.muted}>{r.commissionsReadOnly}</Text>}
       <Button
         kind="secondary"
-        label={list ? r.commissionsHide : error ? t.day.refresh : r.commissionsSet}
+        label={list ? r.commissionsHide : error ? t.day.refresh : openLabel}
         busy={loading}
         disabled={!!busy}
         expanded={list !== null}

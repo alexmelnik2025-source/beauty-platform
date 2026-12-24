@@ -220,7 +220,10 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
       setSales(sold);
       if (canChange) {
         if (kind === 'used') setRefreshingCatalogue(true);
-        else setProducts([]);
+        else {
+          setRefreshingCatalogue(false);
+          setProducts([]);
+        }
         setCatalogueAttempt((n) => n + 1);
       }
     } finally {
@@ -391,7 +394,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                   kind="link"
                   label={p.removeSale}
                   a11yLabel={fill(p.removeSaleFor, { name: s.name })}
-                  disabled={busy}
+                  disabled={writing || checking}
                   onPress={() =>
                     void run(() =>
                       api.removeProductSale(salon.orgId, salon.locationId, appointmentId, s.id),

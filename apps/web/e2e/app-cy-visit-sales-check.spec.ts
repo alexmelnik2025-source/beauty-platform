@@ -109,8 +109,13 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
               const req = route.request(),
                 key = new URL(req.url()).pathname;
               if (key === base + '/products') {
-                if ([1, 4].includes(++catalogues)) return route.fulfill({ status: 503 });
+                if ([1, 4].includes(++catalogues) || (puts.length === 3 && quantity === 3))
+                  return route.fulfill({ status: 503 });
                 return route.fulfill({ json: { products, sold30Days: [] } });
+              }
+              if (key === path + '/products/one' && req.method() === 'DELETE') {
+                quantity--;
+                return route.fulfill({ json: sales() });
               }
               if (key === path + '/products') {
                 if (req.method() === 'POST') {
@@ -198,6 +203,11 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
               page.getByTestId('visit-used-products').getByText('Olej', { exact: true }),
             ).toBeVisible();
             expect(puts).toEqual(['0', '1', '2']);
+            await expect(button(t.retry + ': ' + usedProductsWords[locale].title)).toBeVisible();
+            await expect(sell).toBeDisabled();
+            await tap(button(fill(p.removeSaleFor, { name: 'Krem' })));
+            await expect(section.getByText('Krem × 2')).toBeVisible();
+            await expect(sell).toBeEnabled();
 
             const coupons = page.getByRole('heading', { name: c.title, exact: true }).locator('..');
             const field = coupons.getByRole('textbox', { name: c.code });

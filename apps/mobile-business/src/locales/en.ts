@@ -1347,6 +1347,7 @@ export const en: Dictionary = {
     payoutRow: '+ tips {tips} = {total}',
     payoutTotal: 'Total to pay out (with tips): {amount}',
     commissionsReadOnly: 'View only. Only the owner can change commissions.',
+    commissionsView: 'View commissions',
     commissionsSet: 'Set commissions',
     commissionsHide: 'Hide commissions',
     commissionsSetHint:

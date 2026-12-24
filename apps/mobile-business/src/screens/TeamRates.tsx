@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Locale, StaffCommissions } from '../api';
+import { ApiError, type BusinessApi, type Locale, type StaffCommissions } from '../api';
+import { withNetworkTimeout } from './HistoryScreen';
 import {
   commissionChanges,
   parsePercent,
@@ -101,12 +102,17 @@ function RateSheet({
     setBusy(true);
     setError(undefined);
     try {
-      const updated = await api.setCommission(
-        salon.orgId,
-        salon.locationId,
-        person.staffId,
-        result.change,
-      );
+      let updated: StaffCommissions;
+      try {
+        updated = await withNetworkTimeout(
+          api.setCommission(salon.orgId, salon.locationId, person.staffId, result.change),
+        );
+      } catch (e) {
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) throw e;
+        // A missing response does not tell us whether the server applied the change.
+        commissionsCache.clear(salon);
+        updated = await withNetworkTimeout(api.commissions(salon.orgId, salon.locationId));
+      }
       commissionsCache.set(salon, updated);
       onSaved(updated);
       close();
