@@ -3800,6 +3800,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/sellers/{sellerId}/offers/{productId}/compliance/{complianceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a private cosmetic dossier and its current status */
+        get: operations["CosmeticsController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/sellers/{sellerId}/offers/{productId}/compliance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit physical label evidence for an offer and LOT for independent review */
+        post: operations["CosmeticsController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/shop/catalog/form": {
         parameters: {
             query?: never;
@@ -6646,6 +6680,63 @@ export interface components {
             /** @enum {string} */
             channel: "email" | "sms";
         };
+        CosmeticCompliance: {
+            /** Format: uuid */
+            lotId: string;
+            country: string;
+            /** @description Zero for a first submission */
+            version: number;
+            dossier: {
+                formulaVersion: string;
+                inci: string;
+                responsiblePersonEU: string;
+                cpnp: {
+                    /** @enum {boolean} */
+                    applicable: true;
+                    reference: string;
+                } | {
+                    /** @enum {boolean} */
+                    applicable: false;
+                    reason: string;
+                };
+                labelVersion: string;
+                physicalLabelEvidence: string;
+                packagingLanguages: string[];
+                mandatory: {
+                    language: string;
+                    purpose: string;
+                    nominalContent: string;
+                    instructions: string;
+                    warnings: string;
+                    durability: string;
+                };
+                documents: string[];
+                packaging: string;
+                epr: string;
+                transportRestrictions: string;
+            };
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            sellerId: string;
+            /** Format: uuid */
+            productId: string;
+            /** Format: uuid */
+            variantId: string;
+            barcode: string | null;
+            variantLabel: string | null;
+            settingsVersion: number;
+            manufacturer: string;
+            lotCode: string;
+            /** Format: date */
+            expiresOn: string | null;
+            paoMonths: number | null;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected" | "expired" | "invalid";
+            labelChecked: boolean;
+            /** Format: date-time */
+            validUntil: string | null;
+        };
         Customer: {
             id: string;
             name: string;
@@ -8640,6 +8731,11 @@ export interface components {
             /** @description Available ones first, then by name */
             products: {
                 inMarketplace?: boolean;
+                /**
+                 * Format: uuid
+                 * @description Use instead of the salon product ID for Market checkout
+                 */
+                marketOfferId?: string;
                 productType?: string;
                 photoIds?: string[];
                 variantLabel?: string;
@@ -8681,6 +8777,11 @@ export interface components {
                 fromPriceGrosze: number;
                 /** @description Cheapest first; available ones first */
                 offers: {
+                    /**
+                     * Format: uuid
+                     * @description Use instead of the salon product ID for Market checkout
+                     */
+                    marketOfferId?: string;
                     variantLabel?: string;
                     /** @description Original price, in hundredths of the salon currency */
                     compareAtPriceGrosze?: number;
@@ -8729,6 +8830,11 @@ export interface components {
             fromPriceGrosze: number;
             /** @description Cheapest first; available ones first */
             offers: {
+                /**
+                 * Format: uuid
+                 * @description Use instead of the salon product ID for Market checkout
+                 */
+                marketOfferId?: string;
                 variantLabel?: string;
                 /** @description Original price, in hundredths of the salon currency */
                 compareAtPriceGrosze?: number;
@@ -15610,7 +15716,10 @@ export interface operations {
                     currency?: string;
                     shippingCurrency?: string;
                     items: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description Salon product ID or the published Market offer ID
+                         */
                         productId: string;
                         quantity: number;
                         currency?: string;
@@ -15654,7 +15763,10 @@ export interface operations {
                     currency?: string;
                     shippingCurrency?: string;
                     items: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description Salon product ID or the published Market offer ID
+                         */
                         productId: string;
                         quantity: number;
                         currency?: string;
@@ -17243,7 +17355,10 @@ export interface operations {
                     currency?: string;
                     shippingCurrency?: string;
                     items: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description Salon product ID or the published Market offer ID
+                         */
                         productId: string;
                         quantity: number;
                         currency?: string;
@@ -17289,7 +17404,10 @@ export interface operations {
                     currency?: string;
                     shippingCurrency?: string;
                     items: {
-                        /** Format: uuid */
+                        /**
+                         * Format: uuid
+                         * @description Salon product ID or the published Market offer ID
+                         */
                         productId: string;
                         quantity: number;
                         currency?: string;
@@ -17534,6 +17652,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SellerProfile"];
+                };
+            };
+        };
+    };
+    CosmeticsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sellerId: string;
+                productId: string;
+                complianceId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CosmeticCompliance"];
+                };
+            };
+        };
+    };
+    CosmeticsController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sellerId: string;
+                productId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    lotId: string;
+                    country: string;
+                    /** @description Zero for a first submission */
+                    version: number;
+                    dossier: {
+                        formulaVersion: string;
+                        inci: string;
+                        responsiblePersonEU: string;
+                        cpnp: {
+                            /** @constant */
+                            applicable: true;
+                            reference: string;
+                        } | {
+                            /** @constant */
+                            applicable: false;
+                            reason: string;
+                        };
+                        labelVersion: string;
+                        physicalLabelEvidence: string;
+                        packagingLanguages: string[];
+                        mandatory: {
+                            language: string;
+                            purpose: string;
+                            nominalContent: string;
+                            instructions: string;
+                            warnings: string;
+                            durability: string;
+                        };
+                        documents: string[];
+                        packaging: string;
+                        epr: string;
+                        transportRestrictions: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CosmeticCompliance"];
                 };
             };
         };

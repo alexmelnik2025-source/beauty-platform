@@ -44,7 +44,9 @@ const isUniqueViolation = (error: unknown): boolean =>
 const salonShopWhere: Prisma.ProductWhereInput = { active: true, inSalonShop: true };
 
 /** A salon's product that every client sees in the "Sklep" tab: the salon must be bookable too. */
-async function marketplaceWhere(db: Prisma.TransactionClient): Promise<Prisma.ProductWhereInput> {
+export async function marketplaceWhere(
+  db: Prisma.TransactionClient,
+): Promise<Prisma.ProductWhereInput> {
   const markets = await locationCountries(db);
   return {
     ...salonShopWhere,
@@ -139,6 +141,7 @@ const toOffer = (
   ...variantFields(p),
   ...(p.variantPhotoId ? { variantPhotoId: p.variantPhotoId } : {}),
   productId: p.id,
+  marketOfferId: p.marketOfferId,
   priceGrosze: p.priceGrosze,
   currency: p.currency!,
   available: available(p.stockQuantity, held.get(p.id)),
@@ -482,6 +485,7 @@ export class ShopService {
         .map((p) => ({
           ...variantFields(p),
           inMarketplace: published.has(p.id),
+          ...(published.has(p.id) ? { marketOfferId: p.marketOfferId } : {}),
           ...(p.catalogProduct ? media(p.catalogProduct) : {}),
           id: p.id,
           name: p.name,

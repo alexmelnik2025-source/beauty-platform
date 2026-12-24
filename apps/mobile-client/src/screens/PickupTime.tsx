@@ -80,7 +80,7 @@ export function PickupTime({
       const body = {
         pickupAt,
         locale,
-        items: order.items,
+        items: order.checkoutItems,
       };
       const guest = signedIn ? undefined : { email: sent, code };
       const payload = JSON.stringify([body, guest]);
@@ -112,7 +112,7 @@ export function PickupTime({
               key: newRequestKey(),
               started: Date.now(),
               pickupAt,
-              items: body.items,
+              items: order.items,
             };
       let result;
       try {

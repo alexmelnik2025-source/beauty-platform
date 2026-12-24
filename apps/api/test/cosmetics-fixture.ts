@@ -1,0 +1,21 @@
+export const dossier = {
+  formulaVersion: '2',
+  inci: 'Aqua, Glycerin',
+  responsiblePersonEU: 'Lab, Polna 1, Warszawa',
+  cpnp: { applicable: true, reference: 'test-123' },
+  labelVersion: '3',
+  physicalLabelEvidence: 'photo-1',
+  packagingLanguages: ['pl', 'en'],
+  mandatory: {
+    language: 'pl',
+    purpose: 'Maska do włosów',
+    nominalContent: '100 ml',
+    instructions: 'Spłukać po minucie',
+    warnings: 'Unikać kontaktu z oczami',
+    durability: 'Zużyć w ciągu 6 miesięcy po otwarciu',
+  },
+  documents: ['file-1'],
+  packaging: 'Słoik',
+  epr: 'test-456',
+  transportRestrictions: 'Chronić przed mrozem',
+};

@@ -16,7 +16,10 @@ const orderInput = z.strictObject({
   items: z
     .array(
       z.strictObject({
-        productId: z.uuid().toLowerCase(),
+        productId: z
+          .uuid()
+          .toLowerCase()
+          .describe('Salon product ID or the published Market offer ID'),
         quantity: z.number().int().min(1).max(999),
         currency: currency.optional(),
       }),

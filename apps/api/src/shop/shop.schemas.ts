@@ -117,7 +117,13 @@ export const catalogSearchResultSchema = responseSchema(
 );
 
 /** Task Q3: a salon's offer as a client sees it. The stock number itself stays in the salon. */
+const marketOfferId = z
+  .uuid()
+  .optional()
+  .describe('Use instead of the salon product ID for Market checkout');
+
 const publicOffer = z.strictObject({
+  marketOfferId,
   ...variantFields,
   variantPhotoId: z.string().optional(),
   productId: z.string().describe('The salon’s product: what the client asks to put aside'),
@@ -151,6 +157,7 @@ export const publicSalonProductsSchema = responseSchema(
       .array(
         z.strictObject({
           inMarketplace: z.boolean().optional(),
+          marketOfferId,
           ...cardMedia,
           ...variantFields,
           id: z.string().describe('The salon’s product'),

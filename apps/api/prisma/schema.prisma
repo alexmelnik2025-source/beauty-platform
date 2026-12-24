@@ -324,6 +324,8 @@ model Country {
 
 /// Published versions. PostgreSQL excludes overlapping [validFrom, validTo) intervals.
 model CountrySettings {
+  requireMarketCosmetics Boolean @default(false) @map("require_market_cosmetics")
+  cosmeticChecks CosmeticCompliance[]
   countryCode       String    @map("country_code") @db.Char(2)
   version           Int
   validFrom         DateTime  @map("valid_from") @db.Timestamptz(3)
@@ -1937,6 +1939,7 @@ model ProductVariant {
 
 /// M2: one offer per PF1 row. Its sale ID, money, stock and channel flags stay on Product.
 model SellerOffer {
+  cosmeticChecks CosmeticCompliance[]
   legacyProductId String         @id @map("legacy_product_id") @db.Uuid
   locationId      String         @map("location_id") @db.Uuid
   sellerId        String         @map("seller_id") @db.Uuid
@@ -1962,6 +1965,8 @@ enum ProductStatus {
 /// Task 394: "Produkty" — what the salon sells at the visit (pomade, shampoo…). Only the salon's
 /// own list with a price; no stock and no payment systems.
 model Product {
+  /// Separate checkout reference for published Market offers. Stock always uses id.
+  marketOfferId String @unique @default(dbgenerated("gen_random_uuid()")) @map("market_offer_id") @db.Uuid
   /// One market for price, compare-at price and purchase cost. Unresolved legacy prices stay unpriced for purchases.
   country              String?       @db.Char(2)
   currency             String?       @db.Char(3)
@@ -2105,6 +2110,7 @@ model Warehouse {
 
 /// Only real manufacturer codes belong here. Unknown pieces have no LOT.
 model Lot {
+  cosmeticChecks CosmeticCompliance[]
   id           String         @id @default(uuid(7)) @db.Uuid
   variantId    String         @map("variant_id") @db.Uuid
   manufacturer String
@@ -2118,6 +2124,54 @@ model Lot {
 
   @@unique([variantId, manufacturer, code])
   @@map("lot")
+}
+
+/// A seller's evidence and the independent decision for one offer, LOT and market.
+model CosmeticCompliance {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  productId       String    @map("product_id") @db.Uuid
+  sellerId        String    @map("seller_id") @db.Uuid
+  lotId           String    @map("lot_id") @db.Uuid
+  countryCode     String    @map("country_code") @db.Char(2)
+  settingsVersion Int       @map("settings_version")
+  version         Int       @default(1)
+  dossier         Json
+  barcode         String?
+  variantLabel    String?   @map("variant_label")
+  cardUpdatedAt   DateTime  @map("card_updated_at") @db.Timestamptz(3)
+  submittedBy     String    @map("submitted_by") @db.Uuid
+  submittedAt     DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  status          String    @default("pending")
+  reviewedBy      String?   @map("reviewed_by") @db.Uuid
+  reviewedAt      DateTime? @map("reviewed_at") @db.Timestamptz(3)
+  labelChecked    Boolean   @default(false) @map("label_checked")
+  validUntil      DateTime? @map("valid_until") @db.Timestamptz(3)
+
+  offer       SellerOffer     @relation(fields: [productId], references: [legacyProductId], onDelete: Cascade)
+  lot         Lot             @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  settings    CountrySettings @relation(fields: [countryCode, settingsVersion], references: [countryCode, version], onDelete: Restrict)
+  allocations LotAllocation[]
+
+  @@unique([productId, sellerId, lotId, countryCode])
+  @@map("cosmetic_compliance")
+}
+
+/// The visit or order remains the sole hold. These rows only identify its pieces.
+model LotAllocation {
+  id            String  @id @default(uuid(7)) @db.Uuid
+  complianceId  String  @map("compliance_id") @db.Uuid
+  reservationId String? @map("reservation_id") @db.Uuid
+  orderItemId   String? @map("order_item_id") @db.Uuid
+  quantity      Int
+
+  compliance  CosmeticCompliance @relation(fields: [complianceId], references: [id], onDelete: Cascade)
+  reservation ProductReservation? @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  orderItem   ShopOrderItem?      @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@unique([reservationId, complianceId])
+  @@unique([orderItemId, complianceId])
+  @@index([complianceId])
+  @@map("lot_allocation")
 }
 
 /// Breakdown of Product.stockQuantity. The null LOT row holds pieces pending review.
@@ -2256,6 +2310,7 @@ enum ProductReservationStatus {
 /// for at a visit. Keeps the name and price of that moment; while `reserved` on a live visit it
 /// is taken from what clients see as available (the stock itself changes only at the sale).
 model ProductReservation {
+  lotAllocations LotAllocation[]
   afterVisitPickup Boolean                  @default(false) @map("after_visit_pickup")
   id               String                   @id @default(uuid(7)) @db.Uuid
   locationId       String                   @map("location_id") @db.Uuid
@@ -2510,7 +2565,15 @@ model ShopOrderCode {
   @@map("shop_order_code")
 }
 
+enum ShopOrderSource {
+  salon
+  market
+
+  @@map("shop_order_source")
+}
+
 model ShopOrder {
+  source         ShopOrderSource @default(salon)
   messages       ShopOrderMail[]
   id             String          @id @default(uuid(7)) @db.Uuid
   locationId     String          @map("location_id") @db.Uuid
@@ -2548,6 +2611,7 @@ model ShopOrder {
 }
 
 model ShopOrderItem {
+  lotAllocations LotAllocation[]
   id              String       @id @default(uuid(7)) @db.Uuid
   orderId         String       @map("order_id") @db.Uuid
   productId       String?      @map("product_id") @db.Uuid

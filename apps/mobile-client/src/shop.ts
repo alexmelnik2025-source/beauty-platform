@@ -179,6 +179,7 @@ export function salonShopProduct(
           ? { compareAtPriceGrosze: product.compareAtPriceGrosze }
           : {}),
         productId: product.id,
+        marketOfferId: product.marketOfferId,
         available: product.available,
         priceGrosze: product.priceGrosze,
       },
@@ -398,7 +399,13 @@ export function sellerOrder(products: ShopProduct[], basket: Basket) {
   });
   const courier = products.every((row) => row.offers[0]?.fulfillment?.includes('shipping'));
   const fee = courier ? deliveryFee({ ...offer, priceGrosze: subtotal }) : 0;
-  return { offer, items, subtotal, courier, fee };
+  // Receipts and retry matching use the salon product ID. Only the Market basket
+  // checks out with the published offer reference (older servers omit it).
+  const checkoutItems = items.map(({ productId, quantity }, index) => ({
+    productId: products[index]!.offers[0]!.marketOfferId ?? productId,
+    quantity,
+  }));
+  return { offer, items, checkoutItems, subtotal, courier, fee };
 }
 
 export type SellerOrder = ReturnType<typeof sellerOrder>;
