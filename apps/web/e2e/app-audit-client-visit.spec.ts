@@ -287,7 +287,7 @@ for (const locale of auditLocales) {
           ],
         },
       });
-      await expect(reserve).toHaveAttribute('aria-pressed', 'true');
+      await expect(picker.getByText('1', { exact: true })).toBeVisible();
       await button(picker, visitProductsWords[locale].done).click();
       await expect(productCard).toContainText(t.visitProducts.statusReserved);
       const giveBack = button(productCard, t.visitProducts.giveBack + ': ' + product.name);

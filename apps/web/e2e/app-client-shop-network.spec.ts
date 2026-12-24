@@ -1,3 +1,8 @@
+import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
+import { cartText } from '../../mobile-client/src/shop';
+import { visitProductsWords } from '../../mobile-client/src/screens/visitProductsWords';
+import { productCount } from '../../mobile-client/src/screens/marketWords';
+import { enlargeText, expectFits } from './app-audit-client-fixture';
 import { openClientTab } from './client-tabs';
 import {
   recentMarketSalons,
@@ -46,7 +51,7 @@ function pickup(reserved: boolean) {
   };
 }
 
-async function signedIn(page: Page, scope: 'upcoming' | 'past') {
+async function signedIn(page: Page, scope: 'upcoming' | 'past', locale = 'pl') {
   const past = scope === 'past';
   const start = new Date(Date.now() + (past ? -7 : 7) * 86400000).toISOString();
   const visit = {
@@ -66,7 +71,7 @@ async function signedIn(page: Page, scope: 'upcoming' | 'past') {
   };
   await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'e2e-client'));
   await page.route('**/v1/client/me', (r) =>
-    r.fulfill({ json: { email: 'client@example.com', locale: 'pl' } }),
+    r.fulfill({ json: { email: 'client@example.com', locale } }),
   );
   await page.route('**/v1/client/me/summary', (r) => r.fulfill({ json: { completed: 0 } }));
   await page.route('**/v1/client/waitlist', (r) => r.fulfill({ json: { items: [] } }));
@@ -204,7 +209,7 @@ test('adding and cancelling a visit product survive a failed refresh and retry o
     await expect(section.getByRole('alert')).toHaveCount(0);
     expect(calls()).toBe(2);
     if (section === picker) {
-      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      await expect(picker.getByText('1', { exact: true })).toBeVisible();
       await expect(picker.getByText('Na wizytę: 1 produkt')).toBeVisible();
       await picker.getByRole('button', { name: 'Gotowe' }).click();
     }
@@ -290,9 +295,10 @@ test('visit picker filters both columns locally by brand and keeps the visit tot
   const picker = page.getByTestId('visit-product-picker');
   const serum = picker.getByRole('button', { name: pl.visitProducts.reserve + ': Serum' });
   const other = picker.getByRole('button', { name: pl.visitProducts.reserve + ': ' + oil.name });
-  await expect(serum).toHaveAttribute('aria-pressed', 'true');
+  await expect(serum).toBeEnabled();
+  await expect(picker.getByText('1', { exact: true })).toBeVisible();
   await expect(other).toBeDisabled();
-  await expect(other).toHaveAttribute('aria-pressed', 'false');
+  await expect(picker.getByRole('button', { name: 'Zmniejsz ilość: ' + oil.name })).toHaveCount(0);
   const left = await serum.boundingBox();
   const right = await other.boundingBox();
   expect(left!.y).toBe(right!.y);
@@ -309,3 +315,108 @@ test('visit picker filters both columns locally by brand and keeps the visit tot
   await expect(serum).toBeVisible();
   expect(reads).toBe(1);
 });
+
+for (const locale of ['pl', 'uk', 'ru', 'en'] as const) {
+  test('visit quantities, last piece and lost responses at 130% in ' + locale, async ({ page }) => {
+    await signedIn(page, 'upcoming', locale);
+    const s = DICTIONARIES[locale].visitProducts;
+    const words = visitProductsWords[locale];
+    const clay = { ...product, id: 'clay', name: 'Clay' };
+    const oil = { ...product, id: 'oil', name: 'Olejek do włosów Bitter Almond 100 ml' };
+    let rows: (typeof reservation)[] = [];
+    let posts = 0,
+      deletes = 0;
+    const list = () => ({
+      ...pickup(false),
+      reservations: rows,
+      totalGrosze: 4900 * rows.length,
+      available: [
+        { ...clay, available: rows.filter((r) => r.productId === clay.id).length < 2 },
+        oil,
+      ],
+    });
+    await page.route(pickupUrl, (r) => {
+      if (r.request().method() === 'POST') {
+        const { productId, quantity } = r.request().postDataJSON();
+        expect(quantity).toBe(1);
+        rows.push({
+          ...reservation,
+          id: String(++posts),
+          productId,
+          name: productId === clay.id ? clay.name : oil.name,
+        });
+        if (posts === 2) return r.abort('connectionreset');
+      }
+      return r.fulfill({ json: list() });
+    });
+    await page.route(pickupUrl + '/*', (r) => {
+      expect(r.request().method()).toBe('DELETE');
+      rows = rows.filter(
+        (row) =>
+          !r
+            .request()
+            .url()
+            .endsWith('/' + row.id),
+      );
+      if (++deletes === 1) return r.abort('connectionreset');
+      return r.fulfill({ json: list() });
+    });
+    await page.goto(app.url);
+    await openClientTab(page, 'visits');
+    await page.getByRole('button', { name: /Strzyżenie, Studio/ }).click();
+    const card = page.getByTestId('visit-products');
+    const open = card.getByRole('button', { name: s.add });
+    await open.click();
+    const picker = page.getByTestId('visit-product-picker');
+    const plus = picker.getByRole('button', { name: s.reserve + ': Clay' });
+    const minus = picker.getByRole('button', { name: cartText[locale].decrease + ': Clay' });
+    const count = (n: number) =>
+      picker.getByText(fill(words.count, { n: productCount(locale, n) }));
+    await enlargeText(picker.getByText('Clay', { exact: true }));
+    await expectFits(picker.getByText('Olejek do włosów Bitter Almond', { exact: true }));
+    await expectFits(picker.getByText(/^49\s*(zł|PLN)$/).first());
+    const initial = await plus.boundingBox();
+    await plus.click();
+    await expect(count(1)).toBeVisible();
+    for (const button of [minus, plus]) {
+      const box = (await button.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBe(44);
+      expect(box.y).toBe(initial!.y);
+    }
+    await plus.click();
+    await expect(count(2)).toBeVisible();
+    await expectFits(picker.getByText('2', { exact: true }));
+    await expect(plus).toBeDisabled();
+    await expect(minus).toBeEnabled();
+    await picker.getByRole('button', { name: s.reserve + ': ' + oil.name }).click();
+    await expectFits(count(3));
+    await expectFits(picker.getByText(/147/));
+    await picker.getByRole('button', { name: words.done }).click();
+    await expect(card.getByText('Clay × 2', { exact: true })).toHaveCount(1);
+    await expect(card.getByText(/98/)).toBeVisible();
+    await open.click();
+    await minus.click();
+    await expect(count(2)).toBeVisible();
+    await expect(plus).toBeEnabled();
+    await minus.click();
+    await expect(count(1)).toBeVisible();
+    await expect(minus).toHaveCount(0);
+    expect(rows.map((r) => r.productId)).toEqual(['oil']);
+    expect([posts, deletes]).toEqual([3, 2]);
+
+    // Stock changed elsewhere, and the refresh following the conflict fails.
+    await page.route(pickupUrl, (r) =>
+      r.request().method() === 'GET'
+        ? r.abort('connectionreset')
+        : r.fulfill({ status: 409, json: { error: { code: 'OUT_OF_STOCK' } } }),
+    );
+    const oilPlus = picker.getByRole('button', { name: s.reserve + ': ' + oil.name });
+    await oilPlus.click();
+    await expect(picker.getByRole('alert')).toHaveText(s.unavailable);
+    await expect(oilPlus).toBeDisabled();
+    await expect(
+      picker.getByRole('button', { name: cartText[locale].decrease + ': ' + oil.name }),
+    ).toBeEnabled();
+  });
+}
