@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type Locale } from '../api';
 import { formatInstant, formatPrice } from '../format';
@@ -11,12 +11,18 @@ import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { QrView } from '../QrView';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { PickupPicker } from './PickupTime';
-import { marketOrders, refreshGuest, editPickup, type Ticket } from './pickupOrder';
+import {
+  invalidateOrders,
+  marketOrders,
+  refreshGuest,
+  editPickup,
+  type Ticket,
+} from './pickupOrder';
 import { pickupMessage } from './pickupWords';
 import { isActive, orderCode, orderWords, statusText } from './orderWords';
 import { marketWords, productCount } from './marketWords';
 import { ProductPhoto } from './market/ProductCard';
-import { TrackingAction } from './ShippingOrders';
+import { TrackingAction, orderFreshMs, reuseOrders } from './ShippingOrders';
 
 type Copy = { t: Dictionary; locale: Locale };
 type TabProps = Copy & {
@@ -38,17 +44,22 @@ export function useMarketOrders(signedIn: boolean, t: Dictionary) {
   const [loading, setLoading] = useState(signedIn);
   const active = useRef<AbortController | null>(null);
   const guests = useRef<Ticket[]>([]);
-  async function refresh() {
+  const freshUntil = useRef(0);
+  async function refresh(force = false) {
+    if (active.current && !active.current.signal.aborted) return;
+    if (!force && Date.now() < freshUntil.current) return;
+    freshUntil.current = 0;
     if (!signedIn && !guests.current.length) return;
-    active.current?.abort();
     const request = new AbortController();
     active.current = request;
     setFailure('');
     setLoading(true);
     try {
       if (signedIn) {
-        const result = await withNetworkTimeout(marketOrders(request.signal));
-        if (!request.signal.aborted) setRows(result.orders);
+        const result = await withNetworkTimeout(
+          marketOrders(request.signal, { ttl: orderFreshMs, force }),
+        );
+        if (!request.signal.aborted) setRows((old) => reuseOrders(old, result.orders));
         return;
       }
       const previous = guests.current;
@@ -60,8 +71,12 @@ export function useMarketOrders(signedIn: boolean, t: Dictionary) {
       if (request.signal.aborted) return;
       const failed = results.find((result) => result.status === 'rejected');
       if (failed) setFailure(orderError(failed.reason, t));
-      guests.current = results.map((result, index) =>
-        result.status === 'fulfilled' ? result.value : previous[index]!,
+      if (!failed) freshUntil.current = Date.now() + orderFreshMs;
+      guests.current = reuseOrders(
+        previous,
+        results.map((result, index) =>
+          result.status === 'fulfilled' ? result.value : previous[index]!,
+        ),
       );
       setRows(guests.current);
     } catch (e) {
@@ -74,7 +89,9 @@ export function useMarketOrders(signedIn: boolean, t: Dictionary) {
     }
   }
   useEffect(() => {
+    freshUntil.current = 0;
     if (signedIn) guests.current = [];
+    else invalidateOrders();
     setRows(guests.current);
     setLoading(signedIn);
     setFailure('');
@@ -88,6 +105,8 @@ export function useMarketOrders(signedIn: boolean, t: Dictionary) {
     };
   }, [signedIn, t]);
   function update(order: Ticket) {
+    freshUntil.current = 0;
+    if (signedIn) invalidateOrders();
     active.current?.abort();
     setLoading(false);
     setFailure('');
@@ -169,6 +188,38 @@ function Badge({ order: o, locale, t }: Copy & { order: Ticket }) {
   );
 }
 
+const OrderRow = memo(function OrderRow({
+  order: o,
+  t,
+  locale,
+  open,
+}: Copy & { order: Ticket; open: (order: Ticket) => void }) {
+  const name = o.salonName ?? marketWords[locale].courier;
+  const line =
+    (o.pickupAt ? cartText[locale].collection + ' ' : '') +
+    when(o, locale) +
+    ' · ' +
+    summary(o, locale);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[name, line, statusText(o, locale, t)].join(', ')}
+      onPress={() => open(o)}
+      style={s.row}
+    >
+      <View style={[s.initial, !isActive(o) && { backgroundColor: colors.muted }]}>
+        <Text style={{ color: colors.card, fontWeight: '700' }}>{Array.from(name)[0]}</Text>
+      </View>
+      <View style={{ flex: 1, gap: 5 }}>
+        <Text style={s.bold}>{name}</Text>
+        <Text style={s.muted}>{line}</Text>
+        <Badge order={o} t={t} locale={locale} />
+      </View>
+      <Text style={s.muted}>›</Text>
+    </Pressable>
+  );
+});
+
 export function MarketOrders(
   props: TabProps & {
     data: ReturnType<typeof useMarketOrders>;
@@ -177,6 +228,11 @@ export function MarketOrders(
   },
 ) {
   const { t, locale, data, back } = props;
+  const latestOpen = useRef(props.open);
+  useLayoutEffect(() => {
+    latestOpen.current = props.open;
+  }, [props.open]);
+  const open = useCallback((order: Ticket) => latestOpen.current(order), []);
   const w = orderWords[locale];
   return (
     <ScrollView contentContainerStyle={s.list}>
@@ -197,35 +253,9 @@ export function MarketOrders(
             <Text role="heading" style={s.caption}>
               {active ? w.active : w.done}
             </Text>
-            {rows.map((o) => {
-              const name = o.salonName ?? marketWords[locale].courier;
-              const line =
-                (o.pickupAt ? cartText[locale].collection + ' ' : '') +
-                when(o, locale) +
-                ' · ' +
-                summary(o, locale);
-              return (
-                <Pressable
-                  key={o.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={[name, line, statusText(o, locale, t)].join(', ')}
-                  onPress={() => props.open(o)}
-                  style={s.row}
-                >
-                  <View style={[s.initial, !active && { backgroundColor: colors.muted }]}>
-                    <Text style={{ color: colors.card, fontWeight: '700' }}>
-                      {Array.from(name)[0]}
-                    </Text>
-                  </View>
-                  <View style={{ flex: 1, gap: 5 }}>
-                    <Text style={s.bold}>{name}</Text>
-                    <Text style={s.muted}>{line}</Text>
-                    <Badge order={o} t={t} locale={locale} />
-                  </View>
-                  <Text style={s.muted}>›</Text>
-                </Pressable>
-              );
-            })}
+            {rows.map((o) => (
+              <OrderRow key={o.id} order={o} t={t} locale={locale} open={open} />
+            ))}
           </View>
         ) : null;
       })}
@@ -234,7 +264,7 @@ export function MarketOrders(
           kind="secondary"
           disabled={data.loading}
           label={data.failure ? t.retry : t.visits.refresh}
-          onPress={data.refresh}
+          onPress={() => void data.refresh?.(true)}
         />
       )}
     </ScrollView>
@@ -258,7 +288,7 @@ function TicketForm({
   onChange: (o: Ticket) => void;
   receipt?: boolean;
   signedIn: boolean;
-  onRefresh?: () => void;
+  onRefresh?: (force?: boolean) => void;
 }) {
   const w = orderWords[locale],
     cart = cartText[locale];
@@ -342,7 +372,7 @@ function TicketForm({
         reload((n) => n + 1);
       } else {
         fail(orderError(e, t));
-        if (!uncertain.current && e instanceof ApiError && e.status !== 401) onRefresh?.();
+        if (!uncertain.current && e instanceof ApiError && e.status !== 401) onRefresh?.(true);
       }
     } finally {
       if (active.current === request && !signal.aborted) {
@@ -531,7 +561,12 @@ function TicketForm({
       )}
       {!!failure && !(action && editable) && <ErrorText>{failure}</ErrorText>}
       {onRefresh && (
-        <Button kind="link" disabled={busy} label={t.visits.refresh} onPress={onRefresh} />
+        <Button
+          kind="link"
+          disabled={busy}
+          label={t.visits.refresh}
+          onPress={() => onRefresh(true)}
+        />
       )}
     </View>
   );
