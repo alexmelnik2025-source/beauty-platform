@@ -1045,7 +1045,7 @@ export function ReportsScreen(props: {
               </ReportRows>
               {shown.channels.qrStaff.length > 0 ? (
                 <View testID="report-channels-qr-staff">
-                  <Text style={styles.small}>{r.channelQrStaff}</Text>{' '}
+                  <Text style={styles.small}>{r.channelQrStaff}: </Text>
                   <ReportRows rows={shown.channels.qrStaff}>
                     {(staff) => (
                       <Text key={staff.name}>
@@ -1520,7 +1520,7 @@ export function ReportsScreen(props: {
             </>
           )}
           {page === 'stock' && sections.length > 0 && (
-            <View style={styles.stats}>
+            <View style={styles.stats} testID="report-stock-totals">
               {stat(
                 labels.received,
                 fill(r.deliveriesPieces, { n: String(shown.deliveries.quantity) }),

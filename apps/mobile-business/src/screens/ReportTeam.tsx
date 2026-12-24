@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 1, borderTopColor: colors.line },
   bold: { fontSize: 16, fontWeight: '700', maxWidth: '100%', color: colors.ink },
   note: { fontSize: 14, color: colors.muted, maxWidth: '100%' },
-  detail: { fontSize: 15, color: colors.ink },
+  detail: { paddingEnd: 8, color: colors.ink },
   bar: {
     height: 8,
     backgroundColor: colors.tabActive,
