@@ -62,18 +62,19 @@ test('Market and profile share one address across language changes and reloads a
     await openClientTab(page, 'profile');
     await button(pl.language).click();
     await button('English').click();
-    await button('Poland · Warszawa · PLN').click();
+    // Without DisplayNames the API country name stays the same after switching languages.
+    await button('Polska · Warszawa · PLN').click();
     await expect(input(en.book.phone)).toHaveValue('+48501234567');
     await expect(input(addressWords.en.postalCode)).toHaveValue('00-001');
     await input(en.shipping.city).fill('Kraków');
     await input(en.shipping.street).fill('Rynek 2');
     await input(addressWords.en.postalCode).fill('31-001');
     await button(addressWords.en.save).click();
-    await expectFits(button('Poland · Kraków · PLN'));
+    await expectFits(button('Polska · Kraków · PLN'));
     await page.reload();
     await openClientTab(page, 'market');
-    await enlargeText(panel.getByText('Poland · Kraków · PLN', { exact: true }));
-    await button('Poland · Kraków · PLN').click();
+    await enlargeText(panel.getByText('Polska · Kraków · PLN', { exact: true }));
+    await button('Polska · Kraków · PLN').click();
     await expect(input(en.shipping.street)).toHaveValue('Rynek 2');
     await page.route(
       '**/v1/client/market',
@@ -144,7 +145,7 @@ test('guest confirms a market change and sees incompatible basket items without 
     await button(words.save).click();
     await button('Dodaj do koszyka: Maska, Studio').click();
     await button('Polska · PLN').click();
-    await button('Łotwa').click();
+    await button('Latvija').click();
     await button(words.address).click();
     const fields = page.getByRole('tabpanel').getByRole('textbox');
     await expect(fields.first()).toHaveAttribute('aria-label', DICTIONARIES.pl.shipping.city);
@@ -154,7 +155,7 @@ test('guest confirms a market change and sees incompatible basket items without 
     await fields.nth(3).fill('20123456');
     await expectFits(button(words.confirm));
     await button(words.confirm).click();
-    await expectFits(button('Łotwa · Rīga · EUR'));
+    await expectFits(button('Latvija · Rīga · EUR'));
     await button('Koszyk, 1').click();
     const dialog = page.getByRole('dialog');
     await expectFits(dialog.getByText(words.unavailableItems));
