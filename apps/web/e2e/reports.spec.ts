@@ -589,13 +589,41 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     await expect(app.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     await openBusinessMenu(app, 'Raporty');
     await expect(app.getByRole('heading', { name: 'Raporty' })).toBeVisible();
+    await app.getByRole('button', { name: 'Własny', exact: true }).click();
     await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await expect(
+      app
+        .getByTestId('report-summary')
+        .getByText(/240,00\s*zł/)
+        .first(),
+    ).toBeVisible();
+    await shot(app, '75-business-app-reports');
+    await app.getByTestId('report-open-services').click();
     await expect(app.getByText('opłacone wizyty: 3')).toBeVisible();
     await expect(app.getByText(/240,00\s*zł/).first()).toBeVisible();
-    await expect(app.getByText('Ilian').first()).toBeVisible();
-    await expect(app.getByText(/150,00\s*zł/).first()).toBeVisible();
-    await expect(app.getByText('odwołane: 1 (klient: 1 · salon: 0)').first()).toBeVisible();
-    await shot(app, '75-business-app-reports');
+    // Monday to Sunday in the app too (task 32).
+    await app.getByText('Dni tygodnia').scrollIntoViewIfNeeded();
+    await expect(app.getByText('poniedziałek', { exact: true })).toBeVisible();
+    await shot(app, '75b-business-app-reports-weekdays');
+    // "Dzień po dniu" in the app too (task 356): every day of the month, the paid ones with zł.
+    const days = app.getByTestId('report-days');
+    await days.getByText('Dzień po dniu').scrollIntoViewIfNeeded();
+    await days.getByRole('button', { name: 'Pokaż wszystkie' }).click();
+    await expect(days.getByText(/\d+,\d{2}\s*zł/).first()).toBeVisible();
+    await shot(app, '356-business-app-reports-days');
+    // "Obłożenie" in the app too (task 141).
+    await app.getByText(/^Obłożenie: \d+%$/).scrollIntoViewIfNeeded();
+    await expect(app.getByText('zajęte 1,5 z 360 godz.').first()).toBeVisible();
+    await expect(app.getByTestId('report-occupancy-per-hour')).toHaveText(
+      /^0,33\s*zł na godzinę pracy$/,
+    );
+    await shot(app, '75c-business-app-reports-occupancy');
+    // "Godziny szczytu" in the app: the three busiest hours (task 216).
+    await app.getByText('Godziny szczytu').scrollIntoViewIfNeeded();
+    await expect(app.getByTestId('report-busy-hours')).toContainText('09:00');
+    await shot(app, '75g-business-app-reports-busy-hours');
+    await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
+    await app.getByTestId('report-open-files').click();
     // "Pobierz CSV" in the app: the same file for the accountant, no client contacts (task 220).
     const [appCsv] = await Promise.all([
       app.waitForEvent('download'),
@@ -610,18 +638,28 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     await shot(app, '75j-business-app-reports-csv');
     // "Prowizje" in the app too (task 375): Ilian's 40% from the cabinet; the owner gives Marek
     // 25% here (90 zł × 25% = 22,50 zł), the report is read again with both.
+    await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
+    await app.getByTestId('report-open-team').click();
     const commissions = app.getByTestId('report-commissions');
     const payouts = app.getByTestId(/^report-payout-/);
-    await expect(payouts.filter({ hasText: 'Ilian' })).toContainText(/40% = 60,00\s*zł/);
+    const ilian = payouts.filter({ hasText: 'Ilian' });
+    const marek = payouts.filter({ hasText: 'Marek' });
+    await expect(ilian.getByText('Ilian', { exact: true })).toBeVisible();
+    await expect(ilian.getByText(/150,00\s*zł/)).toBeVisible();
+    await ilian.getByRole('button').click();
+    await expect(ilian).toContainText(/40% = 60,00\s*zł/);
     await commissions.getByRole('button', { name: 'Ustaw prowizje' }).click();
     await expect(app.getByLabel('Usługi % — Ilian')).toHaveValue('40');
     await app.getByLabel('Usługi % — Marek').fill('25');
     await app.getByRole('button', { name: 'Zapisz prowizję — Marek' }).click();
     await expect(commissions.getByText('Zapisano.')).toBeVisible();
-    await expect(payouts.filter({ hasText: 'Marek' })).toContainText(/25% = 22,50\s*zł/);
+    await marek.getByRole('button').click();
+    await expect(marek.getByText('odwołane: 1 (klient: 1 · salon: 0)')).toBeVisible();
+    await expect(marek).toContainText(/25% = 22,50\s*zł/);
     await expect(commissions).not.toContainText('zł');
     await shot(app, '375-business-app-reports-commissions');
-    await app.getByRole('button', { name: 'Więcej', exact: true }).click();
+    await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
+    await app.getByTestId('report-open-files').click();
     // "CSV wypłat" in the app too (task 393): Marek's 25% is in the file now.
     const [appPayout] = await Promise.all([
       app.waitForEvent('download'),
@@ -632,22 +670,8 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     // Owner 08.12.2026: with the products and the commission on them (0 until set).
     expect(appPayoutFile).toContain('Ilian;2;2;150,00;40;60,00;0,00;0;0,00;0,00;60,00');
     expect(appPayoutFile).toContain('Marek;1;1;90,00;25;22,50;0,00;0;0,00;0,00;22,50');
-    // Monday to Sunday in the app too (task 32).
-    await app.getByText('Dni tygodnia').scrollIntoViewIfNeeded();
-    await expect(app.getByText('poniedziałek', { exact: true })).toBeVisible();
-    await shot(app, '75b-business-app-reports-weekdays');
-    // "Dzień po dniu" in the app too (task 356): every day of the month, the paid ones with zł.
-    const days = app.getByTestId('report-days');
-    await days.getByText('Dzień po dniu').scrollIntoViewIfNeeded();
-    await expect(days.getByText(/\d+,\d{2}\s*zł/).first()).toBeVisible();
-    await shot(app, '356-business-app-reports-days');
-    // "Obłożenie" in the app too (task 141).
-    await app.getByText(/^Obłożenie: \d+%$/).scrollIntoViewIfNeeded();
-    await expect(app.getByText('zajęte 1,5 z 360 godz.').first()).toBeVisible();
-    await expect(app.getByTestId('report-occupancy-per-hour')).toHaveText(
-      /^0,33\s*zł na godzinę pracy$/,
-    );
-    await shot(app, '75c-business-app-reports-occupancy');
+    await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
+    await app.getByTestId('report-open-clients').click();
     // "Oceny klientów" in the app too (task 213).
     await app.getByText('Oceny klientów: ★ 4,7').scrollIntoViewIfNeeded();
     await expect(app.getByText('4,5 ★ · opinie: 2')).toBeVisible();
@@ -694,16 +718,13 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     await expect(app.getByTestId('report-top-clients')).toContainText('Jan');
     await expect(app.getByTestId('report-top-clients')).toContainText('Piotr');
     await shot(app, '75f-business-app-reports-top-clients');
-    // "Godziny szczytu" in the app: the three busiest hours (task 216).
-    await app.getByText('Godziny szczytu').scrollIntoViewIfNeeded();
-    await expect(app.getByTestId('report-busy-hours')).toContainText('09:00');
-    await shot(app, '75g-business-app-reports-busy-hours');
     // Tapping a top client opens their card; "back" returns to the report (task 217).
     await app.getByRole('button', { name: /^Jan · 150,00/ }).click();
     await expect(app.getByRole('heading', { name: 'Jan' })).toBeVisible();
     await shot(app, '75h-business-app-reports-client-card');
     await app.getByRole('button', { name: '‹ Wróć' }).click();
     await expect(app.getByText('Najlepsi klienci')).toBeVisible();
+    await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
     await app.getByRole('button', { name: '‹ Wróć' }).click();
     await app.getByRole('tab', { name: 'Kalendarz', exact: true }).click();
     await expect(app.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
@@ -755,10 +776,11 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
       ),
     );
     await openBusinessMenu(app, 'Raporty');
+    await app.getByRole('button', { name: 'Własny', exact: true }).click();
     await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
-    const dayRow = app
-      .getByTestId('report-days')
-      .getByRole('button', { name: new RegExp(`^${visitDayShort} · `) });
+    await app.getByTestId('report-open-services').click();
+    await days.getByRole('button', { name: 'Pokaż wszystkie' }).click();
+    const dayRow = days.getByRole('button', { name: new RegExp(`^${visitDayShort} · `) });
     await dayRow.scrollIntoViewIfNeeded();
     await expect(dayRow).toContainText('zł');
     await shot(app, '358-business-app-report-day');
