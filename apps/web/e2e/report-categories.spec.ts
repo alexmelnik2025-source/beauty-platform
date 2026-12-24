@@ -176,7 +176,9 @@ test('the report groups the visits by price-list category', async ({ browser, re
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
     await openBusinessMenu(app, 'Raporty');
+    await app.getByRole('button', { name: 'Własny', exact: true }).click();
     await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await app.getByTestId('report-open-services').click();
     const heading = app.getByText('Kategorie usług', { exact: true });
     await heading.scrollIntoViewIfNeeded();
     await expect(app.getByText('Bez kategorii', { exact: true })).toBeVisible();

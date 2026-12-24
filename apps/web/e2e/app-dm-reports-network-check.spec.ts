@@ -93,6 +93,7 @@ for (const locale of ['pl', 'en'] as const)
       const retry = button(t.offline.retry);
       await retry.click();
       await expect.poll(() => rights).toBe(1);
+      await expect(page.getByTestId('report-open-files')).toHaveCount(0);
       await expect(button(r.csv)).toHaveCount(0);
       await retry.click();
       await expect(page.getByText(money(67890), { exact: true })).toBeVisible();
@@ -102,6 +103,7 @@ for (const locale of ['pl', 'en'] as const)
       await button(r.today).click();
       await expect(page.getByText(money(12345), { exact: true })).toBeVisible();
       release();
+      await page.getByTestId('report-open-files').click();
       await button(r.csv).click();
       await retry.click();
       await expect(button(r.csv)).toBeEnabled();
