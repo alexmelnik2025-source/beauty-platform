@@ -4,6 +4,7 @@ import { VisitProductsCard } from './VisitProductsCard';
 import { statusText } from './orderWords';
 import { TrackingAction } from './ShippingOrders';
 import {
+  Activity,
   lazy,
   Suspense,
   memo,
@@ -101,6 +102,19 @@ export function updateListedVisit(data: TabData, visit: ClientAppointment): TabD
     items.sort((a, b) => order * (Date.parse(a.start) - Date.parse(b.start)));
   }
   return { ...data, items };
+}
+
+// A refresh returns new JSON objects even for unchanged visits. Compare the full
+// snapshot so opening a reused row never passes stale details to VisitScreen.
+function reuseVisits(current: TabData | null, next: TabData): TabData {
+  if ((next.tab !== 'upcoming' && next.tab !== 'past') || current?.tab !== next.tab) return next;
+  if (current.items === next.items) return next;
+  const previous = new Map(current.items.map((visit) => [visit.id, visit]));
+  const items = next.items.map((visit) => {
+    const old = previous.get(visit.id);
+    return old && JSON.stringify(old) === JSON.stringify(visit) ? old : visit;
+  });
+  return { ...next, items };
 }
 
 // Reuse recent reads on quick tab switches. Pull-to-refresh always asks the server.
@@ -333,12 +347,16 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   const changed = useRef<{ visit?: ClientAppointment } | null>(null);
   const readHistory = useMemo(() => historyReader(api), [api]);
   const cache = useRef(new Map<Tab, { data: TabData; until: number; version: number }>());
-  const reading = useRef<{
-    tab: Tab;
-    version: number;
-    promise: Promise<TabData>;
-    removals: Removal[];
-  } | null>(null);
+  const reading = useRef(
+    new Map<
+      Tab,
+      {
+        version: number;
+        promise: Promise<TabData>;
+        removals: Removal[];
+      }
+    >(),
+  );
   const [offerVersion, setOfferVersion] = useState(0);
   const version =
     tab === 'favorites' ? props.favoritesVersion : tab === 'upcoming' ? offerVersion : 0;
@@ -376,28 +394,34 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       if (!api.signedIn) return onSessionEnded();
       const request = ++latestLoad.current;
       const saved = cache.current.get(tab);
-      if (!fresh && saved && saved.until > Date.now() && saved.version === version) {
-        reading.current = null;
-        setData(saved.data);
+      let read = reading.current.get(tab);
+      if (!read && !fresh && saved && saved.until > Date.now() && saved.version === version) {
+        setData((current) => reuseVisits(current, saved.data));
         setLoading(false);
         return;
       }
-      if (!reading.current || reading.current.tab !== tab || reading.current.version !== version) {
-        reading.current = {
-          tab,
+      if (!read || read.version !== version) {
+        read = {
           version,
           removals: [],
           promise: readTab(api, tab, () => readHistory(fresh)),
         };
+        reading.current.set(tab, read);
       }
-      const read = reading.current;
       setLoading(true);
       try {
         const response = await read.promise;
-        if (request !== latestLoad.current) return;
         const result = read.removals.reduce(withoutEntry, response);
-        cache.current.set(tab, { data: result, until: Date.now() + freshForMs, version });
-        setData(result);
+        // Keep upcoming visits on a quick return. A late summary belongs to the
+        // abandoned history view. historyReader still shares the appointments.
+        if (
+          request === latestLoad.current ||
+          (tab === 'upcoming' && reading.current.get(tab) === read)
+        ) {
+          cache.current.set(tab, { data: result, until: Date.now() + freshForMs, version });
+        }
+        if (request !== latestLoad.current) return;
+        setData((current) => reuseVisits(current, result));
         setError(null);
       } catch (cause) {
         if (!api.signedIn) return onSessionEnded();
@@ -405,7 +429,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         cache.current.delete(tab);
         setError({ cause });
       } finally {
-        if (read === reading.current) reading.current = null;
+        if (reading.current.get(tab) === read) reading.current.delete(tab);
         if (request === latestLoad.current) setLoading(false);
       }
     },
@@ -447,7 +471,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           const saved = cache.current.get(target);
           if (saved) saved.data = withoutEntry(saved.data, removal);
           // A concurrent refresh may still include the entry that was just removed.
-          if (reading.current?.tab === target) reading.current.removals.push(removal);
+          reading.current.get(target)?.removals.push(removal);
           setData((current) => current && withoutEntry(current, removal));
           setError((current) =>
             current?.removal?.tab === target && current.removal.id === id ? null : current,
@@ -469,7 +493,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       changed.current = null;
       if (visit) setData((current) => current && updateListedVisit(current, visit));
       cache.current.clear();
-      reading.current = null;
+      reading.current.clear();
       void load(true);
     }
   }, [load]);
@@ -496,21 +520,19 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   );
   const retryRemoval = error?.removal;
 
-  if (open) {
-    return (
-      <VisitScreen
-        api={api}
-        t={t}
-        locale={locale}
-        visit={open}
-        initialAction={openAction}
-        onBack={closeVisit}
-        onBook={props.onBook}
-        onChanged={visitChanged}
-        onSessionEnded={onSessionEnded}
-      />
-    );
-  }
+  const detail = open && (
+    <VisitScreen
+      api={api}
+      t={t}
+      locale={locale}
+      visit={open}
+      initialAction={openAction}
+      onBack={closeVisit}
+      onBook={props.onBook}
+      onChanged={visitChanged}
+      onSessionEnded={onSessionEnded}
+    />
+  );
 
   const refreshControl = profileOverview ? undefined : (
     <RefreshControl
@@ -851,30 +873,42 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     );
   }
 
-  // Keep every requested page accessible, including expanded product cards.
+  // Keep siblings mounted, but let the detail own the selected visit's controls
+  // and product state until the user returns. Activity pauses hidden effects.
   return (
-    <ScrollView ref={scroll} contentContainerStyle={styles.screen} refreshControl={refreshControl}>
-      {heading}
-      {content}
-      {rows.length > 0 && (
-        <View>
-          {rows.map(({ visit, startsDay }, index) => (
-            <VisitRow
-              key={visit.id}
-              first={index === 0}
-              startsDay={startsDay}
-              visit={visit}
-              api={api}
-              purchased={purchases[visit.id]}
-              t={t}
-              locale={locale}
-              onOpen={openVisit}
-            />
-          ))}
-        </View>
-      )}
-      {footer}
-    </ScrollView>
+    <>
+      {detail}
+      <Activity mode={open ? 'hidden' : 'visible'}>
+        <ScrollView
+          ref={scroll}
+          contentContainerStyle={styles.screen}
+          refreshControl={refreshControl}
+        >
+          {!open && heading}
+          {!open && content}
+          {rows.length > 0 && (
+            <View>
+              {rows.map(({ visit, startsDay }, index) =>
+                visit.id === open?.id ? null : (
+                  <VisitRow
+                    key={visit.id}
+                    first={index === 0}
+                    startsDay={startsDay}
+                    visit={visit}
+                    api={api}
+                    purchased={purchases[visit.id]}
+                    t={t}
+                    locale={locale}
+                    onOpen={openVisit}
+                  />
+                ),
+              )}
+            </View>
+          )}
+          {!open && footer}
+        </ScrollView>
+      </Activity>
+    </>
   );
 });
 
