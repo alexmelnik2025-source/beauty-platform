@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { memo, useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import type { ClientApi, PublicLocation } from '../api';
 import { errorText } from '../errors';
@@ -54,10 +54,30 @@ export function OpenBooking(props: {
     };
   }, [api, slug, attempt]);
 
-  function retry() {
+  const retry = useCallback(() => {
     setFailure(null);
     setAttempt((n) => n + 1);
-  }
+  }, []);
+
+  return (
+    <BookingStatus
+      t={props.t}
+      name={props.name}
+      onBack={props.onBack}
+      failure={failure}
+      retry={retry}
+    />
+  );
+}
+
+const BookingStatus = memo(function BookingStatus(props: {
+  t: Dictionary;
+  name: string;
+  onBack: () => void;
+  failure: { cause: unknown } | null;
+  retry: () => void;
+}) {
+  const { failure, retry } = props;
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
@@ -81,7 +101,7 @@ export function OpenBooking(props: {
       )}
     </ScrollView>
   );
-}
+});
 
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },
