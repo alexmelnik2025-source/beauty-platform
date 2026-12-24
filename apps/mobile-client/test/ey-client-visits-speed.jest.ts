@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import type { ClientApi, ClientAppointment } from '../src/api';
 import { pl } from '../src/locales/pl';
 import { VisitsScreen } from '../src/screens/VisitsScreen';
-import { VisitScreen, visitDrink } from '../src/screens/VisitScreen';
+import { VisitScreen } from '../src/screens/VisitScreen';
 import { Pressable } from '../src/ui';
 import { visitRows } from '../src/screens/visitRows';
 
@@ -27,10 +27,7 @@ jest.mock('../src/ui', () => ({
 }));
 jest.mock('../src/screens/VisitScreen', () => ({
   VisitScreen: jest.fn(() => null),
-  visitDrink: jest.fn(),
 }));
-jest.mock('../src/screens/VisitProductsCard', () => ({ VisitProductsCard: () => null }));
-jest.mock('../src/screens/VoucherCheck', () => ({ VoucherCheck: () => null }));
 jest.mock('../src/screens/visitRows', () => ({
   visitRows: jest.fn(
     jest.requireActual<typeof import('../src/screens/visitRows')>('../src/screens/visitRows')
@@ -133,10 +130,12 @@ it.each(['move', 'cancel'])(
     const screen = mount({ appointments });
     try {
       await screen.show();
-      expect(visitDrink).toHaveBeenCalledTimes(20);
-      jest.mocked(visitDrink).mockClear();
+      expect(
+        jest.mocked(Pressable).mock.calls.filter(([p]) => p.accessibilityLabel?.includes('Cut ')),
+      ).toHaveLength(20);
       jest.mocked(visitRows).mockClear();
       await press('10:00 Cut 5, Salon');
+      jest.mocked(Pressable).mockClear();
       const detail = jest.mocked(VisitScreen).mock.calls.at(-1)![0];
       expect(detail.visit.id).toBe('5');
       expect(appointments).toHaveBeenCalledTimes(2);
@@ -151,9 +150,11 @@ it.each(['move', 'cancel'])(
         detail.onChanged(updated);
         detail.onBack();
       });
-      expect(jest.mocked(visitDrink).mock.calls.map(([visit]) => visit.id)).toEqual(
-        action === 'move' ? ['5'] : [],
-      );
+      expect(
+        jest
+          .mocked(Pressable)
+          .mock.calls.flatMap(([p]) => p.accessibilityLabel?.match(/Cut (\d+)/)?.[1] ?? []),
+      ).toEqual(action === 'move' ? ['5'] : []);
     } finally {
       await screen.unmount();
     }

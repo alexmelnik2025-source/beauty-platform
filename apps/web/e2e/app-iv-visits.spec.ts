@@ -176,7 +176,7 @@ for (const action of ['move', 'cancel'] as const) {
   );
 }
 
-test('history loads purchases for displayed rows, and filters across the entire list', async ({
+test('history loads purchases only on opening a visit, and filters across the entire list', async ({
   page,
 }) => {
   const other = { ...visit.salon, name: 'Drugi salon', slug: 'studio-two' };
@@ -214,14 +214,14 @@ test('history loads purchases for displayed rows, and filters across the entire 
   await expect(rows).toHaveCount(20);
   await expect(rows.first()).toContainText('Wizyta 0');
   await expectTarget(more);
-  await expect.poll(() => reads.length).toBe(20);
+  expect(reads).toEqual([]);
   await more.click();
   await expect(rows).toHaveCount(40);
-  await expect.poll(() => reads.length).toBe(40);
+  expect(reads).toEqual([]);
   await more.click();
   await expect(rows).toHaveCount(50);
-  await expect.poll(() => reads.length).toBe(50);
-  expect(new Set(reads).size).toBe(50);
+  expect(reads).toEqual([]);
+
   await expect(more).toHaveCount(0);
   await expect(rows.last()).toContainText('Wizyta 49');
   await upcoming.click();
@@ -234,4 +234,10 @@ test('history loads purchases for displayed rows, and filters across the entire 
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('Wizyta 49');
   await expect(more).toHaveCount(0);
+  const last = appointments + '/past-49';
+  await reply(page, last, history[49]);
+  await reply(page, last + '/photos', { items: [] });
+  await reply(page, last + '/products/used', { products: [] });
+  await rows.first().click();
+  await expect.poll(() => reads).toEqual(['/v1/client/appointments/past-49/products']);
 });

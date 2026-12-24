@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   Dimensions,
   Keyboard,
@@ -30,7 +38,7 @@ export function revealGroup(group: ViewInstance, scroll: ScrollViewInstance, key
 
 // A fixed footer sits outside the form's ScrollView. Keep the action visible
 // and reveal the focused input after the available scroll height changes.
-export function useKeyboardFooter() {
+export function useKeyboardFooter(webOnly = false) {
   const footer = useRef<ViewInstance>(null);
   const [inset, setInset] = useState(0);
   useEffect(() => {
@@ -59,6 +67,7 @@ export function useKeyboardFooter() {
         viewport?.removeEventListener('resize', resize);
       };
     }
+    if (webOnly) return;
     const show = Keyboard.addListener('keyboardDidShow', (event) => {
       const field = TextInput.State.currentlyFocusedInput();
       const scroll = field && parentScroll(field);
@@ -78,11 +87,29 @@ export function useKeyboardFooter() {
       change.remove();
       hide.remove();
     };
-  }, []);
+  }, [webOnly]);
   return { footer, inset };
 }
 
-export function KeyboardSafe({
+// An enclosing form may already keep the submit button and error in view together.
+// In that case the input should not scroll independently of the form.
+const InsideKeyboardSafe = createContext(false);
+
+export function KeyboardSafe(props: {
+  children: ReactNode;
+  style?: ViewStyle;
+  embedded?: boolean;
+}) {
+  const inside = useContext(InsideKeyboardSafe);
+  if (inside) return <View style={props.style}>{props.children}</View>;
+  return (
+    <InsideKeyboardSafe.Provider value={true}>
+      <KeyboardGroup {...props} />
+    </InsideKeyboardSafe.Provider>
+  );
+}
+
+function KeyboardGroup({
   children,
   style,
   embedded = false,

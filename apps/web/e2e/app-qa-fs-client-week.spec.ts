@@ -176,7 +176,10 @@ for (const [index, locale] of auditLocales.entries()) {
         if (status !== 'confirmed')
           await page.getByRole('tab', { name: visitCopy[locale].pastTab, exact: true }).click();
         const entry = button(item.time + ' ' + item.service.name + ', ' + salonName);
-        await expect(entry).toContainText(t.visits.status[status]);
+        await expect(entry).toBeVisible();
+        if (status === 'confirmed')
+          await expect(entry).not.toContainText(t.visits.status.confirmed);
+        else await expect(entry).toContainText(t.visits.status[status]);
         await checkRenderedCopy(page.locator('body'));
         await entry.click();
         await expect(

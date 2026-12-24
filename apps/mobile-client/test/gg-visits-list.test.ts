@@ -74,7 +74,7 @@ it('omits the visit QR control from both the upcoming card and its detail screen
       locale: 'pl' as const,
     };
     for (const screen of [
-      createElement(VisitCard, { ...props, onOpen: vi.fn() }),
+      createElement(VisitCard, { ...props, past: false, onBook: vi.fn(), onOpen: vi.fn() }),
       createElement(VisitScreen, {
         ...props,
         onBack: vi.fn(),
@@ -84,7 +84,12 @@ it('omits the visit QR control from both the upcoming card and its detail screen
       }),
     ]) {
       const html = renderToStaticMarkup(screen);
-      expect(html).toContain(props.t.visit.move);
+      if (screen.type === VisitCard) {
+        expect(html).not.toContain(props.t.visit.move);
+        expect(html).not.toContain(props.t.visits.status.confirmed);
+        expect(html).toContain('09:00 · Cut');
+        expect(html).toContain('Ola · Studio');
+      } else expect(html).toContain(props.t.visit.move);
       expect(html).not.toContain('Kod QR');
     }
   } finally {
