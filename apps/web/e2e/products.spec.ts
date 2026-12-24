@@ -888,7 +888,9 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await shot(app, '524-a-business-app-sale-by-code');
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await openBusinessMenu(app, 'Raporty');
+    await app.getByRole('button', { name: 'Własny', exact: true }).click();
     await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await app.getByTestId('report-open-products').click();
     const appReport = app.getByTestId('report-products');
     await appReport.scrollIntoViewIfNeeded();
     await expect(appReport).toContainText(/Sprzedaż produktów: 128,50\s*zł/);
@@ -899,14 +901,17 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     );
     await shot(app, '396-a-business-app-report-products');
     await shot(app, '449-business-app-margin');
+    await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
+    await app.getByTestId('report-open-files').click();
     // "CSV produktów" in the app too (task 423).
     const [appCsv] = await Promise.all([
       app.waitForEvent('download'),
-      appReport.getByRole('button', { name: 'CSV produktów' }).click(),
+      app.getByRole('button', { name: 'CSV produktów' }).click(),
     ]);
     expect(appCsv.suggestedFilename()).toMatch(/^products-.+\.csv$/);
     const appFile = readFileSync((await appCsv.path())!, 'utf8');
     expect(appFile).toContain('Razem;;;;3;;128,50');
+    await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
     // Task 439: "Dostawa" from the phone — six pomades arrived.
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await app.getByRole('tab', { name: 'Sklep', exact: true }).click();
@@ -971,7 +976,9 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     // Task 447: "Odpisy z magazynu" in the app's report — the set and the pomade.
     await expect(app.getByRole('button', { name: '‹ Wróć' })).toHaveCount(0);
     await openBusinessMenu(app, 'Raporty');
+    await app.getByRole('button', { name: 'Własny', exact: true }).click();
     await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await app.getByTestId('report-open-products').click();
     // Task 472: the sales by supplier in the app — the pomades from Hairgum, the shampoo from nobody.
     const appSalesBySupplier = app.getByTestId('report-products-suppliers');
     await appSalesBySupplier.scrollIntoViewIfNeeded();
@@ -980,6 +987,16 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     );
     await expect(appSalesBySupplier).toContainText(/bez dostawcy\s*1 szt\. · 30,50\s*zł/);
     await shot(app, '472-business-app-products-suppliers');
+    // Task 460: the shampoo sold from the phone; the sets and the waxes still lie unsold.
+    const appIdle = app.getByTestId('report-idle-products');
+    await appIdle.scrollIntoViewIfNeeded();
+    await expect(appIdle).toContainText(/Leżą bez sprzedaży: 8 szt\. \(310,00\s*zł\)/);
+    await expect(appIdle).toContainText(/Zestaw\s*2 szt\. · 160,00\s*zł · jeszcze nie sprzedany/);
+    await expect(appIdle).toContainText(/Wosk\s*6 szt\. · 150,00\s*zł · jeszcze nie sprzedany/);
+    await expect(appIdle).not.toContainText('Szampon');
+    await shot(app, '460-a-business-app-idle-products');
+    await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
+    await app.getByTestId('report-open-stock').click();
     const appWriteOffs = app.getByTestId('report-write-offs');
     await appWriteOffs.scrollIntoViewIfNeeded();
     await expect(appWriteOffs).toContainText(/Odpisy z magazynu: 129,00\s*zł \(2 szt\.\)/);
@@ -989,24 +1006,17 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     // Task 459: the set missing in the cabinet's stocktake, the wax extra in the app's.
     const appStocktakes = app.getByTestId('report-stocktakes');
     await appStocktakes.scrollIntoViewIfNeeded();
-    await expect(appStocktakes).toContainText(
-      /Różnice inwentaryzacji: brakuje 1 szt\. \(80,00\s*zł\), nadwyżka 1 szt\. \(25,00\s*zł\)/,
-    );
-    await expect(appStocktakes).toContainText(/Wosk\s*nadwyżka 1 szt\. · 25,00\s*zł/);
-    await expect(appStocktakes).toContainText(/Zestaw\s*brakuje 1 szt\. · 80,00\s*zł/);
+    const totals = app.getByTestId('report-stock-totals');
+    await expect(totals).toContainText(/Brakuje\s*1 szt\.\s*80,00\s*zł/);
+    await expect(totals).toContainText(/Nadwyżka\s*1 szt\.\s*25,00\s*zł/);
+    await expect(appStocktakes).toContainText(/Wosk\s*\+1 szt\. · 25,00\s*zł/);
+    await expect(appStocktakes).toContainText(/Zestaw\s*−1 szt\. · 80,00\s*zł/);
     await shot(app, '459-a-business-app-stocktakes');
-    // Task 460: the shampoo sold from the phone; the sets and the waxes still lie unsold.
-    const appIdle = app.getByTestId('report-idle-products');
-    await appIdle.scrollIntoViewIfNeeded();
-    await expect(appIdle).toContainText(/Leżą bez sprzedaży: 8 szt\. \(310,00\s*zł\)/);
-    await expect(appIdle).toContainText(/Zestaw\s*2 szt\. · 160,00\s*zł · jeszcze nie sprzedany/);
-    await expect(appIdle).toContainText(/Wosk\s*6 szt\. · 150,00\s*zł · jeszcze nie sprzedany/);
-    await expect(appIdle).not.toContainText('Szampon');
-    await shot(app, '460-a-business-app-idle-products');
     // Task 453: "Dostawy na magazyn" in the app — six pomades at 20 zł and the four sets.
     const appDeliveries = app.getByTestId('report-deliveries');
     await appDeliveries.scrollIntoViewIfNeeded();
-    await expect(appDeliveries).toContainText('Dostawy na magazyn: 10 szt.');
+    await expect(appDeliveries).toContainText(/Dostawy\s*10 szt\./);
+    await appDeliveries.getByRole('button').click();
     await expect(appDeliveries).toContainText(/Pomada matowa\s*6 szt\. · zakup 120,00\s*zł/);
     await expect(appDeliveries).toContainText(/Zestaw\s*4 szt\./);
     await expect(appDeliveries.getByTestId('report-deliveries-cost')).toHaveText(
@@ -1020,7 +1030,8 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await expect(appBySupplier).toContainText(/bez dostawcy\s*4 szt\./);
     await appBySupplier.scrollIntoViewIfNeeded();
     await shot(app, '468-business-app-deliveries-suppliers');
-    await app.getByRole('button', { name: 'Więcej', exact: true }).click();
+    await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
+    await app.getByTestId('report-open-files').click();
     // Task 455: "CSV historii magazynu" from the phone (saved in the web preview).
     const [appHistoryCsv] = await Promise.all([
       app.waitForEvent('download'),
