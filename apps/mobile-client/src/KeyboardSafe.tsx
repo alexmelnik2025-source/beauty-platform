@@ -38,7 +38,7 @@ export function revealGroup(group: ViewInstance, scroll: ScrollViewInstance, key
 
 // A fixed footer sits outside the form's ScrollView. Keep the action visible
 // and reveal the focused input after the available scroll height changes.
-export function useKeyboardFooter(webOnly = false) {
+export function useKeyboardFooter(layout: 'page' | 'modal' = 'page') {
   const footer = useRef<ViewInstance>(null);
   const [inset, setInset] = useState(0);
   useEffect(() => {
@@ -48,7 +48,9 @@ export function useKeyboardFooter(webOnly = false) {
         const node = footer.current as unknown as HTMLElement | null;
         if (!node) return;
         const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-        setInset(Math.max(0, node.getBoundingClientRect().bottom - bottom));
+        // A sliding modal is translated during its opening animation. Its final edge is the window bottom.
+        const edge = layout === 'modal' ? window.innerHeight : node.getBoundingClientRect().bottom;
+        setInset(Math.max(0, edge - bottom));
         requestAnimationFrame(() => {
           const field = document.activeElement;
           if (
@@ -67,7 +69,7 @@ export function useKeyboardFooter(webOnly = false) {
         viewport?.removeEventListener('resize', resize);
       };
     }
-    if (webOnly) return;
+    if (layout === 'modal') return;
     const show = Keyboard.addListener('keyboardDidShow', (event) => {
       const field = TextInput.State.currentlyFocusedInput();
       const scroll = field && parentScroll(field);
@@ -87,7 +89,7 @@ export function useKeyboardFooter(webOnly = false) {
       change.remove();
       hide.remove();
     };
-  }, [webOnly]);
+  }, [layout]);
   return { footer, inset };
 }
 

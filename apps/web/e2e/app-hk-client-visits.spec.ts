@@ -209,9 +209,11 @@ test('successful cancellation releases the pickup even when the opening request 
   await reply(page, base + '/photos', { items: [] });
   await page.goto(app.url);
   await openClientTab(page, 'visits');
-  await expect(page.getByText('Studio Wax × 2', { exact: true })).toBeVisible();
+  const row = button(page, visit.time + ' ' + visit.service.name + ', ' + visit.salon.name);
+  await expect(row).toBeVisible();
+  await expect(page.getByText('Studio Wax × 2', { exact: true })).toHaveCount(0);
   const productReads = await pendingRequests(page, base + '/products');
-  await button(page, visit.time + ' ' + visit.service.name + ', ' + visit.salon.name).click();
+  await row.click();
   await expect.poll(() => opening.length).toBe(1);
   await button(page, t.visit.cancel).click();
   await button(page.getByRole('alertdialog'), t.visit.cancelYes).click();
