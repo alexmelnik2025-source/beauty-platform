@@ -168,10 +168,12 @@ test('day card summaries, setup steps, shelf counts and staff commissions at 130
       }),
     ).toBeEnabled();
     await checkLayout(setup);
+    await page.getByTestId('calendar-summary-action').click();
     const now = group(t.clientsNow.label);
     await expect(now.getByRole('heading')).toHaveAccessibleDescription(t.salon.onlineOff);
     await checkLayout(now);
 
+    await page.getByTestId('day-summary-back').click();
     await tab(t.shop.open).click();
     await tab(t.navigation.shopSettingsTab).click();
     const base = group(t.shop.base.title);

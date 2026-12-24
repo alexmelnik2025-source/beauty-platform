@@ -1,3 +1,4 @@
+import { DayCloseButton } from './DaySummaryScreen';
 import { FormView, FormButton } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
@@ -739,13 +740,11 @@ function TillCount(
   }
 
   if (!close) {
+    if (!props.footer)
+      return <DayCloseButton label={d.tillClose} disabled={busy} onPress={start} />;
     return place(
       <View style={styles.row}>
-        <Button
-          label={props.footer ? d.summaryClose : d.tillClose}
-          disabled={busy}
-          onPress={start}
-        />
+        <Button label={d.summaryClose} disabled={busy} onPress={start} />
       </View>,
     );
   }

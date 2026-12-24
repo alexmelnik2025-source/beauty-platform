@@ -238,6 +238,7 @@ for (const [locale, t] of [
         );
         await page.goto(app.url);
         await expect(page.locator('html')).toHaveAttribute('lang', locale.split('-')[0]!);
+        await page.getByTestId('calendar-summary-action').click();
         await page.getByRole('button', { name: new RegExp(t.day.waiting + '$') }).click();
         const heading = page.getByRole('heading', { name: `${w.title} (1)`, exact: true });
         await expect(heading).toBeVisible();
@@ -258,6 +259,7 @@ for (const [locale, t] of [
           w.removed.replace('{name}', ownerName),
         );
 
+        await page.getByTestId('day-summary-back').click();
         await stepCalendarDay(page, -1);
         const emptyCoupons = page.waitForResponse('**/appointments/*/coupons');
         await page.getByRole('button', { name: new RegExp(customerWithoutCoupons) }).click();

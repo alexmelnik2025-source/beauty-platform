@@ -171,6 +171,7 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
     );
     await page.goto(app.url);
     await test.step('waitlist removal keeps the confirmation ready for retry', async () => {
+      await page.getByTestId('calendar-summary-action').click();
       await page.getByRole('button', { name: new RegExp(pl.day.waiting + '$') }).click();
       const list = page.getByLabel(w.title, { exact: true });
       await button(list, `${w.remove}: ${customer}`).click();
@@ -178,8 +179,8 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
       await button(list, w.removeNo).click();
     });
 
+    await page.getByTestId('day-summary-back').click();
     await stepCalendarDay(page, -1);
-    // The day report can move the visit row between pointerdown and pointerup.
     await page.getByRole('button', { name: `${customer} · ${service}` }).press('Enter');
     await expect(button(page, pl.visit.back)).toBeVisible();
     await test.step('coupon actions and voucher redemption keep the entered code and amount', async () => {

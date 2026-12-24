@@ -127,9 +127,10 @@ for (const width of [320, 390]) {
           : route.fulfill({ status: 404, json: {} });
       });
       await page.goto(app.url);
+      await page.getByTestId('calendar-summary-action').click();
       const till = page.getByTestId('till');
       const button = (name: string) => till.getByRole('button', { name, exact: true });
-      await button(pl.day.tillClose).click();
+      await page.getByRole('button', { name: pl.day.tillClose, exact: true }).click();
       await till
         .getByRole('textbox', { name: fill(pl.day.tillCounted, { currency: 'PLN' }) })
         .fill('1234,07');

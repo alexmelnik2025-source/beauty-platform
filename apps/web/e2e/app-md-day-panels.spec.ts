@@ -64,6 +64,7 @@ for (const width of [320, 1280]) {
         }
       });
       await page.goto(app.url);
+      await page.getByTestId('calendar-summary-action').click();
       const card = page.getByTestId('clients-now');
       await expect(card.getByRole('heading')).toHaveAccessibleDescription(pl.salon.onlineOff);
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
@@ -121,6 +122,7 @@ for (const width of [320, 1280]) {
         });
       });
       await page.goto(app.url);
+      await page.getByTestId('calendar-summary-action').click();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       const card = page.getByTestId('clients-now');
       const more = card.getByRole('button', {
@@ -153,6 +155,7 @@ test('staff sees own earnings and rejects a location-wide response', async ({ pa
     route.fulfill({ json: ++reads === 1 ? receipt('card', 99999) : own }),
   );
   await page.goto(app.url);
+  await page.getByTestId('calendar-summary-action').click();
   const toggle = page.getByRole('button', { name: pl.day.summary, exact: true });
   await toggle.click();
   const panel = toggle.locator('..');
@@ -172,6 +175,7 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
       await installAuditSession(page, 'owner');
       await page.route(reportUrl, (route) => route.fulfill({ json: empty }));
       await page.goto(app.url);
+      await page.getByTestId('calendar-summary-action').click();
       await expect(
         page.getByTestId('clients-now').getByRole('heading', { name: t.clientsNow.label }),
       ).toHaveAccessibleDescription(t.salon.onlineOff);

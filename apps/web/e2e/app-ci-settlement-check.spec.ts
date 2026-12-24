@@ -113,6 +113,7 @@ for (const locale of LOCALES) {
               return r.fulfill({ json: { id: 'one' } });
             });
             await page.goto(preview());
+            await page.getByTestId('calendar-summary-action').click();
             const button = (name: string) => page.getByRole('button', { name, exact: true });
             const title = (own ? w.myDay : w.till) + ' · 17.12';
             await button(title).click();

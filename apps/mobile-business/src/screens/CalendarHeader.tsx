@@ -1,7 +1,7 @@
 import { useReducedMotion } from '../useReducedMotion';
 import { useCalendarNavigation } from '../calendarNavigation';
 import { weekStripId } from '../usePagerDrag';
-import { useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
   Platform,
@@ -36,8 +36,7 @@ export function CalendarHeader(props: {
   staffId: string | null;
   onStaff: (id: string | null) => void;
   summary: string;
-  summaryOpen: boolean;
-  onSummary: (open: boolean) => void;
+  onSummary: () => void;
 }) {
   const { date, today, locale, t, onDate } = props;
   const { width } = useWindowDimensions();
@@ -48,9 +47,6 @@ export function CalendarHeader(props: {
     navigation.open('week');
     props.onWeek();
   };
-  useLayoutEffect(() => {
-    if (navigation.jump.current?.date === date && props.summaryOpen) props.onSummary(false);
-  }, [date, navigation, props.summaryOpen, props.onSummary]);
   const [month, setMonth] = useState<string | null>(null);
   const reduced = useReducedMotion();
   const monthHeading = useRef<ComponentRef<typeof View>>(null);
@@ -143,14 +139,11 @@ export function CalendarHeader(props: {
           <Pressable
             testID="calendar-summary-action"
             accessibilityRole="button"
-            accessibilityLabel={props.summaryOpen ? words.back : words.open + ' · ' + words.title}
-            aria-expanded={props.summaryOpen}
-            onPress={() => props.onSummary(!props.summaryOpen)}
+            accessibilityLabel={words.open + ' · ' + words.title}
+            onPress={props.onSummary}
             style={s.action}
           >
-            <Text style={s.actionText}>
-              {props.summaryOpen ? '‹ ' + words.back : words.open + ' ›'}
-            </Text>
+            <Text style={s.actionText}>{words.open + ' ›'}</Text>
           </Pressable>
         </View>
       </View>

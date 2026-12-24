@@ -264,12 +264,11 @@ for (const [index, [lang, locale]] of languages.entries()) {
       await page.getByTestId('calendar-date').click();
       await button(day.today).click();
       await stepCalendarDay(page, -1);
+      await page.getByTestId('calendar-summary-action').click();
       for (const [name, status] of [
         ['Jan', visit.status.completed],
         ['Adam', visit.status.no_show],
       ] as const) {
-        // The till controls load above yesterday's visits, also when returning from a card.
-        // Wait for the last section to render before clicking a row that it moves down.
         await expect(button(day.tillClose)).toBeVisible();
         await page.getByRole('button', { name: new RegExp(` ${name} · Strzyżenie$`) }).click();
         await expect(button(visit.back)).toBeVisible();

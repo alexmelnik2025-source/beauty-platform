@@ -1,5 +1,5 @@
 import { expect, test, type Route } from '@playwright/test';
-import { calendarDate } from '../../mobile-business/src/day';
+import { dayTitle } from '../../mobile-business/src/day';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 
@@ -28,14 +28,17 @@ test('a stalled day can be retried and a late day cannot replace the selection',
   const banner = page.getByTestId('offline-banner');
   await expect(banner.getByRole('alert')).toHaveText(pl.offline.title);
   await banner.getByRole('button', { name: pl.offline.retry }).click();
+  await page.getByTestId('calendar-summary-action').click();
   await expect(page.getByRole('button', { name: '0 · ' + pl.day.windows })).toBeVisible();
   await expect(banner).toHaveCount(0);
   expect(reads).toBe(2);
+  await page.getByTestId('day-summary-back').click();
   await page.getByTestId('day-2026-12-22').click();
   await expect.poll(() => !!previous).toBe(true);
   await page.getByTestId('day-2026-12-23').click();
+  await page.getByTestId('calendar-summary-action').click();
   const heading = (date: string) =>
-    page.getByRole('heading', { name: calendarDate(date, 'pl'), exact: true });
+    page.getByTestId('day-summary-screen').getByText(dayTitle(date, 'pl'), { exact: true });
   await expect(heading('2026-12-23')).toBeVisible();
   await previous!.fallback();
   await expect(heading('2026-12-22')).toHaveCount(0);

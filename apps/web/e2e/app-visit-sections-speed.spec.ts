@@ -100,6 +100,7 @@ test('status, barcode typing and reopening reuse visit section reads', async ({ 
     const { reads, requests } = await mockSalon(page, 'confirmed');
     const open = page.getByRole('button', { name: /Ewa · Strzyżenie/ });
     await page.goto(app.url);
+    await page.getByTestId('calendar-summary-action').click();
     await expect(
       page.getByRole('button', { name: '0 · ' + pl.day.waiting, exact: true }),
     ).toBeVisible();

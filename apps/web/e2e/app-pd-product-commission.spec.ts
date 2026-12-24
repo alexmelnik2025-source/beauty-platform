@@ -138,11 +138,13 @@ for (const width of [320, 390]) {
         });
       });
       await page.goto(preview());
+      await page.getByTestId('calendar-summary-action').click();
       await page.getByRole('button', { name: 'Podsumowanie dnia', exact: true }).click();
       const card = (name: string) => page.getByRole('heading', { name, exact: true }).locator('..');
       await expect(card('Anna')).toContainText('Prowizja od produktów 10% · 2,00');
       await expect(card('Ewa')).toContainText('Do wypłaty · 0,00');
       await expect(card('Ewa')).not.toContainText('Prowizja od produktów');
+      await page.getByTestId('day-summary-back').click();
       await openBusinessMenu(page, 'Raporty');
       const section = page.getByTestId('report-commissions');
       await section.getByRole('button', { name: 'Ustaw prowizje' }).click();

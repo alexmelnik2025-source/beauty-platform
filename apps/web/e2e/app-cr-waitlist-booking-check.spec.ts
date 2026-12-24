@@ -75,6 +75,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await page.route(base + '/services', (r) => r.fulfill({ json: [service] }));
         await page.route('**/v1/organizations/org/customers?*', (r) => r.fulfill({ json: [] }));
         await page.goto(url());
+        await page.getByTestId('calendar-summary-action').click();
         const summary = page.getByRole('button', { name: '2 · ' + t.day.waiting, exact: true });
         await target(summary);
         await summary.click();

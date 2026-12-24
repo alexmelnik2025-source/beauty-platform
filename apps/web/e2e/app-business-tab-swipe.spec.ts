@@ -115,12 +115,12 @@ for (const width of [320, 390]) {
       await expect(week).toBeVisible();
     });
 
-    test('reduced motion waits for release, cards below the grid swipe, inner screens do not', async ({
+    test('reduced motion waits for release, calendar summary swipes, inner screens do not', async ({
       page,
     }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const touch = await open(page);
-      const card = page.getByRole('group', { name: pl.day.visits + ' (0)' });
+      const card = page.getByTestId('calendar-summary');
       await card.scrollIntoViewIfNeeded();
       const x = (await card.boundingBox())!.x;
       await drag(touch, -175, await middle(card));

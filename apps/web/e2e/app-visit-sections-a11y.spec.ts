@@ -206,6 +206,7 @@ test('visit section labels, errors and touch targets at 320 px with 130% text', 
       visit.refreshToken,
     );
     await page.goto(app.url);
+    await page.getByTestId('calendar-summary-action').click();
     await page.getByRole('button', { name: new RegExp(pl.day.waiting + '$') }).click();
     const waitlist = page.getByLabel(w.title, { exact: true });
     const heading = waitlist.getByRole('heading', { name: `${w.title} (1)` });
@@ -224,9 +225,11 @@ test('visit section labels, errors and touch targets at 320 px with 130% text', 
     await expectLayout(waitlist);
     await button(waitlist, w.removeNo).click();
 
+    await page.getByTestId('day-summary-back').click();
     await stepCalendarDay(page, -1);
-    // The day report inserts the till above the visit and can move the row during a click.
+    await page.getByTestId('calendar-summary-action').click();
     await expect(page.getByRole('button', { name: pl.day.tillClose, exact: true })).toBeVisible();
+    await page.getByTestId('day-summary-back').click();
     await page.getByRole('button', { name: `${customer} · ${service}` }).click();
     await expect(page.getByRole('button', { name: pl.visit.back, exact: true })).toBeVisible();
     const coupons = page.getByRole('heading', { name: c.title }).locator('..');

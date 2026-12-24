@@ -177,6 +177,7 @@ test('a duplicate contact error stays with the email until it is edited', async 
 test('a cash movement keeps its draft on disconnect and blocks a concurrent count', async ({
   page,
 }) => {
+  await page.getByTestId('calendar-summary-action').click();
   const till = page.getByTestId('till');
   await till.getByRole('button', { name: pl.navigation.more }).click();
   await expect(till.getByText(pl.day.tillMoves + ' (0)')).toBeVisible();

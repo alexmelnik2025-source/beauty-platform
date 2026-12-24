@@ -88,15 +88,17 @@ test('a failed till refresh keeps the reminder and saved count for their day', a
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
     const till = page.getByTestId('till');
     const reminder = page.getByTestId('till-reminder');
-    const start = till.getByRole('button', { name: pl.day.tillClose, exact: true });
+    const start = page.getByRole('button', { name: pl.day.tillClose, exact: true });
     const error = page.getByTestId('offline-banner').getByRole('alert');
-    await expect(start).toBeVisible();
     await expect(reminder).toBeVisible();
+    await page.getByTestId('calendar-summary-action').click();
+    await expect(start).toBeVisible();
 
     offline = true;
     await refreshCalendarDay(page);
     await expect(error).toHaveText(pl.offline.title);
     await expect(start).toBeEnabled();
+    await page.getByTestId('day-summary-back').click();
     await reminder.getByRole('button', { name: pl.day.tillUnclosedOpen }).click();
 
     // Yesterday has its own first load. Today's cached count cannot be used to close it.

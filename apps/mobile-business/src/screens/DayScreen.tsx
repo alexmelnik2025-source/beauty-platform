@@ -7,6 +7,7 @@ import {
   Platform,
   RefreshControl,
   ScrollView,
+  type ScrollViewProps,
   Share,
   StyleSheet,
   Text,
@@ -32,12 +33,14 @@ import { CalendarGrid } from '../CalendarGrid';
 import { clock, type CalendarAction, type CalendarSelection } from '../calendarTouch';
 import { activeServices, mayAddVisits, type MyRights } from '../newVisit';
 import { blockTargets } from '../blocks';
-import { dayTitle, formatPrice, myStaffId, todayIn } from '../day';
+import { dayTitle, formatPrice, myStaffId, todayIn, visitsOfDay } from '../day';
 import { CalendarHeader } from './CalendarHeader';
 import { calendarVisit } from '../calendarVisit';
 import { dayVisitLabel, useDayList } from './useDayList';
 import { calendarHeaderWords, visitCount } from './calendarHeaderWords';
-import { overview } from '../dayOverview';
+import { DaySummaryScreen } from './DaySummaryScreen';
+import { useCalendarJump } from '../calendarNavigation';
+import { overview, summaryAppointments } from '../dayOverview';
 import { tillOf } from '../till';
 import { dayPlanText } from '../dayPlan';
 import { shareText, type TextShareTools } from '../share';
@@ -402,12 +405,17 @@ export function DayScreen(props: {
     staffId,
   );
 
+  useCalendarJump(weekOpen ? null : calendar, date, canBrowseSalon ? staffId : mineId);
+  const summaryCalendar = useMemo(() => {
+    if (!calendar || canBrowseSalon) return calendar;
+    return { ...calendar, appointments: summaryAppointments(calendar.appointments, mineId) };
+  }, [calendar, canBrowseSalon, mineId]);
   const summary = useMemo(() => {
-    if (calendar?.from !== date) return '';
+    if (summaryCalendar?.from !== date) return '';
     const locale = props.locale;
     const words = calendarHeaderWords[locale];
     const totals = overview(
-      calendar.appointments,
+      summaryCalendar.appointments,
       date,
       canReport,
       canBrowseSalon ? undefined : mineId,
@@ -431,12 +439,13 @@ export function DayScreen(props: {
         parts.push(dayReport.close.close ? words.tillClosed : words.tillOpen);
     } else if (date > today && totals.expected != null) {
       parts.push(
-        '~' + formatPrice(totals.expected, calendar.location.currency ?? salon.currency, locale),
+        '~' +
+          formatPrice(totals.expected, summaryCalendar.location.currency ?? salon.currency, locale),
       );
     }
     return parts.join(' · ');
   }, [
-    calendar,
+    summaryCalendar,
     date,
     today,
     props.locale,
@@ -448,7 +457,15 @@ export function DayScreen(props: {
     salon.currency,
   ]);
 
-  const cards = useMemo(() => calendarCards(visits ?? []), [visits]);
+  const cards = useMemo(
+    () =>
+      calendarCards(
+        summaryOpen && summaryCalendar?.from === date
+          ? visitsOfDay(summaryCalendar, date)
+          : (visits ?? []),
+      ),
+    [visits, summaryOpen, summaryCalendar, date],
+  );
   const appointments = useMemo(() => {
     const byId = new Map<string, Calendar['appointments'][number]>();
     for (const visit of calendar?.appointments ?? []) byId.set(visit.id, visit);
@@ -1134,7 +1151,7 @@ export function DayScreen(props: {
 
   const visitCards = visits && (
     <>
-      {visits.length === 0 ? <Text style={styles.muted}>{t.day.empty}</Text> : null}
+      {cards.visits.length === 0 ? <Text style={styles.muted}>{t.day.empty}</Text> : null}
       {cards.visits.map((v) => {
         if (v.staffId && gridStaff.has(v.staffId)) return null;
         const { current, hint, style } = calendarVisit(appointments.get(v.id)!, t);
@@ -1190,44 +1207,47 @@ export function DayScreen(props: {
     } else open.push({ ...interval });
   }
   const hours = open.map((i) => i.start + '–' + i.end).join(', ');
-  return withNavigation(
+  const refreshProps: ScrollViewProps = {
+    ...(Platform.OS === 'web' && {
+      onTouchStart: (event) => {
+        const { pageX: x, pageY: y } = event.nativeEvent.touches[0] ?? event.nativeEvent;
+        const element = event.currentTarget as unknown as HTMLElement;
+        pullStart.current =
+          !locked && element.scrollTop <= 0 && element.contains(event.target as unknown as Node)
+            ? { x, y }
+            : null;
+      },
+      onTouchEnd: (event) => {
+        const start = pullStart.current;
+        pullStart.current = null;
+        const { pageX: x, pageY: y } = event.nativeEvent.changedTouches[0] ?? event.nativeEvent;
+        if (start && !locked && y - start.y >= 64 && y - start.y > Math.abs(x - start.x) * 1.5)
+          void load();
+      },
+      onTouchCancel: () => {
+        pullStart.current = null;
+      },
+    }),
+    refreshControl: (
+      <RefreshControl
+        enabled={!locked}
+        refreshing={refreshing}
+        onRefresh={() => {
+          setRefreshing(true);
+          void load();
+        }}
+      />
+    ),
+  };
+  const calendarPage = withNavigation(
     <FormScrollView
       ref={calendarViewport}
       testID="day-scroll"
       onScroll={headers.onScroll}
       onContentSizeChange={headers.measure}
-      {...(Platform.OS === 'web' && {
-        onTouchStart: (event) => {
-          const { pageX: x, pageY: y } = event.nativeEvent.touches[0] ?? event.nativeEvent;
-          const element = event.currentTarget as unknown as HTMLElement;
-          pullStart.current =
-            !locked && element.scrollTop <= 0 && element.contains(event.target as unknown as Node)
-              ? { x, y }
-              : null;
-        },
-        onTouchEnd: (event) => {
-          const start = pullStart.current;
-          pullStart.current = null;
-          const { pageX: x, pageY: y } = event.nativeEvent.changedTouches[0] ?? event.nativeEvent;
-          if (start && !locked && y - start.y >= 64 && y - start.y > Math.abs(x - start.x) * 1.5)
-            void load();
-        },
-        onTouchCancel: () => {
-          pullStart.current = null;
-        },
-      })}
+      {...refreshProps}
       scrollEnabled={!locked}
       contentContainerStyle={styles.screen}
-      refreshControl={
-        <RefreshControl
-          enabled={!locked}
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            void load();
-          }}
-        />
-      }
     >
       {seriesOpen && slot?.edit?.seriesId && (
         <ClientFiltersSheet
@@ -1314,57 +1334,17 @@ export function DayScreen(props: {
           setStaffId(id);
         }}
         summary={summary}
-        summaryOpen={summaryOpen}
-        onSummary={setSummaryOpen}
+        onSummary={() => setSummaryOpen(true)}
       />
-      {!summaryOpen &&
-        calendar?.from === date &&
+      {calendar?.from === date &&
         (calendar.staff.length > 0 ||
           calendar.blocks?.some((block) => !block.deleted && !block.staffId)) && (
           <View nativeID={gridId}>{renderGrid(calendar, date, load, lockGrid)}</View>
         )}
-      {visitCards}
-      {calendar?.from === date && date <= today && (
-        <SettlementEntry
-          key={date}
-          api={api}
-          salon={salon}
-          t={t}
-          locale={props.locale}
-          date={date}
-          reload={reloads}
-          canReport={canReport}
-          open={() => setSettlementDate(date)}
-        />
-      )}
-      {calendar?.from === date && (
-        <DayOverview
-          key={'overview-' + date}
-          api={api}
-          t={t}
-          salon={salon}
-          locale={props.locale}
-          timeZone={props.timeZone}
-          calendar={calendar}
-          date={date}
-          today={today}
-          reload={reloads}
-          canWait={!!rights}
-          canReport={canReport}
-          mineId={mineId}
-          staffId={staffId}
-          onBook={(entry) => {
-            setPreset(presetFromEntry(entry));
-            setAdding(true);
-          }}
-        />
-      )}
+      {!summaryOpen && visitCards}
       {error ? <ErrorText>{error}</ErrorText> : null}
       {info ? <Text style={styles.info}>{info}</Text> : null}
 
-      {salon.role !== 'staff' && date === today ? (
-        <ClientsNowCard api={api} t={t} locale={props.locale} salon={salon} reloads={reloads} />
-      ) : null}
       {salon.role !== 'staff' && date === today ? (
         <TillReminder
           api={api}
@@ -1373,7 +1353,10 @@ export function DayScreen(props: {
           salon={salon}
           today={today}
           reloads={reloads}
-          onOpen={setDate}
+          onOpen={(day) => {
+            setDate(day);
+            setSummaryOpen(true);
+          }}
         />
       ) : null}
 
@@ -1390,60 +1373,115 @@ export function DayScreen(props: {
           }}
         />
       ) : null}
-      {visits ? (
-        till ? (
-          <View style={styles.till} testID="till" accessibilityRole="summary">
-            <Text style={styles.tillTotal}>
-              {fill(t.day.till, {
-                amount: formatPrice(till.revenueGrosze, till.currency, props.locale),
-              })}
-              {till.own ? ` · ${t.day.tillOwn}` : ''}
-            </Text>
-            {till.methods.length > 0 ? (
-              <Text style={styles.muted}>
-                {till.methods
-                  .map(
-                    (m) =>
-                      `${m.method === 'unknown' ? t.reports.paymentsUnknown : t.visit.paymentMethods[m.method]} ${formatPrice(m.revenueGrosze, till.currency, props.locale)}`,
-                  )
-                  .join(' · ')}
-              </Text>
-            ) : null}
-            {till.tipsGrosze > 0 ? (
-              <Text style={styles.muted} testID="till-tips">
-                {fill(t.day.tillTips, {
-                  amount: formatPrice(till.tipsGrosze, till.currency, props.locale),
-                })}
-              </Text>
-            ) : null}
-            {till.unpaid > 0 ? (
-              <Text style={styles.tillUnpaid}>
-                {fill(t.day.tillUnpaid, { n: String(till.unpaid) })}
-              </Text>
-            ) : null}
-            {till.own ? null : (
-              // Task 232: "Zamknij kasę" — owners and managers (the whole salon's till).
-              <TillCloseSection
-                api={api}
-                t={t}
-                locale={props.locale}
-                salon={salon}
-                date={date}
-                timeZone={props.timeZone}
-                reloads={reloads}
-                onSaved={(close) =>
-                  setDayReport((prev) =>
-                    prev?.report.from === close.date ? { ...prev, close } : prev,
-                  )
-                }
-              />
-            )}
-          </View>
-        ) : null
-      ) : loading && !error ? (
-        <LoadingCards label={t.loading} />
-      ) : null}
+      {!visits && loading && !error && <LoadingCards label={t.loading} />}
     </FormScrollView>,
+  );
+
+  // Keep both scroll axes and the selected column mounted while viewing the summary.
+  return (
+    <>
+      <View style={summaryOpen ? { display: 'none' } : styles.shell}>{calendarPage}</View>
+      {summaryOpen && (
+        <DaySummaryScreen
+          refreshProps={refreshProps}
+          date={date}
+          locale={props.locale}
+          onBack={() => setSummaryOpen(false)}
+        >
+          {error ? <ErrorText>{error}</ErrorText> : null}
+          {!visits && loading && !error && <LoadingCards label={t.loading} />}
+
+          {summaryCalendar?.from === date && (
+            <DayOverview
+              key={'overview-' + date}
+              api={api}
+              t={t}
+              salon={salon}
+              locale={props.locale}
+              timeZone={props.timeZone}
+              calendar={summaryCalendar}
+              date={date}
+              today={today}
+              reload={reloads}
+              canWait={!!rights}
+              canReport={canReport}
+              mineId={mineId}
+              onBook={(entry) => {
+                setSummaryOpen(false);
+                setPreset(presetFromEntry(entry));
+                setAdding(true);
+              }}
+            />
+          )}
+          {summaryCalendar?.from === date && date <= today && (
+            <SettlementEntry
+              key={date}
+              api={api}
+              salon={salon}
+              t={t}
+              locale={props.locale}
+              date={date}
+              reload={reloads}
+              canReport={canReport}
+              open={() => setSettlementDate(date)}
+            />
+          )}
+          {salon.role !== 'staff' && date === today ? (
+            <ClientsNowCard api={api} t={t} locale={props.locale} salon={salon} reloads={reloads} />
+          ) : null}
+          {visitCards}
+          {visits && canReport && till && (
+            <View style={styles.till} testID="till" accessibilityRole="summary">
+              <Text style={styles.tillTotal}>
+                {fill(t.day.till, {
+                  amount: formatPrice(till.revenueGrosze, till.currency, props.locale),
+                })}
+                {till.own ? ` · ${t.day.tillOwn}` : ''}
+              </Text>
+              {till.methods.length > 0 ? (
+                <Text style={styles.muted}>
+                  {till.methods
+                    .map(
+                      (m) =>
+                        `${m.method === 'unknown' ? t.reports.paymentsUnknown : t.visit.paymentMethods[m.method]} ${formatPrice(m.revenueGrosze, till.currency, props.locale)}`,
+                    )
+                    .join(' · ')}
+                </Text>
+              ) : null}
+              {till.tipsGrosze > 0 ? (
+                <Text style={styles.muted} testID="till-tips">
+                  {fill(t.day.tillTips, {
+                    amount: formatPrice(till.tipsGrosze, till.currency, props.locale),
+                  })}
+                </Text>
+              ) : null}
+              {till.unpaid > 0 ? (
+                <Text style={styles.tillUnpaid}>
+                  {fill(t.day.tillUnpaid, { n: String(till.unpaid) })}
+                </Text>
+              ) : null}
+              {till.own ? null : (
+                // Task 232: "Zamknij kasę" — owners and managers (the whole salon's till).
+                <TillCloseSection
+                  api={api}
+                  t={t}
+                  locale={props.locale}
+                  salon={salon}
+                  date={date}
+                  timeZone={props.timeZone}
+                  reloads={reloads}
+                  onSaved={(close) =>
+                    setDayReport((prev) =>
+                      prev?.report.from === close.date ? { ...prev, close } : prev,
+                    )
+                  }
+                />
+              )}
+            </View>
+          )}
+        </DaySummaryScreen>
+      )}
+    </>
   );
 }
 
