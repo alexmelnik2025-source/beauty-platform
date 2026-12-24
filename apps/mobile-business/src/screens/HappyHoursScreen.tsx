@@ -67,7 +67,7 @@ export function HappyHoursScreen(props: {
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [info, setInfo] = useState('');
-  const [wrapDays, setWrapDays] = useState(false);
+  const [largeText, setLargeText] = useState(false);
   const [staffExpanded, setStaffExpanded] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [problem, setProblem] = useState<
@@ -240,13 +240,20 @@ export function HappyHoursScreen(props: {
 
       {form ? (
         <Card>
-          <Text style={styles.name}>{form.kind === 'lastMinute' ? h.lastMinute : h.scheduled}</Text>
+          {/* Browser text scaling can differ from the native font scale. */}
+          <Text
+            style={styles.name}
+            onLayout={({ nativeEvent }) => setLargeText(nativeEvent.layout.height > 26)}
+          >
+            {form.kind === 'lastMinute' ? h.lastMinute : h.scheduled}
+          </Text>
           {form.kind === 'lastMinute' ? (
             <>
+              {largeText ? <Text style={styles.label}>{h.lastMinuteHours}</Text> : null}
               <FormField
                 error={problem === 'lastMinuteHours' ? h.badLastMinuteHours : undefined}
                 accessibilityLabel={h.lastMinuteHours}
-                placeholder={h.lastMinuteHours}
+                placeholder={largeText ? undefined : h.lastMinuteHours}
                 placeholderTextColor={colors.placeholder}
                 value={form.hours}
                 onChangeText={(hours) => {
@@ -259,13 +266,7 @@ export function HappyHoursScreen(props: {
             </>
           ) : (
             <>
-              {/* Measure rendered text because mobile browsers can scale it independently of fontScale. */}
-              <Text
-                style={styles.label}
-                onLayout={({ nativeEvent }) => setWrapDays(nativeEvent.layout.height > 22)}
-              >
-                {h.days}
-              </Text>
+              <Text style={styles.label}>{h.days}</Text>
               <View
                 role="group"
                 accessibilityLabel={h.days}
@@ -274,10 +275,10 @@ export function HappyHoursScreen(props: {
                 style={problem === 'days' && styles.invalidDays}
               >
                 <ScrollView
-                  horizontal={!wrapDays}
-                  scrollEnabled={!wrapDays}
+                  horizontal={!largeText}
+                  scrollEnabled={!largeText}
                   keyboardShouldPersistTaps="handled"
-                  contentContainerStyle={[styles.daysRow, wrapDays && styles.wrapDays]}
+                  contentContainerStyle={[styles.daysRow, largeText && styles.wrapDays]}
                 >
                   {WEEK.map((d) => {
                     const on = form.weekdays.includes(d);
@@ -300,16 +301,17 @@ export function HappyHoursScreen(props: {
               {problem === 'days' ? (
                 <ErrorText nativeID={daysErrorId}>! {h.problem.days}</ErrorText>
               ) : null}
-              <View style={styles.row}>
+              <View style={largeText ? { gap: 8 } : styles.row}>
+                {largeText ? <Text style={styles.label}>{h.start}</Text> : null}
                 <FormField
-                  containerStyle={styles.timeField}
+                  containerStyle={!largeText && styles.timeField}
                   error={
                     problem === 'clock' && !parseClock(form.start, 'start')
                       ? h.problem.clock
                       : undefined
                   }
                   accessibilityLabel={h.start}
-                  placeholder={h.start}
+                  placeholder={largeText ? undefined : h.start}
                   placeholderTextColor={colors.placeholder}
                   value={form.start}
                   onChangeText={(start) => {
@@ -319,8 +321,9 @@ export function HappyHoursScreen(props: {
                   keyboardType="numbers-and-punctuation"
                   style={styles.input}
                 />
+                {largeText ? <Text style={styles.label}>{h.end}</Text> : null}
                 <FormField
-                  containerStyle={styles.timeField}
+                  containerStyle={!largeText && styles.timeField}
                   error={
                     problem === 'clock' && !parseClock(form.end)
                       ? h.problem.clock
@@ -329,7 +332,7 @@ export function HappyHoursScreen(props: {
                         : undefined
                   }
                   accessibilityLabel={h.end}
-                  placeholder={h.end}
+                  placeholder={largeText ? undefined : h.end}
                   placeholderTextColor={colors.placeholder}
                   value={form.end}
                   onChangeText={(end) => {
@@ -342,10 +345,11 @@ export function HappyHoursScreen(props: {
               </View>
             </>
           )}
+          {largeText ? <Text style={styles.label}>{h.percent}</Text> : null}
           <FormField
             error={problem === 'percent' ? h.problem.percent : undefined}
             accessibilityLabel={h.percent}
-            placeholder={h.percent}
+            placeholder={largeText ? undefined : h.percent}
             placeholderTextColor={colors.placeholder}
             value={form.percent}
             onChangeText={(percent) => {

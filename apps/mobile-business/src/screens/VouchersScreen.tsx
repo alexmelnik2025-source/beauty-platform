@@ -91,9 +91,17 @@ function Input(props: {
   error?: string;
   caps?: boolean;
 }) {
+  const [wrapCode, setWrapCode] = useState(false);
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{props.label}</Text>
+      <Text
+        style={styles.label}
+        onLayout={
+          props.caps ? ({ nativeEvent }) => setWrapCode(nativeEvent.layout.height > 23) : undefined
+        }
+      >
+        {props.label}
+      </Text>
       <FormField
         editable={props.editable}
         error={props.error}
@@ -101,6 +109,9 @@ function Input(props: {
         value={props.value}
         onChangeText={props.onChange}
         keyboardType={props.numeric ? 'decimal-pad' : 'default'}
+        multiline={wrapCode}
+        numberOfLines={wrapCode ? 3 : undefined}
+        submitBehavior={wrapCode ? 'blurAndSubmit' : undefined}
         autoCapitalize={props.caps ? 'characters' : 'sentences'}
         autoCorrect={false}
         style={styles.input}
