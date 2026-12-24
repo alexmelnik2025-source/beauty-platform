@@ -1,9 +1,9 @@
 import { chipStyles } from './chipStyles';
-import { useRef, type ReactNode } from 'react';
+import { memo, useRef, type ReactNode } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, colors, Heading, Pressable } from '../ui';
 
-export function FilterChip({
+export const FilterChip = memo(function FilterChip({
   label,
   accessibilityLabel,
   hint,
@@ -31,7 +31,7 @@ export function FilterChip({
       <Text style={[chipStyles.label, { color: checked ? colors.card : colors.ink }]}>{label}</Text>
     </Pressable>
   );
-}
+});
 
 export function ClientFiltersSheet({
   title,

@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { chipStyles } from './chipStyles';
 import { FormField } from '../formFields';
 import { StyleSheet, Text, View } from 'react-native';
@@ -12,7 +13,7 @@ import { colors, Pressable } from '../ui';
  * Tasks 332–333: the client's name, phone, email and the language of their messages — the same
  * fields for a new client ("+ Dodaj klienta") and for "Zmień dane" in the card.
  */
-export function ClientContactsFields(props: {
+export const ClientContactsFields = memo(function ClientContactsFields(props: {
   t: Dictionary;
   form: ContactsForm;
   onChange: (form: ContactsForm) => void;
@@ -95,7 +96,7 @@ export function ClientContactsFields(props: {
       </View>
     </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },

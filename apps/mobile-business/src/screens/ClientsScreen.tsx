@@ -112,7 +112,14 @@ export function ClientsScreen(props: {
   const active = useTabPage(!!openId || formOpen || sheetOpen);
   const dirty = useRef(false);
   const [revision, setRevision] = useState(0);
-  const reads = useMemo(() => clientReads(api, salon), [api, salon, active, revision]);
+  const reads = useMemo(
+    () => clientReads(api, salon),
+    [api, salon.orgId, salon.locationId, salon.role, active, revision],
+  );
+  const markDirty = useCallback(() => {
+    dirty.current = true;
+  }, []);
+  const freshUntil = useRef(0);
   const [addProblem, setAddProblem] = useState<ClientProblem | null>(null);
   const [exists, setExists] = useState<{ field: 'phone' | 'email'; id: string | null } | null>(
     null,
@@ -194,6 +201,7 @@ export function ClientsScreen(props: {
       pages.run(
         (signal) => {
           pendingSearch.current = true;
+          freshUntil.current = 0;
           setError('');
           if (previous) setMoreBusy(true);
           else {
@@ -222,6 +230,7 @@ export function ClientsScreen(props: {
         },
         (page) => {
           pendingSearch.current = false;
+          if (!previous) freshUntil.current = Date.now() + 30_000;
           offset.current = start + page.length;
           setList(appendClients(previous ?? [], page));
           setHasMore(page.length === PAGE);
@@ -385,7 +394,12 @@ export function ClientsScreen(props: {
   const [visible, setVisible] = useState<Set<string>>(() => new Set());
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: { key: string }[] }) => {
-      setVisible(new Set(viewableItems.map((row) => row.key)));
+      const next = new Set(viewableItems.map((row) => row.key));
+      setVisible((previous) =>
+        previous.size === next.size && viewableItems.every((row) => previous.has(row.key))
+          ? previous
+          : next,
+      );
     },
     [],
   );
@@ -405,6 +419,29 @@ export function ClientsScreen(props: {
     [c, locale, timeZone, visible, loadLastVisit, formOpen],
   );
 
+  const clearFilters = useCallback(() => {
+    setInactiveDays(0);
+    setTag('');
+    setSort('name');
+    setBirthdays(false);
+    setConsented(false);
+    setNoShows(false);
+    setOnce(false);
+    setNewcomers(false);
+    setOverdue(false);
+  }, []);
+  const toggleOverdue = useCallback(() => setOverdue((value) => !value), []);
+  const toggleNewcomers = useCallback(() => setNewcomers((value) => !value), []);
+  const changeAdding = useCallback(
+    (next: ContactsForm) => {
+      if (!adding) return;
+      setAdding(next);
+      if (addProblem && next[addProblem] !== adding[addProblem]) setAddProblem(null);
+      if (exists && next[exists.field] !== adding[exists.field]) setExists(null);
+    },
+    [adding, setAdding, addProblem, exists],
+  );
+
   if (openId) {
     return (
       <ClientScreen
@@ -415,9 +452,7 @@ export function ClientsScreen(props: {
         id={openId}
         reads={reads}
         initialClient={list?.find((row) => row.id === openId)}
-        onWrite={() => {
-          dirty.current = true;
-        }}
+        onWrite={markDirty}
         timeZone={props.timeZone}
         notice={notice}
         onBack={() => {
@@ -485,17 +520,6 @@ export function ClientsScreen(props: {
     ...(order !== 'name' ? [{ label: sortNames[order], remove: () => setSort('name') }] : []),
   ];
   const count = activeFilters.length + Number(newcomers) + Number(overdue);
-  function clearFilters() {
-    setInactiveDays(0);
-    setTag('');
-    setSort('name');
-    setBirthdays(false);
-    setConsented(false);
-    setNoShows(false);
-    setOnce(false);
-    setNewcomers(false);
-    setOverdue(false);
-  }
   const header = (
     <View style={styles.header}>
       {(props.newcomers || props.overdue || props.once || props.noShows) && (
@@ -527,11 +551,7 @@ export function ClientsScreen(props: {
           <ClientContactsFields
             t={t}
             form={adding}
-            onChange={(next) => {
-              setAdding(next);
-              if (addProblem && next[addProblem] !== adding[addProblem]) setAddProblem(null);
-              if (exists && next[exists.field] !== adding[exists.field]) setExists(null);
-            }}
+            onChange={changeAdding}
             disabled={addBusy}
             problem={addProblem}
             duplicate={exists ?? undefined}
@@ -590,7 +610,10 @@ export function ClientsScreen(props: {
           placeholderTextColor={colors.placeholder}
           value={query}
           onChangeText={setQuery}
-          onSubmitEditing={() => void search(query)}
+          onSubmitEditing={() => {
+            if (submitted.current !== clientSearchText(query) || Date.now() >= freshUntil.current)
+              search(query);
+          }}
           returnKeyType="search"
           autoCapitalize="none"
           autoCorrect={false}
@@ -616,14 +639,14 @@ export function ClientsScreen(props: {
           label={c.overdue + segmentCount(segments?.overdue) + (overdue ? ' ×' : '')}
           checked={overdue}
           hint={c.overdueHint}
-          onPress={() => setOverdue(!overdue)}
+          onPress={toggleOverdue}
         />
         <FilterChip
           label={c.newShort + segmentCount(segments?.newcomers) + (newcomers ? ' ×' : '')}
           accessibilityLabel={c.newcomers + segmentCount(segments?.newcomers)}
           checked={newcomers}
           hint={c.newcomersHint}
-          onPress={() => setNewcomers(!newcomers)}
+          onPress={toggleNewcomers}
         />
       </View>
       {activeFilters.length > 0 && (
