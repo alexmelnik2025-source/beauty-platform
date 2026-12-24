@@ -12,7 +12,8 @@ function subscribe(listener: () => void) {
   if (!cleanup) {
     const sample = document.createElement('span');
     sample.style.cssText = 'position:fixed;visibility:hidden;font:16px sans-serif';
-    sample.textContent = 'M';
+    // An empty line tracks text enlargement without inserting text into the page.
+    sample.appendChild(document.createElement('br'));
     document.body.appendChild(sample);
     const measure = () => {
       large = parseFloat(getComputedStyle(sample).fontSize) >= 24;
