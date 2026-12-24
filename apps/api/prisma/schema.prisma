@@ -1939,6 +1939,7 @@ model ProductVariant {
 
 /// M2: one offer per PF1 row. Its sale ID, money, stock and channel flags stay on Product.
 model SellerOffer {
+  lotLabels OfferLotLabel[]
   cosmeticChecks CosmeticCompliance[]
   legacyProductId String         @id @map("legacy_product_id") @db.Uuid
   locationId      String         @map("location_id") @db.Uuid
@@ -1977,6 +1978,7 @@ model Product {
   variantLabel         String?       @map("variant_label")
   variantPhotoId       String?       @map("variant_photo_id") @db.Uuid
   sku                  String?
+  priceAfterPromotionGrosze Int?     @map("price_after_promotion_grosze")
   compareAtPriceGrosze Int?          @map("compare_at_price_grosze")
   weightGrams          Int?          @map("weight_grams")
   /// Null inherits location fulfillment for pre-existing offers.
@@ -2110,6 +2112,7 @@ model Warehouse {
 
 /// Only real manufacturer codes belong here. Unknown pieces have no LOT.
 model Lot {
+  offerLabels OfferLotLabel[]
   cosmeticChecks CosmeticCompliance[]
   id           String         @id @default(uuid(7)) @db.Uuid
   variantId    String         @map("variant_id") @db.Uuid
@@ -2124,6 +2127,20 @@ model Lot {
 
   @@unique([variantId, manufacturer, code])
   @@map("lot")
+}
+
+model OfferLotLabel {
+  productId String      @map("product_id") @db.Uuid
+  sellerId  String      @map("seller_id") @db.Uuid
+  lotId     String      @map("lot_id") @db.Uuid
+  expiresOn DateTime?   @map("expires_on") @db.Date
+  paoMonths Int?        @map("pao_months")
+  revision  Int         @default(1)
+  offer     SellerOffer @relation(fields: [productId], references: [legacyProductId], onDelete: Cascade)
+  lot       Lot         @relation(fields: [lotId], references: [id], onDelete: Restrict)
+
+  @@id([productId, sellerId, lotId])
+  @@map("offer_lot_label")
 }
 
 /// A seller's evidence and the independent decision for one offer, LOT and market.

@@ -578,6 +578,68 @@ describe('Renewing prices and stock from Base (part 2)', () => {
     delete list['9002'];
   };
 
+  it.each([false, true])(
+    'keeps Base ownership across promotion edits (manual price: %s)',
+    async (manual) => {
+      await connect();
+      await configure();
+      await importBoth();
+      const { id } = await ctx.prisma.product.findFirstOrThrow({
+        where: { locationId, externalRef: 'base:307:9001' },
+      });
+      const location = base.replace('/shop/integrations/base', '');
+      const stock = location + '/shop/stock/products/' + id;
+      const read = async () => (await ctx.http().get(stock).set(owner.auth).expect(200)).body;
+      const promote = async (priceGrosze: number | null) => {
+        const { version } = await read();
+        return ctx
+          .http()
+          .patch(stock)
+          .set(owner.auth)
+          .send({ action: 'promotion', version, priceGrosze })
+          .expect(200);
+      };
+      if (manual)
+        await ctx
+          .http()
+          .patch(location + '/products/' + id)
+          .set(owner.auth)
+          .send({ priceGrosze: 6600 })
+          .expect(200);
+      await promote(4500);
+      changeBase();
+      await ctx
+        .http()
+        .post(base + '/sync')
+        .set(owner.auth)
+        .expect(200);
+      expect(await read()).toMatchObject({
+        priceGrosze: 4500,
+        compareAtPriceGrosze: manual ? 6600 : 6999,
+        stockQuantity: 7,
+      });
+      await promote(4200);
+      await promote(null);
+      expect(await read()).toMatchObject({
+        priceGrosze: manual ? 6600 : 5900,
+        compareAtPriceGrosze: null,
+      });
+      await promote(4100);
+      // A full re-import is a different writer from the scheduled sync.
+      await importBoth();
+      expect((await read()).priceGrosze).toBe(4100);
+      await promote(null);
+      expect((await read()).priceGrosze).toBe(manual ? 6600 : 6999);
+      const products = fakeBase.getInventoryProductsData!.products as Record<
+        string,
+        { prices: object }
+      >;
+      products['9001']!.prices = { '105': 71 };
+      await importBoth();
+      expect((await read()).priceGrosze).toBe(manual ? 6600 : 7100);
+    },
+  );
+
   it('"Synchronizuj teraz" renews price and stock, and the log shows every run', async () => {
     await connect();
     await configure();

@@ -146,7 +146,7 @@ export async function upsertSellerProduct(
           inMarketplace: p.online,
         } satisfies Prisma.ProductUncheckedUpdateInput;
         if (existing) {
-          const changes = { ...managed.filter(data), externalRef: p.externalRef };
+          const changes = { ...managed.forProduct(data), externalRef: p.externalRef };
           await tx.product.update({ where: { id: existing.id }, data: changes });
           await managed.record(existing.id, data);
           if (managed.owns('stockQuantity') && existing.stockQuantity !== p.stockQuantity) {

@@ -610,3 +610,83 @@ it('rejects a corrected EAN and a recalled or expired LOT', async () => {
   expect(await status()).toBe('invalid');
   await place(await guest()).expect(409);
 });
+
+it('requires fresh review of a corrected label and allocates by the offer expiry', async () => {
+  await enableChecks();
+  // The earlier ID has only PAO. The later ID's local date must take priority.
+  const second = await batch('B', 2);
+  lotId = await batch('A', 2);
+  const approval = await approve();
+  const stock = base + '/shop/stock/products/' + productId;
+  const correct = async (expiresOn: string) => {
+    const { body } = await ctx.http().get(stock).set(owner.auth).expect(200);
+    return ctx
+      .http()
+      .patch(stock)
+      .set(owner.auth)
+      .send({
+        version: body.version,
+        action: 'label',
+        lotId,
+        expiresOn,
+        paoMonths: null,
+      })
+      .expect(200);
+  };
+  await correct('2001-01-01');
+  const read = async () =>
+    (
+      await ctx
+        .http()
+        .get(path + '/' + approval)
+        .set(owner.auth)
+        .expect(200)
+    ).body;
+  expect(await read()).toMatchObject({
+    status: 'invalid',
+    expiresOn: '2001-01-01',
+    paoMonths: null,
+    labelChecked: false,
+    version: 3,
+  });
+  await submit(lotId, 3).expect(409);
+  await correct('2099-12-31');
+  expect(await read()).toMatchObject({ status: 'pending', expiresOn: '2099-12-31', version: 4 });
+  await place(await guest()).expect(409);
+  await ctx
+    .http()
+    .patch('/v1/admin/cosmetics/' + approval)
+    .set(admin.auth)
+    .send({ ...decision(), version: 4 })
+    .expect(200);
+  await approve(second);
+  await place(await guest()).expect(201);
+  expect(await ctx.prisma.lotAllocation.findMany()).toMatchObject([
+    { complianceId: approval, quantity: 1 },
+  ]);
+});
+
+it('returns the remaining pieces to review after a till sale without a LOT', async () => {
+  const lots = [await batch('A', 2), await batch('B', 2)];
+  const { visit, url } = await makeVisit();
+  await ctx.prisma.appointment.update({ where: { id: visit.id }, data: { status: 'completed' } });
+  await ctx
+    .http()
+    .post(url + '/products')
+    .set(owner.auth)
+    .send({ productId, quantity: 1 })
+    .expect(201);
+  await checkSales(5, 1);
+  const stock = await ctx
+    .http()
+    .get(base + '/shop/stock/products/' + productId)
+    .set(owner.auth)
+    .expect(200);
+  expect(stock.body).toMatchObject({ stockQuantity: 4, pending: 4, lots: [] });
+  expect(await ctx.prisma.lot.count({ where: { id: { in: lots } } })).toBe(2);
+  expect(
+    await ctx.prisma.lotMovement.count({
+      where: { productId, lotId: { in: lots }, quantityAfter: null },
+    }),
+  ).toBe(2);
+});

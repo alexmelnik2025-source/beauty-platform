@@ -78,7 +78,7 @@ function offerValues(p?: Product | null) {
     barcode: p?.barcode ?? null,
     sku: p?.sku ?? null,
     variantLabel: p?.variantLabel ?? null,
-    priceGrosze: p?.priceGrosze ?? null,
+    priceGrosze: p?.priceAfterPromotionGrosze ?? p?.priceGrosze ?? null,
     stockQuantity: p?.stockQuantity ?? null,
     catalogProductId: p?.catalogProductId ?? null,
     inSalonShop: p?.inSalonShop ?? false,
@@ -86,14 +86,14 @@ function offerValues(p?: Product | null) {
   };
 }
 
-export function offerFields(tx: Tx, p?: Product | null, edited?: Product) {
+export async function offerFields(tx: Tx, p?: Product | null, edited?: Product) {
   // Before A08 only the source link identifies an imported offer. Never
   // infer permission to replace local descriptions, links or channels.
   const legacy =
     p?.externalRef?.startsWith('base:') ||
     p?.externalRef?.startsWith('catalog:') ||
     p?.externalRef?.startsWith('feed:');
-  return ownedFields(
+  const managed = await ownedFields(
     tx,
     'catalog.offer_fields',
     p?.id,
@@ -101,6 +101,19 @@ export function offerFields(tx: Tx, p?: Product | null, edited?: Product) {
     legacy ? 'priceAndStock' : !p?.externalRef && !p?.catalogProductId ? 'all' : 'none',
     edited && offerValues(edited),
   );
+  return {
+    ...managed,
+    // Apply ownership before redirecting the import. The audit snapshot always
+    // uses the source field name, even while the public price is discounted.
+    forProduct<V extends Values>(values: V) {
+      const data: Partial<V> & { priceAfterPromotionGrosze?: number } = managed.filter(values);
+      if (p?.priceAfterPromotionGrosze != null && typeof data.priceGrosze === 'number') {
+        data.priceAfterPromotionGrosze = data.priceGrosze;
+        delete data.priceGrosze;
+      }
+      return data;
+    },
+  };
 }
 
 export function cardFields(tx: Tx, c: CatalogProductResponse | null) {

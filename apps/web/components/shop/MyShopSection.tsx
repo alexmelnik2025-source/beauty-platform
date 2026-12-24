@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { ShopStockPanel } from './ShopStockPanel';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
@@ -335,6 +336,17 @@ export function MyShopSection({ base }: { base: string }) {
                   {open.has(x.id) ? (
                     <div className="stack shop-row__more">
                       {inventory.renderRow(x)}
+                      <ShopStockPanel
+                        key={[base, x.id, x.catalogProductId, x.stockQuantity, x.priceGrosze].join(
+                          '/',
+                        )}
+                        path={base + '/shop/stock/products/' + x.id}
+                        currency={location.currency}
+                        disabled={busy || inventory.busy}
+                        onStock={(stock) =>
+                          inventory.syncPrice(x, stock.priceGrosze, stock.compareAtPriceGrosze)
+                        }
+                      />
                       <label className="check">
                         <input
                           type="checkbox"

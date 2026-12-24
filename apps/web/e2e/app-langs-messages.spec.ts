@@ -217,6 +217,7 @@ for (const { locale, t, service, reminder } of cases) {
         await expect(page.getByRole('switch', { name: m.rebookOn })).not.toBeChecked();
         await expectReadableLayout(page);
         await openMessageRow(page, m.rebook);
+        await expect(page.getByRole('dialog')).toBeVisible();
         await expect(template).toBeHidden();
         await page.getByRole('button', { name: m.other, exact: true }).click();
         await days.fill('');
@@ -236,6 +237,9 @@ for (const { locale, t, service, reminder } of cases) {
         await button(m.back).click();
         await button(m.open).click();
         await openMessageRow(page, m.rebook);
+        // React Native Web mounts the fields before activating the dialog.
+        // Measuring the entire document then would include the screen behind it.
+        await expect(page.getByRole('dialog')).toBeVisible();
         await expect(template).toHaveValue(longTemplate);
         expect(
           await template.evaluate((el) => el.scrollHeight - el.clientHeight),

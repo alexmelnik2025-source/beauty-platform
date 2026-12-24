@@ -320,7 +320,13 @@ export class ProductsService {
         }
         const result = await tx.product.updateMany({
           where: { id: productId, locationId, status: 'active' },
-          data: input,
+          data:
+            !catalogImport &&
+            before.priceAfterPromotionGrosze !== null &&
+            input.priceGrosze !== undefined &&
+            input.priceGrosze !== before.priceGrosze
+              ? { ...input, priceAfterPromotionGrosze: null, compareAtPriceGrosze: null }
+              : input,
         });
         if (result.count !== 1) throw notFound('Product');
         const after = await tx.product.findUniqueOrThrow({ where: { id: productId } });

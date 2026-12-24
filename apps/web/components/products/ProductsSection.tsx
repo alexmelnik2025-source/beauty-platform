@@ -178,6 +178,30 @@ export function useShopInventory(base: string) {
     );
   };
 
+  // A promotion changes one price. Reloading all rows here would discard unsaved edits.
+  const syncPrice = (
+    product: Product,
+    priceGrosze: number,
+    compareAtPriceGrosze: number | null,
+  ) => {
+    if (
+      product.priceGrosze === priceGrosze &&
+      (product.compareAtPriceGrosze ?? null) === compareAtPriceGrosze
+    )
+      return;
+    const { id } = product;
+    setProducts(
+      (list) =>
+        list &&
+        list.map((row) => (row.id === id ? { ...row, priceGrosze, compareAtPriceGrosze } : row)),
+    );
+    setDrafts((current) => {
+      const draft = current[id];
+      if (!draft || parseAmount(draft.price) !== product.priceGrosze) return current;
+      return { ...current, [id]: { ...draft, price: amountInput(priceGrosze) } };
+    });
+  };
+
   const load = useCallback(async () => {
     try {
       const list = await api<ProductList>(`${base}/products`);
@@ -1201,6 +1225,7 @@ export function useShopInventory(base: string) {
   return {
     products,
     setProducts,
+    syncPrice,
     load,
     busy,
     error,

@@ -606,15 +606,17 @@ export class ShopIntegrationsService {
             }
           }
           const managed = await offerFields(tx, current);
-          const data = managed.filter({
-            ...(price !== null && price !== current.priceGrosze ? { priceGrosze: price } : {}),
+          const regular = current.priceAfterPromotionGrosze ?? current.priceGrosze;
+          const changes = {
+            ...(price !== null && price !== regular ? { priceGrosze: price } : {}),
             ...(stock !== current.stockQuantity ? { stockQuantity: stock } : {}),
-          });
+          };
+          const data = managed.forProduct(changes);
           if (!Object.keys(data).length) return false;
-          if (data.priceGrosze !== undefined)
+          if (data.priceGrosze !== undefined || data.priceAfterPromotionGrosze !== undefined)
             await productMarket(tx, integration.locationId, current, currency);
           await tx.product.update({ where: { id: product.id }, data });
-          await managed.record(product.id, data);
+          await managed.record(product.id, changes);
           if (data.stockQuantity !== undefined)
             await stockMoved(tx, product.id, current.stockQuantity, stock, userId, 'Base');
           return true;
