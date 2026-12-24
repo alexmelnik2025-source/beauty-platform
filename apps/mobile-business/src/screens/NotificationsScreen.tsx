@@ -1,9 +1,9 @@
 import { OfflineError, onReadRetry } from '../network';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useMemo, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { businessMenuAccess } from '../businessMenu';
-import { isScheduleDate, todayIn } from '../day';
+import { type DayVisit, isScheduleDate, todayIn } from '../day';
 import { SettlementScreen } from './SettlementScreen';
 import { NoticeDayScreen } from './NoticeDayScreen';
 import { MyShopScreen } from './MyShopScreen';
@@ -15,6 +15,7 @@ import type { Dictionary } from '../i18n';
 import {
   type InboxDestination,
   appendInboxPage,
+  noticesOfSalon,
   readInboxPage,
   type InboxPage,
   preserveReadReceipts,
@@ -33,6 +34,7 @@ import {
 type Load = 'initial' | 'refresh' | 'older';
 type LoadError = { action: Load; cause: unknown };
 
+const AlertSettings = memo(StaffAlertSettingsSection);
 let noticeCache = new SalonReadCache<InboxPage>();
 
 /**
@@ -54,18 +56,21 @@ export function NotificationsScreen(props: {
     { screen: 'visit' }
   > | null>(null);
   const [access, setAccess] = useState(() => businessMenuAccess(salon.role));
-  const accessRequest = useRef(0);
+  const [days] = useState(() => new SalonReadCache<DayVisit[]>());
+  const accessRequest = useRef<AbortSignal | null>(null);
   const refreshAccess = useCallback(
     async (signal: AbortSignal) => {
-      if (salon.role !== 'staff') return;
-      const request = ++accessRequest.current;
+      if (salon.role !== 'staff' || accessRequest.current === signal) return;
+      accessRequest.current = signal;
       setAccess(businessMenuAccess('staff'));
       try {
         const { me } = await withNetworkTimeout(api.permissions(salon.orgId), signal);
-        if (!signal.aborted && request === accessRequest.current && me.role === 'staff')
+        if (!signal.aborted && me.role === 'staff')
           setAccess(businessMenuAccess('staff', me.permissions));
       } catch {
         // Keep staff defaults until the next refresh confirms access.
+      } finally {
+        if (accessRequest.current === signal) accessRequest.current = null;
       }
     },
     [api, salon],
@@ -100,6 +105,7 @@ export function NotificationsScreen(props: {
       const cached = noticeCache.peek(salon);
       const before = action === 'older' ? shown.current?.before : undefined;
       if (action === 'older' && !before) return;
+      if (action === 'refresh') days.clear(salon);
       if (action !== 'older') void refreshAccess(signal);
       if (action === 'initial' && cached?.notices.length) return;
       onReadRetry(signal, () => void load(action === 'older' ? 'older' : 'refresh'));
@@ -109,7 +115,17 @@ export function NotificationsScreen(props: {
       try {
         if (action === 'initial' && cached) {
           const newest = await withNetworkTimeout(api.notifications(1, signal), signal);
-          if (signal.aborted || newest[0]?.id === cached.newestId) return;
+          const id = newest[0]?.id;
+          if (signal.aborted || id === cached.newestId) return;
+          // After a completely empty page, reuse the probe as a one-row page.
+          // Keep the cursor for other arrivals and fetch a full page for a different salon.
+          if (!cached.newestId && id) {
+            const notices = noticesOfSalon(newest, salon.orgId, salon.locationId);
+            if (notices.length) {
+              publish({ notices, newestId: id, before: id });
+              return;
+            }
+          }
         }
         const fetchPage = () => readInboxPage(api, salon, before, signal);
         const page =
@@ -130,7 +146,7 @@ export function NotificationsScreen(props: {
         if (!signal.aborted) setLoading(null);
       }
     },
-    [api, salon, lifetime, publish, refreshAccess],
+    [api, salon, lifetime, publish, refreshAccess, days],
   );
 
   useEffect(() => {
@@ -205,12 +221,13 @@ export function NotificationsScreen(props: {
       if (opening.current) return;
       if (!notice.read) void markRead(notice.id);
       if (target) {
+        if (target.screen !== 'day') days.clear(salon);
         opening.current = true;
         if (target.screen === 'visit') setOpenId(target.id);
         else setDestination(target);
       }
     },
-    [markRead],
+    [markRead, days, salon],
   );
 
   const { locale } = props;
@@ -221,17 +238,29 @@ export function NotificationsScreen(props: {
         t={t}
         locale={locale}
         open={open}
-        canOpenShop={canOpenShop}
+        canOpenShop={
+          canOpenShop && (item.type === 'shop.low_stock' || item.type === 'shop.sync_failed')
+        }
         error={
           !item.read && markErrors.has(item.id)
             ? errorText(markErrors.get(item.id), t) || t.error.network
             : null
         }
         retry={markRead}
-        retryDisabled={markingAll}
+        retryDisabled={markingAll && markErrors.has(item.id)}
       />
     ),
     [t, locale, open, markErrors, markRead, markingAll, canOpenShop],
+  );
+
+  const list = inbox?.notices;
+  const unread = useMemo(() => list?.some((x) => !x.read) ?? false, [list]);
+  const openVisit = useCallback(
+    (id: string) => {
+      days.clear(salon);
+      setOpenId(id);
+    },
+    [days, salon],
   );
 
   if (openId) {
@@ -257,19 +286,26 @@ export function NotificationsScreen(props: {
     return <SettlementScreen {...props} date={destination.date} onBack={closeDestination} />;
   if (destination?.screen === 'day') {
     const date = isScheduleDate(destination.date) ? destination.date : todayIn(props.timeZone);
-    return <NoticeDayScreen {...props} date={date} onBack={closeDestination} onVisit={setOpenId} />;
+    return (
+      <NoticeDayScreen
+        {...props}
+        date={date}
+        onBack={closeDestination}
+        days={days}
+        onVisit={openVisit}
+      />
+    );
   }
   if (destination?.screen === 'stock')
     return <MyShopScreen {...props} canEdit={access.settings} onBack={closeDestination} />;
   if (destination?.screen === 'shopSettings')
     return <ShopSettingsScreen {...props} canEdit={access.settings} onBack={closeDestination} />;
 
-  const list = inbox?.notices;
   const message = loadError && errorText(loadError.cause, t);
   const loadMessage = message === t.error.generic ? n.loadError : message;
   const retryLoad =
     loadError && loadError.action !== 'older' && !(loadError.cause instanceof OfflineError);
-  const unread = list?.some((x) => !x.read) ?? false;
+
   return (
     <FlatList
       role="list"
@@ -347,7 +383,7 @@ export function NotificationsScreen(props: {
             </View>
           ) : null}
           {(salon.role === 'owner' || salon.role === 'manager') && (
-            <StaffAlertSettingsSection
+            <AlertSettings
               key={JSON.stringify([salon.orgId, salon.locationId])}
               api={api}
               salon={salon}

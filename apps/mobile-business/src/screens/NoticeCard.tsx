@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import type { Notice, InboxDestination } from '../notifications';
@@ -32,19 +33,14 @@ export function NoticeCard({
 }) {
   const n = t.notifications;
   const content = (
-    <View aria-hidden>
-      <Card>
-        <View style={styles.top}>
-          <Text style={[styles.kind, notice.type === 'appointment.cancelled' && styles.bad]}>
-            {notice.read ? '' : '● '}
-            {title}
-          </Text>
-          {source && <Text style={styles.small}>{source}</Text>}
-        </View>
-        {when && <Text style={styles.value}>{when}</Text>}
-        {body && <Text style={styles.muted}>{body}</Text>}
-      </Card>
-    </View>
+    <NoticeContent
+      read={notice.read}
+      cancelled={notice.type === 'appointment.cancelled'}
+      title={title}
+      source={source}
+      when={when}
+      body={body}
+    />
   );
   if (notice.read && !target) {
     return (
@@ -105,4 +101,36 @@ const styles = StyleSheet.create({
   value: { fontSize: 17, color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
   small: { flexShrink: 1, color: colors.muted, fontSize: 13 },
+});
+
+const NoticeContent = memo(function NoticeContent({
+  read,
+  cancelled,
+  title,
+  source,
+  when,
+  body,
+}: {
+  read: boolean;
+  cancelled: boolean;
+  title: string;
+  source?: string;
+  when?: string;
+  body: string;
+}) {
+  return (
+    <View aria-hidden>
+      <Card>
+        <View style={styles.top}>
+          <Text style={[styles.kind, cancelled && styles.bad]}>
+            {read ? '' : '● '}
+            {title}
+          </Text>
+          {source && <Text style={styles.small}>{source}</Text>}
+        </View>
+        {when && <Text style={styles.value}>{when}</Text>}
+        {body && <Text style={styles.muted}>{body}</Text>}
+      </Card>
+    </View>
+  );
 });

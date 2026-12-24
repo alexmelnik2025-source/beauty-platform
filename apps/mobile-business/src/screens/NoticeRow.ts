@@ -1,4 +1,4 @@
-import { createElement, memo } from 'react';
+import { createElement, memo, useMemo } from 'react';
 import { NoticeCard } from './NoticeCard';
 import type { Locale } from '../api';
 import { dayTitle, isScheduleDate } from '../day';
@@ -20,7 +20,8 @@ function describeNotice(
   const w = n.alerts;
   const kind = noticeKind(notice);
   const day = data.date && isScheduleDate(data.date) ? dayTitle(data.date, locale) : '';
-  const details = [data.customerName, data.serviceName, data.staffName].filter(Boolean).join(' · ');
+  const details = () =>
+    [data.customerName, data.serviceName, data.staffName].filter(Boolean).join(' · ');
   if (kind)
     return {
       title: n.kind[kind],
@@ -96,14 +97,19 @@ function describeNotice(
     case 'appointment.awaiting_approval':
       return {
         title: w.approval,
-        body: [day, data.time, details, fill(w.waiting, { hours: String(data.waitingHours ?? 0) })]
+        body: [
+          day,
+          data.time,
+          details(),
+          fill(w.waiting, { hours: String(data.waitingHours ?? 0) }),
+        ]
           .filter(Boolean)
           .join(' · '),
       };
     case 'appointment.product_added':
       return {
         title: w.productAdded,
-        body: [data.products?.join(', '), day, data.time, details].filter(Boolean).join(' · '),
+        body: [data.products?.join(', '), day, data.time, details()].filter(Boolean).join(' · '),
       };
     default:
       return { title: w.unknown, body: [day, data.time].filter(Boolean).join(' · ') };
@@ -129,7 +135,10 @@ export const NoticeRow = memo(function NoticeRow({
   retry: (id: string) => Promise<void>;
   retryDisabled: boolean;
 }) {
-  const { title, body, when, source } = describeNotice(notice, t, locale);
+  const { title, body, when, source } = useMemo(
+    () => describeNotice(notice, t, locale),
+    [notice, t, locale],
+  );
   const target = noticeDestination(notice, canOpenShop);
   const label = source
     ? [title, [notice.data.time, body].filter(Boolean).join(' '), when, source]
