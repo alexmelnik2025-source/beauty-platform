@@ -298,6 +298,7 @@ test('visit picker filters both columns locally by brand and keeps the visit tot
   await expect(serum).toBeEnabled();
   await expect(picker.getByText('1', { exact: true })).toBeVisible();
   await expect(other).toBeDisabled();
+  await expect(picker.getByText(pl.visitProducts.unavailable, { exact: true })).toBeVisible();
   await expect(picker.getByRole('button', { name: 'Zmniejsz ilość: ' + oil.name })).toHaveCount(0);
   const left = await serum.boundingBox();
   const right = await other.boundingBox();

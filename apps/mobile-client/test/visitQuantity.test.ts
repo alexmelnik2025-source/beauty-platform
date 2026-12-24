@@ -88,3 +88,46 @@ it('retains a legacy reservation when stock is insufficient and resumes a lost r
   expect(post).toHaveBeenCalledTimes(1);
   expect(del).toHaveBeenCalledWith('visit', 'old');
 });
+
+it('waits for the initial POST when a retry sees no new row yet', async () => {
+  vi.useFakeTimers();
+  try {
+    const client = api();
+    let finish!: (value: VisitProducts) => void;
+    const post = vi.spyOn(client, 'reserveProduct').mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const change = quantityChange(list(), 'clay', 1);
+    const timeout = expect(change.run(client, 'visit', list())).rejects.toThrow('timed out');
+    await vi.advanceTimersByTimeAsync(30001);
+    await timeout;
+    const retry = change.run(client, 'visit', list());
+    finish(list(row('late')));
+    expect(await retry).toEqual(list(row('late')));
+    expect(post).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([true, false])(
+  'reconciles legacy cancellation before rollback (committed: %s)',
+  async (committed) => {
+    const client = api();
+    const original = row('original', 3);
+    const replacement = row('new', 2);
+    const both = list(original, replacement);
+    vi.spyOn(client, 'reserveProduct').mockResolvedValue(both);
+    vi.spyOn(client, 'visitProducts').mockResolvedValue(committed ? list(replacement) : both);
+    const del = vi
+      .spyOn(client, 'unreserveProduct')
+      .mockRejectedValueOnce(Error('lost'))
+      .mockResolvedValueOnce(list(original));
+    const result = quantityChange(list(original), 'clay', -1).run(client, 'visit', list(original));
+    if (committed) await expect(result).resolves.toEqual(list(replacement));
+    else await expect(result).rejects.toThrow('lost');
+    expect(del.mock.calls.map((c) => c[1])).toEqual(committed ? ['original'] : ['original', 'new']);
+  },
+);

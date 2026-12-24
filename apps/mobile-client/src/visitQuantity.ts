@@ -53,18 +53,42 @@ export function quantityChange(before: VisitProducts, productId: string, directi
   function done(data: VisitProducts) {
     return target ? !reserved(data, target.id) : !!created(data);
   }
-  async function run(api: ClientApi, visitId: string, data: VisitProducts) {
+  async function apply(api: ClientApi, visitId: string, data: VisitProducts) {
     if (done(data) || !data.canChange || (direction === -1 && !target)) return data;
     // Secure a smaller legacy reservation first. A failed POST must leave the original intact.
     if (quantity && !created(data)) {
       if (!data.available.find((p) => p.id === productId)?.available)
         throw new ApiError(409, 'Unavailable', 'OUT_OF_STOCK');
-      data = await withNetworkTimeout(api.reserveProduct(visitId, productId, quantity));
+      data = await api.reserveProduct(visitId, productId, quantity);
     }
     if (!target || !reserved(data, target.id)) return data;
     if (quantity && created(data)?.status !== 'reserved')
       throw new TypeError('Missing replacement');
-    return withNetworkTimeout(api.unreserveProduct(visitId, target.id));
+    try {
+      return await api.unreserveProduct(visitId, target.id);
+    } catch (error) {
+      if (!quantity) throw error;
+      // The deletion may have succeeded. Roll back only our own replacement
+      // and only while the original is still held.
+      const current = await api.visitProducts(visitId);
+      if (!reserved(current, target.id)) return current;
+      const replacement = created(data);
+      if (replacement && reserved(current, replacement.id)) {
+        await api.unreserveProduct(visitId, replacement.id);
+      }
+      throw error;
+    }
+  }
+
+  // A timeout ends the wait, not the write. A retry can observe the completed
+  // change on the server or join the same request, but cannot race a second POST.
+  let pending: Promise<VisitProducts> | undefined;
+  function run(api: ClientApi, visitId: string, data: VisitProducts) {
+    if (done(data)) return Promise.resolve(data);
+    pending ??= apply(api, visitId, data).finally(() => {
+      pending = undefined;
+    });
+    return withNetworkTimeout(pending);
   }
   return { direction, done, run };
 }

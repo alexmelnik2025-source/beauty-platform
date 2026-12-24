@@ -545,6 +545,9 @@ function ProductTile({
           {name}
         </Text>
         {!!details && <Text style={styles.details}>{details}</Text>}
+        {!p.available && !added && !failure && (
+          <Text style={styles.muted}>{t.visitProducts.unavailable}</Text>
+        )}
         <Text style={styles.tilePrice}>{price}</Text>
         <View style={[styles.counter, added && styles.selected]}>
           {added && (
