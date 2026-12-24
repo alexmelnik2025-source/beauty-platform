@@ -131,7 +131,7 @@ export const VoucherCheck = memo(function VoucherCheck(props: VoucherProps) {
 });
 
 function VoucherForm({ api, t, locale, slug, close }: VoucherProps & { close: () => void }) {
-  const { footer, inset } = useKeyboardFooter(true);
+  const { footer, inset } = useKeyboardFooter('modal');
   const pending = useRef<symbol | null>(null);
   const reader = useRef<ClientApi | null>(null);
   useEffect(() => {
@@ -210,7 +210,9 @@ function VoucherForm({ api, t, locale, slug, close }: VoucherProps & { close: ()
               onPress={close}
               style={styles.close}
             >
-              <Text style={styles.cross}>×</Text>
+              <Text allowFontScaling={false} style={styles.cross}>
+                ×
+              </Text>
             </Pressable>
           </View>
           {voucher ? (
@@ -279,7 +281,7 @@ function VoucherForm({ api, t, locale, slug, close }: VoucherProps & { close: ()
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.42)' },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
-  content: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 32, gap: 12 },
+  content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 32, gap: 12 },
   handle: {
     width: 38,
     height: 5,
@@ -288,17 +290,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.line,
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  title: { flex: 1, fontSize: 21, fontWeight: '800', color: colors.ink },
-  close: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, minWidth: 0, fontSize: 21, fontWeight: '800', color: colors.ink },
+  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   cross: {
     textAlign: 'center',
-    fontSize: 19,
+    fontSize: 18,
     backgroundColor: colors.soft,
     color: colors.ink,
     borderRadius: 24,
     overflow: 'hidden',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
   },
   small: { color: colors.muted, fontSize: 14, maxWidth: '100%' },
   result: { gap: 16, paddingVertical: 6 },
