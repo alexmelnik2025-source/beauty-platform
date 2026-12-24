@@ -94,7 +94,12 @@ function mount(component: () => ReactNode) {
   return { render, close: () => effects.forEach((effect) => effect.cleanup?.()) };
 }
 
-type Control = { label?: string; children?: ReactNode; onPress?: () => void };
+type Control = {
+  accessibilityLabel?: string;
+  label?: string;
+  children?: ReactNode;
+  onPress?: () => void;
+};
 function controls(node: ReactNode): Control[] {
   return Children.toArray(node).flatMap((child) =>
     isValidElement<Control>(child) ? [child.props, ...controls(child.props.children)] : [],
@@ -187,4 +192,24 @@ it('keeps the other reservation and its controls intact on handover', async () =
   expect(buttons()[0]).toBe(second);
   expect(reads).toHaveBeenCalledTimes(1);
   list.close();
+});
+
+it('checks an empty catalogue after visiting Base settings', async () => {
+  const { api, shop } = setup();
+  const products = jest
+    .spyOn(api, 'products')
+    .mockResolvedValue({ products: [], reserved: [], sold30Days: [] } as ProductList);
+  const screen = shop();
+  screen.render();
+  await flush();
+  const tab = (label: string) => {
+    const { header } = (screen.render() as ReactElement<{ header: ReactNode }>).props;
+    controls(header).find((c) => c.accessibilityLabel === label)!.onPress!();
+    screen.render();
+  };
+  tab(pl.navigation.shopSettingsTab);
+  tab(pl.navigation.products);
+  await flush();
+  expect(products).toHaveBeenCalledTimes(2);
+  screen.close();
 });

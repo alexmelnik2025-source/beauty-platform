@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   type ComponentProps,
   useRef,
   useState,
@@ -55,6 +56,10 @@ export function OrderRowMenu({
   children?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const busy = useContext(OrdersBusy);
+  useEffect(() => {
+    if (busy && expanded) setExpanded(false);
+  }, [busy, expanded]);
   return (
     <View style={{ maxWidth: '100%' }}>
       <View style={{ minWidth: 44, alignSelf: 'flex-start' }}>
