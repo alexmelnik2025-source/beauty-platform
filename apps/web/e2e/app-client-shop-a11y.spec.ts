@@ -204,7 +204,15 @@ test('photos, wishes and reservation actions stay readable and tappable at 130% 
         available: [product],
         totalGrosze: reserved ? 4900 : 0,
         reservations: reserved
-          ? [{ ...product, status: 'reserved', quantity: 1, totalGrosze: 4900 }]
+          ? [
+              {
+                ...product,
+                productId: product.id,
+                status: 'reserved',
+                quantity: 1,
+                totalGrosze: 4900,
+              },
+            ]
           : [],
       },
     });
@@ -267,10 +275,16 @@ test('photos, wishes and reservation actions stay readable and tappable at 130% 
   );
   const pickup = page.getByRole('region', { name: 'Produkty do odbioru' });
   await expect(pickup.getByRole('img', { name: product.name })).toBeVisible();
-  await pickup.getByRole('button', { name: '+ Dodaj produkt do tej wizyty' }).click();
   await expectLargeTextFits(pickup);
   await expectTarget(pickup.getByRole('button', { name: 'Zrezygnuj: ' + product.name }));
-  await expectTarget(pickup.getByRole('button', { name: 'Odbiorę przy wizycie: ' + product.name }));
+  await pickup.getByRole('button', { name: '+ Dodaj produkt do tej wizyty' }).click();
+  const picker = page.getByTestId('visit-product-picker');
+  const selected = picker.getByRole('button', { name: 'Odbiorę przy wizycie: ' + product.name });
+  await expectTarget(selected);
+  await expect(selected).toHaveAttribute('aria-pressed', 'true');
+  await expect(selected).toBeDisabled();
+  await expectTarget(picker.getByRole('button', { name: 'Gotowe' }));
+  await expectTarget(picker.getByRole('button', { name: 'Zamknij' }));
 });
 
 test('a used product has a named photo and a readable next-visit reservation button', async ({

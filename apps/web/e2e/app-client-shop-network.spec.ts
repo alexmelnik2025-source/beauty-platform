@@ -181,27 +181,39 @@ test('adding and cancelling a visit product survive a failed refresh and retry o
   await page.getByRole('button', { name: /Strzyżenie, Studio/ }).click();
   const card = page.getByRole('region', { name: pl.visitProducts.title });
   await card.getByRole('button', { name: pl.visitProducts.add }).click();
-  for (const [label, calls, response] of [
-    [pl.visitProducts.reserve, () => posts, reserve],
-    [pl.visitProducts.giveBack, () => deletes, cancel],
+  const picker = page.getByTestId('visit-product-picker');
+  const search = picker.getByLabel('Nazwa lub marka');
+  await search.fill('xyz');
+  await expect(picker.getByText('Nie znaleziono produktów')).toBeVisible();
+  await search.fill('  sErU  ');
+  for (const [section, label, calls, response] of [
+    [picker, pl.visitProducts.reserve, () => posts, reserve],
+    [card, pl.visitProducts.giveBack, () => deletes, cancel],
   ] as const) {
-    const button = card.getByRole('button', { name: label + ': Serum', exact: true });
+    const button = section.getByRole('button', { name: label + ': Serum', exact: true });
     await doubleTap(button, calls);
     response.release();
-    const retry = card.getByRole('button', { name: retryName });
+    const retry = section.getByRole('button', { name: retryName });
     const row = retry.locator('..');
     await expect(row.getByRole('alert')).toHaveText(pl.error.network);
     await expect(retry).toBeEnabled();
     await expect(row.getByText('Serum', { exact: true })).toBeVisible();
-    await expect(card.getByRole('progressbar')).toHaveCount(0);
+    await expect(section.getByRole('progressbar')).toHaveCount(0);
     offline = false;
     await retry.click();
-    await expect(card.getByRole('alert')).toHaveCount(0);
+    await expect(section.getByRole('alert')).toHaveCount(0);
     expect(calls()).toBe(2);
+    if (section === picker) {
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      await expect(picker.getByText('Na wizytę: 1 produkt')).toBeVisible();
+      await picker.getByRole('button', { name: 'Gotowe' }).click();
+    }
   }
   await expect(card.getByRole('button', { name: /^Zrezygnuj/ })).toHaveCount(0);
+  await card.getByRole('button', { name: pl.visitProducts.add }).click();
+  await expect(search).toHaveValue('');
   await expect(
-    card.getByRole('button', { name: pl.visitProducts.reserve + ': Serum' }),
+    picker.getByRole('button', { name: pl.visitProducts.reserve + ': Serum' }),
   ).toBeEnabled();
 });
 
@@ -251,4 +263,49 @@ test('used products stay visible after disconnection and can be put aside for th
   await retry.click();
   await expect(card.getByRole('status')).toContainText('Odłożone na wizytę');
   expect(writes).toBe(2);
+});
+
+test('visit picker filters both columns locally by brand and keeps the visit total', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signedIn(page, 'upcoming');
+  const oil = {
+    ...product,
+    id: 'oil',
+    name: 'Olejek 100 ml',
+    brand: 'Botanical',
+    available: false,
+  };
+  let reads = 0;
+  await page.route(pickupUrl, (r) => {
+    expect(r.request().method()).toBe('GET');
+    reads++;
+    return r.fulfill({ json: { ...pickup(true), available: [product, oil] } });
+  });
+  await page.goto(app.url);
+  await openClientTab(page, 'visits');
+  await page.getByRole('button', { name: /Strzyżenie, Studio/ }).click();
+  await page.getByRole('button', { name: pl.visitProducts.add }).click();
+  const picker = page.getByTestId('visit-product-picker');
+  const serum = picker.getByRole('button', { name: pl.visitProducts.reserve + ': Serum' });
+  const other = picker.getByRole('button', { name: pl.visitProducts.reserve + ': ' + oil.name });
+  await expect(serum).toHaveAttribute('aria-pressed', 'true');
+  await expect(other).toBeDisabled();
+  await expect(other).toHaveAttribute('aria-pressed', 'false');
+  const left = await serum.boundingBox();
+  const right = await other.boundingBox();
+  expect(left!.y).toBe(right!.y);
+  expect(left!.x).toBeLessThan(right!.x);
+  await expect(picker.getByText('Botanical · 100 ml')).toHaveJSProperty(
+    'textContent',
+    'Botanical · 100\u00a0ml',
+  );
+  await picker.getByLabel('Nazwa lub marka').fill('bOTa');
+  await expect(serum).toHaveCount(0);
+  await expect(other).toBeVisible();
+  await expect(picker.getByText('49 zł, płatność w salonie')).toBeVisible();
+  await picker.getByRole('button', { name: 'Wyczyść wyszukiwanie' }).click();
+  await expect(serum).toBeVisible();
+  expect(reads).toBe(1);
 });

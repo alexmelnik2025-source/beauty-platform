@@ -1,5 +1,18 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import {
+  FlatList,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  TextInput,
+  Image,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { productCount } from './marketWords';
+import { ProductPhoto } from './market/ProductCard';
 import type { BookingPreset } from '../booking';
 import { bookingProductsWords } from './bookingProductsWords';
 import { visitProductsWords } from './visitProductsWords';
@@ -22,7 +35,7 @@ import {
   invalidateProductLists,
   type recentReads,
 } from '../shop';
-import { Button, colors, ErrorText } from '../ui';
+import { Button, colors, ErrorText, Pressable } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 
 // Keep the last successful list on screen if a refresh fails.
@@ -85,7 +98,7 @@ export function useProductLock() {
 
 type ProductAction = (retry: boolean) => Promise<void>;
 
-export function ProductActionButton(props: {
+type ActionProps = {
   lock: ReturnType<typeof useProductLock>;
   api: ClientApi;
   t: Dictionary;
@@ -95,7 +108,8 @@ export function ProductActionButton(props: {
   disabled?: boolean;
   action: ProductAction;
   refresh?: () => Promise<void>;
-}) {
+};
+function useProductAction(props: ActionProps) {
   const { lock, t } = props;
   const [failure, setFailure] = useState<{ message: string; action: ProductAction } | null>(null);
   async function press() {
@@ -113,6 +127,12 @@ export function ProductActionButton(props: {
       lock.release();
     }
   }
+  return { failure, press };
+}
+
+export function ProductActionButton(props: ActionProps) {
+  const { lock, t } = props;
+  const { failure, press } = useProductAction(props);
   return (
     <>
       {failure ? <ErrorText>{failure.message}</ErrorText> : null}
@@ -172,12 +192,6 @@ export function usedProductOrder(api: ClientApi, visitId: string) {
   };
 }
 
-/**
- * Task Q3 (screen B in the app): "Produkty do odbioru" in the visit card of "Moje wizyty" — what
- * I put aside for this visit, and "+ Dodaj produkt do tej wizyty" (folded) with the salon's
- * products; "Odbiorę przy wizycie" puts one aside, paid at the salon. Nothing is shown when the
- * salon has no products for clients and nothing was put aside — the visit card stays as it was.
- */
 type Props = {
   api: ClientApi;
   t: Dictionary;
@@ -289,42 +303,231 @@ function VisitProductsContent(props: Props) {
       {data.canChange && data.available.length > 0 ? (
         <>
           <Button kind="secondary" label={s.add} expanded={open} onPress={() => setOpen(!open)} />
-          {open
-            ? data.available.map((p) => (
-                <View key={p.id} style={styles.row}>
-                  <ProductDetails
-                    name={p.name}
-                    photoId={p.photoId}
-                    brand={p.brand}
-                    amount={p.priceGrosze}
-                    currency={data.currency}
-                    locale={locale}
-                    available={p.available}
-                    status={s.unavailable}
-                  />
-                  <ProductActionButton
-                    api={api}
-                    t={t}
-                    lock={lock}
-                    refresh={refresh}
-                    kind="secondary"
-                    label={s.reserve}
-                    a11yLabel={`${s.reserve}: ${p.name}`}
-                    disabled={!p.available}
-                    action={async () => {
-                      const pending = pendingReservations.current;
-                      const previous = pending.get(p.id);
-                      if (!previous) pending.set(p.id, data);
-                      setData(await reserveOne(api, visitId, p.id, previous ?? data)(!!previous));
-                      pending.delete(p.id);
-                    }}
-                  />
-                </View>
-              ))
-            : null}
+          {open && (
+            <ProductPicker
+              data={data}
+              locale={locale}
+              close={() => setOpen(false)}
+              renderTile={(p, added) => (
+                <ProductTile
+                  product={p}
+                  price={money(p.priceGrosze)}
+                  added={added}
+                  api={api}
+                  t={t}
+                  lock={lock}
+                  refresh={refresh}
+                  label={s.reserve}
+                  a11yLabel={`${s.reserve}: ${p.name}`}
+                  action={async () => {
+                    const pending = pendingReservations.current;
+                    const previous = pending.get(p.id);
+                    if (!previous) pending.set(p.id, data);
+                    setData(await reserveOne(api, visitId, p.id, previous ?? data)(!!previous));
+                    pending.delete(p.id);
+                  }}
+                />
+              )}
+            />
+          )}
           <Text style={styles.muted}>{s.pickup}</Text>
         </>
       ) : null}
+    </View>
+  );
+}
+
+type Product = VisitProducts['available'][number];
+
+function ProductPicker({
+  data,
+  locale,
+  close,
+  renderTile,
+}: {
+  data: VisitProducts;
+  locale: Locale;
+  close: () => void;
+  renderTile: (product: Product, added: boolean) => React.ReactElement;
+}) {
+  const words = visitProductsWords[locale];
+  const [query, setQuery] = useState('');
+  const [focused, setFocused] = useState(false);
+  const [keyboard, setKeyboard] = useState(false);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  const search = query.trim().toLocaleLowerCase(locale);
+  const items = data.available.filter(
+    (p) =>
+      !search ||
+      [p.name, p.brand].some((value) => value?.toLocaleLowerCase(locale).includes(search)),
+  );
+  const selected = data.reservations.filter(
+    (r) => r.status === 'reserved' || r.status === 'handed',
+  );
+  const ids = new Set(selected.map((r) => r.productId));
+  const count = selected.reduce((sum, r) => sum + r.quantity, 0);
+
+  return (
+    <Modal transparent onRequestClose={close}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View
+          style={styles.sheet}
+          accessibilityViewIsModal
+          onAccessibilityEscape={close}
+          testID="visit-product-picker"
+        >
+          <View style={styles.handle} />
+          <View style={styles.header}>
+            <Text role="heading" style={[styles.usedTitle, { flex: 1 }]}>
+              {words.picker}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={words.close}
+              onPress={close}
+              style={styles.center}
+            >
+              <Text allowFontScaling={false} style={styles.close}>
+                ×
+              </Text>
+            </Pressable>
+          </View>
+          <View style={[styles.search, focused && styles.focus]}>
+            <View style={styles.lens}>
+              <View style={styles.stem} />
+            </View>
+            <TextInput
+              ref={input}
+              accessibilityLabel={words.search}
+              placeholder={words.search}
+              placeholderTextColor={colors.muted}
+              value={query}
+              onChangeText={setQuery}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              autoCorrect={false}
+              returnKeyType="search"
+              style={styles.input}
+            />
+            {query.length > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={words.clear}
+                onPress={() => {
+                  setQuery('');
+                  input.current?.focus();
+                }}
+                style={styles.center}
+              >
+                <Text style={styles.title}>×</Text>
+              </Pressable>
+            )}
+          </View>
+          <FlatList
+            key={search}
+            keyboardShouldPersistTaps="handled"
+            numColumns={2}
+            style={{ flex: 1 }}
+            contentContainerStyle={styles.grid}
+            data={items}
+            keyExtractor={(p) => p.id}
+            ListEmptyComponent={
+              <Text role="status" style={styles.muted}>
+                {words.noResults}
+              </Text>
+            }
+            renderItem={({ item }) => renderTile(item, ids.has(item.id))}
+          />
+          {!keyboard && (
+            <View style={styles.footer}>
+              <View style={styles.summary} accessibilityLiveRegion="polite">
+                <Text style={styles.muted}>
+                  {fill(words.count, { n: productCount(locale, count) })}
+                </Text>
+                <Text style={styles.name}>
+                  {fill(words.payment, {
+                    amount: formatPrice(data.totalGrosze, data.currency, locale),
+                  })}
+                </Text>
+              </View>
+              <Button label={words.done} onPress={close} />
+            </View>
+          )}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+function ProductTile(props: ActionProps & { product: Product; added: boolean; price: string }) {
+  const { product: p, added, price, t, lock } = props;
+  const { failure, press } = useProductAction(props);
+  const disabled = added || !p.available || lock.busy;
+  const volume = p.name.match(/(?:^|[\s·,(-]+)(\d+(?:[.,]\d+)?)\s*(ml|мл)\)?$/i);
+  const name = (volume?.index ? p.name.slice(0, volume.index).trim() : p.name).replace(
+    /(\d)\s+(ml|мл)(?![a-zа-я])/gi,
+    '$1\u00a0$2',
+  );
+  const details = [p.brand, volume?.index ? `${volume[1]}\u00a0${volume[2]}` : null]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <View style={styles.cell}>
+      <View style={styles.tile}>
+        <View style={styles.image}>
+          <ProductPhoto id={p.photoId} name={p.name} />
+          {!failure || added ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={props.a11yLabel}
+              accessibilityState={{ disabled, selected: added }}
+              aria-pressed={added}
+              disabled={disabled}
+              style={[
+                styles.plus,
+                added && styles.checked,
+                !added && !p.available && { opacity: 0.45 },
+              ]}
+              onPress={() => void press()}
+            >
+              <Text
+                allowFontScaling={false}
+                style={{ fontSize: 22, color: added ? colors.success : colors.card }}
+              >
+                {added ? '✓' : '+'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <Text numberOfLines={2} accessibilityLabel={p.name} style={styles.tileName}>
+          {name}
+        </Text>
+        {!!details && <Text style={styles.details}>{details}</Text>}
+        <Text style={styles.tilePrice}>{price}</Text>
+        {!p.available && !added && <Text style={styles.muted}>{t.visitProducts.unavailable}</Text>}
+        {failure && !added && (
+          <>
+            <ErrorText>{failure.message}</ErrorText>
+            <Button
+              label={t.retry}
+              a11yLabel={`${t.retry}: ${props.a11yLabel}`}
+              disabled={disabled}
+              onPress={() => void press()}
+            />
+          </>
+        )}
+      </View>
     </View>
   );
 }
@@ -550,6 +753,114 @@ const ProductDetails = memo(function ProductDetails({
 });
 
 const styles = StyleSheet.create({
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.38)' },
+  sheet: {
+    height: '93%',
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 12,
+    gap: 8,
+  },
+  handle: {
+    alignSelf: 'center',
+    height: 5,
+    width: 40,
+    borderRadius: 3,
+    backgroundColor: colors.line,
+  },
+  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 14 },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  close: {
+    textAlign: 'center',
+    width: 32,
+    lineHeight: 32,
+    fontSize: 19,
+    backgroundColor: colors.background,
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 20,
+    paddingLeft: 14,
+    borderRadius: 14,
+    minHeight: 48,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  focus: { backgroundColor: colors.card, borderColor: colors.ink },
+  lens: { width: 10, height: 10, borderWidth: 1, borderRadius: 5, borderColor: colors.muted },
+  stem: {
+    position: 'absolute',
+    width: 5,
+    height: 1,
+    left: -4,
+    bottom: -2,
+    transform: [{ rotate: '-45deg' }],
+    backgroundColor: colors.muted,
+  },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    color: colors.ink,
+    fontSize: 16,
+    outlineStyle: 'solid',
+    outlineWidth: 0,
+  },
+  grid: { paddingHorizontal: 14, paddingBottom: 8 },
+  cell: { width: '50%', paddingHorizontal: 6, paddingBottom: 12 },
+  tile: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 16,
+    padding: 10,
+    gap: 4,
+  },
+  image: {
+    height: 112,
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    overflow: 'hidden',
+    marginBottom: 4,
+  },
+  plus: {
+    position: 'absolute',
+    bottom: 2,
+    right: 2,
+    backgroundColor: colors.ink,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checked: {
+    backgroundColor: colors.successSurface,
+    borderColor: colors.successBorder,
+    borderWidth: 1,
+  },
+  tileName: { fontSize: 14, fontWeight: '600', color: colors.ink },
+  details: { fontSize: 13, color: colors.muted },
+  tilePrice: { fontSize: 16, fontWeight: '700', color: colors.ink, marginTop: 'auto' },
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 30,
+    borderTopWidth: 1,
+    borderColor: colors.line,
+    gap: 10,
+  },
+  summary: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    columnGap: 6,
+  },
   card: {
     backgroundColor: colors.card,
     borderRadius: 14,

@@ -198,7 +198,11 @@ test('"Dodać coś do wizyty?" on the booked screen (task Q3, screen A)', async 
     await expect(addToggle).toHaveAttribute('aria-expanded', 'false');
     await addToggle.click();
     await expect(addToggle).toHaveAttribute('aria-expanded', 'true');
-    await card.getByRole('button', { name: 'Odbiorę przy wizycie: Wosk matowy' }).click();
+    const picker = app.getByTestId('visit-product-picker');
+    const wax = picker.getByRole('button', { name: 'Odbiorę przy wizycie: Wosk matowy' });
+    await wax.click();
+    await expect(wax).toHaveAttribute('aria-pressed', 'true');
+    await picker.getByRole('button', { name: 'Gotowe' }).click();
     await expect(card.getByText('Czeka w salonie — zapłacisz przy wizycie')).toBeVisible();
     await expect(card.getByText(/Razem za produkty: 45\s*zł \(płatność w salonie\)/)).toBeVisible();
     await card.scrollIntoViewIfNeeded();

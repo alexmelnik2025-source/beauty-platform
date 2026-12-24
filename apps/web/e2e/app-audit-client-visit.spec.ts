@@ -1,3 +1,4 @@
+import { visitProductsWords } from '../../mobile-client/src/screens/visitProductsWords';
 import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
@@ -263,7 +264,8 @@ for (const locale of auditLocales) {
       const list = { ...emptyProducts, canChange: true, available: [product] };
       await products[1]!.fulfill({ json: list });
       await button(productCard, t.visitProducts.add).click();
-      const reserve = button(productCard, t.visitProducts.reserve + ': ' + product.name);
+      const picker = page.getByTestId('visit-product-picker');
+      const reserve = button(picker, t.visitProducts.reserve + ': ' + product.name);
       await expectFits(reserve);
       await doublePress(reserve);
       await expect(reserve).toBeDisabled();
@@ -285,6 +287,8 @@ for (const locale of auditLocales) {
           ],
         },
       });
+      await expect(reserve).toHaveAttribute('aria-pressed', 'true');
+      await button(picker, visitProductsWords[locale].done).click();
       await expect(productCard).toContainText(t.visitProducts.statusReserved);
       const giveBack = button(productCard, t.visitProducts.giveBack + ': ' + product.name);
       const removes = await holdRequests(page, base + '/products/item');
