@@ -87,6 +87,7 @@ import { directionsUrl, durationText, serviceGroups, specialtyText } from '../sa
 import { shareSalon, visitShareMessage } from '../share';
 import { shareTools } from './shareTools';
 import { Button, Card, Chip, colors, ErrorText, FieldInput, Heading, Pressable } from '../ui';
+import { SelectionStatus } from './booking/SelectionStatus';
 import { StepFooter, StepHeader } from './booking/BookingStepLayout';
 import { SlotList } from './booking/SlotList';
 import { WaitlistPanel } from './WaitlistPanel';
@@ -894,6 +895,15 @@ export function BookingScreen(props: {
     );
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <SelectionStatus
+        value={
+          step === 'time' && day
+            ? [formatDay(day, locale), heldOnDay?.time].filter(Boolean).join(' · ')
+            : step === 'details' && selectedHold
+              ? formatDay(selectedHold.date, locale) + ' · ' + selectedHold.time
+              : ''
+        }
+      />
       <ScrollView
         ref={scroll}
         contentContainerStyle={styles.screen}
@@ -1674,7 +1684,7 @@ function GuestCard({
               .toLocaleUpperCase(locale)}
           </Text>
         </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 116, minWidth: 0, gap: 2 }}>
           <Text style={styles.guestName}>{form.name}</Text>
           <Text style={styles.muted}>{form.phone}</Text>
           <Text style={styles.muted}>{form.email}</Text>
@@ -1825,7 +1835,7 @@ const styles = StyleSheet.create({
     borderColor: colors.ink,
     transform: [{ rotate: '45deg' }],
   },
-  guestRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  guestRow: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', gap: 12 },
   guestAvatar: {
     width: 46,
     height: 46,
@@ -1840,7 +1850,7 @@ const styles = StyleSheet.create({
   brand: { color: colors.accent, fontSize: 13, fontWeight: '700', letterSpacing: 2 },
   section: { color: colors.ink, fontSize: 18, fontWeight: '700' },
   qrStaff: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
-  qrStaffText: { color: colors.ink, fontSize: 16 },
+  qrStaffText: { maxWidth: '100%', color: colors.ink, fontSize: 16 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   group: { color: colors.accent, fontSize: 13, fontWeight: '700', letterSpacing: 1, marginTop: 4 },
   text: { color: colors.ink, fontSize: 15, lineHeight: 21 },
@@ -1893,8 +1903,8 @@ const styles = StyleSheet.create({
   legalLink: { textDecorationLine: 'underline' },
   check: { minHeight: 44, flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   box: {
-    width: 24,
-    height: 24,
+    minWidth: 24,
+    minHeight: 24,
     borderRadius: 6,
     borderWidth: 2,
     borderColor: colors.muted,

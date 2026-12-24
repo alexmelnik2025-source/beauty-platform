@@ -44,6 +44,7 @@ const styles = StyleSheet.create({
   slot: {
     minHeight: 44,
     minWidth: 44,
+    flexShrink: 1,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.line,

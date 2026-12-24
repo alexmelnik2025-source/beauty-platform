@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useKeyboardFooter } from '../../KeyboardSafe';
 import { Button, colors } from '../../ui';
 
@@ -70,29 +70,31 @@ export function StepFooter(props: {
     />
   );
   return (
-    <View ref={footer} style={{ paddingBottom: inset }}>
-      <View style={styles.footer} testID="booking-step-footer">
-        {props.service && (
-          <>
-            <View style={styles.total}>
-              <Text style={styles.price}>{props.price}</Text>
-              <Text style={styles.service}>{props.service}</Text>
+    <View ref={footer} style={{ paddingBottom: inset, maxHeight: '50%' }}>
+      <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
+        <View style={styles.footer} testID="booking-step-footer">
+          {props.service && (
+            <>
+              <View style={styles.total}>
+                <Text style={styles.price}>{props.price}</Text>
+                <Text style={styles.service}>{props.service}</Text>
+              </View>
+              <Text style={styles.details}>{props.details}</Text>
+            </>
+          )}
+          {props.paymentHint ? (
+            <View style={styles.summaryRow}>
+              <View style={styles.payment}>
+                <Text style={styles.summaryPrice}>{props.price}</Text>
+                <Text style={styles.paymentHint}>{props.paymentHint}</Text>
+              </View>
+              <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 150 }}>{action}</View>
             </View>
-            <Text style={styles.details}>{props.details}</Text>
-          </>
-        )}
-        {props.paymentHint ? (
-          <View style={styles.summaryRow}>
-            <View style={styles.payment}>
-              <Text style={styles.summaryPrice}>{props.price}</Text>
-              <Text style={styles.paymentHint}>{props.paymentHint}</Text>
-            </View>
-            <View style={{ flex: 1 }}>{action}</View>
-          </View>
-        ) : (
-          action
-        )}
-      </View>
+          ) : (
+            action
+          )}
+        </View>
+      </ScrollView>
     </View>
   );
 }
@@ -115,7 +117,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   title: { fontSize: 30, fontWeight: '800', color: colors.ink },
-  progress: { fontSize: 14, color: colors.muted, fontWeight: '600' },
+  progress: { maxWidth: '100%', fontSize: 14, color: colors.muted, fontWeight: '600' },
   footer: {
     backgroundColor: colors.card,
     borderTopWidth: 1,
@@ -124,12 +126,12 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     gap: 8,
   },
-  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  summaryRow: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', gap: 10 },
   payment: { maxWidth: '39%', gap: 2 },
   summaryPrice: { fontSize: 22, fontWeight: '800', color: colors.ink },
   paymentHint: { fontSize: 13, color: colors.muted },
   total: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  price: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  price: { maxWidth: '100%', fontSize: 18, fontWeight: '700', color: colors.ink },
   service: { flexShrink: 1, fontSize: 16, fontWeight: '600', color: colors.ink },
   details: { flexShrink: 1, fontSize: 14, color: colors.muted },
 });
