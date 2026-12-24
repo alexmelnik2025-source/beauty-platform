@@ -338,6 +338,27 @@ export function marketCategories(items: Pick<ShopProduct, 'category'>[]) {
   return SHOP_CATEGORIES.filter((category) => present.has(category));
 }
 
+function marketSymbol(currency: string, language: string) {
+  if (currency === 'PLN') return 'zł';
+  if (currency === 'EUR') return '€';
+  // Older Hermes versions reject narrowSymbol. Strip only the zero and direction marks.
+  for (const currencyDisplay of ['narrowSymbol', 'symbol'] as const) {
+    try {
+      const zero = new Intl.NumberFormat(language, {
+        style: 'currency',
+        currency,
+        currencyDisplay,
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }).format(0);
+      return zero.replace(/[\p{Nd}\u061c\u200e\u200f]/gu, '').trim() || currency;
+    } catch {
+      // Retry with the standard symbol, then fall back to the ISO code.
+    }
+  }
+  return currency;
+}
+
 /** Localize the number for the reader, keeping the market's unit and currency symbol. */
 export function marketPrice(
   amount: number,
@@ -351,18 +372,13 @@ export function marketPrice(
   // Unconfigured legacy offers are denominated in hundredths by the shop API.
   const precision = settings?.currencyPrecision ?? 2;
   const scale = 10 ** precision;
-  const symbol = new Intl.NumberFormat(settings?.defaultLanguage ?? 'en', {
-    style: 'currency',
-    currency,
-    currencyDisplay: 'narrowSymbol',
-  })
-    .formatToParts(0)
-    .find((part) => part.type === 'currency')?.value;
   const number = new Intl.NumberFormat(locale, {
     minimumFractionDigits: amount % scale ? precision : 0,
     maximumFractionDigits: precision,
   });
-  return number.format(amount / scale) + ' ' + (symbol ?? currency);
+  return (
+    number.format(amount / scale) + ' ' + marketSymbol(currency, settings?.defaultLanguage ?? 'en')
+  );
 }
 
 export function basketTotals(items: ShopProduct[]) {

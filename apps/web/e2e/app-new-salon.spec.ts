@@ -84,20 +84,20 @@ test('business app: a person without a salon sets one up', async ({ browser, req
     await phone.getByRole('button', { name: 'Załóż salon' }).click();
     await phone.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
     await phone.getByRole('button', { name: 'Zmień: Kraj rejestracji firmy' }).click();
-    await phone.getByRole('radio', { name: 'Czechy' }).click();
+    await phone.getByRole('radio', { name: 'Česko' }).click();
     const choose = phone.getByRole('button', { name: 'Zmień: Kraj salonu' });
     await choose.click();
     await expect(phone.getByRole('radio')).toHaveCount(2);
-    await phone.getByLabel('Szukaj: Kraj salonu').fill('czech');
-    await phone.getByRole('radio', { name: 'Czechy' }).click();
-    await expect(phone.getByLabel('Strefa czasowa: Czechy (Prague)')).toBeVisible();
+    await phone.getByLabel('Szukaj: Kraj salonu').fill('esko');
+    await phone.getByRole('radio', { name: 'Česko' }).click();
+    await expect(phone.getByLabel('Strefa czasowa: CZ (Prague)')).toBeVisible();
     await expect(phone.getByLabel(/^Waluta cen: CZK/)).toBeVisible();
     await choose.click();
     await phone.getByLabel('Szukaj: Kraj salonu').fill('polska');
     await phone.getByRole('radio', { name: 'Polska' }).click();
-    await expect(phone.getByLabel('Strefa czasowa: Polska (Warsaw)')).toBeVisible();
+    await expect(phone.getByLabel('Strefa czasowa: PL (Warsaw)')).toBeVisible();
     await expect(phone.getByLabel(/^Waluta cen: PLN/)).toBeVisible();
-    await expect(phone.getByLabel('Kraj rejestracji firmy: Czechy')).toBeVisible();
+    await expect(phone.getByLabel('Kraj rejestracji firmy: Česko')).toBeVisible();
 
     const create = phone.getByRole('button', { name: 'Załóż salon' });
     const fields = [
@@ -130,7 +130,7 @@ test('business app: a person without a salon sets one up', async ({ browser, req
     for (const [label, , value] of fields.slice(1)) {
       await expect(phone.getByLabel(label)).toHaveValue(value);
     }
-    await expect(phone.getByLabel('Strefa czasowa: Polska (Warsaw)')).toBeVisible();
+    await expect(phone.getByLabel('Strefa czasowa: PL (Warsaw)')).toBeVisible();
     await expect(phone.getByLabel(/^Waluta cen: PLN/)).toBeVisible();
     expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await create.click();

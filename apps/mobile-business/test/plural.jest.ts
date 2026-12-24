@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, expect, it, jest } from '@jest/globals';
+import { BrowserPluralRules } from './phoneIntl';
+import { expect, it, jest } from '@jest/globals';
 import { createElement, type ReactNode } from 'react';
 import type { SalonReport } from '../src/api';
 import { DICTIONARIES, LOCALES } from '../src/i18n';
@@ -10,16 +11,8 @@ import { reportCount } from '../src/screens/reportLabels';
 import { quantity } from '../src/settlement';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
-const original = Intl.PluralRules;
-beforeAll(() => {
-  (Intl as { PluralRules?: unknown }).PluralRules = undefined;
-});
-afterAll(() => {
-  (Intl as { PluralRules?: unknown }).PluralRules = original;
-});
-
 it.each(LOCALES)('matches browser plural forms for integer counts in %s', (locale) => {
-  const rules = new original(locale);
+  const rules = new BrowserPluralRules(locale);
   for (let n = 0; n <= 130; n += 1) {
     expect(pluralForm(locale, n)).toBe(rules.select(n));
   }

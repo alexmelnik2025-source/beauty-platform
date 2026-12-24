@@ -362,20 +362,20 @@ test('the owner changes the salon from the business app (task 131)', async ({
     // ── Task 323: country (time zone) and currency ──────────────────────────
     enableTestMarket('CZ');
     await openSettingsSection('Kraj i waluta');
-    await expect(app.getByLabel('Strefa czasowa: Polska (Warsaw)')).toBeVisible();
+    await expect(app.getByLabel('Strefa czasowa: PL (Warsaw)')).toBeVisible();
     await app.getByRole('button', { name: 'Zmień: Strefa czasowa' }).click();
-    await app.getByLabel('Szukaj: Strefa czasowa').fill('czech');
+    await app.getByLabel('Szukaj: Strefa czasowa').fill('prague');
     await expect(app.getByRole('radio')).toHaveCount(1);
-    await app.getByRole('radio', { name: 'Czechy (Prague)' }).click();
-    await expect(app.getByLabel('Strefa czasowa: Czechy (Prague)')).toBeVisible();
+    await app.getByRole('radio', { name: 'CZ (Prague)' }).click();
+    await expect(app.getByLabel('Strefa czasowa: CZ (Prague)')).toBeVisible();
     await expect(app.getByLabel(/^Waluta cen: PLN/)).toBeVisible();
     await app.getByRole('button', { name: 'Zmień: Kraj salonu' }).click();
-    await app.getByLabel('Szukaj: Kraj salonu').fill('czech');
+    await app.getByLabel('Szukaj: Kraj salonu').fill('esko');
     await expect(app.getByRole('radio')).toHaveCount(1);
-    await expect(app.getByRole('radio', { name: 'Czechy' })).toBeVisible();
+    await expect(app.getByRole('radio', { name: 'Česko' })).toBeVisible();
     await app.getByRole('heading', { name: 'Kraj i waluta', exact: true }).scrollIntoViewIfNeeded();
     await shot(app, '323-business-app-salon-country');
-    await app.getByRole('radio', { name: 'Czechy' }).click();
+    await app.getByRole('radio', { name: 'Česko' }).click();
     await expect(app.getByLabel(/^Waluta cen: CZK/)).toBeVisible();
     await app.getByRole('button', { name: 'Zapisz' }).click();
     await expect(app.getByText('Zapisano.')).toBeVisible();

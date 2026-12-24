@@ -60,13 +60,13 @@ export function formatPrice(
   // Format whole units and the subunit separately: a large double cannot hold both exactly.
   const cents = hundredths % 100;
   const whole = (hundredths - cents) / 100;
-  const fraction = formatter.formatToParts(cents / 100).find((part) => part.type === 'fraction');
-  if (!fraction)
+  if (!cents) return formatter.format(whole);
+  const digits = formatter.resolvedOptions().maximumFractionDigits;
+  if (!digits)
     return formatter.format(whole + Math.sign(cents) * Math.round(Math.abs(cents) / 100));
-  return formatter
-    .formatToParts(whole)
-    .map((part) => (part.type === 'fraction' ? fraction.value : part.value))
-    .join('');
+  // The supported locales use Latin digits. Replace only the trailing fractional zeros.
+  const fraction = String(Math.abs(cents)).padStart(2, '0').padEnd(digits, '0');
+  return formatter.format(whole).replace(/0+(?=\D*$)/, fraction);
 }
 
 /**

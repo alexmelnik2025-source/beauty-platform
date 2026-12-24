@@ -1,16 +1,8 @@
-import { afterAll, beforeAll, expect, it } from '@jest/globals';
+import { BrowserPluralRules } from './phoneIntl';
+import { expect, it } from '@jest/globals';
 import { pluralForm } from '../src/plural';
 import { reviewCount } from '../src/screens/homeWords';
 import { marketSummary } from '../src/screens/marketWords';
-
-// The phone's JavaScript (Hermes) has no Intl.PluralRules: the words must still work.
-const original = Intl.PluralRules;
-beforeAll(() => {
-  (Intl as { PluralRules?: unknown }).PluralRules = undefined;
-});
-afterAll(() => {
-  (Intl as { PluralRules?: unknown }).PluralRules = original;
-});
 
 it('chooses Polish, Ukrainian and Russian forms without Intl.PluralRules', () => {
   const counts = [1, 2, 5, 11, 12, 21, 22, 25, 101, 112];
@@ -46,7 +38,7 @@ it('chooses Polish, Ukrainian and Russian forms without Intl.PluralRules', () =>
 it('matches Intl.PluralRules where the browser has it', () => {
   for (const locale of ['pl', 'uk', 'ru', 'en'] as const) {
     for (let n = 0; n <= 130; n += 1) {
-      expect(pluralForm(locale, n)).toBe(new original(locale).select(n));
+      expect(pluralForm(locale, n)).toBe(new BrowserPluralRules(locale).select(n));
     }
   }
 });

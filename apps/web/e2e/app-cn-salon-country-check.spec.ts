@@ -29,8 +29,6 @@ for (const locale of LOCALES)
     test.describe('CN ' + locale + ' ' + width, () => {
       test.use({ locale, isMobile: true, viewport: { width, height: 800 } });
       const t = DICTIONARIES[locale];
-      const region = (code: string) =>
-        new Intl.DisplayNames([locale], { type: 'region' }).of(code)!;
       test.beforeEach(async ({ page }) => {
         await installAuditSession(page, 'owner');
         await page.route('**' + salonCountriesPath, (route) =>
@@ -85,13 +83,13 @@ for (const locale of LOCALES)
         await expect(page.getByText(t.error.network, { exact: true })).toBeVisible();
         await expectAuditTextFits(button(t.retry));
         await button(t.retry).click();
-        const choose = async (label: string, code: string) => {
+        const choose = async (label: string, name: string) => {
           await button(t.salon.choiceChange + ': ' + label).click();
-          await page.getByRole('radio', { name: region(code), exact: true }).click();
+          await page.getByRole('radio', { name, exact: true }).click();
         };
-        await choose(t.salonCountry.company, 'PL');
-        await choose(t.salonCountry.location, 'PL');
-        await choose(t.salonCountry.location, 'DE');
+        await choose(t.salonCountry.company, polishMarket.name);
+        await choose(t.salonCountry.location, polishMarket.name);
+        await choose(t.salonCountry.location, germany.name);
         await expect(page.getByLabel(t.salon.currency + ': EUR')).toBeVisible();
         const create = button(t.newSalon.create);
         await create.click();
@@ -139,7 +137,7 @@ for (const locale of LOCALES)
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
         await button(t.salon.country).click();
         await button(t.salon.choiceChange + ': ' + t.salonCountry.location).click();
-        await page.getByRole('radio', { name: region('DE') }).click();
+        await page.getByRole('radio', { name: germany.name, exact: true }).click();
         await button(t.salon.save).click();
         const postal = page.getByRole('textbox', { name: t.salon.postalCode, exact: true });
         await expect(postal).toHaveValue('00-001');

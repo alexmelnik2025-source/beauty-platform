@@ -1,3 +1,4 @@
+import { browserNumberParts } from './phoneIntl';
 import { expect, it, jest } from '@jest/globals';
 import { createElement, type ReactNode } from 'react';
 import { DICTIONARIES, LOCALES } from '../src/i18n';
@@ -72,11 +73,12 @@ it.each(LOCALES)('%s pairs each amount with its label and keeps the last grosz',
       },
     }),
   );
-  const expected = new Intl.NumberFormat(locale === 'en' ? 'en-GB' : locale, {
+  const formatter = new Intl.NumberFormat(locale === 'en' ? 'en-GB' : locale, {
     style: 'currency',
     currency: 'PLN',
-  })
-    .formatToParts(90071992547409)
+  });
+  const expected = browserNumberParts
+    .call(formatter, 90071992547409)
     .map((part) => (part.type === 'fraction' ? '91' : part.value))
     .join('');
   expect(html).toContain(labels.payout + ' · ' + expected);

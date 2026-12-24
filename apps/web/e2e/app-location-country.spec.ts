@@ -59,7 +59,8 @@ for (const locale of LOCALES)
         await choose.click();
         await expect(page.getByRole('radio')).toHaveCount(2);
         const latvia = page.getByRole('radio', {
-          name: new Intl.DisplayNames([locale], { type: 'region' }).of('LV')!,
+          name: 'Latvija',
+          exact: true,
         });
         await expectAuditTextFits(latvia);
         await latvia.click();
