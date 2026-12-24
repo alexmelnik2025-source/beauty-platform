@@ -196,7 +196,7 @@ for (const lang of LOCALES) {
         await doubleTap(page.getByRole('button', { name: t.offline.retry, exact: true }));
         const days = page.getByRole('button', { name: new RegExp(t.week.free) });
         await expect(days).toHaveCount(6);
-        await expectAuditTextFits(page.getByRole('heading', { name: t.week.title }));
+        await expectAuditTextFits(page.getByRole('heading', { name: t.week.open }));
         await page.getByRole('button', { name: new RegExp(dayTitle(tomorrow, lang)) }).click();
         const card = page.getByRole('button', { name: /12:00 .*Cut/ });
         await expect(card).toBeVisible();

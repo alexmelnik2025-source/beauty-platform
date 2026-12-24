@@ -67,32 +67,31 @@ for (const width of [320, 390]) {
       const map = page.getByTestId('load-map');
       await page.getByTestId('day-' + thursday).click();
       await expect(header.getByText(/^(Dziś|Dzień|Tydzień)$/)).toHaveCount(0);
-      const week = button('Widok tygodnia');
-      const month = button('Widok miesiąca');
-      await expect(week).toHaveText('Tydz.');
-      await expect(month).toHaveText('Mies.');
-      expect((await week.boundingBox())!.y).toBe((await month.boundingBox())!.y);
+      const load = button('Obłożenie');
+      const month = button('Miesiąc');
+      await expect(load).toHaveText('Obłożenie ›');
+      await expect(header.getByText(/^(Tydz\.|Mies\.)$/)).toHaveCount(0);
       await expectAuditTextFits(header);
       await header.getByTestId('calendar-summary-action').click();
-      await week.click();
+      await load.click();
+      await expect(page.getByText('14–20 grudnia')).toBeVisible();
+      await expect(button('Wróć do dzisiaj')).toHaveCount(0);
       const cell = button('czwartek 15:00, zajęte 2 z 3');
       await expect(cell).toBeVisible();
       await expect(button('niedziela 15:00, zamknięte')).toBeVisible();
       await expect(map.getByText('7%')).toBeVisible();
-      await expect(map).toHaveCSS(
-        'background-color',
-        width === 320 ? 'rgb(255, 255, 255)' : 'rgb(32, 36, 33)',
-      );
+      await expect(map).toHaveCSS('background-color', 'rgb(255, 255, 255)');
       const color = (date: string, hour: number) =>
         map
           .getByTestId('load-' + date + '-' + hour)
           .evaluate((el) => getComputedStyle(el.firstElementChild!).backgroundColor);
-      expect(await color(thursday, 15)).not.toBe(await color(thursday, 14));
+      expect(await color(thursday, 15)).toBe('rgb(125, 151, 232)');
+      expect(await color(thursday, 14)).toBe('rgb(241, 241, 239)');
       await expect(page.getByText(/Najwięcej wolnego/)).toBeVisible();
       await expectAuditTextFits(map);
       await button('Poprzedni tydzień').click();
       await expect(page.getByTestId('load-day-2026-12-07')).toBeVisible();
-      await button('Ten tydzień').click();
+      await button('Wróć do dzisiaj').click();
       await cell.click();
       await expect(page.getByTestId('week-' + thursday)).toBeAttached();
       await expect(header.getByTestId('calendar-summary-action')).toHaveAttribute(
@@ -103,9 +102,11 @@ for (const width of [320, 390]) {
       await expect
         .poll(() => page.getByTestId('day-scroll').evaluate((el) => el.scrollTop))
         .toBeGreaterThan(300);
+      await load.click();
       await month.click();
       await expect(map.getByTestId('load-day-' + today)).toBeVisible();
       await expect(map.getByTestId(/^load-day-/)).toHaveCount(31);
+      await expect(page.getByText('Grudzień 2026')).toBeVisible();
       await expect(map.getByTestId('load-day-' + today).locator('> div')).toHaveCSS(
         'border-top-width',
         '2px',
@@ -114,7 +115,12 @@ for (const width of [320, 390]) {
         map
           .getByTestId('load-day-' + date)
           .evaluate((el) => getComputedStyle(el.firstElementChild!).backgroundColor);
-      expect(await monthColor(today)).not.toBe(await monthColor(thursday));
+      expect(await monthColor(today)).toBe('rgb(241, 241, 239)');
+      expect(await monthColor(thursday)).toBe('rgb(221, 228, 250)');
+      await button('Tydzień').click();
+      await expect(cell).toBeVisible();
+      await month.click();
+      await expect(map.getByTestId(/^load-day-/)).toHaveCount(31);
       await expectAuditTextFits(map);
       await button('Poprzedni miesiąc').click();
       const pastDay = page.getByTestId('load-day-' + past);
@@ -123,10 +129,11 @@ for (const width of [320, 390]) {
       await expect(map.getByTestId(/^load-day-/)).toHaveCount(30);
       await pastDay.click();
       await expect(page.getByTestId('week-' + past)).toBeVisible();
+      await load.click();
       await month.click();
       await button('Poprzedni miesiąc').click();
       await expect(page.getByTestId('load-day-2026-10-01')).toBeVisible();
-      await button('Ten miesiąc').click();
+      await button('Wróć do dzisiaj').click();
       await page.getByTestId('load-day-' + today).click();
       await expect(page.getByTestId('week-' + today)).toBeVisible();
     });

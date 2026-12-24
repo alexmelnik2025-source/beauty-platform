@@ -43,9 +43,9 @@ export function CalendarHeader(props: {
   const { width } = useWindowDimensions();
   const words = calendarHeaderWords[locale];
   const navigation = useCalendarNavigation();
-  const openOverview = (mode: 'week' | 'month') => {
+  const openOverview = () => {
     navigation.jump.current = null;
-    navigation.open(mode);
+    navigation.open('week');
     props.onWeek();
   };
   useLayoutEffect(() => {
@@ -126,25 +126,14 @@ export function CalendarHeader(props: {
               {props.hours && ' · ' + props.hours}
             </Text>
           </View>
-          <View style={s.links}>
-            <Button
-              compact
-              kind="link"
-              label={t.week.short}
-              a11yLabel={t.week.open}
-              onPress={() => openOverview('week')}
-            />
-            <Text aria-hidden style={s.subtitle}>
-              ·
-            </Text>
-            <Button
-              compact
-              kind="link"
-              label={t.week.shortMonth}
-              a11yLabel={t.week.openMonth}
-              onPress={() => openOverview('month')}
-            />
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.week.open}
+            onPress={openOverview}
+            style={s.load}
+          >
+            <Text style={s.actionText}>{t.week.open} ›</Text>
+          </Pressable>
         </View>
         <View style={[s.row, s.summary]} testID="calendar-summary">
           <View style={{ flex: 1 }}>
@@ -313,7 +302,15 @@ export function CalendarHeader(props: {
 }
 
 const s = StyleSheet.create({
-  links: { flexDirection: 'row', alignItems: 'center' },
+  load: {
+    backgroundColor: colors.card,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: colors.line,
+    paddingHorizontal: 14,
+    maxWidth: '100%',
+    justifyContent: 'center',
+  },
   bell: {
     minWidth: 44,
     minHeight: 44,

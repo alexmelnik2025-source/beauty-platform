@@ -71,7 +71,7 @@ it.each([
 
 it.each(Object.entries(loadThemes))('%s load grid meets AA', (_, t) => {
   for (const bg of [t.low, t.medium, t.high])
-    expect(contrast(t.onGreen, bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t.ink, bg)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(t.onFull, t.full)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(t.ink, t.empty)).toBeGreaterThanOrEqual(4.5);
   for (const bg of [t.card, t.background]) {
