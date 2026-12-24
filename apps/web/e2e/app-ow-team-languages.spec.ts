@@ -14,6 +14,75 @@ for (const width of [320, 390]) {
   test.describe(width + 'px', () => {
     test.use({ viewport: { width, height: 800 }, isMobile: true, locale: 'pl-PL' });
     for (const role of ['owner', 'manager', 'staff'] as const) {
+      test(role + ' has the correct access to both rates', async ({ page }) => {
+        await installAuditSession(page, role, { manageTeam: true });
+        const path = '**' + auditBase + '/reports/commissions';
+        let reads = 0;
+        const writes: unknown[] = [];
+        const person = {
+          staffId: 'staff',
+          displayName: 'Anna',
+          active: true,
+          commissionPercent: 50,
+          productCommissionPercent: 10,
+        };
+        for (const resource of ['members', 'invitations'])
+          await page.route('**/v1/organizations/org/' + resource, (r) => r.fulfill({ json: [] }));
+        await page.route(path, (r) => {
+          reads++;
+          return r.fulfill({ json: { staff: [person] } });
+        });
+        await page.route(path + '/staff', (r) => {
+          expect(r.request().method()).toBe('PUT');
+          const body = r.request().postDataJSON();
+          writes.push(body);
+          Object.assign(person, body);
+          return r.fulfill({ json: { staff: [person] } });
+        });
+        await page.goto(url());
+        await openBusinessMenu(page, 'Zespół i grafik');
+        await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+        await expect(page.getByText('Anna', { exact: true })).toBeVisible();
+        const summary = page.getByText('usługi 50% · kosmetyki 10%');
+        if (role === 'staff') {
+          await expect(summary).toHaveCount(0);
+          expect(reads).toBe(0);
+          return;
+        }
+        await expectAuditTextFits(summary);
+        await page.getByRole('button', { name: 'Anna', exact: true }).click();
+        await expect(page.getByText('50%', { exact: true })).toBeVisible();
+        await expect(page.getByText('10%', { exact: true })).toBeVisible();
+        const buttons = page.getByRole('button', { name: /^Z (usług|kosmetyków)/ });
+        if (role === 'manager') {
+          await expect(buttons).toHaveCount(0);
+          await expect(page.getByRole('textbox')).toHaveCount(0);
+          expect(writes).toEqual([]);
+          return;
+        }
+        await expect(buttons).toHaveCount(2);
+        await buttons.last().click();
+        const services = page.getByRole('textbox', { name: 'Z usług %' });
+        const products = page.getByRole('textbox', { name: 'Z kosmetyków %' });
+        await expect(products).toBeFocused();
+        await page.setViewportSize({ width, height: 420 });
+        await expect(products).toBeInViewport({ ratio: 1 });
+        await expect(services).toBeInViewport({ ratio: 1 });
+        await expect(page.getByText('85 PLN', { exact: true })).toBeVisible();
+        const save = page.getByRole('button', { name: 'Zapisz', exact: true });
+        await services.fill('101');
+        await save.click();
+        await expect(services).toHaveAttribute('aria-invalid', 'true');
+        expect(writes).toEqual([]);
+        await services.fill('45,5');
+        await products.fill('12');
+        await expect(page.getByText('77,35 PLN', { exact: true })).toBeVisible();
+        await save.click();
+        await expect(page.getByText('45,5%', { exact: true })).toBeVisible();
+        await page.getByRole('button', { name: '‹ Zespół' }).click();
+        await expectAuditTextFits(page.getByText('usługi 45,5% · kosmetyki 12%'));
+        expect(writes).toEqual([{ commissionPercent: 45.5, productCommissionPercent: 12 }]);
+      });
       test(role + ' sees the permitted language controls', async ({ page }) => {
         await installAuditSession(page, role, { manageTeam: true });
         const staff = { id: 'ola', displayName: 'Ola', active: true, languages: ['pl'] };
@@ -35,6 +104,7 @@ for (const width of [320, 390]) {
         });
         await page.goto(url());
         await openBusinessMenu(page, 'Zespół i grafik');
+        if (role !== 'staff') await page.getByRole('button', { name: 'Ola', exact: true }).click();
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
         const summary = page.getByText('PL', { exact: true });
         await expectAuditTextFits(summary);
@@ -60,6 +130,7 @@ for (const width of [320, 390]) {
         expect(attempts).toBe(2);
         await page.reload();
         await openBusinessMenu(page, 'Zespół i grafik');
+        await page.getByRole('button', { name: 'Ola', exact: true }).click();
         await expect(toggle).toHaveAccessibleName('Ola · Języki · Mówi: polski, angielski');
         await toggle.click();
         await expect(english).toBeChecked();

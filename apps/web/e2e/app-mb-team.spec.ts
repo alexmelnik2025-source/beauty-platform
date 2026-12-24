@@ -114,6 +114,8 @@ for (const width of [320, 1280]) {
       await openBusinessMenu(page, pl.businessMenu.teamAndHours);
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       await expectAuditTextFits(page.getByText(name, { exact: true }));
+      await button(page, name).click();
+      await button(page, z.access).click();
       const remove = button(page, z.remove + ': ' + name);
       await remove.click();
       await button(page, z.no).click();

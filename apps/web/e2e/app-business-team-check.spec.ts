@@ -92,6 +92,7 @@ for (const locale of ['pl', 'ru'] as const) {
           await target(team);
           await team.click();
           await readable(label(name));
+          if (role === 'owner') await button(name).click();
           const summary =
             locale === 'pl'
               ? 'Mówi: polski, rosyjski, angielski'
@@ -111,6 +112,7 @@ for (const locale of ['pl', 'ru'] as const) {
           }
           await screenFits();
           if (role === 'owner') {
+            await button('‹ ' + t.team.title).click();
             await target(button(t.schedule.teamOpen));
             await button(t.schedule.teamOpen).click();
             await target(button(name));

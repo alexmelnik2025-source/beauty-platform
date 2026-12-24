@@ -13,6 +13,7 @@ import {
 import {
   commissionChanges,
   rateFields,
+  rateSummary,
   type RateDraft,
   commissionSummary,
   percentInput,
@@ -32,7 +33,7 @@ function draftKey(id: string, field: keyof RateDraft) {
 }
 
 const initialDrafts: Record<string, string> = {};
-const commissionsCache = new SalonReadCache<StaffCommissions>();
+export const commissionsCache = new SalonReadCache<StaffCommissions>();
 
 type CommissionProps = {
   api: BusinessApi;
@@ -47,11 +48,11 @@ type CommissionProps = {
 export const CommissionsSection = memo(function CommissionsSection(props: CommissionProps) {
   const { t, locale, salon, report, money } = props;
   if (salon.role === 'staff' && report.scope !== 'own') return null;
-  const canSet = report.scope === 'location' && salon.role !== 'staff';
+  const canView = report.scope === 'location' && salon.role !== 'staff';
   return (
     <>
       {!report.series && <LegacyPayouts report={report} t={t} locale={locale} money={money} />}
-      {canSet && (
+      {canView && (
         <View style={{ gap: 6 }} testID="report-commissions">
           <CommissionEditor
             report={report}
@@ -126,6 +127,7 @@ function CommissionEditor({
   report,
 }: Omit<CommissionProps, 'money'>) {
   const r = t.reports;
+  const canSet = salon.role === 'owner';
   const [list, setList] = useState<StaffCommissions['staff'] | null>(null);
   const [drafts, setDrafts] = useFormDraft(
     `commissions.${salon.orgId}.${salon.locationId}`,
@@ -201,7 +203,7 @@ function CommissionEditor({
 
   const save = useCallback(
     async (person: StaffEntry, submitted: RateDraft) => {
-      if (pending.current) return;
+      if (!canSet || pending.current) return;
       const { staffId } = person;
       const { invalid, change } = commissionChanges(person, submitted);
       if (invalid) {
@@ -289,14 +291,33 @@ function CommissionEditor({
         if (!signal.aborted) setBusy('');
       }
     },
-    [api, salon, clearStaffDraft, lifetime, onSaved, t, r.commissionInvalid, report.to, list],
+    [
+      api,
+      canSet,
+      salon,
+      clearStaffDraft,
+      lifetime,
+      onSaved,
+      t,
+      r.commissionInvalid,
+      report.to,
+      list,
+    ],
   );
 
   return (
     <>
       <Button
         kind="secondary"
-        label={list ? r.commissionsHide : error ? t.day.refresh : r.commissionsSet}
+        label={
+          list
+            ? r.commissionsHide
+            : error
+              ? t.day.refresh
+              : canSet
+                ? r.commissionsSet
+                : r.commissions
+        }
         busy={loading}
         disabled={!!busy}
         expanded={list !== null}
@@ -310,29 +331,39 @@ function CommissionEditor({
               {t.schedule.noStaff}
             </Text>
           ) : null}
-          {list.map((person) => (
-            <CommissionField
-              key={person.staffId}
-              person={person}
-              draft={drafts[person.staffId]}
-              productDraft={drafts[draftKey(person.staffId, 'productCommissionPercent')]}
-              productError={
-                fieldError?.staffId === draftKey(person.staffId, 'productCommissionPercent')
-                  ? fieldError.message
-                  : ''
-              }
-              message={fieldError?.staffId === person.staffId ? fieldError.message : ''}
-              saved={saved === person.staffId}
-              saving={busy === person.staffId}
-              locked={!!busy}
-              edit={edit}
-              cancel={cancel}
-              save={save}
-              t={t}
-              locale={locale}
-            />
-          ))}
-          <Text style={styles.small}>{r.commissionsSetHint}</Text>
+          {list.map((person) =>
+            !canSet ? (
+              <View key={person.staffId}>
+                <Text style={styles.name}>
+                  {person.displayName}
+                  {person.active ? '' : ' · ' + r.commissionInactive}
+                </Text>
+                <Text style={styles.muted}>{rateSummary(person, t, locale)}</Text>
+              </View>
+            ) : (
+              <CommissionField
+                key={person.staffId}
+                person={person}
+                draft={drafts[person.staffId]}
+                productDraft={drafts[draftKey(person.staffId, 'productCommissionPercent')]}
+                productError={
+                  fieldError?.staffId === draftKey(person.staffId, 'productCommissionPercent')
+                    ? fieldError.message
+                    : ''
+                }
+                message={fieldError?.staffId === person.staffId ? fieldError.message : ''}
+                saved={saved === person.staffId}
+                saving={busy === person.staffId}
+                locked={!!busy}
+                edit={edit}
+                cancel={cancel}
+                save={save}
+                t={t}
+                locale={locale}
+              />
+            ),
+          )}
+          {canSet && <Text style={styles.small}>{r.commissionsSetHint}</Text>}
         </View>
       ) : null}
     </>
