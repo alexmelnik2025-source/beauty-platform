@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { Specialty } from '../../api';
 import type { Dictionary } from '../../i18n';
@@ -9,7 +10,7 @@ const rows = [
   ['cosmetologist', 'brows_lashes', 'makeup', 'massage'],
 ] as const;
 
-export function HomeCategories({
+export const HomeCategories = memo(function HomeCategories({
   t,
   onSearch,
 }: {
@@ -46,7 +47,7 @@ export function HomeCategories({
       ))}
     </ScrollView>
   );
-}
+});
 const styles = StyleSheet.create({
   grid: { flexDirection: 'column', gap: 12 },
   row: { flexDirection: 'row', gap: 8 },
