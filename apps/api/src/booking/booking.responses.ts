@@ -1,3 +1,4 @@
+import { promoSnapshot } from './promo.schemas';
 import { visitWishesSchema } from './visit-wishes';
 import { z } from 'zod';
 import {
@@ -27,6 +28,7 @@ export const appointmentSchema = responseSchema(
     id: z.string(),
     locationId: z.string(),
     status: appointmentStatusSchema,
+    promoCode: promoSnapshot.optional(),
     source: appointmentSourceSchema.describe(
       'online = booked by the client, manual = by the salon',
     ),
@@ -60,7 +62,7 @@ export const appointmentSchema = responseSchema(
       .int()
       .nullable()
       .describe(
-        'What loyalty coupons take off priceGrosze (the client pays the difference); null when prices are hidden',
+        'Total discount taken off priceGrosze (the client pays the difference); null when prices are hidden',
       ),
     coupons: z
       .array(

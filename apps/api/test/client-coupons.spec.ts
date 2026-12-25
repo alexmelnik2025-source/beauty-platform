@@ -337,3 +337,43 @@ describe('coupons on my upcoming visit', () => {
     );
   });
 });
+
+it('compares personal coupons and a salon promo in either order without consuming the smaller discount', async () => {
+  const salon = await setupSalon('owner@example.com', 'Barber');
+  await saveProgram(salon, {});
+  const visit = await upcoming(salon);
+  const reward = (percent: number) =>
+    coupon(salon, visit.customerId, {
+      name: 'Rabat ' + percent,
+      kind: 'discount_percent',
+      discountPercent: percent,
+    });
+  const small = await reward(10);
+  const big = await reward(40);
+  const anna = await signIn(ANNA);
+  await ctx
+    .http()
+    .post(salon.base + '/promo-codes')
+    .set(salon.owner.auth)
+    .send({ code: 'SALON', percent: 20, amountGrosze: null, serviceIds: [], validUntil: null })
+    .expect(201);
+  const use = (couponId: string) =>
+    ctx
+      .http()
+      .post(visitUrl(visit.id) + '/coupons')
+      .set(anna)
+      .send({ couponId });
+  const promo = () =>
+    ctx
+      .http()
+      .put(visitUrl(visit.id) + '/promo-code')
+      .set(anna)
+      .send({ code: 'salon' });
+  await use(small).expect(200);
+  expect((await promo().expect(200)).body).toMatchObject({ discountGrosze: 1600, coupons: [] });
+  expectError((await use(small).expect(409)).body, 'COUPON_NO_DISCOUNT');
+  const result = await use(big).expect(200);
+  expect(result.body.discountGrosze).toBe(3200);
+  expect(result.body.promoCode).toBeUndefined();
+  expectError((await promo().expect(409)).body, 'PROMO_BETTER_DISCOUNT');
+});

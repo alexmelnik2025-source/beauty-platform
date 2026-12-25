@@ -413,6 +413,25 @@ describe('CO1 – visit completion, payment and reserved bonuses', () => {
       data: { startAt: new Date(endAt.getTime() - 30 * 60_000), endAt, blockedUntil: endAt },
     });
   }
+  it('reprices reserved bonuses on the discounted service and does not debit twice on retry', async () => {
+    const { id, read, auth, visit } = await setup();
+    await ctx
+      .http()
+      .post(base + '/promo-codes')
+      .set(owner.auth)
+      .send({ code: 'WINTER', percent: 50, amountGrosze: null, serviceIds: [], validUntil: null })
+      .expect(201);
+    for (let i = 0; i < 2; i++) {
+      await ctx
+        .http()
+        .put('/v1/client/appointments/' + id + '/promo-code')
+        .set(auth)
+        .send({ code: 'winter' })
+        .expect(200);
+      expect(await read()).toMatchObject({ balance: 3000, reservedGrosze: 1200 });
+      expect(await visit()).toMatchObject({ discountGrosze: 4000, reservedBonusGrosze: 1200 });
+    }
+  });
   it('reserves only available funds, releases on client cancellation and allows a new selection', async () => {
     const { id, read, auth } = await setup();
     const second = await bookSignedIn(auth, {});
