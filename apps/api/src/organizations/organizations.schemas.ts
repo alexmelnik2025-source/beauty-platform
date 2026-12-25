@@ -188,6 +188,8 @@ export const updateLocationSchema = z
   .object(locationFields)
   .partial()
   .extend({
+    shopLowStockAt: z.number().int().min(0).max(100_000).nullable().optional(),
+    shopPaused: z.boolean().optional(),
     controlledAccounting: z.boolean().optional(),
     drinkMenu: menuInput.optional(),
     /** The version you read; a mismatch means someone else changed the location meanwhile. */

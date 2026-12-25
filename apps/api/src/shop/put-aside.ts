@@ -48,7 +48,13 @@ export async function putAside(
   const afterVisitPickup = options.afterVisitPickup ?? false;
   await tx.$queryRaw`SELECT id FROM product WHERE id = ${productId}::uuid AND location_id = ${visit.locationId}::uuid FOR UPDATE`;
   const fresh = await tx.product.findFirst({
-    where: { id: productId, locationId: visit.locationId, active: true, inSalonShop: true },
+    where: {
+      id: productId,
+      locationId: visit.locationId,
+      location: { shopPaused: false },
+      active: true,
+      inSalonShop: true,
+    },
     select: { stockQuantity: true, priceGrosze: true, name: true, country: true, currency: true },
   });
   if (!fresh || !matchesMarket(fresh, market)) return null;
@@ -142,7 +148,12 @@ export async function moveChosenToVisit(
   const chosen = await tx.nextVisitProduct.findMany({
     where: {
       appointment: { locationId: visit.locationId, customerId: visit.customerId },
-      product: { locationId: visit.locationId, active: true, inSalonShop: true },
+      product: {
+        locationId: visit.locationId,
+        location: { shopPaused: false },
+        active: true,
+        inSalonShop: true,
+      },
     },
     select: { productId: true, appointment: { select: { staffId: true } } },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],

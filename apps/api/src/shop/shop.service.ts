@@ -92,6 +92,7 @@ type OfferRow = Prisma.ProductGetPayload<{
         name: true;
         city: true;
         addressLine: true;
+        shopPaused: true;
         shopFulfillment: true;
         shippingPriceGrosze: true;
         freeShippingFromGrosze: true;
@@ -100,6 +101,9 @@ type OfferRow = Prisma.ProductGetPayload<{
     };
   };
 }>;
+
+const orderable = (p: OfferRow, held: Map<string, number>) =>
+  !p.location.shopPaused && available(p.stockQuantity, held.get(p.id));
 
 const toOffer = (
   p: OfferRow,
@@ -111,7 +115,7 @@ const toOffer = (
   marketOfferId: p.marketOfferId,
   priceGrosze: p.priceGrosze,
   currency: p.currency!,
-  available: available(p.stockQuantity, held.get(p.id)),
+  available: orderable(p, held),
   fulfillment: p.location.shopFulfillment.filter(
     (method) => method !== 'shipping' || p.courier !== false,
   ),
@@ -130,8 +134,7 @@ const toOffer = (
 const byOffer =
   (held: Map<string, number>) =>
   (a: OfferRow, b: OfferRow): number =>
-    Number(available(b.stockQuantity, held.get(b.id))) -
-      Number(available(a.stockQuantity, held.get(a.id))) ||
+    Number(orderable(b, held)) - Number(orderable(a, held)) ||
     a.priceGrosze - b.priceGrosze ||
     a.location.name.localeCompare(b.location.name) ||
     a.id.localeCompare(b.id);
@@ -403,6 +406,7 @@ export class ShopService {
         onlineBookingEnabled: true,
         country: true,
         currency: true,
+        shopPaused: true,
         shopFulfillment: true,
         shippingPriceGrosze: true,
         freeShippingFromGrosze: true,
@@ -434,7 +438,7 @@ export class ShopService {
     );
     const held = await this.reservations.heldByProduct(products.map((p) => p.id));
     const free = (p: { id: string; stockQuantity: number | null }) =>
-      available(p.stockQuantity, held.get(p.id));
+      !location.shopPaused && available(p.stockQuantity, held.get(p.id));
     return {
       currency: location.currency,
       fulfillment: location.shopFulfillment,
@@ -537,6 +541,7 @@ export class ShopService {
               name: true,
               city: true,
               addressLine: true,
+              shopPaused: true,
               shopFulfillment: true,
               shippingPriceGrosze: true,
               freeShippingFromGrosze: true,

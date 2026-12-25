@@ -1667,6 +1667,21 @@
                       }
                     ]
                   },
+                  "shopLowStockAt": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "shopPaused": {
+                    "type": "boolean"
+                  },
                   "controlledAccounting": {
                     "type": "boolean"
                   },
@@ -29751,6 +29766,15 @@
             "nullable": true,
             "type": "string"
           },
+          "shopLowStockAt": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "shopPaused": {
+            "type": "boolean"
+          },
           "shopReservationDays": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -30127,6 +30151,15 @@
             "shippingNote": {
               "nullable": true,
               "type": "string"
+            },
+            "shopLowStockAt": {
+              "nullable": true,
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "shopPaused": {
+              "type": "boolean"
             },
             "shopReservationDays": {
               "type": "integer",

@@ -239,6 +239,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
         ? await this.prisma.product.findMany({
             where: { locationId: location.id, visitUses: { some: { appointmentId: visit.id } } },
             include: {
+              location: { select: { shopPaused: true } },
               catalogProduct: {
                 select: { brand: true, description: true, photo: { select: { id: true } } },
               },
@@ -289,7 +290,10 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
       priceGrosze: p.priceGrosze,
       photoId: p.variantPhotoId ?? p.catalogProduct?.photo?.id ?? null,
       available:
-        p.active && p.inSalonShop && ReservationsService.free(p.stockQuantity, held.get(p.id)),
+        !p.location.shopPaused &&
+        p.active &&
+        p.inSalonShop &&
+        ReservationsService.free(p.stockQuantity, held.get(p.id)),
       reservedForNext: waitingIds.has(p.id),
     }));
     const local = next ? instantToLocal(next.startAt.getTime(), location.timezone) : null;
@@ -315,7 +319,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
         appointmentId: visit.id,
         productId: input.productId,
         appointment: { status: 'completed' },
-        product: { active: true, inSalonShop: true },
+        product: { active: true, inSalonShop: true, location: { shopPaused: false } },
       },
       select: { productId: true },
     });
@@ -371,7 +375,10 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     const products = canChange
       ? await this.prisma.product.findMany({
           where: { locationId: location.id, active: true, inSalonShop: true },
-          include: { catalogProduct: { select: { brand: true, photo: { select: { id: true } } } } },
+          include: {
+            location: { select: { shopPaused: true } },
+            catalogProduct: { select: { brand: true, photo: { select: { id: true } } } },
+          },
           orderBy: [{ name: 'asc' }, { id: 'asc' }],
         })
       : [];
@@ -382,7 +389,8 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
       brand: p.catalogProduct?.brand ?? null,
       priceGrosze: p.priceGrosze,
       photoId: p.variantPhotoId ?? p.catalogProduct?.photo?.id ?? null,
-      available: ReservationsService.free(p.stockQuantity, held.get(p.id)),
+      available:
+        !p.location.shopPaused && ReservationsService.free(p.stockQuantity, held.get(p.id)),
     }));
     return {
       currency: location.currency,
