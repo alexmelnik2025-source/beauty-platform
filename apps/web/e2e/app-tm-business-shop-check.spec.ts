@@ -1,3 +1,4 @@
+import { openImport, backToSettings } from './product-import';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, LOCALES } from '../../mobile-business/src/i18n';
 import {
@@ -244,6 +245,7 @@ for (const locale of LOCALES)
           const toggle = page.getByRole('switch', { name: t.shipping.enable });
           await expect(toggle).toBeChecked({ checked: role === 'manager' });
           await expect(page.getByText(t.businessMenu.reservationDays)).toHaveCount(0);
+          await openImport(page, locale);
           const card = page.getByRole('group', { name: t.shop.base.title });
           await expect(card).toContainText('1234');
           await expect(card).not.toContainText(': 0');
@@ -252,6 +254,7 @@ for (const locale of LOCALES)
           await doublePress(button(t.shop.base.syncNow));
           await expect(card.getByRole('status')).toBeVisible();
           expect(syncs).toBe(1);
+          await backToSettings(page, locale);
           await toggle.click();
           const price = page.getByRole('textbox', { name: t.shipping.price });
           if (role === 'owner') await price.fill('12,50');

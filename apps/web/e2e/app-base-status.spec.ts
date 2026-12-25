@@ -1,3 +1,4 @@
+import { openImport, backToSettings } from './product-import';
 import {
   expect,
   test,
@@ -12,7 +13,7 @@ import { serveApp } from './mobile-app';
 
 /**
  * Task Q4: Base on the phone — the "Base" card of "Mój sklep" in the business app (web preview of
- * apps/mobile-business). Without Base the owner sees one quiet line pointing to the cabinet; after
+ * apps/mobile-business). Without Base the owner sees the disconnected status; after
  * Base is connected and a product imported (as in the cabinet, here through the API, against a
  * stand-in Base on BASE_API_URL — no real account or token) the card shows the products from Base
  * and the last renewal, and "Synchronizuj teraz" says what it did. Screenshot Q4-base-app.
@@ -179,7 +180,7 @@ test('"Base" in "Mój sklep" of the business app: status and "Synchronizuj teraz
     const app = await context.newPage();
     await signInToApp(app, businessApp.url, OWNER);
 
-    // With Base disconnected, the card points to the cabinet.
+    // With Base disconnected, show the disconnected status.
     await app.getByRole('tab', { name: 'Sklep', exact: true }).click();
     await expect(app.getByRole('heading', { name: 'Sklep', exact: true })).toBeVisible();
     const loading = app.getByRole('progressbar', { name: 'Base: Ładowanie…' });
@@ -192,16 +193,18 @@ test('"Base" in "Mój sklep" of the business app: status and "Synchronizuj teraz
       { times: 1 },
     );
     await app.getByRole('tab', { name: 'Ustawienia', exact: true }).click();
+    await openImport(app, 'pl');
     await expect(app.getByRole('alert').filter({ hasText: 'Coś poszło nie tak' })).toBeVisible();
     await app.getByRole('button', { name: 'Odśwież: Base', exact: true }).click();
     // React Native Web emits fixed pixel sizes. Enlarge the card text to at least 130%.
     await app.addStyleTag({ content: '[dir="auto"] { font-size: 22.1px !important }' });
-    const off = app.getByText(/podłączysz w panelu na komputerze/);
+    const off = app.getByText('brak połączenia', { exact: true });
     await expect(off).toHaveCSS('font-size', '22.1px');
     await off.scrollIntoViewIfNeeded();
     await expect(off).toBeInViewport({ ratio: 1 });
     expect(await off.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await expect(app.getByRole('button', { name: 'Synchronizuj teraz' })).toHaveCount(0);
+    await backToSettings(app, 'pl');
     await app.getByRole('tab', { name: 'Kalendarz', exact: true }).click();
 
     // Base is connected in the cabinet: token → catalogue, price group, warehouse → one product.
@@ -227,11 +230,13 @@ test('"Base" in "Mój sklep" of the business app: status and "Synchronizuj teraz
     await app.getByRole('tab', { name: 'Sklep', exact: true }).click();
     await expect(app.getByText('Reuzel Pink Pomade 113 g', { exact: true })).toBeVisible();
     await app.getByRole('tab', { name: 'Ustawienia', exact: true }).click();
-    await expect(app.getByText(/Połączono z Base \(…0000\) · produktów z Base: 1/)).toBeVisible();
+    await openImport(app, 'pl');
+    await expect(app.getByText('połączono', { exact: true })).toBeVisible();
     const details = app.getByRole('button', { name: 'Więcej: Base' });
     await expect(details).toHaveAttribute('aria-expanded', 'false');
     await details.click();
     await expect(details).toHaveAttribute('aria-expanded', 'true');
+    await expect(app.getByText(/Połączono z Base \(…0000\) · produktów z Base: 1/)).toBeVisible();
     await expect(
       app.getByText(/Ostatnia synchronizacja: (przed chwilą|\d+ min temu)\./),
     ).toBeVisible();

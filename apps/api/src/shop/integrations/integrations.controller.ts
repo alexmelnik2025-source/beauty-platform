@@ -159,7 +159,7 @@ export class ShopIntegrationsController {
   @ApiOperation({
     summary: 'Step 3: import the ticked products (up to 200 at once)',
     description:
-      'Each becomes the salon’s product on its booking page ("Produkty salonu"); `online: true` also shows it in "Sklep". Joined to the platform card with the same EAN, or a new card is made. Importing again renews the price, stock and code. Nothing else is published.',
+      'Each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace. Joined to the platform card with the same EAN, or a new card is made. Importing again renews the price, stock and code. Nothing else is published.',
   })
   @ApiZodBody(importBaseSchema)
   @ApiZodResponse(baseImportResultSchema)
