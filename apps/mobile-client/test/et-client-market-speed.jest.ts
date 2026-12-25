@@ -3,7 +3,7 @@ import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ClientApi, type ShopProduct } from '../src/api';
 import { pl } from '../src/locales/pl';
-import { clientMarket } from '../src/shop';
+import { salonStock } from '../src/screens/market/marketStock';
 import { initialCatalog, MarketCatalog } from '../src/screens/market/MarketCatalog';
 import { ProductCard } from '../src/screens/market/ProductCard';
 
@@ -46,11 +46,12 @@ it('reads each salon once and only renders changed cards in the grid and saved l
     return Response.json({ currency: 'PLN', fulfillment: ['pickup_at_salon'], products });
   });
   const salon = { slug: 'studio', name: 'Studio' };
-  const items = await clientMarket(
+  const items = await salonStock(
     api,
     [salon, salon],
     false,
     new AbortController().signal,
+    undefined,
     jest.fn(),
   );
   expect(requests).toEqual(['/v1/public/locations/studio/products']);

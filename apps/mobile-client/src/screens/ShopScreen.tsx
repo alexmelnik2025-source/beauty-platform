@@ -1,6 +1,6 @@
 import { Sizes, Gallery } from './market/Variants';
 import { OldPrice } from './market/OldPrice';
-import { memo, useEffect, useContext, useMemo, useState } from 'react';
+import { memo, useEffect, useContext, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type {
   ClientApi,
@@ -38,6 +38,12 @@ import { CartPickup } from './CartPickup';
 import { MarketCatalog, initialCatalog } from './market/MarketCatalog';
 import { MarketProduct } from './market/MarketProduct';
 import { cardId, groupProducts, offerRows, type Channel, type StockItem } from './market/catalog';
+import {
+  freshStock,
+  updateBasketRows,
+  type BasketRow,
+  type FreshStock,
+} from './market/basketStock';
 import { useSavedProducts } from './market/useSavedProducts';
 import { ShippingCheckout } from './ShippingCheckout';
 
@@ -66,8 +72,15 @@ type ShopProps = {
 // Orders, contact details and checkout drafts must never be part of this state.
 function useShopBasket() {
   const [basket, setBasket] = useState<Basket>(new Map());
-  const [cartRows, setCartRows] = useState<StockItem[]>([]);
-  return { basket, setBasket, cartRows, setCartRows };
+  const [cartRows, setCartRows] = useState<BasketRow[]>([]);
+  // A slow read can finish after the client has changed the basket.
+  const latest = useRef(basket);
+  useEffect(() => {
+    latest.current = basket;
+  });
+  const refreshCart = (fresh: FreshStock) =>
+    setCartRows((rows) => updateBasketRows(rows, fresh, latest.current));
+  return { basket, setBasket, cartRows, setCartRows, refreshCart };
 }
 
 export function ShopScreen({ routeKey, ...props }: ShopProps & { routeKey: number }) {
@@ -76,7 +89,7 @@ export function ShopScreen({ routeKey, ...props }: ShopProps & { routeKey: numbe
 }
 
 function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
-  const { api, t, locale, basket, setBasket, cartRows, setCartRows } = props;
+  const { api, t, locale, basket, setBasket, cartRows, setCartRows, refreshCart } = props;
   const orders = useMarketOrders(props.signedIn, t);
   const [showOrders, setShowOrders] = useState(false);
   const [ticketId, setTicketId] = useState('');
@@ -110,6 +123,16 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
   // A country change from Profile must also close a salon card retained in the hidden tab.
   if (open?.salonRows && (open.session !== api.sessionId || (!pending && open.country !== country)))
     setOpen(null);
+  // Reads for this country must not touch rows that belong to another one.
+  const refreshFrom = (rows: StockItem[]) => {
+    const kept = new Set(
+      cartRows
+        .filter((row) => row.country === undefined || row.country === country)
+        .map((row) => row.id),
+    );
+    const fresh = rows.filter((row) => kept.has(row.id));
+    if (fresh.length) refreshCart(freshStock(fresh));
+  };
   const stock = useMarketStock(
     api,
     props.signedIn,
@@ -119,6 +142,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
     catalog.query,
     catalog.category,
     catalog.savedOnly ? saved.ids : undefined,
+    refreshFrom,
   );
   const [soldOut, setSoldOut] = useState(new Set<string>());
   const items = useMemo(
@@ -245,7 +269,10 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
             id={open.id}
             country={country}
             soldOut={soldOut}
-            onRefresh={stock.refreshCard}
+            onRefresh={(id, card) => {
+              stock.refreshCard(id, card);
+              if (card) refreshFrom(offerRows(card, country));
+            }}
             onAdd={(card, offer) => add(offer, offerRows(card, country))}
             onDelivery={(card, offer) => add(offer, offerRows(card, country), true)}
           />
@@ -306,6 +333,13 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
           basket={basket}
           initialCourier={sheet.courier}
           onChange={setBasket}
+          onFresh={refreshCart}
+          onChooseCountry={() => {
+            setSheet(null);
+            setOpen(null);
+            setTicketId('');
+            setShowOrders(false);
+          }}
           onClose={() => setSheet(null)}
           onSoldOut={(id) => {
             setBasket((current) => setQuantity(current, id, 0));

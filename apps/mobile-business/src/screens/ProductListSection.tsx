@@ -111,6 +111,9 @@ export function ProductListSection(props: {
   const [showMore, setShowMore] = useState(false);
   // Bring stock tools above search on demand, even in a long virtualized list.
   const [stockFirst, setStockFirst] = useState(false);
+  // FlatList adds rows in batches and pushes its footer down each time, so a tap on a stock
+  // tool there could be lost. Show the tools below a long list only after its last row.
+  const [endRendered, setEndRendered] = useState(false);
   const [filter, setFilter] = useState<ProductFilter>('all');
   const [moreOpen, setMoreOpen] = useState(false);
   const [adding, setAdding] = useFormDraft('products.adding', false);
@@ -398,6 +401,7 @@ export function ProductListSection(props: {
     () => filterProducts(products, query, filter, [editId, askRemove, writeOffId, deliveryId]),
     [products, editId, askRemove, writeOffId, deliveryId, query, filter],
   );
+  const shortList = shown.length <= SHORT_LIST;
   const deliveryCount = parseDelivery(delivery);
   const writeOffCount = parseDelivery(writeOff.quantity);
   const { countedSize, stockPieces, stockValue, stockCost, suppliers, toOrder } = useMemo(() => {
@@ -731,7 +735,8 @@ export function ProductListSection(props: {
       ListHeaderComponent={header}
       ListHeaderComponentStyle={shown.length ? styles.headerSpacing : undefined}
       ItemSeparatorComponent={ProductSeparator}
-      initialNumToRender={8}
+      // A short list is rendered at once, so its stock tools do not wait for the batches.
+      initialNumToRender={shortList ? SHORT_LIST : 8}
       maxToRenderPerBatch={8}
       windowSize={5}
       ref={list}
@@ -739,12 +744,17 @@ export function ProductListSection(props: {
       onScroll={(event) => {
         if (!expandedId) listOffset.current = Math.max(0, event.nativeEvent.contentOffset.y);
       }}
-      ListFooterComponent={!selected && !stockFirst ? operations : undefined}
+      ListFooterComponent={
+        !selected && !stockFirst && (shortList || endRendered) ? operations : undefined
+      }
       data={selected ? [selected] : shown}
       keyExtractor={selected ? detailKey : productKey}
-      renderItem={({ item: x }) =>
+      renderItem={({ item: x, index }) =>
         editId === x.id ? (
           <FormCard>
+            {!selected && index === shown.length - 1 ? (
+              <ListEnd onRendered={setEndRendered} />
+            ) : null}
             {verification(x.id)}
             <FormField
               error={nameMissing && !draft.name.trim() ? p.nameRequired : undefined}
@@ -855,6 +865,7 @@ export function ProductListSection(props: {
           </FormCard>
         ) : (
           <ProductRow
+            onRendered={!selected && index === shown.length - 1 ? setEndRendered : undefined}
             product={x}
             t={t}
             api={api}
@@ -1161,6 +1172,15 @@ function ProductSeparator() {
   return <View style={styles.separator} />;
 }
 
+/** Up to this many products are rendered without batches. */
+const SHORT_LIST = 40;
+
+/** Reports that the last row of the list has been rendered. */
+function ListEnd({ onRendered }: { onRendered: (rendered: boolean) => void }) {
+  useEffect(() => onRendered(true), [onRendered]);
+  return null;
+}
+
 const productKey = (product: Product) => product.id;
 // Keep the taller detail view out of the list row measurement cache.
 const detailKey = (product: Product) => 'detail-' + product.id;
@@ -1192,6 +1212,7 @@ const ProductRow = memo(function ProductRow({
   more,
   onToggle,
   onReload,
+  onRendered,
   children,
 }: {
   product: Product;
@@ -1205,8 +1226,11 @@ const ProductRow = memo(function ProductRow({
   more: boolean;
   onToggle: (id: string | null) => void;
   onReload: () => Promise<void>;
+  /** Set only on the last row of the list. */
+  onRendered: ((rendered: boolean) => void) | undefined;
   children: ReactNode;
 }) {
+  useEffect(() => onRendered?.(true), [onRendered]);
   const id = product.catalogProductId;
   const [result, setResult] = useState<
     { id: string; card: CatalogProduct } | { id: string; error: unknown } | null

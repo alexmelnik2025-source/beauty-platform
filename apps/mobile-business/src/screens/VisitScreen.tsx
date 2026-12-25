@@ -803,6 +803,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       {visit.status === 'confirmed' || visit.status === 'completed' ? (
         // Task Q3 (screen D): products the client put aside for this visit.
         <ToHandSection
+          visit={visit}
+          timeZone={props.timeZone}
           api={api}
           t={t}
           locale={props.locale}
@@ -816,6 +818,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       {visit.status === 'completed' || (props.canChange && visit.status === 'confirmed') ? (
         // Task 396: products the client bought at the visit.
         <ProductSalesSection
+          visitStaffId={visit.staff?.id}
           completed={visit.status === 'completed'}
           key={salesKey}
           api={api}

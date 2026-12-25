@@ -11,7 +11,9 @@ const date = '2026-12-08';
 const anna = {
   id: 'a',
   name: 'Anna',
-  services: [],
+  services: [{ id: 'cut', name: 'Cut', quantity: 2, amountGrosze: 8000 }],
+  productCommissionGrosze: 0,
+  productCommissionPercent: 0,
   productsQuantity: 0,
   productsGrosze: 0,
   tipsGrosze: 325,
@@ -43,6 +45,9 @@ for (const width of [320, 390]) {
                       ...anna,
                       id: 'b',
                       name: 'Ewa',
+                      services: [{ id: 'cut', name: 'Cut', quantity: 1, amountGrosze: 4000 }],
+                      productsQuantity: 1,
+                      productsGrosze: 1500,
                       tipsGrosze: 0,
                       totalGrosze: 6000,
                       commissionPercent: null,
@@ -52,6 +57,7 @@ for (const width of [320, 390]) {
                   ],
               payments: [{ method: 'cash', amountGrosze: total }],
               totalGrosze: total,
+              unassignedProductsGrosze: own ? undefined : 500,
               ownerShareGrosze: own ? null : 10600,
             },
           }),
@@ -92,18 +98,41 @@ for (const width of [320, 390]) {
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
         await page.getByTestId('calendar-summary-action').click();
         const toggle = page.getByRole('button', { name: 'Podsumowanie dnia', exact: true });
-        await toggle.click();
-        const card = page.getByRole('heading', { name: 'Anna', exact: true }).locator('..');
-        await expectAuditTextFits(card.getByText(/^Do wypłaty · 37,25/));
-        await expect(card).toContainText('Gotówka · 80,00');
-        await expect(card).toContainText('Prowizja (42,5%) · 34,00');
-        await expect(card).toContainText(/Napiwki.*3,25/i);
-        const share = page.getByText(/^Zostaje w salonie/);
+        const panel = page.getByTestId('day-money');
+        await expect(panel).toContainText('37,25');
+        await expectAuditTextFits(panel);
+        const share = own
+          ? page.getByText(/^Zostaje w salonie/)
+          : toggle.locator('..').getByText(/^Zostaje w salonie/);
         const close = page.getByRole('button', { name: 'Zamknij dzień', exact: true });
         if (own) {
+          await expectAuditTextFits(panel.getByText(/^37,25/));
+          await expect(panel).toContainText('2 wizyty');
+          await expect(panel).toContainText('34,00');
+          await expect(panel).toContainText(/Napiwki.*3,25/i);
+          await expect(panel).not.toContainText('80,00');
+          await expect(toggle).toHaveCount(0);
+          await expect(page.getByTestId('till')).toHaveCount(0);
           await expect(share).toHaveCount(0);
           await expect(close).toHaveCount(0);
         } else {
+          await expect(panel.getByText('Bez specjalisty', { exact: true })).toBeVisible();
+          await expect(panel.getByText(/^\+ 5,00/)).toBeVisible();
+          await expect(panel.getByText(/^\+ 15,00/)).toBeVisible();
+          await expect(panel).toContainText('106,00');
+          await panel.getByRole('button', { name: /Ewa/ }).click();
+          const detail = page.getByRole('dialog');
+          await expect(detail).toContainText('55,00');
+          await expect(detail).toContainText('0%');
+          await expect(detail).not.toContainText('Anna');
+          await expectAuditTextFits(detail);
+          await detail.getByRole('button', { name: 'Podsumowanie dnia' }).click();
+          await toggle.click();
+          const card = page.getByRole('heading', { name: 'Anna', exact: true }).locator('..');
+          await expectAuditTextFits(card.getByText(/^Do wypłaty · 37,25/));
+          await expect(card).toContainText('Gotówka · 80,00');
+          await expect(card).toContainText('Prowizja (42,5%) · 34,00');
+          await expect(card).toContainText(/Napiwki.*3,25/i);
           const second = page.getByRole('heading', { name: 'Ewa', exact: true }).locator('..');
           await expect(second).toContainText('Gotówka · 60,00');
           await expect(second).toContainText('Do wypłaty · 0,00');

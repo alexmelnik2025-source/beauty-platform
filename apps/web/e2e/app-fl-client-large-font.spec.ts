@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { pl as t } from '../../mobile-client/src/locales/pl';
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
-import { marketWords } from '../../mobile-client/src/screens/marketWords';
+import { marketSummary, marketWords } from '../../mobile-client/src/screens/marketWords';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { serveApp } from './mobile-app';
@@ -21,10 +21,15 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 
 async function doubleText(sample: Locator) {
   await expect(sample).toBeVisible();
-  const size = () => sample.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-  const normal = await size();
-  await sample.page().addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
-  expect(await size()).toBeCloseTo(normal * 2, 1);
+  // Measure the same node before ResizeObserver can replace the grid with a list.
+  const [normal, enlarged] = await sample.evaluate((el) => {
+    const normal = parseFloat(getComputedStyle(el).fontSize);
+    const style = document.createElement('style');
+    style.textContent = '* { -webkit-text-size-adjust: 200% !important }';
+    document.head.append(style);
+    return [normal, parseFloat(getComputedStyle(el).fontSize)] as const;
+  });
+  expect(enlarged).toBeCloseTo(normal * 2, 1);
 }
 
 async function fits(item: Locator) {
@@ -262,6 +267,9 @@ test('catalog, filters, full product name and offers fit at 200%', async ({ page
   await page.goto(app.url);
   await openClientTab(page, 'market');
   await doubleText(page.getByRole('heading', { name: 'Market', exact: true }));
+  await expect(page.getByText(marketSummary('pl', 2), { exact: true })).toBeVisible();
+  // ResizeObserver switches the grid to a new list after the font size changes.
+  await expect(page.getByText(name, { exact: true })).toHaveCSS('-webkit-line-clamp', 'none');
   await fits(page.getByRole('heading', { name: w.recommended, exact: true }));
   await tap(button(page, w.save + ': ' + name));
   await expect(button(page, w.unsave + ': ' + name)).toBeVisible();

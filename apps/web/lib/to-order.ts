@@ -34,15 +34,16 @@ export function toOrderNames<T extends { name: string; supplier: string | null }
 
 /**
  * Task 473: how many pieces to order — enough for the next 30 days at the pace of the last 30
- * (`sold30`), and at least one more than "Kończy się przy" so the warning goes away; never less
- * than one. Only a suggestion: the owner can change the numbers in the text before sending it.
+ * (`sold30`), and at least one more than the "Kończy się przy" in use (the product's own number,
+ * or else the salon's) so the warning goes away; never less than one. Only a suggestion: the owner
+ * can change the numbers in the text before sending it.
  */
 export function orderQuantity(
-  item: { stockQuantity: number | null; lowStockAt: number | null },
+  item: { stockQuantity: number | null; effectiveLowStockAt: number | null },
   sold30: number,
 ): number {
   const stock = Math.max(item.stockQuantity ?? 0, 0);
-  const target = Math.max(sold30, (item.lowStockAt ?? 0) + 1, 1);
+  const target = Math.max(sold30, (item.effectiveLowStockAt ?? 0) + 1, 1);
   return Math.max(target - stock, 1);
 }
 
@@ -59,7 +60,7 @@ export function orderText<
     name: string;
     supplier: string | null;
     stockQuantity: number | null;
-    lowStockAt: number | null;
+    effectiveLowStockAt: number | null;
   },
 >(
   items: readonly T[],

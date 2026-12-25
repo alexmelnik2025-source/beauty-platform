@@ -103,6 +103,9 @@ for (const width of [320, 390]) {
       await page.route(appointments + '/past/products/used', (r) =>
         r.fulfill({ json: { currency: 'PLN', products } }),
       );
+      await page.route(base + '/products', (r) =>
+        r.fulfill({ json: { currency: 'PLN', products, fulfillment: ['pickup_at_salon'] } }),
+      );
       const requests: Route[] = [];
       await page.route('**/v1/client/holds/nz/confirm', (r) => {
         requests.push(r);
@@ -139,12 +142,15 @@ for (const width of [320, 390]) {
       await page.getByLabel('Telefon', { exact: true }).fill('600100200');
       await button(b.next).click();
       await step(b.summary, b.summary);
-      const product = page.getByRole('checkbox', { name: /Wosk modelujący, 42\s*zł/ });
+      const product = page.getByRole('group', { name: 'Wosk modelujący' });
       await fits(product, width);
-      await product.click();
-      await expect(product).toBeChecked();
-      await product.click();
-      await expect(product).not.toBeChecked();
+      await fits(product.getByText(/^42\s*zł$/), width);
+      const add = button(t.visitProducts.reserve + ': Wosk modelujący');
+      await add.click();
+      await expect(product.getByText('1', { exact: true })).toBeVisible();
+      await button('Zmniejsz ilość: Wosk modelujący').click();
+      await expect(product.getByText('1', { exact: true })).toHaveCount(0);
+      await expect(add).toBeEnabled();
       const reserve = button(b.reserve);
       await reserve.evaluate((el) => {
         (el as HTMLElement).click();

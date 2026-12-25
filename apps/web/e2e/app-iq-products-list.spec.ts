@@ -33,6 +33,7 @@ function product(i: number): Product {
     priceGrosze: 2500,
     stockQuantity: 3,
     lowStockAt: null,
+    effectiveLowStockAt: null,
     lowStock: false,
     purchasePriceGrosze: null,
     supplier: null,

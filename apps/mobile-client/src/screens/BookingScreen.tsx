@@ -44,7 +44,15 @@ import {
   type ContactForm,
   type ContactProblem,
 } from '../booking';
-import { previousProducts, type BookingProducts } from '../bookingProducts';
+import {
+  changeSelection,
+  loadBookingProducts,
+  refreshSelection,
+  sameBookingContact,
+  switchBookingAccount,
+  type BookingSelection,
+} from '../bookingProducts';
+import { bookingProductsWords } from './bookingProductsWords';
 import { BookingProductsCard } from './BookingProductsCard';
 import { API_URL, WEB_URL } from '../config';
 import { FormFeedback } from '../FormFeedback';
@@ -276,6 +284,16 @@ export function BookingScreen(props: {
     marketingConsent: false,
   });
   const { person, onSessionEnded } = props;
+  // A guest signs in during booking. Keep this booking free of personal suggestions.
+  const [initialPersonId] = useState(person?.id);
+  const [savedContact, setSavedContact] =
+    useState<Awaited<ReturnType<ClientApi['clientContact']>>>();
+  const [choice, setChoice] = useState<BookingSelection>({
+    items: null,
+    ids: [],
+    personalIds: [],
+    removed: [],
+  });
   const [ready, setReady] = useState(false);
   const [editing, setEditing] = useState(false);
   const [acceptedBefore, setAcceptedBefore] = useState(false);
@@ -297,6 +315,8 @@ export function BookingScreen(props: {
     ])
       .then(([contact, accepted]) => {
         if (!active) return;
+        if (person.id !== initialPersonId) setChoice(switchBookingAccount);
+        setSavedContact(contact);
         setForm({
           name: contact.name ?? '',
           phone: contact.phone || `+${dialForTimeZone(salon.timezone)} `,
@@ -318,7 +338,7 @@ export function BookingScreen(props: {
     return () => {
       active = false;
     };
-  }, [api, person, salon.slug, salon.timezone, onSessionEnded, attempt]);
+  }, [api, person, initialPersonId, salon.slug, salon.timezone, onSessionEnded, attempt]);
   const [done, setDone] = useState<BookingConfirmed | null>(null);
   const [calendarInfo, setCalendarInfo] = useState<'opened' | 'error'>();
   const [mapFailed, setMapFailed] = useState(false);
@@ -348,28 +368,39 @@ export function BookingScreen(props: {
   holdRef.current = hold;
   const doneRef = useRef(false);
   doneRef.current = done !== null;
-  const [suggestions, setSuggestions] = useState<BookingProducts | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const { items, ids: selectedIds, removed } = choice;
   const presetIds = props.preset?.productIds;
   const productIds = presetIds?.length ? presetIds : selectedIds;
-  const suggestFor =
-    hold && !presetIds?.length && !props.preset?.productsSavedForNext ? person?.id : undefined;
+  const [productError, setProductError] = useState<{ cause: unknown } | null>(null);
+  const [productAttempt, setProductAttempt] = useState(0);
+  const offerProducts = !presetIds?.length && !props.preset?.productsSavedForNext;
+  const loadProducts =
+    offerProducts && ready && !!person && (step === 'wishes' || step === 'summary');
+  const includeHistory =
+    loadProducts &&
+    person.id === initialPersonId &&
+    !!savedContact &&
+    sameBookingContact(savedContact, form, dialForTimeZone(salon.timezone));
+  // Hide personal grouping immediately, even while the catalog is refreshing or offline.
+  const suggestions =
+    !includeHistory && items?.previous.length
+      ? { ...items, previous: [], other: [...items.previous, ...items.other] }
+      : items;
   useEffect(() => {
-    if (!suggestFor) return;
-    let active = true;
-    setSuggestions(null);
-    setSelectedIds([]);
-    // Start while contact details are on screen. Optional reads must never delay confirmation.
-    void previousProducts(api, salon.slug).then(
+    setProductError(null);
+    if (!loadProducts) return;
+    const controller = new AbortController();
+    // Load independently of confirmation. Changing steps or replacing a hold keeps the selection.
+    void loadBookingProducts(api, salon.slug, includeHistory, controller.signal).then(
       (items) => {
-        if (active) setSuggestions(items);
+        if (!controller.signal.aborted) setChoice((current) => refreshSelection(current, items));
       },
-      () => {},
+      (cause: unknown) => {
+        if (!controller.signal.aborted) setProductError({ cause });
+      },
     );
-    return () => {
-      active = false;
-    };
-  }, [api, salon.slug, suggestFor]);
+    return () => controller.abort();
+  }, [api, salon.slug, loadProducts, includeHistory, productAttempt]);
   const reservation = useRef<Promise<ProductReservationResult> | null>(null);
   const [products, setProducts] = useState<ProductReservationResult | null>(null);
   useEffect(() => {
@@ -1251,6 +1282,26 @@ export function BookingScreen(props: {
           </Card>
         ) : null}
 
+        {step === 'summary' && ready && offerProducts && removed.length > 0 && (
+          <ErrorText>
+            {fill(bookingProductsWords[locale].removed, { names: removed.join(', ') })}
+          </ErrorText>
+        )}
+        {step === 'summary' && ready && offerProducts && (suggestions || productError) && (
+          <BookingProductsCard
+            items={suggestions}
+            failure={productError}
+            retry={() => setProductAttempt((n) => n + 1)}
+            t={t}
+            locale={locale}
+            selected={selectedIds}
+            disabled={busy || !!failure?.confirmationPending}
+            change={(product, direction) =>
+              setChoice((current) => changeSelection(current, product, direction))
+            }
+          />
+        )}
+
         {ready && salon.loyaltyEnabled && step === 'summary' && hold && (
           <VisitBonus
             key={hold.holdId}
@@ -1459,20 +1510,6 @@ export function BookingScreen(props: {
             ) : null}
           </View>
         ) : null}
-
-        {step === 'summary' && ready && suggestFor && suggestions && (
-          <BookingProductsCard
-            items={suggestions}
-            locale={locale}
-            selected={selectedIds}
-            disabled={busy || !!failure?.confirmationPending}
-            toggle={(id) =>
-              setSelectedIds((ids) =>
-                ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id],
-              )
-            }
-          />
-        )}
 
         {step === 'wishes' && hasQuestions && (
           <View style={{ gap: 12 }}>

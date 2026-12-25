@@ -196,7 +196,9 @@ for (const width of [320, 1280]) {
     await page.getByRole('button', { name: pl.retry, exact: true }).click();
     const row = (name: string) =>
       page.getByRole('group', { name: name + ' · ' + pl.shipping.title, exact: true });
-    const anna = row('Anna');
+    const sheet = page.getByTestId('order-sheet');
+    await row('Anna').getByRole('button', { name: pl.shipping.accept }).click();
+    const anna = sheet.getByRole('group', { name: /Anna/ });
     await expect(anna).toContainText('Testowa 1 00-001 Warszawa');
     let attempts = 0;
     await page.route('**/shop/orders/*/status', async (route) => {
@@ -259,7 +261,8 @@ for (const width of [320, 1280]) {
     await expect(anna).toContainText('DPD · 123456789');
     await anna.getByRole('button', { name: 'Dostarczone' }).click();
     await expect(anna).toHaveCount(0);
-    const ewa = row('Ewa');
+    await row('Ewa').getByRole('button', { name: pl.shipping.accept }).click();
+    const ewa = sheet.getByRole('group', { name: /Ewa/ });
     await ewa.getByRole('button', { name: pl.navigation.more, exact: true }).click();
     await ewa.getByRole('button', { name: 'Anuluj' }).click();
     await expect(ewa).toContainText('Anulować to zamówienie?');
@@ -276,8 +279,11 @@ for (const width of [320, 1280]) {
     await expect(page.getByText(pl.businessMenu.orders.emptyOpen)).toBeVisible();
     await page.getByRole('button', { name: pl.shop.back, exact: true }).click();
     await openBusinessMenu(page, pl.businessMenu.orders.title);
-    await page.getByRole('button', { name: /Wydane i anulowane/ }).click();
+    await page.getByRole('button', { name: pl.businessMenu.orders.tabDone, exact: true }).click();
+    await row('Anna').getByRole('button').click();
     await expect(anna).toContainText('Dostarczone');
+    await sheet.getByRole('button', { name: pl.shipping.back }).click();
+    await row('Ewa').getByRole('button').click();
     await expect(ewa).toContainText('Anulowane');
   });
 }

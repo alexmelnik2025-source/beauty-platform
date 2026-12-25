@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
-import { pickupWords } from '../../mobile-business/src/pickupWords';
+
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 import { openBusinessMenu } from './mobile-app';
 
@@ -47,16 +47,19 @@ test('retry a stalled list and verify a lost pickup response without repeating t
   await expect(banner.getByRole('alert')).toHaveText(pl.offline.title);
   await banner.getByRole('button', { name: pl.offline.retry }).click();
   const hand = page.getByRole('button', {
-    name: pickupWords.pl.hand + ' · #AB12CD34',
-    exact: true,
+    name: /#AB12CD34/,
   });
   await expect(hand).toBeEnabled();
   await expect(banner).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await hand.evaluate((el: HTMLElement) => {
-    el.click();
-    el.click();
-  });
+  await hand.click();
+  expect(writes).toBe(0);
+  await page
+    .getByRole('button', { name: o.confirmHand, exact: true })
+    .evaluate((el: HTMLElement) => {
+      el.click();
+      el.click();
+    });
   await expect(page.getByText(o.emptyOpen, { exact: true })).toBeVisible();
   await expect(hand).toHaveCount(0);
   await expect(banner).toHaveCount(0);

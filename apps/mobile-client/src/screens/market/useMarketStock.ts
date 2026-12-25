@@ -25,6 +25,8 @@ export function useMarketStock(
   query: string,
   category: ShopCategory | null,
   saved: string[] | undefined,
+  /** Rows just read from the server, never the ones kept from an earlier page. */
+  onRead?: (rows: StockItem[]) => void,
 ) {
   const general = channel === 'market';
   const q = general ? query.trim() : '';
@@ -48,6 +50,7 @@ export function useMarketStock(
     });
   }
   const previous = useEffectEvent(() => current.rows);
+  const announce = useEffectEvent((rows: StockItem[]) => onRead?.(rows));
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
@@ -57,21 +60,26 @@ export function useMarketStock(
     const publish = (rows: StockItem[], more = false, busy = false, failure?: unknown) => {
       if (!signal.aborted) setSnapshot({ key, rows, page, more, busy, failure });
     };
+    const received = (rows: StockItem[]) => {
+      if (!signal.aborted) announce(rows);
+      return rows;
+    };
     async function read() {
       if (!general) {
         const recent = await recentSalonsStore.get();
         if (signal.aborted) return;
         const rows = await salonStock(api, recent, signedIn, signal, country, (rows) => {
+          received(rows);
           if (!before.length) publish(rows, false, true);
         });
         publish(rows);
       } else if (hearts) {
-        publish(await savedStock(api, hearts, signal, country));
+        publish(received(await savedStock(api, hearts, signal, country)));
       } else {
         const result = await api.shop({ q, category: filter, page }, { country, signal });
         const ids = new Set(result.products.map((card) => card.id));
         const retained = page > 1 ? before.filter((row) => !ids.has(row.catalogProductId!)) : [];
-        const rows = result.products.flatMap((card) => offerRows(card, country));
+        const rows = received(result.products.flatMap((card) => offerRows(card, country)));
         publish(
           [...retained, ...rows],
           result.products.length > 0 && page * result.pageSize < result.total,

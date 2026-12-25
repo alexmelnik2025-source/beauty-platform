@@ -253,7 +253,11 @@ test('visit section labels, errors and touch targets at 320 px with 130% text', 
     await expect(hand.getByRole('heading', { name: p.toHandTitle })).toBeVisible();
     await expect(hand.getByText(money(price), { exact: true })).toBeVisible();
     await expect(button(hand, fill(p.toHandGiveFor, { name: product }))).toBeVisible();
-    await expect(button(hand, fill(p.toHandCancelFor, { name: product }))).toBeVisible();
+    await button(hand, fill(p.toHandGiveFor, { name: product })).click();
+    const sheet = page.getByTestId('order-sheet');
+    await expect(button(sheet, pl.businessMenu.orders.cancel)).toBeVisible();
+    await expectLayout(sheet);
+    await button(sheet, pl.shipping.back).click();
     await expectLayout(hand);
 
     const vouchers = page.getByTestId('visit-vouchers');

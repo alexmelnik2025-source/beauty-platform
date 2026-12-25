@@ -340,6 +340,7 @@ const shopOrder = z.strictObject({
     .string()
     .nullable()
     .describe('Only with the "viewClientContacts" permission; null otherwise'),
+  staffId: z.uuid().describe('The specialist of the visit'),
   staffName: z.string(),
   productId: z.string().nullable(),
   name: z.string().describe('The name at the time it was put aside'),

@@ -22,6 +22,9 @@ export function PickupTime({
   lock,
   onDone,
   onSoldOut,
+  confirm,
+  soldOut,
+  notice,
 }: CartCheckout & {
   api: ClientApi;
   signedIn: boolean;
@@ -58,7 +61,7 @@ export function PickupTime({
     onDone(result);
   }
   async function submit(resend = false) {
-    if (!pickupAt || (blocked && !resend) || !lock.acquire()) return;
+    if (!pickupAt || soldOut || (blocked && !resend) || !lock.acquire()) return;
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
@@ -103,6 +106,7 @@ export function PickupTime({
         );
         if (existing) return complete(existing);
       }
+      if (!(await confirm(false, previous?.uncertain && !signedIn)) || signal.aborted) return;
       // An empty history can race the original POST. Keep the key even after edits.
       const attempt =
         previous?.uncertain || previous?.payload === payload
@@ -236,7 +240,8 @@ export function PickupTime({
         order={order}
         locale={locale}
         label={signedIn || sent || !pickupAt ? words.submit : t.signIn.sendCode}
-        disabled={lock.busy || !pickupAt || blocked}
+        disabled={lock.busy || !pickupAt || blocked || soldOut}
+        notice={notice}
         submit={() => void submit()}
       />
     </View>

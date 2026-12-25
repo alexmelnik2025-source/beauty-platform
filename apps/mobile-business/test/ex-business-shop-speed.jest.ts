@@ -96,6 +96,8 @@ function mount(component: () => ReactNode) {
 
 type Control = {
   accessibilityLabel?: string;
+  action?: string;
+  onHand?: () => void;
   label?: string;
   children?: ReactNode;
   onPress?: () => void;
@@ -155,7 +157,7 @@ it('ignores a late open response and never reuses it on return', async () => {
   finish({ ...empty, orders: [{ id: 'old', canHandOver: true } as ShopOrders['orders'][number]] });
   await flush();
   expect(controls(list.render()).some((c) => c.children === o.emptyDone)).toBe(true);
-  select(o.tabOpen);
+  select(o.handOver);
   await flush();
   expect(controls(list.render()).some((c) => c.children === o.emptyOpen)).toBe(true);
   select(o.tabDone);
@@ -183,9 +185,12 @@ it('keeps the other reservation and its controls intact on handover', async () =
   const list = orders();
   list.render();
   await flush();
-  const buttons = () => controls(list.render()).filter((c) => c.label === o.handOver);
+  const buttons = () => controls(list.render()).filter((c) => c.action === o.handOver);
   const [first, second] = buttons();
   first!.onPress!();
+  expect(buttons()[1]).toBe(second);
+  expect(api.reservationAction).not.toHaveBeenCalled();
+  controls(list.render()).find((c) => c.onHand)!.onHand!();
   expect(buttons()[1]).toBe(second);
   await flush();
   expect(buttons()).toHaveLength(1);

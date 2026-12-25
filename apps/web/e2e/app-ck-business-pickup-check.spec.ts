@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
-import { pickupDesk, pickupWords } from '../../mobile-business/src/pickupWords';
+import { pickupDesk } from '../../mobile-business/src/pickupWords';
 import { formWords } from '../../mobile-business/src/screens/productFormWords';
 import { auditLocales, enlargeText } from './app-audit-client-fixture';
 import {
@@ -77,10 +77,11 @@ for (const locale of auditLocales) {
         const heading = page.getByRole('heading', { name: o.title, exact: true });
         await enlargeText(heading, width);
         const screen = heading.locator('..');
-        const field = screen.getByRole('textbox', { name: w.code, exact: true });
+        const field = screen.getByRole('textbox', { name: o.search, exact: true });
         const ready = button(w.ready + ' · #AB12CD34');
-        const hand = button(pickupWords[locale].hand + ' · #AB12CD34');
-        await expect(ready).toBeEnabled();
+        const hand = screen.getByRole('button', { name: /#AB12CD34/ });
+        await expect(hand).toBeEnabled();
+        await expect(ready).toHaveCount(0);
         await expectAuditTextFits(screen);
         for (const count of [1, 2]) {
           await button(form.scan).click();
@@ -101,23 +102,27 @@ for (const locale of auditLocales) {
         }
         await field.fill('  # aB  12 cD  34  ');
         await expect(field).toHaveValue('AB12CD34');
+        await hand.click();
         await expect(ready).toBeEnabled();
         await twice(ready);
         const retry = button(t.offline.retry);
         await expect(retry).toBeVisible();
-        await expect(ready).toBeDisabled();
+        await expect(ready).toHaveCount(0);
         await expect(hand).toBeDisabled();
         await expect(field).toHaveValue('AB12CD34');
         expect(writes).toEqual(['accepted']);
         offline = false;
         await retry.click();
-        await expect(ready).toBeEnabled();
+        await expect(hand).toBeEnabled();
         await expect(screen.getByRole('alert')).toHaveText(t.error.network);
+        await hand.click();
+        await expect(ready).toBeEnabled();
         await twice(ready);
-        await expect(screen.getByRole('status')).toHaveText(w.ready);
+        await hand.click();
+        await expect(page.getByTestId('order-sheet').getByRole('status')).toHaveText(w.ready);
         await expect(screen.getByRole('alert')).toHaveCount(0);
         await expectAuditTextFits(screen);
-        await twice(hand);
+        await twice(button(o.confirmHand));
         await expect(field).toHaveValue('');
         await expect(screen.getByRole('status')).toHaveText(o.emptyOpen);
         await expect(screen.getByRole('alert')).toHaveCount(0);
@@ -193,7 +198,8 @@ test('visit handover retries only the read when verification also fails', async 
     name: fill(t.products.toHandGiveFor, { name: item.name }),
     exact: true,
   });
-  await twice(give);
+  await give.click();
+  await twice(page.getByRole('button', { name: t.businessMenu.orders.confirmHand, exact: true }));
   const refresh = section.getByRole('button', {
     name: t.day.refresh + ' · ' + item.name,
     exact: true,

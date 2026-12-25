@@ -93,7 +93,9 @@ test('reception can retry orders and a double press sends one action', async ({ 
   await expect(banner.getByRole('alert')).toHaveText(t.offline.title);
   fail = false;
   await banner.getByRole('button', { name: t.offline.retry, exact: true }).click();
-  await page.getByRole('button', { name: o.handOver, exact: true }).evaluate((el) => {
+  await page.getByRole('group').getByRole('button', { name: o.handOver }).click();
+  expect(writes).toBe(0);
+  await page.getByRole('button', { name: o.confirmHand, exact: true }).evaluate((el) => {
     (el as HTMLElement).click();
     (el as HTMLElement).click();
   });

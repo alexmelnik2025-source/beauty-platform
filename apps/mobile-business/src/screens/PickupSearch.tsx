@@ -14,6 +14,8 @@ export function PickupSearch({
   orders,
   disabled,
   close,
+  hasMatches,
+  canScan,
 }: {
   locale: Locale;
   value: string;
@@ -21,6 +23,8 @@ export function PickupSearch({
   orders: ShippingOrder[] | null;
   disabled: boolean;
   close: string;
+  hasMatches: boolean;
+  canScan: boolean;
 }) {
   const w = pickupDesk[locale];
   const [camera, setCamera] = useState<typeof import('expo-camera') | null>(null);
@@ -31,16 +35,15 @@ export function PickupSearch({
   const code = normalizeCode(value);
   const order = orders && findPickup(orders, value);
   const labels = DICTIONARIES[locale].businessMenu.orders;
-  const problem =
-    invalid || /[^A-F0-9]/.test(code) || code.length > 8
-      ? w.missing
-      : order?.status === 'delivered'
-        ? labels.handed
-        : order?.status === 'cancelled'
-          ? labels.cancelled
-          : orders && code.length === 8 && !order
-            ? w.missing
-            : '';
+  const problem = invalid
+    ? w.missing
+    : order?.status === 'delivered'
+      ? labels.handed
+      : order?.status === 'cancelled'
+        ? labels.cancelled
+        : orders && code.length > 0 && !hasMatches
+          ? w.missing
+          : '';
 
   async function scan() {
     setRequesting(true);
@@ -59,12 +62,23 @@ export function PickupSearch({
   }
   return (
     <View style={{ gap: 6 }}>
-      <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          gap: 4,
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          backgroundColor: colors.card,
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: problem ? colors.danger : colors.line,
+        }}
+      >
         <TextInput
-          autoCapitalize="characters"
+          autoCapitalize="words"
           autoCorrect={false}
-          accessibilityLabel={w.code}
-          placeholder={w.code}
+          accessibilityLabel={labels.search}
+          placeholder={labels.search}
           editable={!disabled && !requesting && !camera}
           value={value}
           accessibilityHint={problem || undefined}
@@ -76,27 +90,32 @@ export function PickupSearch({
           style={{
             minHeight: 46,
             flexGrow: 1,
-            flexBasis: 155,
-            borderWidth: 1,
+            flexBasis: 158,
+            minWidth: 0,
+            maxWidth: '100%',
+            borderWidth: 0,
             borderRadius: 12,
             padding: 10,
-            borderColor: problem ? colors.danger : colors.line,
+            fontSize: 14,
             color: colors.ink,
           }}
         />
-        <Button
-          disabled={disabled || requesting}
-          kind="secondary"
-          label={value || camera ? close : formWords[locale].scan}
-          onPress={() => {
-            if (value || camera) {
-              scanned.current = true;
-              setInvalid(false);
-              change('');
-              setCamera(null);
-            } else return scan();
-          }}
-        />
+        {(canScan || value.length > 0) && (
+          <Button
+            disabled={disabled || requesting}
+            kind="link"
+            compact
+            label={value || camera ? close : formWords[locale].scan}
+            onPress={() => {
+              if (value || camera) {
+                scanned.current = true;
+                setInvalid(false);
+                change('');
+                setCamera(null);
+              } else return scan();
+            }}
+          />
+        )}
       </View>
       {camera && (
         <camera.CameraView

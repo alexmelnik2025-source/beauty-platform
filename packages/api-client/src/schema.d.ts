@@ -8331,9 +8331,11 @@ export interface components {
             active: boolean;
             /** @description Pieces in stock (task 429); null = the salon does not count them */
             stockQuantity: number | null;
-            /** @description "Kończy się" at this many pieces or fewer (task 433); null = no warning */
+            /** @description "Kończy się" at this many pieces or fewer (task 433); null = the product has no level of its own */
             lowStockAt: number | null;
-            /** @description The salon counts the pieces and there are lowStockAt or fewer left (task 433) */
+            /** @description The level in use: the product’s own lowStockAt, or else the one of the salon; null = no warning. Read only */
+            effectiveLowStockAt: number | null;
+            /** @description The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433) */
             lowStock: boolean;
             /** @description "Cena zakupu" — what the salon pays for one (task 448); null = not written, and always null for a specialist */
             purchasePriceGrosze: number | null;
@@ -8416,9 +8418,11 @@ export interface components {
                 active: boolean;
                 /** @description Pieces in stock (task 429); null = the salon does not count them */
                 stockQuantity: number | null;
-                /** @description "Kończy się" at this many pieces or fewer (task 433); null = no warning */
+                /** @description "Kończy się" at this many pieces or fewer (task 433); null = the product has no level of its own */
                 lowStockAt: number | null;
-                /** @description The salon counts the pieces and there are lowStockAt or fewer left (task 433) */
+                /** @description The level in use: the product’s own lowStockAt, or else the one of the salon; null = no warning. Read only */
+                effectiveLowStockAt: number | null;
+                /** @description The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433) */
                 lowStock: boolean;
                 /** @description "Cena zakupu" — what the salon pays for one (task 448); null = not written, and always null for a specialist */
                 purchasePriceGrosze: number | null;
@@ -9823,6 +9827,9 @@ export interface components {
             /** @enum {string} */
             status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
             createdAt: string;
+            deliveredAt?: string | null;
+            /** @description null also for an order cancelled before this time was kept */
+            cancelledAt?: string | null;
             name: string;
             email: string | null;
             phone: string | null;
@@ -9850,6 +9857,8 @@ export interface components {
                 unitPriceGrosze: number;
                 currency?: string;
                 quantity: number;
+                /** @description /v1/public/photos/<id>; null = none */
+                photoId?: string | null;
             }[];
         };
         ShippingOrders: {
@@ -9861,6 +9870,9 @@ export interface components {
                 /** @enum {string} */
                 status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
                 createdAt: string;
+                deliveredAt?: string | null;
+                /** @description null also for an order cancelled before this time was kept */
+                cancelledAt?: string | null;
                 name: string;
                 email: string | null;
                 phone: string | null;
@@ -9888,6 +9900,8 @@ export interface components {
                     unitPriceGrosze: number;
                     currency?: string;
                     quantity: number;
+                    /** @description /v1/public/photos/<id>; null = none */
+                    photoId?: string | null;
                 }[];
             }[];
         };
@@ -9959,6 +9973,11 @@ export interface components {
                 clientName: string | null;
                 /** @description Only with the "viewClientContacts" permission; null otherwise */
                 clientPhone: string | null;
+                /**
+                 * Format: uuid
+                 * @description The specialist of the visit
+                 */
+                staffId: string;
                 staffName: string;
                 productId: string | null;
                 /** @description The name at the time it was put aside */
@@ -10162,9 +10181,11 @@ export interface components {
                 active: boolean;
                 /** @description Pieces in stock (task 429); null = the salon does not count them */
                 stockQuantity: number | null;
-                /** @description "Kończy się" at this many pieces or fewer (task 433); null = no warning */
+                /** @description "Kończy się" at this many pieces or fewer (task 433); null = the product has no level of its own */
                 lowStockAt: number | null;
-                /** @description The salon counts the pieces and there are lowStockAt or fewer left (task 433) */
+                /** @description The level in use: the product’s own lowStockAt, or else the one of the salon; null = no warning. Read only */
+                effectiveLowStockAt: number | null;
+                /** @description The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433) */
                 lowStock: boolean;
                 /** @description "Cena zakupu" — what the salon pays for one (task 448); null = not written, and always null for a specialist */
                 purchasePriceGrosze: number | null;
@@ -10230,9 +10251,11 @@ export interface components {
                 active: boolean;
                 /** @description Pieces in stock (task 429); null = the salon does not count them */
                 stockQuantity: number | null;
-                /** @description "Kończy się" at this many pieces or fewer (task 433); null = no warning */
+                /** @description "Kończy się" at this many pieces or fewer (task 433); null = the product has no level of its own */
                 lowStockAt: number | null;
-                /** @description The salon counts the pieces and there are lowStockAt or fewer left (task 433) */
+                /** @description The level in use: the product’s own lowStockAt, or else the one of the salon; null = no warning. Read only */
+                effectiveLowStockAt: number | null;
+                /** @description The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433) */
                 lowStock: boolean;
                 /** @description "Cena zakupu" — what the salon pays for one (task 448); null = not written, and always null for a specialist */
                 purchasePriceGrosze: number | null;

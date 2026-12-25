@@ -89,6 +89,20 @@ for (const [locale, width, role, currency, cash] of [
       await installAuditSession(page, role, { viewOwnEarnings: true });
       await page.clock.setFixedTime(new Date(date + 'T12:00:00Z'));
       const scope = own ? 'own' : 'location';
+      await page.route('**' + auditBase + '/calendar?*', (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        return route.fulfill({
+          json: {
+            from: params.get('from'),
+            to: params.get('to'),
+            location: { id: 'loc', currency, timezone: 'Europe/Warsaw', slotStepMinutes: 5 },
+            staff: [],
+            appointments: [],
+            blocks: [],
+            timeOff: [],
+          },
+        });
+      });
       let attempts = 0;
       await page.route('**' + auditBase + '/reports?*', (route) => {
         const base = emptyReport(new URL(route.request().url()));
@@ -144,7 +158,7 @@ for (const [locale, width, role, currency, cash] of [
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       await page.getByTestId('calendar-summary-action').click();
       const summary = button(t.day.summary);
-      await target(summary);
+      if (!own) await target(summary);
       const card = page.getByTestId('clients-now');
       if (own) await expect(card).toHaveCount(0);
       else
@@ -154,10 +168,12 @@ for (const [locale, width, role, currency, cash] of [
       await expect(
         page.getByRole('group', { name: t.day.visits + ' (0)', exact: true }),
       ).toBeVisible();
-      await summary.click();
+      if (!own) await summary.click();
       const close = button(t.day.summaryClose);
       if (own) {
-        await expect(page.getByTestId('till')).toContainText(t.day.tillOwn);
+        await expect(page.getByTestId('day-money')).toContainText('Ви отримаєте');
+        await expect(page.getByTestId('day-money')).toContainText(await money(0));
+        await expect(page.getByTestId('till')).toHaveCount(0);
         await expect(close).toHaveCount(0);
         await expect(button(t.day.tillClose)).toHaveCount(0);
       } else {

@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write # feature branches only: commit the refreshed pnpm-lock.yaml
 
+# A newer push to the same branch replaces the checks of the outdated one. Runs on main all finish.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
