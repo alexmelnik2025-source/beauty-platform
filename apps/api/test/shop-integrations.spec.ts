@@ -358,6 +358,78 @@ describe('Importing products from Base', () => {
     expect(await ctx.prisma.product.count()).toBe(0);
   });
 
+  it('shows new products only where asked, and never hides an imported one', async () => {
+    await connect();
+    await configure();
+    const seen = async (inSalonShop: boolean, online: boolean) => {
+      await ctx
+        .http()
+        .post(base + '/import')
+        .set(owner.auth)
+        .send({ items: [{ externalId: '9001', inSalonShop, online }] })
+        .expect(200);
+      return ctx.prisma.product.findMany({
+        where: { locationId },
+        select: { inSalonShop: true, inMarketplace: true },
+      });
+    };
+    expect(await seen(false, false)).toEqual([{ inSalonShop: false, inMarketplace: false }]);
+    expect(await seen(false, true)).toEqual([{ inSalonShop: false, inMarketplace: true }]);
+    expect(await seen(true, false)).toEqual([{ inSalonShop: true, inMarketplace: true }]);
+    expect(await seen(false, false)).toEqual([{ inSalonShop: true, inMarketplace: true }]);
+  });
+
+  it('skips products under review or unlinked from their card and imports the rest', async () => {
+    await connect();
+    await configure();
+    const products = fakeBase.getInventoryProductsData!.products as Record<string, object>;
+    products['9003'] = { ...products['9003'], prices: { '105': 20 } };
+    // The same code already belongs to a package of another size.
+    const card = await ctx.prisma.catalogProduct.create({
+      data: { name: 'Reuzel Pink Pomade 35 g', ean: POMADE_EAN },
+    });
+    const unlinked = await ctx.prisma.product.create({
+      data: {
+        locationId,
+        name: 'Oil',
+        priceGrosze: 900,
+        externalRef: 'base:307:9002',
+        country: 'PL',
+        currency: 'PLN',
+      },
+    });
+    const load = () =>
+      ctx
+        .http()
+        .post(base + '/import')
+        .set(owner.auth)
+        .send({ items: ['9001', '9002', '9003'].map((externalId) => ({ externalId })) })
+        .expect(200);
+    const skipped = [
+      { externalId: '9001', reason: 'CATALOG_REVIEW' },
+      { externalId: '9002', reason: 'CARD_UNLINKED' },
+    ];
+    const first = await load();
+    shape('BaseImportResult', first.body);
+    expect(first.body).toMatchObject({ created: 1, updated: 0, cardsCreated: 1, skipped });
+    expect((await load()).body).toMatchObject({ created: 0, updated: 1, cardsCreated: 0, skipped });
+
+    // Nothing of the skipped ones is written, except the one request to look at the code.
+    expect(await ctx.prisma.product.findMany({ where: { externalRef: 'base:307:9001' } })).toEqual(
+      [],
+    );
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: unlinked.id } })).toEqual(
+      unlinked,
+    );
+    expect(await ctx.prisma.catalogProduct.findUniqueOrThrow({ where: { id: card.id } })).toEqual(
+      card,
+    );
+    expect(await ctx.prisma.product.count()).toBe(2);
+    expect(await ctx.prisma.catalogProduct.count()).toBe(2);
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'catalog.review' } })).toBe(1);
+    expect(await ctx.prisma.shopSyncRun.findFirst()).toMatchObject({ errorCode: null });
+  });
+
   it('imports only the ticked products, joins cards by EAN and renews them next time', async () => {
     await connect();
     await configure();
@@ -487,7 +559,8 @@ describe('Importing products from Base', () => {
     expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: pomade.id } })).toMatchObject({
       priceGrosze: 5900,
       stockQuantity: 10,
-      inMarketplace: false,
+      // Switched off for new products: the one already in "Sklep" stays there.
+      inMarketplace: true,
     });
     expect(await ctx.prisma.product.count({ where: { locationId } })).toBe(2);
   });

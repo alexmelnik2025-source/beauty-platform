@@ -1054,6 +1054,47 @@ export class BusinessApi {
     );
   }
 
+  productImport(orgId: string, locationId: string) {
+    const path = `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/integrations`;
+    return {
+      page: (page: number, signal: AbortSignal) =>
+        this.authed<components['schemas']['BaseProducts']>(
+          'GET',
+          path + '/base/products?page=' + page,
+          undefined,
+          signal,
+        ),
+      preview: (file: Blob, type: string, signal: AbortSignal) =>
+        this.authed<components['schemas']['ShopFeedPreview']>(
+          'POST',
+          path + '/feed',
+          new Upload(file, type),
+          signal,
+        ),
+      fromBase: (
+        items: { externalId: string; inSalonShop: boolean; online: boolean }[],
+        signal: AbortSignal,
+      ) =>
+        this.authed<components['schemas']['BaseImportResult']>(
+          'POST',
+          path + '/base/import',
+          { items },
+          signal,
+        ),
+      fromFile: (
+        feedId: string,
+        items: { key: string; inSalonShop: boolean; online: boolean }[],
+        signal: AbortSignal,
+      ) =>
+        this.authed<components['schemas']['ShopFeedImportResult']>(
+          'POST',
+          path + '/feed/' + enc(feedId) + '/import',
+          { items },
+          signal,
+        ),
+    };
+  }
+
   /** Task Q4: is Base connected, how many products came from it, the last renewal. */
   baseStatus(orgId: string, locationId: string): Promise<BaseIntegration> {
     return this.authed<BaseIntegration>(

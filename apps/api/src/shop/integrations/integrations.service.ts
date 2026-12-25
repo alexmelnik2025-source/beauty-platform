@@ -32,7 +32,14 @@ import { BaseOrdersService } from './base-orders.service';
 import { SecretBox } from './secret-box';
 import { closeRun } from './sync-runs';
 import { attachImportedPhotos, type CardPicture } from './product-photos';
-import { cut, normalEan, plainText, stockMoved, upsertSellerProduct } from './seller-products';
+import {
+  cut,
+  normalEan,
+  plainText,
+  productConflict,
+  stockMoved,
+  upsertSellerProduct,
+} from './seller-products';
 
 const notConnected = (): AppException =>
   new AppException(
@@ -445,9 +452,14 @@ export class ShopIntegrationsService {
           toStock(product.stock, integration.warehouseId),
           inOrders.get(externalRef),
         ),
+        inSalonShop: item.inSalonShop,
         online: item.online,
         source: 'Base',
-      });
+      }).catch(productConflict);
+      if (typeof outcome === 'string') {
+        result.skipped.push({ externalId: item.externalId, reason: outcome });
+        continue;
+      }
       result[outcome.product] += 1;
       if (outcome.card === 'created') result.cardsCreated += 1;
       if (outcome.card === 'matched') result.cardsMatched += 1;

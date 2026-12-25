@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { responseSchema } from '../../common/openapi';
+import { PRODUCT_CONFLICTS } from './seller-products';
 
 /** The ticked rows of a sent file, each with where clients see it. */
 export const importFeedSchema = z.object({
@@ -7,7 +8,7 @@ export const importFeedSchema = z.object({
     .array(
       z.object({
         key: z.string().trim().min(1).max(64).describe('The row’s id in the file'),
-        /** false = "tylko w salonie"; true = "też online w Sklepie". */
+        inSalonShop: z.boolean().default(true),
         online: z.boolean().default(false),
       }),
     )
@@ -38,7 +39,9 @@ export const feedPreviewSchema = responseSchema(
           .number()
           .int()
           .nullable()
-          .describe('null = no price, or a price in another currency than the salon’s'),
+          .describe(
+            'null = no price, an unclear price, or a price in another currency than the salon’s',
+          ),
         currency: z.string().nullable().describe('As the file says it; null = not said'),
         stock: z.number().int().nullable().describe('null = the file does not say'),
         imageUrl: z.string().nullable(),
@@ -70,8 +73,16 @@ export const feedImportResultSchema = responseSchema(
       z.strictObject({
         key: z.string(),
         reason: z
-          .enum(['NOT_IN_FEED', 'NO_PRICE', 'OTHER_CURRENCY'])
-          .describe('Not in the file, no price, or a price in another currency than the salon’s'),
+          .enum([
+            'NOT_IN_FEED',
+            'NO_PRICE',
+            'PRICE_UNCLEAR',
+            'OTHER_CURRENCY',
+            ...PRODUCT_CONFLICTS,
+          ])
+          .describe(
+            'Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, the salon unlinked the product from its card, or its EAN went to a catalogue review',
+          ),
       }),
     ),
   }),

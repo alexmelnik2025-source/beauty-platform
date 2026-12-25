@@ -17760,7 +17760,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/base/import": {
       "post": {
-        "description": "Each becomes the salon’s product on its booking page (\"Produkty salonu\"); `online: true` also shows it in \"Sklep\". Joined to the platform card with the same EAN, or a new card is made. Importing again renews the price, stock and code. Nothing else is published.",
+        "description": "Each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing. Joined to the platform card with the same EAN, or a new card is made. Importing again renews the price, stock and code. Nothing else is published.",
         "operationId": "ShopIntegrationsController_import",
         "parameters": [
           {
@@ -17789,6 +17789,10 @@
                         "externalId": {
                           "type": "string",
                           "pattern": "^\\d{1,18}$"
+                        },
+                        "inSalonShop": {
+                          "default": true,
+                          "type": "boolean"
                         },
                         "online": {
                           "default": false,
@@ -18105,7 +18109,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/feed/{feedId}/import": {
       "post": {
-        "description": "Like the Base import: each becomes the salon’s product (\"Produkty salonu\"); `online: true` also shows it in \"Sklep\"; joined to the card with the same EAN or a new card is made; importing again renews price, stock and code. A file older than a day → 404.",
+        "description": "Like the Base import: each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing; joined to the card with the same EAN or a new card is made; importing again renews price, stock and code. A file older than a day → 404.",
         "operationId": "ShopFeedController_import",
         "parameters": [
           {
@@ -18144,6 +18148,10 @@
                           "minLength": 1,
                           "maxLength": 64,
                           "description": "The row’s id in the file"
+                        },
+                        "inSalonShop": {
+                          "default": true,
+                          "type": "boolean"
                         },
                         "online": {
                           "default": false,
@@ -22464,9 +22472,11 @@
                   "enum": [
                     "NOT_IN_BASE",
                     "NO_PRICE",
-                    "NO_NAME"
+                    "NO_NAME",
+                    "CARD_UNLINKED",
+                    "CATALOG_REVIEW"
                   ],
-                  "description": "Not in the chosen catalogue, no price in the group, or no name"
+                  "description": "Not in the chosen catalogue, no price in the group, no name, the salon unlinked the product from its card, or its EAN went to a catalogue review"
                 }
               },
               "required": [
@@ -39617,9 +39627,12 @@
                   "enum": [
                     "NOT_IN_FEED",
                     "NO_PRICE",
-                    "OTHER_CURRENCY"
+                    "PRICE_UNCLEAR",
+                    "OTHER_CURRENCY",
+                    "CARD_UNLINKED",
+                    "CATALOG_REVIEW"
                   ],
-                  "description": "Not in the file, no price, or a price in another currency than the salon’s"
+                  "description": "Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, the salon unlinked the product from its card, or its EAN went to a catalogue review"
                 }
               },
               "required": [
@@ -39686,7 +39699,7 @@
                 },
                 "priceGrosze": {
                   "nullable": true,
-                  "description": "null = no price, or a price in another currency than the salon’s",
+                  "description": "null = no price, an unclear price, or a price in another currency than the salon’s",
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991

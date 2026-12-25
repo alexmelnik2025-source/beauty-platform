@@ -4386,7 +4386,12 @@ XML или CSV (разделитель `;`, `,` или табуляция; UTF-8
 хранится сутки (`ShopFeedUpload`). `POST …/feed/{feedId}/import {items: [{key, online}]}` (до 500) импортирует
 отмеченные строки так же, как из Base (общий `seller-products.ts`): товар салона `externalRef = feed:<id>`, карточка по
 EAN или новая, «też online» — только если отмечено; повторный файл обновляет цену, остаток и код. Пропуски с причиной:
-`NOT_IN_FEED`, `NO_PRICE`, `OTHER_CURRENCY`. Тесты — `apps/api/test/shop-feed.spec.ts` (6 сценариев).
+`NOT_IN_FEED`, `NO_PRICE`, `PRICE_UNCLEAR` (цену вроде «19.999» можно прочитать двояко — не угадываем),
+`OTHER_CURRENCY`, `CARD_UNLINKED` (салон убрал связь с карточкой), `CATALOG_REVIEW` (код ушёл на проверку; у Base).
+Такой товар пропускается целиком, остальные загружаются. Экспорт Shopify (старые и новые названия колонок, варианты по
+handle) и WooCommerce (варианты по Parent, цена со скидкой — пока скидка действует) читается как есть. Выключенные
+`inSalonShop` / `online` действуют только на новые товары: уже загруженные не скрываются. Тесты —
+`apps/api/test/shop-feed.spec.ts`.
 
 ## «Mój sklep» в кабинете (задача Q3, часть 2a)
 

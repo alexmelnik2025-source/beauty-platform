@@ -1,3 +1,4 @@
+import { openImport } from './product-import';
 import { expect, test, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import {
@@ -85,9 +86,11 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       await page.goto(app.url);
       await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
       await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+      await openImport(page, locale);
       const title = page.getByRole('heading', { name: t.shop.base.title, exact: true });
       await scaleAuditText(page, title);
       const retry = page
+        .getByRole('dialog')
         .getByTestId('offline-banner')
         .getByRole('button', { name: t.offline.retry });
       await expectAuditTextFits(retry);
@@ -124,6 +127,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       await page.goto(app.url);
       await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
       await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+      await openImport(page, locale);
       const card = page.getByRole('group', { name: t.shop.base.title });
       await card
         .getByRole('button', { name: t.navigation.more + ': ' + t.shop.base.title })

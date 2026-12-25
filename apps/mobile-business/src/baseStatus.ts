@@ -4,13 +4,13 @@ import { fill, type Dictionary } from './i18n';
 /**
  * Task Q4: the "Base" card of "Mój sklep" in the business app — what an owner or a manager needs
  * on the phone: is Base connected, how many products came from it, when prices and stock were
- * last renewed and whether it went well, and "Synchronizuj teraz". Connecting, choosing the
- * catalogue and ticking products stay in the cabinet ("Integracje"). No React Native here, so it
+ * last renewed and whether it went well, and "Synchronizuj teraz". Connecting and choosing the
+ * catalogue stay in the cabinet ("Integracje"). No React Native here, so it
  * is tested with Vitest (test/baseStatus.test.ts).
  */
 
 export type BaseCardState =
-  /** No token: one quiet line pointing to the cabinet. */
+  /** No token: show the disconnected status. */
   | { kind: 'off' }
   /** Connected, but the token must be pasted again or step 2 is not done: fix it in the cabinet. */
   | { kind: 'fix'; reason: 'reconnect' | 'configure' }

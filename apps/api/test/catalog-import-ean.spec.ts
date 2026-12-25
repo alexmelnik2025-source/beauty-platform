@@ -276,7 +276,13 @@ it('checks edits again after the Base read and keeps them on reimport, still upd
   await importBase().expect(200);
   expect(await ctx.prisma.product.findMany()).toMatchObject([{ ...manual, stockQuantity: 1 }]);
   product.name = 'Clay 250 ml';
-  await importBase().expect(409);
+  const refused = await importBase().expect(200);
+  expect(refused.body).toMatchObject({
+    created: 0,
+    updated: 0,
+    skipped: [{ reason: 'CATALOG_REVIEW' }],
+  });
+  expect(await ctx.prisma.product.findMany()).toMatchObject([{ ...manual, stockQuantity: 1 }]);
   expect(await queue()).toEqual([{ status: 'pending', reason: 'volume', ean: item.ean }]);
 });
 
