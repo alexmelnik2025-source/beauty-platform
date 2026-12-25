@@ -721,7 +721,7 @@ it('keeps paused offers visible in both shops and uses the salon threshold only 
     inMarketplace: true,
     stockQuantity: 3,
   });
-  expect(item.lowStock).toBe(false);
+  expect(item).toMatchObject({ lowStock: false, lowStockAt: null, effectiveLowStockAt: null });
   const { body: initial } = await ctx.http().get(base).set(owner.auth).expect(200);
   expect(initial).toMatchObject({ shopLowStockAt: null, shopPaused: false });
   const patch = { version: initial.version, shopLowStockAt: 3, shopPaused: true };
@@ -741,14 +741,17 @@ it('keeps paused offers visible in both shops and uses the salon threshold only 
         .set(owner.auth)
         .expect(200)
     ).body.products;
-  expect(await list()).toMatchObject([{ lowStock: true, lowStockAt: null }]);
+  expect(await list()).toMatchObject([
+    { lowStock: true, lowStockAt: null, effectiveLowStockAt: 3 },
+  ]);
   const own = await createProduct({
     name: 'Wosk',
     priceGrosze: 3000,
     stockQuantity: 1,
     lowStockAt: 0,
   });
-  expect(own.lowStock).toBe(false);
+  // The product's own zero wins over the level of the salon.
+  expect(own).toMatchObject({ lowStock: false, lowStockAt: 0, effectiveLowStockAt: 0 });
   const check = async (available: boolean) => {
     const salon = await ctx
       .http()
@@ -766,5 +769,7 @@ it('keeps paused offers visible in both shops and uses the salon threshold only 
     .send({ version: saved.body.version, shopLowStockAt: null, shopPaused: false })
     .expect(200);
   await check(true);
-  expect(await list()).toContainEqual(expect.objectContaining({ id: item.id, lowStock: false }));
+  expect(await list()).toContainEqual(
+    expect.objectContaining({ id: item.id, lowStock: false, effectiveLowStockAt: null }),
+  );
 });

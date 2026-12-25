@@ -51,6 +51,7 @@ test.beforeAll(async ({ request }) => {
     priceGrosze: 2000,
     stockQuantity: 4,
     lowStockAt: 2,
+    effectiveLowStockAt: 2,
     supplier: 'Beta',
   });
   for (const displayName of ['Anna', 'Marek']) await create(`${base}/staff`, { displayName });

@@ -63,31 +63,35 @@ const toProduct = (
   p: Product,
   shopLowStockAt: number | null,
   purchasePrice = true,
-): ProductResponse => ({
-  id: p.id,
-  ...(p.courier !== null || p.variantLabel
-    ? {
-        status: p.status,
-        variantLabel: p.variantLabel,
-        sku: p.sku,
-        weightGrams: p.weightGrams,
-        compareAtPriceGrosze: p.compareAtPriceGrosze,
-        courier: p.courier,
-      }
-    : {}),
-  name: p.name,
-  priceGrosze: p.priceGrosze,
-  active: p.active,
-  stockQuantity: p.stockQuantity,
-  lowStockAt: p.lowStockAt,
-  lowStock: p.stockQuantity !== null && p.stockQuantity <= (p.lowStockAt ?? shopLowStockAt ?? -1),
-  purchasePriceGrosze: purchasePrice ? p.purchasePriceGrosze : null,
-  supplier: p.supplier,
-  barcode: p.barcode,
-  catalogProductId: p.catalogProductId,
-  inSalonShop: p.inSalonShop,
-  inMarketplace: p.inMarketplace,
-});
+): ProductResponse => {
+  const effectiveLowStockAt = p.lowStockAt ?? shopLowStockAt;
+  return {
+    id: p.id,
+    ...(p.courier !== null || p.variantLabel
+      ? {
+          status: p.status,
+          variantLabel: p.variantLabel,
+          sku: p.sku,
+          weightGrams: p.weightGrams,
+          compareAtPriceGrosze: p.compareAtPriceGrosze,
+          courier: p.courier,
+        }
+      : {}),
+    name: p.name,
+    priceGrosze: p.priceGrosze,
+    active: p.active,
+    stockQuantity: p.stockQuantity,
+    lowStockAt: p.lowStockAt,
+    effectiveLowStockAt,
+    lowStock: p.stockQuantity !== null && p.stockQuantity <= (effectiveLowStockAt ?? -1),
+    purchasePriceGrosze: purchasePrice ? p.purchasePriceGrosze : null,
+    supplier: p.supplier,
+    barcode: p.barcode,
+    catalogProductId: p.catalogProductId,
+    inSalonShop: p.inSalonShop,
+    inMarketplace: p.inMarketplace,
+  };
+};
 
 /** Task Q3: "Sprzedawaj też online w Sklepie" needs a card in the platform catalogue. */
 const marketplaceNeedsCard = (): AppException =>

@@ -205,7 +205,7 @@ describe('report comparisons and deliveries', () => {
   );
 
   it('offers a valid delivery up to 100000 units and distinguishes a zero stocktake from a delivery', () => {
-    const units = orderQuantity({ stockQuantity: 0, lowStockAt: 99_999 }, 0);
+    const units = orderQuantity({ stockQuantity: 0, effectiveLowStockAt: 99_999 }, 0);
     expect(units).toBe(100_000);
     expect(parseDelivery(String(units))).toBe(100_000);
     expect(stocktakeCount('0', 100_000)).toBe(0);
