@@ -1972,9 +1972,6 @@ model VisitReview {
   @@map("visit_review")
 }
 
-/// Task 232: "Zamknij kasę" — the cash the owner or a manager counted in the till at the end of
-/// a day, beside what the visits paid in cash that day should have brought. One per salon day;
-/// counting again replaces it. Only a note — no payment systems.
 /// What the owner says about VAT, by the salon-local day it applies from; no row = never answered.
 /// Read only through reports/vat.ts. Seen only by owners.
 model VatSetting {
@@ -1994,6 +1991,9 @@ model VatSetting {
   @@map("vat_setting")
 }
 
+/// Task 232: "Zamknij kasę" — the cash the owner or a manager counted in the till at the end of
+/// a day, beside what the visits paid in cash that day should have brought. One per salon day;
+/// counting again replaces it. Only a note — no payment systems.
 model TillClose {
   fiscalTotalGrosze    Int?     @map("fiscal_total_grosze")
   fiscalServicesGrosze Int?     @map("fiscal_services_grosze")
