@@ -1,6 +1,14 @@
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Platform, useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Platform,
+  type LayoutChangeEvent,
+  useWindowDimensions,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { ApiError, type BusinessApi, type Product, type Stocktake } from '../api';
 import { errorText } from '../errors';
 import { invalidateSaleStock } from './ProductSalesSection';
@@ -60,6 +68,8 @@ const StocktakeRow = memo(function StocktakeRow({
   count,
   saveError,
   p,
+  stack,
+  measure,
   onChange,
 }: {
   product: Product;
@@ -68,6 +78,8 @@ const StocktakeRow = memo(function StocktakeRow({
   count: number | null | undefined;
   saveError: string | undefined;
   p: Dictionary['products'];
+  stack: boolean;
+  measure: ((event: LayoutChangeEvent) => void) | undefined;
   onChange: (id: string, value: string) => void;
 }) {
   const { id, name, stockQuantity } = product;
@@ -75,10 +87,6 @@ const StocktakeRow = memo(function StocktakeRow({
   const invalid = count === undefined;
   const fieldError = invalid ? fill(p.orderPieces, { n: '0–100 000' }) : saveError;
   const errorId = `stocktake-error-${id}`;
-  const { fontScale } = useWindowDimensions();
-  // Browser text adjustment changes the input height without changing fontScale.
-  const [largeInput, setLargeInput] = useState(false);
-  const stack = fontScale >= 1.5 || largeInput;
   return (
     <View style={styles.product} testID="stocktake-row">
       <View style={[styles.row, stack && styles.stacked]}>
@@ -95,11 +103,7 @@ const StocktakeRow = memo(function StocktakeRow({
         </View>
         <FormGroup style={[styles.field, stack && styles.fullWidth]}>
           <TextInput
-            onLayout={
-              Platform.OS === 'web'
-                ? ({ nativeEvent }) => setLargeInput(nativeEvent.layout.height > 50)
-                : undefined
-            }
+            onLayout={measure}
             accessibilityLabel={fill(p.stocktakeCount, { name })}
             accessibilityHint={fieldError}
             aria-invalid={Boolean(fieldError)}
@@ -137,6 +141,17 @@ export function StocktakeCard(props: {
   onSaved: (result: Stocktake) => void;
 }) {
   const { api, t, salon, products } = props;
+  const { fontScale } = useWindowDimensions();
+  // Browser text adjustment changes the input height without changing fontScale.
+  const [largeInput, setLargeInput] = useState(false);
+  const stack = fontScale >= 1.5 || largeInput;
+  const measureInput = useCallback(
+    ({ nativeEvent }: LayoutChangeEvent) => {
+      const large = nativeEvent.layout.height > 50;
+      if (large !== largeInput) setLargeInput(large);
+    },
+    [largeInput],
+  );
   const p = t.products;
   const [drafts, setDrafts] = useFormDraft(
     `stocktake.${salon.orgId}.${salon.locationId}.counts`,
@@ -205,7 +220,7 @@ export function StocktakeCard(props: {
 
   const changes: { productId: string; quantity: number }[] = [];
   let invalid = false;
-  const rows = products.map((product) => {
+  const rows = products.map((product, index) => {
     const draft = drafts[product.id];
     const count = stocktakeCount(draft, product.stockQuantity);
     if (count === undefined) invalid = true;
@@ -214,6 +229,8 @@ export function StocktakeCard(props: {
     }
     return (
       <StocktakeRow
+        stack={stack}
+        measure={Platform.OS === 'web' && index === 0 ? measureInput : undefined}
         key={product.id}
         product={product}
         draft={draft}
