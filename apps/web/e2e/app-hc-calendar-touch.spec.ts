@@ -155,6 +155,8 @@ for (const locale of ['pl', 'en'] as const)
           const handle = button(t.touch.resize + ' · ' + t.blocks.title);
           await slide(page, handle, 6, 12, width === 320);
           await expect.poll(() => block?.end).toBe(date + 'T10:00:00+01:00');
+          // A new block version replaces the handle. Wait for the saved card, not its drag preview.
+          await expect(button(t.blocks.title + ' 09:20–10:00')).toContainText('09:20 ·');
           await slide(page, handle, 6, 12, width === 320);
           await expect(page.getByText(t.blocks.inTheWay, { exact: true })).toBeVisible();
           expect(writes[2]).toMatchObject({ version: 2, end: date + 'T10:10:00+01:00' });
