@@ -64,7 +64,7 @@ export function HappyHoursScreen(props: {
   const [rules, setRules] = useState<ReturnType<typeof promotionRows> | null>(null);
 
   const [staffNames, setStaffNames] = useState(new Map<string, string>());
-  const [serviceNames, setServiceNames] = useState(new Map<string, string>());
+  const [serviceNames, setServiceNames] = useState<Map<string, string> | null>(null);
   const [staffOrder, setStaffOrder] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -124,7 +124,15 @@ export function HappyHoursScreen(props: {
       }, failed),
       read(catalogServices, (signal) => api.services(orgId, locationId, signal)).then(
         (services) => {
-          if (current) setServiceNames(new Map(services.map((s) => [s.id, s.name])));
+          if (current)
+            setServiceNames(
+              new Map(
+                services.map((s) => [
+                  s.id,
+                  s.active === false ? s.name + ' · ' + t.services.hidden : s.name,
+                ]),
+              ),
+            );
         },
         failed,
       ),
@@ -535,7 +543,7 @@ const PromotionRow = memo(
     t: Dictionary;
     locale: Locale;
     staffNames: Map<string, string>;
-    serviceNames: Map<string, string>;
+    serviceNames: Map<string, string> | null;
     select: (key: string) => void;
     children: ReactNode;
     rule: Rule;
@@ -553,7 +561,7 @@ const PromotionRow = memo(
           {`${h.staff}: ${namesText(rule.staffIds, staffNames, rule.staffIds.length ? '…' : h.allStaff)}`}
         </Text>
         <Text style={styles.muted}>
-          {`${h.services}: ${namesText(rule.serviceIds, serviceNames, rule.serviceIds.length ? '…' : h.allServices)}`}
+          {`${h.services}: ${namesText(rule.serviceIds, serviceNames, h.allServices, h.missingService)}`}
         </Text>
         {children ?? (
           <Button

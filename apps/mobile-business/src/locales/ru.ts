@@ -1717,6 +1717,7 @@ export const ru: Dictionary = {
     },
   },
   happyHours: {
+    missingService: 'Услуги нет в каталоге',
     open: 'Акции',
     title: 'Акции',
     back: '‹ Назад',
