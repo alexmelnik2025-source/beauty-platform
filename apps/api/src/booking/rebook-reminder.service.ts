@@ -75,19 +75,33 @@ export class RebookReminderService implements OnModuleInit, OnModuleDestroy {
         select: { id: true },
       });
       for (const { id } of visits) {
-        if (!(await rebookCandidate(this.prisma, id, now))) continue;
+        const visit = await rebookCandidate(this.prisma, id, now);
+        if (!visit) continue;
+        const dedupeKey = `${REBOOK_REMINDER}:${id}`;
         const payload: RebookReminderNotification = { appointmentId: id };
         const created = await this.prisma.notificationOutbox.createMany({
           data: [
             {
               type: REBOOK_REMINDER,
               payload: payload as unknown as Prisma.InputJsonValue,
-              dedupeKey: `${REBOOK_REMINDER}:${id}`,
+              dedupeKey,
             },
           ],
           skipDuplicates: true,
         });
         queued += created.count;
+        if (!created.count) {
+          // A longer delay can move the due date past the original queue entry.
+          // Only a first-attempt skip is known never to have reached the provider.
+          const dueAt = new Date(
+            visit.endAt.getTime() + visit.location.rebookReminderDays * DAY_MS,
+          );
+          const resumed = await this.prisma.notificationOutbox.updateMany({
+            where: { dedupeKey, status: 'skipped', attempts: 1, nextAttemptAt: { lt: dueAt } },
+            data: { status: 'pending', attempts: 0, nextAttemptAt: dueAt },
+          });
+          queued += resumed.count;
+        }
       }
     }
     return queued + (await queueCampaigns(this.prisma, now));
@@ -100,32 +114,36 @@ export class RebookReminderService implements OnModuleInit, OnModuleDestroy {
   async unsubscribe(token: string, ip: string | null): Promise<{ salonName: string }> {
     const customerId = customerFromToken(this.config.JWT_ACCESS_SECRET, token);
     if (!customerId) throw notFound('Link');
-    const customer = await this.prisma.customer.findUnique({
-      where: { id: customerId },
-      include: {
-        organization: {
-          include: { locations: { orderBy: { createdAt: 'asc' }, take: 1 } },
-        },
-      },
-    });
-    if (!customer) throw notFound('Link');
-    const last = await this.prisma.consentRecord.findFirst({
-      where: { customerId, type: 'marketing' },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (last?.granted) {
-      await this.prisma.consentRecord.create({
-        data: {
-          customerId,
-          type: 'marketing',
-          version: 'unsubscribe-link',
-          granted: false,
-          ip,
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize repeated clicks before reading the latest consent.
+      await tx.$queryRaw`SELECT id FROM customer WHERE id = ${customerId}::uuid FOR UPDATE`;
+      const customer = await tx.customer.findUnique({
+        where: { id: customerId },
+        include: {
+          organization: {
+            include: { locations: { orderBy: { createdAt: 'asc' }, take: 1 } },
+          },
         },
       });
-    }
-    return {
-      salonName: customer.organization.locations[0]?.name ?? customer.organization.name,
-    };
+      if (!customer) throw notFound('Link');
+      const last = await tx.consentRecord.findFirst({
+        where: { customerId, type: 'marketing' },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (last?.granted) {
+        await tx.consentRecord.create({
+          data: {
+            customerId,
+            type: 'marketing',
+            version: 'unsubscribe-link',
+            granted: false,
+            ip,
+          },
+        });
+      }
+      return {
+        salonName: customer.organization.locations[0]?.name ?? customer.organization.name,
+      };
+    });
   }
 }
