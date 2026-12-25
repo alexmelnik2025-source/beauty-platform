@@ -132,15 +132,13 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('BookingDone in %s', (locale) =
     jest.spyOn(api, 'signedIn', 'get').mockReturnValue(true);
     const apply = jest.spyOn(api, 'applyPromo').mockResolvedValue(discounted);
     const read = jest.spyOn(api, 'appointment').mockResolvedValue(visit as ClientAppointment);
-    const list = jest
-      .spyOn(api, 'visitProducts')
-      .mockResolvedValue({
-        currency: 'PLN',
-        totalGrosze: products ? 2000 : 0,
-        available: [],
-        reservations: products ? [wax] : [],
-        canChange: false,
-      });
+    const list = jest.spyOn(api, 'visitProducts').mockResolvedValue({
+      currency: 'PLN',
+      totalGrosze: products ? 2000 : 0,
+      available: [],
+      reservations: products ? [wax] : [],
+      canChange: false,
+    });
     const changed = jest.fn();
     await act(async () =>
       root.render(
