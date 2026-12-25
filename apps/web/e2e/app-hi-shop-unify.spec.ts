@@ -1,3 +1,4 @@
+import { openImport } from './product-import';
 import { simpleShopWords } from '../../mobile-business/src/screens/simpleShopWords';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
@@ -99,10 +100,9 @@ for (const language of ['pl', 'en'] as const) {
         await expect(button(p.importSettings)).toHaveCount(0);
         await button(t.shop.back).click();
         await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
-        await Promise.all([
-          expect(page.getByRole('heading', { name: t.shop.title, exact: true })).toBeVisible(),
-          expect(page.getByRole('heading', { name: t.shop.base.title })).toBeVisible(),
-        ]);
+        await expect(page.getByRole('heading', { name: t.shop.title, exact: true })).toBeVisible();
+        await openImport(page, language);
+        await expect(page.getByRole('heading', { name: t.shop.base.title })).toBeVisible();
       });
       if (width <= 390)
         test('a specialist without manageShop has neither catalogue nor stock', async ({

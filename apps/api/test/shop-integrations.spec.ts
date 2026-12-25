@@ -358,6 +358,25 @@ describe('Importing products from Base', () => {
     expect(await ctx.prisma.product.count()).toBe(0);
   });
 
+  it('can keep a product off the salon page independently of the marketplace', async () => {
+    await connect();
+    await configure();
+    for (const online of [true, false]) {
+      await ctx
+        .http()
+        .post(base + '/import')
+        .set(owner.auth)
+        .send({ items: [{ externalId: '9001', inSalonShop: false, online }] })
+        .expect(200);
+      expect(
+        await ctx.prisma.product.findMany({
+          where: { locationId },
+          select: { inSalonShop: true, inMarketplace: true },
+        }),
+      ).toEqual([{ inSalonShop: false, inMarketplace: online }]);
+    }
+  });
+
   it('imports only the ticked products, joins cards by EAN and renews them next time', async () => {
     await connect();
     await configure();
