@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
   screen: { padding: 16, gap: 12, backgroundColor: colors.background, flexGrow: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar: {
-    width: 44,
+    minWidth: 44,
     minHeight: 44,
     borderRadius: 22,
     backgroundColor: colors.ink,
