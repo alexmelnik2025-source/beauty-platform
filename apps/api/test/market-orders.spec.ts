@@ -514,7 +514,7 @@ describe('today’s screens', () => {
 
 it('the migration carries existing orders over without changing anything in them, twice', async () => {
   const sql = readFileSync(
-    resolve(__dirname, '../prisma/migrations/20261225060000_client_order/migration.sql'),
+    resolve(__dirname, '../prisma/migrations/20261225070000_client_order/migration.sql'),
     'utf8',
   );
   const backfill = sql.slice(sql.indexOf('INSERT INTO client_order'));
