@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
+import { sameText } from '../common/same-text';
 import type { Prisma, Product, StockMovementKind } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -256,7 +257,7 @@ export class ProductsService {
       where: {
         locationId,
         status: 'active',
-        ...(supplier ? { supplier: { equals: supplier, mode: 'insensitive' as const } } : {}),
+        ...(supplier ? { supplier: sameText(supplier) } : {}),
       },
       orderBy: [{ active: 'desc' }, { name: 'asc' }, { id: 'asc' }],
     });

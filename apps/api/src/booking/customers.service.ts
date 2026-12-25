@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
+import { hasText, likeText } from '../common/same-text';
 import type { Customer, PaymentMethod, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
@@ -93,10 +94,10 @@ export class CustomersService {
     const search = query.search
       ? {
           OR: [
-            { name: { contains: query.search, mode: 'insensitive' as const } },
+            { name: hasText(query.search) },
             // Task 622: phones are kept without spaces, brackets and dashes.
-            { phone: { contains: query.search.replace(/[\s()-]/g, '') } },
-            { email: { contains: query.search.toLowerCase() } },
+            { phone: { contains: likeText(query.search.replace(/[\s()-]/g, '')) } },
+            { email: { contains: likeText(query.search.toLowerCase()) } },
             { tags: { has: query.search } },
           ],
         }
@@ -353,9 +354,9 @@ export class CustomersService {
           query.search
             ? {
                 OR: [
-                  { name: { contains: query.search, mode: 'insensitive' as const } },
-                  { phone: { contains: query.search.replace(/\s/g, '') } },
-                  { email: { contains: query.search.toLowerCase() } },
+                  { name: hasText(query.search) },
+                  { phone: { contains: likeText(query.search.replace(/\s/g, '')) } },
+                  { email: { contains: likeText(query.search.toLowerCase()) } },
                 ],
               }
             : {},

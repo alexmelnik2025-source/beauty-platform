@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { cut, storable } from './seller-products';
 
 /**
  * Task Q4 (part 3): reads a seller's product feed — Google Merchant XML (RSS or Atom), Ceneo XML
@@ -50,13 +51,13 @@ const ENTITIES: Record<string, string> = {
 /** Text of an XML node: CDATA kept as is, entities decoded, tags inside dropped. */
 function xmlText(raw: string): string {
   let out = '';
-  const parts = raw.split(/(<!\[CDATA\[[\s\S]*?\]\]>)/);
+  const parts = raw.split(/(<!\[CDATA\[[\s\S]*?(?:\]\]>|$))/);
   for (const part of parts) {
     if (part.startsWith('<![CDATA[')) {
-      out += part.slice(9, -3);
+      out += part.slice(9).replace(/\]\]>$/, '');
     } else {
       out += part
-        .replace(/<[^>]*>/g, '')
+        .replace(/<[^<>]*>/g, '')
         .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
           if (code[0] === '#') {
             const n =
@@ -69,18 +70,33 @@ function xmlText(raw: string): string {
         });
     }
   }
-  return out.trim();
+  return storable(out).trim();
 }
 
 const escape = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Every `<tag …>inner</tag>` (and `<tag …/>`) at any depth: attributes and inner text. */
 function blocks(xml: string, tag: string): { attrs: string; inner: string }[] {
-  const re = new RegExp(
-    `<${escape(tag)}(\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</${escape(tag)}\\s*>)`,
-    'g',
-  );
-  return [...xml.matchAll(re)].map((m) => ({ attrs: m[1] ?? '', inner: m[2] ?? '' }));
+  const open = new RegExp(`<${escape(tag)}(\\s[^<>]*?)?(/?)>`, 'g');
+  const close = new RegExp(`</${escape(tag)}\\s*>`, 'g');
+  const found: { attrs: string; inner: string }[] = [];
+  // One pass: a file whose tags never close must not be searched to its end for each of them.
+  let closed = true;
+  for (let start = open.exec(xml); start; start = open.exec(xml)) {
+    const [, attrs = '', empty] = start;
+    if (empty) {
+      found.push({ attrs, inner: '' });
+      continue;
+    }
+    if (!closed) continue;
+    close.lastIndex = open.lastIndex;
+    const end = close.exec(xml);
+    closed = end !== null;
+    if (!end) continue;
+    found.push({ attrs, inner: xml.slice(open.lastIndex, end.index) });
+    open.lastIndex = close.lastIndex;
+  }
+  return found;
 }
 
 /** The text of the first of the named child nodes that has some. */
@@ -108,7 +124,20 @@ interface Price {
 }
 
 /** Prices are kept as 32-bit integers in grosze; more is a code in the wrong column. */
-const MAX_PRICE = 2 ** 31 / 100 - 1;
+export const MAX_PRICE = 2 ** 31 / 100 - 1;
+
+/** The most pieces a product can have. */
+export const MAX_STOCK = 100_000;
+
+/** Currencies written with a sign instead of the ISO code. */
+const SIGNS: [RegExp, string][] = [
+  [/zł/i, 'PLN'],
+  [/€/, 'EUR'],
+  [/£/, 'GBP'],
+  [/\$/, 'USD'],
+  [/kč/i, 'CZK'],
+  [/₴/, 'UAH'],
+];
 
 /** "1 299,00", "1,299.00", "49.9900" → the number as JavaScript writes it; null = not sure. */
 function plainNumber(text: string): string | null {
@@ -137,7 +166,9 @@ export function parsePrice(value: string | null): Price {
   const price = Number(text);
   if (text === null || price > MAX_PRICE) return { price: null, currency: null, unclear: true };
   const currency =
-    /\b([A-Z]{3})\b/.exec(value.toUpperCase())?.[1] ?? (/zł/i.test(value) ? 'PLN' : null);
+    SIGNS.find(([sign]) => sign.test(value))?.[1] ??
+    /(?<!\p{L})[A-Z]{3}(?!\p{L})/u.exec(value.toUpperCase())?.[0] ??
+    null;
   return { price, currency };
 }
 
@@ -152,10 +183,17 @@ const priced = ({ price, currency, unclear }: Price) => ({
 const saleOr = (sale: Price, regular: Price) =>
   sale.price !== null || sale.unclear ? sale : regular;
 
+/** "3", "1 200", "10 szt.", "1,5" (whole pieces only) → pieces; null = not said or not a number. */
 const int = (value: string | null): number | null => {
   if (value === null) return null;
-  const n = Number(value.replace(',', '.').trim());
-  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : null;
+  const n = Number(
+    value
+      .trim()
+      .replace(/(?<=\d)\s(?=\d{3}(?!\d))/g, '')
+      .replace(/(?<=\d)\s*\p{L}+\.?$/u, '')
+      .replace(',', '.'),
+  );
+  return Number.isFinite(n) ? Math.min(MAX_STOCK, Math.max(0, Math.floor(n))) : null;
 };
 
 const clean = (value: string | null | undefined): string | null => {
@@ -449,7 +487,7 @@ export function detectFeed(text: string): FeedFormat {
 }
 
 export function parseFeed(text: string): ParsedFeed {
-  const body = withoutBom(text);
+  const body = storable(withoutBom(text));
   const format = detectFeed(body);
   const raw =
     format === 'csv' ? csvRows(body) : format === 'ceneo' ? ceneoRows(body) : googleRows(body);
@@ -457,7 +495,7 @@ export function parseFeed(text: string): ParsedFeed {
   const rows: FeedRow[] = [];
   let unreadable = 0;
   for (const r of raw) {
-    const key = r.key?.slice(0, 64) ?? null;
+    const key = r.key && cut(r.key, 64);
     if (!key || !r.name.trim() || seen.has(key)) {
       unreadable += 1;
       continue;
