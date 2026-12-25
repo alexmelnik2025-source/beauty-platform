@@ -192,7 +192,10 @@ for (const width of [320, 390]) {
         await enlarge(page.getByText('Clay PF1', { exact: true }), width);
         await page.getByRole('button', { name: /^Clay PF1/ }).click();
         await page.getByRole('button', { name: '100 ml', exact: true }).click();
-        await expect(page.getByText(/^140 /)).toHaveCSS('text-decoration-line', 'line-through');
+        await expect(page.getByText(/^140 /).filter({ visible: true })).toHaveCSS(
+          'text-decoration-line',
+          'line-through',
+        );
         await page.getByRole('button', { name: /Do koszyka · 120/ }).click();
         await expect(
           page.getByRole('dialog').getByText('Clay PF1 · 100 ml', { exact: true }),

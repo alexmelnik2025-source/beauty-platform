@@ -1,3 +1,4 @@
+import { money } from '../loyalty';
 import { simpleShopWords } from './simpleShopWords';
 import { useScreenLifetime } from './HistoryScreen';
 import { matchesSettings, useInlineError } from './SalonDraft';
@@ -63,10 +64,10 @@ export function ShippingSettingsCard({
   const [priceDraft, setPrice] = useState<string>();
   const [thresholdDraft, setThreshold] = useState<string>();
   const [noteDraft, setNote] = useState<string>();
-  const price = priceDraft ?? String((location.shippingPriceGrosze ?? 0) / 100);
+  const price = priceDraft ?? money(location.shippingPriceGrosze ?? 0);
   const threshold =
     thresholdDraft ??
-    (location.freeShippingFromGrosze == null ? '' : String(location.freeShippingFromGrosze / 100));
+    (location.freeShippingFromGrosze == null ? '' : money(location.freeShippingFromGrosze));
   const note = noteDraft ?? location.shippingNote ?? '';
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [saved, setSaved] = useState(false);

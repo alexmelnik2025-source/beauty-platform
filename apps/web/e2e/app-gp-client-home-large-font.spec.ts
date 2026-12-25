@@ -129,6 +129,8 @@ test('home categories, location and salon search fit at 200%', async ({ page }) 
   await tap(button(page, homeWords('pl').search));
   const search = page.getByRole('searchbox', { name: t.catalog.search });
   await fits(search);
+  // The city chosen on the start screen is where the search begins.
+  await expect(search).toHaveValue(salon.city);
   const results = page.waitForResponse(
     (response) => new URL(response.url()).searchParams.get('q') === 'Studio',
   );

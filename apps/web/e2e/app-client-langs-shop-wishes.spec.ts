@@ -266,7 +266,9 @@ for (const { code, tag, t, name } of locales) {
       const title = page.getByRole('heading', { name: product.name });
       await expect(title).toHaveCSS('font-size', '33.8px');
       await expectReadable(title);
-      await expectReadable(page.getByText(marketPrice, { exact: true }).locator('..'));
+      await expectReadable(
+        page.getByText(marketPrice, { exact: true }).filter({ visible: true }).locator('..'),
+      );
       await expectReadable(page.getByRole('button', { name: cartText[code].pickup }));
       await page.getByRole('button', { name: t.shop.backToShop }).click();
       await page.getByLabel(t.shop.search).fill('missing');

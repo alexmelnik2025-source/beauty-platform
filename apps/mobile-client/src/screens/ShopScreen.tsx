@@ -357,10 +357,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
         ) : null}
         {/* Keep the virtualized list and its scroll position while viewing a product. */}
         {!ticket && !showOrders && (
-          <View
-            key={country}
-            style={{ flex: 1, display: open && !pending && !blocked ? 'none' : 'flex' }}
-          >
+          <View style={{ flex: 1, display: open && !pending && !blocked ? 'none' : 'flex' }}>
             <MarketCatalog
               tabs={<MarketTabs {...tabs} />}
               t={t}
@@ -391,8 +388,8 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
                 void change(id, items, offer && inBasket(chosen, offer) ? 0 : 1);
               }}
               onCart={() => setSheet({})}
-              // While the modal is open the catalogue must not enable the root tab swipe.
-              onBack={sheet ? closeSheet : props.onBack}
+              // Under a product or a modal the catalogue must not enable the root tab swipe.
+              onBack={sheet ? closeSheet : open ? () => setOpen(null) : props.onBack}
               onRetry={stock.retry}
             />
           </View>

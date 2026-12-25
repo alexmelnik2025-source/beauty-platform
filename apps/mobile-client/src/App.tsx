@@ -195,12 +195,12 @@ export default function App() {
   );
   // Task 370: "Otwarte teraz (n)" on the start screen — the catalogue with the filter on.
   const openCatalogOpenNow = useCallback(
-    () => setFinderPath([{ kind: 'catalog', openNow: true }]),
+    (query?: string) => setFinderPath([{ kind: 'catalog', openNow: true, query }]),
     [],
   );
   // Task 379: "★ Najlepiej oceniane" on the start screen — the best rated salons first.
   const openCatalogBestRated = useCallback(
-    () => setFinderPath([{ kind: 'catalog', bestRated: true }]),
+    (query?: string) => setFinderPath([{ kind: 'catalog', bestRated: true, query }]),
     [],
   );
   const openBooking = useCallback(
@@ -406,7 +406,9 @@ export default function App() {
                       t={t}
                       recent={recent}
                       onOpen={openRecent}
-                      onSearch={(specialty) => setFinderPath([{ kind: 'catalog', specialty }])}
+                      onSearch={(specialty, query) =>
+                        setFinderPath([{ kind: 'catalog', specialty, query }])
+                      }
                       onOpenNow={openCatalogOpenNow}
                       onBestRated={openCatalogBestRated}
                       onClear={clearRecent}
