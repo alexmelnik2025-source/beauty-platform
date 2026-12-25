@@ -32,6 +32,8 @@ export default function OrderPage({ params }: { params: Promise<{ token: string 
   const [failure, setFailure] = useState('');
   const [attempt, retry] = useState(0);
   useEffect(() => {
+    const refresh = () => retry((n) => n + 1);
+    window.addEventListener('focus', refresh);
     let live = true;
     setOrder(null);
     setFailure('');
@@ -43,6 +45,7 @@ export default function OrderPage({ params }: { params: Promise<{ token: string 
         if (live) setFailure(errorText(t, e));
       });
     return () => {
+      window.removeEventListener('focus', refresh);
       live = false;
     };
   }, [token, t, attempt]);

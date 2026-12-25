@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatDay, formatPrice } from '@/lib/time';
@@ -27,13 +27,73 @@ export function WaitlistOfferView({ token }: { token: string }) {
   const [phoneProblem, setPhoneProblem] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [zone, setZone] = useState<string>();
+  const request = useRef(0);
+  // An older read must never overwrite a later answer.
+  const refresh = useCallback(
+    async (initial = false) => {
+      const id = ++request.current;
+      try {
+        const current = await api<WaitlistOffer>(`/v1/public/waitlist-offers/${token}`, {
+          auth: false,
+        });
+        if (id === request.current) {
+          const expired =
+            current.status === 'offered' &&
+            current.expiresAt &&
+            Date.parse(current.expiresAt) <= Date.now();
+          setOffer(expired ? { ...current, status: 'missed' } : current);
+          setError((previous) => (current.status === 'booked' ? null : previous));
+        }
+      } catch (err) {
+        if (id === request.current && (initial || (err instanceof ApiError && err.status === 404)))
+          setMissing(true);
+      }
+    },
+    [token],
+  );
+
   useEffect(() => {
-    api<WaitlistOffer>(`/v1/public/waitlist-offers/${token}`, { auth: false })
-      .then(setOffer)
-      .catch(() => setMissing(true));
-  }, [token]);
+    void refresh(true);
+    return () => {
+      request.current++;
+    };
+  }, [refresh]);
+
+  const slug = offer?.salon.slug;
+  useEffect(() => {
+    if (!slug) return;
+    let live = true;
+    api<{ timezone: string }>(`/v1/public/locations/${encodeURIComponent(slug)}`, { auth: false })
+      .then((location) => {
+        if (live) setZone(location.timezone);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [slug]);
+
+  const deadline = offer?.expiresAt ? Date.parse(offer.expiresAt) : Infinity;
+  useEffect(() => {
+    if (busy || offer?.status !== 'offered') return;
+    const update = () => void refresh();
+    window.addEventListener('focus', update);
+    const delay = deadline - Date.now();
+    const timer = Number.isFinite(delay)
+      ? window.setTimeout(() => {
+          setOffer((current) => (current === offer ? { ...offer, status: 'missed' } : current));
+          update();
+        }, delay)
+      : undefined;
+    return () => {
+      window.removeEventListener('focus', update);
+      window.clearTimeout(timer);
+    };
+  }, [busy, deadline, offer, refresh]);
 
   async function answer(kind: 'accept' | 'decline') {
+    if (busy || Date.now() >= deadline) return;
     // Task 705: an empty phone is said under the field (the button was silently switched off).
     if (kind === 'accept' && offer?.needsPhone && !phone.trim()) {
       setError(null);
@@ -41,6 +101,7 @@ export function WaitlistOfferView({ token }: { token: string }) {
       document.getElementById('offer-phone')?.focus();
       return;
     }
+    request.current++;
     setBusy(true);
     setError(null);
     setPhoneProblem('');
@@ -66,9 +127,7 @@ export function WaitlistOfferView({ token }: { token: string }) {
       }
       setError({ kind, text: errorText(t, err) });
       // The time may be gone meanwhile: show what it is now.
-      api<WaitlistOffer>(`/v1/public/waitlist-offers/${token}`, { auth: false })
-        .then(setOffer)
-        .catch(() => undefined);
+      await refresh();
     } finally {
       setBusy(false);
     }
@@ -84,9 +143,12 @@ export function WaitlistOfferView({ token }: { token: string }) {
   if (!offer) return <Spinner />;
 
   const until = offer.expiresAt
-    ? new Intl.DateTimeFormat(tag, { hour: '2-digit', minute: '2-digit' }).format(
-        new Date(offer.expiresAt),
-      )
+    ? new Intl.DateTimeFormat(tag, {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: zone ?? 'UTC',
+        ...(!zone && { timeZoneName: 'short' }),
+      }).format(new Date(offer.expiresAt))
     : '';
   const statusText: Partial<Record<WaitlistOffer['status'], string>> = {
     booked: t.waitlist.offerBooked,
