@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type LoyaltyProgram } from '../api';
 import { toggled } from '../bonusRules';
 import {
@@ -277,7 +277,8 @@ export function EarnRulesSection(props: {
             ))}
             {!results.length && <Text style={styles.muted}>{w.noResults}</Text>}
           </View>
-          <Text style={styles.muted}>
+          {/* Collapse spaces at line breaks in the web preview. */}
+          <Text style={{ ...styles.muted, ...(Platform.OS === 'web' && { whiteSpace: 'normal' }) }}>
             {base ? w.generalHint : fill(w.groupHint, { rate: general })}
           </Text>
         </LoyaltySheet>
