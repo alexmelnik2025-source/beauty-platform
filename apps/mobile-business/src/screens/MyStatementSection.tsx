@@ -89,6 +89,11 @@ function MonthlyStatement({ api, orgId, locationId, month, t, locale }: Props & 
   );
 }
 
+// Let large amounts wrap between thousands groups without splitting a group or the cents.
+function wrapAmount(amount: string) {
+  return amount.replace(/(\d)([,\u00a0\u202f])(?=\d{3})/g, '$1$2\u200b');
+}
+
 export function StatementResult({
   row,
   error,
@@ -115,6 +120,7 @@ export function StatementResult({
   const money = reportMoney(row.currency, locale);
   const percentLabel = (label: string, percent: number) =>
     fill(label, { percent: percent.toLocaleString(locale) });
+  const payout = money(row.payoutGrosze);
   const lines = [
     [labels.visits, String(row.visits)],
     [labels.revenue, money(row.revenueGrosze)],
@@ -137,10 +143,10 @@ export function StatementResult({
   ];
   return (
     <View style={styles.details}>
-      <Text style={styles.payout}>
-        {labels.payout} · {money(row.payoutGrosze)}
+      <Text accessibilityLabel={labels.payout + ' · ' + payout} style={styles.payout}>
+        {labels.payout} · {wrapAmount(payout)}
       </Text>
-      {lines.map(([label, amount]) => (
+      {lines.map(([label, amount = '']) => (
         <View
           key={label}
           accessible
@@ -148,7 +154,7 @@ export function StatementResult({
           style={styles.line}
         >
           <Text style={styles.label}>{label}</Text>
-          <Text style={styles.amount}>{amount}</Text>
+          <Text style={styles.amount}>{wrapAmount(amount)}</Text>
         </View>
       ))}
     </View>

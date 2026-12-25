@@ -119,6 +119,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 6,
   },
-  title: { fontSize: 26, fontWeight: '700', color: colors.ink, flexShrink: 1 },
+  title: {
+    fontSize: 26,
+    fontWeight: '700',
+    color: colors.ink,
+    maxWidth: '100%',
+    minWidth: 0,
+    flexShrink: 1,
+  },
   date: { fontSize: 14, color: colors.muted, flexShrink: 1 },
 });
