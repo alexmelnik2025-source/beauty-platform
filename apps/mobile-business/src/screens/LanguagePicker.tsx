@@ -1,6 +1,6 @@
 import { chipStyles } from './chipStyles';
 import { memo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
 import { LANGUAGE_NAMES, LOCALES, type Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
@@ -19,9 +19,10 @@ export const LanguagePicker = memo(function LanguagePicker({
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const { fontScale } = useWindowDimensions();
   const choiceHandled = useRef(false);
   return (
-    <View style={styles.picker}>
+    <View style={[styles.picker, open && fontScale >= 1.5 && styles.fullWidth]}>
       <Button
         kind="secondary"
         label={`${codes[locale]} ${open ? '▴' : '▾'}`}
@@ -35,7 +36,11 @@ export const LanguagePicker = memo(function LanguagePicker({
         }}
       />
       {open ? (
-        <View style={styles.options} role="group" accessibilityLabel={t.language}>
+        <View
+          style={[styles.options, fontScale >= 1.5 && styles.fullWidth]}
+          role="group"
+          accessibilityLabel={t.language}
+        >
           {LOCALES.map((language) => (
             <Pressable
               key={language}
@@ -66,6 +71,7 @@ export const LanguagePicker = memo(function LanguagePicker({
 
 const styles = StyleSheet.create({
   picker: { alignSelf: 'flex-start', alignItems: 'flex-start', maxWidth: '100%' },
+  fullWidth: { width: '100%' },
   options: { gap: 4, maxWidth: '100%' },
   option: {
     ...chipStyles.button,
