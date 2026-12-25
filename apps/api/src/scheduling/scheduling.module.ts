@@ -1,3 +1,4 @@
+import { PromoCodesController } from './promo-codes.controller';
 import { Module } from '@nestjs/common';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { AvailabilityService } from './availability.service';
@@ -35,6 +36,7 @@ import {
     StaffPhotoController,
     PublicPhotosController,
     HappyHoursController,
+    PromoCodesController,
     StaffPricesController,
   ],
   providers: [

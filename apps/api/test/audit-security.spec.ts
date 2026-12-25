@@ -197,7 +197,20 @@ describe('one client cannot reach another client’s visit (SEC-CLI-01)', () => 
       include: { productReservations: true },
     });
 
+    await ctx
+      .http()
+      .post(base + '/promo-codes')
+      .set(owner.auth)
+      .send({ code: 'ZIMA20', percent: 20, amountGrosze: null, serviceIds: [], validUntil: null })
+      .expect(201);
+
     const calls: Record<string, () => ReturnType<ReturnType<TestContext['http']>['get']>> = {
+      'PUT /v1/client/appointments/:id/promo-code': () =>
+        ctx
+          .http()
+          .put(`/v1/client/appointments/${visit.id}/promo-code`)
+          .set(ewa)
+          .send({ code: 'ZIMA20' }),
       'GET /v1/client/appointments/:id': () =>
         ctx.http().get(`/v1/client/appointments/${visit.id}`).set(ewa),
       'POST /v1/client/appointments/:id/cancel': () =>

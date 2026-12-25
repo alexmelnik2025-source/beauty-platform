@@ -1,3 +1,5 @@
+import { PromoCodesScreen } from './PromoCodesScreen';
+import { promoWords } from '../promoWords';
 import { screenRead } from '../network';
 import { SalonReadCache } from './HistoryScreen';
 import { FormScrollView as ScrollView } from '../FormScrollView';
@@ -69,6 +71,7 @@ export function HappyHoursScreen(props: {
   const [info, setInfo] = useState('');
   const [largeText, setLargeText] = useState(false);
   const [staffExpanded, setStaffExpanded] = useState(false);
+  const [codes, setCodes] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [problem, setProblem] = useState<
     import('../happyHours').RuleProblem | 'lastMinuteHours' | null
@@ -134,12 +137,13 @@ export function HappyHoursScreen(props: {
   }, [api, salon, selection, t, attempt]);
 
   useEffect(() => {
+    if (codes) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack]);
+  }, [onBack, codes]);
 
   async function save(
     change: Parameters<typeof mergePromotion>[1],
@@ -215,12 +219,38 @@ export function HappyHoursScreen(props: {
     setError('');
   }
 
+  if (codes)
+    return (
+      <PromoCodesScreen
+        {...props}
+        key={salon.locationId}
+        services={serviceNames}
+        onBack={() => setCodes(false)}
+      />
+    );
+
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       <View style={styles.row}>
         <Button kind="link" label={h.back} onPress={onBack} />
       </View>
       <Heading>{h.title}</Heading>
+      {!form && !choosing && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={promoWords[props.locale].title}
+          style={[
+            styles.staffToggle,
+            { padding: 14, backgroundColor: colors.card, borderRadius: 14 },
+          ]}
+          onPress={() => setCodes(true)}
+        >
+          <Text style={[styles.name, { flexShrink: 1 }]}>{promoWords[props.locale].title}</Text>
+          <Text aria-hidden style={styles.name}>
+            ›
+          </Text>
+        </Pressable>
+      )}
       {info ? (
         <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
           {info}

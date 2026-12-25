@@ -83,6 +83,8 @@ export async function checkout(
   input: z.infer<typeof checkoutSchema>,
   userId: string,
 ) {
+  if (visit.promoCodeId && input.discountGrosze)
+    throw new AppException(HttpStatus.CONFLICT, 'PROMO_NOT_COMBINABLE', 'One discount per visit');
   const services = await extraServices(tx, visit, input.serviceIds);
   if (services.length !== input.serviceIds.length) throw versionConflict();
   const priceGrosze = visit.priceGrosze + services.reduce((s, p) => s + p.priceGrosze, 0);

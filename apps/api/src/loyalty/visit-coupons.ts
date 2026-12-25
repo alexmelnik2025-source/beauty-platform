@@ -1,3 +1,4 @@
+import { clearPromo } from '../booking/visit-promo';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
 import type { VisitCouponsResponse } from '../booking/booking.responses';
@@ -44,6 +45,7 @@ type CouponTerms = Pick<
 type Applied = Pick<LoyaltyCoupon, 'id' | 'kind' | 'discountGrosze'>;
 
 export interface VisitPrice {
+  promoDiscountGrosze?: number;
   serviceId: string;
   priceGrosze: number;
 }
@@ -87,11 +89,12 @@ export function couponDiscount(
     const own = Math.floor((visit.priceGrosze * (coupon.discountPercent ?? 0)) / 100);
     amount = Math.min(own, cap, left);
   }
-  if (amount <= 0) return none('NO_DISCOUNT');
+  if (amount <= (visit.promoDiscountGrosze ?? 0)) return none('NO_DISCOUNT');
   return { discountGrosze: amount, problem: null };
 }
 
 export interface CouponVisit {
+  promoDiscountGrosze?: number;
   id: string;
   organizationId: string;
   serviceId: string;
@@ -318,7 +321,7 @@ export class VisitCoupons {
         tierDiscountGrosze: 0,
       },
       data: {
-        discountGrosze: { increment: tier.discountGrosze },
+        ...discountUpdate(visit, tier.discountGrosze),
         tierDiscountGrosze: tier.discountGrosze,
         tierName: tier.name,
         tierDiscountPercent: tier.discountPercent,
@@ -454,7 +457,7 @@ export class VisitCoupons {
         status: { in: ['confirmed', 'completed'] },
         paidAt: null,
       },
-      data: { discountGrosze: { increment: discountGrosze }, version: { increment: 1 } },
+      data: { ...discountUpdate(visit, discountGrosze), version: { increment: 1 } },
     });
     // The checks before the transaction passed, so someone changed the visit meanwhile.
     if (visitChanged.count !== 1) throw changedMeanwhile();
@@ -541,6 +544,13 @@ export class VisitCoupons {
       },
     });
   }
+}
+
+/** A better personal coupon or tier replaces a promo, even when loyalty stacking is enabled. */
+function discountUpdate(visit: CouponVisit, amount: number) {
+  return visit.promoDiscountGrosze
+    ? { ...clearPromo, discountGrosze: amount }
+    : { discountGrosze: { increment: amount } };
 }
 
 const NO_TIER = { tierDiscountGrosze: 0, tierName: null, tierDiscountPercent: null } as const;

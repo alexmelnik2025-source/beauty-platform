@@ -1,3 +1,5 @@
+import { promoFields, quotePromo, recheckMovedPromo, promoSnapshotFields } from './visit-promo';
+import type { PromoRequest } from './promo.schemas';
 import { locationWithMenu, type MenuRow } from '../organizations/location-drinks';
 import { randomInt } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -469,6 +471,7 @@ export class PublicBookingService {
         needsApproval,
         owedGrosze,
         products: input.products,
+        promoCode: input.promoCode,
       });
       await tx.verificationCode.delete({ where: { id: code.id } });
       // "My visits" is keyed by email: sign in only when the code went to that email.
@@ -540,6 +543,7 @@ export class PublicBookingService {
         owedGrosze,
         bookedInApp,
         products: input.products,
+        promoCode: input.promoCode,
       });
       if (input.bonusGrosze) {
         if (confirmed.startAt.getTime() <= Date.now()) throw tooLate();
@@ -734,6 +738,7 @@ export class PublicBookingService {
           times,
           appointment.version,
           async (tx, version) => {
+            await recheckMovedPromo(tx, appointment, staffId, input.start, this.happyHours);
             await this.writer.event(tx, appointment.id, 'rescheduled', 'customer', null, {
               from: appointment.startAt.toISOString(),
               to: times.startAt.toISOString(),
@@ -767,7 +772,7 @@ export class PublicBookingService {
    */
   private async complete(
     tx: Prisma.TransactionClient,
-    hold: { id: string; location: Location },
+    hold: Appointment & { location: Location },
     contact: HoldContact,
     opts: {
       emailConfirmed: boolean;
@@ -779,6 +784,7 @@ export class PublicBookingService {
       owedGrosze?: number | null;
       /** Owner's rule 30.11.2026: confirmed through the client app's session → earns loyalty. */
       bookedInApp?: boolean;
+      promoCode?: PromoRequest;
       /** "Dodaj produkt do wizyty" (owner 06.12.2026): products to put aside for this visit. */
       products?: readonly { productId: string; quantity: number }[];
     },
@@ -853,6 +859,9 @@ export class PublicBookingService {
       where: { id: hold.id },
       data: {
         customerId: customer.id,
+        ...(opts.promoCode
+          ? await promoFields(tx, { ...hold, customerId: customer.id }, opts.promoCode)
+          : {}),
         ...wishes,
         ...(needsApproval ? { approvalRequestedAt: new Date() } : {}),
         ...(owedGrosze !== null ? { owedGrosze } : {}),
@@ -1021,6 +1030,24 @@ export class PublicBookingService {
     throw payFirst(mark, hold, emailConfirmed);
   }
 
+  /** Share one budget across preview, confirmation and later application. */
+  limitPromoAttempts(ip: string | undefined, personId?: string) {
+    this.limiter.hit(`promo:ip:${ip}`, 30, 10 * MINUTE_MS);
+    if (personId) this.limiter.hit(`promo:person:${personId}`, 12, 10 * MINUTE_MS);
+  }
+
+  async previewPromo(id: string, token: string, code: string, email?: string) {
+    const hold = await this.activeHold(id, token);
+    // Only the signed-in route can look up a customer's prior redemptions.
+    const customer = email
+      ? await this.prisma.customer.findUnique({
+          where: { organizationId_email: { organizationId: hold.location.organizationId, email } },
+          select: { id: true },
+        })
+      : null;
+    return quotePromo(this.prisma, { ...hold, customerId: customer?.id ?? null }, code);
+  }
+
   async holdBonus(id: string, token: string, email: string) {
     const hold = await this.activeHold(id, token);
     const customer = await this.prisma.customer.findUnique({
@@ -1125,6 +1152,7 @@ export class PublicBookingService {
     return {
       id: a.id,
       status: a.status,
+      ...promoSnapshotFields(a),
       start: a.startAt.toISOString(),
       end: a.endAt.toISOString(),
       date: local.date,
