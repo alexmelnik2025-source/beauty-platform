@@ -1,3 +1,6 @@
+import { ClientScreen } from '../src/screens/ClientScreen';
+import { createDraftStore, FormDrafts } from '../src/formDrafts';
+import type { CustomerDetail } from '../src/api';
 import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { act, createElement as h, type ReactNode } from 'react';
 import { BusinessApi, type Calendar, type Location } from '../src/api';
@@ -276,4 +279,44 @@ it('applies filters in ClientFiltersSheet and resets the selection and customer 
   await press(t.clientCard.cancel);
   expect(texts()).not.toContain(c.filters);
   expect(control(c.filters + ' (0)')).toBeDefined();
+});
+
+it('discards local notes when a staff member reopens a client erased by the owner', async () => {
+  Object.assign(window, { addEventListener: jest.fn(), removeEventListener: jest.fn() });
+  const store = createDraftStore();
+  store.set('client.a.editing', false, true);
+  store.set('client.a.note', '', 'Private note');
+  store.set('client.b.note', '', 'Other client');
+  jest.spyOn(api, 'customer').mockResolvedValue({
+    id: 'a',
+    name: 'Anonymous',
+    anonymizedAt: '2026-12-22T09:00:00Z',
+    phone: null,
+    email: null,
+    note: null,
+    tags: [],
+    marketingConsent: null,
+    visits: [],
+    summary: { lastVisitAt: null },
+    products: { purchases: [], totals: [] },
+  } as unknown as CustomerDetail);
+  jest.spyOn(api, 'permissions').mockRejectedValue(new Error());
+  await render(
+    h(FormDrafts, {
+      store,
+      children: h(ClientScreen, {
+        api,
+        t,
+        salon: { ...salon, role: 'staff' },
+        id: 'a',
+        locale: 'pl',
+        timeZone,
+        onBack: jest.fn(),
+      }),
+    }),
+  );
+  expect(texts()).toContain(t.clients.contactsHidden);
+  expect([...mockMounted].map((item) => item.label)).not.toContain(t.clients.save);
+  expect(store.get('client.a.note')).toBeUndefined();
+  expect(store.get('client.b.note')?.value).toBe('Other client');
 });
