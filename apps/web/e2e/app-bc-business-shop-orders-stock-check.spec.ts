@@ -1,3 +1,4 @@
+import { openImport } from './product-import';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
@@ -216,6 +217,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await layout(card);
         await button(card, t.products.cancel).click();
         await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+        await openImport(page, locale);
         await button(page, t.day.refresh + ': ' + t.shop.base.title).click();
         const status = page.getByRole('group', { name: t.shop.base.title });
         await expect(status).toContainText(t.shop.base.off);

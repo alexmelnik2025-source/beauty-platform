@@ -1,0 +1,526 @@
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  FlatList,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ApiError, type BusinessApi, type Locale } from '../api';
+import { baseErrorText } from '../baseStatus';
+import { formatPrice } from '../day';
+import { errorText } from '../errors';
+import { fill, type Dictionary } from '../i18n';
+import { OfflineBanner } from '../OfflineBanner';
+import {
+  basePreview,
+  importSelected,
+  type ImportRow,
+  type ImportSummary,
+  type Preview,
+} from '../productImport';
+import { BusinessNetworkContext, Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { BaseStatusCard, SourceMark, statusCache } from './BaseStatusCard';
+import { useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
+import { importWords, foundProducts } from './importWords';
+import type { SalonChoice } from './SalonsScreen';
+import { simpleShopWords } from './simpleShopWords';
+import { shopPolicyWords } from './shopPolicyWords';
+
+type Props = {
+  api: BusinessApi;
+  salon: SalonChoice;
+  t: Dictionary;
+  locale: Locale;
+  onClose: () => void;
+  onSynced?: () => void;
+};
+
+export default function ProductImportScreen({ api, salon, t, locale, onClose, onSynced }: Props) {
+  const w = importWords[locale];
+  const shop = simpleShopWords[locale];
+  const network = useContext(BusinessNetworkContext)!;
+  const notice = useSyncExternalStore(network.subscribe, network.snapshot);
+  const lifetime = useScreenLifetime(salon);
+  const service = useMemo(() => api.productImport(salon.orgId, salon.locationId), [api, salon]);
+  const [ready, setReady] = useState(false);
+  const [source, setSource] = useState<'base' | 'file'>('base');
+  const [attempt, retry] = useState(0);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [inSalonShop, showInSalon] = useState(true);
+  const [online, showInMarket] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [selected, setSelected] = useState(() => new Set<string>());
+  const [busy, setBusy] = useState(false);
+  const [summary, setSummary] = useState<ImportSummary | null>(null);
+  const picking = useRef(false);
+
+  function show(next: Preview) {
+    setPreview(next);
+    setSelected(new Set(next.products.map((p) => p.key)));
+  }
+
+  useEffect(() => {
+    if (source !== 'base' || !ready || preview) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setError('');
+    setLoading(true);
+    basePreview((page) => withNetworkTimeout(service.page(page, signal), signal)).then(
+      (result) => {
+        if (!signal.aborted) {
+          setLoading(false);
+          show(result);
+        }
+      },
+      (cause) => {
+        if (!signal.aborted) {
+          setLoading(false);
+          setError(importError(cause, t, locale));
+        }
+      },
+    );
+    return () => controller.abort();
+  }, [service, source, ready, attempt, locale, t, preview]);
+
+  async function pick() {
+    if (picking.current) return;
+    picking.current = true;
+    const signal = lifetime.current!.signal;
+    let readingFile = false;
+    try {
+      const picker = await import('expo-document-picker');
+      const result = await picker.getDocumentAsync({
+        type: ['text/csv', 'text/xml', 'application/xml', 'text/plain', 'application/vnd.ms-excel'],
+        copyToCacheDirectory: true,
+        base64: false,
+      });
+      if (signal.aborted || result.canceled) return;
+      const asset = result.assets[0];
+      if (!asset) return;
+      readingFile = true;
+      setSource('file');
+      setError('');
+      setPreview(null);
+      setLoading(true);
+      try {
+        if ((asset.size ?? 0) > 10 * 1024 * 1024) {
+          setError(w.large);
+          return;
+        }
+        const file = asset.file ?? (await (await fetch(asset.uri)).blob());
+        const type = /\.xml$/i.test(asset.name) ? 'application/xml' : 'text/csv';
+        const feed = await withNetworkTimeout(service.preview(file, type, signal), signal);
+        if (!feed.feedId || !Array.isArray(feed.products)) throw new Error('Invalid feed');
+        if (!signal.aborted) show(feed);
+      } finally {
+        if (asset.file) URL.revokeObjectURL(asset.uri);
+      }
+    } catch (cause) {
+      if (!signal.aborted) setError(importError(cause, t, locale));
+    } finally {
+      picking.current = false;
+      if (readingFile && !signal.aborted) setLoading(false);
+    }
+  }
+
+  async function submit() {
+    if (!preview || !selected.size || busy) return;
+    const signal = lifetime.current!.signal;
+    Keyboard.dismiss();
+    setBusy(true);
+    setError('');
+    try {
+      const result = await importSelected(
+        service,
+        preview,
+        selected,
+        { inSalonShop, online },
+        signal,
+      );
+      if (!signal.aborted) setSummary(result);
+    } catch (cause) {
+      if (!signal.aborted) setError(importError(cause, t, locale));
+    } finally {
+      // A previous batch may have succeeded even if the last response was lost.
+      statusCache.clear(salon);
+      onSynced?.();
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+
+  function back() {
+    if (busy) return;
+    if (choosing && !summary) {
+      setError('');
+      setChoosing(false);
+    } else onClose();
+  }
+
+  const enabled = source === 'base' && ready;
+  return (
+    <Modal onRequestClose={back}>
+      <SafeAreaView style={styles.page}>
+        <KeyboardAvoidingView
+          style={styles.page}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <OfflineBanner t={t} notice={notice} />
+          {!summary && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={back}
+              style={styles.back}
+            >
+              <Text style={styles.name}>
+                {choosing ? t.shop.back : '‹ ' + t.navigation.shopSettingsTab}
+              </Text>
+            </Pressable>
+          )}
+          {summary ? (
+            <ScrollView contentContainerStyle={styles.content}>
+              <Heading>{w.result}</Heading>
+              <Card>
+                <Text style={styles.name}>
+                  {w.loaded} · {summary.loaded}
+                </Text>
+                <Text style={styles.name}>
+                  {w.skipped} · {summary.skipped}
+                </Text>
+                {[...summary.reasons].map(([reason, n]) => (
+                  <Text style={styles.hint} key={reason}>
+                    {w[reason]} · {n}
+                  </Text>
+                ))}
+              </Card>
+            </ScrollView>
+          ) : choosing && preview ? (
+            <ProductChoices
+              rows={preview.products}
+              locale={locale}
+              t={t}
+              currency={salon.currency}
+              selected={selected}
+              onChange={setSelected}
+              disabled={busy}
+            />
+          ) : (
+            <ScrollView contentContainerStyle={styles.content}>
+              <Heading>{w.title}</Heading>
+              <Text style={styles.name}>{w.from}</Text>
+              <Card>
+                <BaseStatusCard
+                  api={api}
+                  salon={salon}
+                  t={t}
+                  selected={enabled}
+                  onReady={setReady}
+                  connectedLabel={w.connected}
+                  onSynced={() => onSynced?.()}
+                  onSelect={() => {
+                    if (picking.current || enabled) return;
+                    setPreview(null);
+                    setSource('base');
+                    retry((n) => n + 1);
+                  }}
+                />
+                <Pressable
+                  accessibilityRole="radio"
+                  aria-checked={source === 'file'}
+                  accessibilityState={{ checked: source === 'file' }}
+                  accessibilityLabel={w.file}
+                  style={[styles.row, styles.line]}
+                  onPress={pick}
+                >
+                  <View style={styles.grow}>
+                    <Text style={styles.name}>{w.file}</Text>
+                    <Text style={styles.hint}>{w.sites}</Text>
+                  </View>
+                  <SourceMark checked={source === 'file'} />
+                </Pressable>
+              </Card>
+              {!!error && <ErrorText>{error}</ErrorText>}
+              {enabled && !!error && (
+                <Button kind="secondary" label={t.retry} onPress={() => retry((n) => n + 1)} />
+              )}
+              <Text style={styles.name}>{w.where}</Text>
+              <Card>
+                <Channel label={shop.salon} value={inSalonShop} change={showInSalon} />
+                <Channel label={shop.market} value={online} change={showInMarket} divider />
+              </Card>
+              {loading ? (
+                <Text role="status" style={styles.hint}>
+                  {t.loading}
+                </Text>
+              ) : (
+                preview && (
+                  <Text role="status" accessibilityLiveRegion="polite" style={styles.hint}>
+                    {foundProducts(locale, preview.products.length)}
+                  </Text>
+                )
+              )}
+            </ScrollView>
+          )}
+          <View style={styles.footer}>
+            {choosing && !!error && <ErrorText>{error}</ErrorText>}
+            {summary ? (
+              <Button label={shopPolicyWords[locale].done} onPress={onClose} />
+            ) : choosing ? (
+              <Button
+                label={fill(w.submit, { n: String(selected.size) })}
+                onPress={submit}
+                busy={busy}
+                disabled={!selected.size}
+              />
+            ) : (
+              <Button
+                label={w.next}
+                disabled={loading || !preview?.products.length || (source === 'base' && !ready)}
+                onPress={() => setChoosing(true)}
+              />
+            )}
+          </View>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
+function importError(cause: unknown, t: Dictionary, locale: Locale) {
+  const code = cause instanceof ApiError ? cause.code : undefined;
+  if (code?.startsWith('BASE_')) return baseErrorText(code, t);
+  if (code === 'FEED_TOO_LARGE') return importWords[locale].large;
+  if (code === 'FEED_EMPTY' || code === 'UNSUPPORTED_FEED') return importWords[locale].invalid;
+  return errorText(cause, t) || t.offline.title;
+}
+
+function Channel({
+  value,
+  change,
+  label,
+  divider,
+}: {
+  value: boolean;
+  change: (value: boolean) => void;
+  label: string;
+  divider?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      aria-checked={value}
+      accessibilityLabel={label}
+      onPress={() => change(!value)}
+      style={[styles.row, divider && styles.line]}
+    >
+      <Text style={[styles.grow, styles.name]}>{label}</Text>
+      <View
+        style={{
+          width: 46,
+          height: 28,
+          padding: 3,
+          borderRadius: 14,
+          backgroundColor: value ? colors.ink : colors.line,
+          alignItems: value ? 'flex-end' : 'flex-start',
+        }}
+      >
+        <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: colors.card }} />
+      </View>
+    </Pressable>
+  );
+}
+
+function Check({ value }: { value: boolean | 'mixed' }) {
+  return (
+    <View aria-hidden style={[styles.box, value && styles.checked]}>
+      <Text allowFontScaling={false} style={styles.tick}>
+        {value === 'mixed' ? '−' : value ? '✓' : ''}
+      </Text>
+    </View>
+  );
+}
+
+function ProductChoices({
+  rows,
+  selected,
+  onChange,
+  disabled,
+  currency,
+  t,
+  locale,
+}: {
+  rows: ImportRow[];
+  selected: Set<string>;
+  onChange: (selected: Set<string>) => void;
+  disabled: boolean;
+  currency: string;
+  t: Dictionary;
+  locale: Locale;
+}) {
+  const w = importWords[locale];
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const matches = useMemo(
+    () => (query ? rows.filter((row) => row.name.toLowerCase().includes(query)) : rows),
+    [rows, query],
+  );
+  const all = selected.size === rows.length;
+  const checked = all || (selected.size ? 'mixed' : false);
+  const count = fill(w.count, { n: String(selected.size), total: String(rows.length) });
+  return (
+    <FlatList
+      data={matches}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}
+      ListHeaderComponent={
+        <View style={{ gap: 10, paddingBottom: 4 }}>
+          <Heading>{w.select}</Heading>
+          <TextInput
+            style={styles.search}
+            value={search}
+            accessibilityLabel={w.search}
+            placeholder={w.search}
+            placeholderTextColor={colors.placeholder}
+            onChangeText={setSearch}
+            editable={!disabled}
+            returnKeyType="search"
+          />
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityLabel={w.all}
+            accessibilityValue={{ text: count }}
+            accessibilityState={{ checked, disabled }}
+            aria-checked={checked}
+            disabled={disabled}
+            onPress={() => onChange(new Set(all ? [] : rows.map((row) => row.key)))}
+            style={[styles.row, { flexWrap: 'wrap' }]}
+          >
+            <Check value={checked} />
+            <Text style={[styles.name, { flexGrow: 1, flexShrink: 1 }]}>{w.all}</Text>
+            <Text accessibilityLiveRegion="polite" style={styles.hint}>
+              {count}
+            </Text>
+          </Pressable>
+        </View>
+      }
+      renderItem={({ item, index }) => {
+        const active = selected.has(item.key);
+        const price =
+          item.priceGrosze == null ? '—' : formatPrice(item.priceGrosze, currency, locale);
+        const detail =
+          item.stock == null
+            ? price
+            : price + ' · ' + fill(t.shop.pieces, { n: String(item.stock) });
+        const name = item.name || item.key;
+        return (
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: active, disabled }}
+            aria-checked={active}
+            accessibilityLabel={name + ', ' + detail}
+            disabled={disabled}
+            onPress={() => {
+              const next = new Set(selected);
+              if (active) next.delete(item.key);
+              else next.add(item.key);
+              onChange(next);
+            }}
+            style={[
+              styles.row,
+              styles.product,
+              index > 0 && styles.line,
+              index === 0 && styles.first,
+              index === matches.length - 1 && styles.last,
+            ]}
+          >
+            <Check value={active} />
+            <View aria-hidden style={[styles.thumbnail, !active && styles.dim]}>
+              <View style={styles.placeholder} />
+            </View>
+            <View style={[styles.grow, !active && styles.dim]}>
+              <Text style={styles.name}>{name}</Text>
+              <Text style={styles.hint}>{detail}</Text>
+            </View>
+          </Pressable>
+        );
+      }}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.background },
+  grow: { flex: 1, minWidth: 0 },
+  back: { paddingHorizontal: 16, justifyContent: 'center', marginTop: 8 },
+  content: { padding: 16, gap: 12 },
+  name: { fontSize: 16, fontWeight: '600', color: colors.ink },
+  hint: { fontSize: 14, color: colors.muted },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: 5 },
+  line: { borderTopColor: colors.line, borderTopWidth: 1 },
+  footer: {
+    padding: 12,
+    paddingHorizontal: 16,
+    backgroundColor: colors.card,
+    borderTopColor: colors.line,
+    borderTopWidth: 1,
+    gap: 6,
+  },
+  search: {
+    backgroundColor: colors.card,
+    color: colors.ink,
+    fontSize: 16,
+    padding: 12,
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 14,
+  },
+  box: {
+    width: 26,
+    height: 26,
+    borderWidth: 2,
+    borderRadius: 8,
+    borderColor: colors.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checked: { backgroundColor: colors.ink, borderColor: colors.ink },
+  tick: { color: colors.card, fontSize: 16, fontWeight: '800' },
+  product: {
+    backgroundColor: colors.card,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderColor: colors.line,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+  },
+  first: { borderTopWidth: 1, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  last: { borderBottomWidth: 1, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 },
+  thumbnail: {
+    height: 40,
+    width: 40,
+    borderRadius: 12,
+    backgroundColor: colors.soft,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  placeholder: {
+    height: 8,
+    width: 30,
+    borderRadius: 2,
+    backgroundColor: colors.muted,
+    opacity: 0.4,
+  },
+  dim: { opacity: 0.45 },
+});

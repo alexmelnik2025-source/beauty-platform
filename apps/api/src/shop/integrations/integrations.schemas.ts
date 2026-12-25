@@ -45,7 +45,7 @@ export const importBaseSchema = z.object({
           .string()
           .trim()
           .regex(/^\d{1,18}$/, 'the product id in Base'),
-        /** false = "tylko w salonie" (the salon's booking page); true = "też online w Sklepie". */
+        inSalonShop: z.boolean().default(true),
         online: z.boolean().default(false),
       }),
     )

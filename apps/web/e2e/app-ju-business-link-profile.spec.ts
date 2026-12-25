@@ -1,3 +1,4 @@
+import { openImport } from './product-import';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
@@ -25,6 +26,7 @@ for (const width of [320, 1280]) {
       await page.goto(app.url);
       await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
       await page.getByRole('tab', { name: pl.navigation.shopSettingsTab, exact: true }).click();
+      await openImport(page, 'pl');
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       const retry = page.getByRole('button', { name: `${pl.day.refresh}: ${pl.shop.base.title}` });
       await expect(retry).toBeVisible();
@@ -34,7 +36,7 @@ for (const width of [320, 1280]) {
       await retry.click();
       await expect(
         page.getByRole('heading', { name: pl.shop.base.title }),
-      ).toHaveAccessibleDescription(pl.shop.base.off);
+      ).toHaveAccessibleDescription(DICTIONARIES.pl.shop.base.off);
       expect(reads).toBe(2);
     });
 

@@ -18,7 +18,7 @@ export interface SellerProductInput {
   priceGrosze: number;
   currency: string;
   stockQuantity: number | null;
-  /** "też online w Sklepie"; it is always on the salon's own page. */
+  inSalonShop: boolean;
   online: boolean;
   /** Written as the note of stock changes: "Base" or "Plik". */
   source: string;
@@ -57,7 +57,7 @@ export const cut = (value: string, max: number) => value.trim().slice(0, max).tr
 /**
  * One imported product becomes (or renews) the salon's product: the product imported before
  * from the same place, or the salon's own product with the same code, or a new one; joined to
- * the platform card with the same EAN, or to a new card. On the salon's page; online if asked.
+ * the platform card with the same EAN, or to a new card.
  */
 export async function upsertSellerProduct(
   prisma: PrismaService,
@@ -142,7 +142,7 @@ export async function upsertSellerProduct(
           barcode,
           externalRef: p.externalRef,
           catalogProductId,
-          inSalonShop: true,
+          inSalonShop: p.inSalonShop,
           inMarketplace: p.online,
         } satisfies Prisma.ProductUncheckedUpdateInput;
         if (existing) {

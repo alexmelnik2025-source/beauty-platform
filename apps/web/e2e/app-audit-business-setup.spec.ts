@@ -1,3 +1,4 @@
+import { openImport, backToSettings } from './product-import';
 import { formWords } from '../../mobile-business/src/screens/productFormWords';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
@@ -286,7 +287,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await expectAuditTextFits(heading(t.shop.title));
           await expect(text(t.products.empty)).toBeVisible();
           await tab(t.navigation.shopSettingsTab).click();
+          await openImport(page, locale);
           await expect(text(t.shop.base.off)).toBeVisible();
+          await backToSettings(page, locale);
           await tab(t.navigation.products).click();
           await Promise.all([
             expect(text(t.products.empty)).toBeVisible(),

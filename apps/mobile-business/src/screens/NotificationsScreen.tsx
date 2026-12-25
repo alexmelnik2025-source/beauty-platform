@@ -299,7 +299,14 @@ export function NotificationsScreen(props: {
   if (destination?.screen === 'stock')
     return <MyShopScreen {...props} canEdit={access.settings} onBack={closeDestination} />;
   if (destination?.screen === 'shopSettings')
-    return <ShopSettingsScreen {...props} canEdit={access.settings} onBack={closeDestination} />;
+    return (
+      <ShopSettingsScreen
+        {...props}
+        openImport
+        canEdit={access.settings}
+        onBack={closeDestination}
+      />
+    );
 
   const message = loadError && errorText(loadError.cause, t);
   const loadMessage = message === t.error.generic ? n.loadError : message;
