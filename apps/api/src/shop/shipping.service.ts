@@ -595,6 +595,8 @@ export class ShippingService {
                 product.currency === order.currency ? product.purchasePriceGrosze : null,
               stockTaken,
               createdByUserId: userId,
+              // One moment for both, so the reports and the till put them on the same day.
+              createdAt: changed.deliveredAt ?? undefined,
               orderItem: { connect: { id: item.id } },
             },
           });

@@ -1,5 +1,7 @@
 import type { Location, Member, Product, Staff } from '@beauty/api-client';
 import { expect, test, type APIResponse } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { addDays } from '../lib/time';
 import { freshAddress } from './addresses';
 import { createRoleSalon } from './app-roles-business-fixture';
@@ -99,5 +101,63 @@ test('settle a visit with stock and a tip, reconcile the drawer and show a speci
   await page.getByRole('button', { name: 'Podsumowanie dnia' }).click();
   await expect(dialog).toContainText(/95,01\s*zł/);
   await expect(dialog).not.toContainText('EJ Colleague');
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test('a shop order handed over today is in the day summary as it is in the till, at no specialist', async ({
+  page,
+  request,
+}) => {
+  const salon = await createRoleSalon(request);
+  const owner = await salon.login('owner');
+  const headers = { Authorization: 'Bearer ' + owner.accessToken };
+  const [location] = await json<Location[]>(
+    await request.get(salon.base + '/locations', { headers }),
+  );
+  const base = salon.base + '/locations/' + location!.id;
+  const product = await json<Product>(
+    await request.post(base + '/products', {
+      headers,
+      data: { name: 'Pomada DS', priceGrosze: 5735, stockQuantity: 2 },
+    }),
+  );
+  // An order ready to be picked up: how a client places one is checked elsewhere.
+  const order = randomUUID();
+  execFileSync('psql', [
+    (process.env.DATABASE_URL ?? '').replace(/\?.*$/, ''),
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-c',
+    `INSERT INTO shop_order (id, location_id, token_hash, status, pickup_at, name, email, locale,
+       currency, shipping_grosze, total_grosze)
+     VALUES ('${order}', '${location!.id}', '${order}', 'accepted', now(), 'Jan DS',
+       'jan-ds@example.com', 'pl', 'PLN', 0, 11470);
+     INSERT INTO shop_order_item (id, order_id, product_id, name, unit_price_grosze, quantity)
+     VALUES ('${randomUUID()}', '${order}', '${product.id}', 'Pomada DS', 5735, 2)`,
+  ]);
+  await expect(
+    await request.post(base + '/shop/orders/' + order + '/status', {
+      headers,
+      data: { status: 'delivered' },
+    }),
+  ).toBeOK();
+
+  await page.setViewportSize({ width: 320, height: 900 });
+  await expect(
+    await page.request.post('/v1/auth/refresh', {
+      headers: { cookie: 'bp_refresh=' + owner.refreshToken },
+      data: {},
+    }),
+  ).toBeOK();
+  await page.goto('/pl/app/calendar?date=' + salon.today);
+  await expect(page.getByTestId('till')).toContainText(/Kasa dnia: 114,70\s*zł/);
+  await page.getByRole('button', { name: 'Podsumowanie dnia' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('day-summary-total')).toHaveText(/114,70\s*zł/);
+  const products = dialog.getByTestId('day-summary-salon-products');
+  await expect(products).toContainText('Bez specjalisty');
+  await expect(products).toContainText(/114,70\s*zł/);
+  await expect(dialog.getByTestId('day-summary-owner-share')).toContainText(/114,70\s*zł/);
+  await expect(dialog.getByTestId('day-summary-payout')).toHaveCount(0);
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });

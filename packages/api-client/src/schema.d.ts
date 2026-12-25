@@ -7469,9 +7469,9 @@ export interface components {
                 /** @description RP (08.12): "Do wypłaty" = commission + product commission + tips, in hundredths of the salon currency */
                 payoutGrosze: number;
             }[];
-            /** @description Visit receipts across specialists, in hundredths of the salon currency */
+            /** @description Visit receipts across specialists and, for the location, shop orders handed over that day, in hundredths of the salon currency */
             totalGrosze: number;
-            /** @description Products without commission attribution, location summary only, in hundredths of the salon currency */
+            /** @description Products without commission attribution, with the shop orders handed over that day; location summary only, in hundredths of the salon currency */
             unassignedProductsGrosze?: number;
             /** @description null in a specialist’s own summary */
             ownerShareGrosze: number | null;

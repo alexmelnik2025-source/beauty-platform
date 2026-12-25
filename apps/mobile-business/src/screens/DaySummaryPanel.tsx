@@ -11,7 +11,7 @@ import {
 import { Text, View } from 'react-native';
 import type { BusinessApi, DaySummary, Locale } from '../api';
 import { formatPrice } from '../day';
-import { productCommissionLabel, salonShare, staffPayments } from '../daySummary';
+import { orderReceipts, productCommissionLabel, salonShare, staffPayments } from '../daySummary';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { BusinessNetworkContext, Button, colors, ErrorText, Pressable } from '../ui';
@@ -219,7 +219,8 @@ function DaySummaryReport({
               <Text style={{ fontWeight: '700' }}>
                 {t.day.summaryTotal} · {money(report.totalGrosze)}
               </Text>
-              {report.staff.length !== 1 && paymentRows(report.payments)}
+              {(report.staff.length !== 1 || orderReceipts(report) > 0) &&
+                paymentRows(report.payments)}
               {share != null && (
                 <Text style={{ fontWeight: '700' }}>
                   {t.day.summaryOwnerShare} · {money(share)}

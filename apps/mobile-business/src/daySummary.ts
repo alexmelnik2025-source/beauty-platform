@@ -12,12 +12,24 @@ export function productCommissionLabel(percent: number, locale: Locale, t: Dicti
 
 type Person = DaySummary['staff'][number] & { payments?: DaySummary['payments'] };
 
+/** What came in with shop orders, paid another way: received by the salon, at nobody's visit. */
+export function orderReceipts(report: DaySummary) {
+  const visits = report.staff.reduce((sum, person) => sum + person.totalGrosze, 0);
+  const other = report.payments.find((p) => p.method === 'other')?.amountGrosze ?? 0;
+  return Math.max(0, Math.min(other, report.totalGrosze - visits));
+}
+
 // The endpoint groups tenders across the report. With one specialist, every tender
 // belongs to them. With one receipt method, each specialist's receipts use that method.
 export function staffPayments(report: DaySummary, person: Person): DaySummary['payments'] {
   if (person.payments) return person.payments;
-  if (report.staff.length === 1) return report.payments;
-  const receipts = report.payments.filter((p) => p.method !== 'bonus' && p.method !== 'voucher');
+  // Shop orders belong to nobody.
+  const orders = orderReceipts(report);
+  const payments = report.payments
+    .map((p) => (p.method === 'other' ? { ...p, amountGrosze: p.amountGrosze - orders } : p))
+    .filter((p) => p.amountGrosze > 0);
+  if (report.staff.length === 1) return payments;
+  const receipts = payments.filter((p) => p.method !== 'bonus' && p.method !== 'voucher');
   if (receipts.length !== 1 || person.totalGrosze === 0) return [];
   return [{ method: receipts[0]!.method, amountGrosze: person.totalGrosze }];
 }
