@@ -58,6 +58,8 @@ const reviewsCache = new WeakMap<
   SalonChoice,
   Map<string, { value: SalonReviews; unansweredOnly: boolean; expires: number }>
 >();
+// Drafts survive leaving the screen. Keep their retry checks for the same salon session.
+const uncertainReplies = new WeakMap<SalonChoice, Set<string>>();
 const pendingReplies = new WeakMap<SalonChoice, Map<string, Promise<Review>>>();
 function recentPages(salon: SalonChoice) {
   let pages = reviewsCache.get(salon);
@@ -260,7 +262,6 @@ export function ReviewsScreen(props: {
   const edit = useCallback((id: string, editor?: ReplyEditor) => {
     setEditors((current) => ({ ...current, [id]: editor }));
   }, []);
-  const uncertain = useRef(new Set<string>());
   const screen = useScreenLifetime(salon);
   const reply = useCallback(
     async (review: Review, value: string | null, editor: ReplyEditor, onSaved: () => void) => {
@@ -270,11 +271,16 @@ export function ReviewsScreen(props: {
         pending = new Map();
         pendingReplies.set(salon, pending);
       }
+      let uncertain = uncertainReplies.get(salon);
+      if (!uncertain) {
+        uncertain = new Set();
+        uncertainReplies.set(salon, uncertain);
+      }
       const signal = screen.current!.signal;
       edit(review.id, { ...editor, busy: true, error: undefined });
       try {
         const publish = async () => {
-          if (uncertain.current.has(review.id)) {
+          if (uncertain.has(review.id)) {
             const found = await confirmedReply(
               (before) =>
                 withNetworkTimeout(
@@ -293,7 +299,7 @@ export function ReviewsScreen(props: {
           );
         };
         const write = publish().then((saved) => {
-          uncertain.current.delete(review.id);
+          uncertain.delete(review.id);
           cacheReply(salon, saved);
           onSaved();
           return saved;
@@ -317,7 +323,7 @@ export function ReviewsScreen(props: {
           }
         }
       } catch (e) {
-        if (unconfirmedWrite(e)) uncertain.current.add(review.id);
+        if (unconfirmedWrite(e)) uncertain.add(review.id);
         if (!signal.aborted)
           edit(review.id, { ...editor, busy: false, error: writeErrorText(e, t) });
       } finally {
