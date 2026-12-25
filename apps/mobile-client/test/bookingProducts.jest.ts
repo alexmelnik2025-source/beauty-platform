@@ -1,6 +1,13 @@
 import { expect, it, jest } from '@jest/globals';
 import type { ClientAppointment, UsedProducts } from '../src/api';
-import { changeQuantity, loadBookingProducts, sameBookingContact } from '../src/bookingProducts';
+import {
+  changeQuantity,
+  changeSelection,
+  loadBookingProducts,
+  refreshSelection,
+  sameBookingContact,
+  switchBookingAccount,
+} from '../src/bookingProducts';
 import { fill, LOCALES } from '../src/i18n';
 import { bookingProductsWords } from '../src/screens/bookingProductsWords';
 
@@ -140,4 +147,42 @@ it('hides the card without pickup or available stock, even after a past visit', 
     ).toBeNull();
   }
   expect(api.appointments).not.toHaveBeenCalled();
+});
+
+const oil = { ...product, id: 'oil', name: 'Oil' };
+const selected = {
+  items: { currency: 'PLN', previous: [product], other: [oil] },
+  ids: ['wax', 'oil', 'wax', 'oil'],
+  personalIds: ['wax'],
+  removed: [],
+};
+
+it('keeps the order and quantities when history becomes a regular catalog and drops personal choices on account change', () => {
+  const edited = refreshSelection(selected, {
+    currency: 'PLN',
+    previous: [],
+    other: [oil, product],
+  });
+  expect(edited.ids).toEqual(selected.ids);
+  expect(edited.removed).toEqual([]);
+  expect(switchBookingAccount(edited).ids).toEqual(['oil', 'oil']);
+  const cleared = changeSelection(changeSelection(edited, product, -1), product, -1);
+  expect(switchBookingAccount(changeSelection(cleared, product, 1)).ids).toEqual([
+    'oil',
+    'oil',
+    'wax',
+  ]);
+});
+
+it('limits quantities to updated stock and names the missing units even without pickup', () => {
+  const reduced = refreshSelection(selected, {
+    ...selected.items,
+    other: [{ ...oil, stockQuantity: 1 }],
+  });
+  expect(reduced.ids).toEqual(['wax', 'oil', 'wax']);
+  expect(reduced.removed).toEqual(['Oil × 1']);
+  const empty = refreshSelection(reduced, null);
+  expect(empty.ids).toEqual([]);
+  expect(empty.removed).toEqual(['Wax × 2', 'Oil × 1']);
+  expect(refreshSelection(switchBookingAccount(selected), null).removed).toEqual(['Oil × 2']);
 });

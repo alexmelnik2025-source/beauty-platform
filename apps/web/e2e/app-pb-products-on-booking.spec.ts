@@ -464,6 +464,128 @@ for (const scenario of ['new', 'guest', 'other'] as const) {
   });
 }
 
+const balm = { ...cream, id: 'balm', name: 'Balsam', stockQuantity: 3 };
+
+async function selectPairs(page: Page) {
+  const orders: unknown[] = [];
+  await summary(page, 'returning', async () => {
+    await reply(page, shopUrl, { ...catalog, products: [wax, oil, balm] });
+    await page.route('**/v1/public/appointments/vf4/products', (route) => {
+      orders.push(route.request().postDataJSON());
+      return route.fulfill({ json: {} });
+    });
+  });
+  await button(page, plus(wax.name)).click();
+  await button(page, plus(wax.name)).click();
+  await button(page, more).click();
+  const picker = page.getByTestId('booking-product-picker');
+  const add = picker.getByRole('button', { name: plus(balm.name) });
+  await add.click();
+  await add.click();
+  await picker.getByRole('button', { name: 'Gotowe' }).click();
+  await expect(page.getByText('4 produkty')).toBeVisible();
+  return orders;
+}
+
+async function expectPair(page: Page, name: string) {
+  await expect(page.getByRole('group', { name }).getByText('2', { exact: true })).toBeVisible();
+}
+
+async function confirmPairs(page: Page, orders: unknown[], ids: string[]) {
+  expect(orders).toEqual([]);
+  await button(page, 'Zarezerwuj').click();
+  await expect(page.getByText('Produkty czekają na Ciebie w salonie: ' + ids.length)).toBeVisible();
+  expect(orders).toEqual(ids.map((productId) => ({ productId, quantity: 1 })));
+}
+
+for (const same of [true, false]) {
+  test(
+    'VF4: expired confirmation and sign-in with ' + (same ? 'the same' : 'another') + ' account',
+    async ({ page }) => {
+      const orders = await selectPairs(page);
+      const person = {
+        id: same ? 'booking-client' : 'second-client',
+        email: same ? 'anna@example.com' : 'jan@example.com',
+        locale: 'pl',
+      };
+      await page.route(
+        confirmUrl,
+        (r) => r.fulfill({ status: 401, json: { error: { code: 'UNAUTHORIZED' } } }),
+        { times: 1 },
+      );
+      await reply(page, '**/v1/client/auth/code', { codeExpiresAt: '2027-01-12T07:10:00Z' });
+      await reply(page, '**/v1/client/auth/verify', { person, token: 'vf4-renewed' });
+      if (!same)
+        await reply(page, '**/v1/client/me/contact', {
+          ...person,
+          name: 'Jan Kowalski',
+          phone: '+48600200300',
+        });
+      await button(page, 'Zarezerwuj').click();
+      await page.getByLabel('E-mail', { exact: true }).fill(person.email);
+      await button(page, 'Wyślij kod').click();
+      await page.getByLabel('Kod z e-maila', { exact: true }).fill('123456');
+      await button(page, 'Zaloguj się').click();
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+      await expectPair(page, balm.name);
+      if (same) {
+        await expect(page.getByText(previous)).toBeVisible();
+        await expectPair(page, wax.name);
+        await expect(page.getByText(/^384\s*zł po usłudze$/)).toBeVisible();
+      } else {
+        await expect(page.getByText(previous)).toHaveCount(0);
+        await expect(page.getByText(wax.name)).toHaveCount(0);
+        await expect(page.getByText(/^300\s*zł po usłudze$/)).toBeVisible();
+      }
+      await confirmPairs(page, orders, same ? ['wax', 'wax', 'balm', 'balm'] : ['balm', 'balm']);
+    },
+  );
+}
+
+for (const field of ['Imię i nazwisko', 'Telefon']) {
+  test('VF4: keep available quantities after editing ' + field, async ({ page }) => {
+    const orders = await selectPairs(page);
+    await button(page, '‹ Wróć').click();
+    await button(page, 'Zmień').click();
+    await page
+      .getByLabel(field, { exact: true })
+      .fill(field === 'Telefon' ? '600200300' : 'Jan Kowalski');
+    await reply(page, shopUrl, { ...catalog, products: [{ ...wax, available: false }, oil, balm] });
+    await button(page, 'Dalej').click();
+    await expect(page.getByRole('alert')).toContainText(
+      'Usunięto niedostępne produkty: ' + wax.name + ' × 2',
+    );
+    await expect(page.getByText(previous)).toHaveCount(0);
+    await expect(page.getByRole('group', { name: wax.name })).toHaveCount(0);
+    await expectPair(page, balm.name);
+    await expect(page.getByText(/^300\s*zł po usłudze$/)).toBeVisible();
+    await confirmPairs(page, orders, ['balm', 'balm']);
+  });
+}
+
+test('VF4: contact edit keeps both pairs through a catalog failure and retry without sharing history', async ({
+  page,
+}) => {
+  const orders = await selectPairs(page);
+  await button(page, '‹ Wróć').click();
+  await button(page, 'Zmień').click();
+  await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Jan Kowalski');
+  await page.route(shopUrl, (r) => r.abort('connectionreset'), { times: 1 });
+  await button(page, 'Dalej').click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByText(previous)).toHaveCount(0);
+  await expectPair(page, wax.name);
+  await expectPair(page, balm.name);
+  const loaded = page.waitForResponse(shopUrl);
+  await button(page, 'Spróbuj ponownie').click();
+  await loaded;
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByText(previous)).toHaveCount(0);
+  await expectPair(page, wax.name);
+  await expectPair(page, balm.name);
+  await confirmPairs(page, orders, ['wax', 'wax', 'balm', 'balm']);
+});
+
 test('VF4: retry the catalog independently of booking', async ({ page }) => {
   await summary(page, 'new', async () => {
     await reply(page, shopUrl, catalog);

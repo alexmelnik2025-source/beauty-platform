@@ -45,11 +45,14 @@ import {
   type ContactProblem,
 } from '../booking';
 import {
-  changeQuantity,
+  changeSelection,
   loadBookingProducts,
+  refreshSelection,
   sameBookingContact,
-  type BookingProducts,
+  switchBookingAccount,
+  type BookingSelection,
 } from '../bookingProducts';
+import { bookingProductsWords } from './bookingProductsWords';
 import { BookingProductsCard } from './BookingProductsCard';
 import { API_URL, WEB_URL } from '../config';
 import { FormFeedback } from '../FormFeedback';
@@ -285,7 +288,12 @@ export function BookingScreen(props: {
   const [initialPersonId] = useState(person?.id);
   const [savedContact, setSavedContact] =
     useState<Awaited<ReturnType<ClientApi['clientContact']>>>();
-  const [includeHistory, setIncludeHistory] = useState<boolean>();
+  const [choice, setChoice] = useState<BookingSelection>({
+    items: null,
+    ids: [],
+    personalIds: [],
+    removed: [],
+  });
   const [ready, setReady] = useState(false);
   const [editing, setEditing] = useState(false);
   const [acceptedBefore, setAcceptedBefore] = useState(false);
@@ -296,7 +304,6 @@ export function BookingScreen(props: {
   useEffect(() => {
     let active = true;
     setReady(false);
-    setIncludeHistory(undefined);
     setProfileError(undefined);
     if (!person) {
       setPayNotice(null);
@@ -308,6 +315,7 @@ export function BookingScreen(props: {
     ])
       .then(([contact, accepted]) => {
         if (!active) return;
+        if (person.id !== initialPersonId) setChoice(switchBookingAccount);
         setSavedContact(contact);
         setForm({
           name: contact.name ?? '',
@@ -330,7 +338,7 @@ export function BookingScreen(props: {
     return () => {
       active = false;
     };
-  }, [api, person, salon.slug, salon.timezone, onSessionEnded, attempt]);
+  }, [api, person, initialPersonId, salon.slug, salon.timezone, onSessionEnded, attempt]);
   const [done, setDone] = useState<BookingConfirmed | null>(null);
   const [calendarInfo, setCalendarInfo] = useState<'opened' | 'error'>();
   const [mapFailed, setMapFailed] = useState(false);
@@ -360,30 +368,39 @@ export function BookingScreen(props: {
   holdRef.current = hold;
   const doneRef = useRef(false);
   doneRef.current = done !== null;
-  const [suggestions, setSuggestions] = useState<BookingProducts | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const { items, ids: selectedIds, removed } = choice;
   const presetIds = props.preset?.productIds;
   const productIds = presetIds?.length ? presetIds : selectedIds;
   const [productError, setProductError] = useState<{ cause: unknown } | null>(null);
   const [productAttempt, setProductAttempt] = useState(0);
   const offerProducts = !presetIds?.length && !props.preset?.productsSavedForNext;
+  const loadProducts =
+    offerProducts && ready && !!person && (step === 'wishes' || step === 'summary');
+  const includeHistory =
+    loadProducts &&
+    person.id === initialPersonId &&
+    !!savedContact &&
+    sameBookingContact(savedContact, form, dialForTimeZone(salon.timezone));
+  // Hide personal grouping immediately, even while the catalog is refreshing or offline.
+  const suggestions =
+    !includeHistory && items?.previous.length
+      ? { ...items, previous: [], other: [...items.previous, ...items.other] }
+      : items;
   useEffect(() => {
-    setSuggestions(null);
     setProductError(null);
-    setSelectedIds([]);
-    if (!offerProducts || includeHistory === undefined) return;
+    if (!loadProducts) return;
     const controller = new AbortController();
     // Load independently of confirmation. Changing steps or replacing a hold keeps the selection.
     void loadBookingProducts(api, salon.slug, includeHistory, controller.signal).then(
       (items) => {
-        if (!controller.signal.aborted) setSuggestions(items);
+        if (!controller.signal.aborted) setChoice((current) => refreshSelection(current, items));
       },
       (cause: unknown) => {
         if (!controller.signal.aborted) setProductError({ cause });
       },
     );
     return () => controller.abort();
-  }, [api, salon.slug, offerProducts, includeHistory, productAttempt]);
+  }, [api, salon.slug, loadProducts, includeHistory, productAttempt]);
   const reservation = useRef<Promise<ProductReservationResult> | null>(null);
   const [products, setProducts] = useState<ProductReservationResult | null>(null);
   useEffect(() => {
@@ -891,12 +908,6 @@ export function BookingScreen(props: {
         return;
       }
       setFailure(null);
-      setIncludeHistory(
-        !!savedContact &&
-          !!person &&
-          person.id === initialPersonId &&
-          sameBookingContact(savedContact, checked.contact, dialForTimeZone(salon.timezone)),
-      );
       setStep(hasQuestions ? 'wishes' : 'summary');
     } else if (step === 'wishes') setStep('summary');
     else if (step === 'summary') void confirmSignedIn(!!currentNotice);
@@ -1271,6 +1282,11 @@ export function BookingScreen(props: {
           </Card>
         ) : null}
 
+        {step === 'summary' && ready && offerProducts && removed.length > 0 && (
+          <ErrorText>
+            {fill(bookingProductsWords[locale].removed, { names: removed.join(', ') })}
+          </ErrorText>
+        )}
         {step === 'summary' && ready && offerProducts && (suggestions || productError) && (
           <BookingProductsCard
             items={suggestions}
@@ -1281,7 +1297,7 @@ export function BookingScreen(props: {
             selected={selectedIds}
             disabled={busy || !!failure?.confirmationPending}
             change={(product, direction) =>
-              setSelectedIds((ids) => changeQuantity(ids, product, direction))
+              setChoice((current) => changeSelection(current, product, direction))
             }
           />
         )}

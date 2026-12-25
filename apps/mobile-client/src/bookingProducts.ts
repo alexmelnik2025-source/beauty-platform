@@ -78,3 +78,57 @@ export function changeQuantity(ids: string[], product: BookingProduct, direction
   const index = ids.lastIndexOf(product.id);
   return index < 0 ? ids : [...ids.slice(0, index), ...ids.slice(index + 1)];
 }
+
+export type BookingSelection = {
+  items: BookingProducts | null;
+  ids: string[];
+  personalIds: string[];
+  removed: string[];
+};
+
+export function refreshSelection(
+  current: BookingSelection,
+  items: BookingProducts | null,
+): BookingSelection {
+  const available = new Map(
+    items ? [...items.previous, ...items.other].map((p) => [p.id, remaining(p)]) : [],
+  );
+  const missing = new Map<string, number>();
+  const ids = current.ids.filter((id) => {
+    const left = available.get(id) ?? 0;
+    if (left <= 0) {
+      missing.set(id, (missing.get(id) ?? 0) + 1);
+      return false;
+    }
+    available.set(id, left - 1);
+    return true;
+  });
+  const old = current.items;
+  const removed =
+    old && missing.size
+      ? [...old.previous, ...old.other]
+          .filter((p) => missing.has(p.id))
+          .map((p) => `${p.name} × ${missing.get(p.id)}`)
+      : [];
+  return { items, ids, personalIds: current.personalIds.filter((id) => ids.includes(id)), removed };
+}
+
+export function changeSelection(
+  current: BookingSelection,
+  product: BookingProduct,
+  direction: 1 | -1,
+): BookingSelection {
+  const ids = changeQuantity(current.ids, product, direction);
+  // A contact edit can move a suggestion into the general catalog. Remember its origin until sign-out.
+  const personal = new Set(current.personalIds);
+  if (!ids.includes(product.id)) personal.delete(product.id);
+  else if (current.items?.previous.some((p) => p.id === product.id)) personal.add(product.id);
+  return { ...current, ids, personalIds: [...personal] };
+}
+
+export function switchBookingAccount(current: BookingSelection): BookingSelection {
+  const ids = current.ids.filter((id) => !current.personalIds.includes(id));
+  // Keep the public rows visible even if the new catalog request fails.
+  const items = current.items && { ...current.items, previous: [] };
+  return { items, ids, personalIds: [], removed: [] };
+}

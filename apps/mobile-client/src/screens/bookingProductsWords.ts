@@ -2,6 +2,7 @@ import type { Locale } from '../api';
 
 export const bookingProductsWords = {
   pl: {
+    removed: 'Usunięto niedostępne produkty: {names}.',
     heading: 'Odłożyć produkty dla Ciebie?',
     hint: 'Przygotujemy je na wizytę. Kupisz po usłudze, cena usługi się nie zmieni.',
     previous: 'Czym Cię stylizowaliśmy ostatnio',
@@ -13,6 +14,7 @@ export const bookingProductsWords = {
     back: 'Wróć do wizyty',
   },
   en: {
+    removed: 'Unavailable items removed: {names}.',
     heading: 'Set products aside for you?',
     hint: 'Your stylist will prepare them for your visit. Buy them after the service. The service price stays the same.',
     previous: 'What we styled your hair with last time',
@@ -24,6 +26,7 @@ export const bookingProductsWords = {
     back: 'Back to visit',
   },
   uk: {
+    removed: 'Недоступні товари вилучено: {names}.',
     heading: 'Відкласти товари для вас',
     hint: 'Майстер підготує їх до візиту. Купите після послуги, ціна послуги не зміниться.',
     previous: 'Чим вам робили укладку минулого разу',
@@ -35,6 +38,7 @@ export const bookingProductsWords = {
     back: 'Назад до візиту',
   },
   ru: {
+    removed: 'Убрали недоступные товары: {names}.',
     heading: 'Отложить товары для вас',
     hint: 'Мастер подготовит их к визиту. Купите после услуги, цена услуги не изменится.',
     previous: 'Чем вас укладывали в прошлый раз',
@@ -46,6 +50,7 @@ export const bookingProductsWords = {
     back: 'Вернуться к визиту',
   },
   tr: {
+    removed: 'Stokta olmayan ürünler kaldırıldı: {names}.',
     heading: 'Sizin için ürün ayıralım mı?',
     hint: 'Uzmanınız ürünleri randevunuz için hazırlayacak. Hizmetten sonra satın alabilirsiniz. Hizmet ücreti değişmez.',
     previous: 'Geçen sefer saçınıza şekil verirken kullandığımız ürünler',
@@ -57,6 +62,7 @@ export const bookingProductsWords = {
     back: 'Randevuya dön',
   },
   sq: {
+    removed: 'U hoqën produktet e padisponueshme: {names}.',
     heading: 'Të rezervojmë produkte për ty?',
     hint: 'Stilisti do t’i përgatisë për vizitën tënde. Mund t’i blesh pas shërbimit. Çmimi i shërbimit nuk ndryshon.',
     previous: 'Produktet që përdorëm për stilimin tënd herën e fundit',
@@ -70,7 +76,16 @@ export const bookingProductsWords = {
 } satisfies Record<
   Locale,
   Record<
-    'heading' | 'hint' | 'previous' | 'buyMore' | 'more' | 'all' | 'after' | 'delivery' | 'back',
+    | 'removed'
+    | 'heading'
+    | 'hint'
+    | 'previous'
+    | 'buyMore'
+    | 'more'
+    | 'all'
+    | 'after'
+    | 'delivery'
+    | 'back',
     string
   >
 >;
