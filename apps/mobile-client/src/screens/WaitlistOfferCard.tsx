@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Text, type TextInput, View } from 'react-native';
 import type { ClientApi, ClientWaitlistEntry, Locale } from '../api';
 import { errorText, isNetworkError } from '../errors';
+import { parseInstant } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors, ErrorText, FieldInput } from '../ui';
 import { answerOffer, minutesLeft, offerTitle } from '../waitlistOffer';
@@ -33,18 +34,36 @@ export function WaitlistOfferCard({
   const [failure, setFailure] = useState<{ cause: unknown; action: 'confirm' | 'decline' }>();
   const [busy, setBusy] = useState(false);
   const sending = useRef<symbol | null>(null);
+  const title = useMemo(
+    () => offerTitle(offer, entry.salon.timezone, locale),
+    [offer, entry.salon.timezone, locale],
+  );
+  const expired = useEffectEvent(() => onResult('offerGone'));
   useEffect(() => {
     setBusy(false);
-    setLeft(minutesLeft(offer.expiresAt));
-    const timer = setInterval(() => setLeft(minutesLeft(offer.expiresAt)), 1000);
+    let timer: ReturnType<typeof setTimeout>;
+    let displayed: number | undefined;
+    const deadline = parseInstant(offer.expiresAt);
+    function tick() {
+      const ms = deadline - Date.now();
+      const remaining = Number.isFinite(ms) ? Math.max(0, Math.ceil(ms / 60000)) : 0;
+      if (remaining !== displayed) {
+        displayed = remaining;
+        setLeft(remaining);
+      }
+      if (!remaining) return;
+      // Detect wall-clock jumps promptly, but update React only when the label changes.
+      timer = setTimeout(tick, Math.min(1000, ms - (remaining - 1) * 60000));
+    }
+    tick();
     return () => {
-      clearInterval(timer);
+      clearTimeout(timer);
       sending.current = null;
     };
   }, [api, entry.id, offer.expiresAt]);
   useEffect(() => {
-    if (!left) onResult('offerGone');
-  }, [left, onResult]);
+    if (!left) expired();
+  }, [left]);
   useEffect(() => {
     if (badPhone && !busy) phoneInput.current?.focus();
   }, [badPhone, busy]);
@@ -80,7 +99,7 @@ export function WaitlistOfferCard({
   const retry = failure && isNetworkError(failure.cause) ? failure.action : undefined;
   return (
     <View style={{ gap: 8 }}>
-      <Text style={{ fontWeight: '700' }}>{offerTitle(offer, entry.salon.timezone, locale)}</Text>
+      <Text style={{ fontWeight: '700' }}>{title}</Text>
       <Text accessibilityLiveRegion="polite">
         {left ? fill(words.offerLeft, { min: String(left) }) + ' · ' : ''}
         {offer.staffName}
