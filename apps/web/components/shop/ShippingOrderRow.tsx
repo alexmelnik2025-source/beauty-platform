@@ -2,13 +2,18 @@
 
 import { useRef, useState } from 'react';
 import type { components } from '@beauty/api-client';
-import { api } from '@/lib/api';
-import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { addDays, formatDay, formatPrice, toLocal, todayIn } from '@/lib/time';
 import { useSession } from '../Session';
 import { FieldError } from '../ui';
 
 export type ShippingOrder = components['schemas']['ShippingOrder'];
+
+export type ShippingChange = {
+  status: Exclude<ShippingOrder['status'], 'new'>;
+  carrier?: string;
+  trackingNumber?: string;
+};
 
 /** Still to be handed over or delivered. */
 export const isOpenOrder = (o: Pick<ShippingOrder, 'status'>) =>
@@ -17,13 +22,17 @@ export const isOpenOrder = (o: Pick<ShippingOrder, 'status'>) =>
 const MINUTES: Record<string, string> = { ru: 'мин', uk: 'хв' };
 
 export function ShippingOrderRow({
-  base,
   order,
-  onChanged,
+  busy,
+  error,
+  clearError,
+  onChange,
 }: {
-  base: string;
   order: ShippingOrder;
-  onChanged: (order: ShippingOrder) => void;
+  busy: boolean;
+  error: string;
+  clearError: () => void;
+  onChange: (body: ShippingChange) => Promise<boolean>;
 }) {
   const { t, locale } = useI18n();
   const s = t.shipping;
@@ -32,8 +41,6 @@ export function ShippingOrderRow({
   const [form, setForm] = useState<'ship' | 'cancel' | null>(null);
   const [carrier, setCarrier] = useState('inpost');
   const [number, setNumber] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const status = order.status;
   const pickup = !!order.pickupAt;
@@ -69,26 +76,17 @@ export function ShippingOrderRow({
     return `${day}, ${time}${closed ? '' : ` (±15\u00a0${MINUTES[locale] ?? 'min'})`}`;
   }
 
-  async function change(next: Exclude<ShippingOrder['status'], 'new'>) {
+  async function change(next: ShippingChange['status']) {
     if (lock.current) return;
     lock.current = true;
-    setBusy(true);
-    setError('');
     try {
-      const updated = await api<ShippingOrder>(`${base}/shop/orders/${order.id}/status`, {
-        method: 'POST',
-        body: {
-          status: next,
-          ...(next === 'shipped' && { carrier, trackingNumber: number.trim() }),
-        },
+      const changed = await onChange({
+        status: next,
+        ...(next === 'shipped' && { carrier, trackingNumber: number.trim() }),
       });
-      setForm(null);
-      onChanged(updated);
-    } catch (err) {
-      setError(errorText(t, err));
+      if (changed) setForm(null);
     } finally {
       lock.current = false;
-      setBusy(false);
     }
   }
   return (
@@ -145,9 +143,10 @@ export function ShippingOrderRow({
               {status === 'accepted' && !pickup && (
                 <button
                   className="btn btn--small"
+                  disabled={busy}
                   onClick={() => {
                     setForm('ship');
-                    setError('');
+                    clearError();
                   }}
                 >
                   {s.ship}
@@ -167,7 +166,7 @@ export function ShippingOrderRow({
                 disabled={busy}
                 onClick={() => {
                   setForm('cancel');
-                  setError('');
+                  clearError();
                 }}
               >
                 {pickup ? o.atSalon.cancel : s.cancel}
@@ -230,7 +229,7 @@ export function ShippingOrderRow({
               disabled={busy}
               onClick={() => {
                 setForm(null);
-                setError('');
+                clearError();
               }}
             >
               {s.back}

@@ -2,10 +2,15 @@
 
 import { can } from '@/lib/access';
 import { useSession } from '../Session';
-import { isOpenOrder, ShippingOrderRow, type ShippingOrder } from './ShippingOrderRow';
+import {
+  isOpenOrder,
+  ShippingOrderRow,
+  type ShippingOrder,
+  type ShippingChange,
+} from './ShippingOrderRow';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { useEffect, useState } from 'react';
+import { api, ApiError } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatDay, formatPrice } from '@/lib/time';
 import type { ShopOrders } from '@/lib/types';
@@ -55,21 +60,60 @@ export function ShopOrdersSection({ base }: { base: string }) {
   /** Owner's rule (errors where the action is): a refused action is said under its row. */
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
 
-  const load = useCallback(
-    (which: Tab) =>
-      api<ShopOrders>(`${base}/shop/reservations?status=${which}`)
-        .then((d) => {
-          setData(d);
-          setLoadError('');
-        })
-        .catch((e: unknown) => setLoadError(errorText(t, e))),
-    [base, t],
-  );
-
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
+    let current = true;
     setData(null);
-    void load(tab);
-  }, [load, tab]);
+    setLoadError('');
+    api<ShopOrders>(`${base}/shop/reservations?status=${tab}`)
+      .then((result) => {
+        if (current) setData(result);
+      })
+      .catch((err) => {
+        if (current) setLoadError(errorText(t, err));
+      });
+    return () => {
+      current = false;
+    };
+  }, [base, tab, t, revision]);
+
+  // A filter change unmounts rows, but their requests can still be in flight.
+  const [pending, setPending] = useState<string[]>([]);
+  const [shippingFailures, setShippingFailures] = useState<Record<string, string>>({});
+
+  function clearFailure(id: string) {
+    setShippingFailures((errors) => ({ ...errors, [id]: '' }));
+  }
+
+  async function changeShipping(id: string, body: ShippingChange) {
+    setPending((ids) => [...ids, id]);
+    clearFailure(id);
+    try {
+      const updated = await api<ShippingOrder>(`${base}/shop/orders/${id}/status`, {
+        method: 'POST',
+        body,
+      });
+      setShipping((rows) => rows?.map((row) => (row.id === id ? updated : row)) ?? null);
+      return true;
+    } catch (err) {
+      setShippingFailures((errors) => ({ ...errors, [id]: errorText(t, err) }));
+      if (err instanceof ApiError && err.status === 409) {
+        try {
+          const { orders } = await api<{ orders: ShippingOrder[] }>(`${base}/shop/orders`);
+          const latest = orders.find((row) => row.id === id);
+          // Other rows may have changed since this refresh started.
+          setShipping(
+            (rows) => rows?.flatMap((row) => (row.id === id ? (latest ?? []) : row)) ?? null,
+          );
+        } catch (refreshError) {
+          setShippingError(errorText(t, refreshError));
+        }
+      }
+      return false;
+    } finally {
+      setPending((ids) => ids.filter((value) => value !== id));
+    }
+  }
 
   async function run(r: Order, action: 'hand-over' | 'cancel') {
     setBusy(true);
@@ -81,7 +125,8 @@ export function ShopOrdersSection({ base }: { base: string }) {
     } catch (err) {
       setError({ id: r.id, text: errorText(t, err) });
     } finally {
-      await load(tab);
+      setData(null);
+      setRevision((value) => value + 1);
       setBusy(false);
     }
   }
@@ -116,6 +161,7 @@ export function ShopOrdersSection({ base }: { base: string }) {
                 aria-pressed={tab === which}
                 onClick={() => {
                   setError(null);
+                  setShippingFailures({});
                   setTab(which);
                 }}
               >
@@ -147,14 +193,12 @@ export function ShopOrdersSection({ base }: { base: string }) {
           <ul className="shop-rows" aria-label={tab === 'open' ? o.tabOpen : o.tabDone}>
             {visibleShipping.map((order) => (
               <ShippingOrderRow
-                key={order.id}
-                base={base}
+                key={order.id + order.status}
                 order={order}
-                onChanged={(updated) =>
-                  setShipping(
-                    (rows) => rows?.map((row) => (row.id === updated.id ? updated : row)) ?? null,
-                  )
-                }
+                busy={pending.includes(order.id)}
+                onChange={(body) => changeShipping(order.id, body)}
+                error={shippingFailures[order.id] ?? ''}
+                clearError={() => clearFailure(order.id)}
               />
             ))}
             {orders.map((r) => {
@@ -237,6 +281,11 @@ export function ShopOrdersSection({ base }: { base: string }) {
             })}
           </ul>
         ) : null}
+        {Object.entries(shippingFailures).map(([id, text]) =>
+          text && !visibleShipping.some((row) => row.id === id) ? (
+            <FieldError key={id} id={`shipping-${id}-error`} text={text} />
+          ) : null,
+        )}
         <FieldError id="shop-orders-error" text={lostError} />
       </div>
     </section>
