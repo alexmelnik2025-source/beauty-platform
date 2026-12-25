@@ -33383,14 +33383,21 @@
           },
           "lowStockAt": {
             "nullable": true,
-            "description": "\"Kończy się\" at this many pieces or fewer (task 433); null = no warning",
+            "description": "\"Kończy się\" at this many pieces or fewer (task 433); null = the product has no level of its own",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "effectiveLowStockAt": {
+            "nullable": true,
+            "description": "The level in use: the product’s own lowStockAt, or else the one of the salon; null = no warning. Read only",
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
           "lowStock": {
             "type": "boolean",
-            "description": "The salon counts the pieces and there are lowStockAt or fewer left (task 433)"
+            "description": "The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433)"
           },
           "purchasePriceGrosze": {
             "nullable": true,
@@ -33430,6 +33437,7 @@
           "active",
           "stockQuantity",
           "lowStockAt",
+          "effectiveLowStockAt",
           "lowStock",
           "purchasePriceGrosze",
           "supplier",
@@ -33729,14 +33737,21 @@
                 },
                 "lowStockAt": {
                   "nullable": true,
-                  "description": "\"Kończy się\" at this many pieces or fewer (task 433); null = no warning",
+                  "description": "\"Kończy się\" at this many pieces or fewer (task 433); null = the product has no level of its own",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "effectiveLowStockAt": {
+                  "nullable": true,
+                  "description": "The level in use: the product’s own lowStockAt, or else the one of the salon; null = no warning. Read only",
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
                 },
                 "lowStock": {
                   "type": "boolean",
-                  "description": "The salon counts the pieces and there are lowStockAt or fewer left (task 433)"
+                  "description": "The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433)"
                 },
                 "purchasePriceGrosze": {
                   "nullable": true,
@@ -33776,6 +33791,7 @@
                 "active",
                 "stockQuantity",
                 "lowStockAt",
+                "effectiveLowStockAt",
                 "lowStock",
                 "purchasePriceGrosze",
                 "supplier",
@@ -40604,14 +40620,21 @@
                 },
                 "lowStockAt": {
                   "nullable": true,
-                  "description": "\"Kończy się\" at this many pieces or fewer (task 433); null = no warning",
+                  "description": "\"Kończy się\" at this many pieces or fewer (task 433); null = the product has no level of its own",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "effectiveLowStockAt": {
+                  "nullable": true,
+                  "description": "The level in use: the product’s own lowStockAt, or else the one of the salon; null = no warning. Read only",
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
                 },
                 "lowStock": {
                   "type": "boolean",
-                  "description": "The salon counts the pieces and there are lowStockAt or fewer left (task 433)"
+                  "description": "The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433)"
                 },
                 "purchasePriceGrosze": {
                   "nullable": true,
@@ -40651,6 +40674,7 @@
                 "active",
                 "stockQuantity",
                 "lowStockAt",
+                "effectiveLowStockAt",
                 "lowStock",
                 "purchasePriceGrosze",
                 "supplier",
@@ -40837,14 +40861,21 @@
                 },
                 "lowStockAt": {
                   "nullable": true,
-                  "description": "\"Kończy się\" at this many pieces or fewer (task 433); null = no warning",
+                  "description": "\"Kończy się\" at this many pieces or fewer (task 433); null = the product has no level of its own",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "effectiveLowStockAt": {
+                  "nullable": true,
+                  "description": "The level in use: the product’s own lowStockAt, or else the one of the salon; null = no warning. Read only",
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
                 },
                 "lowStock": {
                   "type": "boolean",
-                  "description": "The salon counts the pieces and there are lowStockAt or fewer left (task 433)"
+                  "description": "The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433)"
                 },
                 "purchasePriceGrosze": {
                   "nullable": true,
@@ -40884,6 +40915,7 @@
                 "active",
                 "stockQuantity",
                 "lowStockAt",
+                "effectiveLowStockAt",
                 "lowStock",
                 "purchasePriceGrosze",
                 "supplier",

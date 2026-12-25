@@ -68,6 +68,7 @@ for (const width of [320, 390]) {
     expect(second!.x).toBeGreaterThan(first!.x + first!.width);
     expect(second!.x + second!.width).toBeLessThanOrEqual(width);
     await page.getByRole('button', { name: 'Dodaj do koszyka: Serum, Salon A' }).click();
+    expect(reads.splice(0).sort()).toEqual(salons.map((salon) => salon.slug));
     await page.getByRole('button', { name: 'Koszyk, 1' }).click();
     await expect(shampoo).toHaveCount(0);
     await serum.click();
@@ -84,7 +85,8 @@ for (const width of [320, 390]) {
     await expect(page.getByRole('status')).toHaveText(pl.shop.noMatch);
     await page.getByRole('button', { name: pl.catalog.clearLanguages }).click();
     await expect(shampoo).toBeVisible();
-    expect(reads.sort()).toEqual(salons.map((salon) => salon.slug));
+    // Browsing never reads a salon again; each of the two basket openings reads its own salon once.
+    expect(reads).toEqual(['nm-one', 'nm-one']);
     expect(globalReads).toEqual([]);
   });
 }

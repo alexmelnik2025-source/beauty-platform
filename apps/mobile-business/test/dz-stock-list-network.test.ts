@@ -119,6 +119,7 @@ function setup(role: 'staff' | 'owner' = 'owner') {
     priceGrosze: 2500,
     stockQuantity: 5,
     lowStockAt: null,
+    effectiveLowStockAt: null,
     lowStock: false,
     purchasePriceGrosze: null,
     supplier: null,

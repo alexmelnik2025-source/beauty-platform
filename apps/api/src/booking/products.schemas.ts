@@ -165,10 +165,21 @@ const product = z.strictObject({
     .number()
     .int()
     .nullable()
-    .describe('"Kończy się" at this many pieces or fewer (task 433); null = no warning'),
+    .describe(
+      '"Kończy się" at this many pieces or fewer (task 433); null = the product has no level of its own',
+    ),
+  effectiveLowStockAt: z
+    .number()
+    .int()
+    .nullable()
+    .describe(
+      'The level in use: the product’s own lowStockAt, or else the one of the salon; null = no warning. Read only',
+    ),
   lowStock: z
     .boolean()
-    .describe('The salon counts the pieces and there are lowStockAt or fewer left (task 433)'),
+    .describe(
+      'The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433)',
+    ),
   purchasePriceGrosze: z
     .number()
     .int()

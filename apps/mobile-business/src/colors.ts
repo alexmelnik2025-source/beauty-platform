@@ -14,6 +14,7 @@ export const colors = {
   placeholder: '#696969',
   soft: '#ececec',
   danger: '#b3261e',
+  now: '#cf3f32',
   visitCard: '#fff',
   tabInactive: '#6b6b6b',
   tabActive: '#2F55D4',
