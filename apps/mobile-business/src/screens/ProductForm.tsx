@@ -12,6 +12,7 @@ import {
   Text,
   TextInput,
   View,
+  PixelRatio,
   type TextInputProps,
 } from 'react-native';
 import {
@@ -46,10 +47,15 @@ import {
 import { formWords } from './productFormWords';
 import type { SalonChoice } from './SalonsScreen';
 
-function Field({ label, error, ...props }: TextInputProps & { label: string; error?: string }) {
+function Field({
+  stacked,
+  label,
+  error,
+  ...props
+}: TextInputProps & { stacked: boolean; label: string; error?: string }) {
   const errorId = useId();
   return (
-    <View style={props.multiline ? s.description : s.grow}>
+    <View style={props.multiline ? s.description : !stacked && s.grow}>
       <View style={[s.box, error ? { borderColor: colors.danger } : null]}>
         <Text style={s.caption}>{label}</Text>
         <TextInput
@@ -115,6 +121,11 @@ type Props = {
   onSaved: () => void;
 };
 export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props) {
+  const fontScale = PixelRatio.getFontScale();
+  // Browser text adjustment can double the rendered text without changing fontScale.
+  const [largeText, setLargeText] = useState(false);
+  const stacked = fontScale >= 1.5 || largeText;
+  const fields = stacked ? s.column : s.row;
   const w = formWords[locale],
     p = t.products;
   const owner = salon.role !== 'staff';
@@ -459,6 +470,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
   ) {
     return (
       <Field
+        stacked={stacked}
         label={label}
         value={String(f[key] ?? '')}
         error={liveErrors[key] || errors[key]}
@@ -481,6 +493,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
   ) {
     return (
       <Field
+        stacked={stacked}
         label={label}
         value={v[key] ?? ''}
         maxLength={key === 'label' ? 40 : key === 'sku' ? 64 : 14}
@@ -500,6 +513,11 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
       />
     );
   }
+  const title = (
+    <Text accessibilityRole="header" style={s.title}>
+      {p.newName}
+    </Text>
+  );
   const scanButton = <Button label={w.scan} compact kind="secondary" onPress={scan} />;
   const scanner = camera ? (
     <View style={{ gap: 8 }}>
@@ -532,19 +550,26 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
       style={s.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={s.header}>
+      {Platform.OS === 'web' && (
+        <Text
+          aria-hidden
+          style={s.measure}
+          onLayout={(e) => setLargeText(e.nativeEvent.layout.height > 26)}
+        >
+          M
+        </Text>
+      )}
+      <View style={[s.header, stacked && s.wrap]}>
         <Pressable
           accessibilityRole="button"
           disabled={busy}
           onPress={() => (second ? step(false) : cancel())}
-          style={s.side}
+          style={stacked ? s.headerAction : s.side}
         >
           <Text style={s.caption}>{second ? '‹ ' + w.back : p.cancel}</Text>
         </Pressable>
-        <Text accessibilityRole="header" style={s.title}>
-          {p.newName}
-        </Text>
-        <View style={s.side}>
+        {!stacked && title}
+        <View style={stacked ? s.headerAction : s.side}>
           {!second && owner && (
             <Pressable
               accessibilityRole="button"
@@ -563,6 +588,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={s.body}
       >
+        {stacked && title}
         {settingsError ? (
           <View>
             <ErrorText>{settingsError}</ErrorText>
@@ -608,15 +634,16 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
                   </>
                 ) : (
                   <>
-                    <View style={s.row}>
+                    <View style={fields}>
+                      {stacked && <Text style={s.caption}>{w.search}</Text>}
                       <TextInput
                         multiline
                         accessibilityLabel={w.search}
-                        placeholder={w.search}
+                        placeholder={stacked ? undefined : w.search}
                         placeholderTextColor={colors.ink}
                         value={query}
                         onChangeText={(value) => void search(value)}
-                        style={[s.input, s.grow, { minHeight: 48 }]}
+                        style={[s.input, !stacked && s.grow, { minHeight: 48 }]}
                       />
                       {scanButton}
                     </View>
@@ -688,7 +715,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
             </Section>
             <Section title={w.product}>
               {field('name', w.name, 120, 'default', fixed)}
-              <View style={s.row}>
+              <View style={fields}>
                 {field('brand', w.brand, 60, 'default', fixed)}
                 {field('productType', w.type, 80, 'default', fixed)}
               </View>
@@ -717,14 +744,14 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
         ) : (
           <>
             <Section title={w.price + ' · ' + salon.currency}>
-              <View style={s.row}>
+              <View style={fields}>
                 {field('price', w.price, 12, 'decimal-pad')}
                 {field('compare', w.compare, 12, 'decimal-pad')}
               </View>
               {owner && (
-                <View style={s.row}>
+                <View style={fields}>
                   {field('cost', w.cost, 12, 'decimal-pad')}
-                  <View style={[s.box, s.grow, { backgroundColor: colors.background }]}>
+                  <View style={[s.box, !stacked && s.grow, { backgroundColor: colors.background }]}>
                     <Text style={s.caption}>{w.margin}</Text>
                     <Text style={s.text}>
                       {profit ? money(profit.value) + ' · ' + profit.percent + '%' : '—'}
@@ -773,7 +800,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
                   {field('barcode', w.barcode, 32)}
                 </View>
               )}
-              <View style={s.row}>
+              <View style={fields}>
                 {f.track && field('low', w.low, 6, 'number-pad')}
                 {field('supplier', w.supplier)}
               </View>
@@ -856,7 +883,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
               <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>
                 <Text style={s.title}>{[w.variant, v.label].filter(Boolean).join(' · ')}</Text>
                 {variantField('label', w.size, !v.label.trim() || duplicate)}
-                <View style={s.row}>
+                <View style={fields}>
                   {variantField(
                     'price',
                     w.price,
@@ -865,7 +892,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
                   )}
                   {owner && variantField('cost', w.cost, parseTip(v.cost) == null, 'decimal-pad')}
                 </View>
-                <View style={s.row}>
+                <View style={fields}>
                   {variantField('stock', w.stock, parseStock(v.stock) === undefined, 'number-pad')}
                   {variantField('sku', 'SKU', false)}
                 </View>
@@ -940,6 +967,10 @@ const s = StyleSheet.create({
     paddingBottom: 10,
     gap: 8,
   },
+  measure: { position: 'absolute', opacity: 0, fontSize: 16 },
+  column: { gap: 8 },
+  headerAction: { minHeight: 44, justifyContent: 'center', flexGrow: 1 },
+
   header: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 6 },
   side: { minHeight: 44, flex: 1, minWidth: 56, justifyContent: 'center' },
   title: { flexShrink: 1, fontSize: 19, fontWeight: '700', color: colors.ink },
@@ -964,6 +995,7 @@ const s = StyleSheet.create({
   },
   icon: { alignItems: 'center', justifyContent: 'center', minWidth: 44, minHeight: 44 },
   pill: {
+    maxWidth: '100%',
     minHeight: 44,
     minWidth: 44,
     paddingHorizontal: 11,
