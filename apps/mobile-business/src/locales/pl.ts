@@ -827,6 +827,8 @@ export const pl = {
       unclosed: 'Niezamknięte wizyty: {n}',
       syncFailed: 'Błąd synchronizacji z Base',
       lowStock: 'Kończy się produkt',
+      orderNew: 'Nowe zamówienie',
+      orderCancelled: 'Klient anulował zamówienie',
       approval: 'Czeka na potwierdzenie',
       productAdded: 'Klient dodał produkt do wizyty',
       visitsCount: 'Wizyty: {n}',

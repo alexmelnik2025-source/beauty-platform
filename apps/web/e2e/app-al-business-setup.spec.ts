@@ -55,6 +55,7 @@ for (const width of [320, 390]) {
         morningSummary: true,
         unclosedVisits: true,
         lowStock: true,
+        shopOrders: true,
         syncFailure: true,
         monthlySummary: true,
         masterStatement: true,

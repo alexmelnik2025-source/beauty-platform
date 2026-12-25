@@ -24,6 +24,10 @@ export const updateStaffAlertSettingsSchema = z
       .boolean()
       .optional()
       .describe('AU-C7: «Kończy się» when a product drops to its level (set on the product)'),
+    shopOrders: z
+      .boolean()
+      .optional()
+      .describe('A new shop order, or one its client cancelled: to those who may see the orders'),
     awaitingApproval: z
       .boolean()
       .optional()
@@ -61,6 +65,7 @@ export const staffAlertSettingsSchema = responseSchema(
     unclosedVisits: z.boolean(),
     syncFailure: z.boolean(),
     lowStock: z.boolean(),
+    shopOrders: z.boolean(),
     awaitingApproval: z.boolean(),
     awaitingApprovalHours: z.number().int(),
     tillDifferenceGrosze: z.number().int(),
@@ -77,6 +82,7 @@ export const DEFAULT_STAFF_ALERT_SETTINGS = {
   unclosedVisits: true,
   syncFailure: true,
   lowStock: true,
+  shopOrders: true,
   awaitingApproval: true,
   awaitingApprovalHours: 2,
   tillDifferenceGrosze: 1000,

@@ -833,6 +833,8 @@ export const en: Dictionary = {
       unclosed: 'Visits not closed: {n}',
       syncFailed: 'Base sync failed',
       lowStock: 'Product running low',
+      orderNew: 'New order',
+      orderCancelled: 'The client cancelled an order',
       approval: 'Awaiting confirmation',
       productAdded: 'Client added a product to the visit',
       visitsCount: 'Visits: {n}',

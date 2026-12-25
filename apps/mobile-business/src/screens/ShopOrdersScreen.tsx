@@ -28,7 +28,7 @@ import type { SalonChoice } from './SalonsScreen';
 import { invalidateVisitReservations } from './ToHandSection';
 import { invalidateSaleStock } from './ProductSalesSection';
 
-const shippingCache = new SalonReadCache<ShippingOrder[]>();
+export const shippingCache = new SalonReadCache<ShippingOrder[]>();
 // A verified status change discards the old tracking form, including after a lost response.
 const DeliveryRow = memo(function DeliveryRow(props: Parameters<typeof ShippingOrderRow>[0]) {
   return <ShippingOrderRow key={props.order.status} {...props} />;

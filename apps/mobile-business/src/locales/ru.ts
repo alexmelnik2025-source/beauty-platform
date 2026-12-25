@@ -832,6 +832,8 @@ export const ru: Dictionary = {
       unclosed: 'Незакрытые визиты: {n}',
       syncFailed: 'Ошибка синхронизации с Base',
       lowStock: 'Заканчивается товар',
+      orderNew: 'Новый заказ',
+      orderCancelled: 'Клиент отменил заказ',
       approval: 'Ожидает подтверждения',
       productAdded: 'Клиент добавил товар к записи',
       visitsCount: 'Визиты: {n}',
