@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { memo, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { Locale } from '../api';
@@ -17,6 +18,7 @@ export type FilterProps = {
 
 export const MarketFilters = memo(function MarketFilters(props: FilterProps & { list?: boolean }) {
   const { selection, locale, salons, list } = props;
+  const large = useLargeText();
   const [open, setOpen] = useState<keyof MarketSelection | null>(null);
   const words = marketWords[locale];
   const options = useMemo(
@@ -59,7 +61,9 @@ export const MarketFilters = memo(function MarketFilters(props: FilterProps & { 
                   paddingVertical: 16,
                 }}
               >
-                <Text style={{ flex: 1, fontSize: 16 }}>{words[key]}</Text>
+                <Text style={[{ fontSize: 16 }, large ? { flexGrow: 1 } : { flex: 1 }]}>
+                  {words[key]}
+                </Text>
                 {selected && <Text style={{ flexShrink: 1, color: colors.muted }}>{selected}</Text>}
                 <Text style={{ fontSize: 20 }}>{expanded ? '⌄' : '›'}</Text>
               </Pressable>
