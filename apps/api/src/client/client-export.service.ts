@@ -3,6 +3,7 @@ import { exportOrder } from '../shop/order-export';
 import { orderRows, owned } from '../shop/shipping.service';
 import { readChoice } from './client-market';
 import { Injectable } from '@nestjs/common';
+import { sameEmail } from '../common/same-email';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
 import type { ClientExportResponse, ClientExportSalon } from './client-export.responses';
@@ -81,7 +82,7 @@ export class ClientExportService {
     // Task 617: the waiting list keeps the client by e-mail, favorites and sessions by person.
     const [waitlist, favorites, sessions, orders] = await Promise.all([
       this.prisma.waitlistEntry.findMany({
-        where: { email: { equals: auth.email, mode: 'insensitive' } },
+        where: { email: sameEmail(auth.email) },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: VISIT_LIMIT,
         include: {

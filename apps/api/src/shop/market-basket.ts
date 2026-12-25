@@ -36,6 +36,8 @@ const COUNTRY = 'PL';
 const CALCULATION_MS = 15 * 60_000;
 const MERGE_MEMORY_MS = 30 * 86_400_000;
 const INT32_MAX = 2_147_483_647;
+/** A full basket of cosmetics takes over a thousand queries, and orders of the same products queue. */
+const TRANSACTION = { timeout: 20_000 };
 
 export const basketOrder = [
   { createdAt: 'asc' },
@@ -288,7 +290,7 @@ export async function settleBasket<T extends Reply>(
   db: PrismaService,
   work: (tx: Db) => Promise<T>,
 ) {
-  const { conflict, ...reply } = await db.$transaction(work);
+  const { conflict, ...reply } = await db.$transaction(work, TRANSACTION);
   if (conflict) {
     const { basket } = reply;
     throw new AppException(409, conflict.code, conflict.message, undefined, { basket });

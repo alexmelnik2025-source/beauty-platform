@@ -133,6 +133,24 @@ export async function putAside(
 }
 
 /**
+ * Locks the given products and those the client chose for the next visit, all by id: the one
+ * order every other writer of several products uses, so a booking cannot deadlock with an order.
+ */
+async function lockForVisit(tx: Prisma.TransactionClient, visit: Visit, productIds: string[] = []) {
+  const chosen = visit.customerId
+    ? await tx.nextVisitProduct.findMany({
+        where: { appointment: { locationId: visit.locationId, customerId: visit.customerId } },
+        select: { productId: true },
+      })
+    : [];
+  const ids = [...productIds, ...chosen.map((c) => c.productId)];
+  if (ids.length)
+    await tx.$queryRaw`SELECT id FROM product
+      WHERE id = ANY(${ids}::uuid[]) AND location_id = ${visit.locationId}::uuid
+      ORDER BY id FOR UPDATE`;
+}
+
+/**
  * Audit EJ fix (28.11.2026): a visit was just booked — what the client chose "Odłóż na następną
  * wizytę" for on an earlier visit in this salon, while they had no next one, is put aside for this
  * visit now (once each). A product sold out meanwhile, hidden from clients or no longer sold keeps
@@ -145,6 +163,7 @@ export async function moveChosenToVisit(
   if (!visit.customerId || visit.status !== 'confirmed' || visit.startAt.getTime() <= Date.now()) {
     return 0;
   }
+  await lockForVisit(tx, visit);
   const chosen = await tx.nextVisitProduct.findMany({
     where: {
       appointment: { locationId: visit.locationId, customerId: visit.customerId },
@@ -203,8 +222,7 @@ export type ChosenProductResult =
  * "Dodaj produkt do wizyty" (owner 06.12.2026): the products the client chose while booking are
  * put aside for the visit just booked, inside the booking's transaction, with the same rules as
  * "Odbiorę przy wizycie" — a product of this salon, sold and shown to clients, and enough pieces
- * left. A product that cannot be put aside never fails the booking: its result says why. The rows
- * are locked in one order (by id), so two bookings choosing the same products cannot deadlock.
+ * left. A product that cannot be put aside never fails the booking: its result says why.
  * Results come back in the order of the request.
  */
 export async function putAsideChosen(
@@ -220,9 +238,13 @@ export async function putAsideChosen(
       status: 'not_available',
     }));
   }
+  await lockForVisit(
+    tx,
+    visit,
+    items.map((i) => i.productId),
+  );
   const results = new Map<string, ChosenProductResult>();
-  const ordered = [...items].sort((a, b) => a.productId.localeCompare(b.productId));
-  for (const { productId, quantity } of ordered) {
+  for (const { productId, quantity } of items) {
     const outcome = await putAside(tx, visit, productId, quantity, market);
     if (!outcome) {
       results.set(productId, { productId, quantity, status: 'not_available' });

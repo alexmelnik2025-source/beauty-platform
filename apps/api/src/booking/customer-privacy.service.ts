@@ -5,6 +5,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
+import { sameEmail } from '../common/same-email';
 import { appointmentStatusSchema, localeSchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
 import type { MembershipContext } from '../common/request-context';
@@ -264,8 +265,9 @@ export class CustomerPrivacyService {
             wishNote: null,
           },
         });
-        // Free text the client or staff typed when cancelling.
+        // Free text the client or staff typed when cancelling, also in the queued e-mails.
         await tx.$executeRaw`UPDATE appointment_event SET data = data - 'reason' WHERE appointment_id = ANY(${ids}::uuid[]) AND data ? 'reason'`;
+        await tx.$executeRaw`UPDATE notification_outbox SET payload = payload - 'reason' WHERE payload ? 'reason' AND payload->>'appointmentId' = ANY(${ids})`;
         await tx.$executeRaw`UPDATE notification SET data = jsonb_set(data, '{customerName}', ${JSON.stringify(ANONYMIZED_NAME)}::jsonb) WHERE appointment_id = ANY(${ids}::uuid[]) AND data ? 'customerName'`;
         await tx.appointmentAccessToken.deleteMany({ where: { appointmentId: { in: ids } } });
         // Task 80b: the client's example photos.
@@ -273,19 +275,24 @@ export class CustomerPrivacyService {
       }
       // Task A15: a specialist's picks keep a hash of the e-mail they were sent to.
       await tx.recommendation.deleteMany({ where: { customerId } });
+      const kept = [...ids];
       // Task A19L: the Market basket belongs to the client's account and can hold offers of other
       // companies, so only this organization's part of it goes.
       // Its lock also keeps an order from that basket out until this commits, so none is missed below.
       if (customer.email) {
         await forgetBasketPart(tx, customer.email, m.organizationId);
-        await forgetOrders(tx, customer.email, m.organizationId);
+        kept.push(...(await forgetOrders(tx, customer.email, m.organizationId)));
       }
+      // The answers kept for a day for repeated requests hold the contact too. The rows stay, so
+      // a late repeat still does nothing twice; it gets an empty answer.
+      await tx.$executeRaw`UPDATE idempotency_key SET response_body = 'null'::jsonb
+        WHERE response_body->>'id' = ANY(${kept}) OR response_body->'appointment'->>'id' = ANY(${kept})`;
       // Task 616: the waiting list keeps the client by e-mail, not by card. Open entries are
       // closed (an offered time goes back), and the name, e-mail and phone leave every entry
       // in the organization's salons.
       if (customer.email) {
         const where = {
-          email: { equals: customer.email, mode: 'insensitive' as const },
+          email: sameEmail(customer.email),
           location: { organizationId: m.organizationId },
         };
         const offered = await tx.waitlistEntry.findMany({
