@@ -76,11 +76,15 @@ export function visitDrink(visit: ClientAppointment, t: Dictionary) {
   );
 }
 
+// Keep unsent answers in memory only, scoped to the current sign-in and appointment.
+type WishEdits = Partial<VisitWishes>;
+const wishDrafts = new WeakMap<ClientApi, { session: number; visits: Map<string, WishEdits> }>();
+
 /**
  * One visit: when, what, with whom, where and for how much; change the time or cancel (both
  * ask first, until the salon's deadline), pick one of my coupons, call the salon, book again.
  */
-export function VisitScreen(props: {
+type VisitScreenProps = {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
@@ -93,7 +97,13 @@ export function VisitScreen(props: {
   /** Reload the list on return after a change or an uncertain write. */
   onChanged: (updated?: ClientAppointment) => void;
   onSessionEnded: () => void;
-}) {
+};
+
+export function VisitScreen(props: VisitScreenProps) {
+  return <VisitDetails key={JSON.stringify([props.api.sessionId, props.visit.id])} {...props} />;
+}
+
+function VisitDetails(props: VisitScreenProps) {
   const large = useLargeText();
   const mutedStyle = [styles.muted, large && { lineHeight: undefined }];
   const { api, t, locale, onBack, onSessionEnded } = props;
@@ -103,7 +113,11 @@ export function VisitScreen(props: {
   const [wishFailure, setWishFailure] = useState<FormFailure | null>(null);
   const [invalidWish, setInvalidWish] = useState<WishField>();
   // Keep only fields edited on this screen. Untouched wishes follow the refreshed appointment.
-  const [wishEdits, setWishEdits] = useState<Partial<VisitWishes>>({});
+  const session = api.sessionId;
+  const [wishEdits, setWishEdits] = useState<WishEdits>(() => {
+    const drafts = wishDrafts.get(api);
+    return drafts?.session === session ? (drafts.visits.get(visitId) ?? {}) : {};
+  });
   const wishDraft = { ...visit.wishes, ...wishEdits };
 
   const [delivery, setDelivery] = useState<{ offer: ShopOffer; productName: string } | null>(null);
@@ -322,6 +336,8 @@ export function VisitScreen(props: {
         api.updateWishes(visit.id, wishesToSend(wishes, visit.wishQuestions)),
       );
       visitChanged(saved);
+      const drafts = wishDrafts.get(api);
+      if (drafts?.visits.get(visitId) === wishEdits) drafts.visits.delete(visitId);
       setWishEdits({});
       setDone(t.wishStep.saved);
     } catch (e) {
@@ -555,13 +571,21 @@ export function VisitScreen(props: {
             value={wishDraft}
             invalid={invalidWish}
             onChange={(wishes) => {
-              if (busy) return;
+              if (busy || api.sessionId !== session) return;
+              let drafts = wishDrafts.get(api);
+              if (drafts?.session !== session) {
+                drafts = { session, visits: new Map() };
+                wishDrafts.set(api, drafts);
+              }
               const changes = Object.fromEntries(
                 wishFields
                   .filter((field) => wishes[field] !== wishDraft[field])
                   .map((field) => [field, wishes[field]]),
               );
-              setWishEdits((current) => ({ ...current, ...changes }));
+              const edits = { ...drafts.visits.get(visitId), ...changes };
+              drafts.visits.set(visitId, edits);
+              setWishEdits(edits);
+              if (done === t.wishStep.saved) setDone('');
               setInvalidWish(undefined);
               setWishFailure(null);
             }}
