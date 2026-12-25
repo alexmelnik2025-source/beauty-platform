@@ -354,41 +354,48 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
             onAdd={(card, offer) => add(offer, offerRows(card, country))}
             onDelivery={(card, offer) => add(offer, offerRows(card, country), true)}
           />
-        ) : (
-          <MarketCatalog
-            tabs={<MarketTabs {...tabs} />}
-            t={t}
-            locale={locale}
-            channel={channel}
-            onChannel={(next) => {
-              if (channel === next) return;
-              setOpen(null);
-              setCatalog(initialCatalog);
-              setChannel(next);
-            }}
-            onMore={stock.loadMore}
-            items={items}
-            busy={!blocked && stock.busy}
-            blocked={blocked}
-            failure={stock.failure}
-            state={catalog}
-            onChange={setCatalog}
-            basket={chosen}
-            saved={saved.ids}
-            onSave={saved.toggle}
-            onOpen={(product) => {
-              const row = items.find((item) => item.id === product.offers[0]?.productId);
-              if (row) show(row, items);
-            }}
-            onToggle={(id) => {
-              const offer = items.find((item) => item.id === id)?.offers[0];
-              void change(id, items, offer && inBasket(chosen, offer) ? 0 : 1);
-            }}
-            onCart={() => setSheet({})}
-            // While the modal is open the catalogue must not enable the root tab swipe.
-            onBack={sheet ? closeSheet : props.onBack}
-            onRetry={stock.retry}
-          />
+        ) : null}
+        {/* Keep the virtualized list and its scroll position while viewing a product. */}
+        {!ticket && !showOrders && (
+          <View
+            key={country}
+            style={{ flex: 1, display: open && !pending && !blocked ? 'none' : 'flex' }}
+          >
+            <MarketCatalog
+              tabs={<MarketTabs {...tabs} />}
+              t={t}
+              locale={locale}
+              channel={channel}
+              onChannel={(next) => {
+                if (channel === next) return;
+                setOpen(null);
+                setCatalog(initialCatalog);
+                setChannel(next);
+              }}
+              onMore={stock.loadMore}
+              items={items}
+              busy={!blocked && stock.busy}
+              blocked={blocked}
+              failure={stock.failure}
+              state={catalog}
+              onChange={setCatalog}
+              basket={chosen}
+              saved={saved.ids}
+              onSave={saved.toggle}
+              onOpen={(product) => {
+                const row = items.find((item) => item.id === product.offers[0]?.productId);
+                if (row) show(row, items);
+              }}
+              onToggle={(id) => {
+                const offer = items.find((item) => item.id === id)?.offers[0];
+                void change(id, items, offer && inBasket(chosen, offer) ? 0 : 1);
+              }}
+              onCart={() => setSheet({})}
+              // While the modal is open the catalogue must not enable the root tab swipe.
+              onBack={sheet ? closeSheet : props.onBack}
+              onRetry={stock.retry}
+            />
+          </View>
         )}
       </View>
       {sheet && (

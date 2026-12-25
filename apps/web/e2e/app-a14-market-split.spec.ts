@@ -375,3 +375,58 @@ test('typing a search keeps the price limit even when only a more expensive offe
   await search.fill('');
   await expect(page.getByRole('button', { name: /^Serum,/ })).toContainText('25 zł');
 });
+
+test('B08 returns to the same catalog row at double text size', async ({ page }) => {
+  await recentMarketSalons(page, salon);
+  const items = Array.from({ length: 12 }, (_, i) => ({
+    ...cream,
+    id: String(i),
+    name: 'Cream ' + i,
+    category: 'hair_care',
+  }));
+  await page.route('**/v1/public/locations/studio/products', (r) =>
+    r.fulfill({ json: salonStock(items) }),
+  );
+  await page.goto(app.url);
+  await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+  await openClientTab(page, 'market');
+  await page.getByRole('button', { name: pl.shop.more, exact: true }).click();
+  const card = page.getByRole('button', { name: /^Cream 3,/ });
+  await card.scrollIntoViewIfNeeded();
+  const top = () => card.evaluate((el) => el.getBoundingClientRect().top);
+  const before = await top();
+  await card.click();
+  await expect(page.getByRole('heading', { name: 'Cream 3' })).toBeVisible();
+  await page.getByRole('button', { name: pl.shop.backToShop, exact: true }).click();
+  await expect(card).toBeInViewport();
+  await expect.poll(top).toBeCloseTo(before, 0);
+});
+
+for (const [filter, label] of [
+  ['brand', 'Alpha'],
+  ['salon', 'Park'],
+] as const)
+  test('B08 search keeps the active ' + filter + ' filter removable', async ({ page }) => {
+    const words = marketWords.pl;
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await page.route('**/v1/public/shop/products?*', (r) => {
+      const search = new URL(r.request().url()).searchParams.get('q');
+      const card = search
+        ? { ...product, name: 'Oil', offers: product.offers.slice(1, 2) }
+        : { ...product, brand: 'Alpha' };
+      return r.fulfill({ json: { products: [card], total: 1, page: 1, pageSize: 24 } });
+    });
+    await page.goto(app.url);
+    await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+    await openClientTab(page, 'market');
+    await button(words.allSalons).click();
+    await button(words[filter]).click();
+    await button(words[filter] + ', ' + label).click();
+    const search = page.getByRole('searchbox', { name: pl.shop.search });
+    await search.fill('Oil');
+    await expect(page.getByText(pl.shop.noMatch)).toBeVisible();
+    await button(words[filter] + ', ' + label).click();
+    await button(words[filter] + ', ' + pl.shop.all).click();
+    await expect(search).toHaveValue('Oil');
+    await expect(page.getByRole('button', { name: /^Oil,/ })).toBeVisible();
+  });
