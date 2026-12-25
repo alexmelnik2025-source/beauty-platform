@@ -19,6 +19,7 @@ import {
 } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import type { DaySummary } from '../../mobile-business/src/api';
 import { addDays } from '../../mobile-business/src/day';
 import { freshAddress } from './addresses';
 import { expectAuditTextFits } from './audit-business';
@@ -336,6 +337,29 @@ async function performVisit(page: Page, outcome: Outcome) {
   await button(page, '‹ Wróć').click();
 }
 
+async function openSummary(page: Page, role: 'staff' | 'owner', services: number, goods: number) {
+  const response = page.waitForResponse('**/reports/day-summary?*');
+  await page.getByTestId('calendar-summary-action').click();
+  const report: DaySummary = await (await response).json();
+  const till = page.getByTestId('till');
+  const panel = page.getByTestId('day-money');
+  if (role === 'owner') {
+    await expect(till.getByText(/^Gotówka /)).toBeVisible();
+    if (goods === 0) await expect(till.getByText('Kasa dnia: ' + money(services))).toBeVisible();
+    await expect(panel).toContainText(money(services + goods));
+    return;
+  }
+  // Verify cash and services on the wire. Staff see their payout only.
+  expect(report.scope).toBe('own');
+  expect(report.payments).toEqual([{ method: 'cash', amountGrosze: (services + goods) * 100 }]);
+  expect(report.staff).toHaveLength(1);
+  const person = report.staff[0]!;
+  expect(person.services.reduce((sum, item) => sum + item.amountGrosze, 0)).toBe(services * 100);
+  await expect(panel).toContainText('Otrzymasz' + money(person.payoutGrosze / 100));
+  await expect(panel).not.toContainText(money(services));
+  await expect(till).toHaveCount(0);
+}
+
 async function closeDay(
   page: Page,
   api: APIRequestContext,
@@ -391,13 +415,7 @@ for (const width of [320, 1280]) {
             ]);
             const instant = f.date + (outcome === 'rescheduled' ? 'T08:00:00Z' : 'T18:00:00Z');
             await openDay(page, app.url, tokens.refreshToken, instant);
-            await page.getByTestId('calendar-summary-action').click();
-            const till = page.getByTestId('till');
-            await expect(
-              till.getByText(
-                'Kasa dnia: ' + money(80) + (role === 'staff' ? ' · tylko Twoje wizyty' : ''),
-              ),
-            ).toBeVisible();
+            await openSummary(page, role, 80, 0);
             await expectStock(request, f, openingStock);
             await page.getByTestId('day-summary-back').click();
             await performVisit(page, outcome);
@@ -415,19 +433,7 @@ for (const width of [320, 1280]) {
                 [balm, 3, outcome === 'all' ? 'handed' : 'reserved'],
               ]);
             }
-            await page.getByTestId('calendar-summary-action').click();
-            await expect(till.getByText(/^Gotówka /)).toBeVisible();
-            // B6 (PR #173): the owner's header currently omits sold products.
-            // Check the whole receipt in the persisted till close below for every outcome.
-            if (role === 'staff' || goods === 0) {
-              await expect(
-                till.getByText(
-                  'Kasa dnia: ' +
-                    money(services) +
-                    (role === 'staff' ? ' · tylko Twoje wizyty' : ''),
-                ),
-              ).toBeVisible();
-            }
+            await openSummary(page, role, services, goods);
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
             if (role === 'staff') {
               await expect(page.getByRole('button', { name: 'Zamknij kasę' })).toHaveCount(0);

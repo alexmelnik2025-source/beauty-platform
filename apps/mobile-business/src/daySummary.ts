@@ -24,3 +24,43 @@ export function staffPayments(report: DaySummary, person: Person): DaySummary['p
 export function salonShare(report: DaySummary) {
   return report.scope === 'location' ? report.ownerShareGrosze : null;
 }
+
+// Receipts belong to the visit. Sales and commissions belong to the credited seller.
+// Only tips still due enter the payout, so include those on both sides of the balance.
+export function dayMoney(people: DaySummary['staff'], unassigned = 0) {
+  let services = 0,
+    products = unassigned,
+    visits = 0,
+    quantity = 0;
+  let servicePay = 0,
+    productPay = 0,
+    payout = 0,
+    tips = 0;
+  for (const person of people) {
+    for (const item of person.services) {
+      services += item.amountGrosze;
+      visits += item.quantity;
+    }
+    products += person.productsGrosze;
+    quantity += person.productsQuantity;
+    servicePay += person.commissionGrosze ?? 0;
+    productPay += person.productCommissionGrosze ?? 0;
+    payout += person.payoutGrosze ?? 0;
+    tips += person.tipsGrosze;
+  }
+  const dueTips = payout - servicePay - productPay;
+  const total = services + products + dueTips;
+  return {
+    services,
+    products,
+    visits,
+    quantity,
+    servicePay,
+    productPay,
+    payout,
+    dueTips,
+    paidTips: tips - dueTips,
+    total,
+    share: total - payout,
+  };
+}
