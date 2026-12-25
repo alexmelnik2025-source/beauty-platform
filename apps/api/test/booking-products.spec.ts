@@ -530,7 +530,14 @@ describe('Service promo codes at confirmation', () => {
     });
     const p = (await save({ serviceIds: [salon.serviceId] }).expect(201)).body[0];
     const quote = (await preview(await hold(10)).expect(200)).body;
-    expect(quote).toMatchObject({ priceGrosze: 8000, totalGrosze: 6400, discountGrosze: 1600 });
+    expect(quote).toEqual({
+      code: 'ZIMA20',
+      currency: 'PLN',
+      percent: 20,
+      priceGrosze: 8000,
+      discountGrosze: 1600,
+      totalGrosze: 6400,
+    });
     expect((await read()).body[0].uses).toBe(0);
     const res = await book(11, {
       products: [{ productId, quantity: 2 }],
@@ -541,7 +548,8 @@ describe('Service promo codes at confirmation', () => {
       quantity: 2,
       status: 'reserved',
     });
-    expect(res.body.appointment.promoCode).toMatchObject({ code: 'ZIMA20', discountGrosze: 1600 });
+    const kept = { code: 'ZIMA20', currency: 'PLN', percent: 20, discountGrosze: 1600 };
+    expect(res.body.appointment).toMatchObject({ promoCode: kept, discountGrosze: 1600 });
     const path = salon.base + '/promo-codes/' + p.id;
     await ctx
       .http()
@@ -565,8 +573,19 @@ describe('Service promo codes at confirmation', () => {
     expect(visit).toMatchObject({
       priceGrosze: 8000,
       discountGrosze: 1600,
-      promoCode: { code: 'ZIMA20', discountGrosze: 1600 },
+      promoCode: kept,
     });
+    const byToken = async () =>
+      (
+        await ctx
+          .http()
+          .get('/v1/public/appointments/' + res.body.manageToken)
+          .expect(200)
+      ).body;
+    expect(await byToken()).toMatchObject({ promoCode: kept, discountGrosze: 1600 });
+    // A visit saved before the percentage was kept: not known, never the code's present one.
+    await ctx.prisma.appointment.update({ where: { id: visit.id }, data: { promoPercent: null } });
+    expect((await byToken()).promoCode).toEqual({ ...kept, percent: null });
     expect((await read()).body[0]).toMatchObject({ uses: 1, status: 'stopped' });
     expectError((await book(12, { promoCode: { code: 'SNOW' } }, 409)).body, 'PROMO_EXPIRED');
   });
@@ -587,14 +606,21 @@ describe('Service promo codes at confirmation', () => {
     await save({ code: 'FREE', percent: null, amountGrosze: 99999 }).expect(201);
     const h = await hold(10);
     expectError((await preview(h).expect(409)).body, 'PROMO_BETTER_DISCOUNT');
-    expect((await preview(h, 'CASH').expect(200)).body.totalGrosze).toBe(5000);
-    expect((await preview(h, 'FREE').expect(200)).body.discountGrosze).toBe(8000);
+    expect((await preview(h, 'CASH').expect(200)).body).toMatchObject({
+      totalGrosze: 5000,
+      percent: null,
+    });
+    expect((await preview(h, 'FREE').expect(200)).body).toMatchObject({
+      discountGrosze: 8000,
+      percent: null,
+    });
     expectError(
       (await book(11, { promoCode: { code: 'CASH', expectedTotalGrosze: 4000 } }, 409)).body,
       'PROMO_PRICE_CHANGED',
     );
     expect(await ctx.prisma.appointment.count({ where: { status: 'confirmed' } })).toBe(0);
     const res = await book(12, { promoCode: { code: 'CASH', expectedTotalGrosze: 5000 } });
+    expect(res.body.appointment.promoCode).toMatchObject({ discountGrosze: 3000, percent: null });
     expect(
       await ctx.prisma.appointment.findUnique({ where: { id: res.body.appointment.id } }),
     ).toMatchObject({ priceGrosze: 8000, discountGrosze: 3000, happyHourPercent: null });
@@ -688,7 +714,11 @@ describe('Service promo codes at confirmation', () => {
       const expectKept = async (hour: number) => {
         const res = await moveBy[who](booked, hour);
         expect(res.status).toBe(200);
-        expect(res.body.promoCode).toMatchObject({ code: 'ZIMA20', discountGrosze: 1600 });
+        expect(res.body.promoCode).toMatchObject({
+          code: 'ZIMA20',
+          discountGrosze: 1600,
+          percent: 20,
+        });
         expect(await row(id)).toMatchObject({
           startAt: new Date(at(hour)),
           priceGrosze: 8000,
@@ -744,6 +774,7 @@ describe('Service promo codes at confirmation', () => {
         happyHourPercent: 25,
         discountGrosze: 0,
         promoCodeId: null,
+        promoPercent: null,
       });
       expect((await read()).body[0].uses).toBe(0);
       await ctx.prisma.promoCode.update({ where: { id: code.id }, data: { stoppedAt: null } });

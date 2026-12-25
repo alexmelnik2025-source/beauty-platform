@@ -65,12 +65,15 @@ export function bookedVisitApi(api: ClientApi, manageToken: string, onSessionEnd
   };
 }
 
+type Priced = Pick<BookedVisit, 'service' | 'promoCode'> &
+  Partial<Pick<BookedVisit, 'discountGrosze'>>;
+
 /**
- * What the client pays for the service. A signed-in answer has the whole discount of the visit,
- * an answer by the token only the promo code's.
+ * What the client pays for the service, after every discount of the visit. A server that does not
+ * send the total to the token yet still sends the promo code's part.
  */
-export function visitPrice(visit: BookedVisit & { discountGrosze?: number }): number {
-  return visit.service.priceGrosze - (visit.discountGrosze ?? visit.promoCode?.discountGrosze ?? 0);
+export function visitPrice({ service, promoCode, discountGrosze }: Priced): number {
+  return service.priceGrosze - (discountGrosze ?? promoCode?.discountGrosze ?? 0);
 }
 
 /** What the client chose but the visit does not hold: product id → pieces. */

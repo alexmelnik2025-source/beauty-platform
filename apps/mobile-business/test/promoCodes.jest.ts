@@ -35,7 +35,7 @@ it('normalizes code, validates both units and preserves the exact selected servi
 });
 
 it('formats the saved service amount on every salon phone locale', () => {
-  const saved = { code: 'ZIMA20', discountGrosze: 3000, currency: 'PLN' };
+  const saved = { code: 'ZIMA20', discountGrosze: 3000, currency: 'PLN', percent: 20 };
   expect(promoLine(saved, 'pl')).toBe('Kod ZIMA20: −30 zł');
   for (const locale of LOCALES) {
     expect(Object.keys(promoWords[locale])).toEqual(Object.keys(promoWords.pl));

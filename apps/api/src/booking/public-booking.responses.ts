@@ -49,6 +49,10 @@ export const publicAppointmentSchema = responseSchema(
       id: z.string(),
       status: appointmentStatusSchema,
       promoCode: promoSnapshot.optional(),
+      discountGrosze: z
+        .number()
+        .int()
+        .describe('All discounts of the visit together: what they take off service.priceGrosze'),
       start: z.string(),
       end: z.string(),
       date: z.string().describe('Location-local date, YYYY-MM-DD'),

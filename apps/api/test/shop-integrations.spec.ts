@@ -416,6 +416,29 @@ describe('Importing products from Base', () => {
     await fails(load(), 409, 'MARKET_UNAVAILABLE');
   });
 
+  it('gives one error and writes nothing when the salon has no market, even for conflicts', async () => {
+    await connect();
+    await configure();
+    // Alone this product would only be sent for a review of its code.
+    await ctx.prisma.catalogProduct.create({
+      data: { name: 'Reuzel Pink Pomade 35 g', ean: POMADE_EAN },
+    });
+    await ctx.prisma.location.update({ where: { id: locationId }, data: { currency: 'EUR' } });
+    for (const ids of [['9001'], ['9001', '9002'], ['9003']])
+      await fails(
+        ctx
+          .http()
+          .post(base + '/import')
+          .set(owner.auth)
+          .send({ items: ids.map((externalId) => ({ externalId })) }),
+        409,
+        'MARKET_UNAVAILABLE',
+      );
+    expect(await ctx.prisma.product.count()).toBe(0);
+    expect(await ctx.prisma.catalogProduct.count()).toBe(1);
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'catalog.review' } })).toBe(0);
+  });
+
   it('skips products under review or unlinked from their card and imports the rest', async () => {
     await connect();
     await configure();
@@ -849,6 +872,108 @@ describe('Renewing prices and stock from Base (part 2)', () => {
       await ctx.prisma.product.findFirstOrThrow({ where: { externalRef: 'base:307:9001' } }),
     ).toMatchObject({ priceGrosze: 5900, stockQuantity: 7 });
   });
+
+  /** The pomade, first in the renewal, is saved in another currency than the salon's. */
+  const foreignPomade = async () => {
+    const { id } = await ctx.prisma.product.findFirstOrThrow({
+      where: { externalRef: 'base:307:9001' },
+    });
+    return ctx.prisma.product.update({ where: { id }, data: { currency: 'EUR' } });
+  };
+  const changeBoth = () => {
+    const list = fakeBase.getInventoryProductsList!.products as Record<
+      string,
+      { prices: object; stock: object }
+    >;
+    Object.assign(list['9001']!, { prices: { '105': 59 }, stock: { bl_201: 7 } });
+    Object.assign(list['9002']!, { prices: { '105': 40 }, stock: { bl_201: 9 } });
+  };
+
+  it('skips a product saved for another currency, renews the rest and says so', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const foreign = await foreignPomade();
+    changeBoth();
+
+    const res = await ctx.http().post(`${base}/sync`).set(owner.auth).expect(200);
+    shape('BaseSyncRun', res.body);
+    expect(res.body).toMatchObject({
+      checked: 2,
+      changed: 1,
+      missing: 0,
+      errorCode: 'OTHER_MARKET',
+      errorMessage:
+        'Skipped 1 product(s) saved for another country or currency: Reuzel Pink Pomade 113 g',
+    });
+    const oil = { where: { externalRef: 'base:307:9002' } };
+    expect(await ctx.prisma.product.findFirstOrThrow(oil)).toMatchObject({
+      priceGrosze: 4000,
+      stockQuantity: 9,
+    });
+    // Nothing of the skipped one is written, not even a stock movement.
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: foreign.id } })).toEqual(
+      foreign,
+    );
+    expect(await ctx.prisma.stockMovement.count({ where: { productId: foreign.id } })).toBe(1);
+    const status = await ctx.http().get(base).set(owner.auth).expect(200);
+    expect(status.body.lastErrorCode).toBe('OTHER_MARKET');
+
+    // The next renewal changes nothing more and still names the skipped product.
+    const service = ctx.app.get(ShopIntegrationsService);
+    const moves = await ctx.prisma.stockMovement.count();
+    expect(await service.syncDue(new Date(Date.now() + 61 * 60_000))).toBe(1);
+    const again = { where: { trigger: 'schedule' as const } };
+    expect(await ctx.prisma.shopSyncRun.findFirstOrThrow(again)).toMatchObject({
+      checked: 2,
+      changed: 0,
+      errorCode: 'OTHER_MARKET',
+    });
+    expect(await ctx.prisma.stockMovement.count()).toBe(moves);
+
+    // Once the product is right again, so is the status.
+    await ctx.prisma.product.update({ where: { id: foreign.id }, data: { currency: 'PLN' } });
+    expect(await service.syncDue(new Date(Date.now() + 122 * 60_000))).toBe(1);
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: foreign.id } })).toMatchObject(
+      { priceGrosze: 5900, stockQuantity: 7 },
+    );
+    expect((await ctx.http().get(base).set(owner.auth).expect(200)).body.lastErrorCode).toBeNull();
+  });
+
+  it.each(['BASE_UNREACHABLE', 'BASE_TOKEN_INVALID', 'INTERNAL', 'MARKET_UNAVAILABLE'])(
+    'still stops the renewal and reports %s, not a skipped product',
+    async (code) => {
+      await connect();
+      await configure();
+      await importBoth();
+      await foreignPomade();
+      changeBoth();
+      const answer = vi.mocked(fetch).getMockImplementation()!;
+      if (code === 'BASE_UNREACHABLE' || code === 'BASE_TOKEN_INVALID')
+        vi.mocked(fetch).mockImplementation(async (input, init) => {
+          if (!String(init?.body).includes('getInventoryProductsList')) return answer(input, init);
+          if (code === 'BASE_UNREACHABLE') throw new TypeError('fetch failed');
+          return new Response(JSON.stringify({ status: 'ERROR', error_code: 'ERROR_BAD_TOKEN' }));
+        });
+      if (code === 'MARKET_UNAVAILABLE')
+        await ctx.prisma.location.update({ where: { id: locationId }, data: { currency: 'EUR' } });
+      if (code === 'INTERNAL') {
+        // The database gives way after the first product was already skipped.
+        const real = ctx.prisma.$transaction.bind(ctx.prisma) as (...a: unknown[]) => unknown;
+        let writes = 0;
+        vi.spyOn(ctx.prisma, '$transaction').mockImplementation(((...args: unknown[]) => {
+          if (typeof args[0] === 'function' && (writes += 1) === 2)
+            return Promise.reject(new Error('connection lost'));
+          return real(...args);
+        }) as never);
+      }
+      const res = await ctx.http().post(`${base}/sync`).set(owner.auth).expect(200);
+      expect(res.body).toMatchObject({ changed: 0, errorCode: code });
+      expect(
+        await ctx.prisma.product.findFirstOrThrow({ where: { externalRef: 'base:307:9002' } }),
+      ).toMatchObject({ priceGrosze: 4550, stockQuantity: 3 });
+    },
+  );
 });
 
 /** The smallest PNG: 1×1 pixel. */

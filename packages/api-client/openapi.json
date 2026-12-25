@@ -22027,12 +22027,20 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+              },
+              "percent": {
+                "nullable": true,
+                "description": "The percentage of the code when it was applied; null = an amount or not known",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
               }
             },
             "required": [
               "code",
               "currency",
-              "discountGrosze"
+              "discountGrosze",
+              "percent"
             ],
             "additionalProperties": false
           },
@@ -22468,12 +22476,20 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+              },
+              "percent": {
+                "nullable": true,
+                "description": "The percentage of the code when it was applied; null = an amount or not known",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
               }
             },
             "required": [
               "code",
               "currency",
-              "discountGrosze"
+              "discountGrosze",
+              "percent"
             ],
             "additionalProperties": false
           },
@@ -23045,12 +23061,20 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "percent": {
+                  "nullable": true,
+                  "description": "The percentage of the code when it was applied; null = an amount or not known",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
                 "code",
                 "currency",
-                "discountGrosze"
+                "discountGrosze",
+                "percent"
               ],
               "additionalProperties": false
             },
@@ -23730,7 +23754,7 @@
           },
           "lastErrorCode": {
             "nullable": true,
-            "description": "The last import or renewal failed with this code; null = it went well",
+            "description": "The last import or renewal failed with this code (OTHER_MARKET = it only skipped some products); null = it went well",
             "type": "string"
           },
           "importedProducts": {
@@ -24043,7 +24067,7 @@
           },
           "errorCode": {
             "nullable": true,
-            "description": "null = went well; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, …",
+            "description": "null = went well; OTHER_MARKET = products saved for another country or currency were skipped, the rest renewed; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, …",
             "type": "string"
           },
           "errorMessage": {
@@ -24113,7 +24137,7 @@
                 },
                 "errorCode": {
                   "nullable": true,
-                  "description": "null = went well; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, …",
+                  "description": "null = went well; OTHER_MARKET = products saved for another country or currency were skipped, the rest renewed; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, …",
                   "type": "string"
                 },
                 "errorMessage": {
@@ -24175,14 +24199,28 @@
                     "type": "integer",
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
+                  },
+                  "percent": {
+                    "nullable": true,
+                    "description": "The percentage of the code when it was applied; null = an amount or not known",
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
                   "code",
                   "currency",
-                  "discountGrosze"
+                  "discountGrosze",
+                  "percent"
                 ],
                 "additionalProperties": false
+              },
+              "discountGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "All discounts of the visit together: what they take off service.priceGrosze"
               },
               "start": {
                 "type": "string"
@@ -24407,6 +24445,7 @@
             "required": [
               "id",
               "status",
+              "discountGrosze",
               "start",
               "end",
               "date",
@@ -24785,12 +24824,20 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "percent": {
+                      "nullable": true,
+                      "description": "The percentage of the code when it was applied; null = an amount or not known",
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
                     "code",
                     "currency",
-                    "discountGrosze"
+                    "discountGrosze",
+                    "percent"
                   ],
                   "additionalProperties": false
                 },
@@ -25549,14 +25596,28 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+              },
+              "percent": {
+                "nullable": true,
+                "description": "The percentage of the code when it was applied; null = an amount or not known",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
               }
             },
             "required": [
               "code",
               "currency",
-              "discountGrosze"
+              "discountGrosze",
+              "percent"
             ],
             "additionalProperties": false
+          },
+          "discountGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "All discounts of the visit together: what they take off service.priceGrosze"
           },
           "start": {
             "type": "string"
@@ -25800,12 +25861,6 @@
             ],
             "additionalProperties": false
           },
-          "discountGrosze": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "What the client's loyalty coupons take off service.priceGrosze"
-          },
           "coupons": {
             "type": "array",
             "items": {
@@ -25859,6 +25914,7 @@
         "required": [
           "id",
           "status",
+          "discountGrosze",
           "start",
           "end",
           "date",
@@ -25875,7 +25931,6 @@
           "wishQuestions",
           "canChangeWishes",
           "bookAgain",
-          "discountGrosze",
           "coupons",
           "canRate"
         ],
@@ -25916,14 +25971,28 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "percent": {
+                      "nullable": true,
+                      "description": "The percentage of the code when it was applied; null = an amount or not known",
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
                     "code",
                     "currency",
-                    "discountGrosze"
+                    "discountGrosze",
+                    "percent"
                   ],
                   "additionalProperties": false
+                },
+                "discountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "All discounts of the visit together: what they take off service.priceGrosze"
                 },
                 "start": {
                   "type": "string"
@@ -26167,12 +26236,6 @@
                   ],
                   "additionalProperties": false
                 },
-                "discountGrosze": {
-                  "type": "integer",
-                  "minimum": -9007199254740991,
-                  "maximum": 9007199254740991,
-                  "description": "What the client's loyalty coupons take off service.priceGrosze"
-                },
                 "coupons": {
                   "type": "array",
                   "items": {
@@ -26226,6 +26289,7 @@
               "required": [
                 "id",
                 "status",
+                "discountGrosze",
                 "start",
                 "end",
                 "date",
@@ -26242,7 +26306,6 @@
                 "wishQuestions",
                 "canChangeWishes",
                 "bookAgain",
-                "discountGrosze",
                 "coupons",
                 "canRate"
               ],
@@ -37259,6 +37322,13 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "percent": {
+            "nullable": true,
+            "description": "The percentage of the code when it was applied; null = an amount or not known",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "priceGrosze": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -37274,6 +37344,7 @@
           "code",
           "currency",
           "discountGrosze",
+          "percent",
           "priceGrosze",
           "totalGrosze"
         ],
@@ -37309,14 +37380,28 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+              },
+              "percent": {
+                "nullable": true,
+                "description": "The percentage of the code when it was applied; null = an amount or not known",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
               }
             },
             "required": [
               "code",
               "currency",
-              "discountGrosze"
+              "discountGrosze",
+              "percent"
             ],
             "additionalProperties": false
+          },
+          "discountGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "All discounts of the visit together: what they take off service.priceGrosze"
           },
           "start": {
             "type": "string"
@@ -37541,6 +37626,7 @@
         "required": [
           "id",
           "status",
+          "discountGrosze",
           "start",
           "end",
           "date",

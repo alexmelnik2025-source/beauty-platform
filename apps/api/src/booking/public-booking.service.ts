@@ -1160,6 +1160,7 @@ export class PublicBookingService {
       id: a.id,
       status: a.status,
       ...promoSnapshotFields(a),
+      discountGrosze: a.discountGrosze,
       start: a.startAt.toISOString(),
       end: a.endAt.toISOString(),
       date: local.date,

@@ -556,7 +556,7 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
             {runs.map((r) => (
               <li key={r.id}>
                 {date(r.startedAt)} · {s.triggers[r.trigger]} ·{' '}
-                {r.errorCode
+                {r.errorCode && r.errorCode !== 'OTHER_MARKET'
                   ? ((t.errors as Record<string, string>)[r.errorCode] ?? t.errors.generic)
                   : r.trigger === 'orders'
                     ? fill(s.ordersRunLine, {
@@ -568,6 +568,8 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
                         changed: String(r.changed),
                         missing: String(r.missing),
                       })}
+                {/* Some products were skipped, the rest renewed: the counts and the reason. */}
+                {r.errorCode === 'OTHER_MARKET' ? ` · ${t.errors.OTHER_MARKET}` : null}
               </li>
             ))}
           </ul>

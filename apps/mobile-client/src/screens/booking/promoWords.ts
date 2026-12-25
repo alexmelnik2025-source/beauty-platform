@@ -1,6 +1,7 @@
-import { ApiError, type Locale } from '../../api';
+import { ApiError, type Locale, type PromoQuote } from '../../api';
 import { errorText } from '../../errors';
-import type { Dictionary } from '../../i18n';
+import { formatPercent, formatPrice } from '../../format';
+import { fill, type Dictionary } from '../../i18n';
 
 const reasons = {
   PROMO_NOT_FOUND: 'notFound',
@@ -17,6 +18,7 @@ type Word =
   | 'remove'
   | 'have'
   | 'discount'
+  | 'percentDiscount'
   | 'newPrice'
   | 'replaced'
   | (typeof reasons)[keyof typeof reasons];
@@ -29,6 +31,7 @@ export const promoWords = {
     remove: 'Usuń kod promocyjny',
     have: 'Mam kod promocyjny',
     discount: 'Rabat na usługę: −{amount}',
+    percentDiscount: '−{percent} na usługę: −{amount}',
     newPrice: 'Cena to teraz {price}. Aby ją potwierdzić, naciśnij „{button}”.',
     replaced: 'O tej godzinie rabat jest większy niż z kodem. Kodu możesz użyć ponownie.',
     notFound: 'Nie ma takiego kodu.',
@@ -44,6 +47,7 @@ export const promoWords = {
     remove: 'Remove promo code',
     have: 'I have a promo code',
     discount: 'Service discount: −{amount}',
+    percentDiscount: '−{percent} on the service: −{amount}',
     newPrice: 'The price is now {price}. Tap “{button}” to confirm it.',
     replaced: 'The discount at this time is bigger than with the code. You can use the code again.',
     notFound: 'There is no such code.',
@@ -59,6 +63,7 @@ export const promoWords = {
     remove: 'Прибрати промокод',
     have: 'У мене є промокод',
     discount: 'Знижка на послугу: −{amount}',
+    percentDiscount: '−{percent} на послугу: −{amount}',
     newPrice: 'Тепер ціна {price}. Щоб підтвердити її, натисніть «{button}».',
     replaced: 'На цей час знижка більша, ніж із промокодом. Ним можна скористатися знову.',
     notFound: 'Такого промокоду немає.',
@@ -74,6 +79,7 @@ export const promoWords = {
     remove: 'Убрать промокод',
     have: 'У меня есть промокод',
     discount: 'Скидка на услугу: −{amount}',
+    percentDiscount: '−{percent} на услугу: −{amount}',
     newPrice: 'Теперь цена {price}. Чтобы подтвердить её, нажмите «{button}».',
     replaced: 'В это время скидка больше, чем с промокодом. Его можно использовать снова.',
     notFound: 'Такого промокода нет.',
@@ -89,6 +95,7 @@ export const promoWords = {
     remove: 'Promosyon kodunu kaldır',
     have: 'Promosyon kodum var',
     discount: 'Hizmet indirimi: −{amount}',
+    percentDiscount: 'Hizmette −{percent}: −{amount}',
     newPrice: 'Fiyat artık {price}. Onaylamak için “{button}” düğmesine dokunun.',
     replaced: 'Bu saatteki indirim koddan daha yüksek. Kodu yeniden kullanabilirsiniz.',
     notFound: 'Böyle bir kod yok.',
@@ -104,6 +111,7 @@ export const promoWords = {
     remove: 'Hiq kodin promocional',
     have: 'Kam një kod promocional',
     discount: 'Zbritje për shërbimin: −{amount}',
+    percentDiscount: '−{percent} për shërbimin: −{amount}',
     newPrice: 'Çmimi tani është {price}. Për ta konfirmuar, shtypni “{button}”.',
     replaced: 'Në këtë orë zbritja është më e madhe se me kodin. Kodin mund ta përdorni përsëri.',
     notFound: 'Nuk ka një kod të tillë.',
@@ -123,4 +131,18 @@ export function promoProblem(error: unknown, t: Dictionary, locale: Locale): str
   const reason =
     error instanceof ApiError ? reasons[error.code as keyof typeof reasons] : undefined;
   return reason ? promoWords[locale][reason] : errorText(error, t);
+}
+
+/** "−20 % на услугу: −30 zł"; without the percentage when it is not known or not what was taken. */
+export function promoDiscount(
+  promo: Pick<PromoQuote, 'percent' | 'discountGrosze' | 'currency'>,
+  priceGrosze: number,
+  locale: Locale,
+): string {
+  const words = promoWords[locale];
+  const { percent, discountGrosze } = promo;
+  const amount = formatPrice(discountGrosze, promo.currency, locale);
+  return percent && Math.floor((priceGrosze * percent) / 100) === discountGrosze
+    ? fill(words.percentDiscount, { percent: formatPercent(percent, locale), amount })
+    : fill(words.discount, { amount });
 }

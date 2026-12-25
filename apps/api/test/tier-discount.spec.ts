@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
+import { hashToken } from '../src/common/crypto';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
   createOrgWithLocation,
@@ -296,6 +297,34 @@ describe('tier discount on a visit', () => {
     // Now the current tier is offered.
     const now = await list(visit).expect(200);
     expect(now.body.tier).toMatchObject({ name: 'Srebrny', discountGrosze: 1200, applied: false });
+  });
+
+  it('the link of the booking gives only the total of the discounts, not where they come from', async () => {
+    await putTiers(SILVER_GOLD);
+    await changeProgram({ allowStacking: true });
+    const visit = await booked();
+    const token = 'tier-visit-link';
+    await ctx.prisma.appointmentAccessToken.create({
+      data: {
+        appointmentId: visit.id,
+        tokenHash: hashToken(token),
+        expiresAt: new Date(Date.now() + 60 * 60_000),
+      },
+    });
+    const read = async () => {
+      const res = await ctx.http().get(`/v1/public/appointments/${token}`).expect(200);
+      expectShape('PublicAppointment', res.body);
+      expect(res.body.service.priceGrosze).toBe(8000);
+      return res.body;
+    };
+    const before = await read();
+    expect(before.discountGrosze).toBe(0);
+    const tiered = await useTier(visit, visit.version).expect(200);
+    expect(await read()).toEqual({ ...before, discountGrosze: 800 });
+    const { id: couponId } = await coupon(visit.customerId, { discountPercent: 25 });
+    const both = await apply(visit, { version: tiered.body.version, couponId }).expect(200);
+    expect(both.body.discountGrosze).toBeGreaterThan(800);
+    expect(await read()).toEqual({ ...before, discountGrosze: both.body.discountGrosze });
   });
 
   it('one discount per visit unless the salon combines them; together they stop at the maximum', async () => {

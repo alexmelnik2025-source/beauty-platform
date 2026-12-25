@@ -494,6 +494,18 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
     await ctx.prisma.location.update({ where: { id: locationId }, data: { currency: 'EUR' } });
     const denied = await load().expect(409);
     expect(denied.body.error.code).toBe('MARKET_UNAVAILABLE');
+    // Also when the only chosen product would be skipped for a reason of its own.
+    await ctx.prisma.product.update({
+      where: { id: foreign.id },
+      data: { catalogProductId: null },
+    });
+    const alone = await ctx
+      .http()
+      .post(`${feedBase}/${body.feedId}/import`)
+      .set(owner.auth)
+      .send({ items: [{ key: 'GR-1' }] })
+      .expect(409);
+    expect(alone.body.error.code).toBe('MARKET_UNAVAILABLE');
   });
 
   it('shows what was read, imports the ticked rows and renews them from a newer file', async () => {

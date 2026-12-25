@@ -7,6 +7,7 @@ import {
   checkedBaseStatus,
   isSyncOverdue,
   lastSyncLine,
+  runFailed,
   runResultText,
 } from '../baseStatus';
 import { errorText } from '../errors';
@@ -240,7 +241,7 @@ export function BaseStatusCard(props: {
                 <Text style={styles.small}>
                   {fill(s.every, { n: String(status.syncEveryMinutes) })}
                 </Text>
-                {result && !result.errorCode ? (
+                {result && !runFailed(result) ? (
                   <Text role="status" accessibilityLiveRegion="polite" style={styles.text}>
                     {runResultText(result, t)}
                   </Text>

@@ -2346,6 +2346,7 @@ export const pl = {
         token: 'Base nie przyjmuje tokenu — wklej go ponownie w panelu.',
         unreachable: 'Base nie odpowiada. Spróbuj za chwilę.',
         tooSoon: 'Synchronizacja była przed chwilą — spróbuj za minutę.',
+        otherMarket: 'Pominięto produkty zapisane dla innego kraju lub waluty.',
         other: 'Base zwrócił błąd. Szczegóły w dzienniku w panelu.',
       },
     },

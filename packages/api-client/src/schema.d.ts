@@ -5429,6 +5429,8 @@ export interface components {
                 code: string;
                 currency: string;
                 discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
             };
             /**
              * @description online = booked by the client, manual = by the salon
@@ -5546,6 +5548,8 @@ export interface components {
                 code: string;
                 currency: string;
                 discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
             };
             /**
              * @description online = booked by the client, manual = by the salon
@@ -5690,6 +5694,8 @@ export interface components {
                 code: string;
                 currency: string;
                 discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
             };
             /**
              * @description online = booked by the client, manual = by the salon
@@ -5876,7 +5882,7 @@ export interface components {
             syncEveryMinutes: number;
             /** @description ISO time the last renewal started; null = never */
             lastSyncAt: string | null;
-            /** @description The last import or renewal failed with this code; null = it went well */
+            /** @description The last import or renewal failed with this code (OTHER_MARKET = it only skipped some products); null = it went well */
             lastErrorCode: string | null;
             /** @description Products of the salon that came from Base */
             importedProducts: number;
@@ -5953,7 +5959,7 @@ export interface components {
             changed: number;
             /** @description Imported products no longer in the chosen catalogue: their stock is now 0 */
             missing: number;
-            /** @description null = went well; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, … */
+            /** @description null = went well; OTHER_MARKET = products saved for another country or currency were skipped, the rest renewed; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, … */
             errorCode: string | null;
             errorMessage: string | null;
         };
@@ -5975,7 +5981,7 @@ export interface components {
                 changed: number;
                 /** @description Imported products no longer in the chosen catalogue: their stock is now 0 */
                 missing: number;
-                /** @description null = went well; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, … */
+                /** @description null = went well; OTHER_MARKET = products saved for another country or currency were skipped, the rest renewed; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, … */
                 errorCode: string | null;
                 errorMessage: string | null;
             }[];
@@ -5990,7 +5996,11 @@ export interface components {
                     code: string;
                     currency: string;
                     discountGrosze: number;
+                    /** @description The percentage of the code when it was applied; null = an amount or not known */
+                    percent: number | null;
                 };
+                /** @description All discounts of the visit together: what they take off service.priceGrosze */
+                discountGrosze: number;
                 start: string;
                 end: string;
                 /** @description Location-local date, YYYY-MM-DD */
@@ -6141,6 +6151,8 @@ export interface components {
                     code: string;
                     currency: string;
                     discountGrosze: number;
+                    /** @description The percentage of the code when it was applied; null = an amount or not known */
+                    percent: number | null;
                 };
                 /**
                  * @description online = booked by the client, manual = by the salon
@@ -6336,7 +6348,11 @@ export interface components {
                 code: string;
                 currency: string;
                 discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
             };
+            /** @description All discounts of the visit together: what they take off service.priceGrosze */
+            discountGrosze: number;
             start: string;
             end: string;
             /** @description Location-local date, YYYY-MM-DD */
@@ -6404,8 +6420,6 @@ export interface components {
                 serviceId: string;
                 staffId: string | null;
             } | null;
-            /** @description What the client's loyalty coupons take off service.priceGrosze */
-            discountGrosze: number;
             /** @description Loyalty coupons used on this visit */
             coupons: {
                 id: string;
@@ -6428,7 +6442,11 @@ export interface components {
                     code: string;
                     currency: string;
                     discountGrosze: number;
+                    /** @description The percentage of the code when it was applied; null = an amount or not known */
+                    percent: number | null;
                 };
+                /** @description All discounts of the visit together: what they take off service.priceGrosze */
+                discountGrosze: number;
                 start: string;
                 end: string;
                 /** @description Location-local date, YYYY-MM-DD */
@@ -6496,8 +6514,6 @@ export interface components {
                     serviceId: string;
                     staffId: string | null;
                 } | null;
-                /** @description What the client's loyalty coupons take off service.priceGrosze */
-                discountGrosze: number;
                 /** @description Loyalty coupons used on this visit */
                 coupons: {
                     id: string;
@@ -9242,6 +9258,8 @@ export interface components {
             code: string;
             currency: string;
             discountGrosze: number;
+            /** @description The percentage of the code when it was applied; null = an amount or not known */
+            percent: number | null;
             priceGrosze: number;
             totalGrosze: number;
         };
@@ -9254,7 +9272,11 @@ export interface components {
                 code: string;
                 currency: string;
                 discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
             };
+            /** @description All discounts of the visit together: what they take off service.priceGrosze */
+            discountGrosze: number;
             start: string;
             end: string;
             /** @description Location-local date, YYYY-MM-DD */

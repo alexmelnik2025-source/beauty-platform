@@ -53,6 +53,7 @@ import {
   type BookingSelection,
 } from '../bookingProducts';
 import { bookingProductsWords } from './bookingProductsWords';
+import { useSalonMarket } from '../clientMarket';
 import { BookingProductsCard } from './BookingProductsCard';
 import { API_URL, WEB_URL } from '../config';
 import { FormFeedback } from '../FormFeedback';
@@ -376,6 +377,7 @@ export function BookingScreen(props: {
   const offerProducts = !presetIds?.length && !props.preset?.productsSavedForNext;
   const loadProducts =
     offerProducts && ready && !!person && (step === 'wishes' || step === 'summary');
+  const { country, ready: marketReady } = useSalonMarket(loadProducts);
   const includeHistory =
     loadProducts &&
     person.id === initialPersonId &&
@@ -388,10 +390,10 @@ export function BookingScreen(props: {
       : items;
   useEffect(() => {
     setProductError(null);
-    if (!loadProducts) return;
+    if (!loadProducts || !marketReady) return;
     const controller = new AbortController();
     // Load independently of confirmation. Changing steps or replacing a hold keeps the selection.
-    void loadBookingProducts(api, salon.slug, includeHistory, controller.signal).then(
+    void loadBookingProducts(api, salon.slug, includeHistory, controller.signal, country).then(
       (items) => {
         if (!controller.signal.aborted) setChoice((current) => refreshSelection(current, items));
       },
@@ -400,7 +402,7 @@ export function BookingScreen(props: {
       },
     );
     return () => controller.abort();
-  }, [api, salon.slug, loadProducts, includeHistory, productAttempt]);
+  }, [api, salon.slug, loadProducts, marketReady, country, includeHistory, productAttempt]);
   const reservation = useRef<Promise<ProductReservationResult> | null>(null);
   const [products, setProducts] = useState<ProductReservationResult | null>(null);
   useEffect(() => {
