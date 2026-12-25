@@ -31,7 +31,7 @@ export default function RegisterPage() {
   /** Errors shown under their fields; typing in a field takes its error away. */
   const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sentTo, setSentTo] = useState('');
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -54,7 +54,7 @@ export default function RegisterPage() {
     setProblems({});
     try {
       await api('/v1/auth/register', { method: 'POST', auth: false, body: { ...form, locale } });
-      setSent(true);
+      setSentTo(form.email);
     } catch (err) {
       const fields = fieldsOf(err);
       if (fields.length > 0)
@@ -82,11 +82,11 @@ export default function RegisterPage() {
     <FieldError id={`register-${field}-error`} text={problems[field]} />
   );
 
-  if (sent) {
+  if (sentTo) {
     return (
       <AuthPage>
         <h1>{t.auth.checkEmailTitle}</h1>
-        <p>{fill(t.auth.checkEmail, { email: form.email })}</p>
+        <p>{fill(t.auth.checkEmail, { email: sentTo })}</p>
       </AuthPage>
     );
   }

@@ -11,8 +11,8 @@ import {
   type ReactNode,
 } from 'react';
 import type { AccessLevel } from '@/lib/access';
-import { api, hasAccessToken, refreshSession, setAccessToken } from '@/lib/api';
-import { useI18n } from '@/lib/i18n';
+import { api, ApiError, hasAccessToken, restoreSession, setAccessToken } from '@/lib/api';
+import { errorText, useI18n } from '@/lib/i18n';
 import type { Location, Me, PermissionCatalog, Role } from '@/lib/types';
 import { Spinner } from './ui';
 
@@ -52,18 +52,19 @@ const remember = (key: string, value?: string): string | null => {
  * chosen salon. Without an organization the owner is sent to the setup page.
  */
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const router = useRouter();
   const pathname = usePathname() ?? '';
   const onboarding = pathname.endsWith('/app/onboarding');
   const [value, setValue] = useState<Omit<SessionValue, 'setLocationId' | 'reload' | 'signOut'>>();
   const [needsOrg, setNeedsOrg] = useState(false);
 
+  const [failure, setFailure] = useState<{ action: 'load' | 'logout'; error: unknown }>();
   const load = useCallback(async () => {
     // Task 204: "reload" after saving settings or creating the salon keeps the access token it has
     // (it holds only the user and the session; a stale one is renewed on 401). Renewing it here
     // rotated the refresh cookie for nothing, and a page load at that moment signed the user out.
-    if (!hasAccessToken() && !(await refreshSession())) {
+    if (!hasAccessToken() && !(await restoreSession())) {
       router.replace(`/${locale}/login`);
       return;
     }
@@ -97,9 +98,40 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }, [locale, onboarding, router]);
 
+  const open = useCallback(async () => {
+    setFailure(undefined);
+    try {
+      await load();
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        router.replace(`/${locale}/login`);
+        return;
+      }
+      setFailure({ action: 'load', error });
+    }
+  }, [load, locale, router]);
+
   useEffect(() => {
-    void load();
-  }, [load]);
+    void open();
+  }, [open]);
+
+  const signOut = useCallback(async () => {
+    setFailure(undefined);
+    setValue(undefined);
+    try {
+      localStorage.removeItem('bp.org');
+      localStorage.removeItem('bp.loc');
+    } catch {
+      // Storage can be disabled.
+    }
+    try {
+      await api('/v1/auth/logout', { method: 'POST' });
+      setAccessToken(null);
+      router.replace(`/${locale}/login`);
+    } catch (error) {
+      setFailure({ action: 'logout', error });
+    }
+  }, [locale, router]);
 
   const full = useMemo<SessionValue | undefined>(
     () =>
@@ -111,15 +143,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (location) setValue({ ...value, location });
         },
         reload: load,
-        signOut: async () => {
-          await api('/v1/auth/logout', { method: 'POST' }).catch(() => undefined);
-          setAccessToken(null);
-          router.replace(`/${locale}/login`);
-        },
+        signOut,
       },
-    [value, load, locale, router],
+    [value, load, signOut],
   );
 
+  if (failure) {
+    const logout = failure.action === 'logout';
+    return (
+      <main className="narrow stack">
+        <p role="alert">{errorText(t, failure.error)}</p>
+        <button className="btn btn--block" onClick={logout ? signOut : open}>
+          {logout ? t.common.signOut : t.common.retry}
+        </button>
+      </main>
+    );
+  }
   if (onboarding && needsOrg) return <>{children}</>;
   if (!full) return <Spinner />;
   return <SessionContext.Provider value={full}>{children}</SessionContext.Provider>;
