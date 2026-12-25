@@ -14,6 +14,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentRef,
   type ReactNode,
 } from 'react';
@@ -59,7 +60,7 @@ import {
   serviceGroups,
   specialtyText,
 } from '../salon';
-import { useCurrentMinute } from '../OpenNow';
+import { subscribeToClock, useCurrentMinute } from '../OpenNow';
 import { QrView } from '../QrView';
 import type { BookingPreset } from '../booking';
 import { shareMessage, shareSalon } from '../share';
@@ -101,7 +102,12 @@ export function SalonScreen(props: {
   const { api, t, locale, signedIn, onFavoriteChanged } = props;
   const [salon, setSalon] = useState<PublicLocation | null>(null);
   // Task 120: "Wolne dziś" — who can still be booked today.
-  const [freeToday, setFreeToday] = useState<Set<string>>(new Set());
+  const [availability, setAvailability] = useState<{ date: string; ids: Set<string> } | null>(null);
+  // Only re-render the price list when the salon's local date changes.
+  const currentDate = () =>
+    salon && availability ? salonNow(Date.now(), salon.timezone).date : null;
+  const today = useSyncExternalStore(subscribeToClock, currentDate, currentDate);
+  const freeToday = availability?.date === today ? availability.ids : null;
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const surface = useProductSurface();
@@ -168,13 +174,13 @@ export function SalonScreen(props: {
     const slug = props.slug;
     const options = { locale, signal, refresh: attempt > 0 };
     setSalon(null);
-    setFreeToday(new Set());
+    setAvailability(null);
     setError('');
 
     void api
       .freeToday(slug, options)
       .then((res) => {
-        if (!signal.aborted) setFreeToday(new Set(res.staffIds));
+        if (!signal.aborted) setAvailability({ date: res.date, ids: new Set(res.staffIds) });
       })
       .catch(() => undefined);
 
@@ -580,7 +586,7 @@ export function SalonScreen(props: {
                       <View style={large ? undefined : { flex: 1, minWidth: 0 }}>
                         <Text style={body}>{m.displayName}</Text>
                         {codes && <Text style={styles.small}>{codes.text}</Text>}
-                        {freeToday.has(m.id) ? (
+                        {freeToday?.has(m.id) ? (
                           <Text role="note" style={styles.freeToday}>
                             ● {t.salon.freeToday}
                           </Text>

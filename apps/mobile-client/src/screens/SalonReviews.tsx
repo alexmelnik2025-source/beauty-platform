@@ -80,6 +80,11 @@ function ReviewFilter({
   );
 }
 
+// Compare local calendar dates even when a daylight-saving transition changes the day length.
+function localDay(date: Date) {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
+}
+
 export const ReviewRow = memo(function ReviewRow({
   review,
   locale,
@@ -92,13 +97,13 @@ export const ReviewRow = memo(function ReviewRow({
   divided: boolean;
 }) {
   const large = useLargeText();
-  const instant = parseInstant(review.createdAt);
-  const days = Math.min(0, Math.ceil((instant - Date.now()) / 86400000));
+  const created = new Date(parseInstant(review.createdAt));
+  const days = Math.min(0, localDay(created) - localDay(new Date()));
   const when = !Number.isFinite(days)
     ? '—'
     : typeof Intl.RelativeTimeFormat === 'function'
       ? new Intl.RelativeTimeFormat(LOCALE_TAGS[locale], { numeric: 'auto' }).format(days, 'day')
-      : new Date(instant).toLocaleDateString(LOCALE_TAGS[locale]);
+      : created.toLocaleDateString(LOCALE_TAGS[locale]);
   const staff = review.staffName?.trim();
   return (
     <View style={[styles.row, divided && styles.divider]}>
