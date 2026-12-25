@@ -55,6 +55,7 @@ type Ids = Record<
   | 'reviewId'
   | 'movementId'
   | 'productId'
+  | 'marketOfferId'
   | 'saleId'
   | 'voucherId'
   | 'useId'
@@ -168,6 +169,8 @@ function validBody(route: Route): object {
     return { date: DATE, staffId: currentIds?.staffId, snapshot: '0'.repeat(64) };
   if (p.endsWith('/reports/till-close')) return { date: DATE, countedCashGrosze: 1000 };
   if (p.endsWith('/reports/commissions/:staffId')) return { commissionPercent: 99 };
+  if (p.endsWith('/appointments/:appointmentId/picks'))
+    return { marketOfferIds: [currentIds?.marketOfferId] };
   if (p.endsWith('/appointments/:appointmentId/used-products/:productId')) return { used: true };
   if (p.endsWith('/appointments/:appointmentId/products/:saleId')) return { saleStaffId: null };
   if (p.endsWith('/appointments/:appointmentId/products')) {
@@ -714,6 +717,7 @@ async function seedLocation(
     reviewId: review.id,
     movementId: movement.id,
     productId: product.id,
+    marketOfferId: product.marketOfferId,
     saleId: sale.id,
     voucherId: voucher.id,
     useId: voucherUse.id,

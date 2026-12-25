@@ -22,8 +22,8 @@ function usePicks<T>(url: string, auth: boolean) {
       .then((result) => {
         if (live) setData(result);
       })
-      .catch(() => {
-        if (live) setFailed(true);
+      .catch((error) => {
+        if (live && !(auth && error instanceof ApiError && error.status === 404)) setFailed(true);
       });
     return () => {
       live = false;

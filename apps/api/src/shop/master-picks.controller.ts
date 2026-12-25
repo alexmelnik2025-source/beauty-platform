@@ -35,10 +35,10 @@ export class MasterPicksController {
       locationId,
       staff: { userId: auth.userId, active: true },
     });
+    if (!ctx) throw notFound('Appointment');
     return {
-      shared: !!ctx?.visit.recommendation,
-      items:
-        ctx && !ctx.visit.recommendation ? (await salonOffers(this.db, ctx)).map(pickView) : [],
+      shared: !!ctx.visit.recommendation,
+      items: !ctx.visit.recommendation ? (await salonOffers(this.db, ctx)).map(pickView) : [],
     };
   }
 
