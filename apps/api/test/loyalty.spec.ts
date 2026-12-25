@@ -507,6 +507,14 @@ describe('history and protection in the database', () => {
       .get(`/v1/organizations/${orgId}/loyalty/accounts/${customer.id}`)
       .set(owner.auth)
       .expect(404);
+    await adjust(customer.id, 10).set('Idempotency-Key', 'foreign-customer').expect(404);
+    await ctx
+      .http()
+      .post(`/v1/organizations/${theirs.orgId}/loyalty/accounts/${customer.id}/adjustments`)
+      .set(owner.auth)
+      .send({ points: 10, reason: 'Wrong salon' })
+      .expect(404);
+    expect(await ctx.prisma.loyaltyAccount.count({ where: { customerId: customer.id } })).toBe(0);
     const list = await ctx
       .http()
       .get(`/v1/organizations/${orgId}/loyalty/transactions`)
@@ -791,6 +799,25 @@ describe('exchanging for rewards', () => {
     expect((await account(customerId)).body.balance).toBe(100);
   });
 
+  it('replays a lost coupon response without charging for a second reward', async () => {
+    await saveProgram(POINTS);
+    const id = await client();
+    await adjust(id, 50).expect(201);
+    const r = await reward({
+      name: 'R',
+      kind: 'discount_percent',
+      discountPercent: 10,
+      cost: 20,
+    }).expect(201);
+    const take = () => redeem(id, r.body.id).set('Idempotency-Key', 'one-coupon').expect(201);
+    const first = await take();
+    const retry = await take();
+    const acc = await account(id);
+    expect(acc.body.balance).toBe(30);
+    expect(acc.body.coupons).toEqual([first.body]);
+    expect(retry.body).toEqual(first.body);
+  });
+
   it('two exchanges at the same moment never spend the same points twice', async () => {
     await saveProgram(POINTS);
     const customerId = await client();
@@ -868,6 +895,35 @@ describe('exchanging for rewards', () => {
 });
 
 describe('manual corrections', () => {
+  it('replays a lost correction response and rejects another amount with the same key', async () => {
+    await saveProgram(POINTS);
+    const id = await client();
+    const correct = (points: number) => adjust(id, points).set('Idempotency-Key', 'one-adjustment');
+    const first = await correct(12.34).expect(201);
+    const retry = await correct(12.34).expect(201);
+    expect(retry.body.balance).toBe(12.34);
+    expect(retry.body).toEqual(first.body);
+    expectError((await correct(15).expect(422)).body, 'IDEMPOTENCY_KEY_REUSED');
+    expect((await account(id)).body.transactions).toHaveLength(1);
+  });
+
+  it('concurrent retries apply one correction, including after a rate change and switch-off', async () => {
+    await saveProgram(POINTS);
+    const id = await client();
+    const correct = () => adjust(id, 25).set('Idempotency-Key', 'parallel-adjustment');
+    const replies = await Promise.all([correct(), correct()]);
+    expect(replies.some((r) => r.status === 201)).toBe(true);
+    for (const reply of replies) {
+      if (reply.status === 409) expectError(reply.body, 'REQUEST_IN_PROGRESS');
+      else expect(reply.status).toBe(201);
+    }
+    await saveProgram({ ...POINTS, cashbackPercent: 15 });
+    expect((await account(id)).body.balance).toBe(25);
+    await saveProgram({ ...POINTS, enabled: false });
+    await correct().expect(201);
+    expect((await account(id)).body.balance).toBe(25);
+  });
+
   it('with a reason, never below zero, visible in the history', async () => {
     await saveProgram(POINTS);
     const customerId = await client();
