@@ -18,17 +18,21 @@ export function clientInitials(name: string): string {
 
 export function clientSearchText(input: string): string {
   const text = input.trim().normalize('NFC');
-  // Pasted phone numbers can contain a typographic or non-breaking hyphen.
-  const compact = text.replace(/[\s()\u2010\u2011-]/g, '');
+  // Pasted phone numbers can contain typographic hyphens or dashes.
+  const compact = text.replace(/[\s()\u2010-\u2014-]/g, '');
   return /^\+?\d+$/.test(compact) ? compact : text;
 }
 
 export function appendClients(current: CustomerList, page: CustomerList): CustomerList {
-  const seen = new Set(current.map((client) => client.id));
+  const positions = new Map(current.map((client, index) => [client.id, index]));
   const result = [...current];
   for (const client of page) {
-    if (seen.has(client.id)) continue;
-    seen.add(client.id);
+    const index = positions.get(client.id);
+    if (index !== undefined) {
+      if (client.version > result[index]!.version) result[index] = client;
+      continue;
+    }
+    positions.set(client.id, result.length);
     result.push(client);
   }
   return result;

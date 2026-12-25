@@ -215,6 +215,10 @@ export function ClientScreen(props: {
   /** Task 333: the name, phone, email and language being changed, and what to fix. */
   const [contacts, setContacts] = useFormDraft<ContactsForm | null>(`client.${id}.contacts`, null);
   const clearClientDrafts = useClearFormDraft(`client.${id}.`);
+  // Another device may have erased this client since the draft was saved.
+  useEffect(() => {
+    if (client?.anonymizedAt) clearClientDrafts();
+  }, [client?.anonymizedAt, clearClientDrafts]);
   const [contactsError, setContactsError] = useState('');
   const [contactsProblem, setContactsProblem] = useState<ClientProblem | null>(null);
   const [duplicate, setDuplicate] = useState<ReturnType<typeof existingClient>>(null);
@@ -889,7 +893,7 @@ export function ClientScreen(props: {
         <Text style={styles.label}>{c.note}</Text>
         {!notesVisible ? (
           <Text style={styles.muted}>{c.notesHidden}</Text>
-        ) : editing ? (
+        ) : editing && !client.anonymizedAt ? (
           <View style={styles.form}>
             <TextInput
               accessibilityLabel={c.note}
