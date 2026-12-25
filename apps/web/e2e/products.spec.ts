@@ -1,3 +1,4 @@
+import { saleSheet } from './sale-sheet';
 import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
@@ -877,27 +878,30 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await jan.click();
     const appSold = app.getByTestId('visit-products');
     await expect(appSold).toContainText(/Pomada matowa × 2/);
-    await appSold.getByRole('button', { name: 'Dodaj produkt — Szampon' }).click();
+    const picker = saleSheet(app);
+    await picker.open.click();
+    await picker.product('Szampon').click();
     await expect(appSold).toContainText(/PRODUKTY: 128,50\s*zł/);
+    await picker.close.click();
     await appSold.scrollIntoViewIfNeeded();
     await shot(app, '396-business-app-visit-products');
-    // Task 431: the pieces left are on the buttons; a sold-out product cannot be added.
-    await expect(
-      appSold.getByRole('button', { name: 'Dodaj produkt — Pomada matowa' }),
-    ).toBeDisabled();
-    await expect(appSold).toContainText(/Wosk · 25,00\s*zł · zostało 5 szt\. · Kończy się/);
-    await expect(appSold).toContainText(/Szampon · 30,50\s*zł · zostało 2 szt\. · Kończy się/);
+    // Task 431: a few pieces left are said under the name; a sold-out product cannot be added.
+    await picker.open.click();
+    await expect(picker.product('Pomada matowa')).toBeDisabled();
+    await expect(picker.product('Pomada matowa')).toContainText('brak w magazynie');
+    await expect(picker.product('Wosk')).toContainText('zostało 5 szt.');
+    await expect(picker.product('Szampon')).toContainText('zostało 2 szt.');
     await shot(app, '431-business-app-stock');
     // Task 524: the code typed in the visit card — the pomade is sold out, nothing is added.
-    await appSold.getByTestId('visit-products-code').fill('5901234123457');
-    await appSold.getByRole('button', { name: '+ Dodaj po kodzie' }).click();
-    await expect(appSold).toContainText('Za mało sztuk w magazynie');
-    await appSold.getByTestId('visit-products-code').fill('abc123');
-    await appSold.getByRole('button', { name: '+ Dodaj po kodzie' }).click();
-    await expect(appSold).toContainText('Nie ma produktu z kodem ABC123');
-    await expect(appSold).toContainText(/PRODUKTY: 128,50\s*zł/);
-    await appSold.scrollIntoViewIfNeeded();
+    await picker.search.fill('5901234123457');
+    await picker.search.press('Enter');
+    await expect(picker.sheet.getByRole('alert')).toContainText('Za mało sztuk w magazynie');
     await shot(app, '524-a-business-app-sale-by-code');
+    await picker.search.fill('abc123');
+    await picker.search.press('Enter');
+    await expect(picker.sheet.getByRole('status')).toContainText('Nic nie znaleziono');
+    await picker.close.click();
+    await expect(appSold).toContainText(/PRODUKTY: 128,50\s*zł/);
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await openBusinessMenu(app, 'Raporty');
     await app.getByRole('button', { name: 'Własny', exact: true }).click();

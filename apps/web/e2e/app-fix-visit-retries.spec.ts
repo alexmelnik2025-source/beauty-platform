@@ -1,3 +1,4 @@
+import { saleSheet } from './sale-sheet';
 import { expect, test, type Page } from '@playwright/test';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
@@ -130,9 +131,10 @@ for (const [source, failedPath] of [
     expect(reads.get(failedPath)).toBe(1);
     await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
     await expect(products.getByText('Krem × 2', { exact: true })).toBeVisible();
-    await expect(
-      products.getByRole('button', { name: fill(pl.products.addSaleFor, { name: product.name }) }),
-    ).toBeEnabled();
+    const picker = saleSheet(page);
+    await picker.open.click();
+    await expect(picker.product(product.name)).toBeEnabled();
+    await picker.close.click();
     await expect(products.getByRole('alert')).toHaveCount(0);
     await expect(alert).toHaveCount(0);
     await expect(payments.getByTestId('visit-voucher-left')).toContainText('67,50');

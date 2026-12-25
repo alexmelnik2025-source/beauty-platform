@@ -1,3 +1,4 @@
+import { saleSheet } from './sale-sheet';
 import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
@@ -216,14 +217,14 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
       const confirm = button(page, pl.businessMenu.orders.confirmHand);
       await interruptWrite(page, `${path}/reservations/ce/hand-over`, confirm, confirm, give);
       const sales = page.getByTestId('visit-products');
-      const code = sales.getByLabel(p.saleByCode);
-      await code.fill(barcode);
-      const add = button(sales, p.addByCode);
-      await interruptWrite(page, `${path}/products`, add);
-      await expect(code).not.toHaveAccessibleDescription(/Brak połączenia/);
-      await expect(code).toHaveValue(barcode);
-      await add.click();
-      await expect(code).toHaveValue('');
+      const picker = saleSheet(page);
+      await picker.open.click();
+      await picker.search.fill(barcode);
+      await interruptWrite(page, `${path}/products`, picker.product(product));
+      await expect(picker.search).toHaveValue(barcode);
+      await picker.search.press('Enter');
+      await expect(picker.search).toHaveValue('');
+      await picker.close.click();
       await expect(button(sales, fill(p.removeSaleFor, { name: product }))).toBeVisible();
     });
 

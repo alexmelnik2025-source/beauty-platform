@@ -1,7 +1,7 @@
 import { changeSaleStaff } from '../orderSales';
 import { SaleCredit } from './OrderSheet';
 import { type ReactNode, useLayoutEffect, memo, useMemo, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -9,16 +9,15 @@ import {
   type ProductList,
   type VisitProductSales,
 } from '../api';
-import { parseBarcode } from '../barcode';
 import { formatPrice } from '../day';
 import { errorText } from '../errors';
-import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
-import { hasSaleStock, visitSaleProducts, visitStockLabel, type VisitSaleProduct } from '../stock';
+import { visitSaleProducts, type VisitSaleProduct } from '../stock';
 import { Button, Card, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { reservations } from './ShippingOrderRow';
+import { saleProductsWords } from './saleProductsWords';
 import { usedProductsWords } from './usedProductsWords';
 import { ProductPickerSheet } from './ProductPickerSheet';
 import { PendingVisitWrites, VisitReadError } from './VisitCouponsSection';
@@ -53,11 +52,10 @@ function readCatalogue(api: BusinessApi, salon: SalonChoice) {
 }
 
 /**
- * Task 396: "Produkty" in the card of a visit that took place — the same as in the cabinet
- * (task 395): a tap on a product of the salon's list notes one sold, «Usuń» removes a
- * mistake. Not part of the visit price, loyalty points or discounts.
- * Task 524: "Kod kreskowy" — a code typed (or from a scanner) adds one piece of the product with
- * that code, as in the cabinet; shown when some product of the salon has a code.
+ * Task 396: "Produkty" in the card of a visit that took place: «Usuń» removes a mistake. Not part
+ * of the visit price, loyalty points or discounts.
+ * One "+ Produkt" button opens the search sheet (a name or a barcode, typed or scanned); a tap on
+ * a product there notes one piece sold.
  */
 export const ProductSalesSection = memo(function ProductSalesSection(props: {
   api: BusinessApi;
@@ -74,7 +72,6 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   const { api, t, salon, appointmentId, canChange } = props;
   const p = t.products;
   const words = usedProductsWords[props.locale];
-  const [codeError, setCodeError] = useState('');
   const [products, setProducts] = useState<VisitSaleProduct[]>([]);
   const [sales, setSales] = useState<VisitProductSales | null>(null);
   const { onTotal } = props;
@@ -95,6 +92,8 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   const busy = writing || checking || refreshingCatalogue;
   const [error, setError] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
+  /** The sales when the sale sheet was opened (null: closed), to say what was added since. */
+  const [saleStart, setSaleStart] = useState<VisitProductSales | null>(null);
   const checkUsed = useRef(false);
   const [usedError, setUsedError] = useState('');
   // The sale buttons and picker display the same prices throughout a visit.
@@ -145,7 +144,9 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
       setReadFailure(null);
     }
     void load().catch((cause: unknown) => {
-      if (active) setReadFailure({ cause, attempt: readAttempt });
+      if (!active) return;
+      setSaleStart(null);
+      setReadFailure({ cause, attempt: readAttempt });
     });
     return () => {
       active = false;
@@ -175,15 +176,14 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   const run = async (
     action: () => Promise<VisitProductSales>,
     onSold?: () => void,
-    kind: 'sale' | 'barcode' | 'used' = 'sale',
+    kind: 'sale' | 'used' = 'sale',
     saleId?: string,
   ) => {
-    const onFailure = kind === 'used' ? setUsedError : kind === 'barcode' ? setCodeError : setError;
+    const onFailure = kind === 'used' ? setUsedError : setError;
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || checking || submitting.current) return;
     submitting.current = true;
     setWriting(true);
-    setCodeError('');
     setError('');
     const updateSales = async () => {
       try {
@@ -199,7 +199,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
         const uncertain =
           !(e instanceof ApiError) || e.status < 400 || e.status === 408 || e.status >= 500;
         if (uncertain && saleId && sales) {
-          // A reopened card also has to reconcile the barcode draft before enabling sales.
+          // A reopened card also has to reconcile the sale before enabling sales.
           const pending = pendingSales.get(salon) ?? new Map<string, PendingSale>();
           pending.set(appointmentId, {
             id: saleId,
@@ -213,7 +213,11 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
             setReadAttempt((n) => n + 1);
             setCatalogueAttempt((n) => n + 1);
           }
-        } else if (!signal.aborted) onFailure(message || t.error.network);
+        } else if (!signal.aborted) {
+          onFailure(message || t.error.network);
+          // Somebody else took the last piece: show what is really left.
+          if (saleId) setCatalogueAttempt((n) => n + 1);
+        }
         return null;
       }
     };
@@ -225,7 +229,16 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
         if (kind === 'used') setRefreshingCatalogue(true);
         else {
           setRefreshingCatalogue(false);
-          setProducts([]);
+          // Keep the list while it reloads, without the piece just sold. The server has the last
+          // word: it refuses a piece that is gone or put aside for a client.
+          if (saleId)
+            setProducts((list) =>
+              list.map((x) =>
+                x.id === saleId && x.stockQuantity !== null
+                  ? { ...x, stockQuantity: x.stockQuantity - 1 }
+                  : x,
+              ),
+            );
         }
         setCatalogueAttempt((n) => n + 1);
       }
@@ -234,8 +247,6 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
       if (!signal.aborted) setWriting(false);
     }
   };
-
-  const withCodes = products.some((x) => x.barcode !== null);
 
   if (readFailure) {
     return (
@@ -420,55 +431,41 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
               />
             </View>
           ))}
-          {canChange && withCodes ? (
-            <BarcodeForm
-              appointmentId={appointmentId}
-              products={products}
-              p={p}
-              busy={busy}
-              codeError={codeError}
-              setCodeError={setCodeError}
-              clearError={() => setError('')}
-              onSell={(id, onSold) =>
-                void run(
-                  () => api.addProductSale(salon.orgId, salon.locationId, appointmentId, id),
-                  onSold,
-                  'barcode',
-                  id,
-                )
-              }
+          {error && !saleStart ? <ErrorText>{error}</ErrorText> : null}
+          {canChange && products.length > 0 ? (
+            <Button
+              kind="secondary"
+              label={saleProductsWords[props.locale].add}
+              disabled={busy}
+              onPress={() => {
+                setError('');
+                setSaleStart(sales);
+              }}
             />
           ) : null}
-          {error ? <ErrorText>{error}</ErrorText> : null}
-          {canChange && products.length > 0 ? (
-            <View style={styles.chips}>
-              {products.map((x) => {
-                const stock = visitStockLabel(x, p);
-                const suffix = stock ? ` · ${stock}` : '';
-                return (
-                  <Button
-                    key={x.id}
-                    kind="secondary"
-                    label={`+ ${x.name} · ${money(x.priceGrosze)}${suffix}`}
-                    a11yLabel={
-                      fill(p.addSaleFor, { name: x.name }) + (x.reserved > 0 ? suffix : '')
-                    }
-                    disabled={busy || !hasSaleStock(x.stockQuantity, x.reserved)}
-                    onPress={() =>
-                      void run(
-                        () =>
-                          api.addProductSale(salon.orgId, salon.locationId, appointmentId, x.id),
-                        undefined,
-                        'sale',
-                        x.id,
-                      )
-                    }
-                  />
-                );
-              })}
-            </View>
+          {canChange && saleStart ? (
+            <ProductPickerSheet
+              locale={props.locale}
+              api={api}
+              salon={salon}
+              t={t}
+              products={products}
+              busy={busy}
+              error={error}
+              money={money}
+              onClose={() => setSaleStart(null)}
+              sale={{
+                added: (id) => quantity(sales, id) - quantity(saleStart, id),
+                onSell: (id, onSold) =>
+                  void run(
+                    () => api.addProductSale(salon.orgId, salon.locationId, appointmentId, id),
+                    onSold,
+                    'sale',
+                    id,
+                  ),
+              }}
+            />
           ) : null}
-          <Text style={styles.muted}>{p.soldHint}</Text>
         </View>
       )}
     </>
@@ -514,77 +511,6 @@ export function ProductSalesHeading({
   );
 }
 
-function BarcodeForm({
-  appointmentId,
-  products,
-  p,
-  busy,
-  codeError,
-  setCodeError,
-  clearError,
-  onSell,
-}: {
-  appointmentId: string;
-  products: VisitSaleProduct[];
-  p: Dictionary['products'];
-  busy: boolean;
-  codeError: string;
-  setCodeError: (error: string) => void;
-  clearError: () => void;
-  onSell: (id: string, onSold: () => void) => void;
-}) {
-  const [code, setCode] = useFormDraft(`visitProductSales.${appointmentId}.barcode`, '');
-  const wanted = parseBarcode(code);
-  const codeHint = wanted === undefined ? p.barcodeInvalid : codeError;
-  /** Task 524: one piece of the product with this code, or "no such product". */
-  const sellByCode = () => {
-    if (busy || !wanted) return;
-    const found = products.find((x) => x.barcode === wanted);
-    if (!found || !hasSaleStock(found.stockQuantity, found.reserved)) {
-      clearError();
-      setCodeError(found ? p.outOfStock : fill(p.codeUnknown, { code: wanted }));
-      return;
-    }
-    onSell(found.id, () => setCode((current) => (current === code ? '' : current)));
-  };
-  return (
-    <View style={styles.codeRow}>
-      <View style={styles.codeField}>
-        <Text style={styles.muted}>{p.saleByCode}</Text>
-        <TextInput
-          accessibilityLabel={p.saleByCode}
-          accessibilityHint={codeHint || undefined}
-          value={code}
-          maxLength={40}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          editable={!busy}
-          aria-invalid={Boolean(codeHint)}
-          aria-describedby={codeHint ? 'visit-barcode-error' : undefined}
-          onChangeText={(value) => {
-            setCode(value);
-            setCodeError('');
-          }}
-          onSubmitEditing={sellByCode}
-          style={[styles.input, !!codeHint && { borderColor: colors.danger }]}
-          testID="visit-products-code"
-        />
-        {codeHint ? (
-          <Text role="alert" nativeID="visit-barcode-error" style={styles.fieldError}>
-            ! {codeHint}
-          </Text>
-        ) : null}
-      </View>
-      <Button
-        kind="secondary"
-        label={p.addByCode}
-        disabled={busy || !wanted}
-        onPress={sellByCode}
-      />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   usedTitle: { fontSize: 17, fontWeight: '700', color: colors.ink },
   label: { marginTop: 8, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
@@ -604,19 +530,4 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   muted: { color: colors.muted, fontSize: 14 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  codeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
-  codeField: { flexGrow: 1, flexShrink: 1, flexBasis: 180, minWidth: 0, maxWidth: '100%', gap: 4 },
-  fieldError: { color: colors.danger, fontSize: 15 },
-  input: {
-    minHeight: 44,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 16,
-    color: colors.ink,
-  },
 });
