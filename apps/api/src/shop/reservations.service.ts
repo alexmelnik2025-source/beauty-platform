@@ -501,11 +501,18 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     await this.appointments.visible(m, userId, locationId, appointmentId);
     const rows = await this.prisma.productReservation.findMany({
       where: { appointmentId, locationId },
-      include: { ...reservationInclude, ...attributionInclude },
+      include: {
+        ...attributionInclude,
+        product: { select: { ...reservationInclude.product.select, active: true } },
+      },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     return {
-      reservations: rows.map((r) => ({ ...toReservation(r), ...reservationStaff(r, m, userId) })),
+      reservations: rows.map((r) => ({
+        ...toReservation(r),
+        ...reservationStaff(r, m, userId),
+        productActive: r.product?.active === true,
+      })),
       toHandGrosze: rows
         .filter((r) => r.status === 'reserved')
         .reduce((sum, r) => sum + r.quantity * r.unitPriceGrosze, 0),

@@ -415,7 +415,12 @@ export class ShippingService {
       include: orderRows,
     });
     if (!order) throw notFound('Order');
-    return view(order, false);
+    const { salonName, salonAddress } = ticket(order);
+    return {
+      ...view(order, false),
+      salonName,
+      ...(order.pickupAt ? { salonAddress } : {}),
+    };
   }
   async mine(personId: string, email: string, mobile = false) {
     return {

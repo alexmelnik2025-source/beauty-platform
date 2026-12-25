@@ -309,7 +309,15 @@ export const visitReservationsSchema = responseSchema(
   'VisitReservations',
   z.strictObject({
     reservations: z
-      .array(reservation.extend({ saleId: z.uuid().nullable(), ...saleStaffFields }))
+      .array(
+        reservation.extend({
+          saleId: z.uuid().nullable(),
+          ...saleStaffFields,
+          productActive: z
+            .boolean()
+            .describe('false = no longer sold: "Wydaj i dolicz" would be refused'),
+        }),
+      )
       .describe('Oldest first, every status'),
     toHandGrosze: money('Products still waiting to be handed over'),
   }),

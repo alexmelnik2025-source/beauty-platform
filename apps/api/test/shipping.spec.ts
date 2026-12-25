@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { publishMarket, suspendMarket } from './country-fixture';
 import { ShippingMail } from '../src/shop/shipping-mail';
+import { registeredResponseSchema } from '../src/common/openapi';
 import { ReservationsService } from '../src/shop/reservations.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
@@ -916,6 +917,15 @@ describe('pickup without an appointment', () => {
       .expect(200);
     expect(status.body).toMatchObject({ pickupAt: instant(615), email: null });
     expect(status.body).not.toHaveProperty('editToken');
+    // Where to collect it, as in the client app; still nothing about the client.
+    const salon = await ctx.prisma.location.findUniqueOrThrow({ where: { id: locationId } });
+    expect(status.body).toMatchObject({
+      salonName: salon.name,
+      salonAddress: [salon.addressLine, salon.postalCode, salon.city].filter(Boolean).join(', '),
+      phone: null,
+      street: null,
+    });
+    expect(registeredResponseSchema('ShippingOrder').safeParse(status.body).error).toBeUndefined();
     expect(
       (
         await ctx
@@ -948,6 +958,17 @@ describe('pickup without an appointment', () => {
     expect(await ctx.app.get(ReservationsService).expireOverdue(later)).toBe(2);
     await create(instant(600), 2).expect(201);
   });
+});
+
+it('names the salon of a courier order by its link, never the client’s address', async () => {
+  const input = await guest();
+  await ctx.http().post(checkout).send(input).expect(201);
+  const mail = await ctx.prisma.shopOrderMail.findFirstOrThrow({ where: { recipient: email } });
+  const path = /\/v1\/public\/shop\/orders\/\S+/.exec(mail.text)![0];
+  const { body } = await ctx.http().get(path).expect(200);
+  const salon = await ctx.prisma.location.findUniqueOrThrow({ where: { id: locationId } });
+  expect(body).toMatchObject({ salonName: salon.name, street: null, city: null, email: null });
+  expect(body).not.toHaveProperty('salonAddress');
 });
 
 it('rejects a pending checkout while paused and keeps earlier orders actionable', async () => {

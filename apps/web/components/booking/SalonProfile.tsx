@@ -21,7 +21,9 @@ export function mapLink(
 export function directionsLink(
   salon: Pick<PublicLocation, 'name' | 'addressLine' | 'postalCode' | 'city'>,
 ): string {
-  const destination = `${salon.name}, ${salon.addressLine}, ${salon.postalCode} ${salon.city}`;
+  const destination = [salon.name, salon.addressLine, `${salon.postalCode} ${salon.city}`.trim()]
+    .filter(Boolean)
+    .join(', ');
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
 }
 

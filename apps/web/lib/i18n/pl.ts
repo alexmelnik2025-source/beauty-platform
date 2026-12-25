@@ -90,6 +90,13 @@ export const pl = {
     invalid: 'Sprawdź to pole.',
     emailStatus: 'Link do statusu zamówienia otrzymasz e-mailem.',
     other: 'Inny przewoźnik',
+    preparing: 'Przygotowujemy',
+    showCode: 'Pokaż kod w salonie',
+    due: 'Do zapłaty w salonie',
+    payment: 'płatność w salonie',
+    margin: '±15 min',
+    fee: 'Dostawa',
+    sum: 'Razem',
   },
   daySummary: {
     checkout: 'Rozlicz wizytę',

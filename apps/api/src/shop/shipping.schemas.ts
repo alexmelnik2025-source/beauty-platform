@@ -107,6 +107,7 @@ export const orderFields = z.strictObject({
   pickupAt: z.string().optional(),
   pickupTimezone: z.string().optional(),
   salonName: z.string().optional(),
+  salonAddress: z.string().optional().describe('Where to collect; only by the order link'),
   shippingGrosze: z.number().int(),
   totalGrosze: z.number().int(),
   carrier: z.string().nullable(),

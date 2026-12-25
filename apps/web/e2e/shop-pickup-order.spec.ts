@@ -29,10 +29,10 @@ const courier = {
   city: 'Warszawa',
 };
 
-async function openOrders(page: Page, orders: object[], locale = 'pl') {
+async function openOrders(page: Page, orders: object[], locale = 'pl', visits: object[] = []) {
   await installAuditSession(page, 'owner');
   await page.route(`**${auditBase}/shop/reservations?*`, (route) =>
-    route.fulfill({ json: { currency: 'PLN', openCount: 0, orders: [] } }),
+    route.fulfill({ json: { currency: 'PLN', openCount: visits.length, orders: visits } }),
   );
   await page.route(`**${auditBase}/shop/orders`, (route) => route.fulfill({ json: { orders } }));
   await page.clock.setFixedTime('2027-01-04T09:00:00.000Z');
@@ -109,12 +109,40 @@ test('the web panel and status page use the words of the apps', () => {
 });
 
 for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
-  test(`a pickup order fits 320 px and 200% text (${locale})`, async ({ page }) => {
+  test(`shop orders fit 320 px and 200% text (${locale})`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     const long = { ...pickup, name: 'Aleksandra Wiśniewska', status: 'accepted' };
-    await openOrders(page, [long, { ...long, id: '6b0c1d2e', status: 'new' }], locale);
-    const rows = page.getByTestId('shipping-order');
-    await expect(rows).toHaveCount(2);
+    const aside = {
+      id: 'aside',
+      appointmentId: 'visit',
+      name: 'Pomada Reuzel różowa',
+      quantity: 2,
+      totalGrosze: 11800,
+      status: 'reserved',
+      clientName: long.name,
+      clientPhone: '+48600100200',
+      visitDate: '2027-01-05',
+      visitTime: '10:00',
+      staffName: 'Kasia',
+      afterVisitPickup: true,
+      canHandOver: false,
+      canCancel: true,
+    };
+    const parcel = { ...courier, id: '7c0c1d2e', name: long.name };
+    const sent = { ...parcel, id: '8d0c1d2e', status: 'shipped', carrier: 'inpost' };
+    await openOrders(
+      page,
+      [
+        long,
+        { ...long, id: '6b0c1d2e', status: 'new' },
+        parcel,
+        { ...sent, trackingNumber: '520000012345678901234567' },
+      ],
+      locale,
+      [aside, { ...aside, id: 'came', canHandOver: true }],
+    );
+    const rows = page.locator('.order-row');
+    await expect(rows).toHaveCount(6);
     for (const size of ['100%', '200%']) {
       await page.evaluate((value) => {
         document.documentElement.style.fontSize = value;

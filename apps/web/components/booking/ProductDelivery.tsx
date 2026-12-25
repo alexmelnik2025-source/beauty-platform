@@ -148,7 +148,8 @@ function DeliveryForm({
       const contact = await api<ClientContact>('/v1/client/me/contact', { auth: false });
       const { orders } = await api<{ orders: Order[] }>('/v1/client/shop/orders', { auth: false });
       if (!live) return;
-      const last = orders[0];
+      // A pickup has no address, and its name may be only the order's number.
+      const last = orders.find((o) => !o.pickupAt);
       setForm({
         ...empty,
         email: contact.email,
