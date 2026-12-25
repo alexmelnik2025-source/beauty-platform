@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import type { Locale } from '../generated/prisma/client';
+import { Prisma, type Locale } from '../generated/prisma/client';
 import { reminderStillPending } from '../reports/shift-reminders';
 import { PrismaService } from '../prisma/prisma.service';
 import { newOrderStillOpen } from '../staff-alerts/order-alerts';
@@ -37,7 +37,7 @@ export type UnsubscribeInput = z.infer<typeof unsubscribeSchema>;
 const MAX_ATTEMPTS = 3;
 /** Older notifications are not pushed any more (the feed still has them). */
 const PUSH_WINDOW_MINUTES = 60;
-const BATCH = 50;
+
 /** Devices kept per account; a new one beyond this replaces the one subscribed longest ago. */
 export const MAX_DEVICES = 10;
 
@@ -91,8 +91,7 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Saves this device for push. The same device signed in as someone else moves to them.
-   * At most MAX_DEVICES per account: every message goes to each of them in turn, so an
-   * endless list would slow down push for every salon.
+   * At most MAX_DEVICES per account to bound the number of concurrent sends.
    */
   async subscribe(userId: string, input: SubscribeInput, userAgent?: string): Promise<void> {
     const data = {
@@ -104,6 +103,8 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
       createdAt: new Date(),
     };
     await this.prisma.$transaction(async (tx) => {
+      // Concurrent registrations must see the previous cap enforcement.
+      await tx.$queryRaw`SELECT id FROM app_user WHERE id = ${userId}::uuid FOR NO KEY UPDATE`;
       await tx.pushSubscription.upsert({
         where: { endpoint: input.endpoint },
         create: { endpoint: input.endpoint, ...data },
@@ -116,7 +117,9 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
         select: { id: true },
       });
       if (older.length > 0) {
-        await tx.pushSubscription.deleteMany({ where: { id: { in: older.map((o) => o.id) } } });
+        await tx.pushSubscription.deleteMany({
+          where: { userId, id: { in: older.map((o) => o.id) } },
+        });
       }
     });
   }
@@ -144,12 +147,15 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
   async deliver(): Promise<number> {
     if (this.sender.publicKey === null) return 0;
     let handled = 0;
+    let after: string | undefined;
     for (;;) {
-      // SKIP LOCKED: several API servers never push the same notification at once.
-      const rows = await this.prisma.$queryRaw<ClaimedNotification[]>`
-        UPDATE notification SET push_attempts = push_attempts + 1
-        WHERE id IN (
-          SELECT n.id FROM notification n
+      // Keep the lock until the delivery result is saved. Claim just one row
+      // so other workers can proceed while this user's devices respond.
+      const id: string | null = await this.prisma.$transaction(
+        async (tx) => {
+          const [row] = await tx.$queryRaw<ClaimedNotification[]>`
+          SELECT n.id, n.user_id, n.type, n.appointment_id, n.data, n.push_delivered_to
+          FROM notification n
           WHERE n.pushed_at IS NULL
             AND n.push_attempts < ${MAX_ATTEMPTS}
             AND n.created_at > now() - make_interval(mins => ${PUSH_WINDOW_MINUTES}::int)
@@ -159,35 +165,49 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
               WHERE m.user_id = n.user_id AND m.organization_id = n.organization_id
                 AND m.status = 'active'
             )
+            ${after ? Prisma.sql`AND n.id > ${after}::uuid` : Prisma.empty}
           ORDER BY n.id
-          LIMIT ${BATCH}
-          FOR UPDATE SKIP LOCKED
-        )
-        RETURNING id, user_id, type, appointment_id, data, push_delivered_to`;
-      if (rows.length === 0) return handled;
-      for (const row of rows) {
-        handled += 1;
-        if (await this.pushOne(row)) {
-          await this.prisma.notification.update({
+          LIMIT 1
+          FOR UPDATE SKIP LOCKED`;
+          if (!row) return null;
+          const done = await this.pushOne(tx, row);
+          await tx.notification.update({
             where: { id: row.id },
-            data: { pushedAt: new Date() },
+            data: { pushAttempts: { increment: 1 }, ...(done ? { pushedAt: new Date() } : {}) },
           });
-        }
-      }
-      if (rows.length < BATCH) return handled;
+          return row.id;
+        },
+        { timeout: 40_000 },
+      );
+      if (!id) return handled;
+      after = id;
+      handled++;
     }
   }
 
   /** Sends one notification to every device of its user. True = done (no retry needed). */
-  private async pushOne(row: ClaimedNotification): Promise<boolean> {
+  private async pushOne(tx: Prisma.TransactionClient, row: ClaimedNotification): Promise<boolean> {
+    if (
+      row.appointment_id &&
+      ['appointment.booked', 'appointment.created', 'appointment.rescheduled'].includes(row.type)
+    ) {
+      const start = (row.data as { start?: string } | null)?.start;
+      if (start) {
+        const visit = await tx.appointment.findUnique({
+          where: { id: row.appointment_id },
+          select: { startAt: true, status: true },
+        });
+        if (!visit || visit.status === 'cancelled' || visit.startAt.toISOString() !== start)
+          return true;
+      }
+    }
     if (
       row.type === 'settlement.reminder' &&
-      !(await reminderStillPending(this.prisma, row.user_id, row.data))
+      !(await reminderStillPending(tx, row.user_id, row.data))
     )
       return true;
-    if (row.type === 'shop.order_new' && !(await newOrderStillOpen(this.prisma, row.data)))
-      return true;
-    const user = await this.prisma.user.findUnique({
+    if (row.type === 'shop.order_new' && !(await newOrderStillOpen(tx, row.data))) return true;
+    const user = await tx.user.findUnique({
       where: { id: row.user_id },
       select: { locale: true, pushSubscriptions: true },
     });
@@ -200,33 +220,47 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     let failed = 0;
     const delivered = new Set(row.push_delivered_to ?? []);
     const before = delivered.size;
-    for (const subscription of user.pushSubscriptions) {
-      // Already got it on an earlier attempt (another device failed then).
-      if (delivered.has(subscription.id)) continue;
-      // Saved before only push-service addresses were accepted: never called, forgotten.
-      if (!isPushServiceEndpoint(subscription.endpoint)) {
-        await this.prisma.pushSubscription.deleteMany({ where: { id: subscription.id } });
-        continue;
-      }
-      try {
-        await this.sender.send(subscription, message);
-        delivered.add(subscription.id);
-        await this.prisma.pushSubscription.update({
-          where: { id: subscription.id },
-          data: { lastSuccessAt: new Date() },
-        });
-      } catch (error) {
-        if (error instanceof PushGoneError) {
-          await this.prisma.pushSubscription.deleteMany({ where: { id: subscription.id } });
-        } else {
-          failed += 1;
+    const gone: Prisma.PushSubscriptionWhereInput[] = [];
+    const reached: Prisma.PushSubscriptionWhereInput[] = [];
+    // Send concurrently so the timeout is bounded by one device, not ten.
+    await Promise.all(
+      user.pushSubscriptions.map(async (subscription) => {
+        const where = {
+          id: subscription.id,
+          userId: row.user_id,
+          createdAt: subscription.createdAt,
+        };
+        // Already got it on an earlier attempt (another device failed then).
+        if (delivered.has(subscription.id)) return;
+        // Saved before only push-service addresses were accepted: never called, forgotten.
+        if (!isPushServiceEndpoint(subscription.endpoint)) {
+          gone.push(where);
+          return;
         }
-      }
-    }
+        try {
+          await this.sender.send(subscription, message);
+          delivered.add(subscription.id);
+          reached.push(where);
+        } catch (error) {
+          if (error instanceof PushGoneError) {
+            gone.push(where);
+          } else {
+            failed += 1;
+          }
+        }
+      }),
+    );
+    // A browser may have changed accounts while the push service was responding.
+    if (gone.length) await tx.pushSubscription.deleteMany({ where: { OR: gone } });
+    if (reached.length)
+      await tx.pushSubscription.updateMany({
+        where: { OR: reached },
+        data: { lastSuccessAt: new Date() },
+      });
     // Retry later only if some device could not be reached for a temporary reason; the devices
     // reached now are remembered, so the retry does not show the message on them a second time.
     if (failed > 0 && delivered.size > before) {
-      await this.prisma.notification.update({
+      await tx.notification.update({
         where: { id: row.id },
         data: { pushDeliveredTo: [...delivered] },
       });
