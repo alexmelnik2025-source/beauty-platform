@@ -6,7 +6,7 @@ import { FieldError, FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import { loyaltySections, useLoyaltyLoad } from './useLoyaltyLoad';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale } from '../api';
 import {
   bonusGives,
@@ -88,6 +88,8 @@ export function BonusRulesSection(props: {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
+  const { fontScale } = useWindowDimensions();
+  const [largeCaption, setLargeCaption] = useState(false);
 
   if (data && !props.open)
     return (
@@ -189,12 +191,28 @@ export function BonusRulesSection(props: {
     return (
       <View style={{ gap: 12 }}>
         <Text style={layout.muted}>{w.promoHint}</Text>
-        <Text style={layout.caption}>{w.active}</Text>
+        {/* Browser text adjustment changes line height without changing fontScale. */}
+        <Text
+          style={layout.caption}
+          onLayout={
+            Platform.OS === 'web'
+              ? (e) => setLargeCaption(e.nativeEvent.layout.height > 24)
+              : undefined
+          }
+        >
+          {w.active}
+        </Text>
         {!saved.length && <Text style={layout.muted}>{l.bonusNone}</Text>}
         {data.rules.map((rule) => (
           <Card key={rule.id}>
             <View style={[layout.row, layout.wrap]}>
-              <View style={[layout.badge, layout.black, { maxWidth: '40%' }]}>
+              <View
+                style={[
+                  layout.badge,
+                  layout.black,
+                  { maxWidth: fontScale >= 1.5 || largeCaption ? '100%' : '40%' },
+                ]}
+              >
                 <Text style={[layout.rate, layout.white]}>{bonusGives(rule)}</Text>
               </View>
               <View style={layout.details}>
