@@ -18,22 +18,12 @@ import { parseTip } from './TipField';
  * Task 554: "Sprawdzono z terminalem i kontem" — a mark at the close that the payments not in
  * cash of the day were checked.
  */
-export function TillClose({
-  base,
-  view,
-  currency,
-  onChange,
-}: {
-  base: string;
-  /** The day's till, read by "Kasa dnia" (it shows the same money). */
-  view: TillCloseView;
-  currency: string;
-  onChange: (view: TillCloseView) => void;
-}) {
+export function TillClose(props: TillPartProps) {
+  const { base, view, currency } = props;
   return (
     <>
-      <TillMovements base={base} view={view} currency={currency} onChange={onChange} />
-      <TillCount base={base} view={view} currency={currency} onChange={onChange} />
+      <TillMovements {...props} />
+      <TillCount {...props} />
       <OtherPayments view={view} currency={currency} />
       {view.close ? <TillCheck base={base} view={view} currency={currency} /> : null}
     </>
@@ -77,6 +67,7 @@ function TillInput({
 
 /** One part of the day's till; `view` is the till of the day shown. */
 interface TillPartProps {
+  timeZone: string;
   base: string;
   view: TillCloseView;
   currency: string;
@@ -165,8 +156,24 @@ function OtherPayments({ view, currency }: { view: TillCloseView; currency: stri
   );
 }
 
+function tillTime(instant: string, tag: string, timeZone: string) {
+  return new Date(instant).toLocaleTimeString(tag, {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function readTill(base: string, date: string) {
+  return api<TillCloseView>(base + '/reports/till-close', { query: { date } });
+}
+
+function uncertain(error: unknown) {
+  return error instanceof ApiError && (error.status === 0 || error.status >= 500);
+}
+
 /** Task 236: the day's cash put in / taken out, "Wpłata / wypłata" and removing a mistake. */
-function TillMovements({ base, view, currency, onChange }: TillPartProps) {
+function TillMovements({ base, view, currency, timeZone, onChange }: TillPartProps) {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
   const money = useMoney(currency);
@@ -193,6 +200,7 @@ function TillMovements({ base, view, currency, onChange }: TillPartProps) {
   const amountBad = amount.trim() !== '' && (parsed === null || parsed === 0);
 
   const run = async (call: () => Promise<TillCloseView>, after?: () => void) => {
+    if (busy) return;
     setBusy(true);
     setError(null);
     setProblems([]);
@@ -218,20 +226,70 @@ function TillMovements({ base, view, currency, onChange }: TillPartProps) {
       (wrong[0] === 'amount' ? amountRef : noteRef).current?.focus();
       return;
     }
-    void save();
+    if (parsed !== null) void save(parsed);
   };
 
-  const save = () =>
+  // If the connection drops, look for a new matching row before sending the same cash twice.
+  const pending = useRef<{
+    ids: Set<string>;
+    kind: string;
+    amountGrosze: number;
+    note: string;
+  } | null>(null);
+  const reconcile = async () => {
+    const attempt = pending.current;
+    if (!attempt) return null;
+    const latest = await readTill(base, date);
+    const found = latest.movements.some(
+      (m) =>
+        !attempt.ids.has(m.id) &&
+        m.kind === attempt.kind &&
+        m.amountGrosze === attempt.amountGrosze &&
+        m.note === attempt.note,
+    );
+    if (!found) return null;
+    pending.current = null;
+    return latest;
+  };
+
+  const save = (amountGrosze: number) =>
     run(
-      () =>
-        api<TillCloseView>(`${base}/reports/till-movements`, {
-          method: 'POST',
-          body: { date, kind, amountGrosze: parsed, note: note.trim() },
-        }),
+      async () => {
+        const body = { date, kind, amountGrosze, note: note.trim() };
+        const attempt = pending.current;
+        if (attempt) {
+          const previous = await reconcile();
+          if (previous) {
+            if (
+              attempt.kind === kind &&
+              attempt.amountGrosze === amountGrosze &&
+              attempt.note === body.note
+            )
+              return previous;
+            onChange(previous);
+          }
+        }
+        try {
+          const saved = await api<TillCloseView>(`${base}/reports/till-movements`, {
+            method: 'POST',
+            body,
+          });
+          pending.current = null;
+          return saved;
+        } catch (e) {
+          if (uncertain(e)) {
+            pending.current = { ...body, ids: new Set(view.movements.map((m) => m.id)) };
+            const saved = await reconcile();
+            if (saved) return saved;
+          }
+          throw e;
+        }
+      },
       () => setOpen(false),
     );
 
   const start = () => {
+    pending.current = null;
     setKind('out');
     setAmount('');
     setNote('');
@@ -259,10 +317,7 @@ function TillMovements({ base, view, currency, onChange }: TillPartProps) {
                 (
                 {fill(t.calendar.tillClosedBy, {
                   name: m.createdByName,
-                  time: new Date(m.createdAt).toLocaleTimeString(tag, {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  }),
+                  time: tillTime(m.createdAt, tag, timeZone),
                 })}
                 )
               </span>{' '}
@@ -381,7 +436,7 @@ function TillMovements({ base, view, currency, onChange }: TillPartProps) {
 }
 
 /** Task 232: "Zamknij kasę" / the closed till / "Policz ponownie". */
-function TillCount({ base, view, currency, onChange }: TillPartProps) {
+function TillCount({ base, view, currency, timeZone, onChange }: TillPartProps) {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
   const amountId = useId();
@@ -406,11 +461,18 @@ function TillCount({ base, view, currency, onChange }: TillPartProps) {
   const parsedCard = cardTotal.trim() === '' ? null : parseTip(cardTotal);
   const paidByCard = view.otherPayments.some((p) => p.method === 'card');
   const close = view.close;
+  const [openedAt, setOpenedAt] = useState<string>();
+  const conflict = close !== null && close.closedAt !== openedAt;
+  const savedCash = useRef<string | null>(null);
+  const cardRef = useRef<HTMLInputElement>(null);
+  const invalidCard = paidByCard && cardTotal.trim() !== '' && parsedCard === null;
   // Task 554: "Sprawdzono z terminalem i kontem" only when the day brought something not in cash.
   const nonCash = view.otherPayments.length > 0;
   const [checked, setChecked] = useState(false);
 
   const start = () => {
+    savedCash.current = null;
+    setOpenedAt(close?.closedAt);
     setAmount(close ? (close.countedCashGrosze / 100).toFixed(2).replace('.', ',') : '');
     setNote(close?.note ?? '');
     setCardTotal('');
@@ -421,35 +483,60 @@ function TillCount({ base, view, currency, onChange }: TillPartProps) {
   };
 
   const save = async () => {
+    if (busy || conflict) return;
     if (parsed === null) {
       setError(null);
       setProblems(['amount']);
       amountRef.current?.focus();
       return;
     }
+    if (invalidCard) {
+      cardRef.current?.focus();
+      return;
+    }
     setBusy(true);
     setError(null);
     setProblems([]);
     try {
-      const saved = await api<TillCloseView>(`${base}/reports/till-close`, {
-        method: 'PUT',
-        body: {
-          date,
-          countedCashGrosze: parsed,
-          note: note.trim() || null,
-          ...(nonCash ? { nonCashChecked: checked } : {}),
-        },
-      });
+      // The calendar may not have refreshed since the cashier started counting.
+      const current = await readTill(base, date);
+      if (current.close?.closedAt !== openedAt) {
+        onChange(current);
+        return;
+      }
+      const body = {
+        date,
+        countedCashGrosze: parsed,
+        note: note.trim() || null,
+        ...(nonCash ? { nonCashChecked: checked } : {}),
+      };
+      // If only the terminal request failed, retry just that part unless cash was edited.
+      const snapshot = JSON.stringify(body);
+      const saved =
+        savedCash.current === snapshot
+          ? current
+          : await api<TillCloseView>(`${base}/reports/till-close`, { method: 'PUT', body });
+      savedCash.current = snapshot;
+      setOpenedAt(saved.close?.closedAt);
       // AU-C3: only a check of the terminal — it changes no money.
-      if (parsedCard !== null) {
-        await api(`${base}/till-check/card`, {
-          method: 'PUT',
-          body: { date, countedCardGrosze: parsedCard },
-        });
+      if (paidByCard && parsedCard !== null) {
+        try {
+          await api(`${base}/till-check/card`, {
+            method: 'PUT',
+            body: { date, countedCardGrosze: parsedCard },
+          });
+        } catch (e) {
+          onChange(saved);
+          throw e;
+        }
       }
       onChange(saved);
       setOpen(false);
     } catch (e) {
+      if (uncertain(e)) {
+        const latest = await readTill(base, date).catch(() => null);
+        if (latest) onChange(latest);
+      }
       const fields = tillFieldsOf(e);
       setProblems(fields);
       if (fields.length === 0) setError(errorText(t, e));
@@ -521,12 +608,13 @@ function TillCount({ base, view, currency, onChange }: TillPartProps) {
             </label>
             <TillInput
               errorId={`${cardId}-error`}
-              error={
-                cardTotal.trim() !== '' && parsedCard === null ? t.calendar.tillInvalid : undefined
-              }
+              error={invalidCard ? t.calendar.tillInvalid : undefined}
             >
               <input
                 id={cardId}
+                ref={cardRef}
+                aria-invalid={invalidCard || undefined}
+                aria-describedby={invalidCard ? `${cardId}-error` : undefined}
                 inputMode="decimal"
                 autoComplete="off"
                 placeholder="0"
@@ -548,13 +636,22 @@ function TillCount({ base, view, currency, onChange }: TillPartProps) {
             {t.calendar.tillNonCashChecked}
           </label>
         ) : null}
-        <button type="submit" className="btn btn--small" disabled={busy}>
+        <button type="submit" className="btn btn--small" disabled={busy || conflict}>
           {t.calendar.tillSave}
         </button>
         <button type="button" className="btn btn--quiet btn--small" onClick={() => setOpen(false)}>
           {t.calendar.tillCancel}
         </button>
-        {error ? (
+        {conflict ? (
+          <span className="small" role="alert">
+            {t.calendar.tillClosed}:{' '}
+            {fill(t.calendar.tillClosedBy, {
+              name: close.closedByName,
+              time: tillTime(close.closedAt, tag, timeZone),
+            })}{' '}
+            · {money(close.countedCashGrosze)}
+          </span>
+        ) : error ? (
           <span className="small" role="alert">
             {error}
           </span>
@@ -604,10 +701,7 @@ function TillCount({ base, view, currency, onChange }: TillPartProps) {
         ·{' '}
         {fill(t.calendar.tillClosedBy, {
           name: close.closedByName,
-          time: new Date(close.closedAt).toLocaleTimeString(tag, {
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
+          time: tillTime(close.closedAt, tag, timeZone),
         })}
       </span>
       {changed ? (
@@ -640,7 +734,6 @@ function TillCheck({
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
   const [check, setCheck] = useState<TillCheckView | null>(null);
-  const closedAt = view.close?.closedAt;
 
   useEffect(() => {
     let live = true;
@@ -650,7 +743,7 @@ function TillCheck({
     return () => {
       live = false;
     };
-  }, [base, view.date, closedAt]);
+  }, [base, view]);
 
   if (!check) return null;
   const money = (hundredths: number) => formatPrice(hundredths, currency, tag);
