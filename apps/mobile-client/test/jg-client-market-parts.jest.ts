@@ -3,7 +3,8 @@ import React, { createElement as h, type ReactNode } from 'react';
 import { renderToStaticMarkup as render } from 'react-dom/server';
 import type { ClientApi, ShopOffer, ShopProduct } from '../src/api';
 import { DICTIONARIES, fill } from '../src/i18n';
-import { cartText, emptyMarketSelection, marketPrice, sellerOrder } from '../src/shop';
+import { emptyMarketSelection, marketPrice, sellerOrder } from '../src/shop';
+import { basketParts } from '../src/locales/basketParts';
 import { marketWords, productCount } from '../src/screens/marketWords';
 import type { Filters } from '../src/screens/market/catalog';
 import { FilterScreen } from '../src/screens/market/FilterScreen';
@@ -83,8 +84,7 @@ const product: ShopProduct = {
 
 describe.each(['pl', 'en', 'uk', 'ru'] as const)('Market %s', (locale) => {
   const t = DICTIONARIES[locale],
-    words = marketWords[locale],
-    cart = cartText[locale];
+    words = marketWords[locale];
   const price = (amount: number) => marketPrice(amount, 'PLN', locale);
   it('keeps availability local until applied and clears the entire draft', () => {
     const onChange = jest.fn(),
@@ -146,13 +146,13 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('Market %s', (locale) => {
         notice: delivery ? t.shop.soldOut : undefined,
       }),
     );
-    expect(html).toContain(cart.products + '</span><span>' + price(4998));
+    const basket = basketParts[locale];
+    expect(html.includes(basket.delivery + '</span><span>' + price(1200))).toBe(delivery);
     expect(html).toContain(
-      (delivery ? cart.delivery : cart.collection) +
+      (delivery ? basket.onDelivery : basket.atSalon) +
         '</span><span>' +
-        (delivery ? price(1200) : cart.free),
+        price(delivery ? 6198 : 4998),
     );
-    expect(html).toContain(cart.total + '</span><span>' + price(delivery ? 6198 : 4998));
     expect(html.includes(t.shop.soldOut)).toBe(delivery);
     const button = controls.get(words.apply)!;
     expect(button).toMatchObject({

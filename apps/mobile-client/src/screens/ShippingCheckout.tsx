@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ComponentRef } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -23,10 +23,11 @@ import { errorText, isCodeError, isNetworkError } from '../errors';
 import { FormFeedback } from '../FormFeedback';
 import { formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
+import { basketParts } from '../locales/basketParts';
 import { shippingSummary } from '../locales/shippingSummary';
 import { normalizePhone } from '../phone';
 import { cartText, deliveryFee, invalidateProductLists } from '../shop';
-import { Button, Card, colors, Pressable, Disclosure, ErrorText, FieldInput, Heading } from '../ui';
+import { Button, colors, Pressable, Disclosure, ErrorText, FieldInput, Heading } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 
 import {
@@ -36,6 +37,7 @@ import {
   type ShippingField as Field,
 } from '../shippingFields';
 
+import { CourierField, FieldPair } from './market/CourierField';
 import { OrderSummary, type CartCheckout } from './market/OrderSummary';
 import { useProductLock } from './VisitProductsCard';
 
@@ -56,6 +58,14 @@ function matchesOrder(order: ShippingOrder, attempt: DeliveryAttempt) {
       order.items.some((item) => item.productId === productId && item.quantity === quantity),
     )
   );
+}
+
+/** The order of the fields in the basket, where the salon's courier needs them. */
+const cartFields: Field[] = ['name', 'street', 'postalCode', 'city', 'phone', 'email', 'code'];
+
+/** A Polish number in the groups it is usually read in; any other stays as it is. */
+function readablePhone(phone: string) {
+  return phone.replace(/^(\+48)(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3 $4');
 }
 
 const initial = { name: '', phone: '', email: '', street: '', postalCode: '', city: '', code: '' };
@@ -94,8 +104,9 @@ export function ShippingCheckout({
 )) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
-  const [addressOpen, setAddressOpen] = useState(false);
-  const [phoneOpen, setPhoneOpen] = useState(false);
+  const [addressOpen, setAddressOpen] = useState(true);
+  // An address known from an earlier order is one line; a new one is asked for at once.
+  const [known, setKnown] = useState(false);
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const inputs = useRef<Partial<Record<Field, ComponentRef<typeof TextInput> | null>>>({});
@@ -113,6 +124,7 @@ export function ShippingCheckout({
   const localLock = useProductLock();
   const lock = cart?.lock ?? localLock;
   const busy = lock.busy;
+  const basket = !!cart;
   const retry = useRef<DeliveryAttempt | null>(null);
   const checking = useRef<AbortController | null>(null);
   const guestPending = !signedIn && failure?.pending;
@@ -156,15 +168,20 @@ export function ShippingCheckout({
         if (signal.aborted) return;
         // A pickup has no address, and its name is the number of the order.
         const last = orders.find((o) => !o.pickupAt);
-        setForm({
+        const phone = last?.phone ?? person.phone ?? '';
+        const loaded = {
           ...initial,
           email: person.email,
           name: last?.name ?? person.name ?? '',
-          phone: last?.phone ?? person.phone ?? '',
+          phone: basket ? readablePhone(phone) : phone,
           street: last?.street ?? '',
           city: last?.city ?? '',
           postalCode: last?.postalCode ?? '',
-        });
+        };
+        const complete = !invalidShippingFields(loaded, false).length;
+        setForm(loaded);
+        setKnown(complete);
+        setAddressOpen(!complete);
         setLoading(false);
       })
       .catch((e) => {
@@ -172,7 +189,7 @@ export function ShippingCheckout({
       })
       .finally(() => controller.abort());
     return () => controller.abort();
-  }, [api, signedIn, attempt]);
+  }, [api, signedIn, attempt, basket]);
 
   useEffect(() => {
     const field = pendingFocus.current;
@@ -183,11 +200,8 @@ export function ShippingCheckout({
   }, [errors, busy]);
 
   function showErrors(invalid: Field[]) {
-    if (cart) {
-      if (invalid.includes('phone')) setPhoneOpen(true);
-      if (invalid.some((field) => field !== 'phone' && field !== 'code')) setAddressOpen(true);
-    }
-    pendingFocus.current = invalid[0];
+    if (invalid.some((field) => field !== 'code')) setAddressOpen(true);
+    pendingFocus.current = (cart ? cartFields : invalid).find((field) => invalid.includes(field));
     setErrors(Object.fromEntries(invalid.map((field) => [field, hints[field]])));
   }
 
@@ -304,51 +318,77 @@ export function ShippingCheckout({
         <Button label={doneLabel ?? t.shop.backToShop} onPress={onDone} />
       </ScrollView>
     );
-  const words = cartText[locale];
-  const input = (field: Field) => (
-    <KeyboardSafe key={field} style={{ gap: 4 }}>
-      {field === 'code' && <Text>{fill(t.book.codeLead, { email: form.email })}</Text>}
-      <Text>{labels[field]}</Text>
-      <FieldInput
-        {...{
-          ref: (input: ComponentRef<typeof TextInput> | null) => {
-            inputs.current[field] = input;
-          },
-        }}
-        accessibilityLabel={labels[field]}
-        value={form[field]}
-        error={field === 'code' && form.code === rejectedCode ? hints.code : errors[field]}
-        editable={!busy && !guestPending && !(signedIn && field === 'email')}
-        autoCapitalize={field === 'email' ? 'none' : 'sentences'}
-        keyboardType={
-          field === 'email'
-            ? 'email-address'
-            : field === 'phone'
-              ? 'phone-pad'
-              : field === 'code'
-                ? 'number-pad'
-                : 'default'
-        }
-        style={styles.input}
-        onChangeText={(value) => {
-          setErrors((old) => ({ ...old, [field]: undefined }));
-          setFailure(null);
-          if (field === 'email') setSent(false);
-          setForm((old) => ({
-            ...old,
-            ...(field === 'email' && { code: '' }),
-            [field]: value,
-          }));
-        }}
-      />
-    </KeyboardSafe>
-  );
+  const words = basketParts[locale];
+  // The address speaks for itself once typed, so its boxes name it only while they are empty.
+  const addressHints: Partial<Record<Field, string>> = {
+    street: words.street,
+    postalCode: words.postalCode,
+    city: labels.city,
+  };
+  const input = (field: Field) => {
+    const inputRef = (input: ComponentRef<typeof TextInput> | null) => {
+      inputs.current[field] = input;
+    };
+    const props: ComponentProps<typeof FieldInput> = {
+      value: form[field],
+      error: field === 'code' && form.code === rejectedCode ? hints.code : errors[field],
+      editable: !busy && !guestPending && !(signedIn && field === 'email'),
+      autoCapitalize: field === 'email' ? 'none' : 'sentences',
+      keyboardType:
+        field === 'email'
+          ? 'email-address'
+          : field === 'phone'
+            ? 'phone-pad'
+            : field === 'code'
+              ? 'number-pad'
+              : 'default',
+      onChangeText: (value) => {
+        setErrors((old) => ({ ...old, [field]: undefined }));
+        setFailure(null);
+        if (field === 'email') setSent(false);
+        setForm((old) => ({
+          ...old,
+          ...(field === 'email' && { code: '' }),
+          [field]: value,
+        }));
+      },
+    };
+    return (
+      <KeyboardSafe key={field} style={{ gap: 4 }}>
+        {field === 'code' && <Text>{fill(t.book.codeLead, { email: form.email })}</Text>}
+        {cart ? (
+          <CourierField
+            {...props}
+            inputRef={inputRef}
+            label={labels[field]}
+            hint={addressHints[field]}
+          />
+        ) : (
+          <>
+            <Text>{labels[field]}</Text>
+            <FieldInput
+              {...props}
+              {...{ ref: inputRef }}
+              accessibilityLabel={labels[field]}
+              style={styles.input}
+            />
+          </>
+        )}
+      </KeyboardSafe>
+    );
+  };
+  const blank = (field: Field) => !form[field].trim();
+  const missing = loading
+    ? undefined
+    : (['street', 'postalCode', 'city'] as const).some(blank)
+      ? words.addAddress
+      : blank('name') || blank('phone') || (!signedIn && blank('email'))
+        ? words.addDetails
+        : undefined;
   const method = (
     <>
-      <Text style={cart && styles.detailText}>
-        {fill(t.shipping.courier, { price: price(fee) })}
-      </Text>
-      {!!offer.shippingNote && <Text style={cart && styles.detailText}>{offer.shippingNote}</Text>}
+      <Text>{fill(t.shipping.courier, { price: price(fee) })}</Text>
+      {!!offer.shippingNote && <Text>{offer.shippingNote}</Text>}
     </>
   );
   const content = (
@@ -367,48 +407,42 @@ export function ShippingCheckout({
         <>
           {cart ? (
             <>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={words.address}
-                aria-expanded={addressOpen}
-                accessibilityState={{ expanded: addressOpen }}
-                disabled={busy}
-                onPress={() => setAddressOpen(!addressOpen)}
-                style={styles.detail}
-              >
-                <Text style={styles.rowTitle}>
-                  {words.address} {addressOpen ? '⌃' : '›'}
-                </Text>
-                <Text style={styles.detailText}>
-                  {[form.street, form.postalCode, form.city].filter(Boolean).join(', ') ||
-                    words.addAddress}
-                </Text>
-              </Pressable>
+              {known && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={[
+                    cartText[locale].address,
+                    form.name,
+                    form.street,
+                    form.postalCode,
+                    form.city,
+                    form.phone,
+                  ].join(', ')}
+                  aria-expanded={addressOpen}
+                  accessibilityState={{ expanded: addressOpen, disabled: busy }}
+                  disabled={busy}
+                  onPress={() => setAddressOpen(!addressOpen)}
+                  style={styles.known}
+                >
+                  <Text style={styles.knownText}>
+                    {[form.name, form.street, form.phone].filter((part) => part.trim()).join(', ')}
+                  </Text>
+                  <Text style={{ fontWeight: '700' }}>{addressOpen ? '⌃' : '›'}</Text>
+                </Pressable>
+              )}
               {addressOpen && (
                 <>
-                  {fields.filter((field) => field !== 'phone' && field !== 'code').map(input)}
-                  <Text>{t.shipping.country}</Text>
+                  {input('name')}
+                  {input('street')}
+                  <FieldPair>
+                    {input('postalCode')}
+                    {input('city')}
+                  </FieldPair>
+                  {input('phone')}
+                  {(!signedIn || !!errors.email) && input('email')}
                 </>
               )}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={labels.phone}
-                aria-expanded={phoneOpen}
-                accessibilityState={{ expanded: phoneOpen }}
-                disabled={busy}
-                onPress={() => setPhoneOpen(!phoneOpen)}
-                style={[styles.detail, styles.separator]}
-              >
-                <Text style={styles.rowTitle}>
-                  {labels.phone} {phoneOpen ? '⌃' : '›'}
-                </Text>
-                <Text style={styles.detailText}>{form.phone || words.forCourier}</Text>
-              </Pressable>
-              {phoneOpen && input('phone')}
-              <View style={[styles.detail, styles.separator]}>
-                <Text style={styles.rowTitle}>{words.delivery}</Text>
-                {method}
-              </View>
+              {!!offer.shippingNote && <Text style={styles.note}>{offer.shippingNote}</Text>}
               {sent && input('code')}
             </>
           ) : (
@@ -430,9 +464,6 @@ export function ShippingCheckout({
                 <Text>{fill(t.shipping.free, { price: price(offer.freeShippingFromGrosze) })}</Text>
               )}
             </Disclosure>
-          )}
-          {!!cart && offer.freeShippingFromGrosze != null && (
-            <Text>{fill(t.shipping.free, { price: price(offer.freeShippingFromGrosze) })}</Text>
           )}
           {/* Bind retry to the current basket, including any quantity edits after the error. */}
           <FormFeedback
@@ -459,18 +490,21 @@ export function ShippingCheckout({
   if (cart)
     return (
       <>
-        <Card>
-          <View style={{ gap: 10 }}>{content}</View>
-        </Card>
+        <View style={{ gap: 8 }}>{content}</View>
         <OrderSummary
           order={cart.order}
           locale={locale}
           delivery
-          label={signedIn || sent ? cartText[locale].ship : t.signIn.sendCode}
+          label={missing ?? (signedIn || sent ? words.order : t.signIn.sendCode)}
           disabled={
-            loading || busy || cart.soldOut || (!signedIn && sent && form.code === rejectedCode)
+            loading ||
+            !!missing ||
+            cart.soldOut ||
+            (!signedIn && sent && form.code === rejectedCode)
           }
+          busy={busy}
           notice={cart.notice}
+          hidden={cart.hidden}
           submit={() => void submit()}
         />
       </>
@@ -514,10 +548,17 @@ export function ShippingCheckout({
 }
 
 const styles = StyleSheet.create({
-  detail: { minHeight: 44, justifyContent: 'center', gap: 4 },
-  rowTitle: { fontWeight: '600' },
-  detailText: { color: colors.muted },
-  separator: { borderTopWidth: 1, borderColor: colors.line, paddingTop: 10 },
+  known: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#f1f1ef',
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+  },
+  knownText: { flex: 1, fontSize: 15, color: colors.ink },
+  note: { fontSize: 13, color: colors.muted },
   input: {
     minHeight: 44,
     color: colors.ink,

@@ -1,3 +1,5 @@
+import type { Locale } from '../../mobile-client/src/api';
+import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { expect, type Page } from '@playwright/test';
 import type { MarketBasket, MarketProfile } from '../../mobile-client/src/api';
 
@@ -105,9 +107,17 @@ export async function mockCartSchedule(page: Page, slug: string) {
     }),
   );
 }
-export async function chooseCartSlot(page: Page, when: string) {
+/** The line of the basket with the pickup time, before and after it is chosen. */
+export function cartTime(page: Page, locale: Locale = 'pl') {
+  const { when, pickup } = basketParts[locale];
+  return page.getByRole('dialog').getByRole('button', {
+    name: new RegExp('^(' + when.replace('?', '\\?') + '|' + pickup + '), '),
+  });
+}
+
+export async function chooseCartSlot(page: Page, locale: Locale = 'pl') {
   const sheet = page.getByRole('dialog');
-  await sheet.getByRole('button', { name: when, exact: true }).click();
+  await cartTime(page, locale).click();
   await sheet.getByRole('button', { name: /12/ }).click();
   await sheet.getByRole('button', { name: cartSlot.time, exact: true }).click();
 }

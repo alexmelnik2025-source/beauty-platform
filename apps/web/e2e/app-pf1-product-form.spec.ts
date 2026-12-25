@@ -1,3 +1,4 @@
+import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { test, expect, type Locator } from '@playwright/test';
 import { installAuditSession, auditBase } from './audit-business';
 import { serveApp } from './mobile-app';
@@ -195,15 +196,15 @@ for (const width of [320, 390]) {
         await expect(page.getByText(/^140 /)).toHaveCSS('text-decoration-line', 'line-through');
         await page.getByRole('button', { name: /Do koszyka · 120/ }).click();
         await expect(
-          page.getByRole('dialog').getByText('Clay PF1 · 100 ml', { exact: true }),
+          page.getByRole('dialog').getByRole('button', { name: /^Clay PF1, .*100 ml, .*120/ }),
         ).toBeVisible();
         await page.getByRole('button', { name: '50 ml', exact: true }).click();
         await expect(
-          page.getByRole('dialog').getByText('Clay PF1 · 50 ml', { exact: true }),
+          page.getByRole('dialog').getByRole('button', { name: /^Clay PF1, .*50 ml, .*90/ }),
         ).toBeVisible();
         await expect(
           page
-            .getByText('Razem', { exact: true })
+            .getByText(basketParts.pl.atSalon, { exact: true })
             .locator('..')
             .getByText('90 zł', { exact: true }),
         ).toBeVisible();

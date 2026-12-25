@@ -21,13 +21,13 @@ import {
   Text,
   View,
   ActivityIndicator,
+  Keyboard,
 } from 'react-native';
 import type { ClientApi, ClientPerson, Locale, ShippingOrder } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import {
   baseName,
-  basketCount,
   cartText,
   marketText,
   sellerOrder,
@@ -43,22 +43,23 @@ import { visitCopy } from '../locales/visitCopy';
 import type { Ticket } from './pickupOrder';
 import { ShippingCheckout } from './ShippingCheckout';
 import { useProductLock } from './VisitProductsCard';
-import { BagIcon } from './market/MarketCatalog';
 import { cardId } from './market/catalog';
 import { isSoldOut, previousPrice, type BasketRow, type FreshStock } from './market/basketStock';
 import { useBasketStock } from './market/useBasketStock';
+import { BasketFooter } from './market/BasketFooter';
 import {
   AcceptedOrder,
-  BasketFooter,
   noticeText,
   PartCard,
   SharedParts,
+  type PartLine,
 } from './market/BasketParts';
+import { useEnlargedText } from './market/CourierField';
+import { createDock, DockArea, DockContext } from './market/dock';
 import { Address } from './market/MarketProduct';
-import { ProductPhoto } from './market/ProductCard';
 import type { SharedBasketView } from './market/useSharedBasket';
 import { Sizes } from './market/Variants';
-import { basketParts } from '../locales/basketParts';
+import { basketParts, totalLabel } from '../locales/basketParts';
 import { marketWords, productCount } from './marketWords';
 import { SignInForm } from './SignInScreen';
 import { useLargeText } from './useLargeText';
@@ -143,17 +144,12 @@ export function CartPickup(props: CartProps) {
   const separate = Array.from(groups).filter(
     ([key, group]) => !together.has(key) && !(merging && group.every(sharedOffer)),
   );
+  const single = shared?.basket?.parts.length === 1 && !separate.length;
   const waiting = merging ? items.filter((row) => basket.has(row.id) && sharedOffer(row)) : [];
   const accepted = shared?.order;
   const server = shared?.basket;
   const showForm = signingIn && !props.signedIn && !!props.onSignedIn;
   const busy = lock.busy || !!shared?.ordering;
-  // The bag and the count belong to the list of separate sellers.
-  const plain =
-    !accepted &&
-    !several.length &&
-    (separate.length ? !server?.parts.length && !server?.unavailable.length : !shared);
-  const count = basketCount(basket);
   const title = accepted
     ? parts.accepted
     : receipt
@@ -171,6 +167,18 @@ export function CartPickup(props: CartProps) {
   const close = () => {
     if (!busy) onClose();
   };
+  const [dock] = useState(createDock);
+  const enlarged = useEnlargedText();
+  // With the keyboard open the pinned bar would leave no room for the fields.
+  const [keyboard, setKeyboard] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const swipe = PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) => g.dy > 8 && g.dy > Math.abs(g.dx),
     onPanResponderRelease: (_, g) => {
@@ -208,12 +216,11 @@ export function CartPickup(props: CartProps) {
   const inline = !accepted && separate.length > 0;
   // One total and one button for all salons, or for a guest the way to them.
   const footer = accepted ? (
-    <BasketFooter locale={locale} label={parts.orders} onPress={() => props.onOrders?.()} />
+    <BasketFooter label={parts.orders} onPress={() => props.onOrders?.()} />
   ) : receipt || showForm ? null : server?.parts.length && !merging ? (
     <BasketFooter
-      locale={locale}
       total={{
-        salons: server.parts.length,
+        label: single ? parts.atSalon : totalLabel(locale, server.parts.length),
         amount: marketPrice(server.totalGrosze, server.currency ?? '', locale),
       }}
       label={server.parts.every((p) => p.pickup.at) ? parts.order : parts.chooseTime}
@@ -223,9 +230,8 @@ export function CartPickup(props: CartProps) {
     />
   ) : several.length ? (
     <BasketFooter
-      locale={locale}
       total={{
-        salons: several.length,
+        label: totalLabel(locale, several.length),
         amount: marketPrice(
           several.reduce((sum, [, group]) => sum + sellerOrder(group, basket).subtotal, 0),
           several[0]![1][0]!.offers[0]!.currency,
@@ -237,6 +243,8 @@ export function CartPickup(props: CartProps) {
       onPress={() => setSigningIn(true)}
     />
   ) : null;
+  // The button of the only seller is always in sight, like the button for several salons.
+  const docked = !footer && separate.length === 1 && !enlarged && !keyboard;
   return (
     <Modal transparent animationType="slide" onRequestClose={close}>
       <KeyboardAvoidingView
@@ -247,15 +255,9 @@ export function CartPickup(props: CartProps) {
           <View {...swipe.panHandlers} style={styles.header}>
             <View style={styles.handle} />
             <View style={styles.row}>
-              {!receipt && plain && <BagIcon />}
-              <Text role="heading" aria-level={1} style={[styles.title, !plain && styles.large]}>
+              <Text role="heading" aria-level={1} style={styles.title}>
                 {title}
               </Text>
-              {!receipt && plain && (
-                <Text accessibilityLabel={labels.count + ': ' + count} style={styles.badge}>
-                  {count}
-                </Text>
-              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={labels.close}
@@ -275,8 +277,8 @@ export function CartPickup(props: CartProps) {
             keyboardDismissMode="interactive"
             contentContainerStyle={{
               paddingHorizontal: 14,
-              gap: plain ? 22 : 12,
-              paddingBottom: receipt ? 84 : plain ? 40 : 24,
+              gap: 12,
+              paddingBottom: receipt ? 84 : 24,
             }}
           >
             {accepted ? (
@@ -352,6 +354,7 @@ export function CartPickup(props: CartProps) {
                 {shared && !merging && (
                   <SharedParts
                     shared={shared}
+                    single={single}
                     locale={locale}
                     t={t}
                     onOpen={(cardId, offerId) => props.onOpenCard?.(cardId, offerId)}
@@ -399,62 +402,44 @@ export function CartPickup(props: CartProps) {
                       address={<Address api={api} locale={locale} offer={offer} />}
                       busy={false}
                       due={price(subtotal)}
-                      lines={group.map((row) => {
-                        const own = row.offers[0]!;
-                        const quantity = basket.get(row.id)!;
-                        const before = previousPrice(row);
-                        return {
-                          id: row.id,
-                          name: baseName(row.name, own.variantLabel),
-                          details: [row.brand, own.variantLabel].filter(Boolean).join(' · '),
-                          photoId: own.variantPhotoId ?? row.photoId,
-                          quantity,
-                          price: price(own.priceGrosze * quantity),
-                          warning: isSoldOut(row)
-                            ? t.shop.soldOut
-                            : before === undefined
-                              ? undefined
-                              : fill(basketWords[locale].priceChanged, {
-                                  before: price(before),
-                                  now: price(own.priceGrosze),
-                                }),
-                          onOpen: () => props.onOpen(row.id),
-                          onChange: (next: (now: number) => number) =>
-                            props.onChange(setQuantity(basket, row.id, next(quantity))),
-                        };
-                      })}
+                      lines={group.map((row) =>
+                        basketLine(row, { ...props, price, change: props.onChange }),
+                      )}
                     />
                   );
                 })}
                 {footer && inline && <View style={{ marginHorizontal: -14 }}>{footer}</View>}
-                {separate.map(([key, group]) => (
-                  <Seller
-                    key={[key, session, marketChoice?.revision].join('-')}
-                    {...props}
-                    group={group}
-                    stock={stock}
-                    lock={lock}
-                    onDone={(order) => {
-                      const remaining = new Map(basket);
-                      for (const row of group) remaining.delete(row.id);
-                      props.onChange(remaining);
-                      showResult({
-                        salonName: group[0]?.offers[0]?.salon.name,
-                        salonSlug: group[0]?.offers[0]?.salon.slug,
-                        ...order,
-                      });
-                    }}
-                    onSoldOut={(id) => {
-                      props.onSoldOut(id);
-                      showResult();
-                    }}
-                  />
-                ))}
+                <DockContext value={docked ? dock : null}>
+                  {separate.map(([key, group]) => (
+                    <Seller
+                      key={[key, session, marketChoice?.revision].join('-')}
+                      {...props}
+                      group={group}
+                      stock={stock}
+                      lock={lock}
+                      onDone={(order) => {
+                        const remaining = new Map(basket);
+                        for (const row of group) remaining.delete(row.id);
+                        props.onChange(remaining);
+                        showResult({
+                          salonName: group[0]?.offers[0]?.salon.name,
+                          salonSlug: group[0]?.offers[0]?.salon.slug,
+                          ...order,
+                        });
+                      }}
+                      onSoldOut={(id) => {
+                        props.onSoldOut(id);
+                        showResult();
+                      }}
+                    />
+                  ))}
+                </DockContext>
               </>
             )}
             {footer && large && !inline && <View style={{ marginHorizontal: -14 }}>{footer}</View>}
           </ScrollView>
           {!large && !inline && footer}
+          <DockArea dock={dock} />
         </Sheet>
       </KeyboardAvoidingView>
     </Modal>
@@ -474,6 +459,43 @@ function skippedNames(
   return names.length === skipped.length ? names.join(', ') : productCount(locale, skipped.length);
 }
 
+function basketLine(
+  row: BasketRow,
+  {
+    basket,
+    locale,
+    t,
+    price,
+    change,
+    onOpen,
+  }: Pick<CartProps, 'basket' | 'locale' | 't' | 'onOpen'> & {
+    price: (amount: number) => string;
+    change: CartProps['onChange'];
+  },
+): PartLine {
+  const offer = row.offers[0]!;
+  const quantity = basket.get(row.id)!;
+  const before = previousPrice(row);
+  return {
+    id: row.id,
+    name: baseName(row.name, offer.variantLabel),
+    details: [row.brand, offer.variantLabel].filter(Boolean).join(' · '),
+    photoId: offer.variantPhotoId ?? row.photoId,
+    quantity,
+    price: price(offer.priceGrosze * quantity),
+    warning: isSoldOut(row)
+      ? t.shop.soldOut
+      : before === undefined
+        ? undefined
+        : fill(basketWords[locale].priceChanged, {
+            before: price(before),
+            now: price(offer.priceGrosze),
+          }),
+    onOpen: () => onOpen(row.id),
+    onChange: (next) => change(setQuantity(basket, row.id, next(quantity))),
+  };
+}
+
 function Seller(
   props: CartProps & {
     group: BasketRow[];
@@ -488,6 +510,7 @@ function Seller(
   const marketPrice = useMarketPrice();
   const choice = useContext(ClientMarketContext);
   const words = basketWords[locale];
+  const enlarged = useEnlargedText();
   // Never call a product unavailable before the buyer's country is known.
   const hold = stock.buyer.hold(group[0]!.country);
   const unavailable = group.some(
@@ -546,101 +569,41 @@ function Seller(
         ? () => props.onSoldOut(group[0]!.id)
         : undefined,
   };
+  const price = (amount: number) => marketPrice(amount, order.offer.currency, locale);
   return (
-    <View style={{ gap: 10 }}>
-      <Card>
-        <Text role="heading" aria-level={2} style={styles.seller}>
-          {labels.seller} · {salon.name}
-        </Text>
-        {group.map((item) => {
-          const offer = item.offers[0]!;
-          const quantity = basket.get(item.id)!;
-          const name = sizeName(item.name, offer);
-          const description = name + ', ' + salon.name;
-          const price = marketPrice(offer.priceGrosze * quantity, offer.currency, locale);
-          const before = previousPrice(item);
-          return (
-            <View key={item.id} style={styles.item}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={description + ', ' + price}
-                disabled={lock.busy}
-                onPress={() => props.onOpen(item.id)}
-                style={styles.row}
-              >
-                <View style={styles.photo}>
-                  <ProductPhoto id={offer.variantPhotoId ?? item.photoId} name={name} />
-                </View>
-                <View style={{ flex: 1, gap: 3 }}>
-                  <Text style={{ fontSize: 15 }}>{name}</Text>
-                  {!!item.brand && <Text style={styles.muted}>{item.brand}</Text>}
-                </View>
-              </Pressable>
-              {!offer.available ? (
-                <Text style={styles.warning}>{t.shop.soldOut}</Text>
-              ) : before !== undefined ? (
-                <Text style={styles.warning}>
-                  {fill(words.priceChanged, {
-                    before: marketPrice(before, offer.currency, locale),
-                    now: marketPrice(offer.priceGrosze, offer.currency, locale),
-                  })}
-                </Text>
-              ) : null}
-              {!!offer.variantLabel && (
-                <Sizes
-                  current={offer}
-                  soldOut={t.shop.soldOut}
-                  disabled={lock.busy}
-                  offers={props.items
-                    .filter(
-                      (row) =>
-                        row.channel === item.channel &&
-                        row.country === item.country &&
-                        cardId(row) === cardId(item) &&
-                        row.offers[0]?.salon.slug === salon.slug &&
-                        (!basket.has(row.id) || row.id === item.id),
-                    )
-                    .flatMap((row) => row.offers)}
-                  choose={(id) => props.onChange(setQuantity(basket, item.id, quantity, id))}
-                />
-              )}
-              <View style={styles.controls}>
-                <View style={styles.row}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      (quantity === 1 ? market.remove : labels.decrease) + ': ' + description
-                    }
-                    disabled={lock.busy}
-                    style={styles.step}
-                    onPress={() => props.onChange(setQuantity(basket, item.id, quantity - 1))}
-                  >
-                    <Text allowFontScaling={false} style={styles.symbol}>
-                      −
-                    </Text>
-                  </Pressable>
-                  <Text>{quantity}</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={labels.increase + ': ' + description}
-                    disabled={lock.busy || quantity >= 999}
-                    style={styles.step}
-                    onPress={() => props.onChange(setQuantity(basket, item.id, quantity + 1))}
-                  >
-                    <Text allowFontScaling={false} style={styles.symbol}>
-                      +
-                    </Text>
-                  </Pressable>
-                </View>
-                <Text style={styles.bold}>{price}</Text>
-              </View>
-            </View>
-          );
-        })}
-      </Card>
-      <Text style={styles.bold}>{labels.method}</Text>
-      {order.courier ? (
-        <View style={styles.tabs}>
+    <PartCard
+      locale={locale}
+      salon={salon.name}
+      address={<Address api={api} locale={locale} offer={order.offer} />}
+      busy={lock.busy}
+      lines={group.map((row) => {
+        const offer = row.offers[0]!;
+        const sizes = props.items
+          .filter(
+            (item) =>
+              item.channel === row.channel &&
+              item.country === row.country &&
+              cardId(item) === cardId(row) &&
+              item.offers[0]?.salon.slug === salon.slug &&
+              (!basket.has(item.id) || item.id === row.id),
+          )
+          .flatMap((item) => item.offers);
+        return {
+          ...basketLine(row, { ...props, price, change: props.onChange }),
+          sizes: offer.variantLabel && sizes.length > 1 && (
+            <Sizes
+              current={offer}
+              soldOut={t.shop.soldOut}
+              disabled={lock.busy}
+              offers={sizes}
+              choose={(id) => props.onChange(setQuantity(basket, row.id, basket.get(row.id)!, id))}
+            />
+          ),
+        };
+      })}
+    >
+      {order.courier && (
+        <View style={[styles.tabs, enlarged && { flexDirection: 'column' }]}>
           {[false, true].map((value) => (
             <Pressable
               key={String(value)}
@@ -648,20 +611,18 @@ function Seller(
               accessibilityState={{ selected: delivery === value }}
               aria-pressed={delivery === value}
               disabled={lock.busy}
-              style={[styles.tab, delivery === value && styles.active]}
+              style={[styles.tab, !enlarged && { flex: 1 }, delivery === value && styles.active]}
               onPress={() => {
                 setDelivery(value);
                 if (value) setOpenedCourier(true);
               }}
             >
-              <Text style={styles.tabLabel}>
+              <Text style={[styles.tabLabel, delivery === value && { color: colors.ink }]}>
                 {value ? marketWords[locale].courier : labels.pickup}
               </Text>
             </Pressable>
           ))}
         </View>
-      ) : (
-        <Text>{labels.pickup}</Text>
       )}
       {order.courier && openedCourier && (
         <View style={!shipping && styles.hidden}>
@@ -671,14 +632,21 @@ function Seller(
             t={t}
             locale={locale}
             offer={order.offer}
-            cart={checkout}
+            cart={{ ...checkout, hidden: !shipping }}
           />
         </View>
       )}
       <View style={shipping && styles.hidden}>
-        <PickupTime api={api} signedIn={signedIn} t={t} locale={locale} {...checkout} />
+        <PickupTime
+          api={api}
+          signedIn={signedIn}
+          t={t}
+          locale={locale}
+          {...checkout}
+          hidden={shipping}
+        />
       </View>
-    </View>
+    </PartCard>
   );
 }
 
@@ -703,18 +671,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.silverBorder,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontSize: 23, fontWeight: '800', color: colors.ink, flexShrink: 1 },
-  large: { fontSize: 25 },
-  badge: {
-    fontWeight: '700',
-    fontSize: 13,
-    color: colors.card,
-    backgroundColor: colors.ink,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 18,
-    overflow: 'hidden',
-  },
+  title: { fontSize: 25, fontWeight: '800', color: colors.ink, flexShrink: 1 },
   close: {
     marginLeft: 'auto',
     alignItems: 'center',
@@ -724,43 +681,15 @@ const styles = StyleSheet.create({
   },
   seller: { fontSize: 13, textTransform: 'uppercase', color: colors.muted, fontWeight: '600' },
   item: { gap: 2, marginTop: 8 },
-  photo: {
-    width: 58,
-    height: 58,
-    backgroundColor: colors.card,
-    borderColor: colors.soft,
-    borderWidth: 1,
-    borderRadius: 14,
-    overflow: 'hidden',
-  },
-  controls: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 4,
-    marginLeft: 48,
-  },
-  step: { alignItems: 'center', justifyContent: 'center' },
-  symbol: {
-    minWidth: 30,
-    lineHeight: 28,
-    textAlign: 'center',
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: colors.line,
-    fontSize: 18,
-  },
-  muted: { fontSize: 13, color: colors.muted },
-  warning: { fontSize: 14, color: colors.danger },
-  bold: { fontSize: 16, fontWeight: '700', color: colors.ink },
   tabs: {
     flexDirection: 'row',
-    borderRadius: 16,
+    borderRadius: 14,
     backgroundColor: colors.categorySurface,
     padding: 4,
+    marginTop: 4,
+    marginBottom: 12,
   },
-  tab: { flex: 1, justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 6 },
+  tab: { justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 6 },
   active: { backgroundColor: colors.card, borderRadius: 12 },
-  tabLabel: { fontWeight: '600', textAlign: 'center', fontSize: 14, color: colors.ink },
+  tabLabel: { fontWeight: '600', textAlign: 'center', fontSize: 15, color: '#555555' },
 });
