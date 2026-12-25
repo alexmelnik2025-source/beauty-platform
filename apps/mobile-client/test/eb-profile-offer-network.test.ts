@@ -162,6 +162,22 @@ it('bounds profile loading and allows retry', async () => {
   expect(toggle.accessibilityHint).toBeUndefined();
   expect(api.me).toHaveBeenCalledTimes(2);
 });
+it('does not share the previous client’s delayed export after another sign-in', async () => {
+  const api = client();
+  const session = vi.spyOn(api, 'sessionId', 'get').mockReturnValue(1);
+  const late = Promise.withResolvers<ClientDataExport>();
+  vi.spyOn(api, 'exportData').mockReturnValueOnce(late.promise);
+  await profile(api);
+  await act(async () => {
+    buttons.get(t.visits.downloadData)!();
+  });
+  expect(api.exportData).toHaveBeenCalledOnce();
+  await act(async () => root.render(null));
+  session.mockReturnValue(2);
+  await profile(api);
+  await act(async () => late.resolve({ exportedAt: '2027-01-15T12:00:00Z' } as ClientDataExport));
+  expect(saveMyData).not.toHaveBeenCalled();
+});
 it('offers a local export retry and saves only the successful response', async () => {
   const api = client();
   const late = Promise.withResolvers<ClientDataExport>();
