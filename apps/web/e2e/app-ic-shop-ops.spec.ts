@@ -21,6 +21,7 @@ const wax: Product = {
   stockQuantity: 2,
   lowStock: false,
   lowStockAt: null,
+  effectiveLowStockAt: null,
   purchasePriceGrosze: null,
   supplier: 'Studio',
   barcode: 'IC-002',

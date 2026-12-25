@@ -5,6 +5,7 @@ import { colors as c, loadThemes } from '../src/colors';
 const files = [
   'src/TabBarLens.tsx',
   'src/calendarVisit.ts',
+  'src/CalendarNowLine.tsx',
   'src/screens/PaymentMethodPicker.tsx',
   'src/screens/WaitlistSection.tsx',
   'src/screens/visitPrimaryAction.ts',
@@ -58,6 +59,7 @@ it.each([
   ['waiting details', c.muted, c.visitWaiting],
   // CalendarGrid uses the same neutral background for blocked time and paid visits.
   ['Zablokowane', c.ink, c.visitPaid],
+  ['current time', c.now, c.card],
   ['chip', c.ink, c.soft],
   ['selected chip and highest tier', c.card, c.ink],
   ['bronze', c.ink, c.tierBronze],

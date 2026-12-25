@@ -198,7 +198,7 @@ export function ShippingCheckout({
   }
 
   async function submit(resend = false) {
-    if (busy) return;
+    if (busy || cart?.soldOut) return;
     const email = parseEmail(form.email);
     const phone = normalizePhone(form.phone);
     const sendCode = !signedIn && (!sent || resend);
@@ -248,6 +248,8 @@ export function ShippingCheckout({
             return;
           }
         }
+        // A guest's unanswered order may exist already and hold the last piece itself.
+        if (cart && !(await cart.confirm(true, previous?.uncertain && !signedIn))) return;
         const attempt =
           previous?.payload === payload
             ? previous
@@ -464,7 +466,10 @@ export function ShippingCheckout({
           locale={locale}
           delivery
           label={signedIn || sent ? cartText[locale].ship : t.signIn.sendCode}
-          disabled={loading || busy || (!signedIn && sent && form.code === rejectedCode)}
+          disabled={
+            loading || busy || cart.soldOut || (!signedIn && sent && form.code === rejectedCode)
+          }
+          notice={cart.notice}
           submit={() => void submit()}
         />
       </>

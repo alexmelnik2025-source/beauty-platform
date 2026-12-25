@@ -21,10 +21,15 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 
 async function doubleText(sample: Locator) {
   await expect(sample).toBeVisible();
-  const size = () => sample.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-  const normal = await size();
-  await sample.page().addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
-  expect(await size()).toBeCloseTo(normal * 2, 1);
+  // Measure the same node before ResizeObserver can replace the grid with a list.
+  const [normal, enlarged] = await sample.evaluate((el) => {
+    const normal = parseFloat(getComputedStyle(el).fontSize);
+    const style = document.createElement('style');
+    style.textContent = '* { -webkit-text-size-adjust: 200% !important }';
+    document.head.append(style);
+    return [normal, parseFloat(getComputedStyle(el).fontSize)] as const;
+  });
+  expect(enlarged).toBeCloseTo(normal * 2, 1);
 }
 
 async function fits(item: Locator) {

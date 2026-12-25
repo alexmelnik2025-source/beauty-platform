@@ -55,6 +55,7 @@ import { gridEditCancelled } from './calendarGridWords';
 import { calendarVisit } from './calendarVisit';
 import { Button, colors, ErrorText } from './ui';
 import { CalendarColumnHeader, type useColumnHeaders } from './CalendarColumnHeader';
+import { CalendarNow, HourScale, NowLine } from './CalendarNowLine';
 import type { SalonChoice } from './screens/SalonsScreen';
 
 export type CalendarViewport = RefObject<ComponentRef<typeof ScrollView> | null>;
@@ -99,6 +100,14 @@ function latestRows<T extends { id: string; version: number }>(rows: T[], saved:
 }
 
 export function CalendarGrid(props: Props) {
+  return (
+    <CalendarNow date={props.date} timezone={props.calendar.location.timezone}>
+      <CalendarColumns {...props} />
+    </CalendarNow>
+  );
+}
+
+function CalendarColumns(props: Props) {
   const { salon, filter, mine, date } = props;
   // A refresh can fail or be superseded by polling. Keep acknowledged edits in
   // the grid (including gaps and conflict checks) until the server catches up.
@@ -172,11 +181,6 @@ export function CalendarGrid(props: Props) {
   const { fontScale } = dimensions;
   const scale = gridScale(fontScale, calendar.location.slotStepMinutes);
   const axis = Math.ceil(39 * Math.max(1, fontScale));
-  const now = new Date();
-  const minute =
-    date === todayIn(calendar.location.timezone, now)
-      ? minutes(timeIn(now.toISOString(), calendar.location.timezone))
-      : NaN;
   const arrivals = calendar.pickupTimes?.filter(
     (iso) => todayIn(calendar.location.timezone, new Date(iso)) === date,
   );
@@ -241,11 +245,7 @@ export function CalendarGrid(props: Props) {
         }}
       >
         <View style={{ width: axis, marginTop: headerHeight }}>
-          {Array.from({ length: (finish - begin) / 60 }, (_, i) => (
-            <Text key={i} style={[styles.tick, { top: i * 60 * scale }]}>
-              {clock(begin + i * 60)}
-            </Text>
-          ))}
+          <HourScale begin={begin} finish={finish} scale={scale} />
         </View>
         <ScrollView
           testID="calendar-columns"
@@ -314,7 +314,6 @@ export function CalendarGrid(props: Props) {
                   begin={begin}
                   finish={finish}
                   scale={scale}
-                  minute={minute}
                 />
               </View>
             ))}
@@ -339,7 +338,6 @@ function StaffGrid(
     begin: number;
     finish: number;
     scale: number;
-    minute: number;
   },
 ) {
   const {
@@ -358,7 +356,6 @@ function StaffGrid(
     begin,
     finish,
     scale,
-    minute,
   } = props;
   const step = salonStep(calendar.location.slotStepMinutes);
   const timezone = calendar.location.timezone;
@@ -797,15 +794,7 @@ function StaffGrid(
           </View>
         );
       })}
-      {minute >= begin && minute < finish && (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.gridLine,
-            { top: (minute - begin) * scale, height: 2, backgroundColor: '#d74639' },
-          ]}
-        />
-      )}
+      <NowLine begin={begin} finish={finish} scale={scale} />
       {preview && (
         <View
           pointerEvents="none"
@@ -893,7 +882,6 @@ const styles = StyleSheet.create({
   name: { fontWeight: '700', fontSize: 12 },
   hours: { fontSize: 10, color: colors.muted },
   track: { position: 'relative', backgroundColor: '#f4f4f2' },
-  tick: { position: 'absolute', fontSize: 10, color: colors.muted, left: 3 },
   lane: { position: 'absolute', left: 0, right: 0 },
   gridLine: { position: 'absolute', left: 0, right: 0, height: 1 },
   free: { backgroundColor: 'transparent' },

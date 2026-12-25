@@ -25,6 +25,7 @@ for (const language of ['pl', 'en'] as const) {
           priceGrosze: 2500,
           stockQuantity: 2,
           lowStockAt: 3,
+          effectiveLowStockAt: 3,
           lowStock: true,
           purchasePriceGrosze: 1000,
           supplier: 'Studio',

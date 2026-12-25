@@ -2,6 +2,25 @@ import { ApiError, type ClientApi, type ShopOffer, type ShopProduct } from '../.
 import { salonShopProduct } from '../../shop';
 import { offerRows, type StockItem } from './catalog';
 
+type SalonShop = Awaited<ReturnType<ClientApi['salonProducts']>>;
+
+/** One row of a salon's own list. It never carries a Market reference to checkout. */
+export function salonRow(
+  salon: ShopOffer['salon'],
+  shop: SalonShop,
+  item: SalonShop['products'][number],
+  country: string | undefined,
+): StockItem {
+  return {
+    ...salonShopProduct(salon, shop, { ...item, marketOfferId: undefined }),
+    channel: 'salon',
+    country,
+    category: item.category ?? 'other',
+    ean: null,
+    fromPriceGrosze: item.priceGrosze,
+  };
+}
+
 // The salon channel includes stock that the salon never published to the general catalog.
 // Its checkout uses local product ids even when the item also has a Market offer.
 export async function salonStock(
@@ -29,16 +48,7 @@ export async function salonStock(
     if (signal.aborted) break;
     try {
       const shop = await api.salonProducts(salon.slug, signal, country);
-      for (const item of shop.products) {
-        rows.push({
-          ...salonShopProduct(salon, shop, { ...item, marketOfferId: undefined }),
-          channel: 'salon',
-          country,
-          category: item.category ?? 'other',
-          ean: null,
-          fromPriceGrosze: item.priceGrosze,
-        });
-      }
+      for (const item of shop.products) rows.push(salonRow(salon, shop, item, country));
       if (!signal.aborted) publish([...rows]);
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 404)) failure = error;

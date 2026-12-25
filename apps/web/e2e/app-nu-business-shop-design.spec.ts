@@ -29,6 +29,7 @@ for (const width of [320, 390]) {
                 priceGrosze: 2500,
                 stockQuantity: 2,
                 lowStockAt: 3,
+                effectiveLowStockAt: 3,
                 lowStock: true,
                 supplier: null,
                 barcode: null,
