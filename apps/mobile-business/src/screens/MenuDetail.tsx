@@ -42,7 +42,10 @@ export function MenuDetail(props: {
   if (!active) return null;
   if (page === 'orders') return <ShopOrdersScreen key={salonKey} {...props} />;
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+    <ScrollView
+      style={{ minWidth: 0, maxWidth: '100%' }}
+      contentContainerStyle={{ width: '100%', padding: 16, gap: 12 }}
+    >
       <Button label={t.shop.back} kind="link" onPress={onBack} />
       <WaitlistSection {...props} standalone />
     </ScrollView>
