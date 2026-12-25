@@ -27,8 +27,23 @@ describe('Reading odd files', () => {
     ['1,5', 1],
     ['-3', 0],
     ['-0,5', 0],
+    ['1.200,00', 1200],
+    ['1,200.00', 1200],
+    ['1.200.000,00 szt.', 100_000],
+    // Text that is no number: nothing to sell, not "sell without counting" (owner, 25.12).
+    ['10+', 0],
+    ['>10', 0],
+    ['brak', 0],
+    ['12 34', 0],
+    // Nothing said: not counted.
+    ['', null],
+    [' ', null],
   ])('reads the stock %s', (text, stock) => {
     expect(stockOf(text)).toBe(stock);
+  });
+
+  it('does not count the pieces when the file has no stock column', () => {
+    expect(parseFeed('SKU;Nazwa;Cena\nA;Wosk;5').rows[0]?.stock).toBeNull();
   });
 
   it('keeps an absurd stock within what a product can have', () => {
@@ -61,6 +76,57 @@ describe('Reading odd files', () => {
       expect(parseFeed(decodeFeed(bytes)).rows).toMatchObject([
         { key: 'G1', name: 'Grzebień żółty', price: 5 },
       ]);
+  });
+
+  it('skips Excel’s hint line "sep=;"', () => {
+    for (const hint of ['sep=;', '"sep=;"', '\ufeffSEP=;'])
+      expect(parseFeed(`${hint}\r\nSKU;Nazwa;Cena\r\nA;Wosk;5`).rows).toMatchObject([
+        { key: 'A', name: 'Wosk', price: 5 },
+      ]);
+    expect(parseFeed('sep=|\nSKU|Nazwa\nA|Wosk').rows).toMatchObject([{ key: 'A' }]);
+  });
+
+  it('gives up only the row whose quote never closes, and counts it', () => {
+    const read = (...rows: string[]) => {
+      const feed = parseFeed(['SKU;Nazwa;Cena', ...rows].join('\n'));
+      return [feed.unreadable, ...feed.rows.map((r) => r.name)];
+    };
+    expect(read('A;"Wosk;5', 'B;Szampon;6', 'C;Olejek;7')).toEqual([1, 'Szampon', 'Olejek']);
+    expect(read('A;"Wosk;5', 'B;"Szampon";6', '"C";"Olejek";"7"')).toEqual([
+      1,
+      'Szampon',
+      'Olejek',
+    ]);
+    expect(read('A;Wosk;5', 'B;"Szampon;6')).toEqual([0, 'Wosk', 'Szampon;6']);
+    // Not damage: signs of inches, lines inside a field.
+    expect(read('A;"Grzebień 7" czarny;5', 'B;"Dwie', 'linie";6')).toEqual([
+      0,
+      'Grzebień 7 czarny',
+      'Dwie\nlinie',
+    ]);
+    const shopify = parseFeed('Handle,Title,Variant Price\nwax,"Wax,5\noil,Oil,6\ncomb,Comb,7');
+    expect(shopify).toMatchObject({ unreadable: 1, rows: [{ name: 'Oil' }, { name: 'Comb' }] });
+  });
+
+  it('reads thousands of broken quotes without holding the server', () => {
+    const start = performance.now();
+    const feed = parseFeed('SKU;Nazwa;Cena\n' + 'A;"a"";5\n'.repeat(300_000));
+    expect(feed.unreadable).toBe(299_999);
+    expect(performance.now() - start).toBeLessThan(4000);
+  });
+
+  it.each([
+    ['ISO-8859-2', [0xb1, 0xb6, 0xbc]],
+    ['windows-1250', [0xb9, 0x9c, 0x9f]],
+    ['no-such-code', [0xb9, 0x9c, 0x9f]],
+    ['utf-8', [0xb9, 0x9c, 0x9f]],
+  ])('reads XML that declares %s', (encoding, letters) => {
+    const bytes = Buffer.concat([
+      Buffer.from(`<?xml version="1.0" encoding="${encoding}"?><rss><item><id>A</id><title>`),
+      Buffer.from(letters),
+      Buffer.from('</title></item></rss>'),
+    ]);
+    expect(parseFeed(decodeFeed(bytes)).rows[0]?.name).toBe('ąśź');
   });
 
   it('takes the code of a barcode as spreadsheets write it, and no placeholder', () => {
@@ -234,6 +300,41 @@ describe('Importing', () => {
     expect((await importFile(file)).result).toMatchObject({ created: 0, updated: 3 });
     expect(await ctx.prisma.catalogProduct.count()).toBe(3);
     expect(await ctx.prisma.stockMovement.count()).toBe(3);
+  });
+
+  it('renews a product that was not counted to 0 when its stock cannot be read', async () => {
+    await importFile('SKU;Nazwa;Cena;Stan\nA;Wosk;5;\nB;Szampon;6;');
+    const stock = async () =>
+      (await ctx.prisma.product.findMany({ orderBy: { priceGrosze: 'asc' } })).map(
+        (p) => p.stockQuantity,
+      );
+    expect(await stock()).toEqual([null, null]);
+    await importFile('SKU;Nazwa;Cena;Stan\nA;Wosk;5;brak\nB;Szampon;6;');
+    expect(await stock()).toEqual([0, null]);
+  });
+
+  it('skips a price of 0 as no price, and keeps the price of a product already there', async () => {
+    await importFile('SKU;Nazwa;Cena;Stan\nA;Wosk;5;1');
+    const { preview, result } = await importFile(
+      'SKU;Nazwa;Cena;Stan\nA;Wosk;0,00 zł;2\nB;Szampon;0;3\nC;Olejek;0.001;3\nD;Pasta;0 EUR;3\nE;Krem;7;3',
+    );
+    expect(preview.products.map((p: { priceGrosze: number }) => p.priceGrosze)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      700,
+    ]);
+    expect(result).toMatchObject({
+      created: 1,
+      skipped: ['A', 'B', 'C', 'D'].map((key) => ({ key, reason: 'NO_PRICE' })),
+    });
+    expect(
+      await ctx.prisma.product.findMany({
+        select: { priceGrosze: true },
+        orderBy: { priceGrosze: 'asc' },
+      }),
+    ).toEqual([{ priceGrosze: 500 }, { priceGrosze: 700 }]);
   });
 
   it('imports a row with a long name, emoji and a NUL, and the rows after it', async () => {

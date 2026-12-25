@@ -50,7 +50,7 @@ const empty = (): AppException =>
 
 /**
  * Text of the file: UTF-16 with its mark (Excel's "Unicode text"), UTF-8, or Windows-1250 (Polish
- * Excel's CSV) when it is not valid UTF-8.
+ * Excel's CSV) or what the XML itself declares when it is not valid UTF-8.
  */
 export function decodeFeed(bytes: Buffer): string {
   const mark = bytes.toString('hex', 0, 2);
@@ -59,6 +59,16 @@ export function decodeFeed(bytes: Buffer): string {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
+    const declared = /^\s*<\?xml[^>]*\sencoding\s*=\s*["']([\w-]+)["']/.exec(
+      bytes.toString('latin1', 0, 300),
+    )?.[1];
+    if (declared && !/^utf-?8$/i.test(declared)) {
+      try {
+        return new TextDecoder(declared).decode(bytes);
+      } catch {
+        // An encoding nobody knows: the usual one.
+      }
+    }
     return new TextDecoder('windows-1250').decode(bytes);
   }
 }
@@ -77,10 +87,11 @@ async function readFeedBody(req: Request): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/** null = no price; 0 is none too: nothing is imported as free (owner, 25.12.2026). */
+const hundredths = (row: FeedRow): number | null => Math.round((row.price ?? 0) * 100) || null;
+
 const toGrosze = (row: FeedRow, salonCurrency: string): number | null =>
-  row.price === null || (row.currency !== null && row.currency !== salonCurrency.toUpperCase())
-    ? null
-    : Math.round(row.price * 100);
+  row.currency !== null && row.currency !== salonCurrency.toUpperCase() ? null : hundredths(row);
 
 /**
  * Task Q4 (part 3): "Integracje" → "Importuj z pliku" for sellers without Base: the seller sends
@@ -189,7 +200,7 @@ export class ShopFeedService {
           key: item.key,
           reason: row.priceUnclear
             ? 'PRICE_UNCLEAR'
-            : row.price === null
+            : hundredths(row) === null
               ? 'NO_PRICE'
               : 'OTHER_CURRENCY',
         });

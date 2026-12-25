@@ -695,6 +695,46 @@ describe('Importing products from Base', () => {
     ).toEqual([{ priceGrosze: 4700 }, { priceGrosze: 6999 }]);
   });
 
+  it('skips a price of 0, and a renewal keeps the last good price with the new stock', async () => {
+    const details = fakeBase.getInventoryProductsData as {
+      products: Record<string, Record<string, unknown>>;
+    };
+    const list = fakeBase.getInventoryProductsList as typeof details;
+    details.products['9002']!.prices = { '105': 0 };
+    list.products['9002']!.prices = { '105': '0,00' };
+    await connect();
+    await configure();
+    const page = await ctx.http().get(`${base}/products`).set(owner.auth).expect(200);
+    expect(page.body.products[1].priceGrosze).toBeNull();
+    const importBoth = () =>
+      ctx
+        .http()
+        .post(`${base}/import`)
+        .set(owner.auth)
+        .send({ items: [{ externalId: '9002' }, { externalId: '9001' }] })
+        .expect(200);
+    expect((await importBoth()).body).toMatchObject({
+      created: 1,
+      skipped: [{ externalId: '9002', reason: 'NO_PRICE' }],
+    });
+    details.products['9002']!.prices = { '105': 45.5 };
+    expect((await importBoth()).body).toMatchObject({ created: 1, updated: 1, skipped: [] });
+
+    list.products['9002']!.stock = { bl_201: 8 };
+    list.products['9001']!.prices = { '105': 71 };
+    const run = await ctx.http().post(`${base}/sync`).set(owner.auth).expect(200);
+    expect(run.body).toMatchObject({ checked: 2, changed: 2, errorCode: null });
+    expect(
+      await ctx.prisma.product.findMany({
+        select: { priceGrosze: true, stockQuantity: true },
+        orderBy: { priceGrosze: 'asc' },
+      }),
+    ).toEqual([
+      { priceGrosze: 4550, stockQuantity: 8 },
+      { priceGrosze: 7100, stockQuantity: 12 },
+    ]);
+  });
+
   it('refuses to import before the choices, and forgets the token on disconnect', async () => {
     const send = () =>
       ctx

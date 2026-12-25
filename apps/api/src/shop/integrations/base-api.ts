@@ -1,7 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/app-exception';
+import { storable } from '../../common/same-text';
 import { APP_CONFIG, type AppConfig } from '../../config/config';
-import { storable } from './seller-products';
 
 /** How long one call to Base may take before the seller sees "Base nie odpowiada". */
 const TIMEOUT_MS = 20_000;

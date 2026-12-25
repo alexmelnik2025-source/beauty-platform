@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { cut, storable } from './seller-products';
+import { storable } from '../../common/same-text';
+import { cut } from './seller-products';
 
 /**
  * Task Q4 (part 3): reads a seller's product feed — Google Merchant XML (RSS or Atom), Ceneo XML
@@ -183,17 +184,18 @@ const priced = ({ price, currency, unclear }: Price) => ({
 const saleOr = (sale: Price, regular: Price) =>
   sale.price !== null || sale.unclear ? sale : regular;
 
-/** "3", "1 200", "10 szt.", "1,5" (whole pieces only) → pieces; null = not said or not a number. */
+/**
+ * "3", "1 200", "1.200,00", "10 szt.", "1,5" (whole pieces only) → pieces. null = nothing said:
+ * the salon does not count them. Text that is no clear number ("10+", "brak") is 0 (owner,
+ * 25.12.2026): better not for sale than sold without counting.
+ */
 const int = (value: string | null): number | null => {
-  if (value === null) return null;
-  const n = Number(
-    value
-      .trim()
-      .replace(/(?<=\d)\s(?=\d{3}(?!\d))/g, '')
-      .replace(/(?<=\d)\s*\p{L}+\.?$/u, '')
-      .replace(',', '.'),
-  );
-  return Number.isFinite(n) ? Math.min(MAX_STOCK, Math.max(0, Math.floor(n))) : null;
+  const text = value?.trim();
+  if (!text) return null;
+  const amount = text.replace(/(?<=\d)\s(?=\d{3}(?!\d))/g, '').replace(/(?<=\d)\s*\p{L}+\.?$/u, '');
+  const simple = Number(amount.replace(',', '.'));
+  const n = Number.isFinite(simple) ? simple : Number(plainNumber(amount) ?? 0);
+  return Math.min(MAX_STOCK, Math.max(0, Math.floor(n)));
 };
 
 const clean = (value: string | null | undefined): string | null => {
@@ -246,40 +248,79 @@ function ceneoRows(xml: string): RawRow[] {
   });
 }
 
-/** RFC 4180 table: quoted fields may hold separators, quotes ("") and new lines. */
+/** Rows whose quote never closes that are read again; a file with more of them is only damage. */
+const MAX_OPEN_QUOTES = 10;
+
+/**
+ * RFC 4180 table: quoted fields may hold separators, quotes ("") and new lines. A row where one
+ * quote is missing would take the rows after it into its field; only that row is given up (an
+ * empty row stands for it, so that it is counted as unreadable).
+ */
 export function parseCsv(text: string, separator: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
   let quoted = false;
-  for (let i = 0; i < text.length; i += 1) {
+  let openQuotes = 0;
+  let start = 0;
+  let lineEnd = text.indexOf('\n');
+  let swallows: boolean | undefined;
+  const next = (from: number) => {
+    row = [];
+    cell = '';
+    quoted = false;
+    start = from;
+    lineEnd = text.indexOf('\n', from);
+    swallows = undefined;
+  };
+  const complete = (line: string) =>
+    rows.length > 0 && line.split(separator).length >= rows[0]!.length;
+  /** Before `i` the row has gone on to a next line, though both lines are whole rows already. */
+  const swallowed = (i: number) => {
+    if (lineEnd < 0 || lineEnd >= i) return false;
+    swallows ??=
+      complete(text.slice(start, lineEnd)) &&
+      complete(text.slice(lineEnd + 1).split('\n', 1)[0] ?? '');
+    return swallows;
+  };
+  for (let i = 0; i <= text.length; i += 1) {
     const ch = text[i];
-    if (quoted) {
-      if (ch === '"' && text[i + 1] === '"') {
+    if (quoted && ch !== undefined) {
+      if (ch !== '"') {
+        cell += ch;
+        continue;
+      }
+      if (text[i + 1] === '"') {
         cell += '"';
         i += 1;
-      } else if (ch === '"') {
-        quoted = false;
-      } else {
-        cell += ch;
+        continue;
       }
+      quoted = false;
+      const after = text[i + 1];
+      if (after === separator || after === '\n' || after === undefined || !swallowed(i)) continue;
     } else if (ch === '"' && cell === '') {
       quoted = true;
+      continue;
+    } else if (ch !== undefined && ch !== separator && ch !== '\n') {
+      cell += ch;
+      continue;
     } else if (ch === separator) {
       row.push(cell);
       cell = '';
-    } else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && text[i + 1] === '\n') i += 1;
+      continue;
+    } else if (!quoted || !swallowed(i)) {
       row.push(cell);
       if (row.some((c) => c.trim() !== '')) rows.push(row);
-      row = [];
-      cell = '';
-    } else {
-      cell += ch;
+      next(i + 1);
+      continue;
+    } else if ((openQuotes += 1) > MAX_OPEN_QUOTES) {
+      for (const line of text.slice(start).split('\n')) if (line.trim()) rows.push([]);
+      break;
     }
+    rows.push([]);
+    i = lineEnd;
+    next(i + 1);
   }
-  row.push(cell);
-  if (row.some((c) => c.trim() !== '')) rows.push(row);
   return rows;
 }
 
@@ -308,12 +349,15 @@ const columnKey = (header: string) =>
 type Cell = (row: string[], ...columns: string[]) => string | null;
 
 function csvRows(raw: string): RawRow[] {
-  const text = raw.replace(/\r\n?/g, '\n');
-  const firstLine = text.split(/\r?\n/, 1)[0] ?? '';
-  const separator = [';', '\t', ','].reduce((best, sep) =>
+  const all = raw.replace(/\r\n?/g, '\n');
+  // Excel's own hint in the first line: "sep=;".
+  const hint = /^\s*"?sep=([^\n"])"?[;,\t ]*(?:\n|$)/i.exec(all);
+  const text = hint ? all.slice(hint[0].length) : all;
+  const firstLine = text.split('\n', 1)[0] ?? '';
+  const guessed = [';', '\t', ','].reduce((best, sep) =>
     firstLine.split(sep).length > firstLine.split(best).length ? sep : best,
   );
-  const [header, ...body] = parseCsv(text, separator);
+  const [header, ...body] = parseCsv(text, hint?.[1] ?? guessed);
   if (!header) return [];
   const keys = header.map(columnKey);
   const has = (...names: string[]) => names.some((name) => keys.includes(name));
@@ -373,7 +417,12 @@ function shopifyRows(body: string[][], cell: Cell, tracked: boolean): RawRow[] {
   }
   const variants = body.filter(
     (row) =>
-      cell(row, 'title') || skuOf(row) || eanOf(row) || priceOf(row) || optionsOf(row).length > 0,
+      row.length === 0 ||
+      cell(row, 'title') ||
+      skuOf(row) ||
+      eanOf(row) ||
+      priceOf(row) ||
+      optionsOf(row).length > 0,
   );
   const skuUses = new Map<string, number>();
   for (const row of variants) {

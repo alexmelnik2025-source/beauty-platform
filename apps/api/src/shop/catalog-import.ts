@@ -5,6 +5,7 @@ import { ProductsService } from '../booking/products.service';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { sameText } from '../common/same-text';
+import { serializable } from '../common/serializable';
 import type { Prisma } from '../generated/prisma/client';
 import { membershipPermissions } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
@@ -173,182 +174,173 @@ export async function importCatalog(
           ]);
       if (!options.dryRun && !description)
         summary.warnings.push(`${item.key} — нет описания с сайта`);
-      const result = await prisma.$transaction(
-        async (tx) => {
-          const existing = item.offer ? await findOffer(tx, locationId, item) : undefined;
-          const identity = {
-            name: item.name,
-            volume: item.volume ?? (item.volumeMl ? item.volumeMl + ' ml' : null),
-            ingredients: item.ingredients ?? item.inci,
-            description,
-          };
-          const matches = item.ean ? await eanCards(tx, item.ean) : [];
-          const exact = matches[0];
-          const linked = importedId ?? (existing?.variantLabel ? existing.catalogProductId : null);
-          const reason = await conflictReason(
-            tx,
-            matches,
-            identity,
-            exact ? (linked ?? existing?.catalogProductId) : null,
-          );
-          if (reason && item.ean) {
-            if (!options.dryRun)
-              await requestReview(tx, locationId, userId, item.ean, reason, {
-                source: 'IMP1',
-                key: item.key,
-                cards: matches.map((c) => c.id),
-                ...identity,
-              });
-            return { status: 'review', reason } as const;
-          }
-          const ownership = await offerFields(tx, existing);
-          if (existing?.externalRef && existing.externalRef !== 'catalog:' + item.key)
-            throw new Error('Штрихкод уже используется другим источником');
-          if (existing && !ownership.owns('catalogProductId') && !existing.catalogProductId)
-            throw new Error('Салон отвязал карточку');
-          // A split legacy import may have one card with a real EAN and one
-          // without it. Keep the coded card irrespective of file order.
-          const primary =
-            grouped && !linked && !exact && !item.ean
-              ? await tx.catalogProduct.findFirst({
-                  where: {
-                    ean: { in: siblings.flatMap((s) => (s.ean ? [s.ean] : [])) },
-                    createdByLocationId: locationId,
-                    offers: {
-                      some: {
-                        locationId,
-                        externalRef: { in: siblings.map((s) => 'catalog:' + s.key) },
-                      },
+      const result = await serializable(prisma, async (tx) => {
+        const existing = item.offer ? await findOffer(tx, locationId, item) : undefined;
+        const identity = {
+          name: item.name,
+          volume: item.volume ?? (item.volumeMl ? item.volumeMl + ' ml' : null),
+          ingredients: item.ingredients ?? item.inci,
+          description,
+        };
+        const matches = item.ean ? await eanCards(tx, item.ean) : [];
+        const exact = matches[0];
+        const linked = importedId ?? (existing?.variantLabel ? existing.catalogProductId : null);
+        const reason = await conflictReason(
+          tx,
+          matches,
+          identity,
+          exact ? (linked ?? existing?.catalogProductId) : null,
+        );
+        if (reason && item.ean) {
+          if (!options.dryRun)
+            await requestReview(tx, locationId, userId, item.ean, reason, {
+              source: 'IMP1',
+              key: item.key,
+              cards: matches.map((c) => c.id),
+              ...identity,
+            });
+          return { status: 'review', reason } as const;
+        }
+        const ownership = await offerFields(tx, existing);
+        if (existing?.externalRef && existing.externalRef !== 'catalog:' + item.key)
+          throw new Error('Штрихкод уже используется другим источником');
+        if (existing && !ownership.owns('catalogProductId') && !existing.catalogProductId)
+          throw new Error('Салон отвязал карточку');
+        // A split legacy import may have one card with a real EAN and one
+        // without it. Keep the coded card irrespective of file order.
+        const primary =
+          grouped && !linked && !exact && !item.ean
+            ? await tx.catalogProduct.findFirst({
+                where: {
+                  ean: { in: siblings.flatMap((s) => (s.ean ? [s.ean] : [])) },
+                  createdByLocationId: locationId,
+                  offers: {
+                    some: {
+                      locationId,
+                      externalRef: { in: siblings.map((s) => 'catalog:' + s.key) },
                     },
                   },
-                })
-              : null;
-          const match =
-            exact ??
-            primary ??
-            (grouped && linked
-              ? { id: linked }
-              : await findCard(tx, item, existing?.catalogProductId));
-          if (existing?.catalogProductId && existing.catalogProductId !== match?.id) {
-            if (
-              !ownership.owns('catalogProductId') ||
-              !grouped ||
-              existing.externalRef !== 'catalog:' + item.key
-            )
-              throw new Error('Товар уже связан с другой карточкой');
-          }
-          const current = match ? await shop.get(membership, locationId, match.id, tx) : null;
-          if (current && !current.editable && !item.offer)
-            throw new Error('Общую карточку нельзя изменить');
-          const status = (item.offer ? existing : current) ? 'updated' : 'created';
-          if (options.dryRun) return { status, cardId: undefined } as const;
-
-          const managed = await cardFields(tx, current);
-          const fields = {
-            name:
-              (importedId || (!grouped && exact?.variantCodes.length)) && current
-                ? current.name
-                : cardName,
-            brand: item.brand,
-            category: item.category,
-            ean: current?.ean ?? (exact ? undefined : (item.ean ?? undefined)),
-            description: description ?? undefined,
-          };
-          let card = current ?? (await shop.create(membership, locationId, fields, tx));
-          if (current?.editable)
-            card = await shop.update(
-              membership,
-              locationId,
-              current.id,
-              managed.filter(fields),
-              tx,
-            );
-
-          // Register only a successfully checked row, never unverified siblings.
-          const variantCode = exact?.matchedEan ?? item.ean;
+                },
+              })
+            : null;
+        const match =
+          exact ??
+          primary ??
+          (grouped && linked
+            ? { id: linked }
+            : await findCard(tx, item, existing?.catalogProductId));
+        if (existing?.catalogProductId && existing.catalogProductId !== match?.id) {
           if (
-            grouped &&
-            card.editable &&
-            managed.owns('ean') &&
-            variantCode &&
-            !exact?.variantCodes.includes(variantCode)
+            !ownership.owns('catalogProductId') ||
+            !grouped ||
+            existing.externalRef !== 'catalog:' + item.key
           )
-            await tx.catalogProduct.update({
-              where: { id: card.id },
-              data: { variantCodes: { push: variantCode } },
-            });
-          if (item.ean && card.editable)
-            await rememberEan(tx, card.id, exact?.matchedEan ?? item.ean, identity);
-          let productId: string | undefined;
-          if (item.offer) {
-            const offer = {
-              name: item.name,
-              ...(label ? { variantLabel: label, sku: item.key } : {}),
-              priceGrosze: item.priceGrosze,
-              barcode: item.barcode ?? existing?.barcode ?? null,
-              externalRef: existing?.externalRef ?? 'catalog:' + item.key,
-              catalogProductId: card.id,
-              inSalonShop: item.inSalonShop,
-              inMarketplace: item.inMarketplace,
-            };
-            const changes = { ...ownership.forProduct(offer), externalRef: offer.externalRef };
-            const product = existing
-              ? await products.update(membership, userId, locationId, existing.id, changes, { tx })
-              : await products.create(membership, userId, locationId, offer, tx);
-            productId = product.id;
-            await ownership.record(
-              productId,
-              { ...offer, stockQuantity: item.stock },
-              { organizationId, actorUserId: userId },
-            );
-            if (ownership.owns('stockQuantity'))
-              await products.applyStocktake(
-                tx,
-                userId,
-                locationId,
-                { counts: [{ productId, quantity: item.stock }] },
-                'stocktake',
-              );
-          }
-          if (
-            photo &&
-            managed.owns('photoId') &&
-            (!grouped || item.key === siblings[0]!.key || !card.photoId) &&
-            (card.editable || !card.photoId)
-          ) {
-            const saved = await shop.replacePhoto(
-              membership,
-              locationId,
-              card.id,
-              async () => photo,
+            throw new Error('Товар уже связан с другой карточкой');
+        }
+        const current = match ? await shop.get(membership, locationId, match.id, tx) : null;
+        if (current && !current.editable && !item.offer)
+          throw new Error('Общую карточку нельзя изменить');
+        const status = (item.offer ? existing : current) ? 'updated' : 'created';
+        if (options.dryRun) return { status, cardId: undefined } as const;
+
+        const managed = await cardFields(tx, current);
+        const fields = {
+          name:
+            (importedId || (!grouped && exact?.variantCodes.length)) && current
+              ? current.name
+              : cardName,
+          brand: item.brand,
+          category: item.category,
+          ean: current?.ean ?? (exact ? undefined : (item.ean ?? undefined)),
+          description: description ?? undefined,
+        };
+        let card = current ?? (await shop.create(membership, locationId, fields, tx));
+        if (current?.editable)
+          card = await shop.update(membership, locationId, current.id, managed.filter(fields), tx);
+
+        // Register only a successfully checked row, never unverified siblings.
+        const variantCode = exact?.matchedEan ?? item.ean;
+        if (
+          grouped &&
+          card.editable &&
+          managed.owns('ean') &&
+          variantCode &&
+          !exact?.variantCodes.includes(variantCode)
+        )
+          await tx.catalogProduct.update({
+            where: { id: card.id },
+            data: { variantCodes: { push: variantCode } },
+          });
+        if (item.ean && card.editable)
+          await rememberEan(tx, card.id, exact?.matchedEan ?? item.ean, identity);
+        let productId: string | undefined;
+        if (item.offer) {
+          const offer = {
+            name: item.name,
+            ...(label ? { variantLabel: label, sku: item.key } : {}),
+            priceGrosze: item.priceGrosze,
+            barcode: item.barcode ?? existing?.barcode ?? null,
+            externalRef: existing?.externalRef ?? 'catalog:' + item.key,
+            catalogProductId: card.id,
+            inSalonShop: item.inSalonShop,
+            inMarketplace: item.inMarketplace,
+          };
+          const changes = { ...ownership.forProduct(offer), externalRef: offer.externalRef };
+          const product = existing
+            ? await products.update(membership, userId, locationId, existing.id, changes, { tx })
+            : await products.create(membership, userId, locationId, offer, tx);
+          productId = product.id;
+          await ownership.record(
+            productId,
+            { ...offer, stockQuantity: item.stock },
+            { organizationId, actorUserId: userId },
+          );
+          if (ownership.owns('stockQuantity'))
+            await products.applyStocktake(
               tx,
+              userId,
+              locationId,
+              { counts: [{ productId, quantity: item.stock }] },
+              'stocktake',
             );
-            card.photoId = saved.id;
-          }
-          if (card.editable)
-            await managed.record(card.id, {
-              name: card.name,
-              brand: card.brand,
-              category: card.category,
-              ean: card.ean,
-              description: card.description,
-              photoId: card.photoId,
-            });
-          await audit.record(
-            {
-              organizationId,
-              actorUserId: userId,
-              action: 'catalog.imported',
-              entityType: productId ? 'product' : 'catalog_product',
-              entityId: productId ?? card.id,
-              metadata: { locationId, catalogProductId: card.id, key: item.key, status },
-            },
+        }
+        if (
+          photo &&
+          managed.owns('photoId') &&
+          (!grouped || item.key === siblings[0]!.key || !card.photoId) &&
+          (card.editable || !card.photoId)
+        ) {
+          const saved = await shop.replacePhoto(
+            membership,
+            locationId,
+            card.id,
+            async () => photo,
             tx,
           );
-          return { status, cardId: card.id } as const;
-        },
-        { isolationLevel: 'Serializable' },
-      );
+          card.photoId = saved.id;
+        }
+        if (card.editable)
+          await managed.record(card.id, {
+            name: card.name,
+            brand: card.brand,
+            category: card.category,
+            ean: card.ean,
+            description: card.description,
+            photoId: card.photoId,
+          });
+        await audit.record(
+          {
+            organizationId,
+            actorUserId: userId,
+            action: 'catalog.imported',
+            entityType: productId ? 'product' : 'catalog_product',
+            entityId: productId ?? card.id,
+            metadata: { locationId, catalogProductId: card.id, key: item.key, status },
+          },
+          tx,
+        );
+        return { status, cardId: card.id } as const;
+      });
       if (result.status === 'review') {
         summary.skipped.push(`${item.key} — модерация EAN ${item.ean}: ${result.reason}`);
         continue;
