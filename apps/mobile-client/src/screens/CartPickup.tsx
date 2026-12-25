@@ -1,7 +1,15 @@
 import { addressWords } from '../locales/marketAddress';
 import { basketWords } from '../locales/basketWords';
 import { ClientMarketContext, marketUnavailable, useMarketPrice } from '../clientMarket';
-import { useContext, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import {
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -14,10 +22,11 @@ import {
   View,
   ActivityIndicator,
 } from 'react-native';
-import type { ClientApi, Locale, ShippingOrder } from '../api';
+import type { ClientApi, ClientPerson, Locale, ShippingOrder } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import {
+  baseName,
   basketCount,
   cartText,
   marketText,
@@ -38,9 +47,22 @@ import { BagIcon } from './market/MarketCatalog';
 import { cardId } from './market/catalog';
 import { isSoldOut, previousPrice, type BasketRow, type FreshStock } from './market/basketStock';
 import { useBasketStock } from './market/useBasketStock';
+import {
+  AcceptedOrder,
+  BasketFooter,
+  noticeText,
+  PartCard,
+  SharedParts,
+} from './market/BasketParts';
+import { Address } from './market/MarketProduct';
 import { ProductPhoto } from './market/ProductCard';
+import type { SharedBasketView } from './market/useSharedBasket';
 import { Sizes } from './market/Variants';
-import { marketWords } from './marketWords';
+import { basketParts } from '../locales/basketParts';
+import { marketWords, productCount } from './marketWords';
+import { SignInForm } from './SignInScreen';
+import { useLargeText } from './useLargeText';
+import { useAnnounceSelection } from './booking/useAnnounceSelection';
 
 const Sheet = Platform.OS === 'ios' ? SafeAreaView : View;
 
@@ -61,10 +83,19 @@ type CartProps = {
   onSoldOut: (id: string) => void;
   onClose: () => void;
   onOpen: (id: string) => void;
+  /** The signed-in client's basket on the server; `basket` then holds only salon products. */
+  shared?: SharedBasketView;
+  onOpenCard?: (cardId: string, marketOfferId: string) => void;
+  onSignedIn?: (person: ClientPerson) => void;
 };
 
+/** Only a published Market offer can be ordered together with other salons. */
+export function sharedOffer(row: BasketRow | undefined) {
+  return row?.channel === 'market' ? row.offers[0]?.marketOfferId : undefined;
+}
+
 export function CartPickup(props: CartProps) {
-  const { locale, basket, items, onClose, t } = props;
+  const { api, locale, basket, items, onClose, shared, t } = props;
   const labels = cartText[locale];
   const market = marketText[locale];
   const lock = useProductLock();
@@ -72,17 +103,73 @@ export function CartPickup(props: CartProps) {
   const [receipt, setReceipt] = useState<Ticket>();
   const [soldOut, setSoldOut] = useState(false);
   const marketChoice = useContext(ClientMarketContext);
+  const marketPrice = useMarketPrice();
+  const large = useLargeText();
+  const parts = basketParts[locale];
+  const [signingIn, setSigningIn] = useState(false);
+  // The Modal stays the same across sign-in; what belongs to the previous session does not.
+  const [session, setSession] = useState(api.sessionId);
+  if (session !== api.sessionId) {
+    setSession(api.sessionId);
+    setReceipt(undefined);
+    setSoldOut(false);
+  }
   const groups = useMemo(
     () => pickupGroups(items.filter((item) => basket.has(item.id))),
     [items, basket],
   );
-  const count = basketCount(basket);
-  const stock = useBasketStock(props.api, items, basket, props.onFresh);
+  const stock = useBasketStock(api, items, basket, props.onFresh);
   const hold = Array.from(groups.values(), (group) => stock.buyer.hold(group[0]!.country)).find(
     Boolean,
   );
+  const merging = !!shared?.merging;
+  // A guest orders at one salon with a code from an e-mail; several at once need an account.
+  const several = props.signedIn
+    ? []
+    : Array.from(groups).filter(
+        ([, group]) =>
+          group.every(sharedOffer) &&
+          !stock.buyer.hold(group[0]!.country) &&
+          !stock.buyer.foreign(group[0]!.country) &&
+          !marketUnavailable(
+            marketChoice?.profile,
+            marketChoice?.selected,
+            group[0]!.offers[0]!.currency,
+            marketChoice?.rejected,
+          ),
+      );
+  if (several.length < 2) several.length = 0;
+  const together = new Set(several.map(([key]) => key));
+  const separate = Array.from(groups).filter(
+    ([key, group]) => !together.has(key) && !(merging && group.every(sharedOffer)),
+  );
+  const waiting = merging ? items.filter((row) => basket.has(row.id) && sharedOffer(row)) : [];
+  const accepted = shared?.order;
+  const server = shared?.basket;
+  const showForm = signingIn && !props.signedIn && !!props.onSignedIn;
+  const busy = lock.busy || !!shared?.ordering;
+  // The bag and the count belong to the list of separate sellers.
+  const plain =
+    !accepted &&
+    !several.length &&
+    (separate.length ? !server?.parts.length && !server?.unavailable.length : !shared);
+  const count = basketCount(basket);
+  const title = accepted
+    ? parts.accepted
+    : receipt
+      ? visitCopy[locale].ordersTab
+      : marketText[locale].cart;
+  useAnnounceSelection(accepted ? parts.accepted : '');
+  const refresh = useEffectEvent(() => void shared?.actions.load());
+  const connected = !!shared;
+  useEffect(() => {
+    if (connected) refresh();
+  }, [connected]);
+  useEffect(() => {
+    if (accepted) scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [accepted]);
   const close = () => {
-    if (!lock.busy) onClose();
+    if (!busy) onClose();
   };
   const swipe = PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) => g.dy > 8 && g.dy > Math.abs(g.dx),
@@ -92,9 +179,9 @@ export function CartPickup(props: CartProps) {
   });
 
   // Android Back is handled by Modal. Give the web preview one matching history entry.
-  const current = useRef({ busy: lock.busy, onClose });
+  const current = useRef({ busy, onClose });
   useEffect(() => {
-    current.current = { busy: lock.busy, onClose };
+    current.current = { busy, onClose };
   });
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -117,6 +204,39 @@ export function CartPickup(props: CartProps) {
     setSoldOut(!order);
     scroll.current?.scrollTo({ y: 0, animated: false });
   }
+  // Products ordered per salon have their own buttons, so this one stays with its cards.
+  const inline = !accepted && separate.length > 0;
+  // One total and one button for all salons, or for a guest the way to them.
+  const footer = accepted ? (
+    <BasketFooter locale={locale} label={parts.orders} onPress={() => props.onOrders?.()} />
+  ) : receipt || showForm ? null : server?.parts.length && !merging ? (
+    <BasketFooter
+      locale={locale}
+      total={{
+        salons: server.parts.length,
+        amount: marketPrice(server.totalGrosze, server.currency ?? '', locale),
+      }}
+      label={server.parts.every((p) => p.pickup.at) ? parts.order : parts.chooseTime}
+      disabled={server.parts.some((p) => !p.pickup.at)}
+      busy={shared!.ordering}
+      onPress={() => void shared!.actions.order(server.calculation!.version, locale)}
+    />
+  ) : several.length ? (
+    <BasketFooter
+      locale={locale}
+      total={{
+        salons: several.length,
+        amount: marketPrice(
+          several.reduce((sum, [, group]) => sum + sellerOrder(group, basket).subtotal, 0),
+          several[0]![1][0]!.offers[0]!.currency,
+          locale,
+        ),
+      }}
+      hint={parts.signIn}
+      label={t.signIn.confirm}
+      onPress={() => setSigningIn(true)}
+    />
+  ) : null;
   return (
     <Modal transparent animationType="slide" onRequestClose={close}>
       <KeyboardAvoidingView
@@ -127,11 +247,11 @@ export function CartPickup(props: CartProps) {
           <View {...swipe.panHandlers} style={styles.header}>
             <View style={styles.handle} />
             <View style={styles.row}>
-              {!receipt && <BagIcon />}
-              <Text role="heading" aria-level={1} style={styles.title}>
-                {receipt ? visitCopy[locale].ordersTab : market.cart}
+              {!receipt && plain && <BagIcon />}
+              <Text role="heading" aria-level={1} style={[styles.title, !plain && styles.large]}>
+                {title}
               </Text>
-              {!receipt && (
+              {!receipt && plain && (
                 <Text accessibilityLabel={labels.count + ': ' + count} style={styles.badge}>
                   {count}
                 </Text>
@@ -139,7 +259,7 @@ export function CartPickup(props: CartProps) {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={labels.close}
-                disabled={lock.busy}
+                disabled={busy}
                 style={styles.close}
                 onPress={close}
               >
@@ -155,11 +275,24 @@ export function CartPickup(props: CartProps) {
             keyboardDismissMode="interactive"
             contentContainerStyle={{
               paddingHorizontal: 14,
-              gap: 22,
-              paddingBottom: receipt ? 84 : 40,
+              gap: plain ? 22 : 12,
+              paddingBottom: receipt ? 84 : plain ? 40 : 24,
             }}
           >
-            {receipt ? (
+            {accepted ? (
+              <AcceptedOrder order={accepted} locale={locale} />
+            ) : showForm ? (
+              <>
+                <SignInForm
+                  api={api}
+                  t={t}
+                  locale={locale}
+                  booking
+                  onSignedIn={props.onSignedIn!}
+                />
+                <Button kind="link" label={t.salon.back} onPress={() => setSigningIn(false)} />
+              </>
+            ) : receipt ? (
               <>
                 <OrderTicket
                   t={t}
@@ -183,7 +316,47 @@ export function CartPickup(props: CartProps) {
             ) : (
               <>
                 {soldOut && <ErrorText>{t.shop.soldOut}</ErrorText>}
-                {groups.size === 0 && <Text role="status">{market.empty}</Text>}
+                {shared?.failure && (
+                  <View style={{ gap: 8 }}>
+                    <ErrorText>{errorText(shared.failure.error, t)}</ErrorText>
+                    <Button
+                      kind="secondary"
+                      label={t.retry}
+                      busy={shared.busy}
+                      onPress={shared.failure.retry}
+                    />
+                  </View>
+                )}
+                {!!shared?.notice && <ErrorText>{noticeText(shared.notice, locale, t)}</ErrorText>}
+                {!!shared?.skipped.length && (
+                  <Text role="status">
+                    {fill(parts.skipped, { names: skippedNames(shared.skipped, items, locale) })}
+                  </Text>
+                )}
+                {shared && !server && !shared.failure && (
+                  <ActivityIndicator accessibilityLabel={t.loading} color={colors.ink} />
+                )}
+                {waiting.length > 0 && (
+                  <Card>
+                    {waiting.map((row) => (
+                      <Text key={row.id}>
+                        {sizeName(row.name, row.offers[0]!)} × {basket.get(row.id)}
+                      </Text>
+                    ))}
+                  </Card>
+                )}
+                {groups.size === 0 &&
+                  (!shared || (server && !server.parts.length && !server.unavailable.length)) && (
+                    <Text role="status">{market.empty}</Text>
+                  )}
+                {shared && !merging && (
+                  <SharedParts
+                    shared={shared}
+                    locale={locale}
+                    t={t}
+                    onOpen={(cardId, offerId) => props.onOpenCard?.(cardId, offerId)}
+                  />
+                )}
                 {hold === 'loading' && (
                   <ActivityIndicator accessibilityLabel={t.loading} color={colors.ink} />
                 )}
@@ -215,9 +388,48 @@ export function CartPickup(props: CartProps) {
                     />
                   </View>
                 )}
-                {Array.from(groups, ([key, group]) => (
+                {several.map(([key, group]) => {
+                  const { offer, subtotal } = sellerOrder(group, basket);
+                  const price = (amount: number) => marketPrice(amount, offer.currency, locale);
+                  return (
+                    <PartCard
+                      key={key}
+                      locale={locale}
+                      salon={offer.salon.name}
+                      address={<Address api={api} locale={locale} offer={offer} />}
+                      busy={false}
+                      due={price(subtotal)}
+                      lines={group.map((row) => {
+                        const own = row.offers[0]!;
+                        const quantity = basket.get(row.id)!;
+                        const before = previousPrice(row);
+                        return {
+                          id: row.id,
+                          name: baseName(row.name, own.variantLabel),
+                          details: [row.brand, own.variantLabel].filter(Boolean).join(' · '),
+                          photoId: own.variantPhotoId ?? row.photoId,
+                          quantity,
+                          price: price(own.priceGrosze * quantity),
+                          warning: isSoldOut(row)
+                            ? t.shop.soldOut
+                            : before === undefined
+                              ? undefined
+                              : fill(basketWords[locale].priceChanged, {
+                                  before: price(before),
+                                  now: price(own.priceGrosze),
+                                }),
+                          onOpen: () => props.onOpen(row.id),
+                          onChange: (next: (now: number) => number) =>
+                            props.onChange(setQuantity(basket, row.id, next(quantity))),
+                        };
+                      })}
+                    />
+                  );
+                })}
+                {footer && inline && <View style={{ marginHorizontal: -14 }}>{footer}</View>}
+                {separate.map(([key, group]) => (
                   <Seller
-                    key={key + '-' + marketChoice?.revision}
+                    key={[key, session, marketChoice?.revision].join('-')}
                     {...props}
                     group={group}
                     stock={stock}
@@ -240,11 +452,26 @@ export function CartPickup(props: CartProps) {
                 ))}
               </>
             )}
+            {footer && large && !inline && <View style={{ marginHorizontal: -14 }}>{footer}</View>}
           </ScrollView>
+          {!large && !inline && footer}
         </Sheet>
       </KeyboardAvoidingView>
     </Modal>
   );
+}
+
+function skippedNames(
+  skipped: SharedBasketView['skipped'],
+  rows: BasketRow[],
+  locale: Locale,
+): string {
+  const names = skipped.flatMap(({ marketOfferId }) => {
+    const row = rows.find((item) => sharedOffer(item) === marketOfferId);
+    return row ? [sizeName(row.name, row.offers[0]!)] : [];
+  });
+  // After a restart only the number is known.
+  return names.length === skipped.length ? names.join(', ') : productCount(locale, skipped.length);
 }
 
 function Seller(
@@ -477,6 +704,7 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { fontSize: 23, fontWeight: '800', color: colors.ink, flexShrink: 1 },
+  large: { fontSize: 25 },
   badge: {
     fontWeight: '700',
     fontSize: 13,

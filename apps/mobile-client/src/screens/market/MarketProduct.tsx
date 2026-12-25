@@ -8,7 +8,7 @@ import { type ClientApi, type Locale, type ShopOffer, type ShopProduct } from '.
 import { clientLocation } from '../../clientLocation';
 import { formatKm } from '../../format';
 import { fill, type Dictionary } from '../../i18n';
-import { cartText, deliveryFee } from '../../shop';
+import { cartText, deliveryFee, inBasket } from '../../shop';
 import { Button, Chip, colors, Heading, Pressable, useProductSurface } from '../../ui';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { marketWords } from '../marketWords';
@@ -66,7 +66,8 @@ export function MarketProduct(
   const [locating, setLocating] = useState(false);
   const [distanceError, setDistanceError] = useState(false);
   const radios = useRef(new Map<string, ComponentRef<typeof View>>());
-  const chosen = p.offers.find((o) => o.productId === choice) ?? p.offers[0];
+  const chosen =
+    p.offers.find((o) => o.productId === choice || o.marketOfferId === choice) ?? p.offers[0];
   const offers = useMemo(
     () => p.offers.filter((o) => o.variantLabel === chosen?.variantLabel),
     [p.offers, chosen?.variantLabel],
@@ -77,7 +78,7 @@ export function MarketProduct(
   const current = selected ?? offers[0];
   const photo = current?.variantPhotoId ?? p.photoIds?.[0] ?? p.photoId;
   const gallery = (p.photoIds?.length ?? 0) > 1;
-  const inCart = selected && props.basket.has(selected.productId);
+  const inCart = selected && inBasket(props.basket, selected);
   const price = (offer: ShopOffer) => marketPrice(offer.priceGrosze, offer.currency, locale);
   const distance = (o: ShopOffer) => distances.get(o.salon.slug) ?? Infinity;
   const sorted =

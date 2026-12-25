@@ -1,6 +1,6 @@
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
-import { mockClientMarket, salonStock } from './market-fixture';
+import { mockClientMarket, mockEmptyBasket, salonStock } from './market-fixture';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import type { ClientAppointment } from '../../mobile-client/src/api';
 import { marketText } from '../../mobile-client/src/shop';
@@ -350,6 +350,7 @@ for (const locale of auditLocales) {
         return route.fulfill({ status: 404, json: {} });
       });
       await prepare(page, locale);
+      await mockEmptyBasket(page);
       const orderReads: string[] = [];
       await page.route('**/v1/client/shop/orders', (route) => {
         const request = route.request();
