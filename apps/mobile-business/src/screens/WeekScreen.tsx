@@ -168,6 +168,8 @@ export function WeekScreen({
       : firstYear !== today.slice(0, 4)
         ? firstYear
         : '';
+  // Web text autosizing changes rendered height independently of fontScale.
+  const [large, setLarge] = useState(false);
   const ink = { color: theme.ink };
   function control(label: string, press: () => void, name = label) {
     return (
@@ -181,7 +183,12 @@ export function WeekScreen({
           pressed && { opacity: 0.6 },
         ]}
       >
-        <Text style={[s.action, ink]}>{label}</Text>
+        <Text
+          onLayout={label === '‹' ? (e) => setLarge(e.nativeEvent.layout.height > 24) : undefined}
+          style={[s.action, ink]}
+        >
+          {label}
+        </Text>
       </Pressable>
     );
   }
@@ -191,7 +198,7 @@ export function WeekScreen({
       contentContainerStyle={s.screen}
       refreshControl={<RefreshControl refreshing={!current} onRefresh={reload} />}
     >
-      <View style={s.row}>
+      <View style={[s.row, large && { flexWrap: 'wrap' }]}>
         {control(w.back, onBack)}
         <Text style={[s.salon, { color: theme.muted }]}>{salon.locationName}</Text>
       </View>
@@ -200,7 +207,7 @@ export function WeekScreen({
           {t.week.open}
         </Text>
       </View>
-      <View style={s.switcher}>
+      <View style={[s.switcher, large && { flexDirection: 'column' }]}>
         {(['week', 'month'] as const).map((value) => (
           <Pressable
             key={value}
@@ -214,7 +221,7 @@ export function WeekScreen({
                 select({ anchor, action: 'open' });
               }
             }}
-            style={[s.segment, mode === value && s.selected]}
+            style={[s.segment, large && { flex: 0 }, mode === value && s.selected]}
           >
             <Text style={[s.action, ink]}>{value === 'week' ? w.title : w.month}</Text>
           </Pressable>
@@ -254,6 +261,7 @@ export function WeekScreen({
       ) : null}
       {shown ? (
         <LoadGrid
+          large={large}
           days={shown.days}
           month={month ? visible : null}
           locale={locale}
@@ -291,13 +299,14 @@ const s = StyleSheet.create({
   period: { flex: 1, alignItems: 'center' },
   periodTitle: { fontSize: 17, fontWeight: '700', textAlign: 'center' },
   salon: { fontSize: 15, fontWeight: '600', flexShrink: 1, minWidth: 0, paddingRight: 8 },
-  title: { marginRight: 'auto', fontSize: 26, fontWeight: '800' },
+  title: { maxWidth: '100%', marginRight: 'auto', fontSize: 26, fontWeight: '800' },
   control: {
+    maxWidth: '100%',
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 22,
     paddingHorizontal: 5,
   },
-  action: { fontSize: 15, fontWeight: '600' },
+  action: { maxWidth: '100%', fontSize: 15, fontWeight: '600' },
   message: { marginHorizontal: 14 },
 });

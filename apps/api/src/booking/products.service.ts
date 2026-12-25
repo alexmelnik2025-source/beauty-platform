@@ -59,7 +59,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 const seesPurchasePrice = (m: MembershipContext) => m.role !== 'staff' || m.permissions.manageShop;
 
-const toProduct = (p: Product, purchasePrice = true): ProductResponse => ({
+const toProduct = (
+  p: Product,
+  shopLowStockAt: number | null,
+  purchasePrice = true,
+): ProductResponse => ({
   id: p.id,
   ...(p.courier !== null || p.variantLabel
     ? {
@@ -76,7 +80,7 @@ const toProduct = (p: Product, purchasePrice = true): ProductResponse => ({
   active: p.active,
   stockQuantity: p.stockQuantity,
   lowStockAt: p.lowStockAt,
-  lowStock: p.stockQuantity !== null && p.lowStockAt !== null && p.stockQuantity <= p.lowStockAt,
+  lowStock: p.stockQuantity !== null && p.stockQuantity <= (p.lowStockAt ?? shopLowStockAt ?? -1),
   purchasePriceGrosze: purchasePrice ? p.purchasePriceGrosze : null,
   supplier: p.supplier,
   barcode: p.barcode,
@@ -191,7 +195,7 @@ export class ProductsService {
     ]);
     return {
       products: products.map((p) => ({
-        ...toProduct(p, seesPurchasePrice(m)),
+        ...toProduct(p, location.shopLowStockAt, seesPurchasePrice(m)),
         ...(p.courier !== null ? { canPublishToMarket: location.marketVerified } : {}),
       })),
       sold30Days: [...sold]
@@ -255,7 +259,11 @@ export class ProductsService {
     const day = instantToLocal(Date.now(), location.timezone).date;
     const sold = await this.sold30Days(locationId);
     const lines = products
-      .map((p) => ({ ...toProduct(p), sold30Days: sold.get(p.id) ?? 0 }))
+      .map((p) => ({
+        ...toProduct(p, location.shopLowStockAt),
+        lowStockAt: p.lowStockAt ?? location.shopLowStockAt,
+        sold30Days: sold.get(p.id) ?? 0,
+      }))
       .filter((l) => !onlyToOrder || toOrder(l));
     return {
       csv: stockCsv(lines, locale),
@@ -270,7 +278,7 @@ export class ProductsService {
     input: CreateProductInput,
     transaction?: Prisma.TransactionClient,
   ): Promise<ProductResponse> {
-    await this.access.writable(m, locationId, 'manageShop');
+    const location = await this.access.writable(m, locationId, 'manageShop');
     checkOffer({
       catalogProductId: input.catalogProductId ?? null,
       inSalonShop: input.inSalonShop ?? false,
@@ -293,6 +301,7 @@ export class ProductsService {
         }
         return product;
       }),
+      location.shopLowStockAt,
     );
   }
 
@@ -356,6 +365,7 @@ export class ProductsService {
         }
         return after;
       }),
+      location.shopLowStockAt,
     );
   }
 
@@ -387,7 +397,7 @@ export class ProductsService {
     productId: string,
     input: RestockProductInput,
   ): Promise<ProductResponse> {
-    await this.access.writable(m, locationId, 'manageShop');
+    const location = await this.access.writable(m, locationId, 'manageShop');
     const product = await this.prisma.$transaction(async (tx) => {
       const added = await tx.product.updateMany({
         where: {
@@ -418,7 +428,7 @@ export class ProductsService {
       await movement(tx, productId, 'delivery', input.quantity, after.stockQuantity, userId);
       return after;
     });
-    return toProduct(product);
+    return toProduct(product, location.shopLowStockAt);
   }
 
   /** Task 456: "Inwentaryzacja" — the pieces counted on the shelf replace what was written. */
@@ -523,7 +533,7 @@ export class ProductsService {
     productId: string,
     input: WriteOffProductInput,
   ): Promise<ProductResponse> {
-    await this.access.writable(m, locationId, 'manageShop');
+    const location = await this.access.writable(m, locationId, 'manageShop');
     const product = await this.prisma.$transaction(async (tx) => {
       const taken = await tx.product.updateMany({
         where: {
@@ -564,7 +574,7 @@ export class ProductsService {
       );
       return after;
     });
-    return toProduct(product);
+    return toProduct(product, location.shopLowStockAt);
   }
 
   /** Task 440: "Historia magazynu" — the last 100 changes of the pieces in stock, newest first. */

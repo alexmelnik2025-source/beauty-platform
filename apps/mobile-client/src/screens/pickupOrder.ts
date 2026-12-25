@@ -1,5 +1,6 @@
 import type { components, paths } from '@beauty/api-client';
-import { ApiError, type ShippingOrder, type ShopProduct } from '../api';
+import type { StockItem } from './market/catalog';
+import { ApiError, type ShippingOrder } from '../api';
 import { API_URL } from '../config';
 import { tokenStore } from '../storage';
 
@@ -7,14 +8,16 @@ export type Schedule = components['schemas']['PickupSchedule'];
 type PickupBody =
   paths['/v1/client/locations/{slug}/shop/pickups']['post']['requestBody']['content']['application/json'];
 
-export function pickupGroups(items: ShopProduct[]) {
-  const groups = new Map<string, ShopProduct[]>();
+export function pickupGroups(items: StockItem[]) {
+  const groups = new Map<string, StockItem[]>();
   for (const item of items) {
     const offer = item.offers[0];
     if (!offer) continue;
-    const group = groups.get(offer.salon.slug) ?? [];
+    // The order API rejects mixing Market offer ids and salon product ids.
+    const key = JSON.stringify([offer.salon.slug, item.channel, item.country]);
+    const group = groups.get(key) ?? [];
     group.push(item);
-    groups.set(offer.salon.slug, group);
+    groups.set(key, group);
   }
   return groups;
 }

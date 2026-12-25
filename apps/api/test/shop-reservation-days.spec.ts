@@ -212,3 +212,15 @@ describe('how long a product put aside waits (task Q3)', () => {
     expect(page.body.products[0]).toMatchObject({ id: pomade.id, available: true });
   });
 });
+
+it('blocks new reservations for a visit during a shop pause', async () => {
+  const item = await product({ name: 'Pomada', priceGrosze: 5900, inSalonShop: true });
+  const visit = await book(10);
+  await ctx.prisma.location.update({ where: { id: locationId }, data: { shopPaused: true } });
+  await ctx
+    .http()
+    .post('/v1/public/appointments/' + visit.token + '/products')
+    .send({ productId: item.id })
+    .expect(409);
+  expect(await ctx.prisma.productReservation.count({ where: { locationId } })).toBe(0);
+});

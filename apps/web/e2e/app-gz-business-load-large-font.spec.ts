@@ -1,0 +1,89 @@
+import { expect, test, type Locator } from '@playwright/test';
+import { pl } from '../../mobile-business/src/locales/pl';
+import { addDays } from '../../mobile-business/src/day';
+import {
+  auditBase,
+  expectAuditTextFits,
+  installAuditSession,
+  useAuditPreview,
+} from './audit-business';
+import { openBusinessTeamHours } from './mobile-app';
+
+const url = useAuditPreview();
+test.use({
+  viewport: { width: 320, height: 740 },
+  isMobile: true,
+  hasTouch: true,
+  locale: 'pl-PL',
+});
+test.beforeEach(async ({ page }) => {
+  await installAuditSession(page, 'owner');
+  await page.clock.setFixedTime(new Date('2026-12-16T12:00:00Z'));
+});
+async function tap(control: Locator) {
+  await control.scrollIntoViewIfNeeded();
+  await expect(control).toBeInViewport({ ratio: 1 });
+  await expectAuditTextFits(control);
+  await control.tap();
+}
+test('load at 200% keeps dates, hours and percentages inside the screen', async ({ page }) => {
+  await page.route('**' + auditBase + '/calendar?*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const from = params.get('from')!,
+      to = params.get('to')!;
+    const days = [];
+    for (let date = from; date <= to; date = addDays(date, 1))
+      days.push({ date, intervals: [{ start: '10:00', end: '11:00' }] });
+    return route.fulfill({
+      json: {
+        from,
+        to,
+        staff: [{ id: 'staff', displayName: 'Anna', days }],
+        appointments: [],
+        blocks: [],
+        timeOff: [],
+        location: { timezone: 'Europe/Warsaw', slotStepMinutes: 15 },
+      },
+    });
+  });
+  await page.goto(url());
+  await page.getByRole('button', { name: 'Obłożenie', exact: true }).click();
+  const map = page.getByTestId('load-map');
+  const hour = page.getByTestId('load-2026-12-20-10');
+  await expect(hour).toBeVisible();
+  const size = () =>
+    map
+      .getByText('16', { exact: true })
+      .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const normal = await size();
+  await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+  expect(await size()).toBeCloseTo(normal * 2, 1);
+  await expect(map.getByText('10', { exact: true })).toHaveCount(3);
+  await expectAuditTextFits(map);
+  await tap(page.getByRole('button', { name: pl.week.month, exact: true }));
+  const day = page.getByTestId('load-day-2026-12-31');
+  await expect(day).toBeVisible();
+  await expectAuditTextFits(map);
+  await tap(day);
+  await expect(page.getByTestId('calendar-header')).toBeVisible();
+});
+test('schedule at 200% keeps editing actions accessible', async ({ page }) => {
+  const base = '**' + auditBase + '/staff/staff/';
+  await page.route(base + 'working-hours', (r) =>
+    r.fulfill({ json: { timezone: 'Europe/Warsaw', weekly: [], overrides: [] } }),
+  );
+  await page.route(base + 'time-off', (r) => r.fulfill({ json: [] }));
+  await page.goto(url());
+  await openBusinessTeamHours(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Anna').click();
+  await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+  const s = pl.schedule;
+  await tap(button(s.editWeek));
+  await page.getByRole('textbox', { name: 'wtorek' }).fill('9-17');
+  await expectAuditTextFits(button(s.saveWeek));
+  await tap(button(s.cancel));
+  await tap(button(s.specialAdd));
+  await tap(button(s.specialDay + ': ' + s.later));
+  await expectAuditTextFits(button(s.specialSave));
+});

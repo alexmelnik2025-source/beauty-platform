@@ -7416,6 +7416,8 @@ export interface components {
             shippingPriceGrosze?: number;
             freeShippingFromGrosze?: number | null;
             shippingNote?: string | null;
+            shopLowStockAt?: number | null;
+            shopPaused?: boolean;
             /** @description Task Q3: a product put aside for a visit waits this many days after it, then the reservation expires */
             shopReservationDays: number;
             /** @description Task 80: ask how the client wants to spend the visit */
@@ -7505,6 +7507,8 @@ export interface components {
             shippingPriceGrosze?: number;
             freeShippingFromGrosze?: number | null;
             shippingNote?: string | null;
+            shopLowStockAt?: number | null;
+            shopPaused?: boolean;
             /** @description Task Q3: a product put aside for a visit waits this many days after it, then the reservation expires */
             shopReservationDays: number;
             /** @description Task 80: ask how the client wants to spend the visit */
@@ -11409,6 +11413,8 @@ export interface operations {
                     description?: string | null;
                     bookingTerms?: string | null;
                     privacyPolicy?: string | null;
+                    shopLowStockAt?: number | null;
+                    shopPaused?: boolean;
                     controlledAccounting?: boolean;
                     drinkMenu?: {
                         /** Format: uuid */
@@ -18101,7 +18107,10 @@ export interface operations {
     };
     PublicShopController_salonProducts: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Buyer country. Required when multiple markets are available and no country is saved. Must match the saved country if present. */
+                country?: string;
+            };
             header?: never;
             path: {
                 slug: string;
@@ -18123,6 +18132,8 @@ export interface operations {
     PublicShopController_list: {
         parameters: {
             query?: {
+                /** @description Buyer country. Required when multiple markets are available and no country is saved. Must match the saved country if present. */
+                country?: string;
                 pageSize?: number;
                 page?: number;
                 /** @description Only the offers of salons in this city */
@@ -18148,7 +18159,10 @@ export interface operations {
     };
     PublicShopController_product: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Buyer country. Required when multiple markets are available and no country is saved. Must match the saved country if present. */
+                country?: string;
+            };
             header?: never;
             path: {
                 cardId: string;

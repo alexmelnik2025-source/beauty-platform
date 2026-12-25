@@ -12,7 +12,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import type { ClientApi, Locale, ShippingOrder, ShopProduct } from '../api';
+import type { ClientApi, Locale, ShippingOrder } from '../api';
 import type { Dictionary } from '../i18n';
 import {
   basketCount,
@@ -173,9 +173,9 @@ export function CartPickup(props: CartProps) {
               <>
                 {soldOut && <ErrorText>{t.shop.soldOut}</ErrorText>}
                 {groups.size === 0 && <Text role="status">{market.empty}</Text>}
-                {Array.from(groups, ([slug, group]) => (
+                {Array.from(groups, ([key, group]) => (
                   <Seller
-                    key={slug + '-' + marketChoice?.revision}
+                    key={key + '-' + marketChoice?.revision}
                     {...props}
                     group={group}
                     lock={lock}
@@ -185,7 +185,7 @@ export function CartPickup(props: CartProps) {
                       props.onChange(remaining);
                       showResult({
                         salonName: group[0]?.offers[0]?.salon.name,
-                        salonSlug: slug,
+                        salonSlug: group[0]?.offers[0]?.salon.slug,
                         ...order,
                       });
                     }}
@@ -206,7 +206,7 @@ export function CartPickup(props: CartProps) {
 
 function Seller(
   props: CartProps & {
-    group: ShopProduct[];
+    group: StockItem[];
     lock: ReturnType<typeof useProductLock>;
     onDone: (order: ShippingOrder) => void;
   },
@@ -216,8 +216,18 @@ function Seller(
   const market = marketText[locale];
   const marketPrice = useMarketPrice();
   const choice = useContext(ClientMarketContext);
-  const unavailable = group.some((row) =>
-    marketUnavailable(choice?.profile, choice?.selected, row.offers[0]!.currency, choice?.rejected),
+  const country =
+    choice?.selected?.country ??
+    (choice?.profile?.countries.length === 1 ? choice.profile.countries[0]?.country : undefined);
+  const unavailable = group.some(
+    (row) =>
+      (row.country !== undefined && row.country !== country) ||
+      marketUnavailable(
+        choice?.profile,
+        choice?.selected,
+        row.offers[0]!.currency,
+        choice?.rejected,
+      ),
   );
   const order = useMemo(() => sellerOrder(group, basket), [group, basket]);
   const { salon } = order.offer;
@@ -292,6 +302,8 @@ function Seller(
                   offers={props.items
                     .filter(
                       (row) =>
+                        row.channel === item.channel &&
+                        row.country === item.country &&
                         cardId(row) === cardId(item) &&
                         row.offers[0]?.salon.slug === salon.slug &&
                         (!basket.has(row.id) || row.id === item.id),

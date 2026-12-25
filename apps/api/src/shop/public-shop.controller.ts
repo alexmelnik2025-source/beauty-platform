@@ -41,6 +41,15 @@ import {
 import { ShopService } from './shop.service';
 
 const countryQuery = marketChoice.pick({ country: true }).partial().strip();
+const ApiBuyerCountry = ApiQuery({
+  name: 'country',
+  required: false,
+  type: String,
+  pattern: '^[A-Z]{2}$',
+  example: 'PL',
+  description:
+    'Buyer country. Required when multiple markets are available and no country is saved. Must match the saved country if present.',
+});
 type CountryQuery = { country?: string };
 
 const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFound(what) });
@@ -66,6 +75,7 @@ export class PublicShopController {
     description:
       'Task Q3. Only salons open for online booking (otherwise 404), only products the salon shows to clients (`inSalonShop`) and still sells. `available` is false when the salon counts its pieces and has none left.',
   })
+  @ApiBuyerCountry
   @ApiZodResponse(publicSalonProductsSchema)
   salonProducts(
     @Req() req: AppRequest,
@@ -101,6 +111,7 @@ export class PublicShopController {
     minimum: 1,
     maximum: 50,
   })
+  @ApiBuyerCountry
   @ApiZodResponse(publicShopListSchema)
   list(
     @Req() req: AppRequest,
@@ -117,6 +128,7 @@ export class PublicShopController {
     description:
       'Task Q3. 404 unless some salon open for online booking sells it in the "Sklep" tab.',
   })
+  @ApiBuyerCountry
   @ApiZodResponse(publicShopProductSchema)
   product(
     @Req() req: AppRequest,
