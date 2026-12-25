@@ -1,0 +1,184 @@
+import { useEffect, useRef, useState } from 'react';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
+import type { BusinessApi } from '../api';
+import { fill, type Dictionary } from '../i18n';
+import { hasSaleStock, saleStockNote, type VisitSaleProduct } from '../stock';
+import { colors, Pressable } from '../ui';
+import { withNetworkTimeout } from './HistoryScreen';
+import type { SalonChoice } from './SalonsScreen';
+import type { SaleProductsWords } from './saleProductsWords';
+
+const photos = new WeakMap<SalonChoice, Map<string, Promise<string | null>>>();
+
+/** The picture of a catalogue card, asked for once and only when its row is shown. */
+function readPhoto(api: BusinessApi, salon: SalonChoice, cardId: string) {
+  const known = photos.get(salon) ?? new Map<string, Promise<string | null>>();
+  photos.set(salon, known);
+  let photo = known.get(cardId);
+  if (!photo) {
+    photo = withNetworkTimeout(api.catalogCard(salon.orgId, salon.locationId, cardId)).then(
+      (card) => card.photoId ?? null,
+      () => {
+        // The picture is optional. The next time the row is shown it is asked for again.
+        known.delete(cardId);
+        return null;
+      },
+    );
+    known.set(cardId, photo);
+  }
+  return photo;
+}
+
+function ProductPhoto(props: { api: BusinessApi; salon: SalonChoice; cardId: string | null }) {
+  const { api, salon, cardId } = props;
+  const [photo, setPhoto] = useState<string | null>(null);
+  useEffect(() => {
+    if (!cardId) return;
+    let active = true;
+    void readPhoto(api, salon, cardId).then((id) => {
+      if (active) setPhoto(id);
+    });
+    return () => {
+      active = false;
+    };
+  }, [api, salon, cardId]);
+  return (
+    <View style={styles.photo}>
+      {photo ? (
+        <Image
+          accessible={false}
+          style={styles.photo}
+          source={{ uri: api.absoluteUrl('/v1/public/photos/' + encodeURIComponent(photo)) }}
+          onError={() => setPhoto(null)}
+        />
+      ) : (
+        <>
+          <View style={styles.cap} />
+          <View style={styles.bottle} />
+        </>
+      )}
+    </View>
+  );
+}
+
+export function SaleProductRow({
+  api,
+  salon,
+  t,
+  words,
+  product,
+  price,
+  added,
+  busy,
+  onSell,
+}: {
+  api: BusinessApi;
+  salon: SalonChoice;
+  t: Dictionary;
+  words: SaleProductsWords;
+  product: VisitSaleProduct;
+  price: string;
+  added: number;
+  busy: boolean;
+  onSell: (id: string) => void;
+}) {
+  const available = hasSaleStock(product.stockQuantity, product.reserved);
+  const stock = saleStockNote(product, { ...words, left: t.products.stockLeft });
+  const done = added > 0 ? fill(words.added, { n: String(added) }) : '';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={fill(t.products.addSaleFor, { name: product.name })}
+      accessibilityHint={[price, stock, done].filter(Boolean).join(' · ')}
+      accessibilityState={{ disabled: busy || !available }}
+      disabled={busy || !available}
+      onPress={() => onSell(product.id)}
+      style={({ pressed }) => [
+        styles.row,
+        (pressed || (busy && available)) && { backgroundColor: colors.background },
+      ]}
+    >
+      <ProductPhoto api={api} salon={salon} cardId={product.catalogProductId ?? null} />
+      <View style={styles.text}>
+        <View style={styles.description}>
+          <Text style={[styles.name, !available && styles.unavailable]}>{product.name}</Text>
+          {stock ? (
+            <Text style={[styles.note, { color: available ? colors.danger : colors.muted }]}>
+              {stock}
+            </Text>
+          ) : null}
+          {done ? (
+            <Text accessibilityLiveRegion="polite" style={[styles.note, { color: colors.success }]}>
+              ✓ {done}
+            </Text>
+          ) : null}
+        </View>
+        <Text style={[styles.price, !available && styles.unavailable]}>{price}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/** The grey bar of a sheet: a tap or a swipe down closes it. The "×" does it for screen readers. */
+export function SheetHandle({ onClose }: { onClose: () => void }) {
+  const start = useRef<number | null>(null);
+  return (
+    <Pressable
+      accessible={false}
+      focusable={false}
+      onPress={onClose}
+      onTouchStart={({ nativeEvent }) => {
+        start.current = nativeEvent.pageY;
+      }}
+      onTouchEnd={({ nativeEvent }) => {
+        if (start.current !== null && nativeEvent.pageY - start.current >= 48) onClose();
+        start.current = null;
+      }}
+      style={styles.handle}
+    >
+      <View style={styles.bar} />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 62,
+    gap: 12,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+  },
+  photo: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: colors.soft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cap: { width: 8, height: 3, marginBottom: 1, backgroundColor: colors.muted },
+  bottle: {
+    width: 14,
+    height: 17,
+    borderRadius: 3,
+    borderWidth: 1.5,
+    borderColor: colors.muted,
+  },
+  // Large text moves the price under the name.
+  text: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
+  description: { flexGrow: 1, flexShrink: 1, flexBasis: 130, minWidth: 0, paddingRight: 8 },
+  name: { fontSize: 16, fontWeight: '600', color: colors.ink },
+  note: { fontSize: 14 },
+  price: { marginLeft: 'auto', maxWidth: '100%', fontSize: 16, color: colors.ink },
+  unavailable: { color: colors.muted },
+  handle: {
+    ...(Platform.OS === 'web' && { touchAction: 'none' }),
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: -28,
+  },
+  bar: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#ccc' },
+});

@@ -1068,6 +1068,7 @@ export const ru: Dict = {
       'location.cancellation_guard_set': 'Изменена защита от отмен',
       'location.review_settings_set': 'Изменены настройки отзывов',
       'location.staff_alert_settings_set': 'Изменены настройки уведомлений',
+      'location.vat_set': 'Изменены настройки VAT и процентов',
       'review.reply_set': 'Дан ответ на отзыв',
       'review.reply_removed': 'Удалён ответ на отзыв',
       'service.created': 'Добавлена услуга',

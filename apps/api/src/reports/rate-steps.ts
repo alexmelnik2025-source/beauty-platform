@@ -1,6 +1,7 @@
 import { Prisma } from '../generated/prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
-import { zonedToInstant } from '../scheduling/time';
+import { instantToLocal, zonedToInstant } from '../scheduling/time';
+import type { VatHistory } from './vat';
 
 type Step = { fromGrosze: number; permille: number | null; wholeMonth: boolean };
 type StoredStep = Step & { staffId: string; fromMonth: string };
@@ -42,31 +43,63 @@ export async function saveSteps(
     VALUES ${Prisma.join(values)}`;
 }
 
-function monthlyPay(steps: Step[], revenue: number) {
-  let weighted = 0;
-  let current = steps[0]!;
-  for (const step of steps) {
-    if (step.fromGrosze > revenue) break;
-    weighted += (step.fromGrosze - current.fromGrosze) * (current.permille ?? 0);
-    current = step;
+/** What visits brought: `gross` counts towards the thresholds, the percent is taken from `base`. */
+export type Paid = { gross: number; base: number };
+type Paids = number | readonly Paid[];
+const list = (paid: Paids) => (typeof paid === 'number' ? [{ gross: paid, base: paid }] : paid);
+export const sumBase = (paid: readonly Paid[]) => paid.reduce((sum, p) => sum + p.base, 0);
+
+/** The pay, in thousandths, of a visit coming after `before`, when each step pays its own part. */
+function marginalPay(steps: Step[], before: number, { gross, base }: Paid) {
+  const parts: { amount: number; permille: number | null }[] = [];
+  steps.forEach((step, i) => {
+    const to = Math.min(before + gross, steps[i + 1]?.fromGrosze ?? Infinity);
+    const amount = to - Math.max(before, step.fromGrosze);
+    if (amount > 0) parts.push({ amount, permille: step.permille });
+  });
+  if (parts.length <= 1) {
+    const permille = parts[0]?.permille ?? null;
+    return { weight: base * (permille ?? 0), permille };
   }
-  const permille = current.permille;
-  const amount = current.wholeMonth
-    ? revenue * (permille ?? 0)
-    : weighted + (revenue - current.fromGrosze) * (permille ?? 0);
-  return { permille, amount: Math.round(amount / 1000) };
+  const weight = parts.reduce((sum, part) => sum + part.amount * (part.permille ?? 0), 0);
+  return { weight: base === gross ? weight : (weight * base) / gross, permille: null };
+}
+
+function monthlyPay(steps: Step[], paid: readonly Paid[]) {
+  let gross = 0;
+  let weight = 0;
+  for (const visit of paid) {
+    if (!steps[0]!.wholeMonth) weight += marginalPay(steps, gross, visit).weight;
+    gross += visit.gross;
+  }
+  const { permille } = steps.findLast((step) => step.fromGrosze <= gross) ?? steps[0]!;
+  if (steps[0]!.wholeMonth) weight = sumBase(paid) * (permille ?? 0);
+  return { permille, amount: Math.round(weight / 1000) };
 }
 
 // Subtract rounded month-to-date amounts so all the days add up to the month,
 // even when one day crosses several thresholds or earns fractions of a grosz.
-export function servicePay(steps: Step[], before: number, revenue: number) {
-  const start = monthlyPay(steps, before);
-  const end = monthlyPay(steps, before + revenue);
+export function servicePay(steps: Step[], before: Paids, revenue: Paids) {
+  const earlier = list(before);
+  const start = monthlyPay(steps, earlier);
+  const end = monthlyPay(steps, [...earlier, ...list(revenue)]);
   const topUp =
     steps[0]!.wholeMonth && end.permille !== start.permille
-      ? Math.round((before * (end.permille ?? 0)) / 1000) - start.amount
+      ? Math.round((sumBase(earlier) * (end.permille ?? 0)) / 1000) - start.amount
       : 0;
   return { permille: end.permille, commission: end.amount - start.amount, topUp };
+}
+
+/** Each visit's unrounded part of `servicePay` without the top-up, and its percent if it has one. */
+function payShares(steps: Step[], before: readonly Paid[], revenue: readonly Paid[]) {
+  let gross = before.reduce((sum, visit) => sum + visit.gross, 0);
+  const { permille } = monthlyPay(steps, [...before, ...revenue]);
+  return revenue.map((visit) => {
+    if (steps[0]!.wholeMonth) return { permille, weight: visit.base * (permille ?? 0) };
+    const share = marginalPay(steps, gross, visit);
+    gross += visit.gross;
+    return share;
+  });
 }
 
 export async function serviceRevenue(
@@ -129,6 +162,40 @@ export async function rateHistory(
   };
 }
 
+/** The paid visits of the month before `until`, oldest first. */
+async function openingVisits(
+  prisma: PrismaService,
+  locationId: string,
+  staffIds: string[],
+  timezone: string,
+  until: string,
+  rules: VatHistory,
+) {
+  const visits = new Map<string, Paid[]>();
+  const first = until.slice(0, 7) + '-01';
+  if (!staffIds.length || first === until) return visits;
+  const rows = await prisma.appointment.findMany({
+    where: {
+      locationId,
+      staffId: { in: staffIds },
+      status: 'completed',
+      paidAt: { not: null },
+      startAt: {
+        gte: new Date(zonedToInstant(first, 0, timezone)),
+        lt: new Date(zonedToInstant(until, 0, timezone)),
+      },
+    },
+    select: { staffId: true, startAt: true, priceGrosze: true, discountGrosze: true },
+    orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
+  });
+  for (const row of rows) {
+    const date = instantToLocal(row.startAt.getTime(), timezone).date;
+    const paid = rules(date).service(row.priceGrosze - row.discountGrosze);
+    visits.set(row.staffId, [...(visits.get(row.staffId) ?? []), paid]);
+  }
+  return visits;
+}
+
 export async function periodRates(
   prisma: PrismaService,
   locationId: string,
@@ -136,23 +203,29 @@ export async function periodRates(
   timezone: string,
   from: string,
   to: string,
+  rules: VatHistory,
 ) {
   const history = await rateHistory(prisma, staffIds, to);
   const first = from.slice(0, 7);
   const last = to.slice(0, 7);
   const stepped = staffIds.filter((id) => (history(id, first)?.length ?? 0) > 1);
-  const opening = await serviceRevenue(prisma, locationId, stepped, timezone, from);
-  function calculate(id: string, month: string, revenue: number, offset = 0) {
+  const opening = await openingVisits(prisma, locationId, stepped, timezone, from, rules);
+  const before = (id: string, month: string) => (month === first ? (opening.get(id) ?? []) : []);
+  function calculate(id: string, month: string, revenue: Paid[], offset: Paid[] = []) {
     const steps = history(id, month);
     if (!steps) return undefined;
-    const before = month === first ? (opening.get(id) ?? 0) : 0;
-    const pay = servicePay(steps, before + offset, revenue);
+    const pay = servicePay(steps, [...before(id, month), ...offset], revenue);
     return { ...pay, commission: pay.permille === null ? null : pay.commission };
   }
 
+  function shares(id: string, month: string, revenue: Paid[]) {
+    const steps = history(id, month);
+    return steps && payShares(steps, before(id, month), revenue);
+  }
+
   // `permille` is null when no single percent of the period's revenue gives the commission.
-  function period(id: string, original: number | null, months: Map<string, number>) {
-    const end = calculate(id, last, months.get(last) ?? 0);
+  function period(id: string, original: number | null, months: Map<string, Paid[]>) {
+    const end = calculate(id, last, months.get(last) ?? []);
     if (!end) return end;
     let commission = end.commission;
     for (const [month, revenue] of months) {
@@ -162,14 +235,14 @@ export async function periodRates(
         ? result.commission
         : original === null
           ? null
-          : Math.round((revenue * original) / 1000);
+          : Math.round((sumBase(revenue) * original) / 1000);
       if (amount !== null) commission = (commission ?? 0) + amount;
     }
     // Every month is rounded on its own, so one percent may differ by a grosz a month.
-    const revenue = [...months.values()].reduce((sum, amount) => sum + amount, 0);
+    const revenue = sumBase([...months.values()].flat());
     const exact = (revenue * (end.permille ?? 0)) / 1000;
     const single = Math.abs((commission ?? 0) - exact) <= Math.max(1, months.size);
     return { ...end, permille: single ? end.permille : null, commission };
   }
-  return { calculate, period };
+  return { calculate, period, shares };
 }

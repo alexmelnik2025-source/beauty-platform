@@ -41,6 +41,21 @@ export function visitStockLabel(
 }
 
 /**
+ * What the sale sheet says under a name: only when free pieces are few or gone. Few is the level
+ * set by the salon, or two without one. Pieces put aside for clients are never free to sell.
+ */
+export function saleStockNote(
+  product: Pick<VisitSaleProduct, 'stockQuantity' | 'reserved' | 'effectiveLowStockAt'>,
+  words: { left: string; none: string; held: string },
+): string {
+  if (product.stockQuantity === null) return '';
+  const free = product.stockQuantity - product.reserved;
+  if (free > 0)
+    return free <= (product.effectiveLowStockAt ?? 2) ? fill(words.left, { n: String(free) }) : '';
+  return product.stockQuantity > 0 ? words.held : words.none;
+}
+
+/**
  * Task 431: the "W magazynie" field of a product — "" → null (the salon does not count the
  * pieces), "12" → 12; anything else (letters, a negative or a too big number) → undefined.
  */

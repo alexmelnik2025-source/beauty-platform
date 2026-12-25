@@ -1,3 +1,4 @@
+import { saleSheet } from './sale-sheet';
 import { openImport, backToSettings } from './product-import';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, LOCALES } from '../../mobile-business/src/i18n';
@@ -87,10 +88,13 @@ for (const locale of LOCALES)
         const sales = page.getByTestId('visit-products');
         await expect(sales.getByRole('alert')).toHaveText(t.error.generic);
         await doublePress(sales.getByRole('button', { name: t.retry + ': ' + t.products.sold }));
-        const code = sales.getByRole('textbox', { name: t.products.saleByCode });
-        await code.fill('TM-12345');
-        await code.press('Enter');
-        await expect(code).toHaveAccessibleDescription('! ' + t.products.outOfStock);
+        const picker = saleSheet(page, locale);
+        await picker.open.click();
+        await picker.search.fill('TM-12345');
+        await picker.search.press('Enter');
+        await expect(picker.sheet.getByRole('alert')).toHaveText(t.products.outOfStock);
+        await layout(page, picker.sheet);
+        await picker.close.click();
         await layout(page, sales);
       });
       for (const role of ['owner', 'manager', 'staff'] as const)

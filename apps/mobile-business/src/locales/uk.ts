@@ -1054,8 +1054,6 @@ export const uk: Dictionary = {
     openUsedPicker: '+ Додати товари',
     addSelected: 'Додати ({n})',
     usedDuringService: 'Засоби, використані під час послуги',
-    soldHint:
-      'Не входять у ціну візиту, бали і знижки. Список товарів ведеться в кабінеті («Послуги»).',
     removeSale: 'Видалити',
     stockIn: 'На складі (шт., порожньо — не рахуємо)',
     stockInvalid: 'Введіть кількість штук або залиште порожнім.',
@@ -1108,9 +1106,6 @@ export const uk: Dictionary = {
       'Штрихкод: введіть код з упаковки (напр. EAN) — потім знайдете товар, ввівши код у «Пошук». Один код — один товар салону.',
     barcodeTaken: 'Цей штрихкод уже має інший товар салону.',
     search: 'Пошук: назва або штрихкод',
-    saleByCode: 'Штрихкод товару',
-    codeUnknown: 'Немає товару з кодом {code} — додайте код у «Послуги» → «Товари».',
-    addByCode: '+ Додати за кодом',
     searchNone: 'Нічого не знайдено — перевірте назву або код.',
     stockCostValue: 'За закупівельними цінами: {amount}.',
     costHint:
@@ -2195,6 +2190,7 @@ export const uk: Dictionary = {
       'customer.guard_released': 'Знято обмеження на запис клієнта',
       'customer.guard_rule_set': 'Змінено правило захисту від скасувань для клієнта',
       'staff.commission_set': 'Змінено комісію майстра',
+      'location.vat_set': 'Змінено налаштування VAT і відсотків',
       'loyalty.bonus_rules.replaced': 'Змінено правила нарахування бонусів',
       'service.reordered': 'Змінено порядок послуг',
       'service_category.reordered': 'Змінено порядок категорій послуг',

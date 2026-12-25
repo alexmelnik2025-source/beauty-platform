@@ -1,0 +1,378 @@
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { BackHandler, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { BusinessApi, Locale, VatSettings } from '../api';
+import {
+  readVat,
+  saveVat,
+  vatBases,
+  vatChange,
+  vatRates,
+  vatRateText,
+  type VatEdits,
+} from '../dayNet';
+import { errorText } from '../errors';
+import { useFormDraft } from '../formDrafts';
+import { FieldError } from '../formFields';
+import { FormGroup, FormScrollView } from '../FormScrollView';
+import type { Dictionary } from '../i18n';
+import { Button, colors, ErrorText, Pressable } from '../ui';
+import { Rows } from './DayNetSummary';
+import { dayMoneyWords } from './dayMoneyWords';
+import { dayNetWords } from './dayNetWords';
+import { withNetworkTimeout } from './HistoryScreen';
+import type { SalonChoice } from './SalonsScreen';
+
+const noEdits: VatEdits = {};
+
+function Choice<T extends string | boolean>(props: {
+  label: string;
+  value: T | null;
+  options: readonly (readonly [T, string])[];
+  disabled: boolean;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={props.label} style={s.choice}>
+      {props.options.map(([value, label], index) => {
+        const on = value === props.value;
+        return (
+          <Pressable
+            key={label}
+            accessibilityRole="radio"
+            accessibilityLabel={label}
+            accessibilityState={{ checked: on, disabled: props.disabled }}
+            aria-checked={on}
+            disabled={props.disabled}
+            onPress={() => props.onChange(value)}
+            style={[s.option, index > 0 && s.divider, on && s.optionOn]}
+          >
+            <Text style={[s.bold, on && { color: colors.card }]}>{label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** "VAT и проценты": the owner decides how the net of the day and the commissions are counted. */
+export function VatSettingsScreen(props: {
+  api: BusinessApi;
+  t: Dictionary;
+  locale: Locale;
+  salon: SalonChoice;
+  backLabel: string;
+  onBack: () => void;
+  /** To the team, where each specialist's percent is set. */
+  onTeam?: () => void;
+}) {
+  const { api, t, locale, salon, onBack, onTeam } = props;
+  const w = dayNetWords[locale];
+  const names = dayMoneyWords[locale];
+  const [saved, setSaved] = useState<VatSettings | null>(null);
+  const [edits, setEdits, resetEdits] = useFormDraft('vat.' + salon.locationId, noEdits);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [checked, setChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const inputs = useRef<Partial<Record<(typeof vatRates)[number], ComponentRef<typeof TextInput>>>>(
+    {},
+  );
+
+  useEffect(() => {
+    let active = true;
+    withNetworkTimeout(readVat(api, salon)).then(
+      (settings) => {
+        if (active) setSaved(settings);
+      },
+      (e) => {
+        if (active) setError(errorText(e, t) || t.error.network);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [api, salon, t, attempt]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!busy) onBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [busy, onBack]);
+
+  const change = saved && vatChange(saved, edits);
+  const payer = edits.vatPayer ?? saved?.vatPayer ?? null;
+
+  function edit(next: VatEdits) {
+    setEdits((current) => ({ ...current, ...next }));
+    setError('');
+    setInfo('');
+  }
+
+  function discard() {
+    resetEdits();
+    setChecked(false);
+    setError('');
+  }
+
+  async function save() {
+    if (!change || busy) return;
+    setError('');
+    if (change.invalid.length) {
+      setChecked(true);
+      inputs.current[change.invalid[0]!]?.focus();
+      return;
+    }
+    setBusy(true);
+    try {
+      // Saving the same settings again changes nothing, so a lost answer is safe to repeat.
+      setSaved(await withNetworkTimeout(saveVat(api, salon, change.body)));
+      resetEdits();
+      setChecked(false);
+      setInfo(t.salon.saved);
+    } catch (e) {
+      setError(errorText(e, t) || t.error.network);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const rate = (key: (typeof vatRates)[number], label: string) => {
+    const invalid = checked && !!change?.invalid.includes(key);
+    return (
+      <FormGroup key={key} style={s.line}>
+        <View style={s.row}>
+          <Text aria-hidden style={s.label}>
+            {label}
+          </Text>
+          <Pressable
+            accessible={false}
+            tabIndex={-1}
+            disabled={busy}
+            onPress={() => inputs.current[key]?.focus()}
+            style={[s.rate, invalid && { borderColor: colors.danger }]}
+          >
+            <TextInput
+              ref={(input) => {
+                inputs.current[key] = input ?? undefined;
+              }}
+              accessibilityLabel={label + ' %'}
+              accessibilityHint={invalid ? w.invalid : undefined}
+              aria-invalid={invalid}
+              aria-describedby={invalid ? key : undefined}
+              keyboardType="decimal-pad"
+              selectTextOnFocus
+              maxLength={5}
+              editable={!busy}
+              value={vatRateText(saved!, edits, key, locale)}
+              onChangeText={(text) => edit({ [key]: text })}
+              style={s.input}
+            />
+            <Text aria-hidden style={s.bold}>
+              %
+            </Text>
+          </Pressable>
+        </View>
+        <FieldError nativeID={key} message={invalid ? w.invalid : undefined} />
+      </FormGroup>
+    );
+  };
+
+  return (
+    <View style={s.screen} testID="vat-settings">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={props.backLabel}
+        disabled={busy}
+        onPress={onBack}
+        style={s.back}
+      >
+        <Text style={s.bold}>‹ {props.backLabel}</Text>
+      </Pressable>
+      <FormScrollView contentContainerStyle={s.content}>
+        <Text accessibilityRole="header" style={s.title}>
+          {w.settings}
+        </Text>
+        {info ? (
+          <Text role="status" style={s.label}>
+            {info}
+          </Text>
+        ) : null}
+        {!saved ? (
+          error ? (
+            <>
+              <ErrorText>{error}</ErrorText>
+              <Button
+                label={t.retry}
+                onPress={() => {
+                  setError('');
+                  setAttempt((n) => n + 1);
+                }}
+              />
+            </>
+          ) : (
+            <Text accessibilityRole="progressbar" accessibilityLabel={t.loading} style={s.hint}>
+              {t.loading}
+            </Text>
+          )
+        ) : (
+          <>
+            <Rows>
+              <View style={s.row}>
+                <Text style={s.label}>{w.pays}</Text>
+                <Choice
+                  label={w.pays}
+                  value={payer}
+                  options={[
+                    [true, w.yes],
+                    [false, w.no],
+                  ]}
+                  disabled={busy}
+                  onChange={(vatPayer) => edit({ vatPayer })}
+                />
+              </View>
+              {payer && rate('serviceVatPercent', w.servicesRate)}
+              {payer && rate('productVatPercent', w.productsRate)}
+            </Rows>
+            <Rows>
+              {payer && (
+                <>
+                  <Text accessibilityRole="header" style={[s.bold, { paddingVertical: 10 }]}>
+                    {w.base}
+                  </Text>
+                  {vatBases.map((key) => {
+                    const label = key === 'serviceCommissionBase' ? names.services : names.products;
+                    return (
+                      <View key={key} style={[s.row, s.line]}>
+                        <Text style={s.label}>{label}</Text>
+                        <Choice
+                          label={w.base + ': ' + label}
+                          value={edits[key] ?? saved[key]}
+                          options={[
+                            ['gross', w.withVat],
+                            ['net', w.noVat],
+                          ]}
+                          disabled={busy}
+                          onChange={(base) => edit({ [key]: base })}
+                        />
+                      </View>
+                    );
+                  })}
+                </>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy || !onTeam}
+                onPress={onTeam}
+                style={[s.row, payer && s.line]}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={s.label}>{w.percents}</Text>
+                  <Text style={s.hint}>{w.percentsHint}</Text>
+                </View>
+                <Text aria-hidden style={s.bold}>
+                  ›
+                </Text>
+              </Pressable>
+            </Rows>
+            {(payer || !saved.firstDay) && (
+              <Text style={[s.hint, { paddingHorizontal: 4 }]}>
+                {saved.firstDay ? w.firstTime : w.later}
+              </Text>
+            )}
+          </>
+        )}
+      </FormScrollView>
+      {change && (
+        <View style={s.saveBar}>
+          {error ? <ErrorText>{error}</ErrorText> : null}
+          <View style={s.saveActions}>
+            <Text accessibilityLiveRegion="polite" style={s.bold}>
+              {t.navigation.unsaved}
+            </Text>
+            <View style={s.buttons}>
+              <Button
+                compact
+                kind="secondary"
+                label={t.navigation.discard}
+                disabled={busy}
+                onPress={discard}
+              />
+              <Button compact label={t.salon.save} busy={busy} onPress={save} />
+            </View>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  back: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, alignSelf: 'flex-start' },
+  content: { padding: 12, paddingTop: 0, paddingBottom: 32, gap: 12 },
+  title: { fontSize: 26, fontWeight: '700', color: colors.ink },
+  row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    alignContent: 'center',
+    gap: 8,
+    paddingVertical: 9,
+  },
+  line: { borderTopWidth: 1, borderColor: colors.line },
+  label: { color: colors.ink, fontSize: 16, flexShrink: 1 },
+  bold: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+  hint: { color: colors.muted, fontSize: 14 },
+  choice: {
+    flexDirection: 'row',
+    maxWidth: '100%',
+    marginLeft: 'auto',
+    borderWidth: 1,
+    borderColor: colors.ink,
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  option: { paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center', flexShrink: 1 },
+  optionOn: { backgroundColor: colors.ink },
+  divider: { borderLeftWidth: 1, borderColor: colors.ink },
+  rate: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 'auto',
+    minWidth: 58,
+    paddingHorizontal: 14,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    borderRadius: 10,
+  },
+  input: {
+    minHeight: 40,
+    minWidth: 12,
+    padding: 0,
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.ink,
+    textAlign: 'right',
+    ...Platform.select({ web: { fieldSizing: 'content' } }),
+  },
+  saveBar: {
+    backgroundColor: colors.card,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    padding: 8,
+    gap: 6,
+  },
+  saveActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, maxWidth: '100%' },
+});

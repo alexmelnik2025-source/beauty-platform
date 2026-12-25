@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { act, createElement, type ReactNode } from 'react';
 import { ApiError, BusinessApi, type DaySummary } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
+import * as dayNet from '../src/dayNet';
 import * as rateStepsApi from '../src/rateStepsApi';
 import { DaySummaryPanel } from '../src/screens/DaySummaryPanel';
 import type { SalonChoice } from '../src/screens/SalonsScreen';
@@ -67,6 +68,7 @@ const day = (totalGrosze: number, scope: DaySummary['scope'] = 'location'): DayS
 let root: { render(node: ReactNode): void; unmount(): void };
 let reads: { resolve(report: DaySummary): void; reject(error: Error): void }[];
 const api = new BusinessApi('', { get: async () => null, set: async () => {} });
+let netRead: jest.SpiedFunction<typeof dayNet.readDayNet>;
 let props: Parameters<typeof DaySummaryPanel>[0];
 const render = (change: Partial<typeof props> = {}) => {
   props = { ...props, ...change };
@@ -93,6 +95,8 @@ beforeEach(async () => {
     .mockImplementation(
       () => new Promise((resolve, reject) => void reads.push({ resolve, reject })),
     );
+  // The owner's screen also reads the net of the day.
+  netRead = jest.spyOn(dayNet, 'readDayNet').mockResolvedValue(null);
   props = { api, salon, date: '2026-12-08', locale: 'pl', currency: 'PLN', t, refresh: 1 };
   await render();
   await answer(0, day(100));
@@ -128,4 +132,19 @@ it.each<[string, Partial<typeof props>, DaySummary]>([
   expect(mockShown.figures).toBeNull();
   await answer(2, next);
   expect(mockShown).toEqual({ figures: 300, error: null });
+});
+
+it.each(['manager', 'staff'] as const)('never asks for the net of the day as %s', async (role) => {
+  netRead.mockClear();
+  await render({ salon: { ...salon, role } });
+  await answer(1, day(300, role === 'staff' ? 'own' : 'location'));
+  expect(mockShown.figures).toBe(300);
+  expect(netRead).not.toHaveBeenCalled();
+});
+
+it('keeps the last figures together when only the net of the day fails', async () => {
+  netRead.mockRejectedValueOnce(new ApiError(500, 'failed'));
+  await render({ refresh: 2 });
+  await answer(1, day(200));
+  expect(mockShown).toEqual({ figures: 100, error: t.error.generic });
 });

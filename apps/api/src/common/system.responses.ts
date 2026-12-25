@@ -47,6 +47,14 @@ const openVisitSchema = z.strictObject({
   customerName: z.string().nullable(),
 });
 
+/** Next to a commission percent, so that nobody takes it for a part of the full price. */
+export const commissionBaseSchema = z
+  .enum(['net', 'mixed'])
+  .optional()
+  .describe(
+    "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
+  );
+
 /** AU-C10: a specialist's own numbers of one month (their row of «Wypłaty dla zespołu»). */
 export const statementFieldsSchema = z.strictObject({
   month: z.string().describe('YYYY-MM'),
@@ -55,9 +63,11 @@ export const statementFieldsSchema = z.strictObject({
   visits: z.number().int(),
   revenueGrosze: z.number().int(),
   commissionPercent: z.number().nullable(),
+  commissionBase: commissionBaseSchema,
   commissionGrosze: z.number().int(),
   productsGrosze: z.number().int(),
   productCommissionPercent: z.number(),
+  productCommissionBase: commissionBaseSchema,
   productCommissionGrosze: z.number().int(),
   tipsGrosze: z.number().int(),
   payoutGrosze: z.number().int(),

@@ -15,7 +15,16 @@ export async function deliveredOrders(
     select: {
       pickupAt: true,
       totalGrosze: true,
-      items: { select: { quantity: true, unitPriceGrosze: true } },
+      deliveredAt: true,
+      items: {
+        select: {
+          id: true,
+          name: true,
+          quantity: true,
+          unitPriceGrosze: true,
+          sale: { select: { unitCostGrosze: true } },
+        },
+      },
     },
   });
   const sum = { pickupsGrosze: 0, courierGrosze: 0, productsGrosze: 0 };
@@ -24,5 +33,5 @@ export async function deliveredOrders(
     else sum.courierGrosze += order.totalGrosze;
     for (const item of order.items) sum.productsGrosze += item.quantity * item.unitPriceGrosze;
   }
-  return sum;
+  return { ...sum, orders };
 }

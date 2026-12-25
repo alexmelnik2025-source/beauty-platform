@@ -1051,8 +1051,6 @@ export const pl = {
     openUsedPicker: '+ Dodaj produkty',
     addSelected: 'Dodaj ({n})',
     usedDuringService: 'Produkty użyte podczas usługi',
-    soldHint:
-      'Nie wchodzą do ceny wizyty, punktów ani rabatów. Listę produktów prowadzi się w kabinecie („Usługi”).',
     removeSale: 'Usuń',
     stockIn: 'W magazynie (szt., puste — nie liczymy)',
     stockInvalid: 'Wpisz liczbę sztuk albo zostaw puste.',
@@ -1105,9 +1103,6 @@ export const pl = {
       'Kod kreskowy: wpisz kod z opakowania (np. EAN) — potem znajdziesz produkt, wpisując kod w „Szukaj”. Jeden kod — jeden produkt salonu.',
     barcodeTaken: 'Ten kod kreskowy ma już inny produkt salonu.',
     search: 'Szukaj: nazwa lub kod kreskowy',
-    saleByCode: 'Kod kreskowy produktu',
-    codeUnknown: 'Nie ma produktu z kodem {code} — dopisz kod w „Usługi” → „Produkty”.',
-    addByCode: '+ Dodaj po kodzie',
     searchNone: 'Nic nie znaleziono — sprawdź nazwę albo kod.',
     stockCostValue: 'W cenach zakupu: {amount}.',
     costHint:
@@ -2193,6 +2188,7 @@ export const pl = {
       'customer.guard_released': 'Zdjęto blokadę klienta',
       'customer.guard_rule_set': 'Zmieniono zasadę ochrony dla klienta',
       'staff.commission_set': 'Zmieniono prowizję specjalisty',
+      'location.vat_set': 'Zmieniono ustawienia VAT i procentów',
       'loyalty.bonus_rules.replaced': 'Zmieniono zasady naliczania bonusów',
       'service.reordered': 'Zmieniono kolejność usług',
       'service_category.reordered': 'Zmieniono kolejność kategorii usług',

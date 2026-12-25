@@ -1,3 +1,4 @@
+import { saleSheet } from './sale-sheet';
 import { stepCalendarDay } from './calendar-day-navigation';
 import type {
   BookingConfirmed,
@@ -326,8 +327,11 @@ async function performVisit(page: Page, outcome: Outcome) {
       await button(page, 'Gotowe, wydano').click();
       await expect(sales.getByText(balm + ' × 3', { exact: true })).toBeVisible();
       await expect(pickup.getByText('✓ Wydano', { exact: true })).toHaveCount(2);
-      await expect(button(page, 'Dodaj produkt — ' + balm)).toBeDisabled();
-      await expect(button(page, 'Dodaj produkt — ' + serum)).toContainText('zostało 1 szt.');
+      const picker = saleSheet(page);
+      await picker.open.click();
+      await expect(picker.product(balm)).toBeDisabled();
+      await expect(picker.product(serum)).toContainText('zostało 1 szt.');
+      await picker.close.click();
     }
     // Uncollected rows stay reserved for the salon's pickup period.
     await page.getByRole('radio', { name: 'Gotówka', exact: true }).click();

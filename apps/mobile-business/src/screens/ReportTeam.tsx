@@ -1,10 +1,10 @@
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Locale, SalonReport } from '../api';
-import { percentText } from '../commissions';
 import { fill, type Dictionary } from '../i18n';
 import { reportAmounts } from '../reports';
 import { Card, colors, Pressable } from '../ui';
+import { percentOf } from './dayNetWords';
 import { reportCount, reportLabels } from './reportLabels';
 import { ReportRows } from './ReportList';
 
@@ -64,6 +64,11 @@ export const ReportTeam = memo(function ReportTeam({ report, r, locale, money }:
                   <Text style={styles.note}>{count}</Text>
                 </>
               );
+              const servicePercent =
+                payout && percentOf(payout.commissionPercent, payout.commissionBase, locale);
+              const productPercent =
+                payout &&
+                percentOf(payout.productCommissionPercent, payout.productCommissionBase, locale);
               return (
                 <View
                   key={id}
@@ -90,8 +95,8 @@ export const ReportTeam = memo(function ReportTeam({ report, r, locale, money }:
                         revenue: money(payout.revenueGrosze),
                         // No percent beside an amount that steps by monthly revenue gave.
                         percent:
-                          payout.commissionPercent !== null
-                            ? `${percentText(payout.commissionPercent, locale)} = ${money(payout.commissionGrosze)}`
+                          servicePercent !== null
+                            ? `${servicePercent} = ${money(payout.commissionGrosze)}`
                             : payout.commissionGrosze
                               ? money(payout.commissionGrosze)
                               : r.commissionNone,
@@ -101,7 +106,9 @@ export const ReportTeam = memo(function ReportTeam({ report, r, locale, money }:
                       {payout.productCommissionPercent > 0 &&
                         fill(r.payoutRowProducts, {
                           products: money(payout.productsGrosze),
-                          commission: `${percentText(payout.productCommissionPercent, locale)} = ${money(payout.productCommissionGrosze)}`,
+                          commission:
+                            (productPercent ? productPercent + ' = ' : '') +
+                            money(payout.productCommissionGrosze),
                         })}
                     </Text>
                   )}

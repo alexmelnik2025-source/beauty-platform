@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { paymentMethodSchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
+import { commissionBaseSchema } from '../common/system.responses';
 
 const money = (what: string) =>
   z.number().int().describe(`${what}, in hundredths of the salon currency`);
@@ -730,6 +731,7 @@ export const salonReportSchema = responseSchema(
             .describe(
               'null = not set, or no single percent gives commissionGrosze (steps by monthly revenue)',
             ),
+          commissionBase: commissionBaseSchema,
           commissionGrosze: money(
             'revenue × commission, rounded once to whole hundredths for the period; 0 when not set',
           ),
@@ -737,6 +739,7 @@ export const salonReportSchema = responseSchema(
           productCommissionPercent: z
             .number()
             .describe('Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none'),
+          productCommissionBase: commissionBaseSchema,
           productCommissionGrosze: money(
             'products × product commission, rounded once to whole hundredths for the period',
           ),
@@ -900,6 +903,8 @@ export const staffCommissionsSchema = responseSchema(
 );
 export type StaffCommissionsResponse = z.infer<typeof staffCommissionsSchema>;
 
+const tenderMethod = z.union([paymentMethodSchema, z.enum(['unknown', 'voucher', 'bonus'])]);
+
 export const daySummarySchema = responseSchema(
   'DaySummary',
   z.strictObject({
@@ -925,12 +930,14 @@ export const daySummarySchema = responseSchema(
           .number()
           .nullable()
           .describe('RP (08.12): the specialist\'s "Prowizja"; null = not set'),
+        commissionBase: commissionBaseSchema,
         commissionGrosze: money(
           'RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set',
         ),
         productCommissionPercent: z
           .number()
           .describe('Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none'),
+        productCommissionBase: commissionBaseSchema,
         productCommissionGrosze: money(
           'Owner 08.12.2026: products sold × product commission, rounded to whole hundredths',
         ),
@@ -950,7 +957,7 @@ export const daySummarySchema = responseSchema(
       .describe('null in a specialist’s own summary'),
     payments: z.array(
       z.strictObject({
-        method: z.union([paymentMethodSchema, z.enum(['unknown', 'voucher', 'bonus'])]),
+        method: tenderMethod,
         amountGrosze: money('Amount by tender'),
       }),
     ),
@@ -968,3 +975,86 @@ export type TeamRatesResponse = {
 export type DayMoneyResponse = Omit<DaySummary, 'staff'> & {
   staff: (DaySummary['staff'][number] & { monthTopUpGrosze?: number })[];
 };
+
+const nullableVat = (what: string) =>
+  z
+    .number()
+    .int()
+    .nullable()
+    .describe(
+      `${what}, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)`,
+    );
+const netAmounts = {
+  grossGrosze: money('Rung up, after discounts, with VAT'),
+  vatGrosze: nullableVat('VAT in it'),
+  withoutVatGrosze: nullableVat('What is left without VAT'),
+  commissionPercent: z
+    .number()
+    .nullable()
+    .describe(
+      "The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist)",
+    ),
+  commissionGrosze: money("The specialists' part, without the month's top-up"),
+  netGrosze: money('What stays with the salon'),
+};
+const netCategory = z.strictObject({
+  ...netAmounts,
+  vatPercent: z.number().nullable(),
+  commissionBase: z
+    .enum(['gross', 'net'])
+    .describe('The percent is counted from the price with VAT (gross) or without (net)'),
+  monthTopUpGrosze: money(
+    'The month reached a higher step for all its visits: the difference for its earlier days; services only, 0 = none',
+  ),
+  purchaseCostGrosze: money('Purchase cost of the products sold, where known'),
+  lines: z
+    .array(
+      z.strictObject({
+        ...netAmounts,
+        id: z.string(),
+        name: z.string(),
+        quantity: z.number().int(),
+        time: z
+          .string()
+          .describe('Salon time: the start of the visit, or the hand-over of an order'),
+        staffName: z.string().nullable().describe('null = without a specialist, a shop order too'),
+        methods: z
+          .array(tenderMethod)
+          .describe('How it was paid; empty when there was nothing to pay'),
+        purchaseCostGrosze: money('Purchase cost')
+          .nullable()
+          .describe('null = not written with the sale; always null for a service'),
+      }),
+    )
+    .describe('Newest first; they add up to the amounts above'),
+});
+
+/** "Чистыми салону" of a day; owners only. */
+export const dayNetSchema = responseSchema(
+  'DayNet',
+  z.strictObject({
+    date: z.string(),
+    currency: z.string(),
+    vatConfigured: z.boolean().describe('false = the owner has not set VAT: net is without it'),
+    vatPayer: z.boolean().nullable().describe('On this day; null = not set'),
+    netGrosze: money('Revenue − VAT − commissions − top-ups − purchase cost'),
+    revenueGrosze: money('Services after discounts + products; no tips, vouchers sold or delivery'),
+    payments: z
+      .array(z.strictObject({ method: tenderMethod, amountGrosze: money('Amount') }))
+      .describe('Only those used, most money first; they add up to the revenue'),
+    vatGrosze: nullableVat('VAT of the revenue'),
+    commissionGrosze: money("The specialists' part, without the month's top-up"),
+    monthTopUpGrosze: money("The month's top-up; 0 = none that day"),
+    purchaseCostGrosze: money('Purchase cost of the products sold, where known'),
+    productsWithoutCost: z
+      .number()
+      .int()
+      .describe('Pieces sold without a purchase price: their cost is not in purchaseCostGrosze'),
+    services: netCategory,
+    products: netCategory,
+    tipsGrosze: money("Tips: wholly the specialists', outside revenue"),
+    vouchersSoldGrosze: money('Gift vouchers sold that day, outside revenue'),
+    deliveryFeesGrosze: money('Courier delivery collected with orders, outside revenue'),
+  }),
+);
+export type DayNet = z.infer<typeof dayNetSchema>;

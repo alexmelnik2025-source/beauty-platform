@@ -119,6 +119,7 @@ const mockedApps = [
   'dc-clients-check',
   'dd-block-guard-reviews-check',
   'de-rights-messages-check',
+  'day-net',
   'di-client-visit-network-check',
   'ek-visits-start',
   'el-booking',
@@ -348,6 +349,7 @@ const mockedApps = [
   'vf9-now-line',
   'visit-network',
   'visit-not-sold',
+  'visit-sale-sheet',
   'visit-sections-speed',
   'week-visit-block-a11y',
 ].map((name) => `**/app-${name}.spec.ts`);

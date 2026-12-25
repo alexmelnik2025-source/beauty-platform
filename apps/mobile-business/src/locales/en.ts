@@ -1056,8 +1056,6 @@ export const en: Dictionary = {
     openUsedPicker: '+ Add products',
     addSelected: 'Add ({n})',
     usedDuringService: 'Products used during the service',
-    soldHint:
-      'Not part of the visit price, points or discounts. The list of products is kept in the dashboard ("Services").',
     removeSale: 'Remove',
     stockIn: 'In stock (pcs, empty — not counted)',
     stockInvalid: 'Enter the number of pieces or leave it empty.',
@@ -1110,9 +1108,6 @@ export const en: Dictionary = {
       'Barcode: type the code on the package (e.g. EAN) — then find the product by typing the code in “Search”. One code — one product of the salon.',
     barcodeTaken: 'Another product of the salon already has this barcode.',
     search: 'Search: name or barcode',
-    saleByCode: 'Product barcode',
-    codeUnknown: 'No product has the code {code} — add the code in “Services” → “Products”.',
-    addByCode: '+ Add by code',
     searchNone: 'Nothing found — check the name or the code.',
     stockCostValue: 'At purchase prices: {amount}.',
     costHint:
@@ -2195,6 +2190,7 @@ export const en: Dictionary = {
       'customer.guard_released': 'Client booking restriction lifted',
       'customer.guard_rule_set': 'Client cancellation protection rule changed',
       'staff.commission_set': 'Specialist commission changed',
+      'location.vat_set': 'VAT and commission settings changed',
       'loyalty.bonus_rules.replaced': 'Bonus earning rules changed',
       'service.reordered': 'Service order changed',
       'service_category.reordered': 'Service category order changed',

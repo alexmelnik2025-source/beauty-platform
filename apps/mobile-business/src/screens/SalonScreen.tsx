@@ -63,6 +63,8 @@ import { SPOKEN, toggleLanguage } from '../profile';
 import { DrinkMenuEditor } from './DrinkMenuEditor';
 import { DRINK_ICON, MOOD_ICON } from '../wishes';
 import type { SalonChoice } from './SalonsScreen';
+import { VatSettingsScreen } from './VatSettingsScreen';
+import { dayNetWords } from './dayNetWords';
 import {
   SalonDraft,
   SalonDraftInput,
@@ -150,11 +152,16 @@ export function SalonScreen(props: {
   onRenamed: (name: string) => void;
   openServices?: () => void;
   openTeam?: () => void;
+  initialSection?: 'vat' | null;
+  /** Each specialist's percent (owner). */
+  openPercents?: () => void;
 }) {
   const { api, t, locale, salon, onBack, onRenamed } = props;
   const s = t.salon;
   const updateCurrency = useContext(SalonCurrencyContext);
-  const [section, setSection] = useState<SettingsSection | null>(null);
+  const [section, setSection] = useState<SettingsSection | 'vat' | null>(
+    props.initialSection ?? null,
+  );
   const [fieldProblem, setFieldProblem] = useState<FieldProblem | null>(null);
   const invalidInput = useRef<ComponentRef<typeof TextInput>>(null);
   const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
@@ -856,6 +863,15 @@ export function SalonScreen(props: {
     { key: 'legal', icon: '§', title: s.legal, hint: s.legalHint },
     { key: 'photos', icon: '▧', title: s.photos, hint: s.photosHint },
   ];
+  const vat = {
+    key: 'vat' as const,
+    icon: '%',
+    title: dayNetWords[locale].settings,
+    hint: dayNetWords[locale].settingsHint,
+  };
+  const menu = sections.flatMap((item) =>
+    item.key === 'accounting' && salon.role === 'owner' ? [item, vat] : [item],
+  );
   const stepKeys = Object.keys(steps ?? {}) as (keyof SalonProfileSteps)[];
   const nextStep = stepKeys.find((key) => !steps?.[key]);
   const selected = sections.find((item) => item.key === section);
@@ -869,6 +885,21 @@ export function SalonScreen(props: {
         : [],
     [section, locale, location?.timezone],
   );
+  if (section === 'vat')
+    return (
+      <VatSettingsScreen
+        api={api}
+        t={t}
+        locale={locale}
+        salon={salon}
+        backLabel={t.navigation.settings}
+        onBack={goBack}
+        onTeam={() => {
+          if (draft?.dirty) rememberEdits(draft.edits);
+          props.openPercents?.();
+        }}
+      />
+    );
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
@@ -1342,7 +1373,7 @@ export function SalonScreen(props: {
             }[selected.key]()
           ) : (
             <Card>
-              {sections.map((item) => (
+              {menu.map((item) => (
                 <Pressable
                   accessibilityLabel={item.title}
                   accessibilityHint={

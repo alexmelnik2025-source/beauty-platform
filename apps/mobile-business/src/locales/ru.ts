@@ -1055,8 +1055,6 @@ export const ru: Dictionary = {
     openUsedPicker: '+ Добавить товары',
     addSelected: 'Добавить ({n})',
     usedDuringService: 'Продукты, которые использовались при услуге',
-    soldHint:
-      'Не входят в цену визита, баллы и скидки. Список товаров ведётся в кабинете («Услуги»).',
     removeSale: 'Удалить',
     stockIn: 'На складе (шт., пусто — не считаем)',
     stockInvalid: 'Введите число штук или оставьте пустым.',
@@ -1109,9 +1107,6 @@ export const ru: Dictionary = {
       'Штрихкод: введите код с упаковки (напр. EAN) — потом найдёте товар, введя код в «Поиск». Один код — один товар салона.',
     barcodeTaken: 'Этот штрихкод уже есть у другого товара салона.',
     search: 'Поиск: название или штрихкод',
-    saleByCode: 'Штрихкод товара',
-    codeUnknown: 'Нет товара с кодом {code} — добавьте код в «Услуги» → «Товары».',
-    addByCode: '+ Добавить по коду',
     searchNone: 'Ничего не найдено — проверьте название или код.',
     stockCostValue: 'По закупочным ценам: {amount}.',
     costHint:
@@ -2196,6 +2191,7 @@ export const ru: Dictionary = {
       'customer.guard_released': 'Снято ограничение на запись клиента',
       'customer.guard_rule_set': 'Изменено правило защиты от отмен для клиента',
       'staff.commission_set': 'Изменена комиссия мастера',
+      'location.vat_set': 'Изменены настройки VAT и процентов',
       'loyalty.bonus_rules.replaced': 'Изменены правила начисления бонусов',
       'service.reordered': 'Изменён порядок услуг',
       'service_category.reordered': 'Изменён порядок категорий услуг',

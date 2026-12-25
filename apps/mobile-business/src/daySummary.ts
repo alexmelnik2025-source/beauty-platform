@@ -1,12 +1,17 @@
 import type { DayMoneyData } from './rateStepsApi';
 import type { Locale, DaySummary } from './api';
 
-import { percentText } from './commissions';
 import { fill, type Dictionary } from './i18n';
+import { percentOf } from './screens/dayNetWords';
 
-export function productCommissionLabel(percent: number, locale: Locale, t: Dictionary) {
+export function productCommissionLabel(
+  percent: number,
+  locale: Locale,
+  t: Dictionary,
+  base?: Person['productCommissionBase'],
+) {
   return percent > 0
-    ? fill(t.day.productCommission, { percent: percentText(percent, locale) })
+    ? fill(t.day.productCommission, { percent: percentOf(percent, base, locale) ?? '' }).trim()
     : null;
 }
 

@@ -74,6 +74,15 @@ it('reads the signed-in specialist’s statement for each selected month and sho
   });
 });
 
+it('says when the percent is counted without VAT, and no percent when the month has both', () => {
+  const net = renderResult({ ...row, commissionBase: 'net', productCommissionBase: 'net' });
+  expect(net).toContain('Prowizja (40% od ceny bez VAT)');
+  expect(net).toContain('Prowizja od produktów (10% od ceny bez VAT)');
+  const mixed = renderResult({ ...row, commissionBase: 'mixed', productCommissionBase: 'mixed' });
+  expect(mixed).toContain('>Prowizja<');
+  expect(mixed).toContain('>Prowizja od produktów<');
+});
+
 it('shows only the empty message for a month with no visits or payout', () => {
   const html = renderResult({ ...row, visits: 0, payoutGrosze: 0 });
   expect(html).toContain('Brak wizyt w tym miesiącu');

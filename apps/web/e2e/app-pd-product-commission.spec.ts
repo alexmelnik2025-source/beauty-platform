@@ -168,3 +168,48 @@ for (const width of [320, 390]) {
     });
   });
 }
+
+test('names the price a percent was counted from; no percent when the period has both', async ({
+  page,
+}) => {
+  await installAuditSession(page, 'owner');
+  const paid = {
+    servicesCount: 1,
+    revenueGrosze: 10800,
+    commissionPercent: 40,
+    commissionGrosze: 4000,
+    productsGrosze: 12300,
+    productCommissionPercent: 10,
+    productCommissionGrosze: 1000,
+    tipsGrosze: 0,
+    payoutGrosze: 5000,
+  };
+  await page.route('**' + auditBase + '/reports?*', (route) =>
+    route.fulfill({
+      json: {
+        ...emptyReport(new URL(route.request().url())),
+        series: [],
+        servicesRanking: { best: [], worst: [], unsold: [] },
+        ownerEarningsGrosze: 6000,
+        payouts: (['net', 'mixed'] as const).map((base) => ({
+          ...paid,
+          staffId: base,
+          name: base,
+          commissionBase: base,
+          productCommissionBase: base,
+        })),
+      },
+    }),
+  );
+  await page.goto(preview());
+  await openBusinessMenu(page, 'Raporty');
+  await page.getByTestId('report-open-team').click();
+  const texts = { net: '40% od ceny bez VAT = 40,00', mixed: 'Prowizja: 40,00' };
+  const products = { net: '10% od ceny bez VAT = 10,00', mixed: 'od produktów 10,00' };
+  for (const base of ['net', 'mixed'] as const) {
+    const payout = page.getByTestId('report-payout-' + base);
+    await payout.getByRole('button').click();
+    await expect(payout).toContainText(texts[base]);
+    await expect(payout).toContainText(products[base]);
+  }
+});

@@ -1060,6 +1060,7 @@ export const pl = {
       'location.cancellation_guard_set': 'Zmieniono ochronę przed odwołaniami',
       'location.review_settings_set': 'Zmieniono ustawienia opinii',
       'location.staff_alert_settings_set': 'Zmieniono ustawienia powiadomień',
+      'location.vat_set': 'Zmieniono ustawienia VAT i procentów',
       'review.reply_set': 'Odpowiedziano na opinię',
       'review.reply_removed': 'Usunięto odpowiedź na opinię',
       'service.created': 'Dodano usługę',

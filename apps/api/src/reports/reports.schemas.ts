@@ -70,7 +70,7 @@ export const tillMovementSchema = z.object({
 
 export type TillMovementInput = z.infer<typeof tillMovementSchema>;
 
-const percentSchema = z
+export const percentSchema = z
   .number()
   .min(0)
   .max(100)

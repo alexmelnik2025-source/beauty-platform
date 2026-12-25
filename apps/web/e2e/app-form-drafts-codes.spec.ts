@@ -1,3 +1,4 @@
+import { saleSheet } from './sale-sheet';
 import { expect, test, type Page } from '@playwright/test';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
@@ -129,10 +130,9 @@ function visitForms(page: Page) {
     couponCode: page.getByRole('textbox', { name: pl.visit.coupons.code, exact: true }),
     voucherCode: vouchers.getByLabel(pl.vouchers.code, { exact: true }),
     amount: vouchers.getByLabel(pl.vouchers.payAmount, { exact: true }),
-    barcode: page.getByLabel(pl.products.saleByCode, { exact: true }),
+    picker: saleSheet(page),
     applyCoupon: button(pl.visit.coupons.useCode),
     pay: button(pl.vouchers.pay),
-    sell: button(pl.products.addByCode),
   };
 }
 
@@ -180,11 +180,15 @@ test('visit code drafts survive failed writes and navigation, and clear after us
       );
       resume();
       await expect(forms.pay).toBeEnabled();
-      await forms.barcode.fill('dm1234');
-      await forms.sell.click();
-      await expect(
-        forms.barcode.page().getByTestId('offline-banner').getByRole('alert'),
-      ).toHaveText(pl.offline.title);
+      await forms.picker.open.click();
+      await forms.picker.search.fill('dm1234');
+      await forms.picker.search.press('Enter');
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
+      await expect(forms.picker.sheet.getByRole('alert')).toHaveText(pl.error.network);
+      await expect(forms.picker.search).toHaveValue('dm1234');
+      await forms.picker.close.click();
       await forms.back.click();
     });
 
@@ -192,7 +196,6 @@ test('visit code drafts survive failed writes and navigation, and clear after us
       await forms.openVisit('Jan');
       await forms.openVoucher.click();
       await expect(forms.couponCode).toHaveValue('');
-      await expect(forms.barcode).toHaveValue('');
       await expect(forms.voucherCode).toHaveValue('');
       await expect(forms.amount).toHaveValue('60');
       await forms.back.click();
@@ -204,14 +207,18 @@ test('visit code drafts survive failed writes and navigation, and clear after us
       await expect(forms.couponCode).toHaveValue('dm25');
       await expect(forms.voucherCode).toHaveValue('abcd-1234');
       await expect(forms.amount).toHaveValue('12,50');
-      await expect(forms.barcode).toHaveValue('dm1234');
-      for (const field of [forms.couponCode, forms.amount, forms.barcode]) {
+      for (const field of [forms.couponCode, forms.amount]) {
         await expect(field).not.toHaveAttribute('aria-invalid', 'true');
       }
       await forms.applyCoupon.click();
       await forms.pay.click();
-      await forms.sell.click();
+      // The search of a closed sheet is not a draft: it starts empty.
+      await forms.picker.open.click();
+      await expect(forms.picker.search).toHaveValue('');
+      await forms.picker.search.fill('dm1234');
+      await forms.picker.search.press('Enter');
       await expect.poll(() => pendingWrites.size).toBe(3);
+      await forms.picker.close.click();
       await forms.back.click();
     });
 
@@ -227,7 +234,6 @@ test('visit code drafts survive failed writes and navigation, and clear after us
       ).toBeVisible();
       await expect(forms.vouchers.getByTestId('visit-voucher-left')).toContainText('62,50');
       await expect(forms.couponCode).toHaveValue('');
-      await expect(forms.barcode).toHaveValue('');
       await forms.openVoucher.click();
       await expect(forms.voucherCode).toHaveValue('');
       await expect(forms.amount).toHaveValue('62,50');
@@ -238,7 +244,6 @@ test('visit code drafts survive failed writes and navigation, and clear after us
       await forms.openVisit('Ewa');
       await forms.openVoucher.click();
       await expect(forms.couponCode).toHaveValue('');
-      await expect(forms.barcode).toHaveValue('');
       await expect(forms.voucherCode).toHaveValue('');
       await expect(forms.amount).toHaveValue('62,50');
       await forms.voucherCode.fill('CANCEL');
@@ -267,7 +272,6 @@ test('applying each code on the open visit resets only its own form', async ({ p
     await forms.couponCode.fill('dm25');
     await forms.voucherCode.fill('abcd-1234');
     await forms.amount.fill('12,50');
-    await forms.barcode.fill('dm1234');
 
     await forms.applyCoupon.click();
     await expect(forms.couponCode).toHaveValue('');
@@ -277,9 +281,11 @@ test('applying each code on the open visit resets only its own form', async ({ p
     await forms.openVoucher.click();
     await expect(forms.voucherCode).toHaveValue('');
     await expect(forms.amount).toHaveValue('62,50');
-    await expect(forms.barcode).toHaveValue('dm1234');
-    await forms.sell.click();
-    await expect(forms.barcode).toHaveValue('');
+    await forms.picker.open.click();
+    await forms.picker.search.fill('dm1234');
+    await forms.picker.search.press('Enter');
+    await expect(forms.picker.search).toHaveValue('');
+    await forms.picker.close.click();
     await expect(
       forms.button(fill(pl.products.removeSaleFor, { name: product.name })),
     ).toBeVisible();

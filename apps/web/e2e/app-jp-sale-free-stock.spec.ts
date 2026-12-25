@@ -1,3 +1,4 @@
+import { saleSheet } from './sale-sheet';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
@@ -108,9 +109,12 @@ test('reopening a visit accounts for client pickup before selling by button or b
   const visit = page.getByRole('button', { name: /Ewa JP · JP Cut/ });
   await visit.click();
   const sales = page.getByTestId('visit-products');
-  const sell = sales.getByRole('button', { name: /Dodaj produkt — Pomada JP/ });
+  const picker = saleSheet(page);
+  const sell = picker.product('Pomada JP');
+  await picker.open.click();
   await sell.click();
-  await expect(sell).toContainText('zostało 8 szt.');
+  await expect(sell).toContainText('dodano: 1');
+  await picker.close.click();
   const used = page.getByTestId('visit-used-products');
   await used.getByRole('button', { name: '+ Zaznacz produkty' }).click();
   await page.getByRole('checkbox', { name: /Pomada JP/ }).click();
@@ -125,15 +129,19 @@ test('reopening a visit accounts for client pickup before selling by button or b
   await page.getByRole('button', { name: '‹ Wróć', exact: true }).click();
   await visit.click();
   await expect(page.getByTestId('visit-to-hand')).toContainText(/34,78\s*zł/);
-  for (let free = 6; free > 0; free--) {
-    await expect(sell).toContainText(`zostało ${free} szt.`);
-    await expect(sell).toContainText('odłożone dla klientów: 2');
+  await picker.open.click();
+  for (let sold = 1; sold <= 6; sold++) {
+    await expect(sell).toBeEnabled();
     await sell.click();
+    await expect(sell).toContainText(`dodano: ${sold}`);
+    // Two of the pieces left wait for the client and are never offered.
+    if (sold === 4 || sold === 5) await expect(sell).toContainText(`zostało ${6 - sold} szt.`);
   }
+  await expect(sell).toContainText('wszystko odłożone dla klientów');
   await expect(sell).toBeDisabled();
-  const barcode = sales.getByTestId('visit-products-code');
-  await barcode.fill('JP001');
-  await barcode.press('Enter');
-  await expect(sales.getByRole('alert')).toContainText('Za mało sztuk w magazynie');
+  await picker.search.fill('JP001');
+  await picker.search.press('Enter');
+  await expect(picker.sheet.getByRole('alert')).toContainText('Za mało sztuk w magazynie');
+  await picker.close.click();
   await expect(sales.getByRole('heading')).toContainText(/121,73\s*zł/);
 });
