@@ -341,12 +341,7 @@ export class ClientService {
     const visit = await this.changeable(auth, id);
     await this.prisma.$transaction(async (tx) => {
       const price = await applyPromo(tx, visit, input);
-      if (!price || !visit.reservedBonusGrosze) return;
-      // Reprice an existing reservation while the visit and account are locked.
-      await this.ledger.settleReservation(tx, visit, false);
-      const discounted = { ...visit, ...price, reservedBonusGrosze: 0 };
-      const available = await this.ledger.availableForVisit(tx, discounted);
-      await this.ledger.reserve(tx, discounted, Math.min(available, visit.reservedBonusGrosze));
+      if (price) await this.ledger.repriceReservation(tx, visit, price);
     });
     return this.get(auth, id);
   }
@@ -520,6 +515,7 @@ function couponVisit(a: LoadedAppointment) {
     customerId: a.customerId,
     priceGrosze: a.priceGrosze,
     promoDiscountGrosze: a.promoDiscountGrosze,
+    replacedHappyHourPercent: a.replacedHappyHourPercent,
     tierDiscountGrosze: a.tierDiscountGrosze,
     tierName: a.tierName,
     tierDiscountPercent: a.tierDiscountPercent,

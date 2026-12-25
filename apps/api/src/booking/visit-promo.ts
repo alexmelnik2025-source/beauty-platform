@@ -2,6 +2,8 @@ import type { PromoRequest } from './promo.schemas';
 import type { Appointment, Prisma, PromoCode } from '../generated/prisma/client';
 import { normalizePromoCode, promoError, promoStatus } from '../scheduling/promo-codes';
 import type { HappyHoursService } from '../scheduling/happy-hours';
+import type { LoyaltyLedger } from '../loyalty/loyalty-ledger';
+import type { BonusVisit } from '../loyalty/salon-bonuses';
 import { versionConflict } from './appointment-writer';
 
 type Visit = Appointment & { location: { timezone: string; id: string; currency: string } };
@@ -83,6 +85,7 @@ export async function promoFields(tx: Tx, visit: Visit, input: PromoRequest) {
     priceGrosze: quote.priceGrosze,
     happyHourPercent: null,
     listPriceGrosze: null,
+    replacedHappyHourPercent: visit.happyHourPercent ?? visit.replacedHappyHourPercent,
     tierDiscountGrosze: 0,
     tierName: null,
     tierDiscountPercent: null,
@@ -117,20 +120,20 @@ export async function applyPromo(tx: Tx, visit: Visit, input: PromoRequest) {
   return data;
 }
 
+/**
+ * A visit booked with a code can always be moved: the discount saved at booking stays, whatever
+ * happened to the code since. Only better happy hours at the new time take its place (never both),
+ * and the client may then use the code again.
+ */
 export async function recheckMovedPromo(
   tx: Tx,
-  visit: Visit,
+  visit: Visit & BonusVisit,
   staffId: string,
   start: number,
   hours: HappyHoursService,
+  ledger: LoyaltyLedger,
 ) {
   if (!visit.promoCodeId) return;
-  const promo = await tx.promoCode.findFirst({
-    where: { id: visit.promoCodeId, locationId: visit.locationId },
-  });
-  if (!promo) throw promoError('NOT_FOUND');
-  const quote = promoAmount(promo, visit);
-  if (quote.discountGrosze !== visit.promoDiscountGrosze) throw promoError('PRICE_CHANGED');
   const price = await hours.priceFor(tx, visit.location, {
     staffId,
     serviceId: visit.serviceId,
@@ -138,11 +141,15 @@ export async function recheckMovedPromo(
     listPriceGrosze: visit.priceGrosze,
     ...(visit.source === 'online' ? { bookedOnlineAt: Date.now() } : {}),
   });
-  if (price.priceGrosze < quote.totalGrosze) {
-    if (visit.reservedBonusGrosze) throw promoError('PRICE_CHANGED');
+  if (price.priceGrosze >= visit.priceGrosze - visit.discountGrosze) {
+    // The code stays; what may come back after it are the happy hours of the new time.
     await tx.appointment.update({
       where: { id: visit.id },
-      data: { ...price, ...clearPromo, discountGrosze: 0 },
+      data: { replacedHappyHourPercent: price.happyHourPercent },
     });
+    return;
   }
+  const data = { ...price, ...clearPromo, discountGrosze: 0, replacedHappyHourPercent: null };
+  await tx.appointment.update({ where: { id: visit.id }, data });
+  await ledger.repriceReservation(tx, visit, data);
 }

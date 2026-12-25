@@ -129,10 +129,17 @@ export class PromoCodesController {
     const serviceIds = [...new Set(terms.serviceIds)];
     if ((terms.percent === null) === (terms.amountGrosze === null))
       throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Choose one discount');
+    // A service deleted since stays on its code, so the code never opens to all services instead.
+    const saved = edit
+      ? await this.db.promoCode.findFirst({
+          where: { locationId, id: edit.id },
+          select: { serviceIds: true },
+        })
+      : null;
+    const added = serviceIds.filter((id) => !saved?.serviceIds.includes(id));
     if (
-      serviceIds.length &&
-      (await this.db.service.count({ where: { locationId, id: { in: serviceIds } } })) !==
-        serviceIds.length
+      added.length &&
+      (await this.db.service.count({ where: { locationId, id: { in: added } } })) !== added.length
     )
       throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Check selected services');
     const data = {

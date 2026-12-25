@@ -738,7 +738,14 @@ export class PublicBookingService {
           times,
           appointment.version,
           async (tx, version) => {
-            await recheckMovedPromo(tx, appointment, staffId, input.start, this.happyHours);
+            await recheckMovedPromo(
+              tx,
+              appointment,
+              staffId,
+              input.start,
+              this.happyHours,
+              this.ledger,
+            );
             await this.writer.event(tx, appointment.id, 'rescheduled', 'customer', null, {
               from: appointment.startAt.toISOString(),
               to: times.startAt.toISOString(),

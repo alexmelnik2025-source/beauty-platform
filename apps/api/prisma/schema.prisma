@@ -1162,6 +1162,11 @@ model Appointment {
   /// before it and the percentage, as they were at booking time.
   listPriceGrosze     Int?              @map("list_price_grosze")
   happyHourPercent    Int?              @map("happy_hour_percent")
+
+  /// The happy-hour discount a promo code replaced: priceGrosze is the full price meanwhile. It
+  /// comes back when the discounts used instead of it are gone or worth less.
+  replacedHappyHourPercent Int? @map("replaced_happy_hour_percent")
+
   note                String?
   /// Task 80: the client's wishes for this visit (seen like the visit note).
   wishMood            VisitMood?        @map("wish_mood")

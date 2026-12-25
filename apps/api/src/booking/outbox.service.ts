@@ -735,7 +735,12 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       serviceName: appointment.service.name,
       staffName: appointment.staff.displayName,
       when: formatWhen(appointment.startAt, appointment.location.timezone, locale),
-      price: formatPrice(appointment.priceGrosze, appointment.location.currency, locale),
+      // What the client pays for the service: after a promo code, coupons or the tier discount.
+      price: formatPrice(
+        appointment.priceGrosze - appointment.discountGrosze,
+        appointment.location.currency,
+        locale,
+      ),
       customerName: appointment.customer?.name ?? '',
       customerPhone: showPhone ? (appointment.customer?.phone ?? '') : '',
       manageLink,

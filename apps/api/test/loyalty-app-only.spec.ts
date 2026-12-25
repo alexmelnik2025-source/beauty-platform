@@ -432,6 +432,45 @@ describe('CO1 – visit completion, payment and reserved bonuses', () => {
       expect(await visit()).toMatchObject({ discountGrosze: 4000, reservedBonusGrosze: 1200 });
     }
   });
+  it('moves a visit with a code and reserved bonuses into better happy hours and reprices them', async () => {
+    const { id, read, auth, visit } = await setup();
+    await ctx
+      .http()
+      .post(base + '/promo-codes')
+      .set(owner.auth)
+      .send({ code: 'WINTER', percent: 20, amountGrosze: null, serviceIds: [], validUntil: null })
+      .expect(201);
+    await ctx
+      .http()
+      .put('/v1/client/appointments/' + id + '/promo-code')
+      .set(auth)
+      .send({ code: 'winter' })
+      .expect(200);
+    expect(await read()).toMatchObject({ balance: 3000, reservedGrosze: 1920 });
+    await ctx
+      .http()
+      .put(base + '/happy-hours')
+      .set(owner.auth)
+      .send({
+        rules: [
+          { weekdays: [1, 2, 3, 4, 5, 6, 7], start: '00:00', end: '24:00', discountPercent: 50 },
+        ],
+      })
+      .expect(200);
+    await ctx
+      .http()
+      .post(`/v1/client/appointments/${id}/reschedule`)
+      .set(auth)
+      .send({ start: new Date(zonedToInstant(day, hour++ * 60, TZ)).toISOString() })
+      .expect(200);
+    expect(await visit()).toMatchObject({
+      priceGrosze: 4000,
+      discountGrosze: 0,
+      promoCodeId: null,
+      reservedBonusGrosze: 1200,
+    });
+    expect(await read()).toMatchObject({ balance: 3000, reservedGrosze: 1200 });
+  });
   it('reserves only available funds, releases on client cancellation and allows a new selection', async () => {
     const { id, read, auth } = await setup();
     const second = await bookSignedIn(auth, {});

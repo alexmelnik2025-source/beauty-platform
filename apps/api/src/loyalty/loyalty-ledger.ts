@@ -184,7 +184,13 @@ export class LoyaltyLedger {
   }
 
   async availableForVisit(db: Prisma.TransactionClient, visit: BonusVisit): Promise<number> {
-    if (!visit.customerId) return 0;
+    const amount = await this.allocationForVisit(db, visit);
+    return amount.service + amount.products;
+  }
+
+  private async allocationForVisit(db: Prisma.TransactionClient, visit: BonusVisit) {
+    const none = { service: 0, products: 0 };
+    if (!visit.customerId) return none;
     const account = await db.loyaltyAccount.findFirst({
       where: {
         customerId: visit.customerId,
@@ -192,15 +198,14 @@ export class LoyaltyLedger {
       },
       include: { program: true },
     });
-    if (!account || !account.balance) return 0;
+    if (!account || !account.balance) return none;
     const expired = await this.dueBy(db, account.id, account.balance, new Date());
-    const amount = await bonusAllocation(
+    return bonusAllocation(
       db,
       visit,
       account.program,
       account.balance - account.reservedGrosze - expired,
     );
-    return amount.service + amount.products;
   }
 
   /** Caller holds the appointment row. Only the authenticated client's salon account funds a hold. */
@@ -231,6 +236,19 @@ export class LoyaltyLedger {
       data: { reservedGrosze: { increment: amount - previous } },
     });
     await tx.appointment.update({ where: { id: visit.id }, data: { reservedBonusGrosze: amount } });
+  }
+
+  /** The visit got a new price: its reservation is cut to what may still pay for the service. */
+  async repriceReservation(
+    tx: Prisma.TransactionClient,
+    visit: BonusVisit & { reservedBonusGrosze: number },
+    price: Pick<BonusVisit, 'priceGrosze' | 'discountGrosze'>,
+  ): Promise<void> {
+    if (!visit.reservedBonusGrosze) return;
+    await this.settleReservation(tx, visit, false);
+    const repriced = { ...visit, ...price, reservedBonusGrosze: 0 };
+    const { service } = await this.allocationForVisit(tx, repriced);
+    await this.reserve(tx, repriced, Math.min(service, visit.reservedBonusGrosze));
   }
 
   /** A reservation is a promise at booking time, even if the program changes before the visit. */
