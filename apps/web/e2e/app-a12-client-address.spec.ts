@@ -107,7 +107,7 @@ test('guest confirms a market change and sees incompatible basket items without 
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   try {
     await recentMarketSalons(page, { slug: 'test-a12', name: 'Studio' });
-    await page.route('**/v1/public/locations/test-a12/products', (route) =>
+    await page.route('**/v1/public/locations/test-a12/products?country=PL', (route) =>
       route.fulfill({
         json: salonStock([
           { id: 'mask', name: 'Maska', category: 'hair_care', priceGrosze: 1650, available: true },

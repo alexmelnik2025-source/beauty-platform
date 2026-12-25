@@ -16,7 +16,7 @@ import {
 } from './api';
 import type { BookingPreset } from './booking';
 import { API_URL } from './config';
-import { parseDeepLink } from './deepLink';
+import { marketCardLink, parseDeepLink } from './deepLink';
 import { errorText } from './errors';
 import { appLocale, DICTIONARIES, pickLocale } from './i18n';
 import { useClientPush } from './push';
@@ -55,7 +55,7 @@ type Finder =
       bestRated?: boolean;
     }
   | { kind: 'pushVisit'; id: string }
-  | { kind: 'shop' }
+  | { kind: 'shop'; cardId?: string }
   | { kind: 'salon'; slug: string; name: string }
   | { kind: 'open'; slug: string; name: string; preset?: BookingPreset }
   | { kind: 'book'; salon: PublicLocation; preset?: BookingPreset };
@@ -228,6 +228,12 @@ export default function App() {
   // the Android intent link, a QR code or a shared link — with the booking started at the
   // same service and specialist when the link names them.
   const openLink = useCallback((url: string | null | undefined) => {
+    const cardId = marketCardLink(url);
+    if (cardId) {
+      setMarketKey((k) => k + 1);
+      setFinderPath([{ kind: 'shop', cardId }]);
+      return;
+    }
     const link = parseDeepLink(url);
     if (!link) return;
     setFinderPath(
@@ -327,7 +333,7 @@ export default function App() {
     );
   }
 
-  return (
+  const content = (
     <SafeAreaProvider>
       <SafeAreaView style={styles.root}>
         <StatusBar style="dark" />
@@ -383,30 +389,29 @@ export default function App() {
                   ),
                   market: (
                     <DataTab active={selectedTab === 'market'} label={t.navigation.market}>
-                      <ClientMarketContext.Provider value={market}>
-                        <MarketRootContext.Provider value={marketRoute}>
-                          <ShopScreen
-                            api={api}
-                            t={t}
-                            locale={locale}
-                            key={marketKey}
-                            onBack={closeMarket}
-                            signedIn={stage.kind === 'visits'}
-                            onOpenSalon={openSalon}
-                            onBookWith={(s, productId) =>
-                              setFinderPath([
-                                ...finderPath,
-                                {
-                                  kind: 'open',
-                                  slug: s.slug,
-                                  name: s.name,
-                                  preset: { productIds: [productId] },
-                                },
-                              ])
-                            }
-                          />
-                        </MarketRootContext.Provider>
-                      </ClientMarketContext.Provider>
+                      <MarketRootContext.Provider value={marketRoute}>
+                        <ShopScreen
+                          api={api}
+                          t={t}
+                          locale={locale}
+                          routeKey={marketKey}
+                          initialCardId={finder?.kind === 'shop' ? finder.cardId : undefined}
+                          onBack={closeMarket}
+                          signedIn={stage.kind === 'visits'}
+                          onOpenSalon={openSalon}
+                          onBookWith={(s, productId) =>
+                            setFinderPath([
+                              ...finderPath,
+                              {
+                                kind: 'open',
+                                slug: s.slug,
+                                name: s.name,
+                                preset: { productIds: [productId] },
+                              },
+                            ])
+                          }
+                        />
+                      </MarketRootContext.Provider>
                     </DataTab>
                   ),
                   visits:
@@ -435,9 +440,7 @@ export default function App() {
                     stage.kind === 'visits' ? (
                       <DataTab active={selectedTab === 'profile'} label={t.visits.profile}>
                         <ProfileCatalogContext.Provider value={openCatalog}>
-                          <ClientMarketContext.Provider value={market}>
-                            {accountScreen('profile')}
-                          </ClientMarketContext.Provider>
+                          {accountScreen('profile')}
                         </ProfileCatalogContext.Provider>
                       </DataTab>
                     ) : (
@@ -572,6 +575,7 @@ export default function App() {
       </SafeAreaView>
     </SafeAreaProvider>
   );
+  return <ClientMarketContext.Provider value={market}>{content}</ClientMarketContext.Provider>;
 }
 
 const styles = StyleSheet.create({

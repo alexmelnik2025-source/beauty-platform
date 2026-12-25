@@ -38,6 +38,8 @@ import {
 } from '../api';
 import { catalogLanguagesStore } from '../storage';
 import { ProductName, ProductPhoto } from './market/ProductCard';
+import { useSalonMarket } from '../clientMarket';
+import { MarketAddress } from './MarketAddress';
 import { ProductView } from './ShopScreen';
 import { baseName, salonCards, marketPrice, recentReads, salonShopProduct } from '../shop';
 import { withNetworkTimeout } from '../withNetworkTimeout';
@@ -188,12 +190,13 @@ export function SalonScreen(props: {
     return () => controller.abort();
   }, [api, props.slug, locale, attempt]);
 
+  const { country, choose, ready } = useSalonMarket(shopOpen);
   useEffect(() => {
-    if (!shopOpen) return;
+    if (!shopOpen || !ready) return;
     const controller = new AbortController();
     setShopError('');
     setProducts(null);
-    void withNetworkTimeout(api.salonProducts(props.slug, controller.signal))
+    void withNetworkTimeout(api.salonProducts(props.slug, controller.signal, country))
       .then((list) => {
         if (!controller.signal.aborted) setProducts(list);
       })
@@ -201,7 +204,7 @@ export function SalonScreen(props: {
         if (!controller.signal.aborted) setShopError(errorText(e, tRef.current));
       });
     return () => controller.abort();
-  }, [api, props.slug, shopOpen, shopAttempt]);
+  }, [api, props.slug, shopOpen, shopAttempt, ready, country]);
 
   const [favoriteAttempt, setFavoriteAttempt] = useState(0);
   useEffect(() => {
@@ -637,7 +640,9 @@ export function SalonScreen(props: {
               onPress={() => setShopOpen(!shopOpen)}
             />
             {shopOpen &&
-              (shopError ? (
+              (choose ? (
+                <MarketAddress t={t} locale={locale} />
+              ) : shopError ? (
                 <View>
                   <ErrorText>{shopError}</ErrorText>
                   <Button label={t.retry} onPress={() => setShopAttempt((n) => n + 1)} />

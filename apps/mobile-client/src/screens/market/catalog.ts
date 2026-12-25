@@ -2,7 +2,25 @@ import type { Locale, ShopCategory, ShopOffer, ShopProduct } from '../../api';
 import { baseName, filterMarketProducts, type MarketSelection } from '../../shop';
 
 // Keep the salon product id on each raw row. CartPickup and visit reservations use that id.
-export type StockItem = ShopProduct & { catalogProductId?: string | null };
+export type StockItem = ShopProduct & {
+  catalogProductId?: string | null;
+  country?: string;
+  channel?: Channel;
+};
+export type Channel = 'salon' | 'market';
+
+export function offerRows(card: ShopProduct, country?: string): StockItem[] {
+  return card.offers.map((offer) => ({
+    ...card,
+    channel: 'market',
+    country,
+    id: offer.productId,
+    catalogProductId: card.id,
+    offers: [offer],
+    fromPriceGrosze: offer.priceGrosze,
+  }));
+}
+
 export type Filters = MarketSelection & {
   available?: boolean;
   currency?: string;
