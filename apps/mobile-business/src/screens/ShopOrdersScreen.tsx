@@ -12,6 +12,7 @@ import {
   type Locale,
   type ShopOrders,
   type ShippingOrder,
+  type VisitProductSales,
 } from '../api';
 import { businessMenuAccess } from '../businessMenu';
 import { shippingDone } from '../shipping';
@@ -25,7 +26,7 @@ import { fill, type Dictionary } from '../i18n';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { invalidateVisitReservations } from './ToHandSection';
-import { inventoryCache, invalidateSaleStock } from './ProductSalesSection';
+import { invalidateSaleStock } from './ProductSalesSection';
 
 const shippingCache = new SalonReadCache<ShippingOrder[]>();
 // A verified status change discards the old tracking form, including after a lost response.
@@ -46,6 +47,11 @@ function rowCache() {
     }
     return row;
   };
+}
+
+// Without an answer, or with a server error, the change can still have been saved.
+function mayHaveSaved(cause: unknown) {
+  return !(cause instanceof ApiError) || cause.status < 400 || cause.status >= 500;
 }
 
 type Props = {
@@ -120,14 +126,13 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
     return () => clearTimeout(timer);
   }, [notice]);
   const zone = salon.timeZone;
-  const [photos, setPhotos] = useState<Record<string, string>>({});
   const pendingShipments = useRef(0);
   const [shippingBusy, setShippingBusy] = useState(false);
   const busy = acting || shippingBusy;
   const submitting = useRef(false);
   const scope = salon.orgId + '/' + salon.locationId;
   const reservationRow = useMemo(rowCache, [api, salon, t, locale, data?.currency]);
-  const pickupRow = useMemo(rowCache, [api, salon, t, locale, photos]);
+  const pickupRow = useMemo(rowCache, [api, salon, t, locale]);
 
   useEffect(() => {
     const read = screenRead(() => refresh((n) => n + 1));
@@ -236,46 +241,6 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
   const shop = visibleShipping.find((row) => row.id === selected);
   const close = () => open(null);
 
-  // The shipping response has product IDs but no pictures. Share inventory reads
-  // with the shop and load only catalogue cards represented in these orders.
-  useEffect(() => {
-    if (!shipping?.length) return;
-    const ids = new Set(
-      shipping.flatMap((row) => row.items.map((item) => item.productId).filter(Boolean)),
-    );
-    if (!ids.size) return;
-    const controller = new AbortController();
-    const signal = controller.signal;
-    async function read() {
-      const inventory = await inventoryCache.read(
-        salon,
-        () => api.products(salon.orgId, salon.locationId, signal),
-        scope,
-        signal,
-      );
-      const products = inventory.products.filter((p) => ids.has(p.id) && p.catalogProductId);
-      const cards = [...new Set(products.map((p) => p.catalogProductId!))];
-      const result: Record<string, string> = {};
-      for (let i = 0; i < cards.length && !signal.aborted; i += 6) {
-        await Promise.allSettled(
-          cards.slice(i, i + 6).map(async (id) => {
-            const card = await withNetworkTimeout(
-              api.catalogCard(salon.orgId, salon.locationId, id),
-              signal,
-            );
-            if (card.photoId)
-              for (const p of products) if (p.catalogProductId === id) result[p.id] = card.photoId;
-          }),
-        );
-      }
-      if (!signal.aborted) setPhotos(result);
-    }
-    void read().catch(() => {
-      /* The order remains usable without a picture. */
-    });
-    return () => controller.abort();
-  }, [shipping, api, salon, scope]);
-
   const shipment = useMemo(
     () => ({
       onBusyChange: (pending: boolean) => {
@@ -346,7 +311,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
     } catch (cause) {
       // A lost response can follow a committed sale or cancellation. Check that exact row
       // before offering the action again.
-      if (!(cause instanceof ApiError) || cause.status < 400 || cause.status >= 500) {
+      if (mayHaveSaved(cause)) {
         const check = new AbortController();
         const visit = await withNetworkTimeout(
           api.visitReservations(salon.orgId, salon.locationId, order.appointmentId, check.signal),
@@ -397,8 +362,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
     submitting.current = true;
     setBusy(true);
     setActionError(null);
-    try {
-      const result = await changeSaleStaff(api, salon, row.appointmentId, row.saleId, id);
+    const show = (result: VisitProductSales) => {
       const sale = result.sales.find((s) => s.id === row.saleId);
       if (!sale) throw new Error('Missing sale');
       const updated = {
@@ -414,7 +378,20 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             orders: current.orders.map((r) => (r.id === row.id ? updated : r)),
           },
       );
+      return sale.saleStaffId;
+    };
+    try {
+      show(await changeSaleStaff(api, salon, row.appointmentId, row.saleId, id));
     } catch (cause) {
+      // Show what the server has, without closing the open window.
+      if (mayHaveSaved(cause)) {
+        const saved = await withNetworkTimeout(
+          api.productSales(salon.orgId, salon.locationId, row.appointmentId),
+        )
+          .then(show)
+          .catch(() => undefined);
+        if (saved === id) return;
+      }
       setActionError({ id: row.id, message: errorText(cause, t) || t.error.network });
     } finally {
       invalidateVisitReservations(salon);
@@ -442,8 +419,6 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
   const visitAmount = (row: VisitOrder) =>
     formatPrice(row.totalGrosze, data?.currency ?? salon.currency, locale);
   const shopAmount = (row: ShippingOrder) => formatPrice(row.totalGrosze, row.currency, locale);
-  const items = (row: ShippingOrder) =>
-    row.items.map((item) => ({ ...item, photoId: item.productId ? photos[item.productId] : null }));
   function visitCard(row: VisitOrder) {
     return reservationRow(row, actionError?.id === row.id, () => {
       const client = row.clientName ?? t.day.walkIn;
@@ -521,7 +496,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             api={api}
             client={row.name}
             product={product}
-            photoId={items(row)[0]?.photoId}
+            photoId={row.items[0]?.photoId}
             detail={done ? shopAmount(row) : detail}
             label={[done ? finished : action, number(row), row.name, product, detail].join(' · ')}
             disabled={stale}
@@ -539,7 +514,10 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
     const today = todayIn(zone);
     const entries = [
       ...visibleVisits.map((row) => ({ at: row.updatedAt, card: visitCard(row) })),
-      ...visibleShipping.map((row) => ({ at: row.createdAt, card: shopCard(row) })),
+      ...visibleShipping.map((row) => ({
+        at: row.deliveredAt ?? row.cancelledAt ?? row.createdAt,
+        card: shopCard(row),
+      })),
     ];
     const groups = new Map<string, ReactElement[]>();
     for (const entry of entries.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))) {
@@ -704,7 +682,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             salon={salon}
             t={t}
             credit={visit.status === 'handed' && visit.saleId ? visit : {}}
-            visitName={visit.staffName}
+            visitStaffId={visit.staffId}
             busy={busy}
             onSelect={(id) => void changeStaff(visit, id)}
           >
@@ -731,6 +709,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             when={visitTime(visit)}
             amount={visitAmount(visit)}
             visitName={visit.staffName}
+            visitStaffId={visit.staffId}
             onClose={close}
             onHand={visit.canHandOver ? (id) => void act(visit, 'hand-over', id) : undefined}
             onCancel={visit.canCancel ? () => void act(visit, 'cancel') : undefined}
@@ -750,7 +729,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             t={t}
             salon={salon}
             busy={busy || stale}
-            items={items(shop)}
+            items={shop.items}
             client={shop.name}
             when={pickupTime(shop) + ' (±15 min)'}
             amount={shopAmount(shop)}
@@ -785,7 +764,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
               <>
                 <OrderDetails
                   api={api}
-                  items={items(shop)}
+                  items={shop.items}
                   client={shop.name}
                   amount={shopAmount(shop)}
                   t={t}
@@ -803,7 +782,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
                 salon={salon}
                 t={t}
                 locale={locale}
-                order={{ ...shop, items: items(shop) }}
+                order={shop}
               />
             )}
           </OrderSheet>

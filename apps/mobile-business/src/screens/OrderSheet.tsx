@@ -103,6 +103,7 @@ export function OrderSheet({
             <View style={{ width: 40, height: 4, backgroundColor: '#ccc', borderRadius: 2 }} />
           </Pressable>
           <ScrollView
+            key={title}
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
             contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 34, gap: 12 }}
@@ -191,6 +192,8 @@ export function OrderDetails({
   );
 }
 
+// Content of an OrderSheet that is already open. iOS refuses to present a second
+// native Modal while the first is being dismissed.
 function StaffPicker({
   api,
   t,
@@ -199,15 +202,13 @@ function StaffPicker({
   credit,
   currentId,
   reserved,
-  visitName,
-  onClose,
+  visitStaffId,
   onSelect,
 }: Context & {
   credit: Credit;
   currentId?: string | null;
   reserved?: boolean;
-  visitName?: string;
-  onClose: () => void;
+  visitStaffId?: string;
   onSelect: (choice: Choice) => void;
 }) {
   const o = t.businessMenu.orders;
@@ -239,7 +240,7 @@ function StaffPicker({
     : [];
   const choice = choices.find((c) => c.id === selected);
   return (
-    <OrderSheet title={o.whose} back={t.shipping.back} busy={busy} onClose={onClose}>
+    <>
       {error ? (
         <>
           <ErrorText>{error}</ErrorText>
@@ -253,7 +254,7 @@ function StaffPicker({
         const hint =
           c.id === null
             ? o.noCommission
-            : c.name === visitName
+            : c.id === visitStaffId
               ? o.visitStaff
               : reserved && c.id === credit.saleStaffId
                 ? o.recommended
@@ -285,14 +286,14 @@ function StaffPicker({
           }}
         />
       )}
-    </OrderSheet>
+    </>
   );
 }
 
 export function SaleCredit(
   props: Context & {
     credit: Credit;
-    visitName?: string;
+    visitStaffId?: string;
     onSelect: (id: string | null) => void;
     children?: ReactNode;
     onClose?: () => void;
@@ -302,17 +303,6 @@ export function SaleCredit(
   const { credit, salon, t, busy, onSelect } = props;
   const [editing, setEditing] = useState(false);
   const o = t.businessMenu.orders;
-  if (editing)
-    return (
-      <StaffPicker
-        {...props}
-        onClose={() => setEditing(false)}
-        onSelect={(choice) => {
-          setEditing(false);
-          if (choice.id !== credit.saleStaffId) onSelect(choice.id);
-        }}
-      />
-    );
   const row =
     credit.saleStaffId !== undefined ? (
       <Detail
@@ -322,16 +312,30 @@ export function SaleCredit(
         onPress={salon.role === 'owner' ? () => setEditing(true) : undefined}
       />
     ) : null;
-  if (!props.onClose) return row;
+  const close = editing ? () => setEditing(false) : props.onClose;
+  // On a visit the row stands alone and only the picker has a window.
+  if (!close) return row;
   return (
     <OrderSheet
-      title={props.title ?? o.handed}
+      title={editing ? o.whose : (props.title ?? o.handed)}
       back={t.shipping.back}
       busy={busy}
-      onClose={props.onClose}
+      onClose={close}
     >
-      {props.children}
-      {row}
+      {editing ? (
+        <StaffPicker
+          {...props}
+          onSelect={(choice) => {
+            setEditing(false);
+            if (choice.id !== credit.saleStaffId) onSelect(choice.id);
+          }}
+        />
+      ) : (
+        <>
+          {props.children}
+          {row}
+        </>
+      )}
     </OrderSheet>
   );
 }
@@ -343,6 +347,7 @@ export function HandoverSheet(
     when: string;
     amount: string;
     visitName?: string;
+    visitStaffId?: string;
     credit?: Credit;
     onClose: () => void;
     onHand?: (saleStaffId?: string | null) => void;
@@ -359,68 +364,80 @@ export function HandoverSheet(
     choice?.name ??
     credit?.saleStaffName ??
     (credit?.saleStaffId === null ? o.withoutStaff : props.visitName);
+  const picking = editing && credit;
   const earns = choice?.earns ?? credit?.earnsProductCommission;
-  if (editing && credit)
-    return (
-      <StaffPicker
-        {...props}
-        credit={credit}
-        reserved
-        currentId={choice?.id}
-        onClose={() => setEditing(false)}
-        onSelect={(next) => {
-          choose(next);
-          setEditing(false);
-        }}
-      />
-    );
   return (
-    <OrderSheet title={o.handTitle} back={t.shipping.back} busy={busy} onClose={onClose}>
-      <OrderDetails {...props} pickup={!credit} />
-      {credit && name && (
-        <Detail
-          label={o.sale}
-          value={name}
-          disabled={busy || confirm}
-          onPress={
-            onHand && salon.role === 'owner' && credit.saleStaffId !== undefined
-              ? () => setEditing(true)
-              : undefined
-          }
+    <OrderSheet
+      title={picking ? o.whose : o.handTitle}
+      back={t.shipping.back}
+      busy={busy}
+      onClose={picking ? () => setEditing(false) : onClose}
+    >
+      {picking ? (
+        <StaffPicker
+          {...props}
+          credit={credit}
+          reserved
+          currentId={choice?.id}
+          onSelect={(next) => {
+            choose(next);
+            setEditing(false);
+          }}
         />
-      )}
-
-      {confirm && onCancel ? (
-        <>
-          <Text role="alert">{t.shipping.confirm}</Text>
-          <Button label={o.cancel} disabled={busy} onPress={onCancel} />
-          <Button
-            label={t.shipping.back}
-            kind="link"
-            disabled={busy}
-            onPress={() => setConfirm(false)}
-          />
-        </>
       ) : (
         <>
-          {credit && onHand && (
-            <Text style={styles.note}>
-              {o.visitPayment}
-              {earns && name ? ' ' + fill(o.commission, { name }) : ''}
-            </Text>
-          )}
-          {props.children}
-          {onHand && (
-            <Button
-              label={o.confirmHand}
-              disabled={busy}
-              onPress={() =>
-                onHand(choice && choice.id !== credit?.saleStaffId ? choice.id : undefined)
+          <OrderDetails {...props} pickup={!credit} />
+          {credit && name && (
+            <Detail
+              label={o.sale}
+              value={name}
+              disabled={busy || confirm}
+              onPress={
+                onHand && salon.role === 'owner' && credit.saleStaffId !== undefined
+                  ? () => setEditing(true)
+                  : undefined
               }
             />
           )}
-          {onCancel && (
-            <Button kind="link" label={o.cancel} disabled={busy} onPress={() => setConfirm(true)} />
+
+          {confirm && onCancel ? (
+            <>
+              <Text role="alert">{t.shipping.confirm}</Text>
+              <Button label={o.cancel} disabled={busy} onPress={onCancel} />
+              <Button
+                label={t.shipping.back}
+                kind="link"
+                disabled={busy}
+                onPress={() => setConfirm(false)}
+              />
+            </>
+          ) : (
+            <>
+              {credit && onHand && (
+                <Text style={styles.note}>
+                  {o.visitPayment}
+                  {earns && name ? ' ' + fill(o.commission, { name }) : ''}
+                </Text>
+              )}
+              {props.children}
+              {onHand && (
+                <Button
+                  label={o.confirmHand}
+                  disabled={busy}
+                  onPress={() =>
+                    onHand(choice && choice.id !== credit?.saleStaffId ? choice.id : undefined)
+                  }
+                />
+              )}
+              {onCancel && (
+                <Button
+                  kind="link"
+                  label={o.cancel}
+                  disabled={busy}
+                  onPress={() => setConfirm(true)}
+                />
+              )}
+            </>
           )}
         </>
       )}

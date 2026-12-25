@@ -818,7 +818,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       {visit.status === 'completed' || (props.canChange && visit.status === 'confirmed') ? (
         // Task 396: products the client bought at the visit.
         <ProductSalesSection
-          visitName={visit.staff?.displayName}
+          visitStaffId={visit.staff?.id}
           completed={visit.status === 'completed'}
           key={salesKey}
           api={api}

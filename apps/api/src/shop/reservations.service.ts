@@ -590,6 +590,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
           visitStatus: visit.status,
           clientName: visit.customer?.name ?? null,
           clientPhone: contacts ? (visit.customer?.phone ?? null) : null,
+          staffId: visit.staffId,
           staffName: visit.staff.displayName,
           afterVisitPickup: r.afterVisitPickup,
           updatedAt: r.updatedAt.toISOString(),
@@ -694,7 +695,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
               OR: expired.map(({ id, pickupAt }) => ({ id, pickupAt })),
               status: { in: ['new', 'accepted'] },
             },
-            data: { status: 'cancelled' },
+            data: { status: 'cancelled', cancelledAt: now },
           })
         ).count
       : 0;

@@ -67,7 +67,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   appointmentId: string;
   canChange: boolean;
   completed: boolean;
-  visitName?: string;
+  visitStaffId?: string;
   placeUsedProducts?: (card: ReactNode) => void;
   onTotal?: (value: number) => void;
 }) {
@@ -413,7 +413,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                 salon={salon}
                 busy={writing || checking}
                 credit={s}
-                visitName={props.visitName}
+                visitStaffId={props.visitStaffId}
                 onSelect={(id) =>
                   void run(() => changeSaleStaff(api, salon, appointmentId, s.id, id))
                 }

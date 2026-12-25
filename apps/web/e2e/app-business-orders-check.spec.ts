@@ -382,4 +382,192 @@ test.describe('V15 sale attribution', () => {
     await expect(sales.getByText(order.name + ' × 2', { exact: true })).toHaveCount(1);
     expect(writes).toEqual([{ saleStaffId: 'nazar' }]);
   });
+
+  // Only the content may change: iOS does not present a second native window while
+  // the first one is being dismissed.
+  const mark = (sheet: Locator) =>
+    sheet.evaluate((node) => node.setAttribute('data-window', 'first'));
+  const sameWindow = async (page: Page) => {
+    await expect(page.getByTestId('order-sheet')).toHaveCount(1);
+    await expect(page.getByTestId('order-sheet')).toHaveAttribute('data-window', 'first');
+  };
+  async function openOrders(
+    page: Page,
+    rows: { open?: unknown[]; done?: unknown[]; shop?: unknown[] },
+  ) {
+    await installAuditSession(page, 'owner');
+    await mockVisit(page);
+    await page.route('**' + auditBase + '/reports/commissions', (r) =>
+      r.fulfill({ json: { staff: team } }),
+    );
+    await page.route('**' + auditBase + '/shop/orders', (r) =>
+      r.fulfill({ json: { orders: rows.shop ?? [] } }),
+    );
+    await page.route('**' + auditBase + '/shop/reservations?*', (r) => {
+      const orders = (r.request().url().endsWith('=open') ? rows.open : rows.done) ?? [];
+      return r.fulfill({
+        json: { currency: 'PLN', openCount: rows.open?.length ?? 0, orders },
+      });
+    });
+    await page.goto(appUrl());
+    await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
+    await page.getByRole('button', { name: o.title, exact: true }).click();
+  }
+  const waiting = {
+    ...order,
+    ...recommendation,
+    staffId: 'anna',
+    status: 'reserved',
+    canHandOver: true,
+    canCancel: true,
+  };
+  const handed = {
+    ...sold,
+    id: 'handed',
+    saleId: 'sale',
+    staffId: 'anna',
+    status: 'handed',
+    updatedAt: date + 'T13:00:00Z',
+  };
+  const saleButton = (page: Page, name: string) =>
+    page.getByRole('button', { name: o.sale + ' · ' + name, exact: true });
+
+  test('keeps one window from the handover to the specialist picker and back, and reopens the card', async ({
+    page,
+  }) => {
+    await openOrders(page, { open: [waiting] });
+    const sheet = page.getByTestId('order-sheet');
+    const back = sheet.getByRole('button', { name: t.shipping.back, exact: true });
+    const card = page.getByRole('group', { name: /Ewa/ }).getByRole('button');
+    await card.click();
+    await mark(sheet);
+    await saleButton(page, 'Ilya').click();
+    await expect(sheet.getByRole('heading')).toHaveText(o.whose);
+    await sameWindow(page);
+    await sheet.getByRole('radio', { name: 'Nazar' }).click();
+    await sheet.getByRole('button', { name: o.tabDone }).click();
+    await expect(sheet.getByRole('heading')).toHaveText(o.handTitle);
+    await sameWindow(page);
+    await saleButton(page, 'Nazar').click();
+    await expect(sheet.getByRole('radio', { name: 'Nazar' })).toBeVisible();
+    // Closing the picker goes back to the order, not out of it.
+    await back.click();
+    await expect(sheet.getByRole('heading')).toHaveText(o.handTitle);
+    await sameWindow(page);
+    await back.click();
+    await expect(sheet).toHaveCount(0);
+    await card.click();
+    await expect(sheet.getByRole('heading')).toHaveText(o.handTitle);
+    await expect(saleButton(page, 'Ilya')).toBeVisible();
+  });
+
+  test('keeps one window for a finished sale and shows what the server saved after a lost response', async ({
+    page,
+  }) => {
+    let saved: object = sold;
+    let store = true;
+    let writes = 0;
+    await openOrders(page, { done: [handed] });
+    await page.route(saleUrl, (r) => {
+      writes++;
+      if (store) saved = unassigned;
+      return r.abort();
+    });
+    await page.route('**' + visitPath + '/products', (r) =>
+      r.fulfill({ json: { sales: [saved], totalGrosze: sold.totalGrosze } }),
+    );
+    await page.getByRole('button', { name: o.tabDone, exact: true }).click();
+    const card = page.getByRole('group', { name: /Ewa/ }).getByRole('button');
+    await card.click();
+    const sheet = page.getByTestId('order-sheet');
+    await mark(sheet);
+    await saleButton(page, 'Nazar').click();
+    await expect(sheet.getByRole('heading')).toHaveText(o.whose);
+    await sameWindow(page);
+    await sheet.getByRole('radio', { name: /Без мастера/ }).click();
+    await sheet.getByRole('button', { name: o.tabDone }).click();
+    // The change was saved although its response was lost.
+    await expect(saleButton(page, o.withoutStaff)).toBeVisible();
+    await expect(sheet.getByRole('alert')).toHaveCount(0);
+    await sameWindow(page);
+
+    // The next one never reached the server.
+    store = false;
+    await saleButton(page, o.withoutStaff).click();
+    await sheet.getByRole('radio', { name: 'Ilya' }).click();
+    await sheet.getByRole('button', { name: o.tabDone }).click();
+    await expect(sheet.getByRole('alert')).toBeVisible();
+    await expect(saleButton(page, o.withoutStaff)).toBeVisible();
+    await sameWindow(page);
+    expect(writes).toBe(2);
+    await sheet.getByRole('button', { name: t.shipping.back, exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    await card.click();
+    await expect(sheet.getByRole('heading')).toHaveText(o.handed);
+  });
+
+  test('recognizes the specialist of the visit by id when two share a name', async ({ page }) => {
+    await openOrders(page, { open: [waiting] });
+    await page.route('**' + auditBase + '/reports/commissions', (r) =>
+      r.fulfill({ json: { staff: [{ ...team[3], displayName: 'Anna' }, ...team.slice(0, 2)] } }),
+    );
+    await page.getByRole('group', { name: /Ewa/ }).getByRole('button').click();
+    await saleButton(page, 'Ilya').click();
+    const picker = page.getByTestId('order-sheet');
+    await expect(picker.getByRole('radio', { name: 'Anna' })).toHaveCount(2);
+    await expect(picker.getByRole('radio', { name: 'Anna', exact: true })).toHaveCount(1);
+    await expect(
+      picker.getByRole('radio', { name: 'Anna · ' + o.visitStaff, exact: true }),
+    ).toHaveCount(1);
+  });
+
+  test('files finished shop orders under the day they ended and takes pictures from the order', async ({
+    page,
+  }) => {
+    const shopOrder = (id: string, name: string, more: object) => ({
+      id,
+      name,
+      createdAt: '2026-12-10T10:00:00Z',
+      pickupAt: '2026-12-12T13:00:00Z',
+      pickupTimezone: 'Europe/Warsaw',
+      deliveredAt: null,
+      cancelledAt: null,
+      items: [{ productId: 'puder', name: 'Puder', quantity: 1, photoId: 'puder-photo' }],
+      currency: 'PLN',
+      totalGrosze: 3290,
+      ...more,
+    });
+    const reads: string[] = [];
+    page.on('request', (r) => reads.push(new URL(r.url()).pathname));
+    await page.route('**/v1/public/photos/*', (r) => r.fulfill({ status: 404 }));
+    await openOrders(page, {
+      shop: [
+        shopOrder('aaaaaaaa', 'Waiting', { status: 'accepted' }),
+        // Just past midnight in the salon, still the day before in UTC.
+        shopOrder('bbbbbbbb', 'Handed', {
+          status: 'delivered',
+          deliveredAt: '2026-12-14T23:30:00Z',
+        }),
+        shopOrder('cccccccc', 'Returned', {
+          status: 'cancelled',
+          cancelledAt: '2026-12-13T09:00:00Z',
+        }),
+        shopOrder('dddddddd', 'Old', { status: 'cancelled' }),
+      ],
+    });
+    await expect(page.getByRole('group', { name: /Waiting/ })).toBeVisible();
+    await expect.poll(() => reads).toContain('/v1/public/photos/puder-photo');
+    expect(reads.filter((path) => path.startsWith(auditBase + '/products'))).toEqual([]);
+    await page.getByRole('button', { name: o.tabDone, exact: true }).click();
+    for (const [day, name] of [
+      [t.day.today, 'Handed'],
+      ['13 декабря', 'Returned'],
+      ['10 декабря', 'Old'],
+    ] as const) {
+      const heading = page.getByRole('heading', { name: day, exact: true });
+      const group = heading.locator('..').getByRole('group');
+      await expect(group).toHaveCount(1);
+      await expect(group).toHaveAccessibleName(new RegExp(name));
+    }
+  });
 });

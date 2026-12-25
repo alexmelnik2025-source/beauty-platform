@@ -292,6 +292,7 @@ export function ToHandSection(props: {
           when={orderTime(t, props.locale, props.visit.date, props.visit.time, props.timeZone)}
           amount={validAmount(current.totalGrosze) ? money(current.totalGrosze) : '—'}
           visitName={props.visit.staff?.displayName}
+          visitStaffId={props.visit.staff?.id}
           credit={current}
           onClose={() => open(undefined)}
           onHand={
