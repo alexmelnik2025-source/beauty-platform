@@ -716,6 +716,7 @@ model Location {
   staffAlertSettings  StaffAlertSettings?
   reviews             VisitReview[]
   tillCloses          TillClose[]
+  vatSettings         VatSetting[]
   tillCardCounts      TillCardCount[]
   tillMovements       TillMovement[]
   products            Product[]
@@ -1974,6 +1975,25 @@ model VisitReview {
 /// Task 232: "Zamknij kasę" — the cash the owner or a manager counted in the till at the end of
 /// a day, beside what the visits paid in cash that day should have brought. One per salon day;
 /// counting again replaces it. Only a note — no payment systems.
+/// What the owner says about VAT, by the salon-local day it applies from; no row = never answered.
+/// Read only through reports/vat.ts. Seen only by owners.
+model VatSetting {
+  locationId           String   @map("location_id") @db.Uuid
+  fromDate             DateTime @map("from_date") @db.Date
+  vatPayer             Boolean  @map("vat_payer")
+  serviceVatPermille   Int?     @map("service_vat_permille")
+  productVatPermille   Int?     @map("product_vat_permille")
+  /// The specialist's percent is counted from the price without VAT.
+  serviceCommissionNet Boolean  @default(false) @map("service_commission_net")
+  productCommissionNet Boolean  @default(false) @map("product_commission_net")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@id([locationId, fromDate])
+  @@map("vat_setting")
+}
+
 model TillClose {
   fiscalTotalGrosze    Int?     @map("fiscal_total_grosze")
   fiscalServicesGrosze Int?     @map("fiscal_services_grosze")

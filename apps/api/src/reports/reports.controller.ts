@@ -33,10 +33,12 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { CurrentMembership, MembershipGuard } from '../organizations/membership.guard';
 import { CommissionsService } from './commissions.service';
 import {
+  dayNetSchema,
   daySummarySchema,
   salonReportSchema,
   staffCommissionsSchema,
   tillCloseSchema,
+  type DayNet,
   type SalonReport,
   type StaffCommissionsResponse,
   type TillCloseResponse,
@@ -63,6 +65,13 @@ import { ReportsService } from './reports.service';
 import { settlementSchema, finishSchema, type Finish } from './settlement';
 import { reminderActionSchema, type ReminderAction } from './shift-reminders';
 import { TillCloseService } from './till-close.service';
+import {
+  VatSettingsService,
+  vatSettingsInput,
+  vatSettingsSchema,
+  type VatSettingsInput,
+  type VatSettingsResponse,
+} from './vat-settings.service';
 
 const locationIdPipe = new ParseUUIDPipe({ exceptionFactory: () => notFound('Location') });
 const staffIdPipe = new ParseUUIDPipe({ exceptionFactory: () => notFound('Staff member') });
@@ -77,6 +86,7 @@ export class ReportsController {
     private readonly reports: ReportsService,
     private readonly till: TillCloseService,
     private readonly commissions: CommissionsService,
+    private readonly vat: VatSettingsService,
   ) {}
 
   @Get()
@@ -153,6 +163,54 @@ export class ReportsController {
     @Query(new ZodValidationPipe(dayMoneyQuery)) query: TillCloseQuery & { withSteps?: string },
   ) {
     return this.reports.daySummary(m, auth.userId, locationId, query.date, query.withSteps === '1');
+  }
+
+  @Get('day-net')
+  @ApiOperation({
+    summary: 'What a salon-local day brought and what stays with the salon, line by line',
+    description:
+      'Owners only (403 otherwise): VAT and purchase costs. The same visits, sales, shop orders and commissions as day-summary.',
+  })
+  @ApiQuery({ name: 'date', example: '2026-12-25' })
+  @ApiZodResponse(dayNetSchema)
+  dayNet(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Query(new ZodValidationPipe(tillCloseQuerySchema)) query: TillCloseQuery,
+  ): Promise<DayNet> {
+    return this.reports.dayNet(m, auth.userId, locationId, query.date);
+  }
+
+  @Get('vat-settings')
+  @ApiOperation({
+    summary: 'VAT of the location and what the percents of specialists are counted from',
+    description: 'Owners only (403 otherwise).',
+  })
+  @ApiZodResponse(vatSettingsSchema)
+  vatSettings(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+  ): Promise<VatSettingsResponse> {
+    return this.vat.get(m, locationId);
+  }
+
+  @Put('vat-settings')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Set VAT and what the percents of specialists are counted from',
+    description:
+      "Owners only (403 otherwise). A VAT payer needs both rates; percents have at most one decimal place. A field left out (or a null rate) stays as it was. The change applies from today in the salon's time and the last one of a day wins; the VAT answer of the first day also covers all earlier days, a commission base never does.",
+  })
+  @ApiZodBody(vatSettingsInput)
+  @ApiZodResponse(vatSettingsSchema)
+  setVatSettings(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Body(new ZodValidationPipe(vatSettingsInput)) body: VatSettingsInput,
+  ): Promise<VatSettingsResponse> {
+    return this.vat.set(m, auth.userId, locationId, body);
   }
 
   @Get('visits-csv')

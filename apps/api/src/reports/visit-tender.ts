@@ -1,3 +1,5 @@
+import type { PaymentMethod } from '../generated/prisma/client';
+
 /** The portion of a paid visit received at the till, excluding tips and prepaid tender. */
 export function visitTender(visit: {
   checkoutMethod?: string | null;
@@ -30,4 +32,40 @@ export function visitTender(visit: {
   const productTender = products - visit.bonusProductGrosze;
   const received = Math.max(0, service - voucher - visit.bonusServiceGrosze) + productTender;
   return { service, products, productTender, voucher, bonus, received };
+}
+
+type Tender = PaymentMethod | 'unknown' | 'voucher' | 'bonus';
+
+/** How the service and the products of a paid visit were paid, as far as one bill tells. */
+export function visitMethods(
+  visit: {
+    checkoutMethod: string | null;
+    paymentMethod: PaymentMethod | null;
+    splitCashGrosze: number;
+    bonusServiceGrosze: number;
+    bonusProductGrosze: number;
+  },
+  tender: ReturnType<typeof visitTender>,
+) {
+  const received: Tender[] = [];
+  if (tender.received > visit.splitCashGrosze) received.push(visit.paymentMethod ?? 'unknown');
+  if (visit.splitCashGrosze && !received.includes('cash')) received.push('cash');
+  const all = visit.checkoutMethod === 'voucher' && tender.voucher > 0;
+  const by = (voucher: boolean, bonus: number, money: number) => [
+    ...(money > 0 ? received : []),
+    ...(voucher ? (['voucher'] as const) : []),
+    ...(bonus ? (['bonus'] as const) : []),
+  ];
+  return {
+    service: by(
+      all ? tender.service > visit.bonusServiceGrosze : tender.voucher > 0,
+      visit.bonusServiceGrosze,
+      tender.received - tender.productTender,
+    ),
+    products: by(
+      all && tender.products > visit.bonusProductGrosze,
+      visit.bonusProductGrosze,
+      tender.productTender,
+    ),
+  };
 }

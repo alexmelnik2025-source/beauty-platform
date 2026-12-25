@@ -19951,6 +19951,180 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/day-net": {
+      "get": {
+        "description": "Owners only (403 otherwise): VAT and purchase costs. The same visits, sales, shop orders and commissions as day-summary.",
+        "operationId": "ReportsController_dayNet",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-25"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayNet"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What a salon-local day brought and what stays with the salon, line by line",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/vat-settings": {
+      "get": {
+        "description": "Owners only (403 otherwise).",
+        "operationId": "ReportsController_vatSettings",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VatSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "VAT of the location and what the percents of specialists are counted from",
+        "tags": [
+          "reports"
+        ]
+      },
+      "put": {
+        "description": "Owners only (403 otherwise). A VAT payer needs both rates; percents have at most one decimal place. A field left out (or a null rate) stays as it was. The change applies from today in the salon's time and the last one of a day wins; the VAT answer of the first day also covers all earlier days, a commission base never does.",
+        "operationId": "ReportsController_setVatSettings",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "vatPayer": {
+                    "type": "boolean"
+                  },
+                  "serviceVatPercent": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "productVatPercent": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "serviceCommissionBase": {
+                    "type": "string",
+                    "enum": [
+                      "gross",
+                      "net"
+                    ]
+                  },
+                  "productCommissionBase": {
+                    "type": "string",
+                    "enum": [
+                      "gross",
+                      "net"
+                    ]
+                  }
+                },
+                "required": [
+                  "vatPayer"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VatSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set VAT and what the percents of specialists are counted from",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/reports/visits-csv": {
       "get": {
         "description": "Same access as the report. UTF-8 with a byte order mark, \";\" between columns, decimal comma (point for en); no client contacts.",
@@ -29966,6 +30140,539 @@
         },
         "required": [
           "tags"
+        ],
+        "additionalProperties": false
+      },
+      "DayNet": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "vatConfigured": {
+            "type": "boolean",
+            "description": "false = the owner has not set VAT: net is without it"
+          },
+          "vatPayer": {
+            "nullable": true,
+            "description": "On this day; null = not set",
+            "type": "boolean"
+          },
+          "netGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Revenue − VAT − commissions − top-ups − purchase cost, in hundredths of the salon currency"
+          },
+          "revenueGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Services after discounts + products; no tips, vouchers sold or delivery, in hundredths of the salon currency"
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "method": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "cash",
+                        "card",
+                        "blik",
+                        "transfer",
+                        "other"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "unknown",
+                        "voucher",
+                        "bonus"
+                      ]
+                    }
+                  ]
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Amount, in hundredths of the salon currency"
+                }
+              },
+              "required": [
+                "method",
+                "amountGrosze"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Only those used, most money first; they add up to the revenue"
+          },
+          "vatGrosze": {
+            "nullable": true,
+            "description": "VAT of the revenue, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "commissionGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The specialists' part, without the month's top-up, in hundredths of the salon currency"
+          },
+          "monthTopUpGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The month's top-up; 0 = none that day, in hundredths of the salon currency"
+          },
+          "purchaseCostGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Purchase cost of the products sold, where known, in hundredths of the salon currency"
+          },
+          "productsWithoutCost": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Pieces sold without a purchase price: their cost is not in purchaseCostGrosze"
+          },
+          "services": {
+            "type": "object",
+            "properties": {
+              "grossGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Rung up, after discounts, with VAT, in hundredths of the salon currency"
+              },
+              "vatGrosze": {
+                "nullable": true,
+                "description": "VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "withoutVatGrosze": {
+                "nullable": true,
+                "description": "What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "commissionPercent": {
+                "nullable": true,
+                "description": "The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist)",
+                "type": "number"
+              },
+              "commissionGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The specialists' part, without the month's top-up, in hundredths of the salon currency"
+              },
+              "netGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "What stays with the salon, in hundredths of the salon currency"
+              },
+              "vatPercent": {
+                "nullable": true,
+                "type": "number"
+              },
+              "commissionBase": {
+                "type": "string",
+                "enum": [
+                  "gross",
+                  "net"
+                ],
+                "description": "The percent is counted from the price with VAT (gross) or without (net)"
+              },
+              "monthTopUpGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The month reached a higher step for all its visits: the difference for its earlier days; services only, 0 = none, in hundredths of the salon currency"
+              },
+              "purchaseCostGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Purchase cost of the products sold, where known, in hundredths of the salon currency"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "grossGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Rung up, after discounts, with VAT, in hundredths of the salon currency"
+                    },
+                    "vatGrosze": {
+                      "nullable": true,
+                      "description": "VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "withoutVatGrosze": {
+                      "nullable": true,
+                      "description": "What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "commissionPercent": {
+                      "nullable": true,
+                      "description": "The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist)",
+                      "type": "number"
+                    },
+                    "commissionGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "The specialists' part, without the month's top-up, in hundredths of the salon currency"
+                    },
+                    "netGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "What stays with the salon, in hundredths of the salon currency"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "time": {
+                      "type": "string",
+                      "description": "Salon time: the start of the visit, or the hand-over of an order"
+                    },
+                    "staffName": {
+                      "nullable": true,
+                      "description": "null = without a specialist, a shop order too",
+                      "type": "string"
+                    },
+                    "methods": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "cash",
+                              "card",
+                              "blik",
+                              "transfer",
+                              "other"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "voucher",
+                              "bonus"
+                            ]
+                          }
+                        ]
+                      },
+                      "description": "How it was paid; empty when there was nothing to pay"
+                    },
+                    "purchaseCostGrosze": {
+                      "nullable": true,
+                      "description": "null = not written with the sale; always null for a service",
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "grossGrosze",
+                    "vatGrosze",
+                    "withoutVatGrosze",
+                    "commissionPercent",
+                    "commissionGrosze",
+                    "netGrosze",
+                    "id",
+                    "name",
+                    "quantity",
+                    "time",
+                    "staffName",
+                    "methods",
+                    "purchaseCostGrosze"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Newest first; they add up to the amounts above"
+              }
+            },
+            "required": [
+              "grossGrosze",
+              "vatGrosze",
+              "withoutVatGrosze",
+              "commissionPercent",
+              "commissionGrosze",
+              "netGrosze",
+              "vatPercent",
+              "commissionBase",
+              "monthTopUpGrosze",
+              "purchaseCostGrosze",
+              "lines"
+            ],
+            "additionalProperties": false
+          },
+          "products": {
+            "type": "object",
+            "properties": {
+              "grossGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Rung up, after discounts, with VAT, in hundredths of the salon currency"
+              },
+              "vatGrosze": {
+                "nullable": true,
+                "description": "VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "withoutVatGrosze": {
+                "nullable": true,
+                "description": "What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "commissionPercent": {
+                "nullable": true,
+                "description": "The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist)",
+                "type": "number"
+              },
+              "commissionGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The specialists' part, without the month's top-up, in hundredths of the salon currency"
+              },
+              "netGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "What stays with the salon, in hundredths of the salon currency"
+              },
+              "vatPercent": {
+                "nullable": true,
+                "type": "number"
+              },
+              "commissionBase": {
+                "type": "string",
+                "enum": [
+                  "gross",
+                  "net"
+                ],
+                "description": "The percent is counted from the price with VAT (gross) or without (net)"
+              },
+              "monthTopUpGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The month reached a higher step for all its visits: the difference for its earlier days; services only, 0 = none, in hundredths of the salon currency"
+              },
+              "purchaseCostGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Purchase cost of the products sold, where known, in hundredths of the salon currency"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "grossGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Rung up, after discounts, with VAT, in hundredths of the salon currency"
+                    },
+                    "vatGrosze": {
+                      "nullable": true,
+                      "description": "VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "withoutVatGrosze": {
+                      "nullable": true,
+                      "description": "What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "commissionPercent": {
+                      "nullable": true,
+                      "description": "The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist)",
+                      "type": "number"
+                    },
+                    "commissionGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "The specialists' part, without the month's top-up, in hundredths of the salon currency"
+                    },
+                    "netGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "What stays with the salon, in hundredths of the salon currency"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "time": {
+                      "type": "string",
+                      "description": "Salon time: the start of the visit, or the hand-over of an order"
+                    },
+                    "staffName": {
+                      "nullable": true,
+                      "description": "null = without a specialist, a shop order too",
+                      "type": "string"
+                    },
+                    "methods": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "cash",
+                              "card",
+                              "blik",
+                              "transfer",
+                              "other"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "voucher",
+                              "bonus"
+                            ]
+                          }
+                        ]
+                      },
+                      "description": "How it was paid; empty when there was nothing to pay"
+                    },
+                    "purchaseCostGrosze": {
+                      "nullable": true,
+                      "description": "null = not written with the sale; always null for a service",
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "grossGrosze",
+                    "vatGrosze",
+                    "withoutVatGrosze",
+                    "commissionPercent",
+                    "commissionGrosze",
+                    "netGrosze",
+                    "id",
+                    "name",
+                    "quantity",
+                    "time",
+                    "staffName",
+                    "methods",
+                    "purchaseCostGrosze"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Newest first; they add up to the amounts above"
+              }
+            },
+            "required": [
+              "grossGrosze",
+              "vatGrosze",
+              "withoutVatGrosze",
+              "commissionPercent",
+              "commissionGrosze",
+              "netGrosze",
+              "vatPercent",
+              "commissionBase",
+              "monthTopUpGrosze",
+              "purchaseCostGrosze",
+              "lines"
+            ],
+            "additionalProperties": false
+          },
+          "tipsGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Tips: wholly the specialists', outside revenue, in hundredths of the salon currency"
+          },
+          "vouchersSoldGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Gift vouchers sold that day, outside revenue, in hundredths of the salon currency"
+          },
+          "deliveryFeesGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Courier delivery collected with orders, outside revenue, in hundredths of the salon currency"
+          }
+        },
+        "required": [
+          "date",
+          "currency",
+          "vatConfigured",
+          "vatPayer",
+          "netGrosze",
+          "revenueGrosze",
+          "payments",
+          "vatGrosze",
+          "commissionGrosze",
+          "monthTopUpGrosze",
+          "purchaseCostGrosze",
+          "productsWithoutCost",
+          "services",
+          "products",
+          "tipsGrosze",
+          "vouchersSoldGrosze",
+          "deliveryFeesGrosze"
         ],
         "additionalProperties": false
       },
@@ -45563,6 +46270,54 @@
           "name",
           "locale",
           "emailVerified"
+        ],
+        "additionalProperties": false
+      },
+      "VatSettings": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "false until the owner has saved the settings once"
+          },
+          "vatPayer": {
+            "nullable": true,
+            "description": "null until the owner has answered",
+            "type": "boolean"
+          },
+          "serviceVatPercent": {
+            "nullable": true,
+            "description": "The saved rate, else what to prefill: 8 in Poland, null (empty) elsewhere",
+            "type": "number"
+          },
+          "productVatPercent": {
+            "nullable": true,
+            "description": "The same for products: 23 in Poland",
+            "type": "number"
+          },
+          "serviceCommissionBase": {
+            "type": "string",
+            "enum": [
+              "gross",
+              "net"
+            ],
+            "description": "The specialist's percent is counted from the price with VAT (gross) or without (net)"
+          },
+          "productCommissionBase": {
+            "type": "string",
+            "enum": [
+              "gross",
+              "net"
+            ]
+          }
+        },
+        "required": [
+          "configured",
+          "vatPayer",
+          "serviceVatPercent",
+          "productVatPercent",
+          "serviceCommissionBase",
+          "productCommissionBase"
         ],
         "additionalProperties": false
       },
