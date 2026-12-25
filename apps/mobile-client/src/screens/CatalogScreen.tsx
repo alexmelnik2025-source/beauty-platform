@@ -313,7 +313,7 @@ export function CatalogScreen(props: {
     [onOpen, request],
   );
   const selectView = (next: 'map' | 'list') => {
-    leaveLocationLookup();
+    if (locationFailed) leaveLocationLookup();
     setView(next);
   };
   const showResults = !typing && locationState === 'idle';
@@ -486,9 +486,9 @@ export function CatalogScreen(props: {
         }
         ListFooterComponent={
           <View style={styles.group}>
-            {!locationFailed && (busy || typing) ? (
+            {!locationFailed && (busy || typing || locating) ? (
               <ActivityIndicator
-                accessibilityLabel={t.loading}
+                accessibilityLabel={locating ? t.catalog.locating : t.loading}
                 style={{ marginTop: 16 }}
                 color={colors.ink}
               />
