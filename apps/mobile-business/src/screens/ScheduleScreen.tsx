@@ -11,13 +11,20 @@ import {
   type TimeOffList,
   type WorkingHours,
 } from '../api';
-import { addDays, dayTitle, timeOffText, weekRows } from '../day';
+import { dateRange, dayTitle, timeOffText, weekRows } from '../day';
 import { useTeamRead } from '../team';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import {
+  addBreak,
+  DEFAULT_HOURS,
   hasLocalEndpoints,
   hoursInput,
+  type Interval,
+  joinDay,
+  likeMonday,
+  pickDate,
+  splitDay,
   timeOffStatus,
   timeOffRange,
   type TimeOffDraft,
@@ -26,7 +33,10 @@ import {
   weeklyBody,
   weekInputs,
 } from '../hours';
-import { Button, Card, colors, ErrorText, Heading } from '../ui';
+import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { monthStart } from '../week';
+import { BreakForm, HoursRow } from './HoursRow';
+import { MonthCalendar } from './MonthCalendar';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 import { StaffProfileSection } from './StaffProfileSection';
 
@@ -65,6 +75,13 @@ function sameWeek(hours: WorkingHours, days: WorkingHours['weekly']) {
   return Object.keys(saved).every((day) => saved[Number(day)] === requested[Number(day)]);
 }
 
+/** Hours by hand kept before the pickers may not be readable: the saved ones are shown then. */
+function readableEdits(edits: Record<number, string> | null) {
+  return Object.fromEntries(
+    Object.entries(edits ?? {}).filter(([, text]) => text === '' || splitDay(text)),
+  ) as Record<number, string>;
+}
+
 function offErrorField(error: unknown) {
   if (!(error instanceof ApiError) || error.status < 400 || error.status >= 500) return;
   return error.details.find(({ path }) => ['start', 'end', 'note'].includes(path))?.path;
@@ -74,8 +91,9 @@ function offErrorField(error: unknown) {
  * A specialist's schedule: weekly hours, special days and time off — the signed-in person's own,
  * or (task 95) anyone's from "Grafik zespołu". The owner or a manager changes the weekly hours
  * and time off here; a specialist only reads them (the server checks). Task 335: they also set
- * special hours for one date ("Dzień specjalny") and remove them. Task 326: from "Grafik
- * zespołu" the page starts with the specialist's profile (StaffProfileSection).
+ * special hours for one date ("Inne godziny") and remove them. The hours are picked, not typed;
+ * "Wolne lub urlop" is a page of its own with a month to pick the days from. Task 326: from
+ * "Grafik zespołu" the specialist's profile (StaffProfileSection) is below the schedule.
  */
 export function ScheduleScreen(props: {
   api: BusinessApi;
@@ -125,12 +143,15 @@ export function ScheduleScreen(props: {
     null,
   );
   const [badDay, setBadDay] = useState<number | null>(null);
-  /** Task 335: "Dzień specjalny" — the date and the hours being typed, and what to fix. */
+  /** Task 335: "Inne godziny" — the date (none picked yet: `picked` is false) and its hours. */
   const [special, setSpecial, resetSpecial] = useFormDraft<{
     date: string;
     text?: string;
-    carryFromDate?: string;
+    picked?: boolean;
   } | null>(`schedule.${staffId}.special`, null);
+  const [addingBreak, setAddingBreak] = useState(false);
+  /** The month on screen; null = the month of the picked day. */
+  const [shownMonth, setShownMonth] = useState<string | null>(null);
   // Restored drafts merge edits with server values for untouched fields.
   // Clear before the mount reads, without reloading as the user types.
   const [restoring] = useState(Boolean(weekEdits || special || form));
@@ -168,22 +189,62 @@ export function ScheduleScreen(props: {
   const { data: hours, setData: setHours } = hoursRead;
   const { data: offs, setData: setOffs } = offRead;
   const loadError = hoursRead.error || offRead.error;
-  const week = weekEdits && hours ? { ...weekInputs(hours), ...weekEdits } : null;
-  const savedHours = special && hours ? specialInput(hours, special.date) : '';
-  const carriedHours =
-    special?.carryFromDate && hours ? specialInput(hours, special.carryFromDate) : '';
-  const specialText = special?.text ?? (savedHours || carriedHours);
-  const [specialProblem, setSpecialProblem] = useState<'empty' | 'bad' | null>(null);
+  const savedWeek = hours && weekInputs(hours);
+  const week = savedWeek && { ...savedWeek, ...readableEdits(weekEdits) };
+  const weekChanged =
+    !!week &&
+    !!savedWeek &&
+    Object.keys(week).some((d) => week[Number(d)] !== savedWeek[Number(d)]);
+  /** The date's own hours if it has them, else the usual ones of that weekday. */
+  const usualText =
+    special && hours
+      ? specialInput(hours, special.date) ||
+        weekInputs(hours)[new Date(special.date).getUTCDay() || 7] ||
+        DEFAULT_HOURS
+      : '';
+  const specialText = special?.text && splitDay(special.text) ? special.text : usualText;
+  const [specialProblem, setSpecialProblem] = useState(false);
   const [removingSpecial, setRemovingSpecial] = useState<string | null>(null);
 
-  // Android "back" closes the schedule instead of the app.
+  /** The open page of "Wolne lub urlop". */
+  const page =
+    !canEdit || !hours
+      ? null
+      : special
+        ? 'hours'
+        : !form
+          ? null
+          : form.part === null
+            ? 'off'
+            : 'part';
+  function closePage() {
+    setForm(null);
+    setSpecial(null);
+    setAddingBreak(false);
+    setShownMonth(null);
+    setSpecialProblem(false);
+    setOffProblem('');
+  }
+  function goBack() {
+    if (page) {
+      if (writing.current) return;
+      setError('');
+      closePage();
+    } else onBack();
+  }
+  const latestBack = useRef(goBack);
+  useEffect(() => {
+    latestBack.current = goBack;
+  });
+
+  // Android "back" closes the open page or the schedule instead of the app.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
+      latestBack.current();
       return true;
     });
     return () => sub.remove();
-  }, [onBack]);
+  }, []);
 
   const failedWrite = useRef<'hours' | 'offs'>('hours');
   async function run(
@@ -256,12 +317,20 @@ export function ScheduleScreen(props: {
         }
       },
       s.added,
-      resetForm,
+      () => {
+        resetForm();
+        setShownMonth(null);
+      },
     );
   }
 
   async function saveWeek() {
     if (!week) return;
+    if (!weekChanged) {
+      setError('');
+      setInfo(t.rights.nothing);
+      return;
+    }
     const body = weeklyBody(week);
     if (!body.ok) return setBadDay(body.weekday);
     setBadDay(null);
@@ -309,10 +378,10 @@ export function ScheduleScreen(props: {
   async function saveSpecial() {
     if (!special || !hours) return;
     const body = specialBody(specialText);
-    if (!body.ok) return setSpecialProblem(body.problem);
+    if (!body.ok) return setSpecialProblem(true);
     if (!body.intervals.every((shift) => hasLocalEndpoints(special.date, shift, hours.timezone)))
-      return setSpecialProblem('bad');
-    setSpecialProblem(null);
+      return setSpecialProblem(true);
+    setSpecialProblem(false);
     await run(
       'hours',
       () =>
@@ -320,55 +389,78 @@ export function ScheduleScreen(props: {
           .setSpecialDay(salon.orgId, salon.locationId, staffId, special.date, body.intervals)
           .then(setHours),
       s.specialSaved,
-      resetSpecial,
+      () => {
+        resetSpecial();
+        // The reason typed on the other tabs goes with the page.
+        resetForm();
+        setShownMonth(null);
+      },
     );
   }
 
-  /** ‹ › move the special day; never before today. The field shows that day's hours, if any. */
-  const shiftSpecial = (days: number) => {
-    if (!special || !hours) return;
-    let date = addDays(special.date, days);
-    if (date < props.today) date = props.today;
-    if (date === special.date) return;
-    setSpecialProblem(null);
-    if (specialInput(hours, date)) {
-      setSpecial({ date });
-    } else if (special.text === undefined && savedHours) {
-      // Carry the previous hours by date so a return to the editor reads their latest value.
-      setSpecial({ date, carryFromDate: special.date });
-    } else {
-      setSpecial({ ...special, date });
-    }
-  };
+  function changeWeek(next: Record<number, string>) {
+    if (!savedWeek) return;
+    const edits = Object.fromEntries(
+      Object.entries(next).filter(([day, text]) => text !== savedWeek[Number(day)]),
+    ) as Record<number, string>;
+    setInfo('');
+    setWeekEdits(Object.keys(edits).length > 0 ? edits : null);
+  }
 
-  const shift = (key: 'from' | 'to', days: number) => {
-    if (!form) return;
+  function changeDay(weekday: number, text: string) {
+    if (!week) return;
+    if (badDay === weekday) setBadDay(null);
+    changeWeek({ ...week, [weekday]: text });
+  }
+
+  function toggleDay(weekday: number, on: boolean) {
+    if (!week || !savedWeek) return;
+    // A day that starts working gets its own saved hours, else those of the first working day.
+    const example = [1, 2, 3, 4, 5, 6, 7].map((day) => week[day]).find((text) => text);
+    changeDay(weekday, on ? savedWeek[weekday] || example || DEFAULT_HOURS : '');
+  }
+
+  function copyMonday() {
+    if (!week) return;
+    const next = likeMonday(week);
+    changeWeek(next);
+    // A day whose own break does not fit in Monday's hours is said at once, not only on saving.
+    const body = weeklyBody(next);
+    setBadDay(body.ok ? null : body.weekday);
+  }
+
+  function openPage(next: 'off' | 'part' | 'hours') {
+    if (!hours) return;
+    setInfo('');
+    setError('');
     setOffProblem('');
-    const next = { ...form, [key]: addDays(form[key], days) };
-    // "From" never goes before today; "to" follows "from" forward.
-    if (next.from < props.today) next.from = props.today;
-    if (next.to < next.from) next.to = next.from;
-    setForm(next);
-  };
+    setSpecialProblem(false);
+    setAddingBreak(false);
+    const from = special?.date ?? form?.from ?? props.today;
+    const picked = special ? special.picked !== false : form ? form.picked !== false : false;
+    if (next === 'hours') {
+      setSpecial({ date: from, picked });
+      return;
+    }
+    setSpecial(null);
+    setForm({
+      from,
+      to: next === 'off' && !special && form ? form.to : from,
+      note: form?.note ?? '',
+      part: next === 'off' ? null : '12:00–15:00',
+      picked,
+    });
+  }
 
-  return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
-      <View style={styles.row}>
-        <Button kind="link" label={s.back} onPress={onBack} />
-      </View>
-      <Heading>{props.staffName ? fill(s.staffTitle, { name: props.staffName }) : s.title}</Heading>
-      <Text style={styles.muted}>{salon.locationName}</Text>
-      {props.staffName && canEdit ? (
-        <Profile
-          api={api}
-          t={t}
-          salon={salon}
-          staffId={staffId}
-          ownProfile={props.ownProfile}
-          onRenamed={onRenamed}
-          onSaved={props.onSaved}
-        />
-      ) : null}
+  const removeBreak = (text: string, index: number) => {
+    const day = splitDay(text);
+    return day ? joinDay({ ...day, breaks: day.breaks.filter((_, i) => i !== index) }) : text;
+  };
+  const withTimes = (text: string, times: Interval) =>
+    joinDay({ breaks: splitDay(text)?.breaks ?? [], start: times.start, end: times.end });
+
+  const messages = (
+    <>
       {error ? <ErrorText>{error}</ErrorText> : null}
       {error === t.error.network && !loadError ? (
         <Button
@@ -400,384 +492,486 @@ export function ScheduleScreen(props: {
           {info}
         </Text>
       ) : null}
+    </>
+  );
 
-      {hours ? (
-        <>
-          <Text style={styles.section}>{s.week}</Text>
-          {canEdit && week ? (
+  const title = (
+    <>
+      <View style={styles.row}>
+        <Button kind="link" disabled={!!page && busy} label={s.back} onPress={goBack} />
+      </View>
+      <Heading>{props.staffName ? fill(s.staffTitle, { name: props.staffName }) : s.title}</Heading>
+    </>
+  );
+
+  if (page && hours) {
+    const date = special ? special.date : form!.from;
+    const last = special || form!.part !== null ? date : form!.to;
+    const picked = (special ? special.picked : form!.picked) !== false;
+    const dateProblem = page === 'off' && offProblem && offField !== 'note' ? offProblem : '';
+    // Kept as typed before the pickers, or in the wrong order: still two times to correct.
+    const partDay = splitDay(form?.part ?? '') ?? { start: '12:00', end: '15:00' };
+    return (
+      <View style={styles.page}>
+        <ScrollView
+          key="absence"
+          contentContainerStyle={styles.screen}
+          keyboardShouldPersistTaps="handled"
+        >
+          {title}
+          {messages}
+          <View accessibilityRole="tablist" style={styles.tabs}>
+            {(
+              [
+                ['off', s.off],
+                ['part', s.partDay],
+                ['hours', s.otherHours],
+              ] as const
+            ).map(([key, label]) => (
+              <Pressable
+                key={key}
+                accessibilityRole="tab"
+                accessibilityLabel={label}
+                accessibilityState={{ selected: page === key, disabled: busy }}
+                aria-selected={page === key}
+                disabled={busy}
+                onPress={() => {
+                  if (page !== key) openPage(key);
+                }}
+                style={[styles.tab, page === key && styles.tabOn]}
+              >
+                <Text style={[styles.tabText, page === key && { color: colors.card }]}>
+                  {label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <View
+            role="group"
+            accessibilityLabel={s.absence}
+            aria-invalid={!!dateProblem}
+            aria-describedby={dateProblem ? offErrorId : undefined}
+            style={[styles.calendar, !!dateProblem && { borderColor: colors.danger }]}
+          >
+            <MonthCalendar
+              month={shownMonth ?? monthStart(date)}
+              from={picked ? date : null}
+              to={picked ? last : null}
+              min={props.today}
+              locale={props.locale}
+              t={t}
+              disabled={busy}
+              onMonth={setShownMonth}
+              onPick={(day) => {
+                setShownMonth(monthStart(day));
+                setSpecialProblem(false);
+                setOffProblem('');
+                if (special) {
+                  // A day that has its own hours shows them; the chosen ones follow to other days.
+                  const own = specialInput(hours, day);
+                  setSpecial({
+                    date: day,
+                    picked: true,
+                    ...(special.text && !own ? { text: special.text } : {}),
+                  });
+                } else setForm(pickDate(form!, day));
+              }}
+            />
+            {dateProblem ? <ErrorText nativeID={offErrorId}>! {dateProblem}</ErrorText> : null}
+          </View>
+          {page === 'part' ? (
             <Card>
-              <Text style={styles.small}>{s.weekHint}</Text>
-              {weekDisplay(hours, props.locale).map((d) => (
-                <View key={d.weekday} style={styles.dateRow}>
-                  <Text style={styles.dayName}>{d.name}</Text>
-                  <FormField
-                    error={badDay === d.weekday ? fill(s.badHours, { day: d.name }) : undefined}
-                    editable={!busy}
-                    accessibilityLabel={d.name}
-                    placeholder={s.dayOff}
-                    value={week[d.weekday] ?? ''}
-                    maxLength={80}
-                    onChangeText={(text) => {
-                      if (badDay === d.weekday) setBadDay(null);
-                      setWeekEdits({ ...weekEdits, [d.weekday]: text });
-                    }}
-                    style={styles.input}
-                  />
-                </View>
-              ))}
-              <View style={styles.row}>
-                <Button label={s.saveWeek} busy={busy} onPress={() => void saveWeek()} />
-                <Button
-                  kind="link"
+              <HoursRow
+                label={s.offHours}
+                value={partDay}
+                disabled={busy}
+                error={offProblem && offField !== 'note' ? offProblem : undefined}
+                onChange={({ start, end }) => {
+                  setOffProblem('');
+                  setForm({ ...form!, part: `${start}–${end}` });
+                }}
+                t={t}
+              />
+            </Card>
+          ) : null}
+          {page === 'hours' && special ? (
+            <>
+              <Card>
+                <HoursRow
+                  label={s.specialHours}
+                  value={splitDay(specialText)}
+                  breaks={splitDay(specialText)?.breaks}
                   disabled={busy}
-                  label={s.cancel}
-                  onPress={() => {
-                    resetWeek();
-                    setBadDay(null);
+                  error={specialProblem ? s.specialBad : undefined}
+                  onChange={(times) => {
+                    setSpecialProblem(false);
+                    setSpecial({ ...special, text: withTimes(specialText, times) });
                   }}
-                />
-              </View>
-            </Card>
-          ) : (
-            <Card>
-              {weekDisplay(hours, props.locale).map((d) => (
-                <View key={d.weekday} style={styles.dayRow}>
-                  <Text style={styles.dayName}>{d.name}</Text>
-                  <Text style={d.hours ? styles.value : styles.muted}>{d.hours ?? s.dayOff}</Text>
-                </View>
-              ))}
-            </Card>
-          )}
-          {!canEdit ? (
-            <Text style={styles.small}>{s.readOnly}</Text>
-          ) : !week ? (
-            <Button
-              kind="secondary"
-              label={s.editWeek}
-              onPress={() => {
-                setInfo('');
-                setWeekEdits({});
-              }}
-            />
-          ) : null}
-
-          {hours.overrides.length > 0 || canEdit ? (
-            <Text style={styles.section}>{s.special}</Text>
-          ) : null}
-          {hours.overrides.length > 0 ? (
-            <Card>
-              {specialDisplay(hours.overrides, props.locale).map(({ day: o, title }) => (
-                <View key={o.date} style={styles.specialRow}>
-                  <View style={styles.dayRow}>
-                    <Text style={styles.dayName}>{title}</Text>
-                    <Text style={o.intervals.length ? styles.value : styles.muted}>
-                      {o.intervals.length ? hoursInput(o.intervals) : s.dayOff}
-                    </Text>
-                  </View>
-                  {/* Task 335: the date gets the usual weekly hours back. */}
-                  {canEdit && removingSpecial === o.date ? (
-                    <View style={styles.row}>
-                      <Text style={styles.muted}>{s.specialRemoveAsk}</Text>
-                      <Button
-                        kind="secondary"
-                        label={s.no}
-                        onPress={() => setRemovingSpecial(null)}
-                      />
-                      <Button
-                        label={s.yes}
-                        busy={busy}
-                        onPress={() =>
-                          void run(
-                            'hours',
-                            () =>
-                              api.removeSpecialDay(salon.orgId, salon.locationId, staffId, o.date),
-                            s.specialRemoved,
-                            () => {
-                              setHours(
-                                (current) =>
-                                  current && {
-                                    ...current,
-                                    overrides: current.overrides.filter(
-                                      (day) => day.date !== o.date,
-                                    ),
-                                  },
-                              );
-                              setRemovingSpecial(null);
-                            },
-                          )
-                        }
-                      />
-                    </View>
-                  ) : canEdit ? (
-                    <View style={styles.row}>
-                      <Button
-                        kind="link"
-                        label={s.specialRemove}
-                        a11yLabel={`${s.specialRemove}: ${title}`}
-                        onPress={() => {
-                          setInfo('');
-                          setRemovingSpecial(o.date);
-                        }}
-                      />
-                    </View>
-                  ) : null}
-                </View>
-              ))}
-            </Card>
-          ) : null}
-          {canEdit && !special ? (
-            <Button
-              kind="secondary"
-              label={s.specialAdd}
-              onPress={() => {
-                setInfo('');
-                setSpecialProblem(null);
-                setSpecial({ date: props.today });
-              }}
-            />
-          ) : null}
-          {canEdit && special ? (
-            <Card>
-              <View style={styles.dateRow}>
-                <Text style={styles.label}>{s.specialDay}</Text>
-                <View style={styles.row}>
-                  <Button
-                    kind="secondary"
-                    label="‹"
-                    a11yLabel={`${s.specialDay}: ${s.earlier}`}
-                    disabled={busy || special.date <= props.today}
-                    onPress={() => shiftSpecial(-1)}
-                  />
-                  <Text style={styles.value}>{dayTitle(special.date, props.locale)}</Text>
-                  <Button
-                    kind="secondary"
-                    label="›"
-                    a11yLabel={`${s.specialDay}: ${s.later}`}
-                    disabled={busy}
-                    onPress={() => shiftSpecial(1)}
-                  />
-                </View>
-              </View>
-              <View style={styles.dateRow}>
-                <Text style={styles.label}>{s.specialHours}</Text>
-                <FormField
-                  error={
-                    specialProblem
-                      ? specialProblem === 'empty'
-                        ? s.specialEmpty
-                        : s.specialBad
-                      : undefined
-                  }
-                  editable={!busy}
-                  accessibilityLabel={s.specialHours}
-                  placeholder="10:00–14:00"
-                  value={specialText}
-                  maxLength={80}
-                  onChangeText={(text) => {
-                    setSpecialProblem(null);
-                    setSpecial({ date: special.date, text });
+                  onRemoveBreak={(index) => {
+                    setSpecialProblem(false);
+                    setSpecial({ ...special, text: removeBreak(specialText, index) });
                   }}
-                  style={styles.input}
+                  t={t}
                 />
                 <Text style={styles.small}>{s.specialHint}</Text>
-              </View>
-              <View style={styles.row}>
-                <Button label={s.specialSave} busy={busy} onPress={() => void saveSpecial()} />
-                <Button
-                  kind="link"
+              </Card>
+              {addingBreak ? (
+                <BreakForm
+                  t={t}
                   disabled={busy}
-                  label={s.cancel}
-                  onPress={() => {
-                    resetSpecial();
-                    setSpecialProblem(null);
+                  onCancel={() => setAddingBreak(false)}
+                  onAdd={(pause) => {
+                    const text = addBreak(specialText, pause);
+                    if (text === null) return dayTitle(special.date, props.locale);
+                    setSpecial({ ...special, text });
+                    setAddingBreak(false);
+                    return null;
                   }}
                 />
-              </View>
-            </Card>
-          ) : null}
-        </>
-      ) : null}
-      {offs ? (
-        <>
-          <Text style={styles.section}>{s.timeOff}</Text>
-          {offs.length === 0 ? (
-            <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
-              {s.noTimeOff}
-            </Text>
-          ) : null}
-          {offDisplay(offs, props.locale).map(({ off: o, title }) => (
-            <Card key={o.id}>
-              <Text style={styles.value}>{title}</Text>
-              {o.note ? <Text style={styles.muted}>{o.note}</Text> : null}
-              {canEdit && removing === o.id ? (
-                <View style={styles.row}>
-                  <Text style={styles.muted}>{s.removeAsk}</Text>
-                  <Button kind="secondary" label={s.no} onPress={() => setRemoving(null)} />
-                  <Button
-                    label={s.yes}
-                    busy={busy}
-                    onPress={() =>
-                      void run(
-                        'offs',
-                        async () => {
-                          try {
-                            await api.removeTimeOff(salon.orgId, salon.locationId, staffId, o.id);
-                          } catch (e) {
-                            const latest = await offRead.reload();
-                            if (!latest || latest.some((off) => off.id === o.id)) throw e;
-                          }
-                        },
-                        t.blocks.removed,
-                        () => {
-                          setOffs((current) => current && current.filter((off) => off.id !== o.id));
-                          setRemoving(null);
-                        },
-                      )
-                    }
-                  />
-                </View>
-              ) : canEdit ? (
-                <View style={styles.row}>
-                  <Button
-                    kind="link"
-                    label={s.remove}
-                    a11yLabel={`${s.remove}: ${title}`}
-                    onPress={() => setRemoving(o.id)}
-                  />
-                </View>
-              ) : null}
-            </Card>
-          ))}
-
-          {hours && canEdit && !form ? (
-            <Button
-              kind="secondary"
-              label={s.add}
-              onPress={() => {
-                setInfo('');
-                setOffProblem('');
-                setForm({ from: props.today, to: props.today, note: '', part: null });
+              ) : (
+                <Button
+                  kind="secondary"
+                  disabled={busy}
+                  label={s.breakAdd}
+                  onPress={() => setAddingBreak(true)}
+                />
+              )}
+            </>
+          ) : (
+            <FormField
+              error={offField === 'note' && offProblem ? offProblem : undefined}
+              editable={!busy}
+              accessibilityLabel={s.note}
+              placeholder={s.note}
+              value={form?.note ?? ''}
+              maxLength={200}
+              onChangeText={(note) => {
+                if (offField === 'note') setOffProblem('');
+                setForm({ ...form!, note });
               }}
+              style={styles.input}
             />
-          ) : null}
-          {hours && canEdit && form ? (
-            <Card>
-              {/* Task 338: whole days, or a few hours of one day. */}
-              <View style={[styles.row, { marginBottom: 8 }]}>
-                <Button
-                  kind={form.part === null ? 'primary' : 'secondary'}
-                  selected={form.part === null}
-                  disabled={busy}
-                  label={s.wholeDays}
-                  onPress={() => {
-                    setOffProblem('');
-                    setForm({ ...form, part: null });
-                  }}
-                />
-                <Button
-                  kind={form.part !== null ? 'primary' : 'secondary'}
-                  selected={form.part !== null}
-                  disabled={busy}
-                  label={s.partDay}
-                  onPress={() => {
-                    setOffProblem('');
-                    setForm({ ...form, to: form.from, part: form.part ?? '' });
-                  }}
-                />
-              </View>
-              {(form.part !== null ? (['from'] as const) : (['from', 'to'] as const)).map((key) => {
-                // Task 338: one day ("Dzień") for a part of a day, "Od"/"Do" for whole days.
-                const label = form.part !== null ? s.specialDay : key === 'from' ? s.from : s.to;
-                const invalid =
-                  form.part === null &&
-                  !!offProblem &&
-                  offField === (key === 'from' ? 'start' : 'end');
-                return (
-                  <View
-                    key={key}
-                    role="group"
-                    accessibilityLabel={label}
-                    aria-invalid={invalid}
-                    aria-describedby={invalid ? offErrorId : undefined}
-                    style={[styles.dateRow, invalid && styles.invalidDate]}
-                  >
-                    <Text style={styles.label}>{label}</Text>
-                    <View style={styles.row}>
-                      <Button
-                        kind="secondary"
-                        label="‹"
-                        a11yLabel={`${label}: ${s.earlier}`}
-                        disabled={busy || form[key] <= (key === 'from' ? props.today : form.from)}
-                        onPress={() => shift(key, -1)}
-                      />
-                      <Text style={styles.value}>{dayTitle(form[key], props.locale)}</Text>
-                      <Button
-                        kind="secondary"
-                        label="›"
-                        a11yLabel={`${label}: ${s.later}`}
+          )}
+        </ScrollView>
+        {addingBreak ? null : (
+          <View style={styles.footer}>
+            <Button
+              label={
+                picked
+                  ? fill(s.saveDates, { dates: dateRange(date, last, props.locale) })
+                  : special
+                    ? s.specialSave
+                    : s.save
+              }
+              busy={busy}
+              disabled={!picked}
+              onPress={() => void (special ? saveSpecial() : save())}
+            />
+          </View>
+        )}
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.page}>
+      <ScrollView
+        key="schedule"
+        contentContainerStyle={styles.screen}
+        keyboardShouldPersistTaps="handled"
+      >
+        {title}
+        {canEdit ? null : <Text style={styles.muted}>{salon.locationName}</Text>}
+        {messages}
+
+        {hours && week ? (
+          <>
+            <Text style={styles.section}>{s.week}</Text>
+            {canEdit ? (
+              <>
+                <View style={styles.weekCard}>
+                  {weekDisplay(hours, props.locale).map((d, i) => {
+                    const text = week[d.weekday] ?? '';
+                    return (
+                      <HoursRow
+                        key={d.weekday}
+                        label={d.name}
+                        divided={i > 0}
+                        value={splitDay(text)}
+                        breaks={splitDay(text)?.breaks}
                         disabled={busy}
-                        onPress={() => shift(key, 1)}
+                        error={badDay === d.weekday ? fill(s.badHours, { day: d.name }) : undefined}
+                        onToggle={(on) => toggleDay(d.weekday, on)}
+                        onChange={(times) => changeDay(d.weekday, withTimes(text, times))}
+                        onRemoveBreak={(index) => changeDay(d.weekday, removeBreak(text, index))}
+                        t={t}
+                      />
+                    );
+                  })}
+                </View>
+                {weekChanged ? (
+                  <View style={styles.row}>
+                    <Text role="status" style={styles.small}>
+                      {t.navigation.unsaved}
+                    </Text>
+                    <Button
+                      kind="link"
+                      disabled={busy}
+                      label={s.cancel}
+                      onPress={() => {
+                        resetWeek();
+                        setBadDay(null);
+                      }}
+                    />
+                  </View>
+                ) : null}
+                <Button
+                  kind="secondary"
+                  disabled={busy || !week[1]}
+                  label={s.likeMonday}
+                  onPress={copyMonday}
+                />
+                {addingBreak ? (
+                  <BreakForm
+                    days={weekDisplay(hours, props.locale).filter((d) => week[d.weekday])}
+                    t={t}
+                    disabled={busy}
+                    onCancel={() => setAddingBreak(false)}
+                    onAdd={(pause, weekdays) => {
+                      const next = { ...week };
+                      for (const { weekday, name } of weekDisplay(hours, props.locale)) {
+                        if (!weekdays.includes(weekday)) continue;
+                        const text = addBreak(next[weekday] ?? '', pause);
+                        if (text === null) return name;
+                        next[weekday] = text;
+                      }
+                      changeWeek(next);
+                      setAddingBreak(false);
+                      return null;
+                    }}
+                  />
+                ) : (
+                  <View style={styles.actions}>
+                    <View style={{ flexGrow: 1, maxWidth: '100%' }}>
+                      <Button
+                        kind="secondary"
+                        disabled={busy || !Object.values(week).some(Boolean)}
+                        label={s.breakAdd}
+                        onPress={() => setAddingBreak(true)}
                       />
                     </View>
-                    {invalid ? <ErrorText nativeID={offErrorId}>! {offProblem}</ErrorText> : null}
+                    {offs ? (
+                      <View style={{ flexGrow: 2, maxWidth: '100%' }}>
+                        <Button
+                          kind="secondary"
+                          disabled={busy}
+                          label={s.absence}
+                          onPress={() => openPage('off')}
+                        />
+                      </View>
+                    ) : null}
                   </View>
-                );
-              })}
-              {form.part !== null ? (
-                <View style={styles.dateRow}>
-                  <Text style={styles.label}>{s.offHours}</Text>
-                  <FormField
-                    error={offField !== 'note' ? offProblem : undefined}
-                    editable={!busy}
-                    accessibilityLabel={s.offHours}
-                    placeholder="12:00–15:00"
-                    value={form.part}
-                    maxLength={20}
-                    onChangeText={(part) => {
-                      setOffProblem('');
-                      setForm({ ...form, part });
-                    }}
-                    style={styles.input}
-                  />
-                </View>
-              ) : null}
-              <FormField
-                error={offField === 'note' ? offProblem : undefined}
-                editable={!busy}
-                accessibilityLabel={s.note}
-                placeholder={s.note}
-                value={form.note}
-                maxLength={200}
-                onChangeText={(note) => {
-                  if (offField === 'note') setOffProblem('');
-                  setForm({ ...form, note });
-                }}
-                style={styles.input}
-              />
-              <View style={styles.row}>
-                <Button label={s.save} busy={busy} onPress={() => void save()} />
-                <Button
-                  kind="link"
-                  disabled={busy}
-                  label={s.cancel}
-                  onPress={() => {
-                    resetForm();
-                    setError('');
-                  }}
-                />
-              </View>
-            </Card>
-          ) : null}
-        </>
-      ) : !hours && !loadError ? (
-        <Text style={styles.muted}>{t.loading}</Text>
+                )}
+              </>
+            ) : (
+              <>
+                <Card>
+                  {weekDisplay(hours, props.locale).map((d) => (
+                    <View key={d.weekday} style={styles.dayRow}>
+                      <Text style={styles.dayName}>{d.name}</Text>
+                      <Text style={d.hours ? styles.value : styles.muted}>
+                        {d.hours ?? s.dayOff}
+                      </Text>
+                    </View>
+                  ))}
+                </Card>
+                <Text style={styles.small}>{s.readOnly}</Text>
+              </>
+            )}
+
+            {hours.overrides.length > 0 ? <Text style={styles.section}>{s.special}</Text> : null}
+            {hours.overrides.length > 0 ? (
+              <Card>
+                {specialDisplay(hours.overrides, props.locale).map(({ day: o, title }) => (
+                  <View key={o.date} style={styles.specialRow}>
+                    <View style={styles.dayRow}>
+                      <Text style={styles.dayName}>{title}</Text>
+                      <Text style={o.intervals.length ? styles.value : styles.muted}>
+                        {o.intervals.length ? hoursInput(o.intervals) : s.dayOff}
+                      </Text>
+                    </View>
+                    {/* Task 335: the date gets the usual weekly hours back. */}
+                    {canEdit && removingSpecial === o.date ? (
+                      <View style={styles.row}>
+                        <Text style={styles.muted}>{s.specialRemoveAsk}</Text>
+                        <Button
+                          kind="secondary"
+                          label={s.no}
+                          onPress={() => setRemovingSpecial(null)}
+                        />
+                        <Button
+                          label={s.yes}
+                          busy={busy}
+                          onPress={() =>
+                            void run(
+                              'hours',
+                              () =>
+                                api.removeSpecialDay(
+                                  salon.orgId,
+                                  salon.locationId,
+                                  staffId,
+                                  o.date,
+                                ),
+                              s.specialRemoved,
+                              () => {
+                                setHours(
+                                  (current) =>
+                                    current && {
+                                      ...current,
+                                      overrides: current.overrides.filter(
+                                        (day) => day.date !== o.date,
+                                      ),
+                                    },
+                                );
+                                setRemovingSpecial(null);
+                              },
+                            )
+                          }
+                        />
+                      </View>
+                    ) : canEdit ? (
+                      <View style={styles.row}>
+                        <Button
+                          kind="link"
+                          label={s.specialRemove}
+                          a11yLabel={`${s.specialRemove}: ${title}`}
+                          onPress={() => {
+                            setInfo('');
+                            setRemovingSpecial(o.date);
+                          }}
+                        />
+                      </View>
+                    ) : null}
+                  </View>
+                ))}
+              </Card>
+            ) : null}
+          </>
+        ) : null}
+        {offs ? (
+          <>
+            {offs.length > 0 || !canEdit ? <Text style={styles.section}>{s.timeOff}</Text> : null}
+            {offs.length === 0 && !canEdit ? (
+              <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+                {s.noTimeOff}
+              </Text>
+            ) : null}
+            {offDisplay(offs, props.locale).map(({ off: o, title }) => (
+              <Card key={o.id}>
+                <Text style={styles.value}>{title}</Text>
+                {o.note ? <Text style={styles.muted}>{o.note}</Text> : null}
+                {canEdit && removing === o.id ? (
+                  <View style={styles.row}>
+                    <Text style={styles.muted}>{s.removeAsk}</Text>
+                    <Button kind="secondary" label={s.no} onPress={() => setRemoving(null)} />
+                    <Button
+                      label={s.yes}
+                      busy={busy}
+                      onPress={() =>
+                        void run(
+                          'offs',
+                          async () => {
+                            try {
+                              await api.removeTimeOff(salon.orgId, salon.locationId, staffId, o.id);
+                            } catch (e) {
+                              const latest = await offRead.reload();
+                              if (!latest || latest.some((off) => off.id === o.id)) throw e;
+                            }
+                          },
+                          t.blocks.removed,
+                          () => {
+                            setOffs(
+                              (current) => current && current.filter((off) => off.id !== o.id),
+                            );
+                            setRemoving(null);
+                          },
+                        )
+                      }
+                    />
+                  </View>
+                ) : canEdit ? (
+                  <View style={styles.row}>
+                    <Button
+                      kind="link"
+                      label={s.remove}
+                      a11yLabel={`${s.remove}: ${title}`}
+                      onPress={() => setRemoving(o.id)}
+                    />
+                  </View>
+                ) : null}
+              </Card>
+            ))}
+          </>
+        ) : !hours && !loadError ? (
+          <Text style={styles.muted}>{t.loading}</Text>
+        ) : null}
+        {props.staffName && canEdit ? (
+          <Profile
+            api={api}
+            t={t}
+            salon={salon}
+            staffId={staffId}
+            ownProfile={props.ownProfile}
+            onRenamed={onRenamed}
+            onSaved={props.onSaved}
+          />
+        ) : null}
+      </ScrollView>
+      {canEdit && week && !addingBreak ? (
+        <View style={styles.footer}>
+          <Button label={s.saveWeek} busy={busy} onPress={() => void saveWeek()} />
+        </View>
       ) : null}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { padding: 20, gap: 12 },
+  page: { flex: 1 },
+  footer: { padding: 12, backgroundColor: colors.card },
+  weekCard: {
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+  },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tabs: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    padding: 4,
+    borderRadius: 14,
+    backgroundColor: colors.soft,
+  },
+  tab: {
+    flexGrow: 1,
+    maxWidth: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    borderRadius: 10,
+  },
+  tabOn: { backgroundColor: colors.ink },
+  tabText: { fontSize: 15, fontWeight: '600', textAlign: 'center', color: colors.ink },
+  calendar: {
+    padding: 8,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+  },
+  screen: { padding: 16, gap: 12 },
   row: { maxWidth: '100%', flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   section: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   dayRow: {
@@ -789,10 +983,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   dayName: { maxWidth: '100%', fontSize: 15, color: colors.ink, textTransform: 'capitalize' },
-  dateRow: { gap: 4, marginBottom: 8 },
-  invalidDate: { borderWidth: 1, borderColor: colors.danger, padding: 8, borderRadius: 12 },
   specialRow: { paddingVertical: 2 },
-  label: { fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   value: { maxWidth: '100%', fontSize: 15, color: colors.ink, flexShrink: 1 },
   muted: { maxWidth: '100%', color: colors.muted, fontSize: 15 },
   small: { color: colors.muted, fontSize: 13 },

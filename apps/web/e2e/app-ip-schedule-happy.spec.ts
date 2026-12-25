@@ -8,6 +8,7 @@ import {
   scaleAuditText,
 } from './audit-business';
 import { openBusinessMenu, openBusinessTeamHours, serveApp } from './mobile-app';
+import { hoursRow, pickDay, saveDates, setHours } from './schedule-form';
 
 test.use({
   viewport: { width: 320, height: 740 },
@@ -82,34 +83,35 @@ test('checks new leave against the latest absences, including the repeated hour'
   await page.goto(app.url);
   await openBusinessTeamHours(page);
   await button(page, 'Anna').click();
-  const empty = page.getByRole('status').filter({ hasText: s.noTimeOff });
-  await scaleAuditText(page, empty);
-  await expectAuditTextFits(empty);
+  const absence = button(page, s.absence);
+  await scaleAuditText(page, absence.getByText(s.absence));
+  await expectAuditTextFits(absence);
   await expect(page.getByText(s.dayOff, { exact: true })).toHaveCount(6);
   saved.push(existing); // A change since this screen was opened.
-  await button(page, s.add).click();
-  await button(page, s.save).click();
-  const endDate = page.getByRole('group', { name: s.to, exact: true });
+  await absence.click();
+  await pickDay(page, '2026-10-25');
+  await saveDates(page).click();
+  const endDate = page.getByRole('group', { name: s.absence, exact: true });
   await expect(endDate).toHaveAccessibleDescription('! ' + pl.touch.overlap);
   await expectAuditTextFits(endDate.getByRole('alert'));
-  await button(page, s.partDay).click();
-  const part = field(page, s.offHours);
-  await part.fill('02:10–03:00');
-  const save = button(page, s.save);
+  await page.getByRole('tab', { name: s.partDay, exact: true }).click();
+  const part = hoursRow(page, s.offHours);
+  await setHours(page, s.offHours, '02:10', '03:00');
+  const save = saveDates(page);
   await save.click();
   await expect(part).toHaveAccessibleDescription('! ' + pl.touch.overlap);
   expect(posts).toBe(0);
-  await part.fill('02:10–02:50');
+  await setHours(page, s.offHours, '02:10', '02:50');
   const note = field(page, s.note);
   await note.fill('Przerwa');
-  await expectTouchTarget(part);
+  for (const time of await part.getByRole('button').all()) await expectTouchTarget(time);
   await expectTouchTarget(save);
   await doubleTap(save);
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(note).toHaveValue('Przerwa');
-  await expect(part).toHaveValue('02:10–02:50');
+  await expect(part).toContainText('02:10–02:50');
   await save.click();
-  await expect(page.getByRole('status')).toHaveText(s.added);
+  await expect(page.getByRole('status').filter({ hasText: s.added })).toBeVisible();
   expect(posts).toBe(1);
 });
 

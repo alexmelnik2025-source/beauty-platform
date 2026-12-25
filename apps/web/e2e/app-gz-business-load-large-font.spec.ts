@@ -8,6 +8,7 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { openBusinessTeamHours } from './mobile-app';
+import { pickLastDay, saveDates, setHours } from './schedule-form';
 
 const url = useAuditPreview();
 test.use({
@@ -79,11 +80,12 @@ test('schedule at 200% keeps editing actions accessible', async ({ page }) => {
   await button('Anna').click();
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
   const s = pl.schedule;
-  await tap(button(s.editWeek));
-  await page.getByRole('textbox', { name: 'wtorek' }).fill('9-17');
+  await setHours(page, 'wtorek', '09:00', '17:00');
   await expectAuditTextFits(button(s.saveWeek));
   await tap(button(s.cancel));
-  await tap(button(s.specialAdd));
-  await tap(button(s.specialDay + ': ' + s.later));
+  await tap(button(s.absence));
+  await tap(page.getByRole('tab', { name: s.otherHours, exact: true }));
   await expectAuditTextFits(button(s.specialSave));
+  await pickLastDay(page);
+  await expectAuditTextFits(saveDates(page));
 });

@@ -8,7 +8,24 @@ import { ApiError, type MemberList, type PermissionCatalog, type StaffCategoryLi
  */
 
 export type PermissionKey = PermissionCatalog['permissions'][number]['key'];
+export type SectionKey = PermissionCatalog['sections'][number];
 export type PermissionMap = Partial<Record<PermissionKey, boolean>>;
+/** The three levels the server knows for a staff member (apps/api, organizations/permissions.ts). */
+export const STAFF_LEVELS = ['specialist', 'specialist_pro', 'reception'] as const;
+export type StaffLevel = (typeof STAFF_LEVELS)[number];
+/** What one save sets for a person: their level, category and personal exceptions. */
+export interface MemberRights {
+  access: StaffLevel;
+  categoryId: string | null;
+  overrides: Member['overrides'];
+}
+/** Only explicit choices are kept, so they can be shown over the latest saved rights. */
+export interface MemberDraft {
+  /** A level was picked: start from it alone, without the saved category and exceptions. */
+  level?: StaffLevel;
+  categoryId?: string | null;
+  exceptions?: Partial<Record<PermissionKey | SectionKey, Exception>>;
+}
 type Member = MemberList[number];
 type Category = StaffCategoryList[number];
 
@@ -42,7 +59,10 @@ export function categoryBody(
 /** One exception: as in the category (no key), yes or no. */
 export type Exception = 'category' | 'yes' | 'no';
 
-export function exceptionOf(overrides: PermissionMap, key: PermissionKey): Exception {
+export function exceptionOf(
+  overrides: Member['overrides'],
+  key: PermissionKey | SectionKey,
+): Exception {
   const value = overrides[key];
   return value === undefined ? 'category' : value ? 'yes' : 'no';
 }
@@ -60,10 +80,10 @@ export function withException(
 
 /** Apply the editor's changes once, retaining stored exceptions outside the current catalog. */
 export function applyExceptionDraft(
-  saved: PermissionMap,
-  catalog: PermissionCatalog['permissions'],
-  changes?: Partial<Record<PermissionKey, Exception>>,
-): PermissionMap {
+  saved: Member['overrides'],
+  catalog: { key: PermissionKey | SectionKey; default?: boolean }[],
+  changes?: MemberDraft['exceptions'],
+): Member['overrides'] {
   if (!changes) return saved;
   const overrides = { ...saved };
   for (const { key } of catalog) {
@@ -105,31 +125,96 @@ export function overrideLabel(key: string, t: Dictionary): string | undefined {
   return labels[key];
 }
 
-/** Specialists with an account in this salon, by name (owners and managers may do everything). */
+/** Memberships from before the levels are ordinary specialists. */
+export function levelOf(member: Pick<Member, 'access'>): StaffLevel {
+  return STAFF_LEVELS.find((level) => level === member.access) ?? 'specialist';
+}
+
+export function memberRights(member: Member): MemberRights {
+  return {
+    access: levelOf(member),
+    categoryId: member.staffCategoryId ?? null,
+    overrides: member.overrides,
+  };
+}
+
+/** The person's rights with the choices that are not saved yet. */
+export function draftRights(
+  member: Member,
+  catalog: PermissionCatalog,
+  draft: MemberDraft | null,
+): MemberRights {
+  const saved = memberRights(member);
+  const base = draft?.level ? { access: draft.level, categoryId: null, overrides: {} } : saved;
+  return {
+    access: base.access,
+    categoryId: draft?.categoryId === undefined ? base.categoryId : draft.categoryId,
+    overrides: applyExceptionDraft(
+      base.overrides,
+      [...catalog.permissions, ...(catalog.sections ?? []).map((key) => ({ key }))],
+      draft?.exceptions,
+    ),
+  };
+}
+
+/**
+ * The person may do something else than their level alone gives (a category, or an exception that
+ * changes a default), so no level may be shown as theirs. The opened sections are what
+ * "Specjalista Pro" is; the server ignores categories and exceptions at the reception.
+ */
+export function isCustom(
+  rights: MemberRights,
+  catalog: Pick<PermissionCatalog, 'permissions'>,
+): boolean {
+  if (rights.access === 'reception') return false;
+  return (
+    rights.categoryId !== null ||
+    catalog.permissions.some(
+      ({ key, default: value }) => (rights.overrides[key] ?? value) !== value,
+    )
+  );
+}
+
+/** Picking a level gives exactly that level; picking the saved one drops the unsaved choices. */
+export function pickLevel(
+  member: Member,
+  catalog: PermissionCatalog,
+  level: StaffLevel,
+): MemberDraft | null {
+  const saved = memberRights(member);
+  return saved.access === level && !isCustom(saved, catalog) ? null : { level };
+}
+
+/** Staff with an account in this salon, by name (owners and managers may do everything). */
 export function specialistsWithAccess(members: MemberList, locationId: string): MemberList {
   return members
     .filter(
       (m) =>
         m.role === 'staff' &&
-        (m.access == null || m.access === 'specialist' || m.access === 'specialist_pro') &&
+        (m.access == null || STAFF_LEVELS.some((level) => level === m.access)) &&
         m.status === 'active' &&
         m.locationIds.includes(locationId),
     )
     .sort((a, b) => a.user.name.localeCompare(b.user.name));
 }
 
-const sameMap = (a: PermissionMap, b: PermissionMap) => {
+const sameMap = (a: Member['overrides'], b: Member['overrides']) => {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<PermissionKey>;
   return [...keys].every((k) => a[k] === b[k]);
 };
 
-/** Nothing to send when the category and the exceptions are what the server has. */
+/** Nothing to send when the level, the category and the exceptions are what the server has. */
 export function memberUnchanged(
   member: Member,
   categoryId: string | null,
-  overrides: PermissionMap,
+  overrides: Member['overrides'],
+  access: StaffLevel = levelOf(member),
 ): boolean {
-  return member.staffCategoryId === categoryId && sameMap(member.overrides, overrides);
+  return (
+    levelOf(member) === access &&
+    member.staffCategoryId === categoryId &&
+    sameMap(member.overrides, overrides)
+  );
 }
 
 /** Someone else saved it meanwhile (the version did not match). */

@@ -92,6 +92,7 @@ for (const [locale, width] of [
         return route.fulfill({ json: person });
       });
       await change.click();
+      await button(page, r.tune).click();
       const allow = page.getByRole('radio', {
         name: r.names.viewClientContacts + ': ' + r.allow,
         exact: true,

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, expectAuditTextFits, installAuditSession } from './audit-business';
 import { openBusinessTeamHours, serveApp } from './mobile-app';
+import { expectHours, hoursRow, setHours } from './schedule-form';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -84,21 +85,20 @@ for (const width of [320, 1280]) {
       await openBusinessTeamHours(page);
       await button(page, 'Anna').click();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-      await expectAuditTextFits(page.getByText(s.noTimeOff, { exact: true }));
-      await button(page, s.editWeek).click();
-      const monday = page.getByRole('textbox', { name: /^poniedziałek$/i });
-      const tuesday = page.getByRole('textbox', { name: /^wtorek$/i });
-      await monday.fill('');
-      await tuesday.fill('20-6');
+      await expectAuditTextFits(button(page, s.absence));
+      const monday = hoursRow(page, 'poniedziałek').getByRole('switch');
+      const tuesday = hoursRow(page, 'wtorek');
+      await monday.click();
+      await setHours(page, 'wtorek', '20:00', '06:00');
       await button(page, s.saveWeek).click();
       await expect(tuesday).toHaveAttribute('aria-invalid', 'true');
-      await tuesday.fill('6-20');
+      await setHours(page, 'wtorek', '06:00', '20:00');
       await button(page, s.saveWeek).click();
       await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
         pl.offline.title,
       );
-      await expect(tuesday).toHaveValue('6-20');
-      await expect(monday).toHaveValue('');
+      await expectHours(page, 'wtorek', '06:00', '20:00');
+      await expect(monday).not.toBeChecked();
       await button(page, s.saveWeek).click();
       await expect(page.getByText(s.weekSaved, { exact: true })).toBeVisible();
       const body = { days: [{ weekday: 2, intervals: [{ start: '06:00', end: '20:00' }] }] };

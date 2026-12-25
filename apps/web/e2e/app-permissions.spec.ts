@@ -145,6 +145,8 @@ test('business app: the owner sets what a specialist may do', async ({ browser, 
 
     // ── 330: Kasia gets the category and one exception ─────────────────────
     await phone.getByRole('button', { name: 'Zmień: Kasia Nowak' }).click();
+    await expect(phone.getByRole('radio', { name: 'Specjalista', exact: true })).toBeChecked();
+    await phone.getByRole('button', { name: 'Ustaw osobno', exact: true }).click();
     await phone.getByRole('button', { name: 'Senior', exact: true }).click();
     await phone.getByRole('radio', { name: 'Widzi ceny i swoje wyniki: Tak' }).click();
     await shot(phone, '330-business-app-rights-person');
@@ -168,7 +170,7 @@ test('business app: the owner sets what a specialist may do', async ({ browser, 
     await phone.getByRole('button', { name: 'Usuń kategorię: Senior' }).click();
     await phone.getByRole('button', { name: 'Tak, usuń' }).click();
     await expect(phone.getByText('Kategoria usunięta.')).toBeVisible();
-    await expect(phone.getByText('Uprawnienia domyślne')).toBeVisible();
+    await expect(phone.getByText('Specjalista · Ustawione osobno', { exact: true })).toBeVisible();
     await shot(phone, '331a-business-app-rights-deleted');
     await context.close();
   } finally {

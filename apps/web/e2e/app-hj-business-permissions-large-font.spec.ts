@@ -127,6 +127,10 @@ test('member permissions expand and can be changed at 200%', async ({ page }) =>
   await expect(details).toHaveAttribute('aria-expanded', 'true');
   await expectAuditTextFits(page.getByText(name, { exact: true }));
   await button(t.rights.change + ': ' + name).click();
+  for (const level of Object.values(t.rights.levels))
+    await fits(page.getByRole('radio', { name: level, exact: true }));
+  await fits(button(t.rights.tune));
+  await button(t.rights.tune).click();
   const allow = page.getByRole('radio', {
     name: t.rights.names.viewClientContacts + ': ' + t.rights.allow,
     exact: true,

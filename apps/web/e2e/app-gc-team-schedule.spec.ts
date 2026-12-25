@@ -6,6 +6,7 @@ import { freshAddress } from './addresses';
 import { expectAuditTextFits, scaleAuditText } from './audit-business';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { addBreak, hoursRow, pickDay, saveDates, setHours } from './schedule-form';
 
 async function createSalon(api: APIRequestContext) {
   const account = { email: `gc-${randomUUID()}@example.com`, password: randomUUID() };
@@ -81,35 +82,40 @@ test('a specialist without services can change shifts, retry a lost response and
     await expectAuditTextFits(button(staff.name).getByText(staff.name));
     await button(staff.name).click();
     await expectAuditTextFits(text(pl.staffProfile.noServices));
-    await button(s.editWeek).click();
-    const day = page.getByLabel(weekdayName(weekday, 'pl'), { exact: true });
+    const dayName = weekdayName(weekday, 'pl');
+    const day = hoursRow(page, dayName);
     let puts = 0;
     await page.route('**' + staff.path + '/working-hours', (route) => {
       if (route.request().method() === 'PUT' && ++puts === 1)
         return route.abort('internetdisconnected');
       return route.continue();
     });
-    await day.fill('9–13, 12–18');
+    await setHours(page, dayName, '18:00', '09:00');
     await button(s.saveWeek).click();
     await expect(day).toHaveAttribute('aria-invalid', 'true');
     expect(puts).toBe(0);
-    await day.fill('9–13, 14–18');
+    await setHours(page, dayName, '09:00', '18:00');
+    await addBreak(page, '13:00', '14:00');
     await doubleTap(button(s.saveWeek));
     await expect(text(pl.offline.title)).toBeVisible();
-    await expect(day).toHaveValue('9–13, 14–18');
+    await expect(day).toContainText('09:00–18:00');
+    await expect(day).toContainText('13:00–14:00');
     await doubleTap(button(s.saveWeek));
-    await expectAuditTextFits(text('09:00–13:00, 14:00–18:00'));
+    await expect(text(s.weekSaved)).toBeVisible();
+    await expectAuditTextFits(day.getByText(s.break + ' 13:00–14:00', { exact: true }));
     expect(puts).toBe(2);
 
-    await button(s.add).click();
-    await button(s.partDay).click();
-    const part = page.getByLabel(s.offHours, { exact: true });
-    await part.fill('11–12');
-    await button(s.save).click();
+    await button(s.absence).click();
+    await page.getByRole('tab', { name: s.partDay, exact: true }).click();
+    const part = hoursRow(page, s.offHours);
+    const save = saveDates(page);
+    await pickDay(page, today);
+    await setHours(page, s.offHours, '11:00', '12:00');
+    await save.click();
     await expect(part).toHaveAccessibleDescription('! ' + pl.newVisit.problem.outsideHours);
-    await button(s.specialDay + ': ' + s.later).click();
-    await part.fill('12–15');
-    await button(s.save).click();
+    await pickDay(page, tomorrow);
+    await setHours(page, s.offHours, '12:00', '15:00');
+    await save.click();
     await expect(part).toHaveAccessibleDescription('! ' + pl.newVisit.problem.outsideHours);
     let posts = 0;
     await page.route('**' + staff.path + '/time-off', async (route) => {
@@ -119,11 +125,11 @@ test('a specialist without services can change shifts, retry a lost response and
       await expect(committed).toBeOK();
       await route.abort('connectionreset');
     });
-    await part.fill('15–16');
-    await doubleTap(button(s.save));
+    await setHours(page, s.offHours, '15:00', '16:00');
+    await doubleTap(save);
     await expect(text(pl.offline.title)).toBeVisible();
-    await expect(part).toHaveValue('15–16');
-    await doubleTap(button(s.save));
+    await expect(part).toContainText('15:00–16:00');
+    await doubleTap(save);
     await expect(text(s.added)).toBeVisible();
     expect(posts).toBe(1);
     const saved = await request.get(staff.path + '/time-off', { headers: staff.headers });

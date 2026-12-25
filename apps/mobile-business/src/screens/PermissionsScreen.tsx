@@ -16,15 +16,24 @@ import {
   categoryMatches,
   categoryForm,
   changedMeanwhile,
+  draftRights,
   effective,
   exceptionOf,
+  isCustom,
+  levelOf,
+  memberRights,
   memberUnchanged,
   overrideLabel,
+  pickLevel,
   specialistsWithAccess,
-  applyExceptionDraft,
+  STAFF_LEVELS,
   type Exception,
+  type MemberDraft,
+  type MemberRights,
   type PermissionMap,
   type PermissionKey,
+  type SectionKey,
+  type StaffLevel,
 } from '../rights';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { permissionDifferences } from './permissionDifferences';
@@ -40,24 +49,21 @@ function permissionLabel(key: string, t: Dictionary) {
 
 type Category = StaffCategoryList[number];
 type Member = MemberList[number];
-type Editor = { kind: 'member' | 'category'; id: string };
-type MemberDraft = {
-  categoryId?: string | null;
-  exceptions?: Partial<Record<PermissionKey, Exception>>;
-};
+/** `tune`: "Ustaw osobno" of the person is open. */
+type Editor = { kind: 'member' | 'category'; id: string; tune?: boolean };
 type CategoryDraft = {
   attempted?: { name: string; permissions: PermissionMap };
   name?: string;
   permissions?: PermissionMap;
 };
 
-function permissionChange<T>(
-  changes: Partial<Record<PermissionKey, T>> | undefined,
-  key: PermissionKey,
+function permissionChange<K extends string, T>(
+  changes: Partial<Record<K, T>> | undefined,
+  key: K,
   value: T,
   saved: T,
 ) {
-  const next = { ...changes };
+  const next: Partial<Record<K, T>> = { ...changes };
   if (value === saved) delete next[key];
   else next[key] = value;
   return next;
@@ -80,8 +86,9 @@ interface Props {
 
 /**
  * Tasks 330–331: "Uprawnienia" from "Zespół" — like "Dostęp i uprawnienia" in the cabinet.
- * The owner gives each specialist with an account a category of rights and personal exceptions
- * (as in the category / yes / no), and keeps the categories ("Senior"): name, ticks,
+ * The owner gives each person with an account one of three levels; "Ustaw osobno" holds the
+ * sections of "Specjalista Pro", the category of rights and personal exceptions
+ * (as in the category / yes / no). The owner also keeps the categories ("Senior"): name, ticks,
  * delete. A manager sees the same and changes nothing (the server allows the owner only).
  */
 export function PermissionsScreen(props: Props) {
@@ -137,22 +144,21 @@ function SalonPermissions(props: Props) {
     () => (memberId ? people.find((person) => person.membershipId === memberId) : undefined),
     [people, memberId],
   );
-  const overrides = useMemo(
-    () =>
-      member && catalog
-        ? applyExceptionDraft(member.overrides, catalog, memberDraft?.exceptions)
-        : undefined,
-    [member, catalog, memberDraft?.exceptions],
+  const rights = useMemo(
+    () => (member && access ? draftRights(member, access, memberDraft) : undefined),
+    [member, access, memberDraft],
   );
-  const selectedCategory = memberDraft?.categoryId;
   const editing = member &&
-    overrides && {
+    rights && {
+      ...rights,
       id: member.membershipId,
+      // A category deleted meanwhile cannot be given any more.
       categoryId:
-        selectedCategory === null || (selectedCategory && categoriesById.has(selectedCategory))
-          ? selectedCategory
-          : member.staffCategoryId,
-      overrides,
+        rights.categoryId === null || categoriesById.has(rights.categoryId)
+          ? rights.categoryId
+          : memberDraft?.level
+            ? null
+            : member.staffCategoryId,
     };
   const savedCategory = useMemo(() => {
     if (!catalog || !categoryId) return null;
@@ -205,13 +211,24 @@ function SalonPermissions(props: Props) {
     return () => scope.abort();
   }, [load]);
 
+  const personOpen = !!editing;
+  const tuning = personOpen && !!editor?.tune && rights?.access !== 'reception';
+  /** One step back: "Ustaw osobno" → the person → the list → the team. Choices stay as a draft. */
+  const goBack = useCallback(() => {
+    if (pending.current) return;
+    setError('');
+    if (tuning) setEditor((current) => current && { ...current, tune: false });
+    else if (personOpen) setEditor(null);
+    else onBack();
+  }, [tuning, personOpen, setEditor, onBack]);
+
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
+      goBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack]);
+  }, [goBack]);
 
   async function run(
     action: () => Promise<Directory>,
@@ -272,7 +289,7 @@ function SalonPermissions(props: Props) {
 
   async function saveMember(member: Member) {
     if (!editing) return;
-    if (memberUnchanged(member, editing.categoryId, editing.overrides)) {
+    if (memberUnchanged(member, editing.categoryId, editing.overrides, editing.access)) {
       closeEditor();
       setInfo(r.nothing);
       return;
@@ -281,6 +298,7 @@ function SalonPermissions(props: Props) {
       async () => {
         const saved = await api.setMemberPermissions(salon.orgId, member.membershipId, {
           version: member.version,
+          ...(editing.access === levelOf(member) ? {} : { access: editing.access }),
           staffCategoryId: editing.categoryId,
           overrides: editing.overrides,
         });
@@ -306,7 +324,7 @@ function SalonPermissions(props: Props) {
         current.people.some(
           (person) =>
             person.membershipId === member.membershipId &&
-            memberUnchanged(person, editing.categoryId, editing.overrides),
+            memberUnchanged(person, editing.categoryId, editing.overrides, editing.access),
         ),
     );
   }
@@ -387,19 +405,26 @@ function SalonPermissions(props: Props) {
     [setEditor],
   );
 
+  const selectLevel = useCallback(
+    (level: StaffLevel) => {
+      if (member && access) setMemberDraft(pickLevel(member, access, level));
+    },
+    [member, access, setMemberDraft],
+  );
+
   const selectMemberCategory = useCallback(
     (id: string | null) => {
       if (!member) return;
       setMemberDraft((current) => ({
         ...current,
-        categoryId: id === member.staffCategoryId ? undefined : id,
+        categoryId: id === (current?.level ? null : member.staffCategoryId) ? undefined : id,
       }));
     },
     [member, setMemberDraft],
   );
 
   const changeException = useCallback(
-    (permission: PermissionKey, value: Exception) => {
+    (permission: PermissionKey | SectionKey, value: Exception) => {
       if (!member) return;
       setMemberDraft((current) => ({
         ...current,
@@ -407,7 +432,7 @@ function SalonPermissions(props: Props) {
           current?.exceptions,
           permission,
           value,
-          exceptionOf(member.overrides, permission),
+          exceptionOf(current?.level ? {} : member.overrides, permission),
         ),
       }));
     },
@@ -436,61 +461,185 @@ function SalonPermissions(props: Props) {
   );
 
   function memberCard(member: Member) {
-    const open = editing?.id === member.membershipId ? editing : null;
+    if (!access) return null;
+    return (
+      <MemberSummary
+        key={member.membershipId}
+        member={member}
+        category={categoriesById.get(member.staffCategoryId ?? '') ?? null}
+        catalog={access}
+        expanded={expandedId === member.membershipId}
+        onExpand={setExpandedId}
+        t={t}
+        onEdit={isOwner ? editMember : undefined}
+        disabled={busy}
+      />
+    );
+  }
+
+  /** "Ustaw osobno": the opened sections, the category and the exceptions of one person. */
+  function fineTuning(open: MemberRights) {
     if (!access || !catalog) return null;
-    if (!open) {
-      return (
-        <MemberSummary
-          key={member.membershipId}
-          member={member}
-          category={categoriesById.get(member.staffCategoryId ?? '') ?? null}
-          catalog={access}
-          expanded={expandedId === member.membershipId}
-          onExpand={setExpandedId}
-          t={t}
-          onEdit={isOwner ? editMember : undefined}
-          disabled={busy}
-        />
-      );
-    }
     const chosen = (open.categoryId && categoriesById.get(open.categoryId)) || null;
     const now = effective(catalog, chosen, open.overrides);
+    const sections = open.access === 'specialist_pro' ? (access.sections ?? []) : [];
     return (
-      <Card key={member.membershipId}>
-        <Text style={styles.name}>{member.user.name}</Text>
-        <Text style={styles.label}>{r.category}</Text>
-        <CategoryPicker
-          categories={categories}
-          defaultLabel={r.defaultPerms}
-          selected={open.categoryId}
-          busy={busy}
-          onSelect={selectMemberCategory}
-        />
-        <Text style={[styles.label, { marginTop: 12 }]}>{r.exceptions}</Text>
-        {catalog.map(({ key }) => (
-          <MemberPermission
-            key={key}
-            permission={key}
-            label={permissionLabel(key, t)}
-            r={r}
-            allowed={now[key]}
-            value={exceptionOf(open.overrides, key)}
-            busy={busy}
-            onChange={changeException}
-          />
-        ))}
-        {!memberUnchanged(member, open.categoryId, open.overrides) ? (
-          <Text role="status" style={styles.label}>
-            {t.navigation.unsaved}
+      <>
+        {sections.length > 0 ? (
+          <Card>
+            <Text style={styles.label}>{r.sections}</Text>
+            {sections.map((key) => (
+              <CategoryPermission
+                key={key}
+                permission={key}
+                label={permissionLabel(key, t)}
+                on={open.overrides[key] === true}
+                busy={busy}
+                onChange={toggleSection}
+              />
+            ))}
+          </Card>
+        ) : null}
+        <Card>
+          {categories.length > 0 ? (
+            <>
+              <Text style={styles.label}>{r.category}</Text>
+              <CategoryPicker
+                categories={categories}
+                defaultLabel={r.defaultPerms}
+                selected={open.categoryId}
+                busy={busy}
+                onSelect={selectMemberCategory}
+              />
+            </>
+          ) : null}
+          <Text style={[styles.label, categories.length > 0 && { marginTop: 12 }]}>
+            {r.exceptions}
+          </Text>
+          {catalog.map(({ key }) => (
+            <MemberPermission
+              key={key}
+              permission={key}
+              label={permissionLabel(key, t)}
+              r={r}
+              allowed={now[key]}
+              value={exceptionOf(open.overrides, key)}
+              busy={busy}
+              onChange={changeException}
+            />
+          ))}
+        </Card>
+      </>
+    );
+  }
+
+  /** One choice of three. Rights set one by one are a choice of their own, never a level. */
+  function levels(member: Member, open: MemberRights) {
+    if (!access || !catalog) return null;
+    const saved = memberRights(member);
+    const savedCustom = isCustom(saved, access);
+    const custom = isCustom(open, access);
+    const shown = custom ? open : saved;
+    const opened = (access.sections ?? []).filter((key) => open.overrides[key] === true);
+    return (
+      <>
+        <View accessibilityRole="radiogroup" accessibilityLabel={r.title} style={styles.levels}>
+          {STAFF_LEVELS.map((level) => (
+            <LevelOption
+              key={level}
+              name={r.levels[level]}
+              hint={r.levelHints[level]}
+              on={!custom && open.access === level}
+              busy={busy}
+              onPress={() => selectLevel(level)}
+            />
+          ))}
+          {custom || savedCustom ? (
+            <LevelOption
+              name={r.custom}
+              hint={customSummary(
+                shown,
+                access,
+                categoriesById.get(shown.categoryId ?? '') ?? null,
+                t,
+              )}
+              on={custom}
+              busy={busy}
+              onPress={() => {
+                if (!custom) setMemberDraft(null);
+              }}
+            />
+          ) : null}
+        </View>
+        {savedCustom && !custom ? (
+          <Text role="status" style={styles.small}>
+            {r.replacesCustom}
           </Text>
         ) : null}
-        {error ? actionError(error) : null}
-        <View style={styles.row}>
-          <Button label={r.save} busy={busy} onPress={() => saveMember(member)} />
-          <Button kind="link" disabled={busy} label={r.cancel} onPress={closeEditor} />
-        </View>
-      </Card>
+        {open.access !== 'reception' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={r.tune}
+            disabled={busy}
+            onPress={() => setEditor((current) => current && { ...current, tune: true })}
+            style={styles.tune}
+          >
+            <View style={{ flexShrink: 1, minWidth: 0 }}>
+              <Text style={styles.tuneText}>{r.tune}</Text>
+              {open.access === 'specialist_pro' ? (
+                <Text style={styles.small}>
+                  {r.sections}:{' '}
+                  {opened.map((key) => permissionLabel(key, t)).join(', ') || r.noSections}
+                </Text>
+              ) : null}
+            </View>
+            <Text aria-hidden style={styles.tuneText}>
+              ›
+            </Text>
+          </Pressable>
+        ) : null}
+      </>
     );
+  }
+
+  function personPage(member: Member, open: MemberRights) {
+    const unchanged = memberUnchanged(member, open.categoryId, open.overrides, open.access);
+    return (
+      <View style={styles.page}>
+        <ScrollView
+          key={tuning ? 'tune' : 'person'}
+          contentContainerStyle={styles.screen}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.row}>
+            <Button kind="link" disabled={busy} label={r.back} onPress={goBack} />
+          </View>
+          <Heading>{member.user.name}</Heading>
+          <Text style={styles.muted}>
+            {tuning ? `${r.tune} · ${r.levels[open.access]}` : r.title}
+          </Text>
+          {tuning ? fineTuning(open) : levels(member, open)}
+          {!unchanged ? (
+            <View style={styles.row}>
+              <Text role="status" style={styles.small}>
+                {t.navigation.unsaved}
+              </Text>
+              <Button kind="link" disabled={busy} label={r.cancel} onPress={closeEditor} />
+            </View>
+          ) : null}
+        </ScrollView>
+        <View style={styles.footer}>
+          {error ? actionError(error) : null}
+          <Button label={r.save} busy={busy} onPress={() => saveMember(member)} />
+        </View>
+      </View>
+    );
+  }
+
+  function toggleSection(key: PermissionKey | SectionKey) {
+    if (!editing) return;
+    // A section is open or not: no exception means "closed".
+    changeException(key, editing.overrides[key] === true ? 'category' : 'yes');
   }
 
   const visiblePermissions =
@@ -610,10 +759,16 @@ function SalonPermissions(props: Props) {
     );
   }
 
+  if (member && editing) return personPage(member, editing);
+
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      key="list"
+      contentContainerStyle={styles.screen}
+      keyboardShouldPersistTaps="handled"
+    >
       <View style={styles.row}>
-        <Button kind="link" label={r.back} onPress={onBack} />
+        <Button kind="link" label={r.back} onPress={goBack} />
       </View>
       <Heading>{r.title}</Heading>
       <Text style={styles.muted}>{r.hint}</Text>
@@ -623,7 +778,7 @@ function SalonPermissions(props: Props) {
           {info}
         </Text>
       ) : null}
-      {error && !catForm && !editing ? actionError(error) : null}
+      {error && !catForm ? actionError(error) : null}
       {loadFailure ? (
         <View style={{ gap: 8 }}>
           {actionError(errorText(loadFailure.cause, t) || t.error.network)}
@@ -824,6 +979,60 @@ const MemberPermission = memo(function MemberPermission({
   );
 });
 
+/** What rights set one by one come to: the level they start from, the category, the differences. */
+function customSummary(
+  rights: MemberRights,
+  catalog: PermissionCatalog,
+  category: Category | null,
+  t: Dictionary,
+) {
+  const sections: readonly string[] = catalog.sections ?? [];
+  return [
+    t.rights.levels[rights.access],
+    category?.name,
+    ...permissionDifferences(catalog.permissions, category, rights.overrides)
+      .filter(([key]) => rights.access === 'specialist_pro' || !sections.includes(key))
+      .map(
+        ([key, value]) => `${permissionLabel(key, t)} — ${value ? t.rights.allow : t.rights.deny}`,
+      ),
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
+
+function LevelOption({
+  name,
+  hint,
+  on,
+  busy,
+  onPress,
+}: {
+  name: string;
+  hint: string;
+  on: boolean;
+  busy: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={name}
+      accessibilityHint={hint}
+      accessibilityState={{ checked: on, disabled: busy }}
+      aria-checked={on}
+      disabled={busy}
+      onPress={onPress}
+      style={[styles.level, on && styles.levelOn]}
+    >
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <Text style={styles.levelName}>{name}</Text>
+        <Text style={styles.muted}>{hint}</Text>
+      </View>
+      <View style={[styles.radio, on && styles.radioOn]} />
+    </Pressable>
+  );
+}
+
 const CategoryPermission = memo(function CategoryPermission({
   permission,
   label,
@@ -831,11 +1040,11 @@ const CategoryPermission = memo(function CategoryPermission({
   busy,
   onChange,
 }: {
-  permission: PermissionKey;
+  permission: PermissionKey | SectionKey;
   label: string;
   on: boolean;
   busy: boolean;
-  onChange: (key: PermissionKey) => void;
+  onChange(key: PermissionKey | SectionKey): void;
 }) {
   return (
     <Pressable
@@ -875,15 +1084,26 @@ export const MemberSummary = memo(function MemberSummary({
   onEdit?: (member: Member) => void;
 }) {
   const r = t.rights;
-  const exceptions = permissionDifferences(catalog.permissions, category, member.overrides).map(
-    ([key, value]) => {
-      return `${permissionLabel(key, t)} — ${value ? r.allow : r.deny}`;
-    },
-  );
+  const level = levelOf(member);
+  // The server ignores the category and the exceptions of the reception.
+  const reception = level === 'reception';
+  const exceptions = reception
+    ? []
+    : permissionDifferences(catalog.permissions, category, member.overrides).map(
+        ([key, value]) => `${permissionLabel(key, t)} — ${value ? r.allow : r.deny}`,
+      );
   return (
     <Card>
       <Text style={styles.name}>{member.user.name}</Text>
-      <Text style={styles.muted}>{category?.name ?? r.defaultPerms}</Text>
+      <Text style={styles.muted}>
+        {[
+          r.levels[level],
+          isCustom(memberRights(member), catalog) ? r.custom : null,
+          reception ? null : category?.name,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </Text>
       {exceptions.length > 0 ? (
         <Text style={styles.small}>
           {r.exceptions}: {exceptions.join('; ')}
@@ -904,7 +1124,11 @@ export const MemberSummary = memo(function MemberSummary({
       {expanded ? (
         <View style={{ gap: 4 }}>
           {Object.entries({
-            ...effective(catalog.permissions, category, member.overrides),
+            ...(reception
+              ? Object.fromEntries(
+                  catalog.permissions.map(({ key }) => [key, member.permissions[key]]),
+                )
+              : effective(catalog.permissions, category, member.overrides)),
             ...Object.fromEntries(
               (catalog.sections ?? []).map((key) => [key, member.permissions[key]]),
             ),
@@ -931,6 +1155,40 @@ export const MemberSummary = memo(function MemberSummary({
 });
 
 const styles = StyleSheet.create({
+  page: { flex: 1 },
+  footer: { padding: 12, gap: 8, backgroundColor: colors.card },
+  levels: { gap: 10, marginTop: 6 },
+  level: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    // The thick border of the chosen level takes its place from the padding.
+    padding: 17,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 16,
+    backgroundColor: colors.card,
+  },
+  levelOn: { padding: 15, borderWidth: 3, borderColor: colors.ink },
+  levelName: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  radio: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: colors.tabInactive,
+    backgroundColor: colors.card,
+  },
+  radioOn: { borderWidth: 7, borderColor: colors.ink },
+  tune: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 6,
+  },
+  tuneText: { fontSize: 16, fontWeight: '600', color: colors.ink },
   screen: { padding: 20, gap: 10 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   section: {

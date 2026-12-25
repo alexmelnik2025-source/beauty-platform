@@ -2040,7 +2040,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await expect(
       kasiaApp.getByText('Grafik zmienia właściciel lub menedżer salonu.'),
     ).toBeVisible();
-    await expect(kasiaApp.getByRole('button', { name: 'Dodaj wolne' })).toHaveCount(0);
+    await expect(kasiaApp.getByRole('button', { name: 'Wolne lub urlop' })).toHaveCount(0);
     await shot(kasiaApp, '32b-business-app-staff-schedule');
     await kasiaApp.getByRole('button', { name: '‹ Wróć' }).click();
     await kasiaApp.getByRole('tab', { name: 'Kalendarz', exact: true }).click();

@@ -189,11 +189,38 @@ export function amountDigits(hundredths: number) {
 }
 
 /** "poniedziałek" … "niedziela" for ISO weekdays 1–7. */
-export function weekdayName(weekday: number, locale: DayLocale): string {
+export function weekdayName(
+  weekday: number,
+  locale: DayLocale,
+  style: 'long' | 'short' = 'long',
+): string {
   // 2026-11-02 is a Monday.
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', weekday: 'long' }).format(
+  return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', weekday: style }).format(
     new Date(Date.UTC(2026, 10, 1 + weekday, 12)),
   );
+}
+
+/** "Styczeń 2027". */
+export function monthTitle(date: string, locale: DayLocale): string {
+  const month = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    timeZone: 'UTC',
+    month: 'long',
+  }).format(new Date(date));
+  return `${month.charAt(0).toUpperCase()}${month.slice(1)} ${date.slice(0, 4)}`;
+}
+
+/** "11 stycznia", "11–15 stycznia", "30 stycznia – 2 lutego" (both days included). */
+export function dateRange(from: string, to: string, locale: DayLocale): string {
+  const format = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'long',
+  });
+  const last = format.format(new Date(to));
+  if (from === to) return last;
+  return from.slice(0, 7) === to.slice(0, 7)
+    ? `${Number(from.slice(-2))}–${last}`
+    : `${format.format(new Date(from))} – ${last}`;
 }
 
 /** Monday to Sunday with their hours, e.g. "09:00–14:00, 15:00–20:00"; null = day off. */

@@ -325,6 +325,7 @@ const mockedApps = [
   'rj-waitlist-offer',
   'salon-settings-network',
   'so1-staff-drag-order',
+  'simple-rights-hours',
   'speed-client-account',
   'speed-client-discovery',
   'speed-client-preferences',
