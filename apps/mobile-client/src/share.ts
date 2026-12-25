@@ -61,18 +61,26 @@ export function shareSalon(
   return request;
 }
 
+// Different messages cannot share a phone sheet. A competing tap must not
+// fall through to the clipboard when the phone is already presenting one.
+let nativeSheetOpen = false;
+
 async function send(
   content: ShareMessage,
   tools: ShareTools,
   copy: 'url' | 'message',
 ): Promise<ShareResult> {
   if (tools.native) {
+    if (nativeSheetOpen) return 'cancelled';
+    nativeSheetOpen = true;
     try {
       const result = await tools.native(content);
       return result.action === 'dismissedAction' ? 'cancelled' : 'shared';
     } catch (error) {
       if (isShareCancellation(error)) return 'cancelled';
       // The device could not open the share sheet. Try the remaining tools.
+    } finally {
+      nativeSheetOpen = false;
     }
   }
   if (tools.webShare) {

@@ -92,3 +92,21 @@ describe('photoType', () => {
     expect(photoType(null, '')).toBe('image/jpeg');
   });
 });
+
+it('waits for a current drink when a previous choice is no longer on the menu', () => {
+  const questions = {
+    mood: true,
+    note: false,
+    drinks: [],
+    drinkMenu: [{ id: 'tea', name: 'Tea', photoUrl: null }],
+  };
+  const quiet = { ...NO_WISHES, mood: 'quiet' as const };
+  for (const draft of [
+    { ...quiet, drinkId: 'latte' },
+    { ...quiet, drink: 'coffee' as const },
+  ]) {
+    expect(wishesToSend(draft, questions)).toEqual(quiet);
+    expect(answeredWishChoices(draft, questions)).toBe(false);
+  }
+  expect(answeredWishChoices({ ...quiet, drink: 'none' }, questions)).toBe(true);
+});

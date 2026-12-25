@@ -36,7 +36,8 @@ export function drinkChoices(q: WishQuestions): VisitDrink[] {
 
 /** After a tap, continue once every choice offered by this salon has an answer. */
 export function answeredWishChoices(w: VisitWishes, q: WishQuestions): boolean {
-  const hasDrink = !drinkChoices(q).length || Boolean(w.drink || w.drinkId);
+  const { drink, drinkId } = wishesToSend(w, q);
+  const hasDrink = !drinkChoices(q).length || Boolean(drink || drinkId);
   return (!q.mood || Boolean(w.mood)) && hasDrink;
 }
 

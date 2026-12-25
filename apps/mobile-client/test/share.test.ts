@@ -131,3 +131,19 @@ describe('"Udostępnij wizytę" (task 411)', () => {
     expect(copied).toEqual([content.message, 'https://maps.test/x']);
   });
 });
+
+it('does not open a second phone sheet or copy visit details while sharing a salon', async () => {
+  const native = vi
+    .fn()
+    .mockResolvedValueOnce({ action: 'dismissedAction' })
+    .mockRejectedValueOnce(new Error('Already presenting'));
+  const copy = vi.fn();
+  const visit = { ...content, message: 'My appointment at 10:00' };
+  const first = shareSalon(content, { native, copy });
+  const second = shareSalon(visit, { native, copy }, 'message');
+  expect(await Promise.all([first, second])).toEqual(['cancelled', 'cancelled']);
+  expect(native).toHaveBeenCalledTimes(1);
+  expect(copy).not.toHaveBeenCalled();
+  native.mockReset().mockResolvedValue({ action: 'sharedAction' });
+  expect(await shareSalon(visit, { native, copy }, 'message')).toBe('shared');
+});

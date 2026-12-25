@@ -170,8 +170,7 @@ export function TabBarLens<T extends string>({
   }, [index, offset, reduce, position, shape]);
   const dragOffset = (x: number) =>
     Math.max(0, Math.min(width - lensWidth, x - left.current - lensWidth / 2));
-  const pointerStart = useRef<number | null>(null);
-  const dragged = useRef(false);
+  const pointer = useRef<{ id: number; x: number; y: number; dragged: boolean } | null>(null);
   function finishDrag(pageX: number) {
     const target = nearestTab(pageX - left.current, widths);
     if (target === index) settle(position, shape, offset, !reduce);
@@ -180,28 +179,38 @@ export function TabBarLens<T extends string>({
   // Pointer capture keeps a web drag attached when the finger leaves the capsule.
   const webDrag = {
     onPointerDown: (event: PointerEvent) => {
-      pointerStart.current = event.nativeEvent.clientX;
-      dragged.current = false;
+      const { pointerId, clientX, clientY } = event.nativeEvent;
+      pointer.current = { id: pointerId, x: clientX, y: clientY, dragged: false };
     },
     onPointerMove: (event: PointerEvent) => {
-      const x = event.nativeEvent.clientX;
-      if (!width || pointerStart.current === null) return;
-      if (!dragged.current) {
-        if (Math.abs(x - pointerStart.current) <= 6) return;
-        track.current?.setPointerCapture(event.nativeEvent.pointerId);
-        dragged.current = true;
+      const start = pointer.current;
+      const { pointerId, clientX, clientY } = event.nativeEvent;
+      if (!width || !start || start.id !== pointerId) return;
+      if (!start.dragged) {
+        const dx = Math.abs(clientX - start.x);
+        const dy = Math.abs(clientY - start.y);
+        if (Math.max(dx, dy) <= 6) return;
+        if (dy >= dx) {
+          pointer.current = null;
+          return;
+        }
+        track.current?.setPointerCapture(pointerId);
+        start.dragged = true;
         shape.setValue(reduce ? 0 : -1);
       }
-      position.setValue(dragOffset(x));
+      position.setValue(dragOffset(clientX));
     },
     onPointerUp: (event: PointerEvent) => {
-      pointerStart.current = null;
-      if (dragged.current) finishDrag(event.nativeEvent.clientX);
+      const start = pointer.current;
+      if (!start || start.id !== event.nativeEvent.pointerId) return;
+      pointer.current = null;
+      if (start.dragged) finishDrag(event.nativeEvent.clientX);
     },
-    onPointerCancel: () => {
-      pointerStart.current = null;
-      if (dragged.current) settle(position, shape, offset, !reduce);
-      dragged.current = false;
+    onPointerCancel: (event: PointerEvent) => {
+      const start = pointer.current;
+      if (!start || start.id !== event.nativeEvent.pointerId) return;
+      pointer.current = null;
+      if (start.dragged) settle(position, shape, offset, !reduce);
     },
   };
   const pan = PanResponder.create({
@@ -327,7 +336,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 2,
   },
-  label: { fontSize: 11, textAlign: 'center' },
+  label: { maxWidth: '100%', fontSize: 11, textAlign: 'center' },
   icon: { width: 22, height: 22 },
   circle: { position: 'absolute', borderRadius: 10, borderWidth: 1.75 },
 });

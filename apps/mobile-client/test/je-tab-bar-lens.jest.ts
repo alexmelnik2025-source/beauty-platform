@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AccessibilityInfo, Animated } from 'react-native';
+import { AccessibilityInfo, Animated, Platform } from 'react-native';
 import { TabBar, type ClientTab } from '../src/TabBar';
 import { pl } from '../src/locales/pl';
 
@@ -15,6 +15,7 @@ type Button = Layout & {
   style: { minWidth: number; flexShrink: number };
 };
 type Label = {
+  style: unknown[];
   children: string;
   allowFontScaling?: boolean;
   numberOfLines?: number;
@@ -185,6 +186,49 @@ it('honors initial reduce motion and remeasures enlarged labels on a 320 px scre
     expect(text.allowFontScaling).not.toBe(false);
     expect(text.maxFontSizeMultiplier ?? 0).toBe(0);
     expect(text.numberOfLines).toBeUndefined();
+    expect(text.style).toContainEqual(expect.objectContaining({ maxWidth: '100%' }));
     expect(buttons.get(label)!.style).toMatchObject({ minWidth: 44, flexShrink: 1 });
+  }
+});
+
+const point = (clientX: number, clientY: number) => ({
+  nativeEvent: { clientX, clientY, pointerId: 1 },
+});
+function webTrack() {
+  return track as Layout &
+    Record<
+      'onPointerDown' | 'onPointerMove' | 'onPointerUp',
+      (event: ReturnType<typeof point>) => void
+    >;
+}
+
+it('ignores vertical movement on the web bar', async () => {
+  const platform = jest.replaceProperty(Platform, 'OS', 'web');
+  try {
+    await select('home');
+    act(() => layout(track, 278));
+    const web = webTrack();
+    web.onPointerDown(point(65, 20));
+    web.onPointerMove(point(75, 60));
+    web.onPointerUp(point(75, 60));
+    expect(onSelect).not.toHaveBeenCalled();
+  } finally {
+    platform.restore();
+  }
+});
+
+it('ignores a release from outside after a web drag', async () => {
+  const platform = jest.replaceProperty(Platform, 'OS', 'web');
+  try {
+    await select('home');
+    act(() => layout(track, 278));
+    const web = webTrack();
+    web.onPointerDown(point(30, 20));
+    web.onPointerMove(point(170, 21));
+    web.onPointerUp(point(170, 21));
+    web.onPointerUp(point(250, 10));
+    expect(onSelect.mock.calls).toEqual([['visits']]);
+  } finally {
+    platform.restore();
   }
 });
