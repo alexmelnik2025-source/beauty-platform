@@ -1,6 +1,6 @@
-import type { GestureResponderEvent } from 'react-native';
+import { RefreshControl, type GestureResponderEvent } from 'react-native';
 import { afterEach, expect, it, jest } from '@jest/globals';
-import { act, createElement, type ComponentProps, type ReactNode } from 'react';
+import { act, createElement, Fragment, type ComponentProps, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ClientApi, ClientAppointment } from '../src/api';
 import { pl } from '../src/locales/pl';
@@ -13,12 +13,15 @@ jest.mock('../src/screens/profile/ProfileIcon', () => ({}));
 jest.mock('react-native', () => ({
   Platform: { OS: 'web' },
   StyleSheet: { create: (styles: unknown) => styles },
-  ScrollView: ({ children }: { children: ReactNode }) => children,
+  RefreshControl: jest.fn(() => null),
+  ScrollView: ({ children, refreshControl }: { children: ReactNode; refreshControl: ReactNode }) =>
+    createElement(Fragment, null, refreshControl, children),
   View: ({ children }: { children: ReactNode }) => children,
   Text: () => null,
 }));
 jest.mock('../src/ui', () => ({
   colors: {},
+  ErrorText: () => null,
   Button: () => null,
   Heading: () => null,
   LoadingCards: () => null,
@@ -160,3 +163,133 @@ it.each(['move', 'cancel'])(
     }
   },
 );
+
+function listedVisit(end: number) {
+  return {
+    id: 'one',
+    date: '2099-01-01',
+    time: '10:00',
+    start: new Date(end - 60000).toISOString(),
+    end: new Date(end).toISOString(),
+    status: 'confirmed',
+    service: { name: 'Cut' },
+    staff: { id: 'ola', displayName: 'Ola' },
+    salon: { name: 'Salon' },
+  } as ClientAppointment;
+}
+
+function refresh() {
+  const props = jest.mocked(RefreshControl).mock.calls.at(-1)![0];
+  return act(async () => {
+    props.onRefresh?.();
+  });
+}
+
+it.each([false, true])('refreshes at the end, not the start (pending pull: %s)', async (pull) => {
+  const delayed = Promise.withResolvers<{ items: ClientAppointment[] }>();
+  let pending = false;
+  jest.useFakeTimers();
+  const visit = listedVisit(Date.now() + 61000);
+  const screen = mount({
+    appointments: async (scope) => {
+      if (pending && scope === 'upcoming') return delayed.promise;
+      const current = Date.now() < Date.parse(visit.end) ? 'upcoming' : 'past';
+      return { items: scope === current ? [visit] : [] };
+    },
+  });
+  try {
+    await screen.show();
+    await act(async () => {
+      jest.advanceTimersByTime(60999);
+    });
+    expect(jest.mocked(visitRows).mock.calls.at(-1)?.[0]).toEqual([visit]);
+    if (pull) {
+      pending = true;
+      await refresh();
+      pending = false;
+    }
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+      delayed.resolve({ items: [visit] });
+    });
+    expect(jest.mocked(visitRows).mock.calls.at(-1)?.[0]).toEqual([]);
+    await press('Minione');
+    expect(jest.mocked(visitRows).mock.calls.at(-1)?.[0]).toEqual([visit]);
+  } finally {
+    await screen.unmount();
+    jest.useRealTimers();
+  }
+});
+
+it.each(['cancel', 'move'])(
+  'refreshing history after a remote %s invalidates the upcoming list',
+  async (action) => {
+    const visit = listedVisit(Date.now() + 3600000);
+    let upcoming = [visit];
+    const screen = mount({
+      appointments: async (scope) => ({ items: scope === 'past' ? [] : upcoming }),
+    });
+    try {
+      await screen.show();
+      await press('Minione');
+      upcoming = action === 'cancel' ? [] : [{ ...visit, time: '12:00' }];
+      await refresh();
+      await press(pl.visits.upcoming);
+      expect(jest.mocked(visitRows).mock.calls.at(-1)?.[0]).toEqual(upcoming);
+    } finally {
+      await screen.unmount();
+    }
+  },
+);
+
+it('shows a remote cancellation in previously opened history after pulling to refresh upcoming', async () => {
+  const visit = listedVisit(Date.now() + 3600000);
+  const cancelled = { ...visit, status: 'cancelled' as const };
+  let changed = false;
+  const screen = mount({
+    appointments: async (scope) => ({
+      items: scope === 'past' ? (changed ? [cancelled] : []) : changed ? [] : [visit],
+    }),
+  });
+  try {
+    await screen.show();
+    await press('Minione');
+    await press(pl.visits.upcoming);
+    changed = true;
+    await refresh();
+    await press('Minione');
+    expect(jest.mocked(visitRows).mock.calls.at(-1)?.[0]).toEqual([cancelled]);
+  } finally {
+    await screen.unmount();
+  }
+});
+
+it('keeps the list during a stalled pull and ignores its late response after retry', async () => {
+  jest.useFakeTimers();
+  const visit = listedVisit(Date.now() + 3600000);
+  const stalled = Promise.withResolvers<{ items: ClientAppointment[] }>();
+  let reads = 0;
+  const screen = mount({
+    appointments: async (scope) => {
+      if (scope === 'past') return { items: [] };
+      reads++;
+      if (reads === 2) return stalled.promise;
+      return { items: reads === 1 ? [visit] : [] };
+    },
+  });
+  try {
+    await screen.show();
+    await refresh();
+    await act(async () => {
+      jest.advanceTimersByTime(30000);
+    });
+    expect(jest.mocked(visitRows).mock.calls.at(-1)?.[0]).toEqual([visit]);
+    expect(jest.mocked(RefreshControl).mock.calls.at(-1)?.[0].refreshing).toBe(false);
+    await refresh();
+    await act(async () => stalled.resolve({ items: [visit] }));
+    expect(jest.mocked(visitRows).mock.calls.at(-1)?.[0]).toEqual([]);
+  } finally {
+    await screen.unmount();
+    jest.useRealTimers();
+  }
+});
