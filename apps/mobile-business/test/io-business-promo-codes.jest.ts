@@ -173,7 +173,7 @@ it('preserves active-first API order and dims both ended states, locking only st
     .map((node) => node.props);
   expect(rows.map((row) => row.accessibilityLabel)).toEqual([
     'LATO, −15 % na wszystkie usługi, Bez terminu · Użycia: 2',
-    'ZIMA, −12,5 zł na Strzyżenie, Wygasł 31 stycznia 2024 · Użycia: 2',
+    'ZIMA, −12,50 zł na Strzyżenie, Wygasł 31 stycznia 2024 · Użycia: 2',
     'STOP, −15 % na wszystkie usługi, Zatrzymany · Użycia: 2',
   ]);
   expect(rows[0]!.style).toBeFalsy();
