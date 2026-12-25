@@ -265,6 +265,8 @@ export class CustomerPrivacyService {
         // Task 80b: the client's example photos.
         await tx.visitPhoto.deleteMany({ where: { appointmentId: { in: ids } } });
       }
+      // Task A15: a specialist's picks keep a hash of the e-mail they were sent to.
+      await tx.recommendation.deleteMany({ where: { customerId } });
       // Task 616: the waiting list keeps the client by e-mail, not by card. Open entries are
       // closed (an offered time goes back), and the name, e-mail and phone leave every entry
       // in the organization's salons.

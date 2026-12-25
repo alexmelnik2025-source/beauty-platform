@@ -95,6 +95,7 @@ export function AppointmentManager<T extends PublicAppointment>({
   title,
   top,
   extra,
+  signIn,
   usedProducts = false,
   action,
   reminderStart,
@@ -111,12 +112,14 @@ export function AppointmentManager<T extends PublicAppointment>({
   title?: string;
   /** Shown first in the page body (e.g. a link back to the list). */
   top?: ReactNode;
+  signIn?: (retry: () => void) => ReactNode;
   /** Extra actions below the appointment (e.g. "book again"); `update` shows a changed appointment. */
   extra?: (appointment: T, update: (changed: T) => void) => ReactNode;
 }) {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
   const [a, setA] = useState<T | null>(null);
+  const [signedOut, setSignedOut] = useState(false);
   const [missing, setMissing] = useState(false);
   const [mode, setMode] = useState<Mode>('view');
 
@@ -155,8 +158,10 @@ export function AppointmentManager<T extends PublicAppointment>({
     try {
       const visit = await api<T>(endpoint, { auth: false });
       setA(visit);
-    } catch {
-      setMissing(true);
+      setSignedOut(false);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) setSignedOut(true);
+      else setMissing(true);
     }
   }, [endpoint]);
 
@@ -241,7 +246,7 @@ export function AppointmentManager<T extends PublicAppointment>({
     }
   }
 
-  if (missing) {
+  if (missing || (signedOut && !signIn)) {
     return (
       <div className="narrow stack">
         {top}
@@ -249,6 +254,7 @@ export function AppointmentManager<T extends PublicAppointment>({
       </div>
     );
   }
+  if (signedOut && signIn) return <div className="narrow stack">{signIn(() => void load())}</div>;
   if (!a) return <Spinner />;
 
   const until = new Intl.DateTimeFormat(tag, {

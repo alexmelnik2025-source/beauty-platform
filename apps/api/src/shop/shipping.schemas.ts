@@ -5,6 +5,26 @@ import { responseSchema } from '../common/openapi';
 export const orderCodeInput = sendCodeSchema.pick({ email: true, locale: true });
 const country = z.string().regex(/^[A-Z]{2}$/);
 const currency = z.string().regex(/^[A-Z]{3}$/);
+const orderLine = z.strictObject({
+  productId: z.uuid().toLowerCase().describe('Salon product ID or the published Market offer ID'),
+  quantity: z.number().int().min(1).max(999),
+  currency: currency.optional(),
+});
+function orderLines<T extends typeof orderLine | typeof pickupLine>(line: T) {
+  return z
+    .array(line)
+    .min(1)
+    .max(50)
+    .refine(
+      (rows) => new Set(rows.map((r) => r.productId)).size === rows.length,
+      'Duplicate product',
+    );
+}
+const pickupLine = orderLine.extend({
+  recommendationId: z.uuid().optional(),
+  expectedPriceGrosze: z.number().int().nonnegative().optional(),
+});
+
 // Existing clients can omit these expectations. When supplied they must match checkout.
 const orderInput = z.strictObject({
   locale: sendCodeSchema.shape.locale,
@@ -13,23 +33,7 @@ const orderInput = z.strictObject({
   destinationCountry: country.optional(),
   currency: currency.optional(),
   shippingCurrency: currency.optional(),
-  items: z
-    .array(
-      z.strictObject({
-        productId: z
-          .uuid()
-          .toLowerCase()
-          .describe('Salon product ID or the published Market offer ID'),
-        quantity: z.number().int().min(1).max(999),
-        currency: currency.optional(),
-      }),
-    )
-    .min(1)
-    .max(50)
-    .refine(
-      (rows) => new Set(rows.map((r) => r.productId)).size === rows.length,
-      'Duplicate product',
-    ),
+  items: orderLines(orderLine),
 });
 export const shippingInput = orderInput.extend({
   name: sendCodeSchema.shape.name,
@@ -43,10 +47,11 @@ export const guestShippingInput = shippingInput.extend({
   email: orderCodeInput.shape.email,
   code: z.string().regex(/^\d{6}$/),
 });
-export const pickupInput = orderInput.extend({
+const pickup = orderInput.extend({
   pickupAt: z.iso.datetime({ offset: true }),
 });
-export const guestPickupInput = pickupInput.extend({
+export const pickupInput = pickup.extend({ items: orderLines(pickupLine) });
+export const guestPickupInput = pickup.extend({
   email: orderCodeInput.shape.email,
   code: guestShippingInput.shape.code,
 });

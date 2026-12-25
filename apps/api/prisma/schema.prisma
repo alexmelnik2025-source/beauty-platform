@@ -1105,6 +1105,7 @@ model ConsentRecord {
 /// No two held/confirmed rows of one staff member may overlap: enforced by the
 /// exclusion constraint "appointment_no_overlap" (see the migration).
 model Appointment {
+  recommendation Recommendation?
   autoCompletedAt        DateTime?         @map("auto_completed_at") @db.Timestamptz(3)
   reservedBonusGrosze    Int               @default(0) @map("reserved_bonus_grosze")
   checkoutMethod         String?           @map("checkout_method")
@@ -2671,7 +2672,38 @@ model ShopOrder {
   @@map("shop_order")
 }
 
+/// One immutable selection per visit. Keep the original recipient even if the contact changes.
+model Recommendation {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  appointmentId String   @unique @map("appointment_id") @db.Uuid
+  staffId       String   @map("staff_id") @db.Uuid
+  customerId    String   @map("customer_id") @db.Uuid
+  recipientHash String   @map("recipient_hash")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  items RecommendationItem[]
+
+  @@index([staffId])
+  @@map("recommendation")
+}
+
+/// Snapshots, not live offer references. A relisted or reassigned offer cannot inherit a pick.
+model RecommendationItem {
+  recommendationId String @map("recommendation_id") @db.Uuid
+  marketOfferId    String @map("market_offer_id") @db.Uuid
+  sellerId         String @map("seller_id") @db.Uuid
+  variantId        String @map("variant_id") @db.Uuid
+  recommendation Recommendation @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+
+  @@id([recommendationId, marketOfferId])
+  @@map("recommendation_item")
+}
+
 model ShopOrderItem {
+  /// Attribution snapshots survive changes to the visit or seller.
+  recommendationId String? @map("recommendation_id") @db.Uuid
+  sellerId         String? @map("seller_id") @db.Uuid
   lotAllocations LotAllocation[]
   id              String       @id @default(uuid(7)) @db.Uuid
   orderId         String       @map("order_id") @db.Uuid
@@ -2687,6 +2719,7 @@ model ShopOrderItem {
 
   @@unique([orderId, productId])
   @@index([productId])
+  @@index([recommendationId])
   @@map("shop_order_item")
 }
 
