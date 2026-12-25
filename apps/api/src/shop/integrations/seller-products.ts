@@ -100,7 +100,13 @@ export async function upsertSellerProduct(
             return null;
           }
         }
-        const market = await productMarket(tx, locationId, existing, p.currency);
+        // The salon's own market first: without one no product can be written and the import stops.
+        const market = await productMarket(tx, locationId, null, p.currency);
+        if (
+          existing &&
+          (existing.country !== market.country || existing.currency !== market.currency)
+        )
+          throw new AppException(409, 'OTHER_MARKET', 'Product market does not match the salon');
         // Another imported product of this salon already carries the code: this one goes without it.
         const code = found?.matchedEan ?? p.ean;
         const barcodeFree =
@@ -184,7 +190,7 @@ export async function upsertSellerProduct(
 }
 
 /** Errors about one product only: the import skips it (nothing of it is written) and goes on. */
-export const PRODUCT_CONFLICTS = ['CARD_UNLINKED', 'CATALOG_REVIEW'] as const;
+export const PRODUCT_CONFLICTS = ['CARD_UNLINKED', 'CATALOG_REVIEW', 'OTHER_MARKET'] as const;
 
 /** Why this product was refused; any other error stops the import. */
 export function productConflict(error: unknown): (typeof PRODUCT_CONFLICTS)[number] {

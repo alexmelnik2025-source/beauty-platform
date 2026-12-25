@@ -5696,10 +5696,10 @@ export interface components {
             skipped: {
                 externalId: string;
                 /**
-                 * @description Not in the chosen catalogue, no price in the group, no name, the salon unlinked the product from its card, or its EAN went to a catalogue review
+                 * @description Not in the chosen catalogue, no price in the group, no name, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s
                  * @enum {string}
                  */
-                reason: "NOT_IN_BASE" | "NO_PRICE" | "NO_NAME" | "CARD_UNLINKED" | "CATALOG_REVIEW";
+                reason: "NOT_IN_BASE" | "NO_PRICE" | "NO_NAME" | "CARD_UNLINKED" | "CATALOG_REVIEW" | "OTHER_MARKET";
             }[];
         };
         BaseIntegration: {
@@ -10072,10 +10072,10 @@ export interface components {
             skipped: {
                 key: string;
                 /**
-                 * @description Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, the salon unlinked the product from its card, or its EAN went to a catalogue review
+                 * @description Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s
                  * @enum {string}
                  */
-                reason: "NOT_IN_FEED" | "NO_PRICE" | "PRICE_UNCLEAR" | "OTHER_CURRENCY" | "CARD_UNLINKED" | "CATALOG_REVIEW";
+                reason: "NOT_IN_FEED" | "NO_PRICE" | "PRICE_UNCLEAR" | "OTHER_CURRENCY" | "CARD_UNLINKED" | "CATALOG_REVIEW" | "OTHER_MARKET";
             }[];
         };
         ShopFeedPreview: {

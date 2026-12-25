@@ -379,6 +379,43 @@ describe('Importing products from Base', () => {
     expect(await seen(false, false)).toEqual([{ inSalonShop: true, inMarketplace: true }]);
   });
 
+  it('skips a product saved for another country or currency, and imports the rest', async () => {
+    await connect();
+    await configure();
+    const card = await ctx.prisma.catalogProduct.create({
+      data: { name: 'Reuzel Pink Pomade 113 g', ean: POMADE_EAN },
+    });
+    const foreign = await ctx.prisma.product.create({
+      data: {
+        locationId,
+        name: 'Pomade',
+        priceGrosze: 900,
+        externalRef: 'base:307:9001',
+        catalogProductId: card.id,
+        country: 'PL',
+        currency: 'EUR',
+      },
+    });
+    const load = () =>
+      ctx
+        .http()
+        .post(base + '/import')
+        .set(owner.auth)
+        .send({ items: ['9001', '9002'].map((externalId) => ({ externalId })) });
+    const skipped = [{ externalId: '9001', reason: 'OTHER_MARKET' }];
+    const first = await load().expect(200);
+    shape('BaseImportResult', first.body);
+    expect(first.body).toMatchObject({ created: 1, updated: 0, skipped });
+    expect((await load().expect(200)).body).toMatchObject({ created: 0, updated: 1, skipped });
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: foreign.id } })).toEqual(
+      foreign,
+    );
+
+    // The whole salon has no usable market: that is no fault of one product, so the import stops.
+    await ctx.prisma.location.update({ where: { id: locationId }, data: { currency: 'EUR' } });
+    await fails(load(), 409, 'MARKET_UNAVAILABLE');
+  });
+
   it('skips products under review or unlinked from their card and imports the rest', async () => {
     await connect();
     await configure();

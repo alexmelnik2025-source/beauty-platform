@@ -187,10 +187,12 @@ for (const locale of ['ru', 'pl', 'en', 'uk'] as const) {
         if (sent.length === 2) return route.abort();
         const skipped =
           sent.length === 1
-            ? ['PRICE_UNCLEAR', 'CARD_UNLINKED', 'CATALOG_REVIEW'].map((reason, i) => ({
-                key: 'k' + i,
-                reason,
-              }))
+            ? ['PRICE_UNCLEAR', 'CARD_UNLINKED', 'CATALOG_REVIEW', 'OTHER_MARKET'].map(
+                (reason, i) => ({
+                  key: 'k' + i,
+                  reason,
+                }),
+              )
             : [];
         return route.fulfill({
           json: { created: keys.length - skipped.length, updated: 0, skipped },
@@ -208,12 +210,17 @@ for (const locale of ['ru', 'pl', 'en', 'uk'] as const) {
       ).setFiles({ name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU,Name\n1,a') });
       await dialog.getByRole('button', { name: w.next }).click();
       await dialog.getByRole('button', { name: fill(w.submit, { n: '501' }) }).click();
-      await expect(dialog.getByText(w.loaded + ' · 497')).toBeVisible();
+      await expect(dialog.getByText(w.loaded + ' · 496')).toBeVisible();
       await expectAuditTextFits(dialog);
       await dialog.getByRole('button', { name: t.retry, exact: true }).click();
-      await expect(dialog.getByText(w.loaded + ' · 498')).toBeVisible();
-      await expect(dialog.getByText(w.skipped + ' · 3')).toBeVisible();
-      for (const reason of ['PRICE_UNCLEAR', 'CARD_UNLINKED', 'CATALOG_REVIEW'] as const)
+      await expect(dialog.getByText(w.loaded + ' · 497')).toBeVisible();
+      await expect(dialog.getByText(w.skipped + ' · 4')).toBeVisible();
+      for (const reason of [
+        'PRICE_UNCLEAR',
+        'CARD_UNLINKED',
+        'CATALOG_REVIEW',
+        'OTHER_MARKET',
+      ] as const)
         await expect(dialog.getByText(w[reason] + ' · 1')).toBeVisible();
       await expectAuditTextFits(dialog);
       expect(sent.map((keys) => keys.length)).toEqual([500, 1, 1]);

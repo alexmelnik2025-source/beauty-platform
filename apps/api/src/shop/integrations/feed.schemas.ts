@@ -81,7 +81,7 @@ export const feedImportResultSchema = responseSchema(
             ...PRODUCT_CONFLICTS,
           ])
           .describe(
-            'Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, the salon unlinked the product from its card, or its EAN went to a catalogue review',
+            'Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s',
           ),
       }),
     ),
