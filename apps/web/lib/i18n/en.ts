@@ -85,6 +85,8 @@ export const en: Dict = {
     shipped: 'Shipped',
     delivered: 'Delivered',
     cancelled: 'Cancelled',
+    ready: 'Ready for pickup',
+    collected: 'Collected',
     tracking: 'Track parcel',
     invalid: 'Check this field.',
     emailStatus: 'Your order status link will arrive by email.',
@@ -2563,6 +2565,14 @@ export const en: Dict = {
     headerLink: 'Orders to hand over: {count} ›',
     headerLinkNone: 'Orders ›',
     back: '← My shop',
+    atSalon: {
+      label: 'Pickup',
+      when: 'Pickup',
+      ready: 'Ready for pickup',
+      handOver: 'Done, handed over',
+      cancel: 'Cancel order',
+      payment: 'Pay at the salon',
+    },
   },
   shopIntegrations: {
     title: 'Integrations',

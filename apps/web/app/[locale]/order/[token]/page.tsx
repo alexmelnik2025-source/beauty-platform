@@ -11,6 +11,13 @@ const carriers = {
   poczta_polska: ['Poczta Polska', 'https://emonitoring.poczta-polska.pl/?numer='],
 } as const;
 
+/** An order collected at the salon is never delivered: the client app's words. */
+function status({ pickupAt, status }: components['schemas']['ShippingOrder']) {
+  if (pickupAt && status === 'accepted') return 'ready';
+  if (pickupAt && status === 'delivered') return 'collected';
+  return status;
+}
+
 export default function OrderPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
   const { t, locale } = useI18n();
@@ -41,7 +48,7 @@ export default function OrderPage({ params }: { params: Promise<{ token: string 
       : null;
   return (
     <main className="container section stack">
-      <h1>{t.delivery.orders}</h1>
+      <h1>{order?.pickupAt ? t.delivery.pickup : t.delivery.orders}</h1>
       {failure ? (
         <>
           <p role="alert">{failure}</p>
@@ -51,7 +58,7 @@ export default function OrderPage({ params }: { params: Promise<{ token: string 
         </>
       ) : order ? (
         <>
-          <h2>{t.delivery[order.status]}</h2>
+          <h2>{t.delivery[status(order)]}</h2>
           <ul>
             {order.items.map((item, i) => (
               <li key={item.productId ?? i}>

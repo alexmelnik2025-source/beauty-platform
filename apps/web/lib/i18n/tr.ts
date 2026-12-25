@@ -38,6 +38,8 @@ export const tr: Dict = {
     shipped: 'Kargoya verildi',
     delivered: 'Teslim edildi',
     cancelled: 'İptal edildi',
+    ready: 'Teslim almaya hazır',
+    collected: 'Teslim alındı',
     tracking: 'Kargoyu takip et',
     invalid: 'Bu alanı kontrol edin.',
     emailStatus: 'Sipariş durumu bağlantınız e-posta ile gönderilecek.',

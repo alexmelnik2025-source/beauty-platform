@@ -38,6 +38,8 @@ export const sq: Dict = {
     shipped: 'E nisur',
     delivered: 'E dorëzuar',
     cancelled: 'E anuluar',
+    ready: 'Gati për tërheqje',
+    collected: 'Tërhequr',
     tracking: 'Gjurmo dërgesën',
     invalid: 'Kontrolloni këtë fushë.',
     emailStatus: 'Lidhjen për statusin e porosisë do ta merrni me e-mail.',

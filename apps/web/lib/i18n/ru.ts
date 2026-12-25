@@ -86,6 +86,8 @@ export const ru: Dict = {
     shipped: 'Отправлен',
     delivered: 'Доставлен',
     cancelled: 'Отменён',
+    ready: 'Готов к выдаче',
+    collected: 'Получен',
     tracking: 'Отследить посылку',
     invalid: 'Проверьте это поле.',
     emailStatus: 'Ссылка на статус заказа придёт по электронной почте.',
@@ -2562,6 +2564,14 @@ export const ru: Dict = {
     headerLink: 'Заказы к выдаче: {count} ›',
     headerLinkNone: 'Заказы ›',
     back: '← Мой магазин',
+    atSalon: {
+      label: 'Самовывоз',
+      when: 'Заберёт',
+      ready: 'Готово к выдаче',
+      handOver: 'Готово, выдано',
+      cancel: 'Отменить заказ',
+      payment: 'Оплата в салоне',
+    },
   },
   shopIntegrations: {
     title: 'Интеграции',

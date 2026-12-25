@@ -100,7 +100,9 @@ export function ShopOrdersSection({ base }: { base: string }) {
       <p className="small">
         <Link href={`/${locale}/app/shop`}>{o.back}</Link>
       </p>
-      <h1 id="shop-orders-title">{o.title}</h1>
+      <h1 id="shop-orders-title" style={{ overflowWrap: 'anywhere' }}>
+        {o.title}
+      </h1>
       <div className="card shop-list">
         <div className="shop-tools">
           <div className="shop-filters" role="group" aria-label={o.title}>
