@@ -146,3 +146,12 @@ describe('"any staff member"', () => {
     expect(slots[0]).toMatchObject({ date: '2026-10-22', start: '2026-10-22T07:00:00.000Z' });
   });
 });
+
+it.each([5, 45])('keeps the %i-minute grid up to midnight including cleanup', (stepMinutes) => {
+  const staff = schedule({ 4: [[h(22), h(24)]] });
+  const q = query('2026-10-22', { stepMinutes, durationMinutes: 60, bufferMinutes: 15 });
+  const slots = times(staffSlots(staff, q));
+  expect(slots).toHaveLength(stepMinutes === 5 ? 10 : 2);
+  expect(slots.at(-1)).toBe('22:45');
+  expect(staffSlots(staff, { ...q, durationMinutes: 125 })).toEqual([]);
+});

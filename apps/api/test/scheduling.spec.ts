@@ -1,3 +1,4 @@
+import { AvailabilityService } from '../src/scheduling/availability.service';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { addDays, isoWeekday, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
@@ -839,5 +840,183 @@ describe('database integrity rules', () => {
         },
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe('schedule changes (C25)', () => {
+  it.each(['weekly', 'override'])(
+    'rejects concurrent replacement of the same %s hours',
+    async (kind) => {
+      const { staffId } = await setupStaff([
+        { weekday: 1, intervals: [{ start: '08:00', end: '09:00' }] },
+      ]);
+      const manager = await signUp(ctx, 'manager@example.com');
+      await ctx.prisma.membership.create({
+        data: {
+          userId: manager.userId,
+          organizationId: orgId,
+          role: 'manager',
+          locations: { create: [{ locationId }] },
+        },
+      });
+      const weekly = kind === 'weekly';
+      const url = `${base}/staff/${staffId}/working-hours` + (weekly ? '' : '/overrides/' + MONDAY);
+      const save = (user: SignedInUser, start: string) => {
+        const intervals = [{ start, end: '14:00' }];
+        return ctx
+          .http()
+          .put(url)
+          .set(user.auth)
+          .send(weekly ? { days: [{ weekday: 1, intervals }] } : { intervals });
+      };
+      if (!weekly) await save(owner, '08:00').expect(200);
+      let writes!: Promise<number[]>;
+      await ctx.prisma.$transaction(async (tx) => {
+        // Hold the original row until both HTTP requests have reached their DELETE.
+        if (weekly)
+          await tx.$queryRaw`SELECT id FROM working_hours WHERE staff_id=${staffId}::uuid FOR UPDATE`;
+        else
+          await tx.$queryRaw`SELECT id FROM working_hours_override WHERE staff_id=${staffId}::uuid FOR UPDATE`;
+        writes = Promise.all(
+          [save(owner, '10:00'), save(manager, '11:00')].map(async (r) => (await r).status),
+        );
+        const table = weekly ? 'working_hours' : 'working_hours_override';
+        for (let i = 0; i < 100; i++) {
+          const [row] = await tx.$queryRaw<
+            { n: number }[]
+          >`SELECT count(*)::int AS n FROM pg_locks WHERE relation=${table}::regclass AND mode='RowExclusiveLock'`;
+          if (row?.n === 2) return;
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        throw new Error('Both schedule requests must reach the locked row');
+      });
+      const statuses = await writes;
+      expect([...statuses].sort()).toEqual([200, 409]);
+      const saved = await ctx
+        .http()
+        .get(`${base}/staff/${staffId}/working-hours`)
+        .set(owner.auth)
+        .expect(200);
+      expect((weekly ? saved.body.weekly : saved.body.overrides)[0].intervals).toEqual([
+        { start: statuses[0] === 200 ? '10:00' : '11:00', end: '14:00' },
+      ]);
+    },
+  );
+
+  it('refuses another salon’s location and staff without clearing hours', async () => {
+    const days = [{ weekday: 1, intervals: [{ start: '09:00', end: '10:00' }] }];
+    const { staffId } = await setupStaff(days);
+    const other = await signUp(ctx, 'other@example.com');
+    const salon = await createOrgWithLocation(ctx, other, 'Other');
+    const url = `${base}/staff/${staffId}/working-hours`;
+    for (const prefix of [base, `/v1/organizations/${salon.orgId}/locations/${salon.locationId}`]) {
+      await ctx
+        .http()
+        .put(`${prefix}/staff/${staffId}/working-hours`)
+        .set(other.auth)
+        .send({ days: [] })
+        .expect(404);
+    }
+    expect((await ctx.http().get(url).set(owner.auth).expect(200)).body.weekly).toEqual(days);
+  });
+});
+
+describe('availability (C25)', () => {
+  it('keeps an existing visit and its buffer when time off is added and removed', async () => {
+    const { staffId, serviceId } = await setupStaff([
+      { weekday: 1, intervals: [{ start: '09:00', end: '11:00' }] },
+    ]);
+    const start = new Date(zonedToInstant(MONDAY, 540, 'Europe/Warsaw')).toISOString();
+    const visit = await ctx
+      .http()
+      .post(base + '/appointments')
+      .set(owner.auth)
+      .send({ staffId, serviceId, start, customer: { name: 'Jan', phone: '+48600000001' } })
+      .expect(201);
+    const url = `${base}/staff/${staffId}/time-off`;
+    const off = await ctx
+      .http()
+      .post(url)
+      .set(owner.auth)
+      .send({ start: MONDAY + 'T09:00', end: MONDAY + 'T11:00' })
+      .expect(201);
+    expect((await availability(serviceId, MONDAY)).body.slots).toEqual([]);
+    await ctx
+      .http()
+      .delete(url + '/' + off.body.id)
+      .set(owner.auth)
+      .expect(204);
+    expect(await ctx.prisma.appointment.findUnique({ where: { id: visit.body.id } })).toMatchObject(
+      { status: 'confirmed', startAt: new Date(start) },
+    );
+    expect((await availability(serviceId, MONDAY)).body.slots).toMatchObject([{ time: '10:00' }]);
+  });
+
+  it('counts cleanup when choosing the shortest service for today in New York', async () => {
+    const { staffId, serviceId } = await setupStaff([
+      { weekday: 1, intervals: [{ start: '21:00', end: '21:50' }] },
+    ]);
+    const second = await ctx
+      .http()
+      .post(base + '/services')
+      .set(owner.auth)
+      .send({ ...haircut, name: 'Trim', durationMinutes: 50, bufferMinutes: 0 })
+      .expect(201);
+    await ctx
+      .http()
+      .put(`${base}/staff/${staffId}/services`)
+      .set(owner.auth)
+      .send({ serviceIds: [serviceId, second.body.id] })
+      .expect(200);
+    const location = await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { timezone: 'America/New_York' },
+    });
+    const api = ctx.app.get(AvailabilityService);
+    const now = Date.parse('2027-01-05T01:00Z');
+    expect(
+      (
+        await api.forPublic(
+          location,
+          { serviceId: second.body.id, from: MONDAY, to: MONDAY },
+          { now },
+        )
+      ).slots,
+    ).toHaveLength(1);
+    expect(await api.freeToday(location, now)).toEqual({ date: MONDAY, staffIds: [staffId] });
+    expect((await api.freeToday(location, now + 60000)).staffIds).toEqual([]);
+  });
+
+  it('offers repeated local times once across specialists without combining different instants', async () => {
+    const date = '2027-10-31';
+    const days = [{ weekday: 7, intervals: [{ start: '02:00', end: '03:00' }] }];
+    const { serviceId, staffId } = await setupStaff(days);
+    const second = await ctx
+      .http()
+      .post(base + '/staff')
+      .set(owner.auth)
+      .send({ displayName: 'Ola', serviceIds: [serviceId] })
+      .expect(201);
+    const id = second.body.id;
+    await ctx
+      .http()
+      .put(`${base}/staff/${id}/working-hours`)
+      .set(owner.auth)
+      .send({ days })
+      .expect(200);
+    await ctx.prisma.timeOff.create({
+      data: {
+        staffId: id,
+        startsAt: new Date(date + 'T00:00Z'),
+        endsAt: new Date(date + 'T01:00Z'),
+      },
+    });
+    const slots = (await availability(serviceId, date)).body.slots;
+    expect(slots.filter((s: { time: string }) => s.time === '02:00')).toMatchObject([
+      { start: date + 'T00:00:00.000Z', staffIds: [staffId] },
+    ]);
+    expect((await availability(serviceId, date, date, id)).body.slots[0].start).toBe(
+      date + 'T01:00:00.000Z',
+    );
   });
 });

@@ -3,6 +3,7 @@ import { AppException, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { LocationAccessService } from '../organizations/location-access.service';
+import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CatalogService } from './catalog.service';
 import type { CreateTimeOffInput, OverrideInput, WeeklyHoursInput } from './scheduling.schemas';
@@ -66,6 +67,23 @@ export class ScheduleService {
     };
   }
 
+  // Concurrent delete-and-insert replacements can otherwise leave a mix of both templates.
+  // Never retry the losing edit automatically: it would overwrite the winner.
+  private async changeHours(write: (tx: Prisma.TransactionClient) => Promise<void>): Promise<void> {
+    try {
+      await this.prisma.$transaction(write, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'P2034') {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'VERSION_CONFLICT',
+          'Working hours changed. Reload before saving.',
+        );
+      }
+      throw error;
+    }
+  }
+
   /** Replaces the whole weekly template. Existing appointments are never removed by this. */
   async setWeeklyHours(
     m: MembershipContext,
@@ -84,7 +102,7 @@ export class ScheduleService {
         endMinute: i.end,
       })),
     );
-    await this.prisma.$transaction(async (tx) => {
+    await this.changeHours(async (tx) => {
       await tx.workingHours.deleteMany({ where: { staffId } });
       await tx.workingHours.createMany({ data: rows });
       await this.audit.record(
@@ -112,7 +130,7 @@ export class ScheduleService {
   ): Promise<WorkingHoursResponse> {
     await this.access.writable(m, locationId, 'manageTeam');
     await this.catalog.findStaff(locationId, staffId);
-    await this.prisma.$transaction(async (tx) => {
+    await this.changeHours(async (tx) => {
       await tx.workingHoursOverride.deleteMany({ where: { staffId, date: dateValue(date) } });
       await tx.workingHoursOverride.createMany({
         data: input.intervals.map((i) => ({
@@ -146,7 +164,7 @@ export class ScheduleService {
   ): Promise<void> {
     await this.access.writable(m, locationId, 'manageTeam');
     await this.catalog.findStaff(locationId, staffId);
-    await this.prisma.$transaction(async (tx) => {
+    await this.changeHours(async (tx) => {
       const result = await tx.workingHoursOverride.deleteMany({
         where: { staffId, date: dateValue(date) },
       });
