@@ -97,6 +97,9 @@ import { BookingDone } from './booking/BookingDone';
 import { useAnnounceSelection } from './booking/useAnnounceSelection';
 import { StepFooter, StepHeader } from './booking/BookingStepLayout';
 import { SlotList } from './booking/SlotList';
+import { PromoCard } from './booking/PromoCode';
+import { isPromoError } from './booking/promoWords';
+import { useHoldPromo } from './booking/useHoldPromo';
 import { WaitlistPanel } from './WaitlistPanel';
 
 /** A booking error in the client's words (the same texts as the web booking page). */
@@ -478,6 +481,22 @@ export function BookingScreen(props: {
     [setError, reloadSlots],
   );
 
+  const promo = useHoldPromo({
+    api,
+    hold,
+    personId: person?.id,
+    active: step === 'summary' && ready,
+    t,
+    locale,
+    onSessionEnded,
+    onHoldLost: (error) => backToTimes(bookingErrorText(error, t)),
+  });
+  const { quote } = promo;
+  // The server quotes bonuses only for the price without the code. The same share of the new
+  // price is always within its limits.
+  const fitBonus = (amount: number) =>
+    quote && hold ? Math.floor((amount * quote.totalGrosze) / hold.priceGrosze) : amount;
+
   // A lost confirmation can already have booked the visit. Keep its exact retry
   // available after expiry so the API can return the original result.
   const canExpire =
@@ -689,7 +708,7 @@ export function BookingScreen(props: {
 
   /** Task 180e: signed in - no code; the visit is booked with the session's email. */
   async function confirmSignedIn(payNoticeAccepted = false) {
-    if (!person || !ready || !hold || submitting.current) return;
+    if (!person || !ready || !hold || submitting.current || promo.checking) return;
     setInvalidWish(undefined);
     setError('');
     setInvalidContact(null);
@@ -718,7 +737,8 @@ export function BookingScreen(props: {
           locale,
           asksWishes(questions) ? wishesToSend(wishes, questions) : undefined,
           payNoticeAccepted,
-          bonus?.id === hold.holdId ? bonus.amount : undefined,
+          bonus?.id === hold.holdId ? fitBonus(bonus.amount) : undefined,
+          quote ? { code: quote.code, expectedTotalGrosze: quote.totalGrosze } : undefined,
         )
         .finally(() => {
           settled = true;
@@ -746,6 +766,11 @@ export function BookingScreen(props: {
       if (attempt !== confirmationAttempt.current) return;
       if (e instanceof ApiError && e.status === 401) {
         onSessionEnded();
+        return;
+      }
+      if (quote && isPromoError(e)) {
+        promo.refused(e, quote.code);
+        scroll.current?.scrollTo({ y: promoTop.current, animated: false });
         return;
       }
       if (!validationField(e, ['acceptTerms']) && showPayNotice(e, hold.holdId)) return;
@@ -812,13 +837,18 @@ export function BookingScreen(props: {
     [daySlots, heldStart],
   );
 
+  // The code replaces happy hours: with it the card has the full price of the service.
+  const withCode = step === 'summary' ? quote : null;
   const heldListPrice =
-    hold && hold.listPriceGrosze != null
+    hold && !withCode && hold.listPriceGrosze != null
       ? formatPrice(hold.listPriceGrosze, hold.currency, locale)
       : undefined;
-  const heldPrice = hold && formatPrice(hold.priceGrosze, hold.currency, locale);
+  const heldPercent = withCode ? null : hold?.happyHourPercent;
+  const heldPrice =
+    hold && formatPrice(withCode?.priceGrosze ?? hold.priceGrosze, hold.currency, locale);
 
   const contactTop = useRef(0);
+  const promoTop = useRef(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
@@ -832,7 +862,7 @@ export function BookingScreen(props: {
       : staffList.find((s) => s.id === staffId);
   const staffLabel = footerStaff?.displayName ?? b.anyMaster;
   const price = previewHold
-    ? formatPrice(previewHold.priceGrosze, previewHold.currency, locale)
+    ? formatPrice(withCode?.totalGrosze ?? previewHold.priceGrosze, previewHold.currency, locale)
     : footerStaff
       ? formatPrice(staffPrice(footerStaff.id), salon.currency, locale)
       : service
@@ -884,6 +914,7 @@ export function BookingScreen(props: {
     if (hold) void api.releaseHold(hold);
     setWishes(NO_WISHES);
     setBonus(undefined);
+    promo.clear();
     backToTimes('');
     onSessionEnded();
   }
@@ -1245,7 +1276,7 @@ export function BookingScreen(props: {
                       hold.serviceName,
                       hold.staffName,
                       `${t.visit.price} ${heldListPrice}`,
-                      hold.happyHourPercent && `${t.visit.discount} −${hold.happyHourPercent}%`,
+                      heldPercent && `${t.visit.discount} −${heldPercent}%`,
                       `${t.visit.toPay} ${heldPrice}`,
                     ]
                       .filter(Boolean)
@@ -1259,7 +1290,7 @@ export function BookingScreen(props: {
               ) : null}
               {heldListPrice ? ' ' : ''}
               {heldPrice}
-              {hold.happyHourPercent ? ` −${hold.happyHourPercent}%` : ''}
+              {heldPercent ? ` −${heldPercent}%` : ''}
             </Text>
             {step === 'details' && service && (
               <Text style={styles.muted}>{durationText(service.durationMinutes, t.units)}</Text>
@@ -1300,6 +1331,17 @@ export function BookingScreen(props: {
           />
         )}
 
+        {step === 'summary' && ready && hold ? (
+          <View onLayout={(event) => (promoTop.current = event.nativeEvent.layout.y)}>
+            <PromoCard
+              promo={promo}
+              t={t}
+              locale={locale}
+              // A booking without an answer is repeated exactly as it was sent.
+              disabled={busy || !!failure?.confirmationPending}
+            />
+          </View>
+        ) : null}
         {ready && salon.loyaltyEnabled && step === 'summary' && hold && (
           <VisitBonus
             key={hold.holdId}
@@ -1308,7 +1350,8 @@ export function BookingScreen(props: {
             t={t}
             hold={hold}
             selected={bonus?.id === hold.holdId ? bonus.amount : 0}
-            disabled={busy}
+            disabled={busy || promo.checking}
+            fit={fitBonus}
             onSessionEnded={onSessionEnded}
             onSelect={(amount) => setBonus({ id: hold.holdId, amount })}
           />
@@ -1571,6 +1614,17 @@ export function BookingScreen(props: {
               ? price + ' · −' + firstSlot.discountPercent + '%'
               : price
           }
+          // "150 120 zł": the currency once, as there is little room next to the button.
+          oldPrice={
+            withCode
+              ? formatPrice(withCode.priceGrosze, withCode.currency, locale).replace(/\s*zł$/, '')
+              : undefined
+          }
+          priceLabel={
+            withCode
+              ? `${t.visit.price} ${formatPrice(withCode.priceGrosze, withCode.currency, locale)}, ${t.visit.toPay} ${price}`
+              : undefined
+          }
           details={summaryLine}
           label={step === 'summary' ? (currentNotice ? b.acceptPayNotice : b.reserve) : b.next}
           busy={busy || (awaitingReply && !!failure?.confirmationPending)}
@@ -1579,7 +1633,7 @@ export function BookingScreen(props: {
               ? !shownStaff.length
               : step === 'time'
                 ? !heldOnDay && !firstSlot
-                : !ready || !hold
+                : !ready || !hold || (step === 'summary' && promo.checking)
           }
           onNext={continueBooking}
         />

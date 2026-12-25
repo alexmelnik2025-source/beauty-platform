@@ -54,6 +54,9 @@ export function StepFooter(props: {
   service?: string;
   paymentHint?: string;
   price: string;
+  /** The price before a promo code, crossed out next to the new one. */
+  oldPrice?: string;
+  priceLabel?: string;
   details: string;
   label: string;
   disabled?: boolean;
@@ -85,7 +88,18 @@ export function StepFooter(props: {
           {props.paymentHint ? (
             <View style={styles.summaryRow}>
               <View style={styles.payment}>
-                <Text style={styles.summaryPrice}>{props.price}</Text>
+                <Text
+                  role={props.priceLabel ? 'group' : undefined}
+                  accessibilityLabel={props.priceLabel}
+                  style={styles.summaryPrice}
+                >
+                  {props.oldPrice ? (
+                    <>
+                      <Text style={styles.oldPrice}>{props.oldPrice}</Text>{' '}
+                    </>
+                  ) : null}
+                  {props.price}
+                </Text>
                 <Text style={styles.paymentHint}>{props.paymentHint}</Text>
               </View>
               <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 150 }}>{action}</View>
@@ -129,6 +143,12 @@ const styles = StyleSheet.create({
   summaryRow: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', gap: 10 },
   payment: { maxWidth: '39%', gap: 2 },
   summaryPrice: { fontSize: 22, fontWeight: '800', color: colors.ink },
+  oldPrice: {
+    fontSize: 16,
+    fontWeight: '400',
+    color: colors.muted,
+    textDecorationLine: 'line-through',
+  },
   paymentHint: { fontSize: 13, color: colors.muted },
   total: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   price: { maxWidth: '100%', fontSize: 18, fontWeight: '700', color: colors.ink },

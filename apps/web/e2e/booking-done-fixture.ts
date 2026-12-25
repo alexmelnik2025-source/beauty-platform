@@ -28,6 +28,8 @@ type Options = {
   awaitingApproval?: boolean;
   /** The session is no longer accepted once the visit is booked. */
   guest?: boolean;
+  /** Replaces answers before the app is opened. */
+  setup?: () => Promise<void>;
   before?: () => Promise<void>;
 };
 
@@ -221,6 +223,7 @@ export async function bookVisit(page: Page, appUrl: string, options: Options = {
 
   const button = (name: string | RegExp) =>
     page.getByRole('button', { name, exact: typeof name === 'string' });
+  await options.setup?.();
   await page.goto(appUrl + path.replace('/pl/', `/${locale}/`));
   await button(t.book.next).click();
   await button('10:35').click();

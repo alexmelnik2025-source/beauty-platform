@@ -1,0 +1,126 @@
+import { ApiError, type Locale } from '../../api';
+import { errorText } from '../../errors';
+import type { Dictionary } from '../../i18n';
+
+const reasons = {
+  PROMO_NOT_FOUND: 'notFound',
+  PROMO_EXPIRED: 'expired',
+  PROMO_USED: 'used',
+  PROMO_NOT_FOR_SERVICE: 'notForService',
+  PROMO_BETTER_DISCOUNT: 'betterDiscount',
+} as const;
+
+type Word =
+  | 'title'
+  | 'placeholder'
+  | 'apply'
+  | 'remove'
+  | 'have'
+  | 'discount'
+  | 'newPrice'
+  | 'replaced'
+  | (typeof reasons)[keyof typeof reasons];
+
+export const promoWords = {
+  pl: {
+    title: 'Kod promocyjny',
+    placeholder: 'Wpisz kod',
+    apply: 'Zastosuj',
+    remove: 'Usuń kod promocyjny',
+    have: 'Mam kod promocyjny',
+    discount: 'Rabat na usługę: −{amount}',
+    newPrice: 'Cena to teraz {price}. Aby ją potwierdzić, naciśnij „{button}”.',
+    replaced: 'O tej godzinie rabat jest większy niż z kodem. Kodu możesz użyć ponownie.',
+    notFound: 'Nie ma takiego kodu.',
+    expired: 'Ten kod już nie działa.',
+    used: 'Ten kod został już przez Ciebie użyty.',
+    notForService: 'Ten kod nie dotyczy tej usługi.',
+    betterDiscount: 'Masz już taki sam lub większy rabat, więc on zostaje.',
+  },
+  en: {
+    title: 'Promo code',
+    placeholder: 'Enter code',
+    apply: 'Apply',
+    remove: 'Remove promo code',
+    have: 'I have a promo code',
+    discount: 'Service discount: −{amount}',
+    newPrice: 'The price is now {price}. Tap “{button}” to confirm it.',
+    replaced: 'The discount at this time is bigger than with the code. You can use the code again.',
+    notFound: 'There is no such code.',
+    expired: 'This code no longer works.',
+    used: 'You have already used this code.',
+    notForService: 'This code is not for this service.',
+    betterDiscount: 'You already have the same or a bigger discount, so it stays.',
+  },
+  uk: {
+    title: 'Промокод',
+    placeholder: 'Введіть код',
+    apply: 'Застосувати',
+    remove: 'Прибрати промокод',
+    have: 'У мене є промокод',
+    discount: 'Знижка на послугу: −{amount}',
+    newPrice: 'Тепер ціна {price}. Щоб підтвердити її, натисніть «{button}».',
+    replaced: 'На цей час знижка більша, ніж із промокодом. Ним можна скористатися знову.',
+    notFound: 'Такого промокоду немає.',
+    expired: 'Цей промокод уже не діє.',
+    used: 'Ви вже використали цей промокод.',
+    notForService: 'Промокод не діє на цю послугу.',
+    betterDiscount: 'У вас уже є така сама або більша знижка, тому вона залишається.',
+  },
+  ru: {
+    title: 'Промокод',
+    placeholder: 'Введите код',
+    apply: 'Применить',
+    remove: 'Убрать промокод',
+    have: 'У меня есть промокод',
+    discount: 'Скидка на услугу: −{amount}',
+    newPrice: 'Теперь цена {price}. Чтобы подтвердить её, нажмите «{button}».',
+    replaced: 'В это время скидка больше, чем с промокодом. Его можно использовать снова.',
+    notFound: 'Такого промокода нет.',
+    expired: 'Этот промокод уже не действует.',
+    used: 'Вы уже использовали этот промокод.',
+    notForService: 'Промокод не действует на эту услугу.',
+    betterDiscount: 'У вас уже есть такая же или большая скидка, поэтому она остаётся.',
+  },
+  tr: {
+    title: 'Promosyon kodu',
+    placeholder: 'Kodu girin',
+    apply: 'Uygula',
+    remove: 'Promosyon kodunu kaldır',
+    have: 'Promosyon kodum var',
+    discount: 'Hizmet indirimi: −{amount}',
+    newPrice: 'Fiyat artık {price}. Onaylamak için “{button}” düğmesine dokunun.',
+    replaced: 'Bu saatteki indirim koddan daha yüksek. Kodu yeniden kullanabilirsiniz.',
+    notFound: 'Böyle bir kod yok.',
+    expired: 'Bu kod artık geçerli değil.',
+    used: 'Bu kodu zaten kullandınız.',
+    notForService: 'Bu kod bu hizmet için geçerli değil.',
+    betterDiscount: 'Zaten aynı veya daha yüksek bir indiriminiz var, o geçerli kalır.',
+  },
+  sq: {
+    title: 'Kodi promocional',
+    placeholder: 'Shkruani kodin',
+    apply: 'Përdor',
+    remove: 'Hiq kodin promocional',
+    have: 'Kam një kod promocional',
+    discount: 'Zbritje për shërbimin: −{amount}',
+    newPrice: 'Çmimi tani është {price}. Për ta konfirmuar, shtypni “{button}”.',
+    replaced: 'Në këtë orë zbritja është më e madhe se me kodin. Kodin mund ta përdorni përsëri.',
+    notFound: 'Nuk ka një kod të tillë.',
+    expired: 'Ky kod nuk vlen më.',
+    used: 'E keni përdorur tashmë këtë kod.',
+    notForService: 'Ky kod nuk vlen për këtë shërbim.',
+    betterDiscount: 'Keni tashmë të njëjtën zbritje ose më të madhe, prandaj ajo mbetet.',
+  },
+} satisfies Record<Locale, Record<Word, string>>;
+
+export function isPromoError(error: unknown): error is ApiError {
+  return error instanceof ApiError && !!error.code?.startsWith('PROMO_');
+}
+
+/** Why the code was not accepted, in the client's words. */
+export function promoProblem(error: unknown, t: Dictionary, locale: Locale): string {
+  const reason =
+    error instanceof ApiError ? reasons[error.code as keyof typeof reasons] : undefined;
+  return reason ? promoWords[locale][reason] : errorText(error, t);
+}

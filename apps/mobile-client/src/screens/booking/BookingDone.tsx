@@ -1,11 +1,17 @@
-import { useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { BackHandler, Linking, Platform, StyleSheet, Text, View } from 'react-native';
-import type { BookingConfirmed, ClientApi, Locale, PublicLocation } from '../../api';
-import { bookedVisitApi } from '../../bookedVisit';
+import {
+  ApiError,
+  type BookingConfirmed,
+  type ClientApi,
+  type Locale,
+  type PublicLocation,
+} from '../../api';
+import { bookedVisitApi, visitPrice } from '../../bookedVisit';
 import { API_URL } from '../../config';
-import { formFailure } from '../../errors';
+import { formFailure, isNetworkError } from '../../errors';
 import { FormFeedback } from '../../FormFeedback';
-import { formatDay, visitActions } from '../../format';
+import { formatDay, formatPrice, visitActions } from '../../format';
 import type { Dictionary } from '../../i18n';
 import { directionsUrl } from '../../salon';
 import { shareSalon, visitShareMessage } from '../../share';
@@ -17,6 +23,8 @@ import { useLargeText } from '../useLargeText';
 import { CancelVisit, MoveVisit, useVisitChanges } from '../visitChanges';
 import { BookedProducts } from './BookedProducts';
 import { bookingDoneWords } from './bookingDoneWords';
+import { AppliedPromo, PromoRow, PromoSheet } from './PromoCode';
+import { promoWords } from './promoWords';
 import { SoftButton } from './SoftButton';
 
 /** The last screen of the booking: the visit can still be changed or cancelled right here. */
@@ -47,7 +55,19 @@ export function BookingDone(props: {
   // Task 418: what "Udostępnij wizytę" says after it ran (copied, failed).
   const [shareInfo, setShareInfo] = useState('');
 
+  const [promoOpen, setPromoOpen] = useState(false);
+  const [promoReplaced, setPromoReplaced] = useState(false);
+  // The answer about a code was lost: it may already be on the visit.
+  const promoUncertain = useRef(false);
+
   function changed(updated: typeof visit) {
+    // Moved to a time with a bigger discount: the server took the code off.
+    setPromoReplaced(
+      updated.start !== visit.start &&
+        !!visit.promoCode &&
+        !updated.promoCode &&
+        updated.status === 'confirmed',
+    );
     setVisit(updated);
     // Both messages were about the previous time.
     setCalendarInfo(undefined);
@@ -71,6 +91,57 @@ export function BookingDone(props: {
     refresh,
   });
   const { changing, busy, moving, asking, stopMoving, keepVisit } = changes;
+
+  function promoApplied(updated: typeof visit) {
+    promoUncertain.current = false;
+    setPromoReplaced(false);
+    setVisit(updated);
+    setPromoOpen(false);
+    onChanged();
+  }
+  /** Rejects with the reason; the window shows it at the field. */
+  async function applyPromo(code: string) {
+    if (changing.current) return;
+    changing.current = true;
+    changes.setBusy(true);
+    changes.setError(null);
+    const read = () => withNetworkTimeout(access.appointment(visit.id));
+    try {
+      if (promoUncertain.current) {
+        const fresh = await read();
+        if (fresh.promoCode) return promoApplied(fresh);
+      }
+      promoApplied(await withNetworkTimeout(access.applyPromo(visit.id, code)));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        // Without the session the server takes no codes: the row goes away, with a reason.
+        setPromoOpen(false);
+        return changes.setError({ message: b.signInLead });
+      }
+      if (e instanceof ApiError && e.code === 'TOO_LATE_TO_CHANGE') {
+        setPromoOpen(false);
+        setVisit({ ...visit, canChange: false });
+        return changes.setError({ message: t.visit.tooLate });
+      }
+      if (
+        isNetworkError(e) ||
+        (e instanceof ApiError && (e.status >= 500 || e.code === 'VERSION_CONFLICT'))
+      ) {
+        promoUncertain.current = true;
+        const fresh = await read().catch(() => null);
+        if (fresh?.promoCode) return promoApplied(fresh);
+      }
+      throw e;
+    } finally {
+      changing.current = false;
+      changes.setBusy(false);
+    }
+  }
+  function closePromo() {
+    if (changing.current) return;
+    setPromoOpen(false);
+    if (promoUncertain.current) void refresh();
+  }
 
   // Android "back" closes the open question first, and never leaves in the middle of a change.
   useEffect(() => {
@@ -121,12 +192,18 @@ export function BookingDone(props: {
           {changes.done}
         </Text>
       ) : null}
+      {!cancelled && promoReplaced ? (
+        <Text role="status" aria-live="polite" style={styles.text}>
+          {promoWords[locale].replaced}
+        </Text>
+      ) : null}
       <Card>
         <Text style={[styles.big, cancelled && styles.faded]}>
           {visit.time} · {day}
         </Text>
         <Text style={styles.text}>
-          {visit.service.name} · {visit.staff.displayName}
+          {visit.service.name} · {visit.staff.displayName} ·{' '}
+          {formatPrice(visitPrice(visit), visit.currency, locale)}
         </Text>
         <Text style={styles.muted}>
           {salon.addressLine}, {salon.city}
@@ -181,6 +258,21 @@ export function BookingDone(props: {
           disabled={busy}
         />
       )}
+      {cancelled ? null : visit.promoCode ? (
+        <AppliedPromo
+          locale={locale}
+          code={visit.promoCode.code}
+          discountGrosze={visit.promoCode.discountGrosze}
+          currency={visit.promoCode.currency}
+        />
+      ) : actions.move && !moving && !asking && access.canUsePromo() ? (
+        <>
+          <PromoRow locale={locale} disabled={busy} onPress={() => setPromoOpen(true)} />
+          {promoOpen ? (
+            <PromoSheet t={t} locale={locale} apply={applyPromo} close={closePromo} />
+          ) : null}
+        </>
+      ) : null}
       {cancelled || waiting || moving ? null : (
         <View style={{ gap: 4 }}>
           <Button
