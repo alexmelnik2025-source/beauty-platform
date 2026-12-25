@@ -1,14 +1,24 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import {
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewInstance,
+  type StyleProp,
+  type TextStyle,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { DayNet, Locale } from '../api';
 import { percentText } from '../commissions';
+import { wrapAmount } from '../day';
 import { minus, result } from '../dayNet';
 import { fill, type Dictionary } from '../i18n';
 import { Card, colors, Pressable } from '../ui';
 import { calendarHeaderWords } from './calendarHeaderWords';
 import { dayMoneyWords } from './dayMoneyWords';
-import { dayNetWords } from './dayNetWords';
+import { dayNetWords, methodName } from './dayNetWords';
 import { rateStepWords } from './rateStepWords';
 
 type Kind = 'services' | 'products';
@@ -20,6 +30,15 @@ export function Rows({ children }: { children: ReactNode }) {
     <Card>
       <View style={s.rows}>{children}</View>
     </Card>
+  );
+}
+
+/** An amount that breaks only between its parts; a screen reader gets it whole. */
+function Amount({ style, children }: { style: StyleProp<TextStyle>; children: string }) {
+  return (
+    <Text accessibilityLabel={children} style={style}>
+      {wrapAmount(children)}
+    </Text>
   );
 }
 
@@ -39,7 +58,7 @@ function MoneyRow(props: {
         <Text style={bold ? s.bold : s.label}>{label}</Text>
         {hint ? <Text style={s.hint}>{hint}</Text> : null}
       </View>
-      <Text style={s.value}>{value}</Text>
+      <Amount style={s.value}>{value}</Amount>
     </>
   );
   return onPress ? (
@@ -51,27 +70,9 @@ function MoneyRow(props: {
   );
 }
 
-function methodName(method: DayNet['payments'][number]['method'], { locale, t }: Shared) {
-  const w = dayNetWords[locale];
-  switch (method) {
-    case 'card':
-      return w.terminal;
-    case 'other':
-      return w.other;
-    case 'unknown':
-      return t.reports.paymentsUnknown;
-    case 'voucher':
-      return t.day.voucher;
-    case 'bonus':
-      return t.day.bonusTender;
-    default:
-      return t.visit.paymentMethods[method];
-  }
-}
-
 /** The owner's day: what was rung up, what is taken from it and what stays with the salon. */
 export function DayNetSummary(props: Shared & { onVat?: () => void }) {
-  const { net, locale, money, onVat } = props;
+  const { net, locale, money, t, onVat } = props;
   const [open, setOpen] = useState<Kind | null>(null);
   const w = dayNetWords[locale];
   const names = dayMoneyWords[locale];
@@ -84,7 +85,7 @@ export function DayNetSummary(props: Shared & { onVat?: () => void }) {
     <>
       <Card>
         <Text style={s.hint}>{w.net}</Text>
-        <Text style={s.hero}>{result(net.netGrosze, money)}</Text>
+        <Amount style={s.hero}>{result(net.netGrosze, money)}</Amount>
       </Card>
       <Rows>
         <MoneyRow first bold label={w.revenue} value={money(net.revenueGrosze)} />
@@ -92,8 +93,8 @@ export function DayNetSummary(props: Shared & { onVat?: () => void }) {
           <View style={[s.payments, s.line]}>
             {net.payments.map((p) => (
               <View key={p.method} style={s.payment}>
-                <Text style={s.hint}>{methodName(p.method, props)}</Text>
-                <Text style={[s.hint, s.right]}>{money(p.amountGrosze)}</Text>
+                <Text style={s.hint}>{methodName(p.method, locale, t)}</Text>
+                <Amount style={[s.hint, s.right]}>{money(p.amountGrosze)}</Amount>
               </View>
             ))}
           </View>
@@ -128,7 +129,7 @@ export function DayNetSummary(props: Shared & { onVat?: () => void }) {
             first={index === 0}
             label={names[kind]}
             hint={w.netHint}
-            value={result(net[kind].netGrosze, money) + ' ›'}
+            value={result(net[kind].netGrosze, money) + '\u00a0›'}
             onPress={() => setOpen(kind)}
           />
         ))}
@@ -148,7 +149,7 @@ export function DayNetSummary(props: Shared & { onVat?: () => void }) {
 
 /** One native window for both steps: the two categories, then the single sales of one of them. */
 function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
-  const { net, locale, money, kind, close } = props;
+  const { net, locale, money, t, kind, close } = props;
   const [sales, setSales] = useState<Kind | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const w = dayNetWords[locale];
@@ -236,7 +237,8 @@ function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
       line.staffName &&
         (key === 'products' ? fill(w.seller, { name: line.staffName }) : line.staffName),
       line.methods
-        .map((m) => (m === 'blik' ? methodName(m, props) : methodName(m, props).toLowerCase()))
+        .map((m) => methodName(m, locale, t))
+        .map((name) => (name === 'BLIK' ? name : name.toLowerCase()))
         .join(', '),
     ];
     return (
@@ -325,7 +327,8 @@ const s = StyleSheet.create({
   line: { borderTopWidth: 1, borderColor: colors.line },
   rows: { marginVertical: -6 },
   top: { paddingVertical: 10 },
-  column: { flexGrow: 1, flexShrink: 1, flexBasis: 100 },
+  // As wide as its text: an amount that does not fit goes below instead of breaking words.
+  column: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
   label: { color: colors.ink, fontSize: 16 },
   bold: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   section: { color: colors.ink, fontSize: 19, fontWeight: '700' },

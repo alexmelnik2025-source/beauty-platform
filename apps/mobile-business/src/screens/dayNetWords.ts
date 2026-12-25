@@ -1,3 +1,7 @@
+import type { DaySummary, DayNet, Locale } from '../api';
+import { percentText } from '../commissions';
+import { fill, type Dictionary } from '../i18n';
+
 export const dayNetWords = {
   ru: {
     net: 'Чистыми салону',
@@ -36,7 +40,7 @@ export const dayNetWords = {
     percentsHint: 'у каждого свой, в «Команде»',
     later: 'Новые настройки действуют с сегодняшнего дня. Прошлые дни не меняются.',
     firstTime: 'VAT учтём и в прошлых днях. Процент мастера меняется только с сегодняшнего дня.',
-    invalid: 'Введите число от 0 до 100',
+    invalid: 'Введите число от 0 до 100, не больше одного знака после запятой',
   },
   uk: {
     net: 'Чистими салону',
@@ -76,7 +80,7 @@ export const dayNetWords = {
     later: 'Нові налаштування діють із сьогоднішнього дня. Минулі дні не змінюються.',
     firstTime:
       'VAT врахуємо і в минулих днях. Відсоток майстра змінюється лише із сьогоднішнього дня.',
-    invalid: 'Введіть число від 0 до 100',
+    invalid: 'Введіть число від 0 до 100, не більше одного знака після коми',
   },
   pl: {
     net: 'Na czysto dla salonu',
@@ -116,7 +120,7 @@ export const dayNetWords = {
     later: 'Nowe ustawienia działają od dziś. Poprzednie dni się nie zmieniają.',
     firstTime:
       'VAT uwzględnimy też w poprzednich dniach. Procent specjalisty zmienia się dopiero od dziś.',
-    invalid: 'Wpisz liczbę od 0 do 100',
+    invalid: 'Wpisz liczbę od 0 do 100, najwyżej z jednym miejscem po przecinku',
   },
   en: {
     net: 'Net to salon',
@@ -155,6 +159,40 @@ export const dayNetWords = {
     percentsHint: 'set for each person in Team',
     later: 'New settings apply from today. Past days do not change.',
     firstTime: 'VAT will also be counted for past days. Commissions change only from today.',
-    invalid: 'Enter a number from 0 to 100',
+    invalid: 'Enter a number from 0 to 100 with at most one decimal place',
   },
 };
+
+/** "40%", or "40% от цены без VAT"; null when no single percent explains the amount. */
+export function percentOf(
+  percent: number | null,
+  base: DaySummary['staff'][number]['commissionBase'],
+  locale: Locale,
+) {
+  if (percent === null || base === 'mixed') return null;
+  const text = percentText(percent, locale);
+  return base === 'net' ? fill(dayNetWords[locale].ofNet, { percent: text }) : text;
+}
+
+/** How the owner's day names the ways it was paid. */
+export function methodName(
+  method: DayNet['payments'][number]['method'],
+  locale: Locale,
+  t: Dictionary,
+) {
+  const w = dayNetWords[locale];
+  switch (method) {
+    case 'card':
+      return w.terminal;
+    case 'other':
+      return w.other;
+    case 'unknown':
+      return t.reports.paymentsUnknown;
+    case 'voucher':
+      return t.day.voucher;
+    case 'bonus':
+      return t.day.bonusTender;
+    default:
+      return t.visit.paymentMethods[method];
+  }
+}

@@ -47,13 +47,25 @@ export const vatSettingsSchema = responseSchema(
       "The specialist's percent is counted from the price with VAT (gross) or without (net)",
     ),
     productCommissionBase: base,
+    firstDay: z
+      .boolean()
+      .describe(
+        'Nothing saved before today: what is saved now about VAT still applies to all the earlier days too',
+      ),
   }),
 );
 export type VatSettingsResponse = z.infer<typeof vatSettingsSchema>;
 
 const dateOf = (row: VatSetting) => row.fromDate.toISOString().slice(0, 10);
 
-function view(location: Location, row: VatSetting | undefined): VatSettingsResponse {
+/** The first day has a row from the beginning and one of its own. `rows` go by date. */
+const isFirstDay = (rows: VatSetting[], today: string) => !rows[1] || dateOf(rows[1]) >= today;
+
+function view(
+  location: Location,
+  row: VatSetting | undefined,
+  firstDay: boolean,
+): VatSettingsResponse {
   const poland = location.country === 'PL';
   return {
     configured: !!row,
@@ -62,6 +74,7 @@ function view(location: Location, row: VatSetting | undefined): VatSettingsRespo
     productVatPercent: permilleToPercent(row?.productVatPermille ?? (poland ? 230 : null)),
     serviceCommissionBase: row?.serviceCommissionNet ? 'net' : 'gross',
     productCommissionBase: row?.productCommissionNet ? 'net' : 'gross',
+    firstDay,
   };
 }
 
@@ -86,11 +99,12 @@ export class VatSettingsService {
 
   async get(m: MembershipContext, locationId: string): Promise<VatSettingsResponse> {
     const location = await this.location(m, locationId);
-    const row = await this.prisma.vatSetting.findFirst({
+    const rows = await this.prisma.vatSetting.findMany({
       where: { locationId },
-      orderBy: { fromDate: 'desc' },
+      orderBy: { fromDate: 'asc' },
     });
-    return view(location, row ?? undefined);
+    const today = localToday(Date.now(), location.timezone);
+    return view(location, rows.at(-1), isFirstDay(rows, today));
   }
 
   async set(
@@ -100,7 +114,7 @@ export class VatSettingsService {
     input: VatSettingsInput,
   ): Promise<VatSettingsResponse> {
     const location = await this.location(m, locationId);
-    const saved = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       // One change of a salon at a time.
       await tx.$queryRaw`SELECT id FROM location WHERE id = ${locationId}::uuid FOR NO KEY UPDATE`;
       const today = localToday(Date.now(), location.timezone);
@@ -134,9 +148,8 @@ export class VatSettingsService {
       )
         .filter(([key]) => next[key] !== last?.[key])
         .map(([, field]) => field);
-      if (last && !fields.length) return last;
-      // The first day has a row from the beginning and one of its own.
-      const firstDay = !rows[1] || dateOf(rows[1]) >= today;
+      const firstDay = isFirstDay(rows, today);
+      if (last && !fields.length) return view(location, last, firstDay);
       await tx.vatSetting.deleteMany({
         where: { locationId, fromDate: { gte: new Date(firstDay ? BEGINNING : today) } },
       });
@@ -156,8 +169,7 @@ export class VatSettingsService {
         },
         tx,
       );
-      return row;
+      return view(location, row, firstDay);
     });
-    return view(location, saved);
   }
 }

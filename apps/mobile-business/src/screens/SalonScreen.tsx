@@ -152,13 +152,16 @@ export function SalonScreen(props: {
   onRenamed: (name: string) => void;
   openServices?: () => void;
   openTeam?: () => void;
+  initialSection?: 'vat' | null;
   /** Each specialist's percent (owner). */
   openPercents?: () => void;
 }) {
   const { api, t, locale, salon, onBack, onRenamed } = props;
   const s = t.salon;
   const updateCurrency = useContext(SalonCurrencyContext);
-  const [section, setSection] = useState<SettingsSection | 'vat' | null>(null);
+  const [section, setSection] = useState<SettingsSection | 'vat' | null>(
+    props.initialSection ?? null,
+  );
   const [fieldProblem, setFieldProblem] = useState<FieldProblem | null>(null);
   const invalidInput = useRef<ComponentRef<typeof TextInput>>(null);
   const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);

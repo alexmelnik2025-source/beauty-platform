@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { paymentMethodSchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
+import { commissionBaseSchema } from '../common/system.responses';
 
 const money = (what: string) =>
   z.number().int().describe(`${what}, in hundredths of the salon currency`);
@@ -730,6 +731,7 @@ export const salonReportSchema = responseSchema(
             .describe(
               'null = not set, or no single percent gives commissionGrosze (steps by monthly revenue)',
             ),
+          commissionBase: commissionBaseSchema,
           commissionGrosze: money(
             'revenue × commission, rounded once to whole hundredths for the period; 0 when not set',
           ),
@@ -737,6 +739,7 @@ export const salonReportSchema = responseSchema(
           productCommissionPercent: z
             .number()
             .describe('Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none'),
+          productCommissionBase: commissionBaseSchema,
           productCommissionGrosze: money(
             'products × product commission, rounded once to whole hundredths for the period',
           ),
@@ -927,12 +930,14 @@ export const daySummarySchema = responseSchema(
           .number()
           .nullable()
           .describe('RP (08.12): the specialist\'s "Prowizja"; null = not set'),
+        commissionBase: commissionBaseSchema,
         commissionGrosze: money(
           'RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set',
         ),
         productCommissionPercent: z
           .number()
           .describe('Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none'),
+        productCommissionBase: commissionBaseSchema,
         productCommissionGrosze: money(
           'Owner 08.12.2026: products sold × product commission, rounded to whole hundredths',
         ),

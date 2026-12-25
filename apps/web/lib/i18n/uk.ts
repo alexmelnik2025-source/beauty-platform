@@ -1055,6 +1055,7 @@ export const uk: Dict = {
       'location.cancellation_guard_set': 'Змінено захист від скасувань',
       'location.review_settings_set': 'Змінено налаштування відгуків',
       'location.staff_alert_settings_set': 'Змінено налаштування сповіщень',
+      'location.vat_set': 'Змінено налаштування VAT і відсотків',
       'review.reply_set': 'Надано відповідь на відгук',
       'review.reply_removed': 'Видалено відповідь на відгук',
       'service.created': 'Додано послугу',

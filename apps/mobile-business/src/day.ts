@@ -176,6 +176,13 @@ export function formatPrice(hundredths: number, currency: string, locale: DayLoc
   );
 }
 
+/** Lets a large amount wrap before the currency or between thousands, never inside a group. */
+export function wrapAmount(amount: string) {
+  return amount
+    .replace(/(\d)([,\u00a0\u202f])(?=\d{3})/g, '$1$2\u200b')
+    .replace(/(\d)\u00a0(?=[^\d\u200b›])/g, '$1 ');
+}
+
 /** Intl options for "100 zł" and "100,50 zł": whole amounts are written without the cents. */
 export function amountDigits(hundredths: number) {
   return { minimumFractionDigits: hundredths % 100 ? 2 : 0, maximumFractionDigits: 2 };

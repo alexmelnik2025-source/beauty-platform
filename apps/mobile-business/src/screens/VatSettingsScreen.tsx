@@ -277,9 +277,11 @@ export function VatSettingsScreen(props: {
                 </Text>
               </Pressable>
             </Rows>
-            <Text style={[s.hint, { paddingHorizontal: 4 }]}>
-              {saved.configured ? w.later : w.firstTime}
-            </Text>
+            {(payer || !saved.firstDay) && (
+              <Text style={[s.hint, { paddingHorizontal: 4 }]}>
+                {saved.firstDay ? w.firstTime : w.later}
+              </Text>
+            )}
           </>
         )}
       </FormScrollView>

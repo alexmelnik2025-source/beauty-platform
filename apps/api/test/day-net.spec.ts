@@ -396,6 +396,7 @@ describe('the settings', () => {
       productVatPercent: 23,
       serviceCommissionBase: 'gross',
       productCommissionBase: 'gross',
+      firstDay: true,
     };
     expect(await get(url)).toEqual(empty);
     await ctx.prisma.location.update({ where: { id: locationId }, data: { country: 'DE' } });
@@ -419,6 +420,7 @@ describe('the settings', () => {
       configured: true,
       vatPayer: true,
       serviceVatPercent: 8.1,
+      firstDay: true,
     });
     expect(await get(url)).toEqual(saved.body);
     // Saving the same again is not a change.
@@ -479,6 +481,7 @@ describe('the settings', () => {
     await set({ ...PL, serviceVatPercent: 23, ...NET }).expect(200);
     await set({ ...PL, ...NET }).expect(200);
     expect(await ctx.prisma.vatSetting.count()).toBe(2);
+    expect((await get('vat-settings')).firstDay).toBe(true);
     expect(await netOf(yesterday)).toMatchObject({
       vatGrosze: 800,
       commissionGrosze: 4320,
@@ -492,7 +495,8 @@ describe('the settings', () => {
 
     // Later changes start on their own day, whatever they change.
     await madeEarlier(1);
-    await set({ vatPayer: false }).expect(200);
+    expect((await get('vat-settings')).firstDay).toBe(false);
+    expect((await set({ vatPayer: false }).expect(200)).body.firstDay).toBe(false);
     await set({ ...PL, serviceVatPercent: 5, serviceCommissionBase: 'gross' }).expect(200);
     expect(await ctx.prisma.vatSetting.count()).toBe(3);
     expect(await netOf(yesterday)).toMatchObject({ vatGrosze: 800, commissionGrosze: 4000 });
@@ -525,6 +529,14 @@ describe('the percent counted without VAT', () => {
     const query = { from: yesterday, to: today };
     const both = { commissionGrosze: 8320, productCommissionGrosze: 2230, payoutGrosze: 10550 };
     const report = await get('', query);
+    // What the percent is counted from goes beside it; nothing is said of full prices.
+    const bases = (row: Record<string, unknown>, base?: string) =>
+      expect([row.commissionBase, row.productCommissionBase]).toEqual([base, base]);
+    bases((await summaryOf()).staff[0], 'net');
+    bases((await summaryOf(yesterday)).staff[0]);
+    bases((await get('', { from: today, to: today })).payouts[0], 'net');
+    bases((await get('', { from: yesterday, to: yesterday })).payouts[0]);
+    bases(report.payouts[0], 'mixed');
     expect(report.payouts).toMatchObject([
       { ...both, revenueGrosze: 21600, productsGrosze: 24600, commissionPercent: 40 },
     ]);
@@ -545,6 +557,7 @@ describe('the percent counted without VAT', () => {
       .set(user.auth)
       .expect(200);
     expect(statement.body).toMatchObject(yesterday.startsWith(month) ? both : mine);
+    bases(statement.body, yesterday.startsWith(month) ? 'mixed' : 'net');
   });
 
   it.each([true, false])('keeps the days of a month with steps adding up: %s', async (whole) => {

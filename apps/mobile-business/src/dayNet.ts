@@ -27,7 +27,7 @@ export const saveVat = (api: BusinessApi, salon: Salon, body: VatBody) =>
 /** The server sends amounts to subtract as positive numbers. */
 export function minus(amount: number, money: (amount: number) => string) {
   if (amount === 0) return money(0);
-  return (amount > 0 ? '− ' : '+ ') + money(Math.abs(amount));
+  return (amount > 0 ? '−\u00a0' : '+\u00a0') + money(Math.abs(amount));
 }
 
 /** A result: a loss is written with the same minus as the amounts above it. */
@@ -45,7 +45,9 @@ export type VatEdits = {
 export const vatRates = ['serviceVatPercent', 'productVatPercent'] as const;
 export const vatBases = ['serviceCommissionBase', 'productCommissionBase'] as const;
 type VatRate = (typeof vatRates)[number];
-type VatBody = Partial<Omit<VatSettings, 'configured' | 'vatPayer'>> & { vatPayer: boolean };
+type VatBody = Partial<Omit<VatSettings, 'configured' | 'vatPayer' | 'firstDay'>> & {
+  vatPayer: boolean;
+};
 
 export const vatRateText = (saved: VatSettings, edits: VatEdits, rate: VatRate, locale: Locale) =>
   edits[rate] ?? percentInput(saved[rate], locale);
@@ -64,10 +66,11 @@ export function vatChange(saved: VatSettings, edits: VatEdits) {
     if (value == null) invalid.push(rate);
     else body[rate] = value;
   }
-  for (const base of vatBases) body[base] = edits[base] ?? saved[base];
+  // Sent only when chosen here: another phone may have changed it since the form was opened.
+  for (const base of vatBases) if (edits[base]) body[base] = edits[base];
   const same =
     !invalid.length &&
     saved.vatPayer === vatPayer &&
-    [...vatRates, ...vatBases].every((key) => body[key] === saved[key]);
+    [...vatRates, ...vatBases].every((key) => (body[key] ?? saved[key]) === saved[key]);
   return same ? null : { body, invalid };
 }

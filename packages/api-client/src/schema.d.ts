@@ -7638,10 +7638,20 @@ export interface components {
                 totalGrosze: number;
                 /** @description RP (08.12): the specialist's "Prowizja"; null = not set */
                 commissionPercent: number | null;
+                /**
+                 * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                 * @enum {string}
+                 */
+                commissionBase?: "net" | "mixed";
                 /** @description RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set, in hundredths of the salon currency */
                 commissionGrosze: number;
                 /** @description Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none */
                 productCommissionPercent: number;
+                /**
+                 * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                 * @enum {string}
+                 */
+                productCommissionBase?: "net" | "mixed";
                 /** @description Owner 08.12.2026: products sold × product commission, rounded to whole hundredths, in hundredths of the salon currency */
                 productCommissionGrosze: number;
                 /** @description RP (08.12): "Do wypłaty" = commission + product commission + tips, in hundredths of the salon currency */
@@ -8930,9 +8940,19 @@ export interface components {
                     visits: number;
                     revenueGrosze: number;
                     commissionPercent: number | null;
+                    /**
+                     * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                     * @enum {string}
+                     */
+                    commissionBase?: "net" | "mixed";
                     commissionGrosze: number;
                     productsGrosze: number;
                     productCommissionPercent: number;
+                    /**
+                     * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                     * @enum {string}
+                     */
+                    productCommissionBase?: "net" | "mixed";
                     productCommissionGrosze: number;
                     tipsGrosze: number;
                     payoutGrosze: number;
@@ -9059,9 +9079,19 @@ export interface components {
                     visits: number;
                     revenueGrosze: number;
                     commissionPercent: number | null;
+                    /**
+                     * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                     * @enum {string}
+                     */
+                    commissionBase?: "net" | "mixed";
                     commissionGrosze: number;
                     productsGrosze: number;
                     productCommissionPercent: number;
+                    /**
+                     * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                     * @enum {string}
+                     */
+                    productCommissionBase?: "net" | "mixed";
                     productCommissionGrosze: number;
                     tipsGrosze: number;
                     payoutGrosze: number;
@@ -10521,12 +10551,22 @@ export interface components {
                 revenueGrosze: number;
                 /** @description null = not set, or no single percent gives commissionGrosze (steps by monthly revenue) */
                 commissionPercent: number | null;
+                /**
+                 * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                 * @enum {string}
+                 */
+                commissionBase?: "net" | "mixed";
                 /** @description revenue × commission, rounded once to whole hundredths for the period; 0 when not set, in hundredths of the salon currency */
                 commissionGrosze: number;
                 /** @description Owner 08.12.2026: products credited to them in the period, in hundredths of the salon currency */
                 productsGrosze: number;
                 /** @description Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none */
                 productCommissionPercent: number;
+                /**
+                 * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                 * @enum {string}
+                 */
+                productCommissionBase?: "net" | "mixed";
                 /** @description products × product commission, rounded once to whole hundredths for the period, in hundredths of the salon currency */
                 productCommissionGrosze: number;
                 /** @description Tips of their visits that took place, in hundredths of the salon currency */
@@ -11173,9 +11213,19 @@ export interface components {
             visits: number;
             revenueGrosze: number;
             commissionPercent: number | null;
+            /**
+             * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+             * @enum {string}
+             */
+            commissionBase?: "net" | "mixed";
             commissionGrosze: number;
             productsGrosze: number;
             productCommissionPercent: number;
+            /**
+             * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+             * @enum {string}
+             */
+            productCommissionBase?: "net" | "mixed";
             productCommissionGrosze: number;
             tipsGrosze: number;
             payoutGrosze: number;
@@ -11576,6 +11626,8 @@ export interface components {
             serviceCommissionBase: "gross" | "net";
             /** @enum {string} */
             productCommissionBase: "gross" | "net";
+            /** @description Nothing saved before today: what is saved now about VAT still applies to all the earlier days too */
+            firstDay: boolean;
         };
         VisitBonus: {
             availableGrosze: number;

@@ -20,7 +20,7 @@ import { commissionGrosze, permilleToPercent } from './commissions.service';
 import { periodRates, sumBase, type Paid } from './rate-steps';
 import { dayNet, type DayLine, type DayPay } from './day-net';
 import { deliveredOrders } from './shop-orders';
-import { vatHistory, type VatHistory } from './vat';
+import { payBase, vatHistory, type VatHistory } from './vat';
 import { occupancy, occupancyPercent } from './occupancy';
 import { ownerEarnings, payouts, servicesRanking, timeSeries } from './earnings';
 import { visitMethods, visitTender } from './visit-tender';
@@ -449,7 +449,7 @@ export class ReportsService {
     }
 
     // A recommendation can earn a payout in a period without any visits of one's own.
-    const { products, bases } = await this.products(
+    const { products, paid: productPaid } = await this.products(
       locationId,
       staffIds,
       rangeStart,
@@ -482,13 +482,13 @@ export class ReportsService {
       const rates = commissions.get(s.id);
       const fixed = rates?.commissionPermille ?? null;
       const months = serviceMonths.get(s.id) ?? new Map<string, Paid[]>();
+      const paid = [...months.values()].flat();
       const pay = rateFor.period(s.id, fixed, months);
       return {
         ...s,
         commissionPermille: pay ? pay.permille : fixed,
-        commissionGrosze: pay
-          ? pay.commission
-          : commissionGrosze(sumBase([...months.values()].flat()), fixed),
+        commissionGrosze: pay ? pay.commission : commissionGrosze(sumBase(paid), fixed),
+        commissionBase: payBase(paid),
         productCommissionPermille: rates?.productCommissionPermille ?? 0,
       };
     });
@@ -496,7 +496,7 @@ export class ReportsService {
       staffRows,
       unpaidTips,
       new Map(products.staff.map((s) => [s.id, s.totalGrosze])),
-      bases,
+      productPaid,
     );
     const granularity = query.granularity ?? 'day';
 
@@ -1678,7 +1678,7 @@ export class ReportsService {
     rangeEnd: Date,
     own: boolean,
     rulesAt: (at: Date) => ReturnType<VatHistory>,
-  ): Promise<{ products: SalonReport['products']; bases: Map<string, number> }> {
+  ): Promise<{ products: SalonReport['products']; paid: Map<string, Paid[]> }> {
     const sales = await this.prisma.productSale.findMany({
       where: salesInPeriod(locationId, staffIds, rangeStart, rangeEnd),
       select: {
@@ -1693,8 +1693,8 @@ export class ReportsService {
         appointment: { select: { startAt: true, staff: staffName } },
       },
     });
-    // What each specialist's percent is taken from.
-    const bases = new Map<string, number>();
+    // Each specialist's sales with what the percent is taken from.
+    const paid = new Map<string, Paid[]>();
     // Task 471: by supplier — the key is the name in lower case, '' for products without one.
     const suppliers = new Map<
       string,
@@ -1757,8 +1757,9 @@ export class ReportsService {
         staff.set(who.id, { ...who, quantity: 0, totalGrosze: 0 }).get(who.id)!;
       row.quantity += s.quantity;
       row.totalGrosze += sum;
-      const { base } = rulesAt(s.appointment?.startAt ?? s.createdAt).product(sum);
-      bases.set(who.id, (bases.get(who.id) ?? 0) + base);
+      const sold = paid.get(who.id) ?? [];
+      sold.push(rulesAt(s.appointment?.startAt ?? s.createdAt).product(sum));
+      paid.set(who.id, sold);
     }
     const byMoney =
       <T extends { totalGrosze: number; quantity: number }>(name: (row: T) => string) =>
@@ -1778,7 +1779,7 @@ export class ReportsService {
           )(a, b),
       ),
     };
-    return { products, bases };
+    return { products, paid };
   }
 
   /** Task 446: "Odpisy z magazynu" — pieces written off in the period, at today's prices. */
@@ -2371,7 +2372,9 @@ export class ReportsService {
           ...row,
           commissionPercent: permilleToPercent(pay ? pay.permille : fixed),
           ...(withSteps && pay?.topUp ? { monthTopUpGrosze: pay.topUp } : {}),
+          commissionBase: payBase(services),
           commissionGrosze: commission,
+          productCommissionBase: payBase(products),
           productCommissionGrosze: productCommission,
           payoutGrosze: commission + productCommission + (unpaidTips.get(row.id) ?? 0),
         };

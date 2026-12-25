@@ -3,13 +3,13 @@ import { useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { DayNet, DaySummary, Locale } from '../api';
-import { percentText } from '../commissions';
 import { dayTitle } from '../day';
 import { dayMoney } from '../daySummary';
 import { fill, type Dictionary } from '../i18n';
 import { Card, colors, Pressable } from '../ui';
 import { calendarHeaderWords, visitCount } from './calendarHeaderWords';
 import { dayMoneyWords } from './dayMoneyWords';
+import { percentOf } from './dayNetWords';
 import { DayNetSummary } from './DayNetSummary';
 
 export function DaySummaryMoney({
@@ -70,7 +70,8 @@ export function DaySummaryMoney({
       {a.dueTips > 0 && row(w.tips, a.dueTips, undefined, '+ ')}
       {row(w.total, a.total, undefined, '', true)}
       {row(single ? w.person : w.team, a.payout, undefined, '− ')}
-      <View style={s.rule}>{hero(w.salon, share)}</View>
+      {/* With VAT and purchase costs known, what stays is said once: at the top of the day. */}
+      {!net && <View style={s.rule}>{hero(w.salon, share)}</View>}
     </Card>
   );
   const breakdown = (a: ReturnType<typeof dayMoney>) => (
@@ -85,14 +86,20 @@ export function DaySummaryMoney({
       {row(
         w.fromServices,
         a.servicePay,
-        person ? percentText(person.commissionPercent ?? 0, locale) : visitCount(a.visits, locale),
+        person
+          ? (percentOf(person.commissionPercent ?? 0, person.commissionBase, locale) ?? undefined)
+          : visitCount(a.visits, locale),
       )}
       {a.monthTopUp > 0 && row(rateStepWords[locale].topUp, a.monthTopUp)}
       {row(
         w.fromProducts,
         a.productPay,
         person
-          ? percentText(person.productCommissionPercent ?? 0, locale)
+          ? (percentOf(
+              person.productCommissionPercent ?? 0,
+              person.productCommissionBase,
+              locale,
+            ) ?? undefined)
           : fill(w.sold, { n: String(a.quantity) }),
       )}
       {a.dueTips > 0 && row(w.tips, a.dueTips)}
@@ -196,7 +203,7 @@ const s = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: colors.line,
   },
-  column: { flexGrow: 1, flexShrink: 1, flexBasis: 100 },
+  column: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
   right: { alignItems: 'flex-end', marginLeft: 'auto', maxWidth: '100%' },
   label: { color: colors.ink, fontSize: 16 },
   hint: { color: colors.muted, fontSize: 14, flexShrink: 1 },

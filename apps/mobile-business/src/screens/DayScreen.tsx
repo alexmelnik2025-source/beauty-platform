@@ -217,7 +217,8 @@ export function DayScreen(props: {
   const [reportsOpen, setReportsOpen] = useState(false);
   const [weekOpen, setWeekOpen] = useState(false);
   const [settlementDate, setSettlementDate] = useState<string>();
-  const [salonOpen, setSalonOpen] = useState(false);
+  /** The settings, or straight the VAT among them. */
+  const [salonOpen, setSalonOpen] = useState<false | 'menu' | 'vat'>(false);
   const [messagesOpen, setMessagesOpen] = useState(false);
   const [salonName, setSalonName] = useState(salon.locationName);
   const [preset, setPreset] = useState<NewVisitPreset | null>(null);
@@ -912,9 +913,10 @@ export function DayScreen(props: {
     );
   }
 
-  if (salonOpen) {
+  if (salonOpen && !teamOpen) {
     return (
       <SalonScreen
+        initialSection={salonOpen === 'vat' ? 'vat' : null}
         openServices={
           access.services
             ? () => {
@@ -932,7 +934,8 @@ export function DayScreen(props: {
             : undefined
         }
         openPercents={() => {
-          setSalonOpen(false);
+          // Back from the team leads here again.
+          setSalonOpen('vat');
           setTeamOpen(true);
         }}
         api={api}
@@ -1147,7 +1150,7 @@ export function DayScreen(props: {
       reports: () => setReportsOpen(true),
       history: () => setHistoryOpen(true),
       messages: () => setMessagesOpen(true),
-      settings: () => setSalonOpen(true),
+      settings: () => setSalonOpen('menu'),
       orders: () => setDetail('orders'),
       profile: () => setProfileOpen(true),
       changeSalon: props.onChangeSalon,
@@ -1392,7 +1395,7 @@ export function DayScreen(props: {
             setInfo('');
             if (step === 'services') setServicesOpen(true);
             else if (step === 'team' || step === 'hours') setTeamHoursOpen(true);
-            else setSalonOpen(true);
+            else setSalonOpen('menu');
           }}
         />
       ) : null}

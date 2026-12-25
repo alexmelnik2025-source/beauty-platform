@@ -16,6 +16,7 @@ import { orderReceipts, productCommissionLabel, salonShare, staffPayments } from
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { BusinessNetworkContext, Button, colors, ErrorText, Pressable } from '../ui';
+import { methodName, percentOf } from './dayNetWords';
 import { DaySummaryMoney } from './DaySummaryMoney';
 import { TillSummaryFooter } from './TillSummaryFooter';
 import type { SalonChoice } from './SalonsScreen';
@@ -112,13 +113,15 @@ function DaySummaryReport({
   const paymentRows = (payments: DaySummary['payments']) =>
     payments.map((p) => (
       <Text key={p.method}>
-        {p.method === 'unknown'
-          ? t.reports.paymentsUnknown
-          : p.method === 'voucher'
-            ? t.day.voucher
-            : p.method === 'bonus'
-              ? t.day.bonusTender
-              : t.visit.paymentMethods[p.method]}{' '}
+        {net
+          ? methodName(p.method, locale, t)
+          : p.method === 'unknown'
+            ? t.reports.paymentsUnknown
+            : p.method === 'voucher'
+              ? t.day.voucher
+              : p.method === 'bonus'
+                ? t.day.bonusTender
+                : t.visit.paymentMethods[p.method]}{' '}
         · {money(p.amountGrosze)}
       </Text>
     ));
@@ -179,6 +182,7 @@ function DaySummaryReport({
                   person.productCommissionPercent,
                   locale,
                   t,
+                  person.productCommissionBase,
                 );
                 return (
                   <View
@@ -207,7 +211,7 @@ function DaySummaryReport({
                         {t.day.summaryCommission} (
                         {person.commissionPercent == null
                           ? t.reports.commissionNone
-                          : person.commissionPercent.toLocaleString(locale) + '%'}
+                          : percentOf(person.commissionPercent, person.commissionBase, locale)}
                         ) · {money(person.commissionGrosze - (person.monthTopUpGrosze ?? 0))}
                       </Text>
                     )}
@@ -234,7 +238,7 @@ function DaySummaryReport({
               </Text>
               {(report.staff.length !== 1 || orderReceipts(report) > 0) &&
                 paymentRows(report.payments)}
-              {share != null && (
+              {!net && share != null && (
                 <Text style={{ fontWeight: '700' }}>
                   {t.day.summaryOwnerShare} · {money(share)}
                 </Text>

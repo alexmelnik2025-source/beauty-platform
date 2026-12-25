@@ -1,5 +1,7 @@
 import { commissionGrosze, permilleToPercent } from './commissions.service';
+import { sumBase, type Paid } from './rate-steps';
 import type { SalonReport } from './reports.responses';
+import { payBase } from './vat';
 
 /**
  * RP (08.12): "Zarobek właściciela / Wypłaty dla zespołu" — what each specialist is paid out and
@@ -21,19 +23,22 @@ export function payouts(
     revenueGrosze: number;
     commissionPermille: number | null;
     commissionGrosze?: number | null;
+    commissionBase?: ReturnType<typeof payBase>;
     productCommissionPermille: number;
   }[],
   tipsByStaff: Map<string, number>,
   productsByStaff: Map<string, number> = new Map(),
-  /** What the products' percent is taken from: the same, or the same without VAT. */
-  productBases = productsByStaff,
+  /** The same sales with what their percent is taken from: the full amount or without VAT. */
+  productPaid = new Map<string, readonly Paid[]>(
+    [...productsByStaff].map(([id, gross]) => [id, [{ gross, base: gross }]]),
+  ),
 ): SalonReport['payouts'] {
   return staff.map((s) => {
     const commission =
       s.commissionGrosze ?? commissionGrosze(s.revenueGrosze, s.commissionPermille) ?? 0;
     const products = productsByStaff.get(s.id) ?? 0;
-    const productCommission =
-      commissionGrosze(productBases.get(s.id) ?? 0, s.productCommissionPermille) ?? 0;
+    const sold = productPaid.get(s.id) ?? [];
+    const productCommission = commissionGrosze(sumBase(sold), s.productCommissionPermille) ?? 0;
     const tips = tipsByStaff.get(s.id) ?? 0;
     return {
       staffId: s.id,
@@ -41,9 +46,11 @@ export function payouts(
       servicesCount: s.completed,
       revenueGrosze: s.revenueGrosze,
       commissionPercent: permilleToPercent(s.commissionPermille),
+      commissionBase: s.commissionBase,
       commissionGrosze: commission,
       productsGrosze: products,
       productCommissionPercent: s.productCommissionPermille / 10,
+      productCommissionBase: payBase(sold),
       productCommissionGrosze: productCommission,
       tipsGrosze: tips,
       payoutGrosze: commission + productCommission + tips,

@@ -30944,6 +30944,14 @@
                   "description": "RP (08.12): the specialist's \"Prowizja\"; null = not set",
                   "type": "number"
                 },
+                "commissionBase": {
+                  "description": "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
+                  "type": "string",
+                  "enum": [
+                    "net",
+                    "mixed"
+                  ]
+                },
                 "commissionGrosze": {
                   "type": "integer",
                   "minimum": -9007199254740991,
@@ -30953,6 +30961,14 @@
                 "productCommissionPercent": {
                   "type": "number",
                   "description": "Owner 08.12.2026: \"% od sprzedaży produktów\"; 0 = none"
+                },
+                "productCommissionBase": {
+                  "description": "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
+                  "type": "string",
+                  "enum": [
+                    "net",
+                    "mixed"
+                  ]
                 },
                 "productCommissionGrosze": {
                   "type": "integer",
@@ -35971,6 +35987,14 @@
                     "nullable": true,
                     "type": "number"
                   },
+                  "commissionBase": {
+                    "description": "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
+                    "type": "string",
+                    "enum": [
+                      "net",
+                      "mixed"
+                    ]
+                  },
                   "commissionGrosze": {
                     "type": "integer",
                     "minimum": -9007199254740991,
@@ -35983,6 +36007,14 @@
                   },
                   "productCommissionPercent": {
                     "type": "number"
+                  },
+                  "productCommissionBase": {
+                    "description": "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
+                    "type": "string",
+                    "enum": [
+                      "net",
+                      "mixed"
+                    ]
                   },
                   "productCommissionGrosze": {
                     "type": "integer",
@@ -36460,6 +36492,14 @@
                       "nullable": true,
                       "type": "number"
                     },
+                    "commissionBase": {
+                      "description": "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
+                      "type": "string",
+                      "enum": [
+                        "net",
+                        "mixed"
+                      ]
+                    },
                     "commissionGrosze": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -36472,6 +36512,14 @@
                     },
                     "productCommissionPercent": {
                       "type": "number"
+                    },
+                    "productCommissionBase": {
+                      "description": "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
+                      "type": "string",
+                      "enum": [
+                        "net",
+                        "mixed"
+                      ]
                     },
                     "productCommissionGrosze": {
                       "type": "integer",
@@ -42199,6 +42247,14 @@
                   "description": "null = not set, or no single percent gives commissionGrosze (steps by monthly revenue)",
                   "type": "number"
                 },
+                "commissionBase": {
+                  "description": "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
+                  "type": "string",
+                  "enum": [
+                    "net",
+                    "mixed"
+                  ]
+                },
                 "commissionGrosze": {
                   "type": "integer",
                   "minimum": -9007199254740991,
@@ -42214,6 +42270,14 @@
                 "productCommissionPercent": {
                   "type": "number",
                   "description": "Owner 08.12.2026: \"% od sprzedaży produktów\"; 0 = none"
+                },
+                "productCommissionBase": {
+                  "description": "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
+                  "type": "string",
+                  "enum": [
+                    "net",
+                    "mixed"
+                  ]
                 },
                 "productCommissionGrosze": {
                   "type": "integer",
@@ -44853,6 +44917,14 @@
             "nullable": true,
             "type": "number"
           },
+          "commissionBase": {
+            "description": "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
+            "type": "string",
+            "enum": [
+              "net",
+              "mixed"
+            ]
+          },
           "commissionGrosze": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -44865,6 +44937,14 @@
           },
           "productCommissionPercent": {
             "type": "number"
+          },
+          "productCommissionBase": {
+            "description": "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
+            "type": "string",
+            "enum": [
+              "net",
+              "mixed"
+            ]
           },
           "productCommissionGrosze": {
             "type": "integer",
@@ -46309,6 +46389,10 @@
               "gross",
               "net"
             ]
+          },
+          "firstDay": {
+            "type": "boolean",
+            "description": "Nothing saved before today: what is saved now about VAT still applies to all the earlier days too"
           }
         },
         "required": [
@@ -46317,7 +46401,8 @@
           "serviceVatPercent",
           "productVatPercent",
           "serviceCommissionBase",
-          "productCommissionBase"
+          "productCommissionBase",
+          "firstDay"
         ],
         "additionalProperties": false
       },

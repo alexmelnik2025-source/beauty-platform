@@ -5,6 +5,17 @@ import type { Paid } from './rate-steps';
 export const vatOf = (grosze: number, permille: number): number =>
   Math.round((grosze * permille) / (1000 + permille));
 
+/**
+ * What a percent was taken of, for the screens that write it beside the full price: 'net' = the
+ * amounts without VAT, 'mixed' = both in the period, undefined = the full price.
+ */
+export function payBase(paid: readonly Paid[]): 'net' | 'mixed' | undefined {
+  const some = paid.filter((p) => p.gross !== 0);
+  const net = some.filter((p) => p.base !== p.gross).length;
+  if (!net) return undefined;
+  return net === some.length ? 'net' : 'mixed';
+}
+
 /** The first saving of the rates applies to all the earlier days too. */
 export const BEGINNING = '1970-01-01';
 

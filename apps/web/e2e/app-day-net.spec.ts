@@ -1,5 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { DayNet, DaySummary, VatSettings } from '../../mobile-business/src/api';
+import { en } from '../lib/i18n/en';
+import { pl } from '../lib/i18n/pl';
+import { ru } from '../lib/i18n/ru';
+import { uk } from '../lib/i18n/uk';
 import {
   auditBase,
   expectAuditTextFits,
@@ -183,10 +187,17 @@ const settings: VatSettings = {
   productVatPercent: 23,
   serviceCommissionBase: 'gross',
   productCommissionBase: 'gross',
+  firstDay: false,
 };
 
 type Role = Parameters<typeof installAuditSession>[1];
-async function openDay(page: Page, net: DayNet | number, locale = 'ru', role: Role = 'owner') {
+async function openDay(
+  page: Page,
+  net: DayNet | number,
+  locale = 'ru',
+  role: Role = 'owner',
+  report = summary,
+) {
   await page.clock.setFixedTime(new Date(date + 'T18:00:00Z'));
   await installAuditSession(page, role);
   await page.addInitScript(
@@ -195,7 +206,7 @@ async function openDay(page: Page, net: DayNet | number, locale = 'ru', role: Ro
   );
   const reads: string[] = [];
   await page.route('**' + auditBase + '/reports/day-summary?*', (route) =>
-    route.fulfill({ json: summary }),
+    route.fulfill({ json: report }),
   );
   await page.route('**' + auditBase + '/reports/day-net?*', (route) => {
     reads.push(new URL(route.request().url()).searchParams.get('date')!);
@@ -231,7 +242,27 @@ async function shoot(page: Page, name: string) {
   await page.screenshot({ path: `${shots}/${name}.png` });
 }
 /** Texts of a row in order, so a missing or extra row is noticed. */
-const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ').replace(/\n+/g, ' | ');
+const plain = (text: string) =>
+  text
+    .replace(/\u200b/g, '')
+    .replace(/[\u00a0\u202f]/g, ' ')
+    .replace(/\n+/g, ' | ');
+
+/** Words, currencies and groups of digits written on two lines. */
+const broken = (page: Page, testId: string) =>
+  page.getByTestId(testId).evaluate((element) => {
+    const found: string[] = [];
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode())
+      for (const word of (node.textContent ?? '').matchAll(/[^\s\u200b]+/g)) {
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+        if (new Set(lines.map((r) => Math.round(r.top))).size > 1) found.push(word[0]);
+      }
+    return found;
+  });
 
 test.describe('Russian, 390 px', () => {
   test.use({
@@ -285,27 +316,36 @@ test.describe('Russian, 390 px', () => {
 
   test('VAT not set: the row leads to the settings, saving updates the day', async ({ page }) => {
     const reads = await openDay(page, vatUnset);
-    const writes = await serveSettings(page, { ...settings, configured: false, vatPayer: null });
+    const writes = await serveSettings(page, {
+      ...settings,
+      configured: false,
+      vatPayer: null,
+      firstDay: true,
+    });
     const panel = page.getByTestId('day-money');
     await expect(panel).toContainText('пока не вычтен');
-    await expect(panel).toContainText(/1\s549,50/);
+    expect(plain(await panel.innerText())).toContain('1 549,50 PLN');
     await shoot(page, '5-vat-ne-nastroen');
     await panel.getByRole('button', { name: /^VAT/ }).click();
     const screen = page.getByTestId('vat-settings');
     const payer = screen.getByRole('radiogroup', { name: 'Салон платит VAT' });
     await expect(payer.getByRole('radio', { checked: true })).toHaveCount(0);
-    await expect(screen).toContainText('VAT учтём и в прошлых днях');
+    const note = screen.getByText(/VAT учтём и в прошлых днях|Прошлые дни не меняются/);
+    await expect(note).toHaveCount(0);
     await expect(screen.getByRole('textbox')).toHaveCount(0);
     const save = page.getByRole('button', { name: 'Сохранить', exact: true });
     await expect(save).toHaveCount(0);
     await shoot(page, '5-nastroyka-pervyy-raz');
+    await payer.getByRole('radio', { name: 'Нет' }).click();
+    await expect(note).toHaveCount(0);
     await payer.getByRole('radio', { name: 'Да' }).click();
+    await expect(note).toContainText('VAT учтём и в прошлых днях');
     await expect(screen.getByLabel('VAT на услуги %')).toHaveValue('8');
     const products = screen.getByLabel('VAT на косметику %');
     await expect(products).toHaveValue('23');
-    await products.fill('230');
+    await products.fill('12,55');
     await save.click();
-    await expect(screen.getByRole('alert')).toContainText('Введите число от 0 до 100');
+    await expect(screen.getByRole('alert')).toContainText('не больше одного знака после запятой');
     expect(writes).toEqual([]);
     await products.fill('23');
     await screen
@@ -314,13 +354,13 @@ test.describe('Russian, 390 px', () => {
       .click();
     await save.click();
     await expect(save).toHaveCount(0);
-    await expect(screen).toContainText('Новые настройки действуют с сегодняшнего дня.');
+    // A correction made the same day reaches the past days too.
+    await expect(note).toContainText('VAT учтём и в прошлых днях');
     expect(writes).toEqual([
       {
         vatPayer: true,
         serviceVatPercent: 8,
         productVatPercent: 23,
-        serviceCommissionBase: 'gross',
         productCommissionBase: 'net',
       },
     ]);
@@ -408,6 +448,52 @@ test.describe('Russian, 390 px', () => {
     await expect(screen).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Anna', exact: true })).toBeVisible();
   });
+
+  test('back from the percents returns to the form with its unsaved change', async ({ page }) => {
+    await installAuditSession(page, 'owner');
+    await page.addInitScript(() => localStorage.setItem('beauty.business.locale', 'ru'));
+    await serveSettings(page, settings);
+    for (const name of ['members', 'invitations'])
+      await page.route('**/v1/organizations/org/' + name, (r) => r.fulfill({ json: [] }));
+    await page.goto(preview());
+    await page.getByRole('tab', { name: 'Ещё' }).click();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+    await page.getByRole('button', { name: 'VAT и проценты' }).click();
+    const screen = page.getByTestId('vat-settings');
+    await expect(screen).toContainText('Прошлые дни не меняются');
+    const without = screen
+      .getByRole('radiogroup', { name: 'Процент мастера считать от цены: Услуги' })
+      .getByRole('radio', { name: 'без VAT' });
+    await without.click();
+    await screen.getByRole('button', { name: /^Проценты мастеров/ }).click();
+    await expect(page.getByRole('button', { name: 'Anna', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Назад/ }).first().click();
+    await expect(without).toBeChecked();
+    await expect(page.getByRole('button', { name: 'Сохранить', exact: true })).toBeVisible();
+    // Then the usual way out: the settings, and the next time their menu again.
+    await screen.getByRole('button', { name: 'Настройки' }).click();
+    await expect(page.getByRole('button', { name: 'VAT и проценты' })).toBeVisible();
+  });
+
+  test('one amount stays with the salon, and a percent without VAT says so', async ({ page }) => {
+    const base = { commissionBase: 'net', productCommissionBase: 'net' } as const;
+    await openDay(page, day, 'ru', 'owner', {
+      ...summary,
+      staff: summary.staff.map((p) => ({ ...p, ...base, commissionGrosze: 40000 })),
+    });
+    const panel = page.getByTestId('day-money');
+    await page.getByRole('button', { name: 'Итоги дня' }).click();
+    await expect(page.getByText('Комиссия (40% от цены без VAT) · 400,00')).toHaveCount(2);
+    await expect(page.getByText('Комиссия с товаров 10% от цены без VAT')).toHaveCount(2);
+    await expect(page.getByText(/^Терминал · 1/)).toBeVisible();
+    await expect(page.getByText(/Оста[её]тся/)).toHaveCount(0);
+    await panel.getByRole('button', { name: /^Nazar/ }).click();
+    const person = page.getByRole('dialog');
+    await expect(person).toContainText('40% от цены без VAT');
+    await expect(person).toContainText('10% от цены без VAT');
+    await expect(person).not.toContainText('Остаётся');
+    await shoot(page, '8-master-procent-bez-vat');
+  });
 });
 
 test('a manager and an older server keep the earlier day summary', async ({ page }) => {
@@ -420,6 +506,38 @@ test('a manager and an older server keep the earlier day summary', async ({ page
   await expect(panel).toContainText('Zostaje w salonie');
   await expect(panel.getByRole('alert')).toHaveCount(0);
 });
+
+test('the web journal names the change too', () => {
+  for (const { history } of [pl, en, uk, ru])
+    expect((history.actions as Record<string, string>)['location.vat_set']).toMatch(/VAT/);
+});
+
+for (const [width, scale] of [
+  [320, 130],
+  [320, 150],
+  [390, 200],
+] as const) {
+  test.describe(`${width} px at ${scale}%`, () => {
+    test.use({ viewport: { width, height: 844 }, isMobile: true });
+    test('no word or amount is broken', async ({ page }) => {
+      for (const [locale, netGrosze] of [
+        ['ru', 127450],
+        ['ru', -1274500],
+        ['pl', -637250],
+      ] as const) {
+        await page.unrouteAll();
+        await openDay(page, { ...costMissing, netGrosze }, locale);
+        await page.addStyleTag({
+          content: `* { -webkit-text-size-adjust: ${scale}% !important }`,
+        });
+        expect(await broken(page, 'day-money'), locale + netGrosze).toEqual([]);
+        if (netGrosze === 127450) await shoot(page, `9-krupnyy-tekst-${width}-${scale}`);
+        await page.getByTestId('day-money').getByRole('button', { name: /›$/ }).first().click();
+        expect(await broken(page, 'net-details'), locale).toEqual([]);
+      }
+    });
+  });
+}
 
 for (const locale of ['pl', 'en', 'uk', 'ru']) {
   test.describe('320 px, ' + locale, () => {
