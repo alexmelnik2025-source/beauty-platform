@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type ElementHandle, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { installAuditSession } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
@@ -86,41 +86,36 @@ for (const width of [320, 1280]) {
       // loaded page before clicking the footer, just as when scrolling by hand.
       async function scrollToClient(index: number) {
         const row = button(page, c.card + ': Klient ' + index);
+        let scroller!: ElementHandle<HTMLElement>;
         await expect(async () => {
-          await search.evaluate((field) => {
+          const handle = await search.evaluateHandle((field) => {
             for (let view = field.parentElement; view; view = view.parentElement) {
               if (
                 view.scrollHeight > view.clientHeight &&
                 /auto|scroll/.test(getComputedStyle(view).overflowY)
               ) {
                 view.scrollTop = view.scrollHeight;
-                return;
+                return view;
               }
             }
-            throw new Error('Client list scroll container missing');
+            return null;
           });
+          const view = handle.asElement();
+          expect(view, 'Client list is scrollable').not.toBeNull();
           await expect(row).toBeInViewport({ timeout: 200 });
+          expect(await row.evaluate((el, list) => list.contains(el), view!)).toBe(true);
+          scroller = view!;
         }).toPass({ timeout: 15000 });
-        return row;
+        return scroller;
       }
       for (const count of [50, 100]) {
         await expect(page.getByText(fill(c.first, { count: String(count) }))).toBeVisible();
         await scrollToClient(count - 1);
         await button(page, c.more).click();
       }
-      const last = await scrollToClient(100);
-      const timings = await last.evaluate(async (row) => {
-        let scroller = row.parentElement;
-        while (
-          scroller &&
-          !(
-            scroller.scrollHeight > scroller.clientHeight &&
-            /auto|scroll/.test(getComputedStyle(scroller).overflowY)
-          )
-        ) {
-          scroller = scroller.parentElement;
-        }
-        if (!scroller) throw new Error('Client list scroll container missing');
+      // FlatList can recycle the last row. Measure the same container we scrolled.
+      const list = await scrollToClient(100);
+      const timings = await list.evaluate(async (scroller) => {
         const end = scroller.scrollTop;
         const frame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
         const start = await frame();
