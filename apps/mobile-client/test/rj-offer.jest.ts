@@ -69,3 +69,23 @@ it('renders the offer and requests a phone only when the salon needs it', () => 
     jest.useRealTimers();
   }
 });
+
+it('keeps a booking confirmed elsewhere when declining a stale offer alongside another offer', async () => {
+  const api = new ClientApi('', { get: async () => null, set: async () => {} });
+  const other = { ...entry, id: 'other' };
+  const send = jest
+    .spyOn(api, 'respondToOffer')
+    .mockImplementation(async (id) =>
+      id === entry.id
+        ? { ...entry, status: 'booked', offer: null }
+        : { ...other, status: 'waiting', offer: null },
+    );
+  const results = await Promise.all(
+    [entry, other].map((item) => answerOffer(api, item, 'decline', '')),
+  );
+  expect(results).toEqual(['confirm', 'decline']);
+  expect(send.mock.calls).toEqual([
+    [entry.id, 'decline', undefined],
+    [other.id, 'decline', undefined],
+  ]);
+});
