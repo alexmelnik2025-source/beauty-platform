@@ -78,7 +78,7 @@ for (const width of [320, 390]) {
     await expect(days).toHaveCount(0);
     expect(location.shopReservationDays).toBe(7);
     await expect(shipping).toHaveAttribute('aria-expanded', 'true');
-    await expect(price).toHaveValue('12.5');
+    await expect(price).toHaveValue('12,50');
     await expect(threshold).toHaveValue('75');
 
     await price.fill('13');
