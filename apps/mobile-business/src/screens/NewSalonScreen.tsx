@@ -392,46 +392,44 @@ function NewSalonFormScreen(props: NewSalonProps) {
     const fieldId = `new-salon-${key}`;
     const hintId = options.hint ? `${fieldId}-hint` : undefined;
     return (
-      <View style={styles.field}>
+      <FormGroup style={styles.field}>
         <View style={styles.row}>
           <Text nativeID={`${fieldId}-label`} style={styles.label}>
             {label}
           </Text>
           {options.hint && helpButton(key, label)}
         </View>
-        <FormGroup>
-          <TextInput
-            ref={(input) => {
-              inputs.current[key] = input;
-            }}
-            accessibilityLabel={label}
-            aria-labelledby={`${fieldId}-label`}
-            accessibilityHint={invalid ? problems[problem] : options.hint}
-            editable={!busy && !(key === 'orgName' && props.organization)}
-            aria-invalid={invalid}
-            aria-describedby={invalid ? `${fieldId}-error` : hintId}
-            value={form[key]}
-            multiline={key === 'addressLine'}
-            numberOfLines={key === 'addressLine' ? 2 : undefined}
-            submitBehavior="blurAndSubmit"
-            maxLength={options.maxLength}
-            keyboardType={options.numeric ? 'numbers-and-punctuation' : undefined}
-            placeholder={options.placeholder}
-            placeholderTextColor={colors.placeholder}
-            onChangeText={(value) => {
-              setForm((current) => ({
-                ...current,
-                [key]: key === 'addressLine' ? value.replace(/[\r\n]+/g, ' ') : value,
-              }));
-              if (
-                invalid ||
-                (key === 'orgName' && problem === 'locationName' && !form.locationName.trim())
-              )
-                setProblem(null);
-            }}
-            style={[styles.input, invalid && styles.invalid]}
-          />
-        </FormGroup>
+        <TextInput
+          ref={(input) => {
+            inputs.current[key] = input;
+          }}
+          accessibilityLabel={label}
+          aria-labelledby={`${fieldId}-label`}
+          accessibilityHint={invalid ? problems[problem] : options.hint}
+          editable={!busy && !(key === 'orgName' && props.organization)}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? `${fieldId}-error` : hintId}
+          value={form[key]}
+          multiline={key === 'addressLine'}
+          numberOfLines={key === 'addressLine' ? 2 : undefined}
+          submitBehavior="blurAndSubmit"
+          maxLength={options.maxLength}
+          keyboardType={options.numeric ? 'numbers-and-punctuation' : undefined}
+          placeholder={options.placeholder}
+          placeholderTextColor={colors.placeholder}
+          onChangeText={(value) => {
+            setForm((current) => ({
+              ...current,
+              [key]: key === 'addressLine' ? value.replace(/[\r\n]+/g, ' ') : value,
+            }));
+            if (
+              invalid ||
+              (key === 'orgName' && problem === 'locationName' && !form.locationName.trim())
+            )
+              setProblem(null);
+          }}
+          style={[styles.input, invalid && styles.invalid]}
+        />
         {invalid ? (
           <Text
             nativeID={`${fieldId}-error`}
@@ -451,7 +449,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
             {options.hint}
           </Text>
         ) : null}
-      </View>
+      </FormGroup>
     );
   };
 
