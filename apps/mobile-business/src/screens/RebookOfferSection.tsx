@@ -5,6 +5,8 @@ import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Button, colors, ErrorText } from '../ui';
 
+const section = { gap: 6, minWidth: 0, maxWidth: '100%' } as const;
+
 export function offerState(offer: RebookOffer | null) {
   if (offer?.sentAt) return 'sent';
   return offer?.enabled && offer.available ? 'available' : 'hidden';
@@ -62,7 +64,7 @@ function VisitOffer({ api, orgId, locationId, id, t }: Props) {
   const state = offerState(offer);
   if (state === 'hidden')
     return failure ? (
-      <View style={{ gap: 6 }}>
+      <View style={section}>
         <ErrorText>{offerError(failure.cause, t)}</ErrorText>
         <Button
           kind="secondary"
@@ -77,7 +79,7 @@ function VisitOffer({ api, orgId, locationId, id, t }: Props) {
     ) : null;
   if (alreadySent || state === 'sent')
     return (
-      <Text role="status" accessibilityLiveRegion="polite">
+      <Text style={{ maxWidth: '100%' }} role="status" accessibilityLiveRegion="polite">
         {words.sent}
       </Text>
     );
@@ -109,7 +111,7 @@ function VisitOffer({ api, orgId, locationId, id, t }: Props) {
   }
 
   return (
-    <View style={{ gap: 6, minWidth: 0, maxWidth: '100%' }}>
+    <View style={section}>
       <Button kind="secondary" label={words.send} onPress={send} busy={busy} />
       <Text style={{ color: colors.muted }}>{words.hint}</Text>
       {failure && <ErrorText>{offerError(failure.cause, t)}</ErrorText>}

@@ -1,6 +1,6 @@
 import { FormGroup } from '../FormScrollView';
 import { useState } from 'react';
-import { Image, Text, TextInput, View } from 'react-native';
+import { Image, Platform, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import type { BusinessApi } from '../api';
 import { fill, type Dictionary } from '../i18n';
@@ -26,6 +26,8 @@ export function DrinkMenuEditor({
   inlineError?: (message: string) => string;
   errors: Record<string, string>;
 }) {
+  const { fontScale } = useWindowDimensions();
+  const wrap = Platform.OS === 'web' || fontScale >= 1.5;
   const menu = draft.values.drinkMenu;
   const [confirm, setConfirm] = useState('');
   const [pickerError, setPickerError] = useState('');
@@ -82,14 +84,19 @@ export function DrinkMenuEditor({
               <TextInput
                 accessibilityLabel={s.drinkName + ' ' + (i + 1)}
                 editable={!busy}
+                multiline={wrap}
+                submitBehavior="blurAndSubmit"
+                scrollEnabled={!wrap}
                 maxLength={30}
                 aria-invalid={Boolean(issue)}
                 aria-describedby={issue ? errorId : undefined}
                 accessibilityHint={issue || undefined}
                 value={row.name}
-                onChangeText={(name) => update(row.key, { name })}
+                onChangeText={(name) => update(row.key, { name: name.replace(/[\r\n]+/g, ' ') })}
                 style={{
                   minHeight: 44,
+                  minWidth: 0,
+                  ...Platform.select({ web: { fieldSizing: 'content' } }),
                   borderWidth: 1,
                   borderRadius: 6,
                   paddingHorizontal: 8,
