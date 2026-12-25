@@ -890,3 +890,17 @@ describe('pickup without an appointment', () => {
     await create(instant(600), 2).expect(201);
   });
 });
+
+it('rejects a pending checkout while paused and keeps earlier orders actionable', async () => {
+  const initial = await guest();
+  const order = await ctx.http().post(checkout).send(initial).expect(201);
+  const pending = await guest('second@example.org');
+  const pause = (shopPaused: boolean) =>
+    ctx.prisma.location.update({ where: { id: locationId }, data: { shopPaused } });
+  await pause(true);
+  await ctx.http().post(checkout).send(pending).expect(404);
+  expect(await ctx.prisma.shopOrder.count({ where: { locationId } })).toBe(1);
+  await change(order.body.id, { status: 'accepted' }).expect(200);
+  await pause(false);
+  await ctx.http().post(checkout).send(pending).expect(201);
+});

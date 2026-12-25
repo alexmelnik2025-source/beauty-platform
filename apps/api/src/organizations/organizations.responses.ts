@@ -102,6 +102,8 @@ export const locationSchema = responseSchema(
     shippingPriceGrosze: z.number().int().optional(),
     freeShippingFromGrosze: z.number().int().nullable().optional(),
     shippingNote: z.string().nullable().optional(),
+    shopLowStockAt: z.number().int().nullable().optional(),
+    shopPaused: z.boolean().optional(),
     shopReservationDays: z
       .number()
       .int()

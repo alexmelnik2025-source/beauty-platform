@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ApiError,
   type ClientApi,
@@ -13,6 +13,9 @@ import { marketPrice } from './shop';
 
 export function useClientMarket(api: ClientApi, active: boolean, sessionEnded: () => void) {
   const session = api.sessionId;
+  const [requestedSession, request] = useState<number>();
+  const requestProfile = useCallback(() => request(session), [session]);
+  const enabled = active || requestedSession === session;
   const [snapshot, setSnapshot] = useState<{
     session: number;
     profile?: MarketProfile;
@@ -36,7 +39,7 @@ export function useClientMarket(api: ClientApi, active: boolean, sessionEnded: (
     };
   }, [session]);
   useEffect(() => {
-    if (!active || profile) return;
+    if (!enabled || profile) return;
     const controller = new AbortController();
     withNetworkTimeout(api.marketProfile(controller.signal))
       .then((result) => {
@@ -51,7 +54,7 @@ export function useClientMarket(api: ClientApi, active: boolean, sessionEnded: (
         else if (api.sessionId === session) setSnapshot({ session, error });
       });
     return () => controller.abort();
-  }, [active, api, session, profile, attempt, sessionEnded]);
+  }, [enabled, api, session, profile, attempt, sessionEnded]);
 
   async function save(selection: MarketChoice) {
     if (!profile || pending.current || api.sessionId !== session) return false;
@@ -85,6 +88,7 @@ export function useClientMarket(api: ClientApi, active: boolean, sessionEnded: (
     }
   }
   return {
+    requestProfile,
     revision,
     rejected: current?.rejected,
     profile,
@@ -100,6 +104,20 @@ export function useClientMarket(api: ClientApi, active: boolean, sessionEnded: (
 }
 
 export const ClientMarketContext = createContext<ReturnType<typeof useClientMarket> | null>(null);
+
+// Salon and completed-visit screens only need Market once they have products to show.
+export function useSalonMarket(active: boolean) {
+  const market = useContext(ClientMarketContext);
+  const request = market?.requestProfile;
+  useEffect(() => {
+    if (active) request?.();
+  }, [active, request]);
+  const country = market?.selected?.country;
+  const profile = market?.profile;
+  const pending = !!market && !profile && !market.error;
+  const choose = !!profile && !country && (!!profile.selection || profile.countries.length !== 1);
+  return { country, choose, ready: !pending && !choose };
+}
 
 export function marketUnavailable(
   profile: MarketProfile | undefined,

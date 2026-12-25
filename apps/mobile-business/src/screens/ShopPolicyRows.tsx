@@ -1,0 +1,268 @@
+import { useRef, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
+import {
+  ApiError,
+  type BusinessApi,
+  type Locale,
+  type Location,
+  type ShopPolicyChange,
+} from '../api';
+import { errorText } from '../errors';
+import { FormScrollView } from '../FormScrollView';
+import { FormField, FieldError } from '../formFields';
+import type { Dictionary } from '../i18n';
+import { parseStock } from '../stock';
+import { Button, colors, Pressable, switchTouchTarget } from '../ui';
+import { useScreenLifetime } from './HistoryScreen';
+import type { SalonChoice } from './SalonsScreen';
+import { holdLabel, shopPolicyWords } from './shopPolicyWords';
+
+export function ShopPolicyRows({
+  api,
+  salon,
+  locale,
+  t,
+  location,
+  canEdit,
+  onSaved,
+  onRefresh,
+}: {
+  api: BusinessApi;
+  salon: SalonChoice;
+  locale: Locale;
+  t: Dictionary;
+  location: Location;
+  canEdit: boolean;
+  onSaved: (saved: Location) => void;
+  onRefresh: () => void;
+}) {
+  const confirmedDays = location.shopReservationDays ?? 14;
+  const w = shopPolicyWords[locale];
+  const lifetime = useScreenLifetime(salon);
+  const [sheet, setSheet] = useState<'days' | 'stock' | null>(null);
+  const [days, setDays] = useState(confirmedDays);
+  const [stock, setStock] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const disabled = !canEdit || busy;
+  const threshold = parseStock(stock);
+  function close() {
+    if (lock.current) return;
+    setSheet(null);
+    setError('');
+  }
+  async function save(change: ShopPolicyChange) {
+    if (disabled || lock.current) return;
+    const signal = lifetime.current!.signal;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const saved = await api.updateLocation(
+        salon.orgId,
+        salon.locationId,
+        location.version,
+        change,
+      );
+      if (signal.aborted) return;
+      onSaved({ ...location, ...change, ...saved });
+      setSheet(null);
+    } catch (cause) {
+      if (signal.aborted) return;
+      if (cause instanceof ApiError && cause.status === 409) {
+        setError(t.salon.changedMeanwhile);
+        onRefresh();
+      } else setError(errorText(cause, t) || t.offline.title);
+    } finally {
+      lock.current = false;
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+  function label(title: string, hint: string) {
+    return (
+      <View style={{ flex: 1 }}>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.muted}>{hint}</Text>
+      </View>
+    );
+  }
+  const presets = [3, 7, 14, 30];
+  if (!presets.includes(confirmedDays)) presets.push(confirmedDays);
+  return (
+    <>
+      {(
+        [
+          ['days', w.hold, w.missed, holdLabel(locale, confirmedDays)],
+          [
+            'stock',
+            w.warn,
+            w.low,
+            location.shopLowStockAt == null ? '—' : location.shopLowStockAt + ' ' + w.unit,
+          ],
+        ] as const
+      ).map(([id, title, hint, value]) => (
+        <Pressable
+          key={id}
+          style={styles.row}
+          accessibilityRole="button"
+          accessibilityLabel={[title, hint, value].join(', ')}
+          disabled={disabled}
+          onPress={() => {
+            setDays(confirmedDays);
+            setStock(String(location.shopLowStockAt ?? ''));
+            setError('');
+            setSheet(id);
+          }}
+        >
+          {label(title, hint)}
+          <Text style={{ ...styles.muted, fontSize: 16, maxWidth: '40%' }}>{value} ›</Text>
+        </Pressable>
+      ))}
+      <View style={styles.row}>
+        {label(w.pause, w.reason)}
+        <Switch
+          trackColor={{ true: colors.accent, false: colors.line }}
+          ios_backgroundColor={colors.line}
+          thumbColor={colors.card}
+          style={switchTouchTarget}
+          accessibilityLabel={w.pause}
+          disabled={disabled}
+          value={location.shopPaused ?? false}
+          onValueChange={(shopPaused) => void save({ shopPaused })}
+        />
+      </View>
+      {!sheet && <FieldError message={error} />}
+      {sheet && (
+        <Modal transparent animationType="slide" onRequestClose={close}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.products.cancel}
+              onPress={close}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              accessibilityViewIsModal
+              style={{
+                maxHeight: '92%',
+                backgroundColor: colors.card,
+                borderTopLeftRadius: 24,
+                borderTopRightRadius: 24,
+              }}
+            >
+              <FormScrollView
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ padding: 18, paddingTop: 12, paddingBottom: 32, gap: 12 }}
+              >
+                <View
+                  style={{
+                    height: 4,
+                    width: 40,
+                    borderRadius: 2,
+                    backgroundColor: colors.line,
+                    alignSelf: 'center',
+                  }}
+                />
+                <Text
+                  accessibilityRole="header"
+                  style={{ fontWeight: '700', fontSize: 21, color: colors.ink }}
+                >
+                  {sheet === 'days' ? w.hold : w.warn}
+                </Text>
+                <Text style={styles.muted}>{sheet === 'days' ? w.release : w.hint}</Text>
+                {sheet === 'days' ? (
+                  <View>
+                    {presets
+                      .sort((a, b) => a - b)
+                      .map((n) => (
+                        <Pressable
+                          key={n}
+                          accessibilityRole="radio"
+                          aria-checked={days === n}
+                          accessibilityState={{ checked: days === n }}
+                          disabled={disabled}
+                          style={styles.row}
+                          onPress={() => {
+                            setDays(n);
+                            setError('');
+                          }}
+                        >
+                          <Text style={[styles.title, { flex: 1 }]}>{holdLabel(locale, n)}</Text>
+                          <View
+                            style={{
+                              width: 22,
+                              height: 22,
+                              borderRadius: 11,
+                              borderWidth: days === n ? 7 : 2,
+                              borderColor: days === n ? colors.ink : colors.line,
+                            }}
+                          />
+                        </Pressable>
+                      ))}
+                  </View>
+                ) : (
+                  <FormField
+                    accessibilityLabel={w.low + ' (' + w.unit + ')'}
+                    keyboardType="number-pad"
+                    editable={!disabled}
+                    value={stock}
+                    onChangeText={(value) => {
+                      setStock(value);
+                      setError('');
+                    }}
+                    placeholder={w.unit}
+                    error={threshold === undefined ? t.products.stockInvalid : undefined}
+                    style={{
+                      borderRadius: 12,
+                      borderColor: colors.line,
+                      borderWidth: 1,
+                      padding: 12,
+                      minHeight: 48,
+                    }}
+                  />
+                )}
+                <FieldError message={error} />
+                <Button
+                  label={w.done}
+                  busy={busy}
+                  disabled={disabled || (sheet === 'stock' && threshold === undefined)}
+                  onPress={() => {
+                    if (sheet === 'days') return save({ shopReservationDays: days });
+                    if (threshold !== undefined) return save({ shopLowStockAt: threshold });
+                  }}
+                />
+              </FormScrollView>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    paddingTop: 10,
+    paddingBottom: 4,
+    minHeight: 52,
+  },
+  title: { fontWeight: '600', fontSize: 16, color: colors.ink },
+  muted: { color: colors.muted, fontSize: 14 },
+});

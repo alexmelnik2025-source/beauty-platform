@@ -709,3 +709,62 @@ it('checks the offer owner and both publication flags without closing the salon 
   });
   await check(false, false);
 });
+
+it('keeps paused offers visible in both shops and uses the salon threshold only as a fallback', async () => {
+  await verifiedSeller(ctx, locationId, owner.userId);
+  const card = await createCard(POMADE);
+  const item = await createProduct({
+    name: 'Pomada',
+    priceGrosze: 5900,
+    catalogProductId: card.id,
+    inSalonShop: true,
+    inMarketplace: true,
+    stockQuantity: 3,
+  });
+  expect(item.lowStock).toBe(false);
+  const { body: initial } = await ctx.http().get(base).set(owner.auth).expect(200);
+  expect(initial).toMatchObject({ shopLowStockAt: null, shopPaused: false });
+  const patch = { version: initial.version, shopLowStockAt: 3, shopPaused: true };
+  await ctx.http().patch(base).set(staffUser.auth).send(patch).expect(403);
+  await ctx
+    .http()
+    .patch(base)
+    .set(owner.auth)
+    .send({ ...patch, shopLowStockAt: -1 })
+    .expect(400);
+  const saved = await ctx.http().patch(base).set(owner.auth).send(patch).expect(200);
+  const list = async () =>
+    (
+      await ctx
+        .http()
+        .get(base + '/products')
+        .set(owner.auth)
+        .expect(200)
+    ).body.products;
+  expect(await list()).toMatchObject([{ lowStock: true, lowStockAt: null }]);
+  const own = await createProduct({
+    name: 'Wosk',
+    priceGrosze: 3000,
+    stockQuantity: 1,
+    lowStockAt: 0,
+  });
+  expect(own.lowStock).toBe(false);
+  const check = async (available: boolean) => {
+    const salon = await ctx
+      .http()
+      .get('/v1/public/locations/' + slug + '/products')
+      .expect(200);
+    expect(salon.body.products).toMatchObject([{ id: item.id, available }]);
+    const market = await ctx.http().get('/v1/public/shop/products').expect(200);
+    expect(market.body.products).toMatchObject([{ offers: [{ productId: item.id, available }] }]);
+  };
+  await check(false);
+  await ctx
+    .http()
+    .patch(base)
+    .set(owner.auth)
+    .send({ version: saved.body.version, shopLowStockAt: null, shopPaused: false })
+    .expect(200);
+  await check(true);
+  expect(await list()).toContainEqual(expect.objectContaining({ id: item.id, lowStock: false }));
+});

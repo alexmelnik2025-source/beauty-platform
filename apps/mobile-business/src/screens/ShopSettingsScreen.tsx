@@ -1,3 +1,5 @@
+import { ShopPolicyRows } from './ShopPolicyRows';
+import { shopPolicyWords } from './shopPolicyWords';
 import { simpleShopWords } from './simpleShopWords';
 import { withNetworkTimeout } from './HistoryScreen';
 import { screenRead } from '../network';
@@ -63,6 +65,19 @@ export function ShopSettingsScreen({
     );
     return () => controller.abort();
   }, [api, salon.orgId, salon.locationId, t, attempt, key]);
+  const settings = location && {
+    locale,
+    api,
+    salon,
+    t,
+    location,
+    canEdit: canEdit && !loading && error === null,
+    onSaved: (saved: Location) => {
+      setLoaded({ key, location: saved });
+      if (saved.shopLowStockAt !== location.shopLowStockAt) onSynced?.();
+    },
+    onRefresh: () => retry((n) => n + 1),
+  };
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
@@ -81,36 +96,37 @@ export function ShopSettingsScreen({
           <Button label={t.retry} onPress={() => retry((n) => n + 1)} />
         </>
       )}
-      {(location || salon.role === 'owner') && (
-        <Card>
-          {location && (
-            <ShippingSettingsCard
-              locale={locale}
-              api={api}
-              salon={salon}
-              t={t}
-              location={location}
-              canEdit={canEdit && !loading && error === null}
-              onSaved={(saved) => setLoaded({ key, location: saved })}
-              onRefresh={() => retry((n) => n + 1)}
-            />
-          )}
-          {location && salon.role === 'owner' && (
-            <View style={{ height: 1, backgroundColor: colors.line, marginVertical: 6 }} />
-          )}
-          {salon.role === 'owner' && (
-            <SellerProfileCard
-              subtitle={simpleShopWords[locale].company}
-              key={key}
-              api={api}
-              salon={salon}
-              t={t}
-            />
-          )}
-        </Card>
+      {location?.shopPaused && (
+        <View
+          role="status"
+          accessibilityLiveRegion="polite"
+          style={{ backgroundColor: colors.visitWaiting, padding: 14, borderRadius: 14, gap: 4 }}
+        >
+          <Text style={{ fontWeight: '700', color: colors.ink }}>
+            {shopPolicyWords[locale].paused}
+          </Text>
+          <Text style={{ color: colors.ink }}>{shopPolicyWords[locale].info}</Text>
+        </View>
       )}
       {canSeeBase(salon.role) && (
         <BaseStatusCard api={api} t={t} salon={salon} onSynced={onSynced ?? (() => {})} />
+      )}
+      {settings && (
+        <Card key={key}>
+          <ShippingSettingsCard {...settings} />
+          <ShopPolicyRows {...settings} />
+        </Card>
+      )}
+      {salon.role === 'owner' && (
+        <Card>
+          <SellerProfileCard
+            subtitle={simpleShopWords[locale].company}
+            key={key}
+            api={api}
+            salon={salon}
+            t={t}
+          />
+        </Card>
       )}
     </ScrollView>
   );

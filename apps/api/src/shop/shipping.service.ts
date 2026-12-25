@@ -153,6 +153,7 @@ export class ShippingService {
     return db.location.findFirst({
       where: {
         slug: slug.toLowerCase(),
+        shopPaused: false,
         onlineBookingEnabled: true,
         ...(method ? { shopFulfillment: { has: method } } : {}),
       },

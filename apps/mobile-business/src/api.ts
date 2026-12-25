@@ -53,6 +53,8 @@ export type ProductFormBody = ProductFormSettings['drafts'][number];
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 export type ShippingAction =
   paths['/v1/organizations/{orgId}/locations/{locationId}/shop/orders/{orderId}/status']['post']['requestBody']['content']['application/json'];
+export type ShopPolicyChange =
+  { shopReservationDays: number } | { shopPaused: boolean } | { shopLowStockAt: number | null };
 export type ShippingSettings = Pick<Location, 'shopFulfillment'> &
   Partial<Pick<Location, 'shippingPriceGrosze' | 'freeShippingFromGrosze' | 'shippingNote'>>;
 export type ShopOrders = components['schemas']['ShopOrders'];
@@ -609,7 +611,7 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     version: number,
-    changes: SalonChanges | MessagesChanges | ShippingSettings | { shopReservationDays: number },
+    changes: SalonChanges | MessagesChanges | ShippingSettings | ShopPolicyChange,
   ): Promise<Location> {
     return this.authed<Location>(
       'PATCH',

@@ -13,6 +13,7 @@ import { weekDayDescription } from '../week';
 type Theme = typeof loadThemes.light;
 type Words = Dictionary['week'];
 type Props = {
+  large: boolean;
   days: LoadDay[];
   month: string | null;
   locale: Locale;
@@ -66,6 +67,7 @@ export const LoadGrid = memo(function LoadGrid({
   w,
   theme,
   today,
+  large,
   timeZone,
   onOpenDay,
 }: Props) {
@@ -73,8 +75,9 @@ export const LoadGrid = memo(function LoadGrid({
   const hours = month ? [] : loadHours(days);
   const closedWeek = !month && !hours.length;
   const columnsWidth = 7 * 44;
-  const axis = hours.length ? Math.min(28, Math.max(12, width - columnsWidth)) : 0;
-  const margin = Math.min(14, Math.max(0, (width - columnsWidth - axis) / 2));
+  const split = large && width < 620;
+  const axis = hours.length ? (large ? 40 : Math.min(28, Math.max(12, width - columnsWidth))) : 0;
+  const margin = large ? 6 : Math.min(14, Math.max(0, (width - columnsWidth - axis) / 2));
   const ink = { color: theme.ink };
   const muted = { color: theme.muted };
   const format = (weekday: 'short' | 'long') =>
@@ -90,7 +93,8 @@ export const LoadGrid = memo(function LoadGrid({
   const total = days.reduce((sum, d) => sum + d.visits, 0);
   function dayButton(day: LoadDay, i: number) {
     const { date, percent } = day;
-    if (month && !date.startsWith(month.slice(0, 7))) return <View style={s.column} key={date} />;
+    if (month && !date.startsWith(month.slice(0, 7)))
+      return split ? null : <View style={s.column} key={date} />;
     const current = date === today;
     const title = dayTitle(date, locale) + (current ? ' · ' + w.today : '');
     const label =
@@ -103,7 +107,12 @@ export const LoadGrid = memo(function LoadGrid({
         accessibilityRole="button"
         accessibilityLabel={label}
         onPress={() => onOpenDay(date)}
-        style={({ pressed }) => [s.column, s.center, pressed && s.pressed]}
+        style={({ pressed }) => [
+          s.column,
+          s.center,
+          split && month && { flex: 0, flexBasis: '33.33%' },
+          pressed && s.pressed,
+        ]}
       >
         <View
           style={[
@@ -125,7 +134,9 @@ export const LoadGrid = memo(function LoadGrid({
           >
             {Number(date.slice(-2))}
           </Text>
-          {!month && <Text style={[s.small, muted]}>{weekdays[i]}</Text>}
+          {(!month || split) && (
+            <Text style={[s.small, { color: month ? color : theme.muted }]}>{weekdays[i % 7]}</Text>
+          )}
           {(showCounts || date < today) && (
             <Text testID={'load-visits-' + date} style={[s.count, { color }]}>
               {date < today ? day.visits : ' '}
@@ -146,7 +157,9 @@ export const LoadGrid = memo(function LoadGrid({
         testID="load-map"
         style={[s.card, { backgroundColor: theme.card, marginHorizontal: margin }]}
       >
-        {month ? (
+        {month && split ? (
+          <View style={[s.row, { flexWrap: 'wrap', rowGap: 4 }]}>{days.map(dayButton)}</View>
+        ) : month ? (
           <>
             <View style={s.row}>
               {weekdays.map((name, i) => (
@@ -162,57 +175,74 @@ export const LoadGrid = memo(function LoadGrid({
             ))}
           </>
         ) : (
-          <>
-            <View style={[s.row, { paddingLeft: axis }]}>{days.map(dayButton)}</View>
-            {!hours.length && <Text style={[s.small, muted]}>{w.closed}</Text>}
-            {hours.map((h) => (
-              <View key={h} style={s.row}>
-                <Text
-                  style={[s.small, muted, { width: axis, fontSize: 11 }, axis < 18 && s.narrowHour]}
-                >
-                  {h}
-                </Text>
-                {days.map((day, index) => {
-                  const { busy, working } = day.hours[h]!;
-                  const description = working
-                    ? fill(w.busy, { busy: String(busy), total: String(working) })
-                    : w.shut;
-                  return (
-                    <Pressable
-                      key={day.date}
-                      testID={'load-' + day.date + '-' + h}
-                      accessibilityRole="button"
-                      accessibilityLabel={names[index] + ' ' + clock(h * 60) + ', ' + description}
-                      onPress={() => onOpenDay(day.date, h)}
-                      style={({ pressed }) => [s.column, s.cell, pressed && s.pressed]}
+          (split ? [0, 3, 5] : [0]).map((start) => {
+            const group = split ? days.slice(start, start + (start === 0 ? 3 : 2)) : days;
+            return (
+              <View key={start} style={{ gap: 3 }}>
+                <View style={[s.row, { paddingLeft: axis }]}>
+                  {group.map((day, i) => dayButton(day, start + i))}
+                </View>
+                {!start && !hours.length && <Text style={[s.small, muted]}>{w.closed}</Text>}
+                {hours.map((h) => (
+                  <View key={h} style={s.row}>
+                    <Text
+                      style={[
+                        s.small,
+                        muted,
+                        { width: axis, fontSize: 11 },
+                        axis < 18 && s.narrowHour,
+                      ]}
                     >
-                      <View
-                        style={[
-                          s.tile,
-                          {
-                            backgroundColor: shade(theme, working ? (100 * busy) / working : null),
-                          },
-                        ]}
-                      >
-                        {!working && <Stripes theme={theme} />}
-                      </View>
-                    </Pressable>
-                  );
-                })}
+                      {h}
+                    </Text>
+                    {group.map((day, index) => {
+                      const { busy, working } = day.hours[h]!;
+                      const description = working
+                        ? fill(w.busy, { busy: String(busy), total: String(working) })
+                        : w.shut;
+                      return (
+                        <Pressable
+                          key={day.date}
+                          testID={'load-' + day.date + '-' + h}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            names[start + index] + ' ' + clock(h * 60) + ', ' + description
+                          }
+                          onPress={() => onOpenDay(day.date, h)}
+                          style={({ pressed }) => [s.column, s.cell, pressed && s.pressed]}
+                        >
+                          <View
+                            style={[
+                              s.tile,
+                              {
+                                backgroundColor: shade(
+                                  theme,
+                                  working ? (100 * busy) / working : null,
+                                ),
+                              },
+                            ]}
+                          >
+                            {!working && <Stripes theme={theme} />}
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ))}
+                <View style={[s.row, { paddingLeft: axis }]}>
+                  {group.map((d) => (
+                    <Text key={d.date} style={[s.column, s.percent, ink]}>
+                      {d.percent === null ? '–' : d.percent + '%'}
+                    </Text>
+                  ))}
+                </View>
               </View>
-            ))}
-            <View style={[s.row, { paddingLeft: axis }]}>
-              {days.map((d) => (
-                <Text key={d.date} style={[s.column, s.percent, ink]}>
-                  {d.percent === null ? '–' : d.percent + '%'}
-                </Text>
-              ))}
-            </View>
-          </>
+            );
+          })
         )}
         <View style={s.legend}>
           {(['empty', 'low', 'high', 'full', 'shut'] as const).map((key) => (
-            <View style={[s.row, { gap: 4 }]} key={key}>
+            <View style={[s.row, { gap: 4, maxWidth: '100%' }]} key={key}>
               <View
                 style={[s.sample, { backgroundColor: key === 'shut' ? theme.empty : theme[key] }]}
               >
@@ -251,7 +281,7 @@ const s = StyleSheet.create({
     overflow: 'hidden',
     textAlign: 'center',
   },
-  small: { fontSize: 12, textAlign: 'center' },
+  small: { flexShrink: 1, fontSize: 12, textAlign: 'center' },
   narrowHour: { fontSize: 9, letterSpacing: -0.75 },
   count: { fontSize: 11, fontWeight: '500', textAlign: 'center' },
   pressed: { opacity: 0.6 },

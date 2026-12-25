@@ -540,8 +540,8 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
   async lowStock(locationIds: string[], now: Date): Promise<number> {
     await this.prisma.$executeRaw`
       UPDATE product SET low_stock_notified_at = NULL
-      WHERE low_stock_notified_at IS NOT NULL
-        AND (low_stock_at IS NULL OR stock_quantity IS NULL OR stock_quantity > low_stock_at)`;
+      FROM location l WHERE product.location_id = l.id AND low_stock_notified_at IS NOT NULL
+        AND (COALESCE(low_stock_at, l.shop_low_stock_at) IS NULL OR stock_quantity IS NULL OR stock_quantity > COALESCE(low_stock_at, l.shop_low_stock_at))`;
     if (locationIds.length === 0) return 0;
     const locations = await this.prisma.location.findMany({
       where: { id: { in: locationIds } },
@@ -554,11 +554,10 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
           { id: string; name: string; stock_quantity: number; low_stock_at: number }[]
         >`
           UPDATE product SET low_stock_notified_at = ${now}
-          WHERE location_id = ${location.id}::uuid
-            AND active AND low_stock_notified_at IS NULL
-            AND low_stock_at IS NOT NULL AND stock_quantity IS NOT NULL
-            AND stock_quantity <= low_stock_at
-          RETURNING id, name, stock_quantity, low_stock_at`;
+          FROM location l WHERE product.location_id = l.id AND l.id = ${location.id}::uuid
+            AND product.active AND low_stock_notified_at IS NULL
+            AND stock_quantity <= COALESCE(low_stock_at, l.shop_low_stock_at)
+          RETURNING product.id, product.name, stock_quantity, COALESCE(low_stock_at, l.shop_low_stock_at) AS low_stock_at`;
         if (low.length === 0) return 0;
         const managers = await this.managers(location, tx);
         const local = instantToLocal(now.getTime(), location.timezone);

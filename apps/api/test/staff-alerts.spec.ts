@@ -488,3 +488,27 @@ describe('push texts', () => {
     }
   });
 });
+
+it('uses the salon threshold once, respects zero overrides and resets when disabled', async () => {
+  const locationId = salon.locationId;
+  const data = { locationId, stockQuantity: 2, priceGrosze: 5000 };
+  await ctx.prisma.product.createMany({
+    data: [
+      { ...data, name: 'Wosk' },
+      { ...data, name: 'Żel', lowStockAt: 0 },
+    ],
+  });
+  const set = (shopLowStockAt: number | null) =>
+    ctx.prisma.location.update({ where: { id: locationId }, data: { shopLowStockAt } });
+  await set(2);
+  expect(await jobs().run()).toBe(2);
+  expect(await jobs().run()).toBe(0);
+  expect((await feed(salon.owner, 'shop.low_stock'))[0]!.data).toMatchObject({
+    threshold: 2,
+    productName: 'Wosk',
+  });
+  await set(null);
+  expect(await jobs().run()).toBe(0);
+  await set(3);
+  expect(await jobs().run()).toBe(2);
+});

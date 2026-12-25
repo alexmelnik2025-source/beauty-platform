@@ -1667,6 +1667,21 @@
                       }
                     ]
                   },
+                  "shopLowStockAt": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "shopPaused": {
+                    "type": "boolean"
+                  },
                   "controlledAccounting": {
                     "type": "boolean"
                   },
@@ -16978,6 +16993,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "country",
+            "required": false,
+            "in": "query",
+            "description": "Buyer country. Required when multiple markets are available and no country is saved. Must match the saved country if present.",
+            "schema": {
+              "pattern": "^[A-Z]{2}$",
+              "example": "PL",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -17003,6 +17029,17 @@
         "description": "Task Q3. A card is listed while at least one salon open for online booking sells it in the \"Sklep\" tab and has it (counts no pieces, or has some left). Offers: available first, cheapest first. Offers include the salon’s fulfillment options and courier pricing.",
         "operationId": "PublicShopController_list",
         "parameters": [
+          {
+            "name": "country",
+            "required": false,
+            "in": "query",
+            "description": "Buyer country. Required when multiple markets are available and no country is saved. Must match the saved country if present.",
+            "schema": {
+              "pattern": "^[A-Z]{2}$",
+              "example": "PL",
+              "type": "string"
+            }
+          },
           {
             "name": "pageSize",
             "required": false,
@@ -17090,6 +17127,17 @@
             "required": true,
             "in": "path",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "country",
+            "required": false,
+            "in": "query",
+            "description": "Buyer country. Required when multiple markets are available and no country is saved. Must match the saved country if present.",
+            "schema": {
+              "pattern": "^[A-Z]{2}$",
+              "example": "PL",
               "type": "string"
             }
           }
@@ -29718,6 +29766,15 @@
             "nullable": true,
             "type": "string"
           },
+          "shopLowStockAt": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "shopPaused": {
+            "type": "boolean"
+          },
           "shopReservationDays": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -30094,6 +30151,15 @@
             "shippingNote": {
               "nullable": true,
               "type": "string"
+            },
+            "shopLowStockAt": {
+              "nullable": true,
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "shopPaused": {
+              "type": "boolean"
             },
             "shopReservationDays": {
               "type": "integer",
