@@ -52,6 +52,9 @@ test.afterAll(() => app?.server.close());
 test.beforeEach(async ({ page, locale }) => {
   await mockBookingAccount(page, locale?.split('-')[0]);
   await page.clock.setFixedTime(new Date(today + 'T12:00:00Z'));
+  await page.route(base + '/products', (r) =>
+    r.fulfill({ json: { currency: 'PLN', fulfillment: ['pickup_at_salon'], products: [] } }),
+  );
   await page.route(base, (r) => r.fulfill({ json: salon }));
 });
 for (const width of [320, 1280]) {

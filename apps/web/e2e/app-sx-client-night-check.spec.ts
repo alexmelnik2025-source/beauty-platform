@@ -152,6 +152,11 @@ for (const locale of ['pl', 'ru'] as const) {
           nextVisit: null,
           rebook: { serviceId: service.id, staffId: staff.id },
         });
+        await reply(page, base + '/products', {
+          currency: 'PLN',
+          products,
+          fulfillment: ['pickup_at_salon'],
+        });
         await page.goto(app.url + path.replace('/pl/', '/' + locale + '/'));
         const button = (name: string) => page.getByRole('button', { name, exact: true });
         await enlargeText(
@@ -163,14 +168,21 @@ for (const locale of ['pl', 'ru'] as const) {
         await page.getByLabel(t.book.name, { exact: true }).fill('Anna Nowak');
         await page.getByLabel(t.book.phone, { exact: true }).fill('600100200');
         await button(t.book.next).click();
-        await expectAuditTextFits(
-          page.getByRole('heading', { name: fill(words.one, { name }), exact: true }),
+        await expectAuditTextFits(page.getByRole('heading', { name: words.heading, exact: true }));
+        await expectAuditTextFits(page.getByRole('heading', { name: words.previous, exact: true }));
+        const row = page.getByRole('group', { name });
+        await expectAuditTextFits(row.getByText(name));
+        const add = button(t.visitProducts.reserve + ': ' + name);
+        const remove = button(
+          (locale === 'pl' ? 'Zmniejsz ilość' : 'Уменьшить количество') + ': ' + name,
         );
-        await expectAuditTextFits(button(words.add));
-        await button(words.add).click();
-        await expectAuditTextFits(button(words.remove));
-        await button(words.remove).click();
-        await expect(button(words.add)).toBeEnabled();
+        await expectAuditTextFits(add);
+        await add.click();
+        await expectAuditTextFits(remove);
+        await expectAuditTextFits(row.getByText('1', { exact: true }));
+        await remove.click();
+        await expect(remove).toHaveCount(0);
+        await expect(add).toBeEnabled();
 
         await reply(page, visit, past);
         await reply(page, visit + '/photos', { items: [] });

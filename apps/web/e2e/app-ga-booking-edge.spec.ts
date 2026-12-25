@@ -60,6 +60,9 @@ test.beforeAll(async () => {
 test.afterAll(() => app?.server.close());
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date('2027-01-12T22:59:30Z') });
+  await page.route(base + '/products', (r) =>
+    r.fulfill({ json: { currency: 'PLN', fulfillment: ['pickup_at_salon'], products: [] } }),
+  );
   await page.route(base, (r) =>
     r.fulfill({
       json: {
