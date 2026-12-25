@@ -1,3 +1,4 @@
+import { openImport, backToSettings } from './product-import';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
@@ -116,12 +117,20 @@ test('Base retries locally and a failed stocktake keeps both counts for the next
   await page.goto(app.url);
   await tab(t.shop.open).click();
   await tab(t.navigation.shopSettingsTab).click();
-  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
-  await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
+  await openImport(page, 'pl');
+  await expect(
+    page.getByRole('dialog').getByTestId('offline-banner').getByRole('alert'),
+  ).toHaveText(t.offline.title);
+  await page
+    .getByRole('dialog')
+    .getByTestId('offline-banner')
+    .getByRole('button', { name: t.offline.retry })
+    .click();
   await expect(page.getByRole('heading', { name: t.shop.base.title })).toHaveAccessibleDescription(
     t.shop.base.off,
   );
 
+  await backToSettings(page, 'pl');
   await tab(t.navigation.products).click();
   await page.getByRole('button', { name: t.products.stocktake, exact: true }).click();
   const stock = page.getByTestId('stocktake');

@@ -1,3 +1,4 @@
+import { openImport, backToSettings } from './product-import';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
@@ -176,9 +177,11 @@ test('day card summaries, setup steps, shelf counts and staff commissions at 130
     await page.getByTestId('day-summary-back').click();
     await tab(t.shop.open).click();
     await tab(t.navigation.shopSettingsTab).click();
+    await openImport(page, 'pl');
     const base = group(t.shop.base.title);
     await expect(base.getByRole('heading')).toHaveAccessibleDescription(t.shop.base.off);
     await checkLayout(base);
+    await backToSettings(page, 'pl');
 
     await tab(t.navigation.products).click();
     await button(t.products.stocktake).click();

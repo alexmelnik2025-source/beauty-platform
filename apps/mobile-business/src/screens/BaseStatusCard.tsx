@@ -11,12 +11,12 @@ import {
 } from '../baseStatus';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
-import { Button, Card, colors, ErrorText } from '../ui';
+import { Button, colors, ErrorText, Pressable } from '../ui';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { readSalonCard } from './SetupCard';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 
-const statusCache = new SalonReadCache<BaseIntegration>();
+export const statusCache = new SalonReadCache<BaseIntegration>();
 
 function failureText(cause: unknown, t: Dictionary) {
   return cause instanceof ApiError && cause.code?.startsWith('BASE_')
@@ -41,8 +41,12 @@ export function BaseStatusCard(props: {
   t: Dictionary;
   salon: SalonChoice;
   onSynced: () => void;
+  selected: boolean;
+  connectedLabel: string;
+  onSelect: () => void;
+  onReady: (ready: boolean) => void;
 }) {
-  const { api, t, salon, onSynced } = props;
+  const { api, t, salon, onSynced, onReady } = props;
   const s = t.shop.base;
   const [status, setStatus] = useState<BaseIntegration | null>(null);
   const summaryId = useId();
@@ -79,13 +83,17 @@ export function BaseStatusCard(props: {
         if (baseCardState(next).kind !== 'on' || next.lastErrorCode || isSyncOverdue(next))
           statusCache.clear(salon);
         setStatus(next);
+        onReady(baseCardState(next).kind === 'on');
       },
       (e: unknown) => {
-        if (!signal.aborted) setReadFailure({ cause: e });
+        if (!signal.aborted) {
+          setReadFailure({ cause: e });
+          onReady(false);
+        }
       },
     );
     return () => controller.abort();
-  }, [api, salon, attempt]);
+  }, [api, salon, attempt, onReady]);
 
   const sync = async () => {
     if (syncing.current) return;
@@ -121,9 +129,23 @@ export function BaseStatusCard(props: {
       {s.title}
     </Text>
   );
+  const radio = (available: boolean) => (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={s.title}
+      accessibilityState={{ checked: props.selected, disabled: !available }}
+      aria-checked={props.selected}
+      aria-disabled={!available}
+      disabled={!available}
+      onPress={props.onSelect}
+      style={{ alignItems: 'flex-end', justifyContent: 'center' }}
+    >
+      <SourceMark checked={props.selected} />
+    </Pressable>
+  );
   if (!status) {
     return (
-      <Card>
+      <View style={{ gap: 4 }}>
         {title()}
         {readFailure ? (
           <>
@@ -146,19 +168,22 @@ export function BaseStatusCard(props: {
             style={styles.skeleton}
           />
         )}
-      </Card>
+      </View>
     );
   }
   const state = baseCardState(status);
   if (state.kind === 'off')
     return (
       <View accessible={false} role="group" accessibilityLabel={s.title}>
-        <Card>
-          {title(s.off)}
-          <Text nativeID={summaryId} aria-hidden style={styles.small}>
-            {s.off}
-          </Text>
-        </Card>
+        <View style={styles.row}>
+          <View style={{ flex: 1 }}>
+            {title(s.off)}
+            <Text nativeID={summaryId} aria-hidden style={styles.small}>
+              {s.off}
+            </Text>
+          </View>
+          {radio(false)}
+        </View>
       </View>
     );
 
@@ -175,27 +200,41 @@ export function BaseStatusCard(props: {
         : '';
   return (
     <View role="group" accessibilityLabel={s.title} accessible={false}>
-      <Card>
-        {title(warning || connected)}
+      <View style={{ gap: 4 }}>
+        <View style={styles.row}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${t.navigation.more}: ${s.title}`}
+            accessibilityState={{ expanded, disabled: busy }}
+            aria-expanded={expanded}
+            style={{ flex: 1, justifyContent: 'center' }}
+            disabled={busy}
+            onPress={() => {
+              if (state.kind === 'on' && !props.selected) props.onSelect();
+              else setExpanded(!expanded);
+            }}
+          >
+            {title(warning || connected)}
+            <Text
+              nativeID={warning ? summaryId : undefined}
+              role={warning ? 'alert' : undefined}
+              style={[styles.small, warning ? styles.warning : undefined]}
+            >
+              {warning || props.connectedLabel}
+            </Text>
+          </Pressable>
+          {radio(state.kind === 'on')}
+        </View>
+        {/* Keep the detailed connection description available to the heading when collapsed. */}
         <Text
-          nativeID={summaryId}
-          aria-hidden={!warning}
-          role={warning ? 'alert' : undefined}
-          style={[styles.text, warning ? styles.warning : undefined]}
+          nativeID={!warning ? summaryId : undefined}
+          style={[styles.small, !expanded && { display: 'none' }]}
         >
-          {warning || connected}
+          {connected}
         </Text>
-        <Button
-          kind="secondary"
-          label={`${t.navigation.more} ${expanded ? '▴' : '▸'}`}
-          a11yLabel={`${t.navigation.more}: ${s.title}`}
-          expanded={expanded}
-          disabled={busy}
-          onPress={() => setExpanded(!expanded)}
-        />
         {expanded && (
           <>
-            <Text style={styles.small}>{warning ? connected : lastSync}</Text>
+            {!warning && <Text style={styles.small}>{lastSync}</Text>}
             {state.kind === 'on' && (
               <>
                 <Text style={styles.small}>
@@ -212,13 +251,28 @@ export function BaseStatusCard(props: {
             )}
           </>
         )}
-      </Card>
+      </View>
     </View>
   );
 }
 
+export function SourceMark({ checked }: { checked: boolean }) {
+  return (
+    <View
+      style={{
+        width: 22,
+        height: 22,
+        borderRadius: 11,
+        borderWidth: checked ? 7 : 2,
+        borderColor: checked ? colors.ink : colors.line,
+      }}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
-  name: { fontSize: 17, fontWeight: '700', color: colors.ink },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  name: { fontSize: 16, fontWeight: '700', color: colors.ink },
   warning: { color: colors.danger },
   text: { fontSize: 15, color: colors.ink },
   small: { color: colors.muted, fontSize: 14 },

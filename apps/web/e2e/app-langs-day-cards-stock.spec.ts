@@ -1,3 +1,5 @@
+import { importWords } from '../../mobile-business/src/screens/importWords';
+import { openImport, backToSettings } from './product-import';
 import { seedBusinessLocale } from './business-locale';
 import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
@@ -182,18 +184,28 @@ async function checkDisclosure(
   more: string,
   summary: string,
   detail: string,
+  status?: string,
 ) {
-  const card = page.getByRole('heading', { name: title, exact: true }).locator('..');
+  const card = status
+    ? page.getByRole('group', { name: title, exact: true })
+    : page.getByRole('heading', { name: title, exact: true }).locator('..');
   const toggle = card.getByRole('button', { name: `${more}: ${title}`, exact: true });
   const details = card.getByText(detail, { exact: true });
-  await expect(card.getByText(summary, { exact: true })).toBeVisible();
-  await expect(toggle).toHaveText(`${more} ▸`);
+  await expect(card.getByText(status ?? summary, { exact: true })).toBeVisible();
+  await expect(toggle).toHaveText(status ? title + status : `${more} ▸`);
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(details).toBeHidden();
-  await expectLayout(card);
+  if (status) {
+    await expect(card.getByRole('heading')).toHaveAccessibleDescription(summary);
+    await expect(card.getByText(summary, { exact: true })).toBeHidden();
+    await expect(card.getByRole('radio')).toBeChecked();
+  }
+  // With the Base details folded, the complete visible card is the source row.
+  await expectLayout(status ? toggle.locator('..') : card);
   await toggle.click();
-  await expect(toggle).toHaveText(`${more} ▴`);
+  await expect(toggle).toHaveText(status ? title + status : `${more} ▴`);
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(card.getByText(summary, { exact: true })).toBeVisible();
   await expect(details).toBeVisible();
   await expectLayout(card);
   await toggle.click();
@@ -267,13 +279,16 @@ for (const [locale, tag] of [
         await page.getByTestId('day-summary-back').click();
         await tab(t.shop.open).click();
         await tab(t.navigation.shopSettingsTab).click();
+        await openImport(page, locale);
         await checkDisclosure(
           page,
           t.shop.base.title,
           t.navigation.more,
           fill(t.shop.base.connected, { hint: '1234', n: '2468' }),
           fill(t.shop.base.every, { n: '60' }),
+          importWords[locale].connected,
         );
+        await backToSettings(page, locale);
         await tab(t.navigation.products).click();
         await button(t.products.stocktake).click();
         const stock = page.getByTestId('stocktake');

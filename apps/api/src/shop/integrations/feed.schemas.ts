@@ -7,7 +7,7 @@ export const importFeedSchema = z.object({
     .array(
       z.object({
         key: z.string().trim().min(1).max(64).describe('The row’s id in the file'),
-        /** false = "tylko w salonie"; true = "też online w Sklepie". */
+        inSalonShop: z.boolean().default(true),
         online: z.boolean().default(false),
       }),
     )
