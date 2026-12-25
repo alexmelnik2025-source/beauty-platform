@@ -1,13 +1,35 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { chipStyles } from './chipStyles';
 import { FormField } from '../formFields';
-import { StyleSheet, Text, View } from 'react-native';
+import {
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+} from 'react-native';
 import { CLIENT_LANGUAGES, type ContactsForm } from '../clientContacts';
 import type { Dictionary } from '../i18n';
 import { LANGUAGE_NAMES } from '../i18n';
 import type { ClientProblem } from '../newVisit';
 import { dialForTimeZone } from '../phone';
 import { colors, Pressable } from '../ui';
+
+// Browser text autosizing changes the rendered line height without changing fontScale.
+// Measure a single line once per screen, not once per list item.
+export function useClientLayout(fontSize: number, verticalInsets = 0) {
+  const { width, fontScale } = useWindowDimensions();
+  const [large, setLarge] = useState(false);
+  return {
+    stacked: width < 400 && (fontScale >= 1.5 || large),
+    measure:
+      Platform.OS === 'web'
+        ? (event: LayoutChangeEvent) =>
+            setLarge(event.nativeEvent.layout.height - verticalInsets > fontSize * 1.8)
+        : undefined,
+  };
+}
 
 /**
  * Tasks 332–333: the client's name, phone, email and the language of their messages — the same

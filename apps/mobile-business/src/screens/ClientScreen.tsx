@@ -63,7 +63,7 @@ import {
   Pressable,
 } from '../ui';
 import { ClientBonusSection } from './ClientBonusSection';
-import { ClientContactsFields } from './ClientContactsFields';
+import { ClientContactsFields, useClientLayout } from './ClientContactsFields';
 import { csvTools } from './csvTools';
 import { eraseErrorText, shareExport } from '../clientPrivacy';
 import type { SalonChoice } from './SalonsScreen';
@@ -189,6 +189,7 @@ export function ClientScreen(props: {
   onBack: () => void;
 }) {
   const { api, t, salon, id, onBack } = props;
+  const { stacked, measure } = useClientLayout(20);
   const c = t.clients;
   const [client, setClient] = useState<CustomerDetail | null>(null);
   const retryDetail = useRef<(() => void) | null>(null);
@@ -607,11 +608,13 @@ export function ClientScreen(props: {
     <ScrollView contentContainerStyle={styles.screen}>
       <View style={styles.row}>{back}</View>
       <Card>
-        <View style={styles.identity}>
+        <View style={[styles.identity, stacked && styles.stacked]}>
           <View style={styles.avatar}>
-            <Text style={styles.initials}>{clientInitials(client.name)}</Text>
+            <Text onLayout={measure} style={styles.initials}>
+              {clientInitials(client.name)}
+            </Text>
           </View>
-          <View style={styles.identityText}>
+          <View style={[styles.identityText, stacked && styles.fullDetails]}>
             <Heading>{client.name}</Heading>
             {client.summary.lastVisitAt && (
               <Text style={styles.small}>
@@ -1356,6 +1359,8 @@ const styles = StyleSheet.create({
   ruleOption: { minHeight: 44, paddingVertical: 7, justifyContent: 'center', gap: 3 },
   screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 12 },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start' },
+  fullDetails: { flex: 0, alignSelf: 'stretch' },
   identityText: { flex: 1, minWidth: 0, gap: 4 },
   avatar: {
     minWidth: 56,

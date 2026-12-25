@@ -36,7 +36,7 @@ import { fill, type Dictionary } from '../i18n';
 import { shareCsv } from '../share';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { ClientFiltersSheet, FilterChip } from './ClientFiltersSheet';
-import { ClientContactsFields } from './ClientContactsFields';
+import { ClientContactsFields, useClientLayout } from './ClientContactsFields';
 import { clientReads, ClientScreen, useClientReadRetry } from './ClientScreen';
 import { csvTools } from './csvTools';
 import type { SalonChoice } from './SalonsScreen';
@@ -403,10 +403,13 @@ export function ClientsScreen(props: {
     },
     [],
   );
+  // Search field includes 12px padding and a 1px border on both sides.
+  const { stacked, measure } = useClientLayout(16, 26);
   // A later row read can dismiss the failed-write banner. Defer those reads while adding.
   const renderClient = useCallback(
     ({ item }: { item: CustomerList[number] }) => (
       <ClientRow
+        stacked={stacked}
         client={item}
         c={c}
         locale={locale}
@@ -416,7 +419,7 @@ export function ClientsScreen(props: {
         loadLastVisit={loadLastVisit}
       />
     ),
-    [c, locale, timeZone, visible, loadLastVisit, formOpen],
+    [c, locale, timeZone, visible, loadLastVisit, formOpen, stacked],
   );
 
   const clearFilters = useCallback(() => {
@@ -606,6 +609,7 @@ export function ClientsScreen(props: {
       <Text style={styles.searchLabel}>{c.search}</Text>
       <View style={styles.searchRow}>
         <TextInput
+          onLayout={measure}
           accessibilityLabel={c.search}
           placeholderTextColor={colors.placeholder}
           value={query}
@@ -819,6 +823,7 @@ const viewabilityConfig = { itemVisiblePercentThreshold: 1, minimumViewTime: 250
 const clientKey = (client: CustomerList[number]) => client.id;
 
 const ClientRow = memo(function ClientRow({
+  stacked,
   client,
   c,
   locale,
@@ -827,6 +832,7 @@ const ClientRow = memo(function ClientRow({
   visible,
   loadLastVisit,
 }: {
+  stacked: boolean;
   visible: boolean;
   loadLastVisit: (id: string, version: number) => Promise<string | null>;
   client: CustomerList[number];
@@ -851,12 +857,16 @@ const ClientRow = memo(function ClientRow({
       accessibilityRole="button"
       accessibilityLabel={`${c.card}: ${client.name}`}
       onPress={() => onOpen(client.id)}
-      style={({ pressed }) => [styles.clientRow, pressed && { opacity: 0.7 }]}
+      style={({ pressed }) => [
+        styles.clientRow,
+        stacked && styles.stacked,
+        pressed && { opacity: 0.7 },
+      ]}
     >
       <View style={styles.avatar}>
         <Text style={styles.avatarText}>{clientInitials(client.name)}</Text>
       </View>
-      <View style={styles.rowDetails}>
+      <View style={[styles.rowDetails, stacked && styles.fullDetails]}>
         <Text style={styles.name}>{client.name}</Text>
         {client.phone || client.email ? (
           <Text style={styles.muted}>
@@ -907,6 +917,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     padding: 14,
   },
+  stacked: { flexDirection: 'column' },
+  fullDetails: { flex: 0, alignSelf: 'stretch' },
   rowDetails: { flex: 1, minWidth: 0, gap: 3 },
   avatar: {
     minWidth: 42,
