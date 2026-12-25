@@ -5,6 +5,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openDay } from './mobile-app';
 import { refreshCalendarDay } from './calendar-day-navigation';
 
 const preview = useAuditPreview();
@@ -18,9 +19,10 @@ for (const width of [320, 390]) {
       await installAuditSession(page, 'owner');
       await page.route('**/notifications/unread-count', (r) => r.fulfill({ json: { unread: 8 } }));
       await page.route('**' + auditBase + '/waitlist?*', (r) => r.fulfill({ json: { items: [] } }));
-      await page.goto(preview());
+      await openDay(page, () => page.goto(preview()));
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-      await expect(page.getByTestId('calendar-date')).toBeVisible();
+      // The day's own line under the date moves the week down when it arrives.
+      await expect(page.getByText('0 wizyt', { exact: true })).toBeVisible();
     });
     test('month opens above the day without moving the week and closes on selection, backdrop, swipe or close', async ({
       page,
@@ -99,6 +101,9 @@ for (const width of [320, 390]) {
         customer: { id: 'client', name: 'Jan' },
         service: { name: 'Strzyżenie' },
       };
+      await page.getByTestId('calendar-summary-action').click();
+      await expect(page.getByRole('group', { name: 'Wizyty (0)' })).toBeVisible();
+      // Only now: the first read of the day may still be on its way when the calendar shows.
       await page.route('**' + auditBase + '/calendar?*', (route) =>
         route.fulfill({
           json: {
@@ -136,8 +141,6 @@ for (const width of [320, 390]) {
           },
         }),
       );
-      await page.getByTestId('calendar-summary-action').click();
-      await expect(page.getByRole('group', { name: 'Wizyty (0)' })).toBeVisible();
       await refreshCalendarDay(page);
       await expect(page.getByRole('group', { name: 'Wizyty (2)' })).toBeVisible();
       await expect(page.getByRole('group', { name: 'Klienci (1)' })).toBeVisible();

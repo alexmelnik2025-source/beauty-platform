@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { openMessageRow } from './message-row';
 import { pl } from '../../mobile-business/src/locales/pl';
-import { openBusinessMenu, serveApp } from './mobile-app';
+import { openBusinessMenu, openDay, serveApp, settleReads } from './mobile-app';
 
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true, locale: 'pl-PL' });
 
@@ -45,8 +45,11 @@ test.beforeEach(async ({ page }) => {
     }),
   );
   await page.route('**' + org + '/locations', (route) => route.fulfill({ json: [location] }));
-  await page.goto(app.url);
-  await page.getByRole('tab', { name: pl.navigation.more }).click();
+  await openDay(page, () => page.goto(app.url));
+  // The day could not read the salon, so the menu asks for it again.
+  await settleReads(page, '**' + base, () =>
+    page.getByRole('tab', { name: pl.navigation.more }).click(),
+  );
 });
 
 async function readError(page: Page) {
