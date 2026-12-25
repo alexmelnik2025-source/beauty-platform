@@ -274,22 +274,23 @@ export class CatalogService {
     serviceIds: string[],
   ): Promise<ServiceResponse[]> {
     await this.access.writable(m, locationId, 'manageServices');
-    const services = await this.prisma.service.findMany({
-      where: { locationId },
-      select: { id: true, sortOrder: true },
-    });
-    const known = new Set(services.map((s) => s.id));
-    if (
-      new Set(serviceIds).size !== serviceIds.length ||
-      serviceIds.length !== known.size ||
-      serviceIds.some((id) => !known.has(id))
-    ) {
-      throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Incomplete order', [
-        { path: 'serviceIds', message: 'list every service of this location exactly once' },
-      ]);
-    }
-    const current = new Map(services.map((s) => [s.id, s.sortOrder]));
     await this.prisma.$transaction(async (tx) => {
+      // Lock in a consistent order before deciding which positions can be skipped.
+      const services = await tx.$queryRaw<{ id: string; sortOrder: number }[]>`
+        SELECT id, sort_order AS "sortOrder" FROM service
+        WHERE location_id = ${locationId}::uuid ORDER BY id FOR NO KEY UPDATE
+      `;
+      const known = new Set(services.map((s) => s.id));
+      if (
+        new Set(serviceIds).size !== serviceIds.length ||
+        serviceIds.length !== known.size ||
+        serviceIds.some((id) => !known.has(id))
+      ) {
+        throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Incomplete order', [
+          { path: 'serviceIds', message: 'list every service of this location exactly once' },
+        ]);
+      }
+      const current = new Map(services.map((s) => [s.id, s.sortOrder]));
       for (const [index, id] of serviceIds.entries()) {
         const sortOrder = index * 10;
         if (current.get(id) === sortOrder) continue;
