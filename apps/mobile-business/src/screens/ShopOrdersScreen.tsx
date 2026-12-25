@@ -131,7 +131,9 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
   const busy = acting || shippingBusy;
   const submitting = useRef(false);
   const scope = salon.orgId + '/' + salon.locationId;
-  const reservationRow = useMemo(rowCache, [api, salon, t, locale, data?.currency]);
+  // Browser text autosizing changes the rendered back label even when fontScale stays at 1.
+  const [largeText, setLargeText] = useState(false);
+  const reservationRow = useMemo(rowCache, [api, salon, t, locale, data?.currency, largeText]);
   const pickupRow = useMemo(rowCache, [api, salon, t, locale]);
 
   useEffect(() => {
@@ -456,7 +458,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             success={row.status === 'handed'}
             onPress={() => open(row.id)}
           >
-            <Text style={{ maxWidth: 80, color: colors.muted }}>
+            <Text style={{ maxWidth: largeText ? '100%' : 80, color: colors.muted }}>
               {row.visitStatus === 'completed' ? o.reserved : o.afterVisit}
             </Text>
           </OrderCard>
@@ -566,7 +568,10 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
           onPress={onBack}
           style={{ justifyContent: 'center', alignSelf: 'flex-start', maxWidth: '100%' }}
         >
-          <Text style={{ fontWeight: '700', fontSize: 15, color: colors.ink }}>
+          <Text
+            onLayout={({ nativeEvent }) => setLargeText(nativeEvent.layout.height >= 28)}
+            style={{ fontWeight: '700', fontSize: 15, color: colors.ink }}
+          >
             {canShip ? '‹ ' + t.shop.title : t.shop.back}
           </Text>
         </Pressable>
@@ -776,6 +781,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
               </>
             ) : (
               <DeliveryRow
+                largeText={largeText}
                 disabled={stale}
                 {...shipment}
                 api={api}
