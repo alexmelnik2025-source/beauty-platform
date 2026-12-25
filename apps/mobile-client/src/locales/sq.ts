@@ -205,7 +205,6 @@ export const sq: Dictionary = {
   wishStep: {
     bookingMood: { chat: 'Të bisedoj', quiet: 'Në qetësi', relax: 'Të pushoj' },
     skip: 'Kalo',
-    bookingProgress: 'Hapi {n} nga 5',
     badChoice: 'Zgjidhni një nga përgjigjet e disponueshme.',
     badNote: 'Shkurtojeni shënimin në 200 karaktere.',
     title: 'Dëshirat tuaja',
@@ -239,7 +238,7 @@ export const sq: Dictionary = {
     photosKeptUntil: 'Fotot do t’i fshijmë më {date}.',
   },
   book: {
-    progress: 'Hapi {n} nga 4',
+    progress: 'Hapi {n} nga {total}',
     chooseMaster: 'Zgjidh specialistin',
     anyMaster: 'Çdo specialist',
     earliest: 'Orari më i afërt i lirë',
@@ -322,9 +321,6 @@ export const sq: Dictionary = {
     salonClosed: 'Ky sallon nuk pranon rezervime online tani.',
     changeTime: 'Ndrysho',
     stepService: 'Shërbimi',
-    stepStaff: 'Specialisti',
-    stepTime: 'Ora',
-    stepDetails: 'Të dhënat',
     otherServices: 'Të tjera',
     HOLD_EXPIRED: 'Kaluan dhjetë minuta dhe ora u lirua. Zgjidhni përsëri një orë.',
     TOO_MANY_ATTEMPTS: 'Shumë përpjekje. Zgjidhni përsëri një orë.',

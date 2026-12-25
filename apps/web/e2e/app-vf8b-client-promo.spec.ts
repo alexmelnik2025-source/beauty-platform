@@ -389,7 +389,6 @@ test('another time: the code is checked again before anything can be booked', as
       });
       await button(page, move).click();
       await button(page, '13:15').click();
-      await button(page, DICTIONARIES.pl.book.next).click();
       await expect(applied(page)).toContainText(DICTIONARIES.pl.loading);
       await expect(button(page, reserve)).toBeDisabled();
       release();
@@ -402,7 +401,6 @@ test('another time: the code is checked again before anything can be booked', as
       await expect(footer(page)).toContainText(money('64'));
       await button(page, move).click();
       await button(page, '10:35').click();
-      await button(page, DICTIONARIES.pl.book.next).click();
       await expect(applied(page)).toContainText(money('16'));
       await expect(footer(page)).toContainText(money('64'));
       expect(promo.server.bookings).toEqual([]);

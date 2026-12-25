@@ -211,7 +211,6 @@ export const ru: Dictionary = {
   wishStep: {
     bookingMood: { chat: 'Пообщаться', quiet: 'В тишине', relax: 'Отдохнуть' },
     skip: 'Пропустить',
-    bookingProgress: 'Шаг {n} из 5',
     badChoice: 'Выберите один из доступных ответов.',
     badNote: 'Сократите заметку до 200 символов.',
     title: 'Ваши пожелания',
@@ -245,7 +244,7 @@ export const ru: Dictionary = {
     photosKeptUntil: 'Фото удалим {date}.',
   },
   book: {
-    progress: 'Шаг {n} из 4',
+    progress: 'Шаг {n} из {total}',
     chooseMaster: 'Выберите мастера',
     anyMaster: 'Любой мастер',
     earliest: 'Ближайшее свободное время',
@@ -327,9 +326,6 @@ export const ru: Dictionary = {
     salonClosed: 'Этот салон сейчас не принимает онлайн-записи.',
     changeTime: 'Изменить',
     stepService: 'Услуга',
-    stepStaff: 'Мастер',
-    stepTime: 'Время',
-    stepDetails: 'Данные',
     otherServices: 'Другое',
     HOLD_EXPIRED: 'Прошло 10 минут, время освобождено. Выберите время ещё раз.',
     TOO_MANY_ATTEMPTS: 'Слишком много попыток. Выберите время ещё раз.',

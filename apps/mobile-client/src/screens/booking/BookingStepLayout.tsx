@@ -5,7 +5,6 @@ import { Button, colors } from '../../ui';
 export function StepHeader(props: {
   title: string;
   progress?: string;
-  steps?: { label: string; current: boolean }[];
   back: string;
   close: string;
   busy: boolean;
@@ -29,20 +28,6 @@ export function StepHeader(props: {
           onPress={props.onClose}
         />
       </View>
-      {props.steps && (
-        <View style={styles.steps}>
-          {props.steps.map(({ label, current }) => (
-            <Text
-              key={label}
-              aria-current={current ? 'step' : undefined}
-              accessibilityState={{ selected: current }}
-              style={[styles.step, current && styles.active]}
-            >
-              {label}
-            </Text>
-          ))}
-        </View>
-      )}
       <Text role="heading" aria-live="polite" aria-level={1} style={styles.title}>
         {props.title}
       </Text>
@@ -61,10 +46,11 @@ export function StepFooter(props: {
   label: string;
   disabled?: boolean;
   busy?: boolean;
-  onNext: () => void;
+  /** Without it the step has no button: the client moves on by choosing. */
+  onNext?: () => void;
 }) {
   const { footer, inset } = useKeyboardFooter();
-  const action = (
+  const action = props.onNext && (
     <Button
       label={props.label}
       disabled={props.disabled}
@@ -114,15 +100,6 @@ export function StepFooter(props: {
 }
 
 const styles = StyleSheet.create({
-  steps: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  step: {
-    maxWidth: '100%',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 14,
-    color: colors.muted,
-  },
-  active: { backgroundColor: colors.ink, color: colors.card, fontWeight: '700' },
   header: { gap: 8 },
   nav: {
     flexDirection: 'row',

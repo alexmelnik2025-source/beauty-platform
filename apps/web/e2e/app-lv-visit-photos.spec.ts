@@ -116,7 +116,6 @@ for (const width of [320, 1280]) {
       await button(pl.book.next).click();
       const note = page.getByRole('textbox', { name: w.noteQ });
       await note.fill('Bez perfum');
-      await button(pl.book.back).click();
       await button(w.photosQ).click();
       const photos = page.getByRole('region', { name: w.photosQ });
       const add = photos.getByRole('button', { name: w.photosAdd });
@@ -139,8 +138,9 @@ for (const width of [320, 1280]) {
         await (await chooser).setFiles(file);
         await expect(photos.getByRole('alert')).toContainText(message);
         await button(pl.book.next).click();
-        await expect(note).toHaveValue('Bez perfum');
+        await expect(note).toHaveCount(0);
         await button(pl.book.back).click();
+        await expect(note).toHaveValue('Bez perfum');
       }
       expect(posts).toBe(0);
       const remove = photos.getByRole('button', { name: 'Usuń: Twoje zdjęcie 1' });
@@ -156,7 +156,6 @@ for (const width of [320, 1280]) {
       await retry.click();
       await expect(photos.locator('img[src$="/from-another-device"]')).toBeVisible();
       await expect(photos.locator('img[src$="/original"]')).toHaveCount(0);
-      await button(pl.book.next).click();
       await expect(note).toHaveValue('Bez perfum');
       expect(deletes).toBe(1);
     },

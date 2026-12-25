@@ -227,7 +227,6 @@ export async function bookVisit(page: Page, appUrl: string, options: Options = {
   await page.goto(appUrl + path.replace('/pl/', `/${locale}/`));
   await button(t.book.next).click();
   await button('10:35').click();
-  await button(t.book.next).click();
   await expect(button(t.book.reserve)).toBeEnabled();
   if (choose) {
     await button(bookingProductsWords[locale].buyMore).click();
