@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { announceClientSession } from '@/lib/client-session';
 import { bookWithHref, favoriteSpecialists, type FavoriteSpecialist } from '@/lib/favorite';
@@ -13,6 +13,7 @@ import type {
   ClientPerson,
   ClientVisitSummary,
 } from '@/lib/types';
+import { clearBookingPlace } from '@/lib/install-banner';
 import { InstallApp } from '../InstallApp';
 import { ClientBonuses } from './ClientBonuses';
 import { ClientFavorites } from './ClientFavorites';
@@ -55,7 +56,15 @@ export function ClientHeader({ children }: { children?: ReactNode }) {
 export function ClientVisits() {
   const { t } = useI18n();
   const [person, setPerson] = useState<ClientPerson | null | undefined>(undefined);
+  const [scope, setScope] = useState<Scope>('upcoming');
+  // Task 416: "Wszystkie ulubione" on the home page opens the "Ulubione" tab.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'favorites') {
+      setScope('favorites');
+    }
+  }, []);
   const signedOut = useCallback(() => {
+    clearBookingPlace();
     setPerson(null);
     announceClientSession();
   }, []);
@@ -67,13 +76,13 @@ export function ClientVisits() {
   }, []);
 
   return (
-    <div className="booking">
+    <div className="booking" style={{ overflowWrap: 'anywhere' }}>
       <ClientHeader>
         <h1 className="salon-name">{t.visits.title}</h1>
       </ClientHeader>
       <main className="narrow stack">
         {/* Task Q2: the installed app continues the booking the client started on a salon's page. */}
-        <ResumeBooking />
+        <ResumeBooking key={String(person === null)} />
         {person === undefined ? (
           <Spinner />
         ) : person === null ? (
@@ -84,7 +93,7 @@ export function ClientVisits() {
             }}
           />
         ) : (
-          <VisitList person={person} onSignedOut={signedOut} />
+          <VisitList scope={scope} setScope={setScope} person={person} onSignedOut={signedOut} />
         )}
       </main>
     </div>
@@ -269,16 +278,19 @@ export function SignIn({ onSignedIn }: { onSignedIn: (person: ClientPerson) => v
   );
 }
 
-function VisitList({ person, onSignedOut }: { person: ClientPerson; onSignedOut: () => void }) {
+function VisitList({
+  person,
+  scope,
+  setScope,
+  onSignedOut,
+}: {
+  scope: Scope;
+  setScope: (scope: Scope) => void;
+  person: ClientPerson;
+  onSignedOut: () => void;
+}) {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
-  const [scope, setScope] = useState<Scope>('upcoming');
-  // Task 416: "Wszystkie ulubione" on the home page opens the "Ulubione" tab.
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('tab') === 'favorites') {
-      setScope('favorites');
-    }
-  }, []);
   const [items, setItems] = useState<ClientAppointment[] | null>(null);
   // Task 203: "Twoi specjaliści" above the coming visits, from the client's own history.
   const [mine, setMine] = useState<FavoriteSpecialist[]>([]);
@@ -288,7 +300,9 @@ function VisitList({ person, onSignedOut }: { person: ClientPerson; onSignedOut:
   const [salon, setSalon] = useState<string | null>(null);
   const [error, setError] = useState('');
 
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const request = ++latest.current;
     setItems(null);
     setMine([]);
     setSummary(null);
@@ -308,10 +322,12 @@ function VisitList({ person, onSignedOut }: { person: ClientPerson; onSignedOut:
           ? api<ClientVisitSummary>('/v1/client/me/summary', { auth: false })
           : Promise.resolve(null),
       ]);
+      if (request !== latest.current) return;
       setItems(res.items);
       if (past) setMine(favoriteSpecialists(past.items));
       setSummary(sum);
     } catch (err) {
+      if (request !== latest.current) return;
       if (err instanceof ApiError && err.status === 401) onSignedOut();
       else setError(errorText(t, err));
     }
@@ -319,6 +335,9 @@ function VisitList({ person, onSignedOut }: { person: ClientPerson; onSignedOut:
 
   useEffect(() => {
     void load();
+    return () => {
+      latest.current++;
+    };
   }, [load]);
 
   const [downloading, setDownloading] = useState(false);
@@ -360,6 +379,7 @@ function VisitList({ person, onSignedOut }: { person: ClientPerson; onSignedOut:
     try {
       await api('/v1/client/auth/logout', { method: 'POST', auth: false });
     } finally {
+      setScope('upcoming');
       onSignedOut();
     }
   }
@@ -368,7 +388,13 @@ function VisitList({ person, onSignedOut }: { person: ClientPerson; onSignedOut:
     <>
       <div className="tabs tabs--four" role="group">
         {(['upcoming', 'past', 'bonuses', 'favorites'] as const).map((s) => (
-          <button key={s} type="button" aria-pressed={scope === s} onClick={() => setScope(s)}>
+          <button
+            key={s}
+            style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+            type="button"
+            aria-pressed={scope === s}
+            onClick={() => setScope(s)}
+          >
             {s === 'upcoming'
               ? t.visits.upcoming
               : s === 'past'
