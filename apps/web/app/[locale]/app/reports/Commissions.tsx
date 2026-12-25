@@ -22,7 +22,14 @@ type StaffRates = StaffCommissions['staff'][number] & {
 };
 
 type Field = 'services' | 'products';
-type Draft = Record<Field, string>;
+type Draft = Partial<Record<Field, string>>;
+
+// Commission settings are independent of the selected reporting period.
+export function useCommissionEditor() {
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [saving, setSaving] = useState('');
+  return { drafts, setDrafts, saving, setSaving };
+}
 
 /**
  * Task 374: "Prowizje" — only owners set each specialist's percents.
@@ -31,10 +38,12 @@ type Draft = Record<Field, string>;
  * separate percent of the products sold at the specialist's visits (0 = none).
  */
 export function Commissions({
+  editor,
   report,
   localeTag,
   onSaved,
 }: {
+  editor: ReturnType<typeof useCommissionEditor>;
   report: SalonReport;
   localeTag: string;
   onSaved: () => void;
@@ -46,8 +55,7 @@ export function Commissions({
     report.scope === 'location' && (session.role === 'owner' || session.role === 'manager');
   const canSet = session.role === 'owner';
   const [list, setList] = useState<StaffRates[] | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const [saving, setSaving] = useState('');
+  const { drafts, setDrafts, saving, setSaving } = editor;
   const [saved, setSaved] = useState('');
   const [error, setError] = useState('');
   /**
@@ -70,19 +78,9 @@ export function Commissions({
   const range = (steps: { percent: number }[]) =>
     `${typed(steps[0]!.percent)}–${typed(steps[steps.length - 1]!.percent)}%`;
 
-  function show(staff: StaffRates[]) {
-    setList(staff);
-    setDrafts(
-      Object.fromEntries(
-        staff.map((s) => [
-          s.staffId,
-          {
-            services: s.commissionPercent === null ? '' : typed(s.commissionPercent),
-            products: typed(s.productCommissionPercent),
-          },
-        ]),
-      ),
-    );
+  function valueOf(s: StaffRates, key: Field) {
+    const percent = key === 'services' ? s.commissionPercent : s.productCommissionPercent;
+    return drafts[s.staffId]?.[key] ?? (percent === null ? '' : typed(percent));
   }
 
   useEffect(() => {
@@ -90,7 +88,7 @@ export function Commissions({
     let live = true;
     api<{ staff: StaffRates[] }>(`${base}/rate-steps`)
       .then((next) => {
-        if (live) show(next.staff);
+        if (live) setList(next.staff);
       })
       .catch((err: unknown) => {
         if (live) setError(errorText(t, err));
@@ -98,17 +96,18 @@ export function Commissions({
     return () => {
       live = false;
     };
-    // `show` only formats what came; the list is read again when the salon changes.
   }, [base, canView]);
 
   if (!canView) return null;
 
   async function save(staffId: string) {
-    if (!canSet) return;
-    const draft = drafts[staffId] ?? { services: '', products: '' };
+    if (!canSet || saving) return;
+    const draft = drafts[staffId];
+    if (!draft) return;
     const stepped = !!list?.find((s) => s.staffId === staffId)?.ratePlan;
-    const commissionPercent = parsePercent(draft.services);
-    const productCommissionPercent = parsePercent(draft.products);
+    if ((stepped || draft.services === undefined) && draft.products === undefined) return;
+    const commissionPercent = parsePercent(draft.services ?? '');
+    const productCommissionPercent = parsePercent(draft.products ?? '');
     setError('');
     setRowError(null);
     setSaved('');
@@ -120,13 +119,20 @@ export function Commissions({
       const next = await api<StaffCommissions>(`${base}/commissions/${staffId}`, {
         method: 'PUT',
         body: {
-          ...(stepped ? {} : { commissionPercent }),
+          ...(stepped || draft.services === undefined ? {} : { commissionPercent }),
           // An empty products' field is 0 — no commission on products.
-          productCommissionPercent: productCommissionPercent ?? 0,
+          ...(draft.products === undefined
+            ? {}
+            : { productCommissionPercent: productCommissionPercent ?? 0 }),
         },
       });
       // The answer has no steps: keep the ones already read.
-      show(next.staff.map((s) => ({ ...list?.find((old) => old.staffId === s.staffId), ...s })));
+      setList(next.staff.map((s) => ({ ...list?.find((old) => old.staffId === s.staffId), ...s })));
+      setDrafts((current) => {
+        const remaining = { ...current };
+        delete remaining[staffId];
+        return remaining;
+      });
       setSaved(staffId);
       onSaved();
     } catch (err) {
@@ -137,10 +143,10 @@ export function Commissions({
         // The steps were set in the app after this page was opened: show them instead of the field.
         const fresh = await api<{ staff: StaffRates[] }>(`${base}/rate-steps`).catch(() => null);
         if (fresh) {
-          show(fresh.staff);
+          setList(fresh.staff);
           setDrafts((next) => ({
             ...next,
-            [staffId]: { services: next[staffId]?.services ?? '', products: draft.products },
+            [staffId]: { products: draft.products },
           }));
         }
       }
@@ -169,15 +175,17 @@ export function Commissions({
     const id = `${key === 'services' ? 'commission' : 'product-commission'}-${s.staffId}`;
     const wrong = bad?.staffId === s.staffId && bad.field === key;
     return (
-      <span className="commission-row__input">
+      <span className="commission-row__input" style={{ minWidth: 0, maxWidth: '100%' }}>
         <label id={`${id}-label`} htmlFor={id}>
           {key === 'services' ? t.reports.commissionServices : t.reports.commissionProducts}
         </label>
         <input
+          style={{ minWidth: 0 }}
           id={id}
           inputMode="decimal"
           placeholder={key === 'services' ? t.reports.commissionNone : '0'}
-          value={drafts[s.staffId]?.[key] ?? ''}
+          value={valueOf(s, key)}
+          disabled={saving === s.staffId}
           aria-labelledby={`commission-name-${s.staffId} ${id}-label`}
           aria-invalid={wrong || undefined}
           aria-describedby={wrong ? `commission-${s.staffId}-error` : undefined}
@@ -185,7 +193,7 @@ export function Commissions({
             setSaved('');
             if (bad?.staffId === s.staffId) setBad(null);
             if (rowError?.staffId === s.staffId) setRowError(null);
-            const draft = drafts[s.staffId] ?? { services: '', products: '' };
+            const draft = drafts[s.staffId];
             setDrafts({ ...drafts, [s.staffId]: { ...draft, [key]: e.target.value } });
           }}
         />
@@ -195,7 +203,11 @@ export function Commissions({
   }
 
   return (
-    <section className="section print-hide" data-testid="report-commissions">
+    <section
+      className="section print-hide"
+      style={{ gridTemplateColumns: 'minmax(0,1fr)' }}
+      data-testid="report-commissions"
+    >
       <h2>{t.reports.commissions}</h2>
       <p className="small muted">{t.reports.commissionsHint}</p>
       {error ? <ErrorBox>{error}</ErrorBox> : null}
