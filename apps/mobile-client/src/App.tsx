@@ -1,7 +1,16 @@
 import { withNetworkTimeout } from './withNetworkTimeout';
 import { StatusBar } from 'expo-status-bar';
 import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  AppState,
+  BackHandler,
+  Linking,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {
   SafeAreaInsetsContext,
   SafeAreaProvider,
@@ -294,6 +303,22 @@ export default function App() {
     setFinderPath((path) => path.filter((screen) => screen.kind !== 'pushVisit'));
     setStage({ kind: 'signIn' });
   }, []);
+
+  // The tabs stay mounted in the background, including any private visit details.
+  useEffect(() => {
+    if (stage.kind !== 'visits') return;
+    let background = AppState.currentState === 'background';
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background') background = true;
+      if (state !== 'active' || !background) return;
+      background = false;
+      void api.me().catch(() => {
+        // ClientApi clears only the rejected session. Keep it on network failures.
+        if (!api.signedIn) sessionEnded();
+      });
+    });
+    return () => subscription.remove();
+  }, [api, stage.kind, sessionEnded]);
 
   const market = useClientMarket(
     api,
