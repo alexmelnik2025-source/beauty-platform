@@ -273,3 +273,70 @@ it('counts salons in Russian', () => {
   expect(totalLabel('ru', 2)).toBe('Всего · 2 салона');
   expect(totalLabel('ru', 5)).toBe('Всего · 5 салонов');
 });
+
+it('does not add another unit when reopening shows that the lost change succeeded', async () => {
+  const { shared, state, calls } = await open([basket(1), lost(), basket(2), basket(3)]);
+  await shared.load();
+  await shared.change('oil', (n) => n + 1);
+  await shared.load();
+  state().failure?.retry();
+  await shared.load();
+  expect(calls.filter((c) => c.path.startsWith('PUT'))).toHaveLength(1);
+  expect(state().basket?.totalGrosze).toBe(200);
+});
+
+it('applies a failed increment just once on a double tap on retry', async () => {
+  const { shared, state, calls } = await open([basket(1), lost(), basket(2), basket(3)]);
+  await shared.load();
+  await shared.change('oil', (n) => n + 1);
+  const retry = state().failure!.retry;
+  retry();
+  retry();
+  await shared.load();
+  expect(calls).toHaveLength(3);
+  expect(state().basket?.totalGrosze).toBe(200);
+});
+
+it('clears the retry after reopening finds the accepted order', async () => {
+  const { shared, state } = await open([basket(1), basket(1), lost(), basket(0), placed]);
+  await shared.load();
+  await shared.order('v1', 'pl');
+  await shared.load();
+  expect(state().order).toBeDefined();
+  shared.dismiss();
+  expect(state().failure).toBeUndefined();
+});
+
+it('retries the order lookup without repeating an already saved increment', async () => {
+  const { shared, state, calls } = await open([
+    basket(1),
+    basket(1),
+    lost(),
+    basket(2),
+    lost(),
+    refusal('BASKET_CHANGED', basket(2)),
+  ]);
+  await shared.load();
+  await shared.order('v1', 'pl');
+  await shared.change('oil', (n) => n + 1);
+  state().failure!.retry();
+  await shared.load();
+  expect(calls.at(-1)).toEqual(calls[2]);
+});
+
+it('does not confirm the previous time while a new pickup is being refused', async () => {
+  const current = basket(1);
+  current.parts[0]!.pickup.at = '2027-01-12T09:15:00.000Z';
+  const { shared, calls, state } = await open([
+    current,
+    refusal('INVALID_PICKUP_TIME'),
+    current,
+    placed,
+  ]);
+  await shared.load();
+  const changing = shared.pickup('one', '2027-01-12T10:15:00.000Z');
+  await shared.order('v1', 'pl');
+  await changing;
+  expect(state().badPickup?.slug).toBe('one');
+  expect(calls).toHaveLength(2);
+});

@@ -217,7 +217,7 @@ export function CartPickup(props: CartProps) {
         amount: marketPrice(server.totalGrosze, server.currency ?? '', locale),
       }}
       label={server.parts.every((p) => p.pickup.at) ? parts.order : parts.chooseTime}
-      disabled={server.parts.some((p) => !p.pickup.at)}
+      disabled={shared!.busy || server.parts.some((p) => !p.pickup.at)}
       busy={shared!.ordering}
       onPress={() => void shared!.actions.order(server.calculation!.version, locale)}
     />
