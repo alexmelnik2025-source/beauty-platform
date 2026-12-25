@@ -228,9 +228,11 @@ const ShiftVisit = memo(function ShiftVisit({
 }) {
   return (
     <Card>
-      <View accessible style={s.row}>
+      <View accessible style={[s.row, { flexWrap: 'wrap' }]}>
         <Text style={s.label}>{time}</Text>
-        <Text style={[s.label, { flex: 1, textAlign: 'left' }]}>{customer}</Text>
+        <Text style={[s.label, { flexGrow: 1, flexBasis: '72%', textAlign: 'left' }]}>
+          {customer}
+        </Text>
       </View>
     </Card>
   );
