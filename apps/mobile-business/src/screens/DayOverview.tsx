@@ -179,7 +179,6 @@ export function DayOverview(props: Props) {
   );
   return props.canReport && date <= today ? (
     <DaySummaryPanel
-      key={salon.locationId + salon.role + date}
       api={api}
       salon={salon}
       t={t}

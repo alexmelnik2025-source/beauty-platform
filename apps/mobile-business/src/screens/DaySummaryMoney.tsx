@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { DaySummary, Locale } from '../api';
@@ -15,11 +15,14 @@ export function DaySummaryMoney({
   locale,
   date,
   money,
+  problem,
 }: {
   report: DaySummary;
   locale: Locale;
   date: string;
   money: (amount: number) => string;
+  /** Why the figures shown could not be refreshed. */
+  problem: ReactNode;
 }) {
   const [selected, select] = useState<string | null>(null);
   const w = dayMoneyWords[locale];
@@ -45,17 +48,16 @@ export function DaySummaryMoney({
       <Text style={s.amount}>{money(value)}</Text>
     </View>
   );
-  const balance = (a: ReturnType<typeof dayMoney>, share: number, single = false) => (
+  const balance = (
+    a: ReturnType<typeof dayMoney>,
+    share: number,
+    single = false,
+    unassigned = 0,
+  ) => (
     <Card>
       {row(w.services, a.services)}
-      {row(
-        w.products,
-        a.products,
-        !single && report.unassignedProductsGrosze
-          ? w.unassigned + ' · ' + money(report.unassignedProductsGrosze)
-          : undefined,
-        '+ ',
-      )}
+      {row(w.products, a.products - unassigned, undefined, '+ ')}
+      {unassigned > 0 && row(w.unassigned, unassigned, undefined, '+ ')}
       {a.dueTips > 0 && row(w.tips, a.dueTips, undefined, '+ ')}
       {row(w.total, a.total, undefined, '', true)}
       {row(single ? w.person : w.team, a.payout, undefined, '− ')}
@@ -84,15 +86,22 @@ export function DaySummaryMoney({
           : fill(w.sold, { n: String(a.quantity) }),
       )}
       {a.dueTips > 0 && row(w.tips, a.dueTips)}
-      {a.paidTips > 0 && row(w.paidTips, a.paidTips)}
     </Card>
   );
-  if (own) return breakdown(dayMoney(report.staff));
-  const all = dayMoney(report.staff, report.unassignedProductsGrosze);
+  if (own)
+    return (
+      <>
+        {problem}
+        {breakdown(dayMoney(report.staff))}
+      </>
+    );
+  const unassigned = report.unassignedProductsGrosze ?? 0;
+  const all = dayMoney(report.staff, unassigned);
   const detail = person && dayMoney([person]);
   return (
     <>
-      {balance(all, report.ownerShareGrosze ?? all.share)}
+      {problem}
+      {balance(all, report.ownerShareGrosze ?? all.share, false, unassigned)}
       {report.staff.length > 0 && (
         <Card>
           <Text accessibilityRole="header" style={s.bold}>
@@ -140,6 +149,7 @@ export function DaySummaryMoney({
                 </Text>
                 <Text style={s.hint}>{dayTitle(date, locale)}</Text>
               </View>
+              {problem}
               {balance(detail, detail.share, true)}
               {breakdown(detail)}
             </ScrollView>

@@ -116,8 +116,9 @@ for (const width of [320, 390]) {
           await expect(share).toHaveCount(0);
           await expect(close).toHaveCount(0);
         } else {
-          await expect(panel).toContainText('Bez specjalisty · 5,00');
-          await expect(panel).toContainText('+ 20,00');
+          await expect(panel.getByText('Bez specjalisty', { exact: true })).toBeVisible();
+          await expect(panel.getByText(/^\+ 5,00/)).toBeVisible();
+          await expect(panel.getByText(/^\+ 15,00/)).toBeVisible();
           await expect(panel).toContainText('106,00');
           await panel.getByRole('button', { name: /Ewa/ }).click();
           const detail = page.getByRole('dialog');

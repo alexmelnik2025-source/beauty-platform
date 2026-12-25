@@ -1,5 +1,5 @@
 import { refreshCalendarDay } from './calendar-day-navigation';
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, expectAuditTextFits, installAuditSession } from './audit-business';
@@ -43,7 +43,9 @@ async function expectTarget(button: Locator) {
 for (const width of [320, 1280]) {
   test.describe(width + 'px', () => {
     test.use({ viewport: { width, height: 844 }, isMobile: true });
-    test('owner reads one tender, retries and refreshes without stale totals', async ({ page }) => {
+    test('owner reads one tender, retries and refreshes beside the previous totals', async ({
+      page,
+    }) => {
       await installAuditSession(page, 'owner');
       let reads = 0;
       const toggle = page.getByRole('button', { name: pl.day.summary, exact: true });
@@ -54,8 +56,8 @@ for (const width of [320, 1280]) {
           case 1:
             return route.fulfill({ json: receipt('cash', 12345) });
           case 2:
-            await expect(loading).toBeVisible();
-            await expect(heading).toHaveCount(0);
+            await expect(loading).toHaveCount(0);
+            await expect(heading).toBeVisible();
             return route.abort();
           case 3:
             return route.fulfill({ json: receipt('card', 1) });
@@ -81,6 +83,8 @@ for (const width of [320, 1280]) {
       const retry = page
         .getByTestId('offline-banner')
         .getByRole('button', { name: pl.offline.retry, exact: true });
+      await expect(page.getByTestId('day-money').getByRole('alert')).toHaveText(pl.error.network);
+      await expect(page.getByText(/^Gotówka · 123,45/)).toBeVisible();
       await expectTarget(retry);
       await retry.dblclick();
       await expectAuditTextFits(page.getByText(/^Karta · 0,01/));
@@ -202,3 +206,157 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
     });
   });
 }
+
+test.describe('background refresh', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true });
+
+  const seller = {
+    ...receipt('cash', 34000).staff[0]!,
+    productsQuantity: 2,
+    productsGrosze: 7389,
+    commissionPercent: 50,
+    commissionGrosze: 17000,
+    productCommissionPercent: 10,
+    productCommissionGrosze: 739,
+    tipsGrosze: 600,
+    payoutGrosze: 17739,
+  };
+  const day = (paid: number) => ({
+    ...receipt('cash', paid),
+    staff: [
+      { ...seller, services: [{ id: 'cut', name: service, quantity: 1, amountGrosze: paid }] },
+    ],
+    unassignedProductsGrosze: 1000,
+    ownerShareGrosze: paid + 8389 - 17739,
+  });
+
+  /** Holds every read after the first one until the test answers it. */
+  async function openSummary(page: Page) {
+    const held: Route[] = [];
+    let first = true;
+    await page.clock.install({ time: new Date('2026-12-08T12:00:00Z') });
+    await installAuditSession(page, 'owner');
+    await page.route(reportUrl, async (route) => {
+      if (!first) return void held.push(route);
+      first = false;
+      await route.fulfill({ json: day(34000) });
+    });
+    await page.route('**' + auditBase + '/reports?*', (route) =>
+      route.fulfill({
+        json: {
+          from: '2026-12-08',
+          to: '2026-12-08',
+          scope: 'location',
+          location: { currency: 'PLN' },
+          payments: [],
+          totals: { completed: 1, paid: 1, revenueGrosze: 34000 },
+          tips: { totalGrosze: 0 },
+        },
+      }),
+    );
+    await page.route('**' + auditBase + '/reports/till-close?*', (route) =>
+      route.fulfill({
+        json: {
+          date: '2026-12-08',
+          currency: 'PLN',
+          expectedCashGrosze: 34000,
+          visitsCashGrosze: 34000,
+          vouchersCashGrosze: 0,
+          visitsProductsGrosze: 0,
+          visitsVoucherGrosze: 0,
+          cashInGrosze: 0,
+          cashOutGrosze: 0,
+          otherPayments: [],
+          movements: [],
+          close: null,
+          unclosedDay: null,
+        },
+      }),
+    );
+    await page.goto(app.url);
+    await page.getByTestId('calendar-summary-action').click();
+    const panel = page.getByTestId('day-money');
+    await expect(panel).toContainText('340,00');
+    return {
+      panel,
+      /** Lets the calendar's own 30-second timer start the next read. */
+      async refresh() {
+        held.length = 0;
+        await page.clock.fastForward(30_000);
+        await expect.poll(() => held.length).toBe(1);
+        return held[0]!;
+      },
+    };
+  }
+
+  test('keeps an open specialist breakdown and updates its figures', async ({ page }) => {
+    const { panel, refresh } = await openSummary(page);
+    await panel.getByRole('button', { name: new RegExp(name) }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet).toContainText('340,00');
+
+    const next = await refresh();
+    await expect(sheet).toContainText('340,00');
+    await next.fulfill({ json: day(35000) });
+    await expect(sheet).toContainText('350,00');
+
+    const failed = await refresh();
+    await failed.fulfill({ status: 500, json: {} });
+    await expect(sheet.getByRole('alert')).toHaveText(pl.error.generic);
+    await expect(sheet).toContainText('350,00');
+  });
+
+  test('does not move the till form while the counted cash is typed', async ({ page }) => {
+    const { refresh } = await openSummary(page);
+    await page.getByRole('button', { name: pl.day.summary, exact: true }).click();
+    await page.getByRole('button', { name: pl.day.summaryClose, exact: true }).click();
+    const form = page.getByTestId('till-close-form');
+    const cash = form.getByRole('textbox').first();
+    await cash.fill('34');
+    await cash.focus();
+    const input = await cash.elementHandle();
+    const before = await form.boundingBox();
+
+    const next = await refresh();
+    const during = await form.boundingBox();
+    expect(during).toEqual(before);
+    await page.keyboard.type('0');
+    await next.fulfill({ json: day(35000) });
+    await expect(page.getByTestId('day-money')).toContainText('350,00');
+    await expect(cash).toHaveValue('340');
+    await expect(cash).toBeFocused();
+    expect(await input!.evaluate((node) => node.isConnected)).toBe(true);
+    expect(await form.boundingBox()).toEqual(before);
+  });
+
+  test('shows a failed refresh beside the previous figures', async ({ page }) => {
+    const { panel, refresh } = await openSummary(page);
+    const alert = panel.getByRole('alert');
+    await (await refresh()).fulfill({ status: 500, json: {} });
+    await expect(alert).toHaveText(pl.error.generic);
+    await expect(panel).toContainText('340,00');
+
+    await (await refresh()).fulfill({ json: day(35000) });
+    await expect(alert).toHaveCount(0);
+    await expect(panel).toContainText('350,00');
+
+    await (await refresh()).abort();
+    await expect(alert).toHaveText(pl.error.network);
+    await expect(panel).toContainText('350,00');
+  });
+
+  test('lists sales without a specialist on their own row and hides received tips', async ({
+    page,
+  }) => {
+    const { panel } = await openSummary(page);
+    await expect(panel.getByText('Bez specjalisty', { exact: true })).toBeVisible();
+    await expect(panel.getByText(/^\+ 73,89/)).toBeVisible();
+    await expect(panel.getByText(/^\+ 10,00/)).toBeVisible();
+    await expect(panel.getByText(/^423,89/)).toBeVisible();
+    await panel.getByRole('button', { name: new RegExp(name) }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet).toContainText('177,39');
+    await expect(sheet).not.toContainText('Bez specjalisty');
+    await expect(sheet).not.toContainText(/napiwki/i);
+  });
+});

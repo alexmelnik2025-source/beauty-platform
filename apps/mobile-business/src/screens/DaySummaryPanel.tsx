@@ -1,16 +1,36 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import { Text, View } from 'react-native';
 import type { BusinessApi, DaySummary, Locale } from '../api';
 import { formatPrice } from '../day';
 import { productCommissionLabel, salonShare, staffPayments } from '../daySummary';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
-import { Button, colors, ErrorText, Pressable } from '../ui';
+import { BusinessNetworkContext, Button, colors, ErrorText, Pressable } from '../ui';
 import { DaySummaryMoney } from './DaySummaryMoney';
 import { TillSummaryFooter } from './TillSummaryFooter';
 import type { SalonChoice } from './SalonsScreen';
 
-export function DaySummaryPanel({
+const noSubscription = () => () => {};
+
+/** Another day, salon or role starts empty. Refreshing the same one keeps the last figures. */
+export function DaySummaryPanel(props: ComponentProps<typeof DaySummaryReport>) {
+  const { salon, date } = props;
+  return (
+    <DaySummaryReport
+      key={[salon.orgId, salon.locationId, salon.role, date].join('/')}
+      {...props}
+    />
+  );
+}
+
+function DaySummaryReport({
   api,
   salon,
   date,
@@ -32,26 +52,50 @@ export function DaySummaryPanel({
   // The initial read also serves the first expansion. Reopening refreshes the receipts.
   const [open, setOpen] = useState<boolean | undefined>(undefined);
   const [report, setReport] = useState<DaySummary | null>(null);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState('');
+  const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    setReport(null);
-    setError('');
+    setLoading(true);
     api
       .daySummary(salon.orgId, salon.locationId, date)
       .then((data) => {
         if (!active) return;
-        if (salon.role === 'staff' && data.scope !== 'own') setError(t.error.generic);
-        else setReport(data);
+        setLoading(false);
+        if (salon.role === 'staff' && data.scope !== 'own') setFailure(t.error.generic);
+        else {
+          setReport(data);
+          setFailure('');
+        }
       })
       .catch((e) => {
-        if (active) setError(errorText(e, t));
+        if (!active) return;
+        setLoading(false);
+        setFailure(errorText(e, t) || t.error.network);
       });
     return () => {
       active = false;
     };
   }, [api, salon, date, refresh, attempt, t]);
+  // A dropped connection leaves the read waiting for the shared retry banner.
+  const network = useContext(BusinessNetworkContext);
+  const waiting = useSyncExternalStore(
+    network?.subscribe ?? noSubscription,
+    () => !!network?.snapshot()?.retry,
+    () => false,
+  );
+  const error = report && loading && waiting ? t.error.network : report || !loading ? failure : '';
+  const problem = error ? (
+    <>
+      <ErrorText>{error}</ErrorText>
+      <Button
+        label={t.retry}
+        a11yLabel={t.retry + ' · ' + t.day.summary}
+        onPress={() => setAttempt((n) => n + 1)}
+      />
+    </>
+  ) : null;
   const money = (value: number) => formatPrice(value, currency, locale);
   const share = report && salonShare(report);
   const paymentRows = (payments: DaySummary['payments']) =>
@@ -70,24 +114,23 @@ export function DaySummaryPanel({
   return (
     <View style={{ gap: 8 }}>
       <View testID="day-money" style={{ gap: 10 }}>
-        {error ? (
-          <>
-            <ErrorText>{error}</ErrorText>
-            <Button
-              label={t.retry}
-              a11yLabel={t.retry + ' · ' + t.day.summary}
-              onPress={() => setAttempt((n) => n + 1)}
-            />
-          </>
-        ) : !report ? (
-          <Text
-            accessibilityRole="progressbar"
-            accessibilityLabel={`${t.day.summary}: ${t.loading}`}
-          >
-            {t.loading}
-          </Text>
+        {report ? (
+          <DaySummaryMoney
+            report={report}
+            date={date}
+            locale={locale}
+            money={money}
+            problem={problem}
+          />
         ) : (
-          <DaySummaryMoney report={report} date={date} locale={locale} money={money} />
+          (problem ?? (
+            <Text
+              accessibilityRole="progressbar"
+              accessibilityLabel={`${t.day.summary}: ${t.loading}`}
+            >
+              {t.loading}
+            </Text>
+          ))
         )}
       </View>
       {children}

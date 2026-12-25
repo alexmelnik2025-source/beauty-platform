@@ -15,7 +15,6 @@ export const dayMoneyWords = {
     fromProducts: 'С косметики',
     sold: 'продано {n} шт.',
     tips: 'Чаевые',
-    paidTips: 'Чаевые уже получены',
   },
   uk: {
     services: 'Послуги',
@@ -33,7 +32,6 @@ export const dayMoneyWords = {
     fromProducts: 'З косметики',
     sold: 'продано {n} шт.',
     tips: 'Чайові',
-    paidTips: 'Чайові вже отримано',
   },
   pl: {
     services: 'Usługi',
@@ -51,7 +49,6 @@ export const dayMoneyWords = {
     fromProducts: 'Z kosmetyków',
     sold: 'sprzedano {n} szt.',
     tips: 'Napiwki',
-    paidTips: 'Napiwki już odebrane',
   },
   en: {
     services: 'Services',
@@ -69,7 +66,6 @@ export const dayMoneyWords = {
     fromProducts: 'From cosmetics',
     sold: 'sold: {n}',
     tips: 'Tips',
-    paidTips: 'Tips already received',
   },
   sq: {
     services: 'Shërbime',
@@ -87,7 +83,6 @@ export const dayMoneyWords = {
     fromProducts: 'Nga kozmetika',
     sold: 'shitur {n} copë',
     tips: 'Bakshishe',
-    paidTips: 'Bakshishe të marra',
   },
   tr: {
     services: 'Hizmetler',
@@ -105,6 +100,5 @@ export const dayMoneyWords = {
     fromProducts: 'Kozmetikten',
     sold: '{n} adet satıldı',
     tips: 'Bahşişler',
-    paidTips: 'Alınan bahşişler',
   },
 };
