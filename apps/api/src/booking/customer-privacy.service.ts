@@ -1,3 +1,4 @@
+import { forgetBasketPart } from '../shop/market-basket';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AppException, forbidden, notFound } from '../common/app-exception';
@@ -267,6 +268,9 @@ export class CustomerPrivacyService {
       }
       // Task A15: a specialist's picks keep a hash of the e-mail they were sent to.
       await tx.recommendation.deleteMany({ where: { customerId } });
+      // Task A19L: the Market basket belongs to the client's account and can hold offers of other
+      // companies, so only this organization's part of it goes.
+      if (customer.email) await forgetBasketPart(tx, customer.email, m.organizationId);
       // Task 616: the waiting list keeps the client by e-mail, not by card. Open entries are
       // closed (an offered time goes back), and the name, e-mail and phone leave every entry
       // in the organization's salons.

@@ -690,3 +690,36 @@ it('returns the remaining pieces to review after a till sale without a LOT', asy
     }),
   ).toBe(2);
 });
+
+it('the Market basket counts only approved LOTs and follows their expiry (A19L)', async () => {
+  const email = 'basket@example.org';
+  await ctx.http().post('/v1/client/auth/code').send({ email, locale: 'pl' }).expect(202);
+  const code = ctx.mail.lastTo(email)?.text.match(/\b\d{6}\b/)?.[0];
+  const { body: session } = await ctx
+    .http()
+    .post('/v1/client/auth/verify')
+    .send({ email, code, clientType: 'mobile' })
+    .expect(200);
+  const client = { Authorization: 'Bearer ' + session.token };
+  const url = '/v1/client/market/basket';
+  const set = (quantity: number, revision: number) =>
+    ctx
+      .http()
+      .put(url + '/items/' + marketOfferId)
+      .set(client)
+      .send({ quantity, revision });
+  await enableChecks();
+  lotId = await batch('L1', 2);
+  await set(1, 0).expect(404);
+  const id = await approve();
+  const basket = await set(2, 0).expect(200);
+  expect(basket.body.totalGrosze).toBe(5000);
+  // Five pieces are on the shelf, but only two belong to the approved LOT.
+  const refused = await set(3, 1).expect(409);
+  expect(refused.body.error.code).toBe('OUT_OF_STOCK');
+  await expire(id);
+  const { body } = await ctx.http().get(url).set(client).expect(200);
+  expect(body).toMatchObject({ totalGrosze: 0, unavailable: [{ reason: 'not_offered' }] });
+  expect(body.calculation.version).not.toBe(basket.body.calculation.version);
+  expect(await holds()).toEqual([]);
+});

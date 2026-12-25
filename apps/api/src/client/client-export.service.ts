@@ -1,3 +1,4 @@
+import { basketOrder } from '../shop/market-basket';
 import { readChoice } from './client-market';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -24,7 +25,10 @@ export class ClientExportService {
   async export(auth: ClientAuth, now = new Date()): Promise<ClientExportResponse> {
     const person = await this.prisma.person.findUniqueOrThrow({
       where: { id: auth.personId },
-      include: { market: true },
+      include: {
+        market: true,
+        basket: { include: { items: { orderBy: basketOrder }, pickups: true } },
+      },
     });
     const market = readChoice(person.market);
     const customers = await this.prisma.customer.findMany({
@@ -222,6 +226,18 @@ export class ClientExportService {
       favorites: favorites.map((f) => ({
         salon: f.location.name,
         since: f.createdAt.toISOString(),
+      })),
+      basket: (person.basket?.items ?? []).map((item) => ({
+        product: item.name,
+        salon: item.salonName,
+        quantity: item.quantity,
+        priceGrosze: item.priceGrosze,
+        currency: item.currency,
+        addedAt: item.createdAt.toISOString(),
+        pickupAt:
+          person.basket?.pickups
+            .find((p) => p.locationId === item.locationId)
+            ?.pickupAt.toISOString() ?? null,
       })),
       sessions: sessions.map((k) => ({
         clientType: k.clientType,
