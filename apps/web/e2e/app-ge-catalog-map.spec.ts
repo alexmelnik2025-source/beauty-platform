@@ -141,3 +141,56 @@ for (const locale of ['pl', 'en'] as const) {
     });
   }
 }
+
+test.describe('pending nearby filter', () => {
+  test.use({ locale: 'pl', viewport: { width: 320, height: 800 }, isMobile: true });
+  test('opening the map keeps the pending location and search when returning to the list', async ({
+    page,
+  }) => {
+    const t = DICTIONARIES.pl.catalog;
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'geolocation', {
+        value: {
+          getCurrentPosition(success: PositionCallback) {
+            window.addEventListener(
+              'located',
+              () =>
+                success({ coords: { latitude: 52.23, longitude: 21.01 } } as GeolocationPosition),
+              { once: true },
+            );
+          },
+        },
+      });
+    });
+    const query = 'Łódź Магнолия studoi';
+    await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
+    await page.route('**/v1/public/locations?*', (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      if (params.get('q') !== query) return route.fulfill({ json: empty });
+      const distanceKm = params.get('near') === '52.2300,21.0100' ? 1.2 : null;
+      return route.fulfill({
+        json: { ...results, total: 1, pageCount: 1, items: [{ ...salon, distanceKm }] },
+      });
+    });
+    await page.goto(app.url);
+    await button(homeWords('pl').search).click();
+    const search = page.getByRole('searchbox', { name: t.search });
+    await search.fill(query);
+    await search.press('Enter');
+    await expect(page.getByRole('article', { name: salon.name })).toBeVisible();
+    await page.getByTestId('catalog-filters').click();
+    await button(t.near).click();
+    await expect(button(t.locating)).toBeVisible();
+    await page.getByRole('button', { name: catalogFilters.pl.showResults }).click();
+    await button(t.viewMap).click();
+    await expect(page.getByRole('progressbar', { name: t.locating })).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('located')));
+    await expect(button(fill(t.marker, { name: salon.name }))).toBeVisible();
+    await button(t.viewList).click();
+    await expect(page.getByText(fill(t.distance, { km: '1,2' }))).toBeVisible();
+    await expect(search).toHaveValue(query);
+    await expect(button(t.near + ' ×')).toBeVisible();
+    await expect(page.getByRole('article', { name: salon.name })).toBeVisible();
+  });
+});
