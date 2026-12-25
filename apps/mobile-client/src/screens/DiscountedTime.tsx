@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { StyleSheet, Text } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { colors, Pressable } from '../ui';
@@ -17,6 +18,7 @@ export function DiscountedTime({
   disabled: boolean;
   onPress: () => void;
 }) {
+  const large = useLargeText();
   return (
     <Pressable
       accessibilityRole="button"
@@ -30,7 +32,7 @@ export function DiscountedTime({
       disabled={disabled}
       accessibilityState={{ disabled }}
       onPress={onPress}
-      style={styles.slot}
+      style={large ? [styles.slot, styles.wide] : styles.slot}
     >
       <Text style={styles.label}>
         {time} · {`−${percent}%`}
@@ -41,6 +43,7 @@ export function DiscountedTime({
 }
 
 const styles = StyleSheet.create({
+  wide: { width: '100%' },
   slot: {
     minHeight: 44,
     minWidth: 44,
