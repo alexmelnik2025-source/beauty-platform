@@ -58,6 +58,7 @@ export function RateProgress(props: Display & { person: TeamRatesData['staff'][n
 
 export function RateSteps(
   props: Display & {
+    large: boolean;
     rows: StepDraft[];
     update: (rows: StepDraft[]) => void;
     whole: boolean;
@@ -68,13 +69,15 @@ export function RateSteps(
     label: string;
   },
 ) {
-  const { rows, update, whole, choose, steps, busy, locale, currency, error } = props;
+  const { large, rows, update, whole, choose, steps, busy, locale, currency, error } = props;
   const w = rateStepWords[locale];
   const example = steps && stepExample({ steps, wholeMonth: whole });
   const field = (row: StepDraft, index: number, key: keyof StepDraft) => {
     const threshold = key === 'from';
     return (
-      <View style={{ flex: threshold ? 2 : 1, minWidth: threshold ? 112 : 76 }}>
+      <View
+        style={large ? s.inputRow : { flex: threshold ? 2 : 1, minWidth: threshold ? 112 : 76 }}
+      >
         <FormField
           keyboardType="decimal-pad"
           accessibilityLabel={
@@ -83,13 +86,18 @@ export function RateSteps(
           editable={!busy && !(threshold && !index)}
           selectTextOnFocus
           value={row[key]}
-          style={[s.input, threshold && { paddingRight: 42 }]}
+          containerStyle={large ? { flex: 1 } : undefined}
+          style={[s.input, large ? { paddingRight: 9 } : threshold && { paddingRight: 42 }]}
           error={error?.index === index && error.field === key ? error.message : undefined}
           onChangeText={(value) =>
             update(rows.map((item, i) => (index === i ? { ...item, [key]: value } : item)))
           }
         />
-        <Text pointerEvents="none" aria-hidden style={s.suffix}>
+        <Text
+          pointerEvents="none"
+          aria-hidden
+          style={[s.suffix, large && { position: 'relative', right: 0, top: 6 }]}
+        >
           {threshold ? currency : '%'}
         </Text>
       </View>
@@ -174,6 +182,7 @@ const s = StyleSheet.create({
     fontWeight: '600',
     color: colors.ink,
   },
+  inputRow: { width: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   suffix: {
     position: 'absolute',
     right: 7,
