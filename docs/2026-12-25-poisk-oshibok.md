@@ -29,7 +29,7 @@
 
 Ветка `codex/b01-client-bugs`. Файлы (от `apps/mobile-client/src/`): `screens/HomeScreen.tsx`, `screens/home/`, `screens/NearbySalons.tsx`, `screens/RecentSalons.tsx`, `screens/homeWords.ts`, `recent.ts`, `location.ts`, `clientLocation.ts`, `clientLocation.native.ts`.
 
-Сценарии: Клиент открывает приложение: без геолокации, с запретом, с медленным ответом, после смены города и языка; быстро переключает категории.
+Сценарии: Клиент открывает приложение: без геолокации, с запретом, с медленным ответом, после смены города и языка; быстро переключает категории. [факт] Город, выбранный на Главной, не передаётся в поиск: передать его (поиск — `CatalogScreen.tsx`, задача B02; если нужна правка там, описать её в PR).
 
 ### B02 — поиск салонов и карта (`mobile-client`)
 
@@ -59,7 +59,7 @@
 
 Ветка `codex/b06-client-bugs`. Файлы (от `apps/mobile-client/src/`): `screens/VisitScreen.tsx`, `screens/visitChanges.tsx`, `screens/VisitProductsCard.tsx`, `screens/visitProductsWords.ts`, `screens/UsedProductsCard.tsx`, `visitQuantity.ts`, `deepLink.ts`.
 
-Сценарии: Открыта по старой ссылке, отменена салоном, перенесена во время просмотра; товар к визиту распродан; количество меняют очень быстро.
+Сценарии: Открыта по старой ссылке, отменена салоном, перенесена во время просмотра; товар к визиту распродан; количество меняют очень быстро. [факт] Клиент изменил пожелания, не нажал «Сохранить» и ушёл с экрана: ответы молча теряются. Не терять их.
 
 ### B07 — лист ожидания (`mobile-client`)
 
@@ -119,7 +119,7 @@
 
 Ветка `codex/b16-salon-bugs`. Файлы (от `apps/mobile-business/src/`): `screens/VisitScreen.tsx`, `screens/VisitCheckout.tsx`, `screens/VisitCouponsSection.tsx`, `screens/VisitVoucherSection.tsx`, `screens/VisitActionLayout.tsx`, `screens/PaymentMethodPicker.tsx`, `checkout.ts`, `payment.ts`, `tip.ts`, `visitCoupons.ts`.
 
-Сценарии: Смешанная оплата, чаевые, скидка больше суммы, сертификат на часть, сумма с запятой и точкой, расчёт с двух телефонов: деньги сходятся до гроша и не записываются дважды.
+Сценарии: Смешанная оплата, чаевые, скидка больше суммы, сертификат на часть, сумма с запятой и точкой, расчёт с двух телефонов: деньги сходятся до гроша и не записываются дважды. [факт] На оплаченном визите «Не пришёл» и «Отменить оплату» срабатывают одним нажатием без вопроса, а «Не пришёл» отменяет оплату, чаевые и бонусы (`VisitScreen.tsx`, около строк 509–519 и 745–751). Перед обоими спросить и назвать, что будет отменено; остальной вид не менять.
 
 ### B17 — клиенты (`mobile-business`)
 
