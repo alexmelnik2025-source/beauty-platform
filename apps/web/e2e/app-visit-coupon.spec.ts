@@ -256,6 +256,7 @@ test('business app: the owner uses a client’s coupon on a visit, from the list
       (await json<{ balance: number }>(await request.get(account, { headers: owner }))).balance;
     expect(await balance()).toBe(9.75);
     await refund.click();
+    await phone.getByRole('button', { name: 'Tak', exact: true }).click();
     await expect(bonusPay).toBeVisible();
     expect(await balance()).toBe(30);
     const vouchers = phone.getByTestId('visit-vouchers');
