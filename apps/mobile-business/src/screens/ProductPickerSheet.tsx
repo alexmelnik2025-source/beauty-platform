@@ -10,6 +10,7 @@ import {
   Text,
   TextInput,
   View,
+  PixelRatio,
 } from 'react-native';
 import type { BusinessApi, CatalogProduct, Locale } from '../api';
 import { errorText } from '../errors';
@@ -95,6 +96,9 @@ export function ProductPickerSheet({
   const used = useMemo(() => new Set(usedIds), [usedIds]);
   const selected = useMemo(() => new Set(selection), [selection]);
   const pending = selection.filter((id) => !used.has(id));
+  const fontScale = PixelRatio.getFontScale();
+  const [largeInput, setLargeInput] = useState(false);
+  const showLabel = fontScale >= 1.5 || largeInput;
   const words = usedProductsWords[locale];
   const done = fill(words.done, { n: String(pending.length) });
   return (
@@ -123,11 +127,13 @@ export function ProductPickerSheet({
               onPress={onClose}
             />
           </View>
+          {showLabel && <Text style={styles.detail}>{words.search}</Text>}
           <TextInput
+            onLayout={(e) => setLargeInput(e.nativeEvent.layout.height > 50)}
             value={query}
             onChangeText={setQuery}
             accessibilityLabel={words.search}
-            placeholder={words.search}
+            placeholder={showLabel ? undefined : words.search}
             style={styles.search}
             autoCorrect={false}
           />
@@ -261,7 +267,7 @@ const styles = StyleSheet.create({
   detail: { fontSize: 14, color: colors.muted },
   photo: { width: 40, height: 40, borderRadius: 8 },
   check: {
-    width: 24,
+    minWidth: 24,
     minHeight: 24,
     borderWidth: 1,
     borderColor: colors.muted,
