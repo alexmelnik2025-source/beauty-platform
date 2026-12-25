@@ -1,3 +1,4 @@
+import { saleSheet } from './sale-sheet';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { calendarHeaderWords } from '../../mobile-business/src/screens/calendarHeaderWords';
 import { PAYMENT_METHODS } from '../../mobile-business/src/payment';
@@ -211,16 +212,18 @@ for (const locale of LOCALES) {
     await expect(button(t.visit.back)).toBeVisible();
 
     const sales = page.getByTestId('visit-products');
-    const scan = sales.getByRole('textbox', { name: p.saleByCode });
-    await fits(scan);
-    await scan.fill('?');
-    await expect(scan).toHaveAccessibleDescription(`! ${p.barcodeInvalid}`);
-    const addCode = button(p.addByCode);
-    await Promise.all([expect(addCode).toBeDisabled(), fits(addCode)]);
-    await scan.fill(barcode);
-    const addProduct = button(fill(p.addSaleFor, { name: product }));
-    await fits(addProduct);
-    await addCode.click();
+    const picker = saleSheet(page, locale);
+    await fits(picker.open);
+    await picker.open.click();
+    await fits(picker.search);
+    await picker.search.fill('?');
+    await expect(picker.sheet.getByRole('status')).toHaveText(p.searchNone);
+    await picker.search.fill(barcode);
+    await fits(picker.product(product));
+    await picker.search.press('Enter');
+    await expect(picker.search).toHaveValue('');
+    await fits(picker.close);
+    await picker.close.click();
     const removeProduct = button(fill(p.removeSaleFor, { name: product }));
     await Promise.all([
       fits(removeProduct),
