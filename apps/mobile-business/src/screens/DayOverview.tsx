@@ -26,6 +26,7 @@ interface Props extends DayWaitlistProps {
   canReport: boolean;
   canWait: boolean;
   mineId: string | null;
+  onVat?: () => void;
 }
 
 function Tile(props: {
@@ -186,6 +187,7 @@ export function DayOverview(props: Props) {
       date={date}
       currency={currency}
       refresh={props.reload}
+      onVat={props.onVat}
     >
       {overviewCard}
     </DaySummaryPanel>

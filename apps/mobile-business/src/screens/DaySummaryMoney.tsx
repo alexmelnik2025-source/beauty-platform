@@ -2,14 +2,15 @@ import { rateStepWords } from './rateStepWords';
 import { useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { DaySummary, Locale } from '../api';
+import type { DayNet, DaySummary, Locale } from '../api';
 import { percentText } from '../commissions';
 import { dayTitle } from '../day';
 import { dayMoney } from '../daySummary';
-import { fill } from '../i18n';
+import { fill, type Dictionary } from '../i18n';
 import { Card, colors, Pressable } from '../ui';
 import { calendarHeaderWords, visitCount } from './calendarHeaderWords';
 import { dayMoneyWords } from './dayMoneyWords';
+import { DayNetSummary } from './DayNetSummary';
 
 export function DaySummaryMoney({
   report,
@@ -17,6 +18,9 @@ export function DaySummaryMoney({
   date,
   money,
   problem,
+  net,
+  onVat,
+  t,
 }: {
   report: DaySummary;
   locale: Locale;
@@ -24,6 +28,10 @@ export function DaySummaryMoney({
   money: (amount: number) => string;
   /** Why the figures shown could not be refreshed. */
   problem: ReactNode;
+  /** For the owner: VAT, commissions and purchase costs of the day. */
+  net?: DayNet | null;
+  onVat?: () => void;
+  t: Dictionary;
 }) {
   const [selected, select] = useState<string | null>(null);
   const w = dayMoneyWords[locale];
@@ -103,7 +111,11 @@ export function DaySummaryMoney({
   return (
     <>
       {problem}
-      {balance(all, report.ownerShareGrosze ?? all.share, false, unassigned)}
+      {net ? (
+        <DayNetSummary net={net} locale={locale} money={money} t={t} onVat={onVat} />
+      ) : (
+        balance(all, report.ownerShareGrosze ?? all.share, false, unassigned)
+      )}
       {report.staff.length > 0 && (
         <Card>
           <Text accessibilityRole="header" style={s.bold}>

@@ -72,6 +72,7 @@ import { HappyHoursScreen } from './HappyHoursScreen';
 import { LoyaltyScreen } from './LoyaltyScreen';
 import { ServicesScreen } from './ServicesScreen';
 import { TeamScreen } from './TeamScreen';
+import { VatSettingsScreen } from './VatSettingsScreen';
 import { HistoryScreen } from './HistoryScreen';
 import { ReviewsScreen } from './ReviewsScreen';
 import { BookingLinkScreen } from './BookingLinkScreen';
@@ -170,6 +171,7 @@ export function DayScreen(props: {
   const [happyOpen, setHappyOpen] = useState(false);
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const [vatOpen, setVatOpen] = useState(false);
   const calendarViewport = useRef<ComponentRef<typeof ScrollView>>(null);
   const headers = useColumnHeaders(calendarViewport);
   const pullStart = useRef<{ x: number; y: number } | null>(null);
@@ -734,6 +736,18 @@ export function DayScreen(props: {
         }
       />
     );
+  } else if (vatOpen && summaryOpen) {
+    summaryDetail = (
+      <VatSettingsScreen
+        api={api}
+        t={t}
+        locale={props.locale}
+        salon={salon}
+        backLabel={calendarHeaderWords[props.locale].title}
+        onBack={() => setVatOpen(false)}
+        onTeam={() => setTeamOpen(true)}
+      />
+    );
   }
   // Keep the calendar and an active settlement mounted across reminder refreshes.
   if (summaryDetail && !summaryOpen) return summaryDetail;
@@ -917,6 +931,10 @@ export function DayScreen(props: {
               }
             : undefined
         }
+        openPercents={() => {
+          setSalonOpen(false);
+          setTeamOpen(true);
+        }}
         api={api}
         t={t}
         locale={props.locale}
@@ -1418,6 +1436,7 @@ export function DayScreen(props: {
               canWait={!!rights}
               canReport={canReport}
               mineId={mineId}
+              onVat={() => setVatOpen(true)}
               onBook={(entry) => {
                 setSummaryOpen(false);
                 setPreset(presetFromEntry(entry));

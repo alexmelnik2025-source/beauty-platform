@@ -118,6 +118,7 @@ const mockedApps = [
   'dc-clients-check',
   'dd-block-guard-reviews-check',
   'de-rights-messages-check',
+  'day-net',
   'di-client-visit-network-check',
   'ek-visits-start',
   'el-booking',

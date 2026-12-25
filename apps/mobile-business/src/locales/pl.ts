@@ -2193,6 +2193,7 @@ export const pl = {
       'customer.guard_released': 'Zdjęto blokadę klienta',
       'customer.guard_rule_set': 'Zmieniono zasadę ochrony dla klienta',
       'staff.commission_set': 'Zmieniono prowizję specjalisty',
+      'location.vat_set': 'Zmieniono ustawienia VAT i procentów',
       'loyalty.bonus_rules.replaced': 'Zmieniono zasady naliczania bonusów',
       'service.reordered': 'Zmieniono kolejność usług',
       'service_category.reordered': 'Zmieniono kolejność kategorii usług',

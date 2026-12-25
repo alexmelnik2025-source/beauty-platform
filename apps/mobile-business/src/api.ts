@@ -194,6 +194,8 @@ export type DaySettlement = components['schemas']['DaySettlement'];
 export type Shift = DaySettlement['staff'][number];
 export type FiscalReport = NonNullable<NonNullable<TillClose['close']>['fiscal']>;
 export type DaySummary = components['schemas']['DaySummary'];
+export type DayNet = components['schemas']['DayNet'];
+export type VatSettings = components['schemas']['VatSettings'];
 /** Task 201: the salon's reviews (task 165b) in the app. */
 export type SalonReviews = components['schemas']['SalonReviews'];
 export type ReviewSettings = components['schemas']['ReviewSettings'];

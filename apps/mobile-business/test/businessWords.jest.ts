@@ -1,6 +1,7 @@
 import { expect, it } from '@jest/globals';
 import { fill } from '../src/i18n';
 import { dayMoneyWords } from '../src/screens/dayMoneyWords';
+import { dayNetWords } from '../src/screens/dayNetWords';
 import { rateStepWords } from '../src/screens/rateStepWords';
 import { shopPolicyWords, holdLabel } from '../src/screens/shopPolicyWords';
 import { usedProductsWords } from '../src/screens/usedProductsWords';
@@ -8,6 +9,7 @@ import { usedProductsWords } from '../src/screens/usedProductsWords';
 const slots = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
 for (const [name, words] of Object.entries({
   dayMoneyWords,
+  dayNetWords,
   rateStepWords,
   shopPolicyWords,
   usedProductsWords,

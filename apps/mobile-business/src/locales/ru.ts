@@ -2196,6 +2196,7 @@ export const ru: Dictionary = {
       'customer.guard_released': 'Снято ограничение на запись клиента',
       'customer.guard_rule_set': 'Изменено правило защиты от отмен для клиента',
       'staff.commission_set': 'Изменена комиссия мастера',
+      'location.vat_set': 'Изменены настройки VAT и процентов',
       'loyalty.bonus_rules.replaced': 'Изменены правила начисления бонусов',
       'service.reordered': 'Изменён порядок услуг',
       'service_category.reordered': 'Изменён порядок категорий услуг',

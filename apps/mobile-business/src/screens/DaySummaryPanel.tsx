@@ -9,8 +9,9 @@ import {
   type ReactNode,
 } from 'react';
 import { Text, View } from 'react-native';
-import type { BusinessApi, DaySummary, Locale } from '../api';
+import type { BusinessApi, DayNet, DaySummary, Locale } from '../api';
 import { formatPrice } from '../day';
+import { readDayNet } from '../dayNet';
 import { orderReceipts, productCommissionLabel, salonShare, staffPayments } from '../daySummary';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -40,6 +41,7 @@ function DaySummaryReport({
   currency,
   t,
   refresh,
+  onVat,
   children,
 }: {
   api: BusinessApi;
@@ -49,24 +51,32 @@ function DaySummaryReport({
   currency: string;
   t: Dictionary;
   refresh: number;
+  /** Opens the VAT settings (owner). */
+  onVat?: () => void;
   children?: ReactNode;
 }) {
   // The initial read also serves the first expansion. Reopening refreshes the receipts.
   const [open, setOpen] = useState<boolean | undefined>(undefined);
   const [report, setReport] = useState<DayMoneyData | null>(null);
+  const [net, setNet] = useState<DayNet | null>(null);
   const [failure, setFailure] = useState('');
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
     setLoading(true);
-    readDayMoney(api, salon, date)
-      .then((data) => {
+    // Nobody but the owner may ask for VAT, purchase costs and the net.
+    Promise.all([
+      readDayMoney(api, salon, date),
+      salon.role === 'owner' ? readDayNet(api, salon, date) : null,
+    ])
+      .then(([data, dayNet]) => {
         if (!active) return;
         setLoading(false);
         if (salon.role === 'staff' && data.scope !== 'own') setFailure(t.error.generic);
         else {
           setReport(data);
+          setNet(dayNet);
           setFailure('');
         }
       })
@@ -122,6 +132,9 @@ function DaySummaryReport({
             locale={locale}
             money={money}
             problem={problem}
+            net={net}
+            onVat={onVat}
+            t={t}
           />
         ) : (
           (problem ?? (

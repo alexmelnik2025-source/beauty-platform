@@ -2195,6 +2195,7 @@ export const en: Dictionary = {
       'customer.guard_released': 'Client booking restriction lifted',
       'customer.guard_rule_set': 'Client cancellation protection rule changed',
       'staff.commission_set': 'Specialist commission changed',
+      'location.vat_set': 'VAT and commission settings changed',
       'loyalty.bonus_rules.replaced': 'Bonus earning rules changed',
       'service.reordered': 'Service order changed',
       'service_category.reordered': 'Service category order changed',
