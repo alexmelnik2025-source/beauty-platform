@@ -1,8 +1,16 @@
+import { reservationAction } from '../orderSales';
+import { HandoverSheet, orderTime } from './OrderSheet';
 import { visitProductsWords } from '../visitProductsWords';
 import { screenRead } from '../network';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { ApiError, type BusinessApi, type Locale, type VisitReservations } from '../api';
+import {
+  ApiError,
+  type AppointmentDetail,
+  type BusinessApi,
+  type Locale,
+  type VisitReservations,
+} from '../api';
 import { formatPrice } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -40,17 +48,13 @@ function InlineError({ label, message }: { label: string; message: string }) {
   );
 }
 
-/**
- * Task Q3 (screen D): "Do wydania klientowi" in the visit card — as in the cabinet. The products
- * the client put aside for this visit; "Wydaj i dolicz" makes one the usual sale at the visit
- * (the visit must be marked "Przyszedł"), "Anuluj" frees the pieces. Nothing when nothing waits.
- * `onHanded` lets the card reload "Produkty".
- */
 export function ToHandSection(props: {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
+  visit: AppointmentDetail;
+  timeZone: string;
   appointmentId: string;
   canChange: boolean;
   completed: boolean;
@@ -58,7 +62,10 @@ export function ToHandSection(props: {
 }) {
   const { api, t, salon, appointmentId, canChange, completed, onHanded } = props;
   const p = t.products;
+  const [selected, open] = useState<string>();
+
   const [data, setData] = useState<VisitReservations | null>(null);
+  const current = data?.reservations.find((r) => r.id === selected && r.status === 'reserved');
   const [readError, setReadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const submitting = useRef(false);
@@ -85,6 +92,7 @@ export function ToHandSection(props: {
     let active = true;
     let reusable = false;
     setData(null);
+    open(undefined);
     setUnverified(false);
     setError(null);
     setReadError(null);
@@ -123,7 +131,7 @@ export function ToHandSection(props: {
     }
   }
 
-  const run = async (reservationId: string, action: Action) => {
+  const run = async (reservationId: string, action: Action, saleStaffId?: string | null) => {
     const signal = lifetime.current?.signal;
     if (
       unverified ||
@@ -138,12 +146,13 @@ export function ToHandSection(props: {
     setBusy(true);
     setError(null);
     try {
-      const updated = await api.reservationAction(
-        salon.orgId,
-        salon.locationId,
+      const updated = await reservationAction(
+        api,
+        salon,
         appointmentId,
         reservationId,
         action,
+        saleStaffId,
       );
       if (hasVisibleReservations(updated)) reservationCache.set(salon, updated, appointmentId);
       else reservationCache.clear(salon);
@@ -163,7 +172,10 @@ export function ToHandSection(props: {
       await verify(reservationId, action, signal);
     } finally {
       submitting.current = false;
-      if (!signal.aborted) setBusy(false);
+      if (!signal.aborted) {
+        open(undefined);
+        setBusy(false);
+      }
     }
   };
 
@@ -213,7 +225,7 @@ export function ToHandSection(props: {
             label={give ? p.toHandGive : p.toHandCancel}
             a11yLabel={label}
             disabled={busy || unverified || (give && !validAmount(r.totalGrosze))}
-            onPress={() => void run(r.id, action)}
+            onPress={() => open(r.id)}
           />
         </View>
         {failed && <InlineError label={label} message={error.message} />}
@@ -260,11 +272,37 @@ export function ToHandSection(props: {
           ) : canChange ? (
             <View style={styles.row}>
               {completed && actionButton(r, 'hand-over')}
-              {actionButton(r, 'cancel')}
+              {(!completed ||
+                !validAmount(r.totalGrosze) ||
+                (error?.id === r.id && error.action === 'cancel')) &&
+                actionButton(r, 'cancel')}
             </View>
           ) : null}
         </View>
       ))}
+      {current && canChange && (
+        <HandoverSheet
+          key={current.id}
+          api={api}
+          t={t}
+          salon={salon}
+          busy={busy || unverified}
+          items={[current]}
+          client={props.visit.customer?.name ?? t.day.walkIn}
+          when={orderTime(t, props.locale, props.visit.date, props.visit.time, props.timeZone)}
+          amount={validAmount(current.totalGrosze) ? money(current.totalGrosze) : '—'}
+          visitName={props.visit.staff?.displayName}
+          visitStaffId={props.visit.staff?.id}
+          credit={current}
+          onClose={() => open(undefined)}
+          onHand={
+            completed && validAmount(current.totalGrosze)
+              ? (id) => void run(current.id, 'hand-over', id)
+              : undefined
+          }
+          onCancel={() => void run(current.id, 'cancel')}
+        />
+      )}
       {showTotal ? (
         <Text style={styles.muted}>
           {fill(p.toHandTotal, { amount: money(data.toHandGrosze) })}

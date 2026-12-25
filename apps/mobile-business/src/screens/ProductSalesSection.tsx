@@ -1,3 +1,5 @@
+import { changeSaleStaff } from '../orderSales';
+import { SaleCredit } from './OrderSheet';
 import { type ReactNode, useLayoutEffect, memo, useMemo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import {
@@ -65,6 +67,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   appointmentId: string;
   canChange: boolean;
   completed: boolean;
+  visitStaffId?: string;
   placeUsedProducts?: (card: ReactNode) => void;
   onTotal?: (value: number) => void;
 }) {
@@ -384,24 +387,37 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
         <View style={{ gap: 6 }} testID="visit-products">
           <ProductSalesHeading sales={sales} money={money} labels={p} />
           {sales.sales.map((s) => (
-            <View key={s.id} style={styles.row}>
-              <Text style={styles.name}>
-                {s.quantity > 1 ? `${s.name} × ${s.quantity}` : s.name}
-              </Text>
-              <Text style={styles.muted}>{money(s.totalGrosze)}</Text>
-              {canChange ? (
-                <Button
-                  kind="link"
-                  label={p.removeSale}
-                  a11yLabel={fill(p.removeSaleFor, { name: s.name })}
-                  disabled={writing || checking}
-                  onPress={() =>
-                    void run(() =>
-                      api.removeProductSale(salon.orgId, salon.locationId, appointmentId, s.id),
-                    )
-                  }
-                />
-              ) : null}
+            <View key={s.id}>
+              <View style={styles.row}>
+                <Text style={styles.name}>
+                  {s.quantity > 1 ? `${s.name} × ${s.quantity}` : s.name}
+                </Text>
+                <Text style={styles.muted}>{money(s.totalGrosze)}</Text>
+                {canChange ? (
+                  <Button
+                    kind="link"
+                    label={p.removeSale}
+                    a11yLabel={fill(p.removeSaleFor, { name: s.name })}
+                    disabled={writing || checking}
+                    onPress={() =>
+                      void run(() =>
+                        api.removeProductSale(salon.orgId, salon.locationId, appointmentId, s.id),
+                      )
+                    }
+                  />
+                ) : null}
+              </View>
+              <SaleCredit
+                api={api}
+                t={t}
+                salon={salon}
+                busy={writing || checking}
+                credit={s}
+                visitStaffId={props.visitStaffId}
+                onSelect={(id) =>
+                  void run(() => changeSaleStaff(api, salon, appointmentId, s.id, id))
+                }
+              />
             </View>
           ))}
           {canChange && withCodes ? (

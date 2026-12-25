@@ -2628,6 +2628,8 @@ model ShopOrder {
   carrier        String?
   trackingNumber String?         @map("tracking_number")
   deliveredAt    DateTime?       @map("delivered_at") @db.Timestamptz(3)
+  /// Null also for orders cancelled before this time was kept.
+  cancelledAt    DateTime?       @map("cancelled_at") @db.Timestamptz(3)
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   location       Location        @relation(fields: [locationId], references: [id], onDelete: Cascade)
   person         Person?         @relation(fields: [personId], references: [id], onDelete: SetNull)

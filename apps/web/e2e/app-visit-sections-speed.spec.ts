@@ -261,6 +261,9 @@ test('a late catalogue cannot replace the barcode list refreshed after handing o
     await page
       .getByRole('button', { name: fill(pl.products.toHandGiveFor, { name: reserved.name }) })
       .click();
+    await page
+      .getByRole('button', { name: pl.businessMenu.orders.confirmHand, exact: true })
+      .click();
     const code = page.getByTestId('visit-products-code');
     await expect(code).toBeVisible();
     await code.pressSequentially(product.barcode);

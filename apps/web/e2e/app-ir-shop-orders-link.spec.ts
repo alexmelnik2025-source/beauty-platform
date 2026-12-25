@@ -81,14 +81,15 @@ for (const action of ['hand-over', 'cancel'] as const) {
       });
 
       await openSection(page, o.title);
-      const handOver = button(page, o.handOver);
-      const cancel = button(page, o.cancel);
-      await expectTarget(handOver);
-      const more = page
+      const card = page
         .getByRole('group', { name: /Ewa/ })
-        .getByRole('button', { name: pl.navigation.more, exact: true });
-      await expectTarget(more);
-      await more.click();
+        .getByRole('button', { name: o.handOver });
+      const handOver = button(page, o.confirmHand);
+      const cancel = button(page, o.cancel);
+      await expect(card).toBeVisible();
+      await expectTarget(card);
+      await card.click();
+      await expectTarget(handOver);
       await expectTarget(cancel);
       if (action === 'cancel') {
         await cancel.click();
@@ -138,19 +139,13 @@ test('keeps an unconfirmed order actionable after a network error', async ({ pag
       : route.fulfill({ json: { reservations: [{ ...order, status: 'cancelled' }] } }),
   );
   await openSection(page, o.title);
-  await page
-    .getByRole('group', { name: /Ewa/ })
-    .getByRole('button', { name: pl.navigation.more, exact: true })
-    .click();
+  await page.getByRole('group', { name: /Ewa/ }).getByRole('button').click();
   await button(page, o.cancel).click();
   await button(page, o.cancel).click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   release();
   await expect(page.getByTestId('offline-banner')).toHaveCount(0);
-  await page
-    .getByRole('group', { name: /Ewa/ })
-    .getByRole('button', { name: pl.navigation.more, exact: true })
-    .click();
+  await page.getByRole('group', { name: /Ewa/ }).getByRole('button').click();
   await button(page, o.cancel).click();
   await button(page, o.cancel).click();
   await expect(page.getByRole('status')).toHaveText(o.emptyOpen);
@@ -167,7 +162,8 @@ test('reports a stock refusal on the selected customer’s order', async ({ page
   );
   await openSection(page, o.title);
   const selected = page.getByRole('group', { name: /Ewa/ });
-  await selected.getByRole('button', { name: o.handOver, exact: true }).click();
+  await selected.getByRole('button', { name: o.handOver }).click();
+  await button(page, o.confirmHand).click();
   await expect(selected.getByRole('alert')).toHaveText(pl.products.outOfStock);
   await expectAuditTextFits(selected.getByRole('alert'));
   await expect(page.getByRole('group', { name: /Maria/ }).getByRole('alert')).toHaveCount(0);

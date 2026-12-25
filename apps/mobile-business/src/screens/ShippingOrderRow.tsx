@@ -16,6 +16,7 @@ import {
   type ShippingAction,
   type ShippingOrder,
 } from '../api';
+import { OrderDetails } from './OrderSheet';
 import { formatPrice } from '../day';
 import { errorText } from '../errors';
 import { FormField, FieldError, FieldGroup } from '../formFields';
@@ -167,20 +168,18 @@ export function ShippingOrderRow({
   return (
     <View role="group" accessibilityLabel={order.name + ' · ' + s.title}>
       <Card>
-        <Text style={{ fontWeight: '700', fontSize: 16, color: colors.ink }}>
-          {order.name} · {s.title}
-        </Text>
-        {order.items.map((item, i) => (
-          <Text key={item.productId ?? i}>
-            {item.name} × {item.quantity}
-          </Text>
-        ))}
+        <OrderDetails
+          api={api}
+          t={t}
+          items={order.items}
+          client={order.name}
+          amount={formatPrice(order.totalGrosze, order.currency, locale)}
+        />
+        <Text style={{ color: colors.muted }}>{t.businessMenu.orders.shopPayment}</Text>
         <Text>
           {[order.street, order.postalCode, order.city, order.country].filter(Boolean).join(' ')}
         </Text>
-        <Text>
-          {formatPrice(order.totalGrosze, order.currency, locale)} · {s[order.status]}
-        </Text>
+        <Text>{s[order.status]}</Text>
         {order.trackingNumber && (
           <Text>
             {carriers[order.carrier as Carrier] ?? order.carrier} · {order.trackingNumber}

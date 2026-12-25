@@ -59,10 +59,11 @@ for (const width of [320, 390]) {
     expect(await size()).toBeCloseTo(normal * 1.3, 1);
     const ewa = page.getByRole('group', { name: /Szampon · ewa/ });
     const jan = page.getByRole('group', { name: /Szampon · jan/ });
-    const menu = jan.getByRole('button', { name: pl.navigation.more });
-    const cancel = jan.getByRole('button', { name: o.cancel });
+    const menu = jan.getByRole('button', { name: o.handOver });
+    const sheet = page.getByTestId('order-sheet');
+    const cancel = sheet.getByRole('button', { name: o.cancel, exact: true });
     const hand = ewa.getByRole('button', { name: o.handOver });
-    await expect(jan.getByRole('button')).toHaveCount(2);
+    await expect(jan.getByRole('button')).toHaveCount(1);
     await expect(cancel).toHaveCount(0);
     for (const control of [hand, menu]) {
       await expectAuditTextFits(control);
@@ -71,11 +72,15 @@ for (const width of [320, 390]) {
       expect(box?.height).toBeGreaterThanOrEqual(44);
     }
     await hand.click();
+    expect(writes).toEqual([]);
+    await sheet.getByRole('button', { name: o.confirmHand }).click();
     await expect(ewa).toHaveCount(0);
     await menu.click();
     await cancel.click();
-    await expect(jan.getByRole('alert')).toHaveText(pl.shipping.confirm);
-    await jan.getByRole('button', { name: pl.shipping.back }).click();
+    await expect(sheet.getByRole('alert')).toHaveText(pl.shipping.confirm);
+    await sheet.getByRole('button', { name: pl.shipping.back }).last().click();
+    await expect(sheet.getByRole('alert')).toHaveCount(0);
+    await sheet.getByRole('button', { name: pl.shipping.back }).click();
     await expect(cancel).toHaveCount(0);
     await menu.click();
     await cancel.click();

@@ -80,6 +80,12 @@ const orderFields = z.strictObject({
   locationId: z.uuid(),
   status: z.enum(['new', 'accepted', 'shipped', 'delivered', 'cancelled']),
   createdAt: z.string(),
+  // Replayed idempotent responses can lack the two times and the pictures.
+  deliveredAt: z.string().nullish(),
+  cancelledAt: z
+    .string()
+    .nullish()
+    .describe('null also for an order cancelled before this time was kept'),
   name: z.string(),
   email: z.string().nullable(),
   phone: z.string().nullable(),
@@ -107,6 +113,7 @@ const orderFields = z.strictObject({
       unitPriceGrosze: z.number().int(),
       currency: z.string().optional(),
       quantity: z.number().int(),
+      photoId: z.string().nullish().describe('/v1/public/photos/<id>; null = none'),
     }),
   ),
 });

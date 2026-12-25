@@ -3,7 +3,6 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { Calendar, Locale, ServiceList } from '../api';
 import { clock } from '../calendarTouch';
 import { DaySummaryPanel } from './DaySummaryPanel';
-import { calendarHeaderWords } from './calendarHeaderWords';
 import { reportMoney } from '../reports';
 import { dayWindows, overview } from '../dayOverview';
 import { fill } from '../i18n';
@@ -81,7 +80,12 @@ export function DayOverview(props: Props) {
     };
   }, [network, api, salon, props.reload, hasShifts, date, today, retry]);
   const staff = salon.role === 'staff';
-  const totals = overview(calendar.appointments, date, props.canReport, staff ? mineId : undefined);
+  const totals = overview(
+    calendar.appointments,
+    date,
+    props.canReport && !staff,
+    staff ? mineId : undefined,
+  );
   // The remaining gaps change even when no calendar request is made.
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -114,7 +118,7 @@ export function DayOverview(props: Props) {
     </View>
   );
   const progress = fill(t.day.arrived, { x: String(totals.arrived), y: String(totals.visits) });
-  const title = staff ? t.accounting.myDay : calendarHeaderWords[locale].byStaff;
+
   const render = (count: number | null, details: ReactNode) => (
     <>
       <Card>
@@ -166,23 +170,28 @@ export function DayOverview(props: Props) {
           ))}
         {expanded === 'waiting' && details}
       </Card>
-      {props.canReport && date <= today && (
-        <Card>
-          <DaySummaryPanel
-            api={api}
-            salon={salon}
-            t={t}
-            locale={locale}
-            date={date}
-            currency={currency}
-            refresh={props.reload}
-            title={title}
-          />
-        </Card>
-      )}
     </>
   );
-  return waiting ? <WaitlistSection {...props} renderSummary={render} /> : render(null, null);
+  const overviewCard = waiting ? (
+    <WaitlistSection {...props} renderSummary={render} />
+  ) : (
+    render(null, null)
+  );
+  return props.canReport && date <= today ? (
+    <DaySummaryPanel
+      api={api}
+      salon={salon}
+      t={t}
+      locale={locale}
+      date={date}
+      currency={currency}
+      refresh={props.reload}
+    >
+      {overviewCard}
+    </DaySummaryPanel>
+  ) : (
+    overviewCard
+  );
 }
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
