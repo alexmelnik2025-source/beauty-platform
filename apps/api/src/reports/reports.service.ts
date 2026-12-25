@@ -1436,6 +1436,7 @@ export class ReportsService {
       },
       orderBy: [{ appointment: { startAt: 'asc' } }, { createdAt: 'asc' }, { id: 'asc' }],
     });
+    const rules = await vatHistory(this.prisma, locationId);
     const csv = productsCsv(
       sales.map((s) => {
         const local = instantToLocal(
@@ -1450,6 +1451,7 @@ export class ReportsService {
           quantity: s.quantity,
           unitPriceGrosze: s.unitPriceGrosze,
           unitCostGrosze: s.unitCostGrosze,
+          vatGrosze: rules(local.date).products.vat(s.quantity * s.unitPriceGrosze),
         };
       }),
       locale,
@@ -1710,7 +1712,12 @@ export class ReportsService {
       { name: string; quantity: number; totalGrosze: number; marginGrosze: number | null }
     >();
     // Task 449: "Marża" — what the salon paid stays with the owner (not in an own report).
-    const margin = { quantity: 0, salesGrosze: 0, costGrosze: 0, marginGrosze: 0 };
+    const margin: NonNullable<SalonReport['products']['margin']> = {
+      quantity: 0,
+      salesGrosze: 0,
+      costGrosze: 0,
+      marginGrosze: 0,
+    };
     const staff = new Map<
       string,
       { id: string; displayName: string; quantity: number; totalGrosze: number }
@@ -1728,13 +1735,18 @@ export class ReportsService {
           .get(s.name)!;
       item.quantity += s.quantity;
       item.totalGrosze += sum;
-      if (!own && s.unitCostGrosze !== null) {
-        const cost = s.quantity * s.unitCostGrosze;
-        item.marginGrosze = (item.marginGrosze ?? 0) + sum - cost;
+      const rules = rulesAt(s.appointment?.startAt ?? s.createdAt);
+      // The purchase price is without VAT for a salon that pays it, so the sale is counted so too.
+      const vat = rules.products.vat(sum);
+      const cost = own || s.unitCostGrosze === null ? null : s.quantity * s.unitCostGrosze;
+      const earned = cost === null ? null : sum - vat - cost;
+      if (cost !== null && earned !== null) {
+        item.marginGrosze = (item.marginGrosze ?? 0) + earned;
         margin.quantity += s.quantity;
-        margin.salesGrosze += sum;
+        margin.salesGrosze += sum - vat;
         margin.costGrosze += cost;
-        margin.marginGrosze += sum - cost;
+        margin.marginGrosze += earned;
+        if (vat) margin.withoutVat = true;
       }
       if (!own) {
         const name = s.product?.supplier?.trim() || null;
@@ -1746,9 +1758,7 @@ export class ReportsService {
             .get(key)!;
         group.quantity += s.quantity;
         group.totalGrosze += sum;
-        if (s.unitCostGrosze !== null) {
-          group.marginGrosze = (group.marginGrosze ?? 0) + sum - s.quantity * s.unitCostGrosze;
-        }
+        if (earned !== null) group.marginGrosze = (group.marginGrosze ?? 0) + earned;
       }
       const who = creditedStaff(s, s.appointment?.staff ?? null);
       if (!who) continue;
@@ -1758,7 +1768,7 @@ export class ReportsService {
       row.quantity += s.quantity;
       row.totalGrosze += sum;
       const sold = paid.get(who.id) ?? [];
-      sold.push(rulesAt(s.appointment?.startAt ?? s.createdAt).product(sum));
+      sold.push(rules.product(sum));
       paid.set(who.id, sold);
     }
     const byMoney =

@@ -20,6 +20,8 @@ export const variantFields = (v?: Variant) => ({
   label: v?.label ?? '',
   price: amount(v?.priceGrosze),
   cost: amount(v?.purchasePriceGrosze),
+  /** The typed cost includes VAT; what is saved never does. */
+  costHasVat: false,
   stock: numberText(v?.stockQuantity),
   sku: v?.sku ?? '',
   ean: v?.ean ?? '',
@@ -37,6 +39,7 @@ export const productFields = (d?: ProductFormBody) => ({
   price: amount(d?.priceGrosze),
   compare: amount(d?.compareAtPriceGrosze),
   cost: amount(d?.purchasePriceGrosze),
+  costHasVat: false,
   variants: d?.variants ?? [],
   track: d ? d.stockQuantity != null || d.variants.some((v) => v.stockQuantity != null) : true,
   stock: numberText(d?.stockQuantity),
@@ -50,10 +53,26 @@ export const productFields = (d?: ProductFormBody) => ({
 });
 export type Fields = ReturnType<typeof productFields>;
 export type VariantFields = ReturnType<typeof variantFields>;
-export function margin(price: string, cost: string) {
-  const sale = parseTip(price),
-    purchase = parseTip(cost);
-  if (!sale || purchase == null || !cost.trim()) return null;
+/** Rounded as the server rounds it: 150.00 at 23% has 28.05 of VAT in it. */
+export function withoutVat(grosze: number, percent: number | null | undefined) {
+  const permille = Math.round((percent ?? 0) * 10);
+  return grosze - Math.round((grosze * permille) / (1000 + permille));
+}
+/**
+ * The purchase price to save, always counted from the typed text: "" is null (not written), a
+ * wrong amount undefined. `vat` is the salon's rate for products; null when it does not pay VAT.
+ */
+export function purchaseNet(cost: string, hasVat: boolean, vat: number | null | undefined) {
+  if (!cost.trim()) return null;
+  const typed = parseTip(cost);
+  if (typed === null) return undefined;
+  return hasVat ? withoutVat(typed, vat) : typed;
+}
+/** What is left of the sale price without VAT after the purchase price without VAT. */
+export function margin(price: string, cost: string, vat: number | null = null, hasVat = false) {
+  const sale = withoutVat(parseTip(price) ?? 0, vat),
+    purchase = purchaseNet(cost, hasVat, vat);
+  if (!sale || purchase == null) return null;
   return { value: sale - purchase, percent: Math.round(((sale - purchase) * 100) / sale) };
 }
 export const eanPattern = /^(?:\d{8}|\d{12,14})$/;
@@ -65,7 +84,11 @@ export function validScan(code: string) {
       0
   );
 }
-export function serialize(f: Fields, status: ProductFormBody['status']): ProductFormBody {
+export function serialize(
+  f: Fields,
+  status: ProductFormBody['status'],
+  vat: number | null = null,
+): ProductFormBody {
   const barcode = parseBarcode(f.barcode) ?? null;
   return {
     status,
@@ -79,7 +102,7 @@ export function serialize(f: Fields, status: ProductFormBody['status']): Product
     photoIds: f.catalogProductId ? [] : f.photoIds,
     priceGrosze: f.price.trim() ? parseTip(f.price) : null,
     compareAtPriceGrosze: f.compare.trim() ? parseTip(f.compare) : null,
-    purchasePriceGrosze: f.cost.trim() ? parseTip(f.cost) : null,
+    purchasePriceGrosze: purchaseNet(f.cost, f.costHasVat, vat) ?? null,
     variants: f.variants.map((v) => ({
       ...v,
       stockQuantity: f.track ? (v.stockQuantity ?? 0) : null,

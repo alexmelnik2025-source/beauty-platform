@@ -38,17 +38,14 @@ export function parseProductPrice(text: string): number | null {
   return text.trim() === '' ? null : parseAmount(text);
 }
 
-/** Task 448: "" → null (not written), "20,50" → 2050; anything else → undefined (wrong). */
-function parseCost(text: string): number | null | undefined {
-  if (text.trim() === '') return null;
-  return parseAmount(text) ?? undefined;
-}
 import { Button, Card, Disclosure, colors, ErrorText, Pressable, switchTouchTarget } from '../ui';
 import { csvTools, orderShareTools } from './csvTools';
 import { invalidateSaleStock } from './ProductSalesSection';
 import { ProductVisibility } from './ProductVisibility';
 
 import { DeliveryCard } from './DeliveryCard';
+import { purchaseNet } from './productFormModel';
+import { PurchaseVat, purchaseLabel } from './ProductPurchase';
 import { StocktakeCard } from './StocktakeCard';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -119,6 +116,7 @@ export function ProductListSection(props: {
   const [adding, setAdding] = useFormDraft('products.adding', false);
   const { inventory, onProductsChanged, onReload } = props;
   const products = inventory?.products;
+  const vat = inventory ? (inventory.productVatPercent ?? null) : undefined;
   // A fresh inventory can change linked card details. Searches and row remounts reuse its reads.
   const loadCard = useMemo(
     () => createCatalogCardLoader((id) => api.catalogCard(salon.orgId, salon.locationId, id)),
@@ -135,6 +133,7 @@ export function ProductListSection(props: {
     name: '',
     price: '',
     cost: '',
+    costHasVat: false,
     stock: null as string | null,
     low: '',
     supplier: '',
@@ -393,7 +392,9 @@ export function ProductListSection(props: {
   };
 
   const draftPrice = parseProductPrice(draft.price);
-  const draftCost = parseCost(draft.cost);
+  const costLabel =
+    formWords[props.locale].purchase + ' · ' + purchaseLabel(props.locale, vat, draft.costHasVat);
+  const draftCost = purchaseNet(draft.cost, draft.costHasVat, vat);
   const draftStock = parseStock(draft.stock ?? '');
   const draftLow = parseStock(draft.low);
   const draftBarcode = parseBarcode(draft.barcode);
@@ -718,6 +719,7 @@ export function ProductListSection(props: {
         t={t}
         locale={props.locale}
         salon={salon}
+        vat={vat}
         onCancel={() => setAdding(false)}
         onSaved={() => {
           setAdding(false);
@@ -772,15 +774,24 @@ export function ProductListSection(props: {
               onChangeText={(price) => setDraft({ ...draft, price })}
               style={[styles.input, { marginTop: 8 }]}
             />
+            {vat ? <Text style={[styles.muted, { marginTop: 8 }]}>{costLabel}</Text> : null}
             <FormField
               error={draftCost === undefined ? p.priceInvalid : undefined}
-              accessibilityLabel={`${p.costNew} (${salon.currency})`}
+              accessibilityLabel={vat ? costLabel : `${p.costNew} (${salon.currency})`}
               placeholder={`${p.costNew} (${salon.currency})`}
               placeholderTextColor={colors.placeholder}
               keyboardType="decimal-pad"
               value={draft.cost}
               onChangeText={(cost) => setDraft({ ...draft, cost })}
               style={[styles.input, { marginTop: 8 }]}
+            />
+            <PurchaseVat
+              locale={props.locale}
+              vat={vat}
+              cost={draft.cost}
+              hasVat={draft.costHasVat}
+              money={money}
+              onChange={(costHasVat) => setDraft({ ...draft, costHasVat })}
             />
             <FormField
               accessibilityLabel={p.supplierNew}
@@ -906,6 +917,7 @@ export function ProductListSection(props: {
                             x.purchasePriceGrosze === null
                               ? ''
                               : amountInput(x.purchasePriceGrosze) || '0',
+                          costHasVat: false,
                           stock: null,
                           low: x.lowStockAt === null ? '' : String(x.lowStockAt),
                           supplier: x.supplier ?? '',
@@ -1062,7 +1074,7 @@ export function ProductListSection(props: {
                       <View style={{ gap: 6 }}>
                         {x.purchasePriceGrosze === null ? null : (
                           <Text style={styles.muted} testID="product-cost">
-                            {`${p.cost}: ${money(x.purchasePriceGrosze)}`}
+                            {`${vat ? p.costNet : p.cost}: ${money(x.purchasePriceGrosze)}`}
                           </Text>
                         )}
                         {x.supplier === null ? null : (

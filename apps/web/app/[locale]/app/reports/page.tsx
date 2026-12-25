@@ -855,12 +855,15 @@ export default function ReportsPage() {
                 {report.products.margin ? (
                   // Task 449: "Marża" — only pieces sold with a purchase price.
                   <p className="small" data-testid="report-products-margin">
-                    {fill(t.reports.margin, {
-                      amount: money(report.products.margin.marginGrosze),
-                      n: String(report.products.margin.quantity),
-                      sales: money(report.products.margin.salesGrosze),
-                      cost: money(report.products.margin.costGrosze),
-                    })}
+                    {fill(
+                      report.products.margin.withoutVat ? t.reports.marginNet : t.reports.margin,
+                      {
+                        amount: money(report.products.margin.marginGrosze),
+                        n: String(report.products.margin.quantity),
+                        sales: money(report.products.margin.salesGrosze),
+                        cost: money(report.products.margin.costGrosze),
+                      },
+                    )}
                   </p>
                 ) : null}
                 <p className="small muted">{t.reports.productsHint}</p>

@@ -39,12 +39,14 @@ import {
   validScan,
   margin,
   productFields,
+  purchaseNet,
   serialize,
   variantFields,
   type Fields,
   type VariantFields,
 } from './productFormModel';
 import { formWords } from './productFormWords';
+import { PurchaseVat, purchaseLabel, Toggle } from './ProductPurchase';
 import type { SalonChoice } from './SalonsScreen';
 
 function Field({
@@ -79,48 +81,17 @@ function Section({ title, children }: { title?: string; children: ReactNode }) {
     </View>
   );
 }
-function Toggle({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: boolean;
-  onChange: (b: boolean) => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="switch"
-      accessibilityLabel={label}
-      accessibilityState={{ checked: value }}
-      aria-checked={value}
-      onPress={() => onChange(!value)}
-      style={s.row}
-    >
-      <Text style={[s.text, s.grow]}>{label}</Text>
-      <View
-        style={{
-          width: 48,
-          padding: 3,
-          borderRadius: 18,
-          backgroundColor: value ? colors.ink : colors.line,
-          alignItems: value ? 'flex-end' : 'flex-start',
-        }}
-      >
-        <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: colors.card }} />
-      </View>
-    </Pressable>
-  );
-}
 type Props = {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
+  /** VAT inside product prices, %; null = the salon does not pay it, undefined = not known yet. */
+  vat?: number | null;
   onCancel: () => void;
   onSaved: () => void;
 };
-export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props) {
+export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: Props) {
   const fontScale = PixelRatio.getFontScale();
   // Browser text adjustment can double the rendered text without changing fontScale.
   const [largeText, setLargeText] = useState(false);
@@ -172,7 +143,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
   const [camera, setCamera] = useState<typeof import('expo-camera') | null>(null);
   const scanned = useRef(false);
   const money = (n: number) => formatPrice(n, salon.currency, locale);
-  const profit = margin(f.price, f.cost);
+  const profit = vat === undefined ? null : margin(f.price, f.cost, vat, f.costHasVat);
   const liveErrors: Record<string, string> = {};
   for (const key of ['price', 'cost', 'compare'] as const) {
     if (parseTip(f[key]) == null) liveErrors[key] = p.priceInvalid;
@@ -387,8 +358,13 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
       step(true);
       return;
     }
+    if (f.costHasVat && vat === undefined) {
+      // Without the rate the price with VAT would be saved as the one without it.
+      fail(t.error.network);
+      return;
+    }
     if (!begin()) return;
-    const body = serialize(f, action);
+    const body = serialize(f, action, vat);
     setCodeErrors({});
     // Keep a reopened form from resending a write whose response was lost.
     setUncertain(true);
@@ -429,12 +405,17 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
   const invalidCode = !!v.ean && !eanPattern.test(v.ean);
   function finish() {
     check(true);
+    if (v.costHasVat && vat === undefined) {
+      fail(t.error.network);
+      return;
+    }
+    const purchase = purchaseNet(v.cost, v.costHasVat, vat);
     if (
       !v.label.trim() ||
       duplicate ||
       !v.price.trim() ||
       parseTip(v.price) == null ||
-      parseTip(v.cost) == null ||
+      purchase === undefined ||
       parseStock(v.stock) === undefined ||
       duplicateCode ||
       invalidCode ||
@@ -445,7 +426,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
     variants[edit] = {
       label: v.label.trim(),
       priceGrosze: parseTip(v.price)!,
-      purchasePriceGrosze: v.cost.trim() ? parseTip(v.cost) : null,
+      purchasePriceGrosze: purchase,
       stockQuantity: parseStock(v.stock),
       sku: v.sku.trim() || null,
       ean: v.ean || null,
@@ -456,7 +437,11 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
   }
   function editRow(index: number) {
     const row = f.variants[index];
-    change(row ? variantFields(row) : { ...variantFields(), price: f.price, cost: f.cost });
+    change(
+      row
+        ? variantFields(row)
+        : { ...variantFields(), price: f.price, cost: f.cost, costHasVat: f.costHasVat },
+    );
     check(false);
     fail('');
     open(index);
@@ -473,6 +458,8 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
         stacked={stacked}
         label={label}
         value={String(f[key] ?? '')}
+        placeholder={key === 'compare' ? '—' : undefined}
+        placeholderTextColor={colors.placeholder}
         error={liveErrors[key] || errors[key]}
         editable={!readonly && !busy}
         maxLength={maxLength}
@@ -486,7 +473,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
     );
   }
   function variantField(
-    key: keyof VariantFields,
+    key: Exclude<keyof VariantFields, 'costHasVat'>,
     label: string,
     invalid: boolean,
     keyboardType: TextInputProps['keyboardType'] = 'default',
@@ -743,23 +730,35 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
           </>
         ) : (
           <>
-            <Section title={w.price + ' · ' + salon.currency}>
+            <Section title={w.priceTitle + ' · ' + money(0).replace(/[\d.,\s]/g, '')}>
               <View style={fields}>
                 {field('price', w.price, 12, 'decimal-pad')}
                 {field('compare', w.compare, 12, 'decimal-pad')}
               </View>
-              {owner && (
-                <View style={fields}>
-                  {field('cost', w.cost, 12, 'decimal-pad')}
-                  <View style={[s.box, !stacked && s.grow, { backgroundColor: colors.background }]}>
-                    <Text style={s.caption}>{w.margin}</Text>
-                    <Text style={s.text}>
+            </Section>
+            {owner && (
+              <>
+                <Section title={w.purchase}>
+                  {field('cost', purchaseLabel(locale, vat, f.costHasVat), 12, 'decimal-pad')}
+                  <PurchaseVat
+                    locale={locale}
+                    vat={vat}
+                    cost={f.cost}
+                    hasVat={f.costHasVat}
+                    money={money}
+                    onChange={(costHasVat) => patch({ costHasVat })}
+                  />
+                </Section>
+                <Section>
+                  <View style={s.margin}>
+                    <Text style={s.text}>{vat ? w.marginNet : w.margin}</Text>
+                    <Text style={[s.text, { fontWeight: '700' }]}>
                       {profit ? money(profit.value) + ' · ' + profit.percent + '%' : '—'}
                     </Text>
                   </View>
-                </View>
-              )}
-            </Section>
+                </Section>
+              </>
+            )}
             <Section title={w.variants}>
               {f.variants.map((row, index) => (
                 <Pressable
@@ -890,8 +889,26 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
                     !v.price.trim() || parseTip(v.price) == null,
                     'decimal-pad',
                   )}
-                  {owner && variantField('cost', w.cost, parseTip(v.cost) == null, 'decimal-pad')}
                 </View>
+                {owner && (
+                  <View style={{ gap: 8 }}>
+                    <Text style={s.section}>{w.purchase}</Text>
+                    {variantField(
+                      'cost',
+                      purchaseLabel(locale, vat, v.costHasVat),
+                      parseTip(v.cost) == null,
+                      'decimal-pad',
+                    )}
+                    <PurchaseVat
+                      locale={locale}
+                      vat={vat}
+                      cost={v.cost}
+                      hasVat={v.costHasVat}
+                      money={money}
+                      onChange={(costHasVat) => change({ ...v, costHasVat })}
+                    />
+                  </View>
+                )}
                 <View style={fields}>
                   {variantField('stock', w.stock, parseStock(v.stock) === undefined, 'number-pad')}
                   {variantField('sku', 'SKU', false)}
@@ -980,6 +997,7 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   grow: { flex: 1, minWidth: 0 },
+  margin: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
   description: { flexShrink: 0, marginBottom: 4 },
   box: { gap: 4, borderWidth: 1, borderRadius: 12, borderColor: colors.line, padding: 10 },
   caption: { color: colors.muted, fontSize: 13 },

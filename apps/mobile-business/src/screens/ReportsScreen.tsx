@@ -539,7 +539,7 @@ export function ReportsScreen(props: {
               {shown.products.margin ? (
                 // Task 449: "Marża" — only pieces sold with a purchase price.
                 <Text style={styles.name} testID="report-products-margin">
-                  {fill(r.margin, {
+                  {fill(shown.products.margin.withoutVat ? r.marginNet : r.margin, {
                     amount: money(shown.products.margin.marginGrosze),
                     n: String(shown.products.margin.quantity),
                     sales: money(shown.products.margin.salesGrosze),

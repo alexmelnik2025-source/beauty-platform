@@ -20,6 +20,7 @@ import { Rows } from './DayNetSummary';
 import { dayMoneyWords } from './dayMoneyWords';
 import { dayNetWords } from './dayNetWords';
 import { withNetworkTimeout } from './HistoryScreen';
+import { inventoryCache } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
 
 const noEdits: VatEdits = {};
@@ -129,6 +130,8 @@ export function VatSettingsScreen(props: {
     try {
       // Saving the same settings again changes nothing, so a lost answer is safe to repeat.
       setSaved(await withNetworkTimeout(saveVat(api, salon, change.body)));
+      // The product list carries the rate for the margin.
+      inventoryCache.clear(salon);
       resetEdits();
       setChecked(false);
       setInfo(t.salon.saved);
