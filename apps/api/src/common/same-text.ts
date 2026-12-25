@@ -15,3 +15,6 @@ export const hasText = (text: string) => ({
   contains: likeText(text),
   mode: 'insensitive' as const,
 });
+
+/** Without NUL characters and halves of emoji: PostgreSQL refuses the whole row for one. */
+export const storable = (text: string) => text.replaceAll('\0', '').replace(/\p{Cs}/gu, '');

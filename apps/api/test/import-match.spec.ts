@@ -63,6 +63,57 @@ describe('Reading odd files', () => {
       ]);
   });
 
+  it('skips Excel’s hint line "sep=;"', () => {
+    for (const hint of ['sep=;', '"sep=;"', '\ufeffSEP=;'])
+      expect(parseFeed(`${hint}\r\nSKU;Nazwa;Cena\r\nA;Wosk;5`).rows).toMatchObject([
+        { key: 'A', name: 'Wosk', price: 5 },
+      ]);
+    expect(parseFeed('sep=|\nSKU|Nazwa\nA|Wosk').rows).toMatchObject([{ key: 'A' }]);
+  });
+
+  it('gives up only the row whose quote never closes, and counts it', () => {
+    const read = (...rows: string[]) => {
+      const feed = parseFeed(['SKU;Nazwa;Cena', ...rows].join('\n'));
+      return [feed.unreadable, ...feed.rows.map((r) => r.name)];
+    };
+    expect(read('A;"Wosk;5', 'B;Szampon;6', 'C;Olejek;7')).toEqual([1, 'Szampon', 'Olejek']);
+    expect(read('A;"Wosk;5', 'B;"Szampon";6', '"C";"Olejek";"7"')).toEqual([
+      1,
+      'Szampon',
+      'Olejek',
+    ]);
+    expect(read('A;Wosk;5', 'B;"Szampon;6')).toEqual([0, 'Wosk', 'Szampon;6']);
+    // Not damage: signs of inches, lines inside a field.
+    expect(read('A;"Grzebień 7" czarny;5', 'B;"Dwie', 'linie";6')).toEqual([
+      0,
+      'Grzebień 7 czarny',
+      'Dwie\nlinie',
+    ]);
+    const shopify = parseFeed('Handle,Title,Variant Price\nwax,"Wax,5\noil,Oil,6\ncomb,Comb,7');
+    expect(shopify).toMatchObject({ unreadable: 1, rows: [{ name: 'Oil' }, { name: 'Comb' }] });
+  });
+
+  it('reads thousands of broken quotes without holding the server', () => {
+    const start = performance.now();
+    const feed = parseFeed('SKU;Nazwa;Cena\n' + 'A;"a"";5\n'.repeat(300_000));
+    expect(feed.unreadable).toBe(299_999);
+    expect(performance.now() - start).toBeLessThan(4000);
+  });
+
+  it.each([
+    ['ISO-8859-2', [0xb1, 0xb6, 0xbc]],
+    ['windows-1250', [0xb9, 0x9c, 0x9f]],
+    ['no-such-code', [0xb9, 0x9c, 0x9f]],
+    ['utf-8', [0xb9, 0x9c, 0x9f]],
+  ])('reads XML that declares %s', (encoding, letters) => {
+    const bytes = Buffer.concat([
+      Buffer.from(`<?xml version="1.0" encoding="${encoding}"?><rss><item><id>A</id><title>`),
+      Buffer.from(letters),
+      Buffer.from('</title></item></rss>'),
+    ]);
+    expect(parseFeed(decodeFeed(bytes)).rows[0]?.name).toBe('ąśź');
+  });
+
   it('takes the code of a barcode as spreadsheets write it, and no placeholder', () => {
     expect(normalEan(' 590 1234-123457 ')).toBe('5901234123457');
     expect(normalEan("'0859104005020")).toBe('0859104005020');

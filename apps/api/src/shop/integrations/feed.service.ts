@@ -50,7 +50,7 @@ const empty = (): AppException =>
 
 /**
  * Text of the file: UTF-16 with its mark (Excel's "Unicode text"), UTF-8, or Windows-1250 (Polish
- * Excel's CSV) when it is not valid UTF-8.
+ * Excel's CSV) or what the XML itself declares when it is not valid UTF-8.
  */
 export function decodeFeed(bytes: Buffer): string {
   const mark = bytes.toString('hex', 0, 2);
@@ -59,6 +59,16 @@ export function decodeFeed(bytes: Buffer): string {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
+    const declared = /^\s*<\?xml[^>]*\sencoding\s*=\s*["']([\w-]+)["']/.exec(
+      bytes.toString('latin1', 0, 300),
+    )?.[1];
+    if (declared && !/^utf-?8$/i.test(declared)) {
+      try {
+        return new TextDecoder(declared).decode(bytes);
+      } catch {
+        // An encoding nobody knows: the usual one.
+      }
+    }
     return new TextDecoder('windows-1250').decode(bytes);
   }
 }

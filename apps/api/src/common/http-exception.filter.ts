@@ -46,10 +46,31 @@ export class HttpExceptionFilter implements ExceptionFilter {
       return;
     }
 
+    // The body reader's own refusals: too long (413), an unknown charset (415), a broken gzip…
+    const refusal = exception as { expose?: boolean; status?: number; message?: string } | null;
+    if (
+      refusal?.expose === true &&
+      refusal.status &&
+      refusal.status >= 400 &&
+      refusal.status < 500
+    ) {
+      response.status(refusal.status).json({
+        error: { code: codeFor(refusal.status), message: refusal.message, requestId },
+      });
+      return;
+    }
+
     this.logger.error(
       `Unhandled error on ${request.method} ${request.path} (requestId=${requestId})`,
       exception instanceof Error ? exception.stack : String(exception),
     );
+    // A number that fits JavaScript but not its column (a "version" of 10 000 000 000).
+    if ((exception as { code?: string } | null)?.code === 'P2020') {
+      response.status(HttpStatus.BAD_REQUEST).json({
+        error: { code: 'VALIDATION_ERROR', message: 'A number is out of range', requestId },
+      });
+      return;
+    }
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       error: { code: 'INTERNAL_ERROR', message: 'Internal server error', requestId },
     });
