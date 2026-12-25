@@ -7,6 +7,7 @@ import type { Dict } from './pl';
  */
 export const sq: Dict = {
   ...en,
+  weekdays: ['e hënë', 'e martë', 'e mërkurë', 'e enjte', 'e premte', 'e shtunë', 'e diel'],
   salonCountry: {
     location: 'Shteti i sallonit',
     company: 'Shteti i regjistrimit të kompanisë',

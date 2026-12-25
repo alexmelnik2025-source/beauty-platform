@@ -7,6 +7,7 @@ import type { Dict } from './pl';
  */
 export const tr: Dict = {
   ...en,
+  weekdays: ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'],
   salonCountry: {
     location: 'Salonun ülkesi',
     company: 'Şirketin kayıtlı olduğu ülke',
