@@ -257,3 +257,64 @@ test('returning to Base reuses its status and typing a count renders one stockta
   expect(await renderCount(page, 'stocktake-row')).toBe(1);
   expect(reads(base + '/products')).toBe(initialReads);
 });
+
+test('stock tools below the list stay in place from their first appearance', async ({ page }) => {
+  await prepare(page);
+  // Record where the button is after every change of the page. While the list adds rows in
+  // batches, a button that moves between press and release loses the tap.
+  await page.addInitScript((label) => {
+    const places: number[] = [];
+    Object.assign(window, { stocktakePlaces: places });
+    new MutationObserver(() => {
+      const list = document.querySelector('[data-testid="products"]');
+      const button = [...(list?.querySelectorAll('[role="button"]') ?? [])].find(
+        (item) => item.textContent === label,
+      );
+      if (!list || !button) return;
+      const place = Math.round(button.getBoundingClientRect().y + list.scrollTop);
+      if (places.at(-1) !== place) places.push(place);
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  }, t.products.stocktake);
+  await page.goto(app.url);
+  const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+  await tab(t.shop.open).click();
+  await page.getByRole('button', { name: t.products.stocktake, exact: true }).click();
+  const rows = page.getByTestId('stocktake').getByTestId('stocktake-row');
+  await expect(rows).toHaveCount(products.length);
+  const list = page.getByTestId('products');
+  await expect(list.getByText(products.at(-1)!.name, { exact: true })).toHaveCount(2);
+  expect(
+    await page.evaluate(() => (window as unknown as { stocktakePlaces: number[] }).stocktakePlaces),
+  ).toHaveLength(1);
+});
+
+test('stock tools of a long list appear only below its last product', async ({ page }) => {
+  await prepare(page);
+  // Scrolling adds rows only while the clock runs.
+  await page.clock.setSystemTime(new Date(date + 'T10:00:00Z'));
+  const long = Array.from({ length: 100 }, (_, i) => ({
+    ...products[0]!,
+    id: String(i),
+    name: `Pomada ${i}`,
+  }));
+  await page.route('**' + base + '/products', (route) =>
+    route.fulfill({ json: { products: long, sold30Days: [] } }),
+  );
+  await page.goto(app.url);
+  await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
+  const list = page.getByTestId('products');
+  const last = list.getByText(long.at(-1)!.name, { exact: true });
+  const button = list.getByRole('button', { name: t.products.stocktake, exact: true });
+  await expect(list.getByText(long[0]!.name, { exact: true })).toBeVisible();
+  await expect(last).toHaveCount(0);
+  await expect(button).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      return button.count();
+    })
+    .toBe(1);
+  await expect(last).toHaveCount(1);
+  await button.click();
+  await expect(page.getByTestId('stocktake').getByTestId('stocktake-row')).toHaveCount(long.length);
+});
