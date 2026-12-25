@@ -14,7 +14,7 @@ import {
   type SignedInUser,
   type TestContext,
 } from './helpers';
-import { clientLogin } from './market-fixture';
+import { clientLogin, openSalon, pickupSlots } from './market-fixture';
 import { verifiedSeller } from './seller-fixture';
 
 let ctx: TestContext;
@@ -746,6 +746,11 @@ it('an order from the Market basket takes approved LOTs and rechecks them (A21)'
   };
   const order = (version: string) =>
     send('post', '/v1/client/market/orders', { version }).set('Idempotency-Key', randomUUID());
+  const extend = () =>
+    ctx.prisma.cosmeticCompliance.update({
+      where: { id },
+      data: { validUntil: new Date(Date.now() + 86400000) },
+    });
 
   // The permission ends between the confirmation and the order.
   const stale = await agree();
@@ -756,17 +761,122 @@ it('an order from the Market basket takes approved LOTs and rechecks them (A21)'
     basket: { parts: [], unavailable: [{ reason: 'not_offered' }] },
   });
   expect(await holds()).toEqual([]);
-  await ctx.prisma.cosmeticCompliance.update({
-    where: { id },
-    data: { validUntil: new Date(Date.now() + 86400000) },
-  });
+  await extend();
 
   const { body } = await order(await agree()).expect(201);
   expect(await holds()).toEqual([{ source: 'order', quantity: 2 }]);
   expect(await ctx.prisma.lotAllocation.findMany()).toMatchObject([
     { complianceId: id, quantity: 2 },
   ]);
-  await change(body.order.parts[0].id, { status: 'delivered' }).expect(200);
+  const [part] = body.order.parts;
+  // The permission is checked again when the part is handed over (A22).
+  await expire(id);
+  const blocked = await change(part.id, { status: 'delivered' }).expect(409);
+  expect(blocked.body.error.code).toBe('COMPLIANCE_REQUIRED');
+  expect(await ctx.prisma.productSale.count()).toBe(0);
+  expect(await holds()).toEqual([{ source: 'order', quantity: 2 }]);
+  await extend();
+  await change(part.id, { status: 'delivered' }).expect(200);
+  expect(await ctx.prisma.productSale.count()).toBe(1);
   const lot = await ctx.prisma.stockBalance.findFirst({ where: { productId, lotId } });
   expect(lot).toBeNull();
+});
+
+it('a cancelled part gives back its own LOT pieces, not those of the same LOT elsewhere (A22)', async () => {
+  await enableChecks();
+  lotId = await batch('L1', 2);
+  const approval = await approve();
+  const { pickupAt } = await makeVisit();
+  const first = await ctx.prisma.location.findUniqueOrThrow({ where: { id: locationId } });
+  // Another salon sells the same LOT with its own permission.
+  const second = await openSalon(ctx, await signUp(ctx, 'another@example.org'), 'Second');
+  const { catalogProductId } = await ctx.prisma.product.findUniqueOrThrow({
+    where: { id: productId },
+  });
+  const twin = await ctx.prisma.product.create({
+    data: {
+      locationId: second.locationId,
+      name: 'Mask',
+      catalogProductId,
+      priceGrosze: 2600,
+      stockQuantity: 2,
+      inSalonShop: true,
+      inMarketplace: true,
+      country: 'PL',
+      currency: 'PLN',
+    },
+  });
+  await reconcileLot(
+    ctx.prisma,
+    { productId: twin.id, warehouseId: second.locationId, sellerId: second.sellerId },
+    lotId,
+    2,
+  );
+  const { dossier, ...check } = await ctx.prisma.cosmeticCompliance.findUniqueOrThrow({
+    where: { id: approval },
+  });
+  await ctx.prisma.cosmeticCompliance.create({
+    data: {
+      ...check,
+      dossier: dossier!,
+      id: randomUUID(),
+      productId: twin.id,
+      sellerId: second.sellerId,
+    },
+  });
+
+  const url = '/v1/client/market/basket';
+  // Two pieces at each salon: all that is approved there.
+  const buy = async (email: string) => {
+    const client = await clientLogin(ctx, email);
+    const basket = async () => (await ctx.http().get(url).set(client).expect(200)).body;
+    const put = async (path: string, body: object) => {
+      const { revision } = await basket();
+      return ctx
+        .http()
+        .put(url + path)
+        .set(client)
+        .send({ ...body, revision });
+    };
+    const added = [];
+    for (const ref of [marketOfferId, twin.marketOfferId])
+      added.push((await put('/items/' + ref, { quantity: 2 })).status);
+    if (added[0] === 200) await put('/pickups/' + first.slug, { pickupAt });
+    if (added[1] === 200)
+      await put('/pickups/' + second.slug, { pickupAt: (await pickupSlots(ctx, second))[0] });
+    const { version } = (await basket()).calculation;
+    await ctx
+      .http()
+      .post(url + '/confirm')
+      .set(client)
+      .send({ version })
+      .expect(200);
+    const { body } = await ctx
+      .http()
+      .post('/v1/client/market/orders')
+      .set(client)
+      .set('Idempotency-Key', randomUUID())
+      .send({ version })
+      .expect(201);
+    return { added, order: body.order };
+  };
+  const held = () => ctx.prisma.$queryRaw`
+    SELECT h.product_id, c.lot_id, a.quantity FROM stock_hold h
+    JOIN lot_allocation a ON a.order_item_id = h.source_id
+    JOIN cosmetic_compliance c ON c.id = a.compliance_id ORDER BY h.product_id`;
+  const here = { product_id: productId, lot_id: lotId, quantity: 2 };
+  const there = { ...here, product_id: twin.id };
+
+  const { order } = await buy('one@example.org');
+  expect(await held()).toHaveLength(2);
+  expect(await held()).toEqual(expect.arrayContaining([here, there]));
+  const part = order.parts.find((p: { locationId: string }) => p.locationId === locationId);
+  await change(part.id, { status: 'cancelled' }).expect(200);
+  await change(part.id, { status: 'cancelled' }).expect(409);
+  expect(await held()).toEqual([there]);
+  // Only the freed pieces can be bought again.
+  const next = await buy('two@example.org');
+  expect(next.added).toEqual([200, 409]);
+  expect(await held()).toHaveLength(2);
+  expect(await held()).toEqual(expect.arrayContaining([here, there]));
 });

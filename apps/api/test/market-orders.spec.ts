@@ -132,7 +132,11 @@ describe('one order of several salons', () => {
     const { body } = await place(version).expect(201);
     expectShape('PlacedMarketOrder', body);
     const { order, basket } = body as PlacedMarketOrderResponse;
-    expect(order).toMatchObject({ currency: 'PLN', totalGrosze: agreed.totalGrosze });
+    expect(order).toMatchObject({
+      currency: 'PLN',
+      totalGrosze: agreed.totalGrosze,
+      toPayGrosze: agreed.totalGrosze,
+    });
     expect(order.parts).toHaveLength(2);
     for (const [salon, totalGrosze, item] of [
       [north, 7000, { name: 'Comb', quantity: 2, unitPriceGrosze: 3500 }],
@@ -509,6 +513,188 @@ describe('today’s screens', () => {
     expect(body.orders).toMatchObject([
       { id: single.id, totalGrosze: 3500, parts: [{ id: single.id, seller: 'North Centrum' }] },
     ]);
+  });
+});
+
+/** Task A22: every part is held, cancelled, collected and paid on its own. */
+describe('one part at a time', () => {
+  const edit = (id: string, body: object, auth = anna) =>
+    ctx.http().patch(`/v1/client/shop/pickups/${id}`).set(auth).send(body);
+  const cancel = (id: string) => edit(id, { status: 'cancelled' });
+  const mine = async (): Promise<ClientOrderResponse> =>
+    (await ctx.http().get(ORDERS).set(anna).expect(200)).body.orders[0];
+  const holds = async () =>
+    Object.fromEntries(
+      (
+        await ctx.prisma.$queryRaw<{ product_id: string; quantity: number }[]>`
+          SELECT product_id, quantity FROM stock_hold`
+      ).map((h) => [h.product_id, h.quantity]),
+    );
+  const stockOf = async ({ id }: Offer) =>
+    (await ctx.prisma.product.findUniqueOrThrow({ where: { id } })).stockQuantity;
+  const rowOf = ({ id }: { id: string }) =>
+    ctx.prisma.shopOrder.findUniqueOrThrow({ where: { id }, include: { items: true } });
+
+  it.each([
+    ['client', (id: string) => cancel(id)],
+    ['salon', (id: string) => change(north, id, 'cancelled')],
+  ])('cancelled by the %s: frees only its own pieces, once', async (_, by) => {
+    // All combs are Anna's until she or the salon gives them up.
+    await ctx.prisma.product.update({ where: { id: comb.id }, data: { stockQuantity: 2 } });
+    const { order } = await ordered();
+    const part = partAt(order, north);
+    const other = await rowOf(partAt(order, south));
+    await ctx.app.get(ShippingMail).flush();
+    ctx.mail.clear();
+
+    const twice = await Promise.all([by(part.id), by(part.id)]);
+    expect(twice.map((r) => r.status).sort()).toEqual([200, 409]);
+    expectError(twice.find((r) => r.status === 409)!.body, 'INVALID_ORDER_STATUS');
+    await by(part.id).expect(409);
+    await change(north, part.id, 'delivered').expect(409);
+
+    expect(await holds()).toEqual({ [brush.id]: 1 });
+    expect(await rowOf(other)).toEqual(other);
+    expect(await stockOf(comb)).toBe(2);
+    expect(await ctx.prisma.stockMovement.count({ where: { kind: 'sale' } })).toBe(0);
+    expect(await ctx.prisma.productSale.count()).toBe(0);
+    const now = await mine();
+    expect(now).toMatchObject({ totalGrosze: 9300, toPayGrosze: 2300 });
+    expect(partAt(now, north)).toMatchObject({ status: 'cancelled', totalGrosze: 7000 });
+    await ctx.app.get(ShippingMail).flush();
+    expect(ctx.mail.sent.map((m) => m.to)).toEqual([ANNA]);
+    expect(ctx.mail.sent[0]!.text).toContain('North Centrum');
+    expect(ctx.mail.sent[0]!.text).not.toContain('South');
+
+    // The freed pieces can be ordered again.
+    const ewa = await clientLogin(ctx, EWA);
+    await add(comb, 2, ewa);
+    await choose(north, ewa);
+    await place(await confirm(ewa), ewa).expect(201);
+    expect(await holds()).toEqual({ [comb.id]: 2, [brush.id]: 1 });
+
+    await cancel(other.id).expect(200);
+    expect(await mine()).toMatchObject({ totalGrosze: 9300, toPayGrosze: 0 });
+  });
+
+  it('is paid when handed over, once, as a sale of its salon only', async () => {
+    const { order } = await ordered();
+    const part = partAt(order, north);
+    const other = await rowOf(partAt(order, south));
+    const twice = await Promise.all([1, 2].map(() => change(north, part.id, 'delivered')));
+    expect(twice.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await ctx.prisma.productSale.findMany()).toMatchObject([
+      { locationId: north.locationId, productId: comb.id, quantity: 2, unitPriceGrosze: 3500 },
+    ]);
+    expect(await stockOf(comb)).toBe(3);
+    expect(await stockOf(brush)).toBe(5);
+    expect(await holds()).toEqual({ [brush.id]: 1 });
+    expect(await rowOf(other)).toEqual(other);
+    expect(await mine()).toMatchObject({ totalGrosze: 9300, toPayGrosze: 2300 });
+    await cancel(part.id).expect(409);
+    await change(south, other.id, 'accepted').expect(200);
+    expect((await mine()).toPayGrosze).toBe(2300);
+    await change(south, other.id, 'delivered').expect(200);
+    expect(await mine()).toMatchObject({ totalGrosze: 9300, toPayGrosze: 0 });
+  });
+
+  it('a hand-over that cannot be sold changes nothing and can still be cancelled', async () => {
+    const { order } = await ordered();
+    const part = partAt(order, north);
+    const before = await rowOf(part);
+    // A recount found fewer pieces than this part needs.
+    await ctx.prisma.product.update({ where: { id: comb.id }, data: { stockQuantity: 1 } });
+    expectError((await change(north, part.id, 'delivered').expect(409)).body, 'OUT_OF_STOCK');
+    expect(await rowOf(part)).toEqual(before);
+    expect(await ctx.prisma.productSale.count()).toBe(0);
+    expect(await holds()).toEqual({ [comb.id]: 2, [brush.id]: 1 });
+    // The other salon does not depend on it.
+    await change(south, partAt(order, south).id, 'delivered').expect(200);
+    await cancel(part.id).expect(200);
+    expect(await holds()).toEqual({});
+  });
+
+  it(
+    'ends one way when hand-over, cancellations and expiry meet',
+    { timeout: 30_000 },
+    async () => {
+      const overdue = new Date('2020-01-01T10:00:00Z');
+      for (let round = 0; round < 8; round++) {
+        ctx.app.get(RateLimiterService).reset();
+        await ctx.prisma.productSale.deleteMany();
+        await ctx.prisma.product.updateMany({ data: { stockQuantity: 5 } });
+        const { order } = await ordered();
+        const part = partAt(order, north);
+        const other = await rowOf(partAt(order, south));
+        const expiring = round % 2 === 1;
+        if (expiring)
+          await ctx.prisma.shopOrder.update({
+            where: { id: part.id },
+            data: { pickupAt: overdue },
+          });
+        const attempts = [
+          () => change(north, part.id, 'delivered').then((r) => r.status === 200),
+          () => change(north, part.id, 'cancelled').then((r) => r.status === 200),
+          expiring
+            ? () =>
+                ctx.app
+                  .get(ReservationsService)
+                  .expireOverdue()
+                  .then((count) => count === 1)
+            : () => cancel(part.id).then((r) => r.status === 200),
+        ];
+        // Each gets its turn to start first.
+        const from = round % attempts.length;
+        const won = await Promise.all(
+          [...attempts.slice(from), ...attempts.slice(0, from)].map((attempt) => attempt()),
+        );
+        expect(won.filter(Boolean)).toHaveLength(1);
+        const { status, deliveredAt, cancelledAt } = await rowOf(part);
+        const sold = status === 'delivered';
+        expect(sold || status === 'cancelled').toBe(true);
+        expect([!!deliveredAt, !!cancelledAt]).toEqual([sold, !sold]);
+        expect(await ctx.prisma.productSale.count()).toBe(sold ? 1 : 0);
+        expect(await stockOf(comb)).toBe(sold ? 3 : 5);
+        expect(await holds()).toEqual({ [brush.id]: 1 });
+        expect(await rowOf(other)).toEqual(other);
+        await cancel(other.id).expect(200);
+      }
+    },
+  );
+
+  it('not collected: expires by its own time and the days of its own salon', async () => {
+    const { order } = await ordered();
+    const [part, other] = [partAt(order, north), partAt(order, south)];
+    // Both were due three days ago; North keeps pickups for two days, South for fourteen.
+    await ctx.prisma.shopOrder.updateMany({
+      data: { pickupAt: new Date(Date.now() - 3 * 86_400_000) },
+    });
+    await ctx.prisma.location.update({
+      where: { id: north.locationId },
+      data: { shopReservationDays: 2 },
+    });
+    const kept = await rowOf(other);
+    const expire = () => ctx.app.get(ReservationsService).expireOverdue();
+    expect(await expire()).toBe(1);
+    expect(await expire()).toBe(0);
+    expect(await holds()).toEqual({ [brush.id]: 1 });
+    expect(await rowOf(other)).toEqual(kept);
+    await change(north, part.id, 'delivered').expect(409);
+    expect(await mine()).toMatchObject({ totalGrosze: 9300, toPayGrosze: 2300 });
+    await change(south, other.id, 'delivered').expect(200);
+    expect(await ctx.prisma.productSale.count()).toBe(1);
+  });
+
+  it('a new pickup time moves only that part', async () => {
+    const { order } = await ordered();
+    const part = partAt(order, north);
+    const pickupAt = (await pickupSlots(ctx, north))[0]!;
+    expect(pickupAt).not.toBe(part.pickupAt);
+    await edit(part.id, { pickupAt }).expect(200);
+    const now = await mine();
+    expect(partAt(now, north).pickupAt).toBe(pickupAt);
+    expect(partAt(now, south)).toEqual(partAt(order, south));
+    expect(await holds()).toEqual({ [comb.id]: 2, [brush.id]: 1 });
   });
 });
 

@@ -157,6 +157,10 @@ const clientOrder = z.strictObject({
   createdAt: z.string(),
   currency: z.string(),
   totalGrosze: z.number().int().describe('All parts as ordered, also cancelled ones'),
+  toPayGrosze: z
+    .number()
+    .int()
+    .describe('Still to pay: the parts neither handed over (paid then) nor cancelled'),
   parts: z
     .array(orderPart)
     .describe('One per seller and salon: its own status, pickup and payment'),
