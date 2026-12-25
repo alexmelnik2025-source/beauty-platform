@@ -7416,6 +7416,8 @@ export interface components {
             shippingPriceGrosze?: number;
             freeShippingFromGrosze?: number | null;
             shippingNote?: string | null;
+            shopLowStockAt?: number | null;
+            shopPaused?: boolean;
             /** @description Task Q3: a product put aside for a visit waits this many days after it, then the reservation expires */
             shopReservationDays: number;
             /** @description Task 80: ask how the client wants to spend the visit */
@@ -7505,6 +7507,8 @@ export interface components {
             shippingPriceGrosze?: number;
             freeShippingFromGrosze?: number | null;
             shippingNote?: string | null;
+            shopLowStockAt?: number | null;
+            shopPaused?: boolean;
             /** @description Task Q3: a product put aside for a visit waits this many days after it, then the reservation expires */
             shopReservationDays: number;
             /** @description Task 80: ask how the client wants to spend the visit */
@@ -11409,6 +11413,8 @@ export interface operations {
                     description?: string | null;
                     bookingTerms?: string | null;
                     privacyPolicy?: string | null;
+                    shopLowStockAt?: number | null;
+                    shopPaused?: boolean;
                     controlledAccounting?: boolean;
                     drinkMenu?: {
                         /** Format: uuid */
