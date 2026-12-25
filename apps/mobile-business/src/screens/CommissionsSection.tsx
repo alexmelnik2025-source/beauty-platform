@@ -3,7 +3,7 @@ import { useInlineError } from './SalonDraft';
 import { OfflineError } from '../network';
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useContext, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type SalonReport } from '../api';
 import {
   commissionChanges,
@@ -408,6 +408,9 @@ const CommissionField = memo(function CommissionField({
     commissionPercent: draft,
     productCommissionPercent: productDraft,
   });
+  const { fontScale } = useWindowDimensions();
+  const [tallInput, setTallInput] = useState(false);
+  const large = fontScale >= 1.5 || tallInput;
   const result = commissionChanges(s, submitted);
   const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
   return (
@@ -424,7 +427,7 @@ const CommissionField = memo(function CommissionField({
           const error = services ? message : productError;
           const errorId = `commission-error-${key}`;
           return (
-            <FormGroup key={field} style={styles.percentField}>
+            <FormGroup key={field} style={[styles.percentField, large && { width: '100%' }]}>
               <Text style={styles.muted}>{label}</Text>
               {services && s.ratePlan ? (
                 <Text style={styles.range}>{serviceRateLabel(s, locale)}</Text>
@@ -446,7 +449,16 @@ const CommissionField = memo(function CommissionField({
                   accessibilityHint={error || undefined}
                   aria-describedby={inlineError(error) ? errorId : undefined}
                   onChangeText={(text) => edit(key, text)}
-                  style={[styles.input, !!error && { borderColor: colors.danger }]}
+                  onLayout={
+                    Platform.OS === 'web' && !services
+                      ? (e) => setTallInput(e.nativeEvent.layout.height > 48)
+                      : undefined
+                  }
+                  style={[
+                    styles.input,
+                    large && { width: '100%' },
+                    !!error && { borderColor: colors.danger },
+                  ]}
                 />
               )}
               {inlineError(error) ? (

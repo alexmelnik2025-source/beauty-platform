@@ -1,6 +1,14 @@
 import { readRates, saveRates, type TeamRatesData } from '../rateStepsApi';
 import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { ApiError, type BusinessApi, type Locale } from '../api';
 import { withNetworkTimeout } from './HistoryScreen';
 import {
@@ -38,12 +46,25 @@ type Props = {
 export function TeamRates(props: Props) {
   const { person, salon, t, locale } = props;
   const [editing, edit] = useState<Rate | null>(null);
+  const { fontScale } = useWindowDimensions();
+  // Browser text autosizing does not update React Native's fontScale.
+  const [largeHeading, setLargeHeading] = useState(false);
+  const large = fontScale >= 1.5 || largeHeading;
   if (salon.role === 'staff') return null;
   return (
     <>
       <RateProgress person={person} locale={locale} currency={salon.currency} />
       <Card>
-        <Text role="heading" aria-level={2} style={styles.name}>
+        <Text
+          role="heading"
+          aria-level={2}
+          style={styles.name}
+          onLayout={
+            Platform.OS === 'web'
+              ? (e) => setLargeHeading(e.nativeEvent.layout.height > 28)
+              : undefined
+          }
+        >
           {t.team.earns}
         </Text>
         {rateFields.map((field) => {
@@ -57,8 +78,10 @@ export function TeamRates(props: Props) {
                 : percentText(percent, locale);
           const row = (
             <>
-              <Text style={styles.label}>{label}</Text>
-              <Text style={styles.name}>{value}</Text>
+              <Text style={[styles.label, large && { flexBasis: '100%', flexGrow: 0 }]}>
+                {label}
+              </Text>
+              <Text style={[styles.name, large && { flexShrink: 1 }]}>{value}</Text>
             </>
           );
           return salon.role === 'owner' ? (
@@ -66,7 +89,7 @@ export function TeamRates(props: Props) {
               key={field}
               accessibilityRole="button"
               accessibilityLabel={label + ' ' + value}
-              style={styles.row}
+              style={[styles.row, large && { flexWrap: 'wrap' }]}
               onPress={() => edit(field)}
             >
               {row}
@@ -75,13 +98,13 @@ export function TeamRates(props: Props) {
               </Text>
             </Pressable>
           ) : (
-            <View key={field} style={styles.row}>
+            <View key={field} style={[styles.row, large && { flexWrap: 'wrap' }]}>
               {row}
             </View>
           );
         })}
         {editing && salon.role === 'owner' && (
-          <RateSheet {...props} initial={editing} close={() => edit(null)} />
+          <RateSheet {...props} large={large} initial={editing} close={() => edit(null)} />
         )}
       </Card>
     </>
@@ -89,6 +112,7 @@ export function TeamRates(props: Props) {
 }
 
 function RateSheet({
+  large,
   hasPlans,
   person,
   salon,
@@ -98,7 +122,7 @@ function RateSheet({
   initial,
   close,
   onSaved,
-}: Props & { initial: Rate; close: () => void }) {
+}: Props & { large: boolean; initial: Rate; close: () => void }) {
   const [draft, setDraft] = useState({
     commissionPercent: percentInput(person.commissionPercent, locale),
     productCommissionPercent: percentInput(person.productCommissionPercent ?? 0, locale),
@@ -226,14 +250,18 @@ function RateSheet({
                 : t.team.earns + ' ' + person.displayName}
             </Text>
             {services && (
-              <View style={styles.modes}>
+              <View style={[styles.modes, large && { flexDirection: 'column' }]}>
                 {[false, true].map((on) => (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityState={{ selected: stepped === on }}
                     key={String(on)}
                     disabled={busy}
-                    style={[styles.mode, stepped === on && { backgroundColor: colors.ink }]}
+                    style={[
+                      styles.mode,
+                      large && { flex: 0, paddingVertical: 8 },
+                      stepped === on && { backgroundColor: colors.ink },
+                    ]}
                     onPress={() => {
                       if (on && !stepped && !rows[0]!.percent)
                         setRows([
@@ -254,6 +282,7 @@ function RateSheet({
             )}
             {services && stepped ? (
               <RateSteps
+                large={large}
                 rows={rows}
                 update={(items) => {
                   setRows(items);
@@ -289,9 +318,9 @@ function RateSheet({
                   {fields.map((field) => {
                     const label = field === 'commissionPercent' ? t.team.services : t.team.products;
                     return (
-                      <View key={field} style={styles.field}>
+                      <View key={field} style={[styles.field, large && { flexBasis: '100%' }]}>
                         {!services && <Text style={styles.caption}>{label}</Text>}
-                        <View>
+                        <View style={large && styles.inputRow}>
                           <FormField
                             accessibilityLabel={label + ' %'}
                             autoFocus={initial === field}
@@ -299,14 +328,22 @@ function RateSheet({
                             keyboardType="decimal-pad"
                             value={draft[field]}
                             editable={!busy}
-                            style={styles.input}
+                            containerStyle={large ? { flex: 1 } : undefined}
+                            style={[styles.input, large && { paddingRight: 10 }]}
                             error={error?.field === field ? error.message : undefined}
                             onChangeText={(value) => {
                               setDraft((current) => ({ ...current, [field]: value }));
                               setError(undefined);
                             }}
                           />
-                          <Text pointerEvents="none" aria-hidden style={styles.suffix}>
+                          <Text
+                            pointerEvents="none"
+                            aria-hidden
+                            style={[
+                              styles.suffix,
+                              large && { position: 'relative', right: 0, top: 0 },
+                            ]}
+                          >
                             %
                           </Text>
                         </View>
@@ -386,6 +423,7 @@ const styles = StyleSheet.create({
     paddingLeft: 10,
     paddingRight: 36,
   },
+  inputRow: { flexDirection: 'row', gap: 6, alignItems: 'flex-start' },
   suffix: { position: 'absolute', right: 10, top: 14, color: colors.muted, fontSize: 18 },
   example: { backgroundColor: colors.background, padding: 12, borderRadius: 14, gap: 4 },
   amount: { fontWeight: '700' },
