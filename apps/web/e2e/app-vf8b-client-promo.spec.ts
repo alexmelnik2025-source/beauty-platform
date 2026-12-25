@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import type { BookedVisit, Hold, Locale } from '../../mobile-client/src/api';
 import { DICTIONARIES, fill, LOCALES } from '../../mobile-client/src/i18n';
-import { promoWords } from '../../mobile-client/src/screens/booking/promoWords';
+import { promoDiscount, promoWords } from '../../mobile-client/src/screens/booking/promoWords';
 import { expectAuditTextFits } from './audit-business';
 import { bookVisit, product, TOKEN } from './booking-done-fixture';
 import { serveApp } from './mobile-app';
@@ -18,7 +18,6 @@ test.use({
   locale: 'pl-PL',
 });
 
-type Visit = BookedVisit & { discountGrosze: number };
 type Code = { percent?: number; amount?: number; error?: string };
 const BOOK = '**/v1/client/holds/nz/confirm';
 const CHECK = '**/v1/client/holds/*/promo-code';
@@ -39,7 +38,7 @@ async function promoServer(page: Page, codes: Record<string, Code>, hold: Partia
     checkAnswers: [] as ((route: Route) => Promise<void>)[],
     bookAnswers: [] as ((route: Route) => Promise<void>)[],
     applyAnswers: [] as ((route: Route, apply: () => unknown) => Promise<void>)[],
-    visit: {} as Visit,
+    visit: {} as BookedVisit,
   };
   function quote(input: string, price: number, current: number) {
     const code = input.replace(/\s/g, '').toUpperCase();
@@ -52,7 +51,10 @@ async function promoServer(page: Page, codes: Record<string, Code>, hold: Partia
     );
     const totalGrosze = price - discountGrosze;
     if (totalGrosze >= current) return { error: 'PROMO_BETTER_DISCOUNT' };
-    return { quote: { code, currency: 'PLN', priceGrosze: price, discountGrosze, totalGrosze } };
+    const percent = found.percent ?? null;
+    return {
+      quote: { code, currency: 'PLN', percent, priceGrosze: price, discountGrosze, totalGrosze },
+    };
   }
   await page.route('**/v1/public/locations/studio-nz/holds', async (route) => {
     const { start } = route.request().postDataJSON() as { start: string };
@@ -92,13 +94,17 @@ async function promoServer(page: Page, codes: Record<string, Code>, hold: Partia
     if (!result.quote) return refuse(route, result.error!);
     if (result.quote.totalGrosze !== promo.expectedTotalGrosze)
       return refuse(route, 'PROMO_PRICE_CHANGED');
-    const { code, currency, discountGrosze } = result.quote;
+    const { code, currency, percent, discountGrosze } = result.quote;
     // The fixture's own visit, with the discount saved in the same step.
     const response = await page.evaluate(async () => {
       const r = await fetch('/v1/client/appointments/visit');
       return r.json();
     });
-    server.visit = { ...response, promoCode: { code, currency, discountGrosze }, discountGrosze };
+    server.visit = {
+      ...response,
+      promoCode: { code, currency, percent, discountGrosze },
+      discountGrosze,
+    };
     await page.route(/\/v1\/client\/appointments\/visit$/, (r) =>
       r.fulfill({ json: server.visit }),
     );
@@ -106,7 +112,7 @@ async function promoServer(page: Page, codes: Record<string, Code>, hold: Partia
   });
   /** A code on the booked visit: applying the same one again changes nothing. */
   async function afterBooking(visit: unknown) {
-    server.visit = visit as Visit;
+    server.visit = visit as BookedVisit;
     await page.route(/\/v1\/client\/appointments\/visit$/, (r) =>
       r.fulfill({ json: server.visit }),
     );
@@ -117,10 +123,10 @@ async function promoServer(page: Page, codes: Record<string, Code>, hold: Partia
       const result = quote(input, price, price - server.visit.discountGrosze);
       const apply = () => {
         if (result.quote && !server.visit.promoCode) {
-          const { code, currency, discountGrosze } = result.quote;
+          const { code, currency, percent, discountGrosze } = result.quote;
           server.visit = {
             ...server.visit,
-            promoCode: { code, currency, discountGrosze },
+            promoCode: { code, currency, percent, discountGrosze },
             discountGrosze,
           };
         }
@@ -142,6 +148,8 @@ const applied = (page: Page) => page.getByTestId('applied-promo');
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const money = (zl: string) => new RegExp('(^|[^0-9])' + zl + '\\s*zł');
 const visitLine = (page: Page) => page.getByText(/^Włosy i broda · Alexandr ·/);
+const taken = (page: Page, text: string) =>
+  applied(page).getByText(text.replace(/(\d) zł/, '$1\u00a0zł'), { exact: true });
 const reserve = DICTIONARIES.pl.book.reserve;
 
 async function applyCode(page: Page, code: string, locale: Locale = 'pl') {
@@ -171,7 +179,7 @@ test('a percent code: the server price before booking, in the booking and after 
       await field(page).fill(' zima 20 ');
       await doubleTap(button(page, words.apply));
       await expect(applied(page)).toContainText('Kod promocyjny ZIMA20');
-      await expect(applied(page)).toContainText(money('16'));
+      await expect(taken(page, '−20% na usługę: −16 zł')).toBeVisible();
       await expect(field(page)).toHaveCount(0);
       const old = footer(page).getByText('80', { exact: true });
       await expect(old).toHaveCSS('text-decoration-line', 'line-through');
@@ -188,6 +196,7 @@ test('a percent code: the server price before booking, in the booking and after 
   });
   await expect(visitLine(page)).toContainText(money('64'));
   await expect(applied(page)).toContainText('Kod promocyjny ZIMA20');
+  await expect(taken(page, '−20% na usługę: −16 zł')).toBeVisible();
   await expect(button(page, words.have)).toHaveCount(0);
   await expect(button(page, words.remove)).toHaveCount(0);
   await expect(page.getByText(/^120\s*zł, płatność w salonie$/)).toBeVisible();
@@ -201,7 +210,7 @@ test('an amount code can be taken off, and the booking is made without it', asyn
     setup: promo.setup,
     before: async () => {
       await applyCode(page, 'MINUS30');
-      await expect(applied(page)).toContainText(money('30'));
+      await expect(taken(page, 'Rabat na usługę: −30 zł')).toBeVisible();
       await expect(footer(page)).toContainText(money('50'));
       await button(page, words.remove).click();
       await expect(field(page)).toHaveValue('');
@@ -263,7 +272,7 @@ test('a promotion: a smaller code leaves it, a bigger one takes its place', asyn
       await applyCode(page, 'DUZY');
       await expect(footer(page)).toContainText(money('56'));
       await expect(footer(page).getByText('80', { exact: true })).toBeVisible();
-      await expect(applied(page)).toContainText(money('24'));
+      await expect(taken(page, '−30% na usługę: −24 zł')).toBeVisible();
       await expect(visitLine(page)).not.toContainText('−20%');
     },
   });
@@ -295,7 +304,10 @@ for (const change of ['ends', 'changes'] as const) {
         if (change === 'ends') {
           await expect(alert).toContainText(words.expired);
           await expect(field(page)).toHaveValue('ZIMA20');
-        } else await expect(applied(page)).toContainText(money('8'));
+        } else
+          await expect(applied(page)).toContainText(
+            /^Kod promocyjny ZIMA20−10% na usługę: −8\s*zł/,
+          );
         await expect(footer(page)).toContainText(money(next));
         await expect(footer(page)).not.toContainText(money('64'));
         await expect(button(page, reserve)).toBeEnabled();
@@ -432,7 +444,7 @@ test('a forgotten code after booking: one change, the new price and the code', a
   await expect(sheet(page)).toHaveCount(0);
   await expect(visitLine(page)).toContainText(money('64'));
   await expect(applied(page)).toContainText('Kod promocyjny ZIMA20');
-  await expect(applied(page)).toContainText(money('16'));
+  await expect(taken(page, '−20% na usługę: −16 zł')).toBeVisible();
   await expect(button(page, words.have)).toHaveCount(0);
   await expect(page.getByText(/^120\s*zł, płatność w salonie$/)).toBeVisible();
   expect(promo.applied).toEqual(['NIEMA', 'zima20']);
@@ -487,6 +499,23 @@ test('after a move the price is the one the server returned', async ({ page }) =
   await expect(page.getByText(words.replaced)).toBeVisible();
   await expect(applied(page)).toHaveCount(0);
   await expect(button(page, words.have)).toBeVisible();
+});
+
+test('a visit whose percentage is not known, or is not what was taken, shows the amount only', async ({
+  page,
+}) => {
+  const { promo } = await booked(page, { ZIMA20: { percent: 20 } });
+  const code = { code: 'ZIMA20', currency: 'PLN', discountGrosze: 1000 };
+  promo.applyAnswers.push((route) =>
+    route.fulfill({
+      json: { ...promo.visit, discountGrosze: 1000, promoCode: { ...code, percent: 20 } },
+    }),
+  );
+  await button(page, words.have).click();
+  await applyCode(page, 'ZIMA20');
+  await expect(taken(page, 'Rabat na usługę: −10 zł')).toBeVisible();
+  await expect(applied(page)).not.toContainText('%');
+  await expect(visitLine(page)).toContainText(money('70'));
 });
 
 test('the deadline that passed meanwhile closes the window and explains', async ({ page }) => {
@@ -548,6 +577,11 @@ for (const locale of LOCALES) {
   test(`both screens at 320 px and 200% in ${locale}`, async ({ page }) => {
     const w = promoWords[locale];
     const t = DICTIONARIES[locale];
+    const discount = promoDiscount(
+      { percent: 20, discountGrosze: 1600, currency: 'PLN' },
+      8000,
+      locale,
+    );
     const promo = promoServerFor(page, { ZIMA20: { percent: 20 } });
     const visit = await bookVisit(page, app.url, {
       locale,
@@ -564,6 +598,7 @@ for (const locale of LOCALES) {
         await tappable(button(page, w.apply));
         await noSideScroll(page);
         await applyCode(page, 'ZIMA20', locale);
+        await expect(applied(page).getByText(discount, { exact: true })).toBeVisible();
         await expectAuditTextFits(applied(page));
         await tappable(button(page, w.remove));
         await expectAuditTextFits(footer(page).getByText(/64\s*zł/));
@@ -583,6 +618,7 @@ for (const locale of LOCALES) {
     await noSideScroll(page);
     await applyCode(page, 'ZIMA20', locale);
     await expect(sheet(page)).toHaveCount(0);
+    await expect(applied(page).getByText(discount, { exact: true })).toBeVisible();
     await expectAuditTextFits(applied(page));
     await expectAuditTextFits(visitLine(page));
     await noSideScroll(page);

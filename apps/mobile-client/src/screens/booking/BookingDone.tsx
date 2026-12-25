@@ -24,7 +24,7 @@ import { CancelVisit, MoveVisit, useVisitChanges } from '../visitChanges';
 import { BookedProducts } from './BookedProducts';
 import { bookingDoneWords } from './bookingDoneWords';
 import { AppliedPromo, PromoRow, PromoSheet } from './PromoCode';
-import { promoWords } from './promoWords';
+import { promoDiscount, promoWords } from './promoWords';
 import { SoftButton } from './SoftButton';
 
 /** The last screen of the booking: the visit can still be changed or cancelled right here. */
@@ -262,8 +262,7 @@ export function BookingDone(props: {
         <AppliedPromo
           locale={locale}
           code={visit.promoCode.code}
-          discountGrosze={visit.promoCode.discountGrosze}
-          currency={visit.promoCode.currency}
+          discount={promoDiscount(visit.promoCode, visit.service.priceGrosze, locale)}
         />
       ) : actions.move && !moving && !asking && access.canUsePromo() ? (
         <>

@@ -4,6 +4,11 @@ export const promoSnapshot = z.strictObject({
   code: z.string(),
   currency: z.string(),
   discountGrosze: z.number().int(),
+  percent: z
+    .number()
+    .int()
+    .nullable()
+    .describe('The percentage of the code when it was applied; null = an amount or not known'),
 });
 export const promoQuoteSchema = responseSchema(
   'PromoQuote',

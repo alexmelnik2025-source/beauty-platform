@@ -15,13 +15,19 @@ export function promoSnapshotFields(a: Visit) {
         promoCode: {
           code: a.promoCodeText,
           currency: a.location.currency,
+          percent: a.promoPercent,
           discountGrosze: a.promoDiscountGrosze,
         },
       }
     : {};
 }
 
-export const clearPromo = { promoCodeId: null, promoCodeText: null, promoDiscountGrosze: 0 };
+export const clearPromo = {
+  promoCodeId: null,
+  promoCodeText: null,
+  promoDiscountGrosze: 0,
+  promoPercent: null,
+};
 
 export function promoAmount(p: PromoCode, visit: Visit) {
   if (promoStatus(p, visit.location.timezone) !== 'active') throw promoError('EXPIRED');
@@ -36,6 +42,7 @@ export function promoAmount(p: PromoCode, visit: Visit) {
   return {
     code: p.code,
     currency: visit.location.currency,
+    percent: p.percent,
     priceGrosze,
     discountGrosze,
     totalGrosze: priceGrosze - discountGrosze,
@@ -81,6 +88,7 @@ export async function promoFields(tx: Tx, visit: Visit, input: PromoRequest) {
     promoCodeId: promo.id,
     promoCodeText: promo.code,
     promoDiscountGrosze: quote.discountGrosze,
+    promoPercent: quote.percent,
     discountGrosze: quote.discountGrosze,
     priceGrosze: quote.priceGrosze,
     happyHourPercent: null,

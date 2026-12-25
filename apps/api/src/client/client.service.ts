@@ -476,7 +476,6 @@ export class ClientService {
       canRate,
       reservedBonusGrosze: a.reservedBonusGrosze,
       paidBonusGrosze: a.bonusServiceGrosze + a.bonusProductGrosze,
-      discountGrosze: a.discountGrosze,
       coupons: coupons.map((c) => ({
         id: c.id,
         code: c.code,

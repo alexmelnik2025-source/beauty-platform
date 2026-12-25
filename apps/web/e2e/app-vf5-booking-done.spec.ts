@@ -147,6 +147,20 @@ test('cancelling asks first and ends in a clear state without the actions of a v
   expect(server.cancels).toBe(1);
 });
 
+test('without a session the price still has every discount of the visit', async ({ page }) => {
+  const { t, button, server, free, changes } = await bookVisit(page, app.url, { guest: true });
+  const line = page.getByText(/^Włosy i broda · Alexandr ·/);
+  await expect(line).toHaveText(/ 80\s*zł$/);
+  // The salon used the client's tier discount: there is no promo code to explain it.
+  server.visit = { ...server.visit, discountGrosze: 800 };
+  await button(t.visit.move).click();
+  await button(free.time).click();
+  await button(t.visit.moveYes).click();
+  await expect(when(page, free.time)).toBeVisible();
+  expect(changes().at(-1)!.path).toContain('/v1/public/appointments/');
+  await expect(line).toHaveText(/ 72\s*zł$/);
+});
+
 for (const action of ['move', 'cancel'] as const) {
   test(`${action}: a dropped connection is retried with the same key and changes the visit once`, async ({
     page,

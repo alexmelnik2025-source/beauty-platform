@@ -10,11 +10,10 @@ import {
   View,
 } from 'react-native';
 import type { Locale } from '../../api';
-import { formatPrice } from '../../format';
-import { fill, type Dictionary } from '../../i18n';
+import type { Dictionary } from '../../i18n';
 import { KeyboardSafe, useKeyboardFooter } from '../../KeyboardSafe';
 import { Card, colors, ErrorText, Pressable } from '../../ui';
-import { promoProblem, promoWords } from './promoWords';
+import { promoDiscount, promoProblem, promoWords } from './promoWords';
 import { SoftButton } from './SoftButton';
 import type { useHoldPromo } from './useHoldPromo';
 
@@ -77,8 +76,7 @@ export function PromoCard(props: {
       <AppliedPromo
         locale={locale}
         code={promo.applied}
-        discountGrosze={promo.quote?.discountGrosze}
-        currency={promo.quote?.currency}
+        discount={promo.quote && promoDiscount(promo.quote, promo.quote.priceGrosze, locale)}
         loading={props.t.loading}
         problem={promo.problem}
         disabled={disabled}
@@ -109,8 +107,7 @@ export function AppliedPromo(props: {
   locale: Locale;
   code: string;
   /** Missing while the server counts the price again. */
-  discountGrosze?: number;
-  currency?: string;
+  discount: string | null;
   loading?: string;
   problem?: string;
   disabled?: boolean;
@@ -124,14 +121,10 @@ export function AppliedPromo(props: {
           <Text style={styles.title}>
             {words.title} {props.code}
           </Text>
-          {props.discountGrosze === undefined || !props.currency ? (
+          {props.discount === null ? (
             <Text style={styles.muted}>{props.loading}</Text>
           ) : (
-            <Text style={styles.discount}>
-              {fill(words.discount, {
-                amount: formatPrice(props.discountGrosze, props.currency, props.locale),
-              })}
-            </Text>
+            <Text style={styles.discount}>{props.discount}</Text>
           )}
         </View>
         {props.onRemove ? (

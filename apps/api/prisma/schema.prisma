@@ -1149,6 +1149,8 @@ model Appointment {
   promoCode           PromoCode?        @relation(fields: [promoCodeId], references: [id], onDelete: NoAction)
   promoCodeText       String?           @map("promo_code_text") @db.VarChar(20)
   promoDiscountGrosze Int               @default(0) @map("promo_discount_grosze")
+  /// The code's percentage then; null = an amount code or a visit saved before this was kept.
+  promoPercent        Int?              @map("promo_percent")
   /// Total discount on the visit, including any promotional code.
   /// The client pays priceGrosze - discountGrosze; loyalty is earned on that.
   discountGrosze      Int               @default(0) @map("discount_grosze")
