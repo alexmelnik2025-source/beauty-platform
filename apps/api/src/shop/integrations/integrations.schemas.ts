@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { responseSchema } from '../../common/openapi';
+import { PRODUCT_CONFLICTS } from './seller-products';
 
 // ── Requests ─────────────────────────────────────────────
 
@@ -202,8 +203,10 @@ export const baseImportResultSchema = responseSchema(
         z.strictObject({
           externalId: z.string(),
           reason: z
-            .enum(['NOT_IN_BASE', 'NO_PRICE', 'NO_NAME'])
-            .describe('Not in the chosen catalogue, no price in the group, or no name'),
+            .enum(['NOT_IN_BASE', 'NO_PRICE', 'NO_NAME', ...PRODUCT_CONFLICTS])
+            .describe(
+              'Not in the chosen catalogue, no price in the group, no name, the salon unlinked the product from its card, or its EAN went to a catalogue review',
+            ),
         }),
       )
       .describe('Products that were not imported, and why'),

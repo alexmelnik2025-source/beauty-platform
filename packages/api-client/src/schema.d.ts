@@ -4217,7 +4217,7 @@ export interface paths {
         put?: never;
         /**
          * Step 3: import the ticked products (up to 200 at once)
-         * @description Each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace. Joined to the platform card with the same EAN, or a new card is made. Importing again renews the price, stock and code. Nothing else is published.
+         * @description Each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing. Joined to the platform card with the same EAN, or a new card is made. Importing again renews the price, stock and code. Nothing else is published.
          */
         post: operations["ShopIntegrationsController_import"];
         delete?: never;
@@ -4337,7 +4337,7 @@ export interface paths {
         put?: never;
         /**
          * Import the ticked rows of a sent file (up to 500 at once)
-         * @description Like the Base import: each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; joined to the card with the same EAN or a new card is made; importing again renews price, stock and code. A file older than a day → 404.
+         * @description Like the Base import: each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing; joined to the card with the same EAN or a new card is made; importing again renews price, stock and code. A file older than a day → 404.
          */
         post: operations["ShopFeedController_import"];
         delete?: never;
@@ -5585,10 +5585,10 @@ export interface components {
             skipped: {
                 externalId: string;
                 /**
-                 * @description Not in the chosen catalogue, no price in the group, or no name
+                 * @description Not in the chosen catalogue, no price in the group, no name, the salon unlinked the product from its card, or its EAN went to a catalogue review
                  * @enum {string}
                  */
-                reason: "NOT_IN_BASE" | "NO_PRICE" | "NO_NAME";
+                reason: "NOT_IN_BASE" | "NO_PRICE" | "NO_NAME" | "CARD_UNLINKED" | "CATALOG_REVIEW";
             }[];
         };
         BaseIntegration: {
@@ -9915,10 +9915,10 @@ export interface components {
             skipped: {
                 key: string;
                 /**
-                 * @description Not in the file, no price, or a price in another currency than the salon’s
+                 * @description Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, the salon unlinked the product from its card, or its EAN went to a catalogue review
                  * @enum {string}
                  */
-                reason: "NOT_IN_FEED" | "NO_PRICE" | "OTHER_CURRENCY";
+                reason: "NOT_IN_FEED" | "NO_PRICE" | "PRICE_UNCLEAR" | "OTHER_CURRENCY" | "CARD_UNLINKED" | "CATALOG_REVIEW";
             }[];
         };
         ShopFeedPreview: {
@@ -9934,7 +9934,7 @@ export interface components {
                 ean: string | null;
                 sku: string | null;
                 brand: string | null;
-                /** @description null = no price, or a price in another currency than the salon’s */
+                /** @description null = no price, an unclear price, or a price in another currency than the salon’s */
                 priceGrosze: number | null;
                 /** @description As the file says it; null = not said */
                 currency: string | null;

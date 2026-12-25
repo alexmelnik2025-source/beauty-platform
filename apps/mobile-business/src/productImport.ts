@@ -25,20 +25,29 @@ type Reason =
   | 'unreadable';
 export type ImportSummary = { loaded: number; skipped: number; reasons: Map<Reason, number> };
 
+/** What the batches sent so far have done: it survives a failed batch, so a retry goes on from it. */
+export type ImportProgress = { summary: ImportSummary; done: Set<string> };
+
+export function startProgress(unreadable: number): ImportProgress {
+  const reasons = new Map<Reason, number>();
+  if (unreadable) reasons.set('unreadable', unreadable);
+  return { summary: { loaded: 0, skipped: unreadable, reasons }, done: new Set() };
+}
+
 export async function importSelected(
   api: ImportApi,
   preview: Preview,
   selected: ReadonlySet<string>,
   channels: { inSalonShop: boolean; online: boolean },
   signal: AbortSignal,
+  progress = startProgress(preview.unreadable),
 ): Promise<ImportSummary> {
-  const { feedId, unreadable } = preview;
-  const keys = preview.products.map((p) => p.key).filter((key) => selected.has(key));
+  const { feedId } = preview;
+  const { summary, done } = progress;
+  const keys = preview.products
+    .map((p) => p.key)
+    .filter((key) => selected.has(key) && !done.has(key));
   const size = feedId === null ? 200 : 500;
-  const reasons = new Map<Reason, number>();
-  if (unreadable) reasons.set('unreadable', unreadable);
-  let loaded = 0;
-  let skipped = unreadable;
   for (let start = 0; start < keys.length; start += size) {
     if (signal.aborted) throw new Error('Import cancelled');
     const batch = keys.slice(start, start + size);
@@ -55,9 +64,11 @@ export async function importSelected(
           );
     const count = result.created + result.updated;
     if (count + result.skipped.length !== batch.length) throw new Error('Incomplete import result');
-    loaded += count;
-    skipped += result.skipped.length;
-    for (const { reason } of result.skipped) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+    summary.loaded += count;
+    summary.skipped += result.skipped.length;
+    for (const { reason } of result.skipped)
+      summary.reasons.set(reason, (summary.reasons.get(reason) ?? 0) + 1);
+    for (const key of batch) done.add(key);
   }
-  return { loaded, skipped, reasons };
+  return summary;
 }

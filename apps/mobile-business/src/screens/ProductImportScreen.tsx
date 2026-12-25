@@ -21,6 +21,8 @@ import { OfflineBanner } from '../OfflineBanner';
 import {
   basePreview,
   importSelected,
+  startProgress,
+  type ImportProgress,
   type ImportRow,
   type ImportSummary,
   type Preview,
@@ -61,9 +63,11 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
   const [selected, setSelected] = useState(() => new Set<string>());
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
+  const [unfinished, setUnfinished] = useState<ImportProgress | null>(null);
   const picking = useRef(false);
 
   function show(next: Preview) {
+    setUnfinished(null);
     setPreview(next);
     setSelected(new Set(next.products.map((p) => p.key)));
   }
@@ -138,6 +142,7 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
     Keyboard.dismiss();
     setBusy(true);
     setError('');
+    const progress = unfinished ?? startProgress(preview.unreadable);
     try {
       const result = await importSelected(
         service,
@@ -145,10 +150,14 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
         selected,
         { inSalonShop, online },
         signal,
+        progress,
       );
       if (!signal.aborted) setSummary(result);
     } catch (cause) {
-      if (!signal.aborted) setError(importError(cause, t, locale));
+      if (!signal.aborted) {
+        if (progress.done.size) setUnfinished(progress);
+        setError(importError(cause, t, locale));
+      }
     } finally {
       // A previous batch may have succeeded even if the last response was lost.
       statusCache.clear(salon);
@@ -165,6 +174,11 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
     } else onClose();
   }
 
+  /** Products already sent went to the earlier choice: the next import sends all of them again. */
+  const changed = (set: (value: boolean) => void) => (value: boolean) => {
+    setUnfinished(null);
+    set(value);
+  };
   const enabled = source === 'base' && ready;
   return (
     <Modal onRequestClose={back}>
@@ -254,8 +268,13 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
               )}
               <Text style={styles.name}>{w.where}</Text>
               <Card>
-                <Channel label={shop.salon} value={inSalonShop} change={showInSalon} />
-                <Channel label={shop.market} value={online} change={showInMarket} divider />
+                <Channel label={shop.salon} value={inSalonShop} change={changed(showInSalon)} />
+                <Channel
+                  label={shop.market}
+                  value={online}
+                  change={changed(showInMarket)}
+                  divider
+                />
               </Card>
               {loading ? (
                 <Text role="status" style={styles.hint}>
@@ -272,11 +291,16 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
           )}
           <View style={styles.footer}>
             {choosing && !!error && <ErrorText>{error}</ErrorText>}
+            {choosing && !summary && unfinished && (
+              <Text role="status" accessibilityLiveRegion="polite" style={styles.name}>
+                {w.loaded} · {unfinished.summary.loaded}
+              </Text>
+            )}
             {summary ? (
               <Button label={shopPolicyWords[locale].done} onPress={onClose} />
             ) : choosing ? (
               <Button
-                label={fill(w.submit, { n: String(selected.size) })}
+                label={unfinished ? t.retry : fill(w.submit, { n: String(selected.size) })}
                 onPress={submit}
                 busy={busy}
                 disabled={!selected.size}

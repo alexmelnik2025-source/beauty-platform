@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /**
  * Task Q4 (part 3): reads a seller's product feed — Google Merchant XML (RSS or Atom), Ceneo XML
  * or a CSV table — into plain rows. The feeds are flat and well known, so a small tolerant reader
@@ -16,6 +18,8 @@ export interface FeedRow {
   brand: string | null;
   /** In units of the currency (49.99); null = none or unreadable. */
   price: number | null;
+  /** There is a price, but it can be read in more than one way: never guess it. */
+  priceUnclear?: true;
   /** ISO code when the feed says it ("49.99 PLN"); null = not said. */
   currency: string | null;
   /** Pieces; null = the feed does not say (Google says only in / out of stock → 0 or null). */
@@ -96,25 +100,57 @@ function attr(attrs: string, name: string): string | null {
   return value || null;
 }
 
-/** "49,99 PLN", "49.99", "1 299,00 zł" → amount and currency (when said). */
-export function parsePrice(value: string | null): {
+interface Price {
   price: number | null;
   currency: string | null;
-} {
-  if (!value) return { price: null, currency: null };
+  /** There is a price, but it can be read in more than one way (or not at all). */
+  unclear?: true;
+}
+
+/** Prices are kept as 32-bit integers in grosze; more is a code in the wrong column. */
+const MAX_PRICE = 2 ** 31 / 100 - 1;
+
+/** "1 299,00", "1,299.00", "49.9900" → the number as JavaScript writes it; null = not sure. */
+function plainNumber(text: string): string | null {
+  const [, whole = '', separator, decimals = ''] = /^(.*?)(?:([.,])(\d*))?$/s.exec(text) ?? [];
+  if (!separator) return /^(\d+|\d{1,3}(\s\d{3})+)$/.test(whole) ? whole.replace(/\s/g, '') : null;
+  // "1.299.000": the same sign again and again only groups thousands.
+  if (whole.includes(separator)) {
+    const groups = separator === '.' ? /^\d{1,3}(\.\d{3})+$/ : /^\d{1,3}(,\d{3})+$/;
+    return groups.test(text) ? text.replace(/[.,]/g, '') : null;
+  }
+  if (/^\d+$/.test(whole)) {
+    // "19.999" is almost 20 in one shop and almost 20 000 in another.
+    const ambiguous = decimals.length === 3 && whole.length <= 3 && !/^0+$/.test(whole);
+    return ambiguous ? null : `${whole}.${decimals}`;
+  }
+  return /^\d{1,3}(([.,\s])\d{3})(\2\d{3})*$/.test(whole)
+    ? `${whole.replace(/[.,\s]/g, '')}.${decimals}`
+    : null;
+}
+
+/** "49,99 PLN", "49.99", "1 299,00 zł" → amount and currency (when said). */
+export function parsePrice(value: string | null): Price {
+  const amounts = value?.match(/\d(?:[\d.,\s]*\d)?/g);
+  if (!value || !amounts || /^\s*-/.test(value)) return { price: null, currency: null };
+  const text = amounts.length === 1 ? plainNumber(amounts[0]) : null;
+  const price = Number(text);
+  if (text === null || price > MAX_PRICE) return { price: null, currency: null, unclear: true };
   const currency =
     /\b([A-Z]{3})\b/.exec(value.toUpperCase())?.[1] ?? (/zł/i.test(value) ? 'PLN' : null);
-  const digits = value.replace(/[^\d.,-]/g, '');
-  // "1.299,00" or "1,299.00": the last separator is the decimal one.
-  const lastSep = Math.max(digits.lastIndexOf(','), digits.lastIndexOf('.'));
-  const normal =
-    lastSep >= 0 && digits.length - lastSep - 1 <= 2
-      ? `${digits.slice(0, lastSep).replace(/[.,]/g, '')}.${digits.slice(lastSep + 1)}`
-      : digits.replace(/[.,]/g, '');
-  const price = Number(normal);
-  const ok = normal !== '' && Number.isFinite(price) && price >= 0;
-  return { price: ok ? price : null, currency: ok ? currency : null };
+  return { price, currency };
 }
+
+/** What a row keeps of a price. */
+const priced = ({ price, currency, unclear }: Price) => ({
+  price,
+  currency,
+  ...(unclear && { priceUnclear: unclear }),
+});
+
+/** The sale price when the feed has one, even if unreadable: the regular one would be wrong. */
+const saleOr = (sale: Price, regular: Price) =>
+  sale.price !== null || sale.unclear ? sale : regular;
 
 const int = (value: string | null): number | null => {
   if (value === null) return null;
@@ -133,7 +169,6 @@ function googleRows(xml: string): RawRow[] {
   return list.map(({ inner }) => {
     const sale = parsePrice(field(inner, 'g:sale_price'));
     const regular = parsePrice(field(inner, 'g:price', 'price'));
-    const priced = sale.price !== null ? sale : regular;
     const availability = field(inner, 'g:availability')?.toLowerCase().replace(/_/g, ' ') ?? null;
     const sku = clean(field(inner, 'g:mpn'));
     return {
@@ -142,8 +177,7 @@ function googleRows(xml: string): RawRow[] {
       ean: clean(field(inner, 'g:gtin', 'g:ean')),
       sku,
       brand: clean(field(inner, 'g:brand')),
-      price: priced.price,
-      currency: priced.currency,
+      ...priced(saleOr(sale, regular)),
       stock: availability === 'out of stock' ? 0 : null,
       description: clean(field(inner, 'g:description', 'description', 'summary')),
       imageUrl: clean(field(inner, 'g:image_link')),
@@ -160,15 +194,13 @@ function ceneoRows(xml: string): RawRow[] {
       ]),
     );
     const main = blocks(inner, 'main')[0];
-    const { price, currency } = parsePrice(attr(attrs, 'price'));
     return {
       key: clean(attr(attrs, 'id')),
       name: field(inner, 'name') ?? '',
       ean: clean(attributes.get('ean') ?? attributes.get('gtin')),
       sku: clean(attributes.get('kod_producenta') ?? attributes.get('sku')),
       brand: clean(attributes.get('producent') ?? attributes.get('marka')),
-      price,
-      currency,
+      ...priced(parsePrice(attr(attrs, 'price'))),
       stock: int(attr(attrs, 'stock')),
       description: clean(field(inner, 'desc')),
       imageUrl: main ? attr(main.attrs, 'url') : null,
@@ -214,7 +246,7 @@ export function parseCsv(text: string, separator: string): string[][] {
 }
 
 /** Column names sellers use (Polish and English, any case, spaces/underscores ignored). */
-const COLUMNS: Record<Exclude<keyof FeedRow, 'currency'>, string[]> = {
+const COLUMNS: Record<Exclude<keyof FeedRow, 'currency' | 'priceUnclear'>, string[]> = {
   key: ['id', 'productid', 'idproduktu'],
   name: ['name', 'nazwa', 'title', 'tytul', 'nazwaproduktu'],
   ean: ['ean', 'gtin', 'kodkreskowy', 'barcode', 'ean13'],
@@ -234,6 +266,9 @@ const columnKey = (header: string) =>
     .replace(/ł/g, 'l')
     .replace(/[^a-z0-9]/g, '');
 
+/** The first of the named columns that has something in this row. */
+type Cell = (row: string[], ...columns: string[]) => string | null;
+
 function csvRows(raw: string): RawRow[] {
   const text = raw.replace(/\r\n?/g, '\n');
   const firstLine = text.split(/\r?\n/, 1)[0] ?? '';
@@ -243,6 +278,18 @@ function csvRows(raw: string): RawRow[] {
   const [header, ...body] = parseCsv(text, separator);
   if (!header) return [];
   const keys = header.map(columnKey);
+  const has = (...names: string[]) => names.some((name) => keys.includes(name));
+  const named: Cell = (row, ...columns) => {
+    for (const column of columns) {
+      const value = clean(row[keys.indexOf(column)]);
+      if (value) return value;
+    }
+    return null;
+  };
+  if (has('handle', 'urlhandle') && has('title'))
+    return shopifyRows(body, named, has('variantinventorytracker', 'inventorytracker'));
+  if (has('regularprice') && has('name') && !has(...COLUMNS.price)) return wooRows(body, named);
+
   const index = (what: keyof typeof COLUMNS) => keys.findIndex((k) => COLUMNS[what].includes(k));
   const at = Object.fromEntries(
     (Object.keys(COLUMNS) as (keyof typeof COLUMNS)[]).map((k) => [k, index(k)]),
@@ -251,20 +298,145 @@ function csvRows(raw: string): RawRow[] {
     at[what] >= 0 ? clean(row[at[what]]) : null;
   return body.map((row) => {
     const sku = cell(row, 'sku');
-    const { price, currency } = parsePrice(cell(row, 'price'));
     return {
       key: cell(row, 'key') ?? sku ?? cell(row, 'ean'),
       name: cell(row, 'name') ?? '',
       ean: cell(row, 'ean'),
       sku,
       brand: cell(row, 'brand'),
-      price,
-      currency,
+      ...priced(parsePrice(cell(row, 'price'))),
       stock: int(cell(row, 'stock')),
       description: cell(row, 'description'),
       imageUrl: cell(row, 'imageUrl'),
     };
   });
+}
+
+/**
+ * Shopify's product export, with its older column names ("Variant SKU") and the newer ones
+ * ("SKU"). Each variant has a row; only the first row of a product (same handle) has the title,
+ * vendor and description. Further pictures have rows with nothing but the handle and the picture.
+ */
+function shopifyRows(body: string[][], cell: Cell, tracked: boolean): RawRow[] {
+  // Shopify writes codes as '590… so that a spreadsheet does not turn them into numbers.
+  const code = (...value: Parameters<Cell>) => clean(cell(...value)?.replace(/^'/, ''));
+  const handleOf = (row: string[]) => cell(row, 'handle', 'urlhandle');
+  const skuOf = (row: string[]) => code(row, 'variantsku', 'sku');
+  const eanOf = (row: string[]) =>
+    code(row, 'variantbarcode', 'barcode', 'barcodes')?.split(/[,;|]/)[0]?.trim() || null;
+  const priceOf = (row: string[]) => cell(row, 'variantprice', 'price');
+  const optionsOf = (row: string[]) =>
+    ['option1value', 'option2value', 'option3value'].flatMap((column) => cell(row, column) ?? []);
+
+  const products = new Map<string, string[]>();
+  for (const row of body) {
+    const handle = handleOf(row);
+    if (handle && cell(row, 'title') && !products.has(handle)) products.set(handle, row);
+  }
+  const variants = body.filter(
+    (row) =>
+      cell(row, 'title') || skuOf(row) || eanOf(row) || priceOf(row) || optionsOf(row).length > 0,
+  );
+  const skuUses = new Map<string, number>();
+  for (const row of variants) {
+    const sku = skuOf(row);
+    if (sku) skuUses.set(sku, (skuUses.get(sku) ?? 0) + 1);
+  }
+
+  return variants.map((row) => {
+    const handle = handleOf(row);
+    const main = (handle && products.get(handle)) || row;
+    const title = cell(main, 'title');
+    const options = optionsOf(row).filter((value) => value !== 'Default Title');
+    const sku = skuOf(row);
+    // Shopify allows variants without an SKU, and several with the same one.
+    const own = handle ? [handle, ...options].join('/') : null;
+    const key = sku && skuUses.get(sku) === 1 ? sku : own;
+    return {
+      key: key && key.length > 64 ? createHash('sha256').update(key).digest('hex') : key,
+      name: title ? [title, ...options].join(' · ') : '',
+      ean: eanOf(row),
+      sku,
+      brand: cell(main, 'vendor'),
+      ...priced(parsePrice(priceOf(row))),
+      stock:
+        // Not counted by Shopify: the quantity there is a meaningless 0.
+        tracked && !cell(row, 'variantinventorytracker', 'inventorytracker')
+          ? null
+          : int(cell(row, 'variantinventoryqty', 'inventoryquantity')),
+      description: cell(main, 'bodyhtml', 'description'),
+      imageUrl:
+        cell(row, 'variantimage', 'variantimageurl') ?? cell(main, 'imagesrc', 'productimageurl'),
+    };
+  });
+}
+
+/**
+ * WooCommerce's product export. A "variable" product is only the common part of its "variation"
+ * rows, which name it in "Parent" by SKU or as "id:12".
+ */
+function wooRows(body: string[][], cell: Cell): RawRow[] {
+  const types = (row: string[]) =>
+    (cell(row, 'type') ?? '').split(',').map((type) => type.trim().toLowerCase());
+  const products = new Map<string, string[]>();
+  for (const row of body) {
+    if (types(row).includes('variation')) continue;
+    const id = cell(row, 'id');
+    const sku = cell(row, 'sku');
+    if (id) products.set(`id:${id}`, row);
+    if (sku) products.set(sku, row);
+  }
+  const parentOf = (row: string[]) =>
+    types(row).includes('variation') ? products.get(cell(row, 'parent') ?? '') : undefined;
+  const parents = new Set(body.map(parentOf));
+  // Lists are joined with commas; a comma inside a value is written as "\,".
+  const first = (list: string | null) =>
+    clean(list?.split(/(?<!\\),/)[0]?.replace(/\\,/g, ',')) ?? null;
+  const today = new Date().toISOString().slice(0, 10);
+
+  return body
+    .filter((row) => !parents.has(row))
+    .map((row) => {
+      const parent = parentOf(row);
+      const parentName = parent ? cell(parent, 'name') : null;
+      let name = cell(row, 'name') ?? parentName ?? '';
+      if (parentName && name === parentName) {
+        const options = [1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(
+          (n) => first(cell(row, `attribute${n}values`)) ?? [],
+        );
+        name = [name, ...options].join(' · ');
+      }
+      const stock = cell(row, 'stock');
+      return {
+        key: cell(row, 'id') ?? cell(row, 'sku') ?? cell(row, 'gtinupceanorisbn'),
+        name,
+        ean: cell(row, 'gtinupceanorisbn'),
+        sku: cell(row, 'sku'),
+        brand: cell(row, 'brand', 'brands') ?? (parent ? cell(parent, 'brand', 'brands') : null),
+        ...priced(wooPrice(row, cell, today)),
+        stock:
+          cell(row, 'instock') === '0'
+            ? 0
+            : int(stock === 'parent' && parent ? cell(parent, 'stock') : stock),
+        description:
+          cell(row, 'description', 'shortdescription') ??
+          (parent ? cell(parent, 'description', 'shortdescription') : null),
+        imageUrl: first(cell(row, 'images')) ?? (parent ? first(cell(parent, 'images')) : null),
+      };
+    });
+}
+
+/** The sale price while the sale lasts (both days included), otherwise the regular one. */
+function wooPrice(row: string[], cell: Cell, today: string): Price {
+  const regular = parsePrice(cell(row, 'regularprice'));
+  const sale = parsePrice(cell(row, 'saleprice'));
+  if (sale.price === null) return saleOr(sale, regular);
+  const from = cell(row, 'datesalepricestarts')?.slice(0, 10);
+  const to = cell(row, 'datesalepriceends')?.slice(0, 10);
+  for (const day of [from, to])
+    if (day && !/^\d{4}-\d{2}-\d{2}$/.test(day))
+      return { price: null, currency: null, unclear: true };
+  return (from && today < from) || (to && today > to) ? regular : sale;
 }
 
 const withoutBom = (text: string) => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);

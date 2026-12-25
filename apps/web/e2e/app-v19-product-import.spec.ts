@@ -159,3 +159,65 @@ test('imports a file without Base and reports unreadable rows', async ({ page })
   await expect(dialog.getByText(w.skipped + ' · 1')).toBeVisible();
   expect(imported).toEqual({ items: [{ key: '1', inSalonShop: false, online: true }] });
 });
+
+for (const locale of ['ru', 'pl', 'en', 'uk'] as const) {
+  test.describe('V19 lost connection ' + locale, () => {
+    test.use({ locale, isMobile: true, viewport: { width: 320, height: 844 } });
+    test('keeps the loaded count and goes on from the failed batch', async ({ page }) => {
+      const t = DICTIONARIES[locale];
+      const w = importWords[locale];
+      await installAuditSession(page, 'owner');
+      await page.route(root + 'base', (route) => route.fulfill({ json: { connected: false } }));
+      const rows = Array.from({ length: 501 }, (_, i) => ({
+        name: 'Wax ' + i,
+        priceGrosze: 1000,
+        stock: 1,
+        key: 'k' + i,
+      }));
+      await page.route(root + 'feed', (route) =>
+        route.fulfill({ json: { feedId: 'file', unreadable: 0, products: rows } }),
+      );
+      const sent: string[][] = [];
+      await page.route(root + 'feed/file/import', (route) => {
+        const keys = route
+          .request()
+          .postDataJSON()
+          .items.map((item: { key: string }) => item.key);
+        sent.push(keys);
+        if (sent.length === 2) return route.abort();
+        const skipped =
+          sent.length === 1
+            ? ['PRICE_UNCLEAR', 'CARD_UNLINKED', 'CATALOG_REVIEW'].map((reason, i) => ({
+                key: 'k' + i,
+                reason,
+              }))
+            : [];
+        return route.fulfill({
+          json: { created: keys.length - skipped.length, updated: 0, skipped },
+        });
+      });
+      await page.goto(url());
+      await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
+      await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+      await openImport(page, locale);
+      const dialog = page.getByRole('dialog');
+      const picker = page.waitForEvent('filechooser');
+      await dialog.getByRole('radio', { name: w.file }).click();
+      await (
+        await picker
+      ).setFiles({ name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU,Name\n1,a') });
+      await dialog.getByRole('button', { name: w.next }).click();
+      await dialog.getByRole('button', { name: fill(w.submit, { n: '501' }) }).click();
+      await expect(dialog.getByText(w.loaded + ' · 497')).toBeVisible();
+      await expectAuditTextFits(dialog);
+      await dialog.getByRole('button', { name: t.retry, exact: true }).click();
+      await expect(dialog.getByText(w.loaded + ' · 498')).toBeVisible();
+      await expect(dialog.getByText(w.skipped + ' · 3')).toBeVisible();
+      for (const reason of ['PRICE_UNCLEAR', 'CARD_UNLINKED', 'CATALOG_REVIEW'] as const)
+        await expect(dialog.getByText(w[reason] + ' · 1')).toBeVisible();
+      await expectAuditTextFits(dialog);
+      expect(sent.map((keys) => keys.length)).toEqual([500, 1, 1]);
+      expect(sent[2]).toEqual(sent[1]);
+    });
+  });
+}

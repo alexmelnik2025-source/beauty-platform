@@ -18,6 +18,7 @@ export interface SellerProductInput {
   priceGrosze: number;
   currency: string;
   stockQuantity: number | null;
+  /** Where clients see a new product. On one already there `false` hides nothing. */
   inSalonShop: boolean;
   online: boolean;
   /** Written as the note of stock changes: "Base" or "Plik". */
@@ -142,8 +143,8 @@ export async function upsertSellerProduct(
           barcode,
           externalRef: p.externalRef,
           catalogProductId,
-          inSalonShop: p.inSalonShop,
-          inMarketplace: p.online,
+          inSalonShop: p.inSalonShop || !!existing?.inSalonShop,
+          inMarketplace: p.online || !!existing?.inMarketplace,
         } satisfies Prisma.ProductUncheckedUpdateInput;
         if (existing) {
           const changes = { ...managed.forProduct(data), externalRef: p.externalRef };
@@ -180,6 +181,17 @@ export async function upsertSellerProduct(
   // Throw outside the transaction so the review survives the rejected write.
   if (!result) throw new AppException(409, 'CATALOG_REVIEW', 'EAN submitted for review');
   return result;
+}
+
+/** Errors about one product only: the import skips it (nothing of it is written) and goes on. */
+export const PRODUCT_CONFLICTS = ['CARD_UNLINKED', 'CATALOG_REVIEW'] as const;
+
+/** Why this product was refused; any other error stops the import. */
+export function productConflict(error: unknown): (typeof PRODUCT_CONFLICTS)[number] {
+  const reason =
+    error instanceof AppException && PRODUCT_CONFLICTS.find((code) => code === error.code);
+  if (!reason) throw error;
+  return reason;
 }
 
 /** The pieces the seller's system reports, written down as a correction (task 440's history). */
