@@ -164,6 +164,19 @@ export const clientExportSchema = responseSchema(
     favorites: z
       .array(z.strictObject({ salon: z.string(), since: z.string() }))
       .describe('Task 617: salons the client marked as favorite'),
+    basket: z
+      .array(
+        z.strictObject({
+          product: z.string(),
+          salon: z.string(),
+          quantity: z.number().int(),
+          priceGrosze: z.number().int(),
+          currency: z.string(),
+          addedAt: z.string(),
+          pickupAt: z.string().nullable(),
+        }),
+      )
+      .describe('Task A19L: the client’s Market basket, with the prices last shown'),
     sessions: z
       .array(exportSessionSchema)
       .describe('Task 617: where the client is signed in right now (no tokens)'),

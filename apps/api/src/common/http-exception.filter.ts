@@ -27,6 +27,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     if (exception instanceof AppException) {
       response.status(exception.getStatus()).json({
+        ...exception.data,
         error: {
           code: exception.code,
           message: exception.message,
