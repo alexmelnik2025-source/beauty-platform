@@ -103,7 +103,9 @@ export const baseIntegrationSchema = responseSchema(
     lastErrorCode: z
       .string()
       .nullable()
-      .describe('The last import or renewal failed with this code; null = it went well'),
+      .describe(
+        'The last import or renewal failed with this code (OTHER_MARKET = it only skipped some products); null = it went well',
+      ),
     importedProducts: z.number().int().describe('Products of the salon that came from Base'),
     orders: z
       .strictObject({
@@ -235,7 +237,7 @@ const syncRun = z.strictObject({
     .string()
     .nullable()
     .describe(
-      'null = went well; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, …',
+      'null = went well; OTHER_MARKET = products saved for another country or currency were skipped, the rest renewed; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, …',
     ),
   errorMessage: z.string().nullable(),
 });

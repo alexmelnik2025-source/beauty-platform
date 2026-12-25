@@ -156,6 +156,7 @@ export const pl = {
       'Base nie przyjął tego tokenu. Skopiuj go jeszcze raz z Base → Moje konto → API.',
     BASE_ERROR: 'Base zwrócił błąd. Spróbuj za chwilę.',
     BASE_UNREACHABLE: 'Base nie odpowiada. Spróbuj za chwilę.',
+    OTHER_MARKET: 'Pominięto produkty zapisane dla innego kraju lub waluty.',
     BASE_RECONNECT: 'Wklej token API z Base jeszcze raz.',
     BASE_NOT_CONNECTED: 'Najpierw połącz Base tokenem API.',
     BASE_NOT_CONFIGURED: 'Najpierw wybierz katalog, grupę cen i magazyn.',

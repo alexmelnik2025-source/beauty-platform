@@ -157,6 +157,7 @@ export const en: Dict = {
       'Base did not accept this token. Copy it again from Base → My account → API.',
     BASE_ERROR: 'Base returned an error. Try again in a moment.',
     BASE_UNREACHABLE: 'Base is not answering. Try again in a moment.',
+    OTHER_MARKET: 'Skipped products saved for another country or currency.',
     BASE_RECONNECT: 'Paste the Base API token again.',
     BASE_NOT_CONNECTED: 'Connect Base with its API token first.',
     BASE_NOT_CONFIGURED: 'Choose the catalogue, price group and warehouse first.',
