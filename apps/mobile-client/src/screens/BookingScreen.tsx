@@ -744,6 +744,12 @@ export function BookingScreen(props: {
   /** Task 180e: signed in - no code; the visit is booked with the session's email. */
   async function confirmSignedIn(payNoticeAccepted = false) {
     if (!person || !ready || !hold || submitting.current || promo.checking) return;
+    // Show the checked price or rejection before the client confirms it.
+    if (promo.code.trim() && !promo.problem) {
+      promo.apply();
+      scroll.current?.scrollTo({ y: promoTop.current, animated: false });
+      return;
+    }
     setInvalidWish(undefined);
     setError('');
     setInvalidContact(null);
