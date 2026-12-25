@@ -1,4 +1,4 @@
-import { ApiError } from './api';
+import { ApiError, type PermissionCatalog } from './api';
 
 /** A failed write may already have reached the server. Only reads wait for a retry. */
 export class OfflineError extends Error {}
@@ -28,6 +28,12 @@ type Notice = { retry?: () => void; retrying?: boolean };
 type WaitingRead = (retry: boolean) => void;
 
 export class BusinessNetwork {
+  access?: {
+    resource: string;
+    initial?: PermissionCatalog['me'];
+    refresh: () => void;
+  };
+
   private notice: Notice | null = null;
   private listeners = new Set<() => void>();
   private waiting = new Map<WaitingRead, string | undefined>();
@@ -123,6 +129,7 @@ export class BusinessNetwork {
       this.reset();
     }
     const scope = this.scope;
+    const access = this.access;
     const screenRead = retryable && signal ? screenRetries.get(signal) : undefined;
     let offered = false;
     const offerScreenRetry = () => {
@@ -138,10 +145,21 @@ export class BusinessNetwork {
       const attempt = ++this.attempt;
       try {
         const value = await read();
+        if (access && resource === access.resource && !signal?.aborted) {
+          access.initial ??= (value as PermissionCatalog).me;
+        }
         if (!signal?.aborted && scope === this.scope) this.recovered(attempt, resource);
         return value;
       } catch (error) {
         if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) throw error;
+        if (
+          error instanceof ApiError &&
+          error.status === 403 &&
+          access &&
+          access === this.access &&
+          resource !== access.resource
+        )
+          access.refresh();
         if (scope !== this.scope) throw error instanceof ApiError ? error : new OfflineError();
         if (error instanceof ApiError) {
           this.recovered(attempt, resource);
