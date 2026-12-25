@@ -454,12 +454,13 @@ function StaffGrid(
       return;
     }
     const staffId = target.person.id;
-    const next = resize
-      ? { start: item.start, end: resizeEnd(item, dy / scale, step) }
-      : shiftStart(
-          item,
-          Math.abs(dy) <= 4 ? item.start : Math.round((item.start + dy / scale) / step) * step,
-        );
+    // A slight drift during a hold must not snap an existing off-grid time.
+    const next =
+      Math.abs(dy) <= 4
+        ? { start: item.start, end: item.end }
+        : resize
+          ? { start: item.start, end: resizeEnd(item, dy / scale, step) }
+          : shiftStart(item, Math.round((item.start + dy / scale) / step) * step);
     setFailure(null);
     setPreview(null);
     if (!released) {
@@ -468,8 +469,7 @@ function StaffGrid(
     }
     dragging.current = false;
     props.lift(null);
-    if (staffId === person.id && (dy === 0 || (next.start === item.start && next.end === item.end)))
-      return;
+    if (staffId === person.id && next.start === item.start && next.end === item.end) return;
     void save(item, next, resize, staffId, target.items);
   }
   async function save(
@@ -740,7 +740,8 @@ function StaffGrid(
             testID={visit && !hidden ? 'calendar-visit-' + item.id : undefined}
             aria-hidden={hidden}
             pointerEvents={active?.saving ? 'none' : 'auto'}
-            key={item.id + '/' + item.start}
+            // Remount the gesture if another admin edits the held card during a refresh.
+            key={[item.id, item.start, visit?.version ?? item.block?.version].join('/')}
             style={[
               styles.lane,
               styles.item,
