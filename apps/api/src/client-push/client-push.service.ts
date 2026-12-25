@@ -112,11 +112,13 @@ export class ClientPushService implements OnModuleInit, OnModuleDestroy {
       createdAt: new Date(),
     };
     await this.prisma.$transaction(async (tx) => {
-      await tx.clientPushDevice.upsert({
-        where: { token: input.token },
-        create: { token: input.token, ...data },
-        update: data,
-      });
+      // Serialize the cap per person and transfers of one token between accounts.
+      await tx.$queryRaw`SELECT id FROM person WHERE id = ${client.personId}::uuid FOR NO KEY UPDATE`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${input.token}, 0))`;
+      // Each registration has its own id. Old receipts cascade away and any
+      // response already in flight can only affect the previous registration.
+      await tx.clientPushDevice.deleteMany({ where: { token: input.token } });
+      await tx.clientPushDevice.create({ data: { token: input.token, ...data } });
       const older = await tx.clientPushDevice.findMany({
         where: { personId: client.personId },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -124,7 +126,9 @@ export class ClientPushService implements OnModuleInit, OnModuleDestroy {
         select: { id: true },
       });
       if (older.length > 0) {
-        await tx.clientPushDevice.deleteMany({ where: { id: { in: older.map((o) => o.id) } } });
+        await tx.clientPushDevice.deleteMany({
+          where: { personId: client.personId, id: { in: older.map((o) => o.id) } },
+        });
       }
     });
   }
@@ -149,7 +153,10 @@ export class ClientPushService implements OnModuleInit, OnModuleDestroy {
 
   private async deliver(notice: ClientPushNotice): Promise<number> {
     const devices = await this.prisma.clientPushDevice.findMany({
-      where: { person: { email: notice.email.toLowerCase() } },
+      where: {
+        session: { expiresAt: { gt: new Date() } },
+        person: { email: notice.email.toLowerCase() },
+      },
       select: { id: true, token: true, locale: true },
       orderBy: { id: 'asc' },
     });
@@ -193,13 +200,17 @@ export class ClientPushService implements OnModuleInit, OnModuleDestroy {
       await this.prisma.clientPushDevice.deleteMany({ where: { id: { in: gone } } });
     }
     if (reached.length > 0) {
-      await this.prisma.clientPushDevice.updateMany({
-        where: { id: { in: reached } },
-        data: { lastSuccessAt: new Date() },
+      await this.prisma.$transaction(async (tx) => {
+        // Lock only registrations that still exist before linking the tickets.
+        const current = await tx.clientPushDevice.updateManyAndReturn({
+          where: { id: { in: reached } },
+          data: { lastSuccessAt: new Date() },
+          select: { id: true },
+        });
+        const ids = new Set(current.map((d) => d.id));
+        const data = receipts.filter((t) => ids.has(t.deviceId));
+        if (data.length) await tx.clientPushTicket.createMany({ data, skipDuplicates: true });
       });
-    }
-    if (receipts.length > 0) {
-      await this.prisma.clientPushTicket.createMany({ data: receipts, skipDuplicates: true });
     }
     return accepted;
   }

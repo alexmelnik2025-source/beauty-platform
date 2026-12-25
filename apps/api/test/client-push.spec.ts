@@ -189,6 +189,40 @@ async function completedWith(
 }
 
 describe('client push devices', () => {
+  it('C45: an expired session no longer receives visit details', async () => {
+    await register(await signIn(), { token: TOKEN, platform: 'ios' });
+    await ctx.prisma.clientSession.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+    await book(10);
+    await drain();
+    expect(ctx.clientPush.to(TOKEN)).toEqual([]);
+  });
+
+  it('C45: a late gone receipt cannot remove a new login on the same phone', async () => {
+    await register(await signIn(), { token: TOKEN, platform: 'ios' });
+    await book(10);
+    await drain();
+    expect(await ctx.prisma.clientPushTicket.count()).toBe(1);
+    await register(await signIn('bob@example.com'), { token: TOKEN, platform: 'ios' });
+    await book(12);
+    await drain();
+    // Only the original visit, never the first account's next visit.
+    expect(ctx.clientPush.to(TOKEN)).toHaveLength(1);
+    ctx.clientPush.goneLater.add(TOKEN);
+    await ctx.app.get(ClientPushService).checkReceipts(new Date(Date.now() + 16 * 60_000));
+    expect(
+      await ctx.prisma.clientPushDevice.count({ where: { person: { email: 'bob@example.com' } } }),
+    ).toBe(1);
+  });
+
+  it('C45: simultaneous registrations keep at most ten phones', async () => {
+    const auth = await signIn();
+    const add = (i: number) =>
+      register(auth, { token: `ExpoPushToken[ClientPhone${i}]`, platform: 'ios' });
+    for (let i = 0; i < 9; i++) await add(i);
+    await Promise.all([add(9), add(10), add(11), add(12)]);
+    expect(await ctx.prisma.clientPushDevice.count()).toBe(10);
+  });
+
   it('registers, dedupes by token, and unregisters own phones only', async () => {
     const anna = await signIn();
     await register(anna, { token: TOKEN, platform: 'ios', locale: 'en' });
