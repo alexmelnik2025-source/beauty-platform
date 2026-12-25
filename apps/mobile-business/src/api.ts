@@ -125,6 +125,8 @@ export type SalonPhoto = components['schemas']['Photo'];
 export type SalonProfileSteps = components['schemas']['SalonProfileSteps'];
 export type PortfolioPhotos = components['schemas']['PortfolioPhotos'];
 export type ServiceList = components['schemas']['ServiceList'];
+export type PromoCodeList = components['schemas']['PromoCodeList'];
+export type PromoTerms = Omit<PromoCodeList[number], 'status' | 'uses' | 'id' | 'version'>;
 /** Task 99: cheaper hours of the salon (happy hours). */
 export type HappyHours = components['schemas']['HappyHours'];
 /** One rule as the server takes it (the whole list is saved at once). */
@@ -2162,6 +2164,26 @@ export class BusinessApi {
     );
   }
 
+  promoCodes(org: string, loc: string, signal: AbortSignal) {
+    return this.authed<PromoCodeList>('GET', promoPath(org, loc), undefined, signal);
+  }
+
+  savePromoCode(org: string, loc: string, terms: PromoTerms, current?: PromoCodeList[number]) {
+    const path = promoPath(org, loc);
+    return current
+      ? this.authed<PromoCodeList>('PUT', path + '/' + enc(current.id), {
+          ...terms,
+          version: current.version,
+        })
+      : this.authed<PromoCodeList>('POST', path, terms);
+  }
+
+  stopPromoCode(org: string, loc: string, code: PromoCodeList[number]) {
+    return this.authed<PromoCodeList>('PUT', promoPath(org, loc) + '/' + enc(code.id) + '/stop', {
+      version: code.version,
+    });
+  }
+
   /** Task 99: the salon's happy hours (everyone who works there may read them). */
   happyHours(orgId: string, locationId: string, signal?: AbortSignal): Promise<HappyHours> {
     return this.authed<HappyHours>(
@@ -2920,6 +2942,8 @@ function apiError(status: number, data: unknown): ApiError {
 }
 
 const enc = encodeURIComponent;
+const promoPath = (org: string, loc: string) =>
+  `/v1/organizations/${enc(org)}/locations/${enc(loc)}/promo-codes`;
 const shippingOrdersPath = (org: string, loc: string) =>
   `/v1/organizations/${enc(org)}/locations/${enc(loc)}/shop/orders`;
 const photosPath = (org: string, loc: string) =>

@@ -1,3 +1,4 @@
+import { promoLine } from '../promoCodes';
 import { useEffect, useState } from 'react';
 import { BackHandler, useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { AppointmentDetail, BusinessApi, Checkout, Locale } from '../api';
@@ -182,6 +183,9 @@ export function VisitCheckout({
         <>
           <Card>
             {line(visit.service.name, price, true)}
+            {visit.promoCode ? (
+              <Text style={s.text}>{promoLine(visit.promoCode, locale)}</Text>
+            ) : null}
             <Text style={s.muted}>
               {visit.staff.displayName} · {visit.time}
             </Text>
@@ -197,12 +201,14 @@ export function VisitCheckout({
               expanded={adding}
               onPress={() => setAdding(!adding)}
             />
-            <Button
-              kind="link"
-              compact
-              label={w.discount}
-              onPress={() => setDiscount(discount === undefined ? '' : undefined)}
-            />
+            {!visit.promoCode && (
+              <Button
+                kind="link"
+                compact
+                label={w.discount}
+                onPress={() => setDiscount(discount === undefined ? '' : undefined)}
+              />
+            )}
           </View>
           {adding ? (
             <Card>

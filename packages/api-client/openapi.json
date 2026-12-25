@@ -5486,6 +5486,325 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/promo-codes": {
+      "get": {
+        "operationId": "PromoCodesController_list",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoCodeList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "services"
+        ]
+      },
+      "post": {
+        "operationId": "PromoCodesController_create",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "percent": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "amountGrosze": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "serviceIds": {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "validUntil": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "percent",
+                  "amountGrosze",
+                  "serviceIds",
+                  "validUntil"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoCodeList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "services"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/promo-codes/{promoId}": {
+      "put": {
+        "operationId": "PromoCodesController_edit",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "promoId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "percent": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "amountGrosze": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "serviceIds": {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "validUntil": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "code",
+                  "percent",
+                  "amountGrosze",
+                  "serviceIds",
+                  "validUntil",
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoCodeList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "services"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/promo-codes/{promoId}/stop": {
+      "put": {
+        "operationId": "PromoCodesController_stop",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "promoId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoCodeList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "services"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/staff-prices": {
       "get": {
         "operationId": "StaffPricesController_list",
@@ -5889,6 +6208,62 @@
         ]
       }
     },
+    "/v1/public/holds/{holdId}/promo-code": {
+      "post": {
+        "operationId": "PublicBookingController_previewPromo",
+        "parameters": [
+          {
+            "name": "holdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "holdToken": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 200
+                  },
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "holdToken",
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoQuote"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public booking"
+        ]
+      }
+    },
     "/v1/public/holds/{holdId}/confirm": {
       "post": {
         "description": "Returns manageToken for the \"manage my appointment\" link (also sent by email). signIn=true (web): also signs the client in to \"My visits\" on this device — the session cookie is set and signedIn is true; accountCreated says the email had no account before. \"Dodaj produkt do wizyty\": products (optional, up to 10) are put aside for the visit; the response lists what happened to each, and the booking succeeds even if some could not be.",
@@ -6008,6 +6383,25 @@
                         "productId"
                       ]
                     }
+                  },
+                  "promoCode": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "expectedTotalGrosze": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "code"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -12192,6 +12586,67 @@
         ]
       }
     },
+    "/v1/client/holds/{holdId}/promo-code": {
+      "post": {
+        "operationId": "ClientController_previewPromo",
+        "parameters": [
+          {
+            "name": "holdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "holdToken": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 200
+                  },
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "holdToken",
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoQuote"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "client app"
+        ]
+      }
+    },
     "/v1/client/holds/{holdId}/confirm": {
       "post": {
         "description": "For a client signed in to \"My visits\": the session proved the email, so no code is sent. The email comes from the session. Same rules as the code step (salon terms, cancellation guard, wishes, emails); signedIn is always true. Loyalty (owner 30.11.2026): only a visit confirmed here with a session of the client app (clientType \"mobile\", Bearer token) earns stamps or points; a website (cookie) session, the code step or the hold's channel never do. \"Dodaj produkt do wizyty\": products (optional, up to 10) are put aside for the visit, as in the code step; the response lists what happened to each.",
@@ -12336,6 +12791,25 @@
                         "productId"
                       ]
                     }
+                  },
+                  "promoCode": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "expectedTotalGrosze": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "code"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -12865,6 +13339,67 @@
                 },
                 "required": [
                   "amountGrosze"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAppointment"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/appointments/{id}/promo-code": {
+      "put": {
+        "operationId": "ClientController_usePromo",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "expectedTotalGrosze": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "code"
                 ],
                 "additionalProperties": false
               }
@@ -20900,6 +21435,28 @@
               "no_show"
             ]
           },
+          "promoCode": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "currency": {
+                "type": "string"
+              },
+              "discountGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "code",
+              "currency",
+              "discountGrosze"
+            ],
+            "additionalProperties": false
+          },
           "source": {
             "type": "string",
             "enum": [
@@ -21001,7 +21558,7 @@
           },
           "discountGrosze": {
             "nullable": true,
-            "description": "What loyalty coupons take off priceGrosze (the client pays the difference); null when prices are hidden",
+            "description": "Total discount taken off priceGrosze (the client pays the difference); null when prices are hidden",
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -21319,6 +21876,28 @@
               "no_show"
             ]
           },
+          "promoCode": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "currency": {
+                "type": "string"
+              },
+              "discountGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "code",
+              "currency",
+              "discountGrosze"
+            ],
+            "additionalProperties": false
+          },
           "source": {
             "type": "string",
             "enum": [
@@ -21420,7 +21999,7 @@
           },
           "discountGrosze": {
             "nullable": true,
-            "description": "What loyalty coupons take off priceGrosze (the client pays the difference); null when prices are hidden",
+            "description": "Total discount taken off priceGrosze (the client pays the difference); null when prices are hidden",
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -21874,6 +22453,28 @@
                 "no_show"
               ]
             },
+            "promoCode": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "discountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "code",
+                "currency",
+                "discountGrosze"
+              ],
+              "additionalProperties": false
+            },
             "source": {
               "type": "string",
               "enum": [
@@ -21975,7 +22576,7 @@
             },
             "discountGrosze": {
               "nullable": true,
-              "description": "What loyalty coupons take off priceGrosze (the client pays the difference); null when prices are hidden",
+              "description": "Total discount taken off priceGrosze (the client pays the difference); null when prices are hidden",
               "type": "integer",
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
@@ -22981,6 +23582,28 @@
                   "no_show"
                 ]
               },
+              "promoCode": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "discountGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "code",
+                  "currency",
+                  "discountGrosze"
+                ],
+                "additionalProperties": false
+              },
               "start": {
                 "type": "string"
               },
@@ -23569,6 +24192,28 @@
                     "no_show"
                   ]
                 },
+                "promoCode": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "discountGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "currency",
+                    "discountGrosze"
+                  ],
+                  "additionalProperties": false
+                },
                 "source": {
                   "type": "string",
                   "enum": [
@@ -23670,7 +24315,7 @@
                 },
                 "discountGrosze": {
                   "nullable": true,
-                  "description": "What loyalty coupons take off priceGrosze (the client pays the difference); null when prices are hidden",
+                  "description": "Total discount taken off priceGrosze (the client pays the difference); null when prices are hidden",
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
@@ -24311,6 +24956,28 @@
               "no_show"
             ]
           },
+          "promoCode": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "currency": {
+                "type": "string"
+              },
+              "discountGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "code",
+              "currency",
+              "discountGrosze"
+            ],
+            "additionalProperties": false
+          },
           "start": {
             "type": "string"
           },
@@ -24655,6 +25322,28 @@
                     "completed",
                     "no_show"
                   ]
+                },
+                "promoCode": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "discountGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "currency",
+                    "discountGrosze"
+                  ],
+                  "additionalProperties": false
                 },
                 "start": {
                   "type": "string"
@@ -33868,6 +34557,115 @@
         ],
         "additionalProperties": false
       },
+      "PromoCodeList": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "percent": {
+              "nullable": true,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "amountGrosze": {
+              "nullable": true,
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 10000000
+            },
+            "serviceIds": {
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "validUntil": {
+              "nullable": true,
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991
+            },
+            "id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "uses": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "active",
+                "stopped",
+                "expired"
+              ]
+            }
+          },
+          "required": [
+            "code",
+            "percent",
+            "amountGrosze",
+            "serviceIds",
+            "validUntil",
+            "version",
+            "id",
+            "uses",
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "PromoQuote": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "discountGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "priceGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "totalGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "code",
+          "currency",
+          "discountGrosze",
+          "priceGrosze",
+          "totalGrosze"
+        ],
+        "additionalProperties": false
+      },
       "PublicAppointment": {
         "type": "object",
         "properties": {
@@ -33884,6 +34682,28 @@
               "completed",
               "no_show"
             ]
+          },
+          "promoCode": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "currency": {
+                "type": "string"
+              },
+              "discountGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "code",
+              "currency",
+              "discountGrosze"
+            ],
+            "additionalProperties": false
           },
           "start": {
             "type": "string"

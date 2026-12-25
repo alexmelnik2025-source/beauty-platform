@@ -1,3 +1,4 @@
+import { recheckMovedPromo, promoSnapshotFields } from './visit-promo';
 import { checkout, checkoutLines, extraServices, undoCheckout } from './checkout';
 import { completionCutoffs } from './auto-complete.service';
 import { toWishes } from './visit-wishes';
@@ -493,6 +494,7 @@ export class AppointmentsService {
       bufferMinutes,
     };
     await this.writer.move(appointment, staffId, times, input.version, async (tx, version) => {
+      await recheckMovedPromo(tx, appointment, staffId, input.start, this.happyHours, this.ledger);
       await this.writer.event(tx, appointment.id, 'rescheduled', 'staff', userId, {
         from: appointment.startAt.toISOString(),
         to: times.startAt.toISOString(),
@@ -928,7 +930,10 @@ export class AppointmentsService {
         code: coupon.code,
         name: coupon.name,
         ...(appointment.autoCompletedAt
-          ? { from: appointment.discountGrosze, to: appointment.discountGrosze + discountGrosze }
+          ? {
+              from: appointment.discountGrosze,
+              to: appointment.discountGrosze - appointment.promoDiscountGrosze + discountGrosze,
+            }
           : {}),
         discountGrosze,
       });
@@ -990,7 +995,9 @@ export class AppointmentsService {
       await this.writer.event(tx, appointment.id, 'tier_discount_applied', 'staff', userId, {
         name: tier.name,
         discountPercent: tier.discountPercent,
-        ...(appointment.autoCompletedAt ? { from: 0, to: tier.discountGrosze } : {}),
+        ...(appointment.autoCompletedAt
+          ? { from: appointment.promoDiscountGrosze, to: tier.discountGrosze }
+          : {}),
         discountGrosze: tier.discountGrosze,
       });
     });
@@ -1296,6 +1303,7 @@ export class AppointmentsService {
         : null,
       priceGrosze: prices ? a.priceGrosze : null,
       discountGrosze: prices ? a.discountGrosze : null,
+      ...(prices ? promoSnapshotFields(a) : {}),
       coupons: (coupons.get(a.id) ?? []).map((c) => ({
         ...visitCouponFields(c),
         discountGrosze: prices ? (c.discountGrosze ?? 0) : null,
@@ -1375,6 +1383,8 @@ function toCouponVisit(a: Loaded, version: number): CouponVisit {
     serviceId: a.serviceId,
     customerId: a.customerId,
     priceGrosze: a.priceGrosze,
+    promoDiscountGrosze: a.promoDiscountGrosze,
+    replacedHappyHourPercent: a.replacedHappyHourPercent,
     tierDiscountGrosze: a.tierDiscountGrosze,
     tierName: a.tierName,
     tierDiscountPercent: a.tierDiscountPercent,

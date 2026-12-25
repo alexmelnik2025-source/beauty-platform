@@ -459,3 +459,363 @@ describe('"Dodaj produkt do wizyty": products chosen while booking', () => {
     expect(before.body).not.toHaveProperty('products');
   });
 });
+
+describe('Service promo codes at confirmation', () => {
+  const terms = {
+    code: 'zi ma20',
+    percent: 20,
+    amountGrosze: null,
+    serviceIds: [] as string[],
+    validUntil: null,
+  };
+  const save = (data: object = {}) =>
+    ctx
+      .http()
+      .post(salon.base + '/promo-codes')
+      .set(salon.owner.auth)
+      .send({ ...terms, ...data });
+  const read = () =>
+    ctx
+      .http()
+      .get(salon.base + '/promo-codes')
+      .set(salon.owner.auth)
+      .expect(200);
+  const preview = (h: { holdId: string; holdToken: string }, code = 'ZIMA20') =>
+    ctx
+      .http()
+      .post('/v1/public/holds/' + h.holdId + '/promo-code')
+      .send({ holdToken: h.holdToken, code });
+
+  it('normalizes salon codes, validates terms and services, isolates salons and orders ended codes last', async () => {
+    await save({ code: 'AB 1' }).expect(400);
+    await save({ code: '123456789012345678901' }).expect(400);
+    await save({ code: 'NO-1' }).expect(400);
+    await save({ amountGrosze: 100 }).expect(400);
+    await save({ percent: 101 }).expect(400);
+    await save({ percent: 0 }).expect(400);
+    await save({ serviceIds: [other.serviceId] }).expect(400);
+    await save().expect(201);
+    expectError((await save({ code: ' ZIMA 20 ' }).expect(409)).body, 'PROMO_DUPLICATE');
+    await ctx
+      .http()
+      .get(salon.base + '/promo-codes')
+      .set(other.owner.auth)
+      .expect(404);
+    await ctx
+      .http()
+      .post(other.base + '/promo-codes')
+      .set(other.owner.auth)
+      .send({ ...terms, code: 'OTHER' })
+      .expect(201);
+    await save({ code: 'OLD1', validUntil: '2020-02-01' }).expect(201);
+    expect((await read()).body.map((p: { code: string }) => p.code)).toEqual(['ZIMA20', 'OLD1']);
+    const h = await hold(10);
+    expectError((await preview(h, 'OTHER').expect(409)).body, 'PROMO_NOT_FOUND');
+    expectError((await preview(h, 'old1').expect(409)).body, 'PROMO_EXPIRED');
+    const service = await ctx
+      .http()
+      .post(salon.base + '/services')
+      .set(salon.owner.auth)
+      .send({ name: 'Broda', durationMinutes: 20, priceGrosze: 4000 })
+      .expect(201);
+    await save({ code: 'BRODA', serviceIds: [service.body.id] }).expect(201);
+    expectError((await preview(h, 'BRODA').expect(409)).body, 'PROMO_NOT_FOR_SERVICE');
+  });
+
+  it('quotes without consuming, saves the service discount once and never discounts products', async () => {
+    const productId = await product(salon, {
+      name: 'Pomada',
+      priceGrosze: 5900,
+      inSalonShop: true,
+    });
+    const p = (await save({ serviceIds: [salon.serviceId] }).expect(201)).body[0];
+    const quote = (await preview(await hold(10)).expect(200)).body;
+    expect(quote).toMatchObject({ priceGrosze: 8000, totalGrosze: 6400, discountGrosze: 1600 });
+    expect((await read()).body[0].uses).toBe(0);
+    const res = await book(11, {
+      products: [{ productId, quantity: 2 }],
+      promoCode: { code: 'zIm a20', expectedTotalGrosze: 6400 },
+    });
+    expect(res.body.products[0]).toMatchObject({
+      unitPriceGrosze: 5900,
+      quantity: 2,
+      status: 'reserved',
+    });
+    expect(res.body.appointment.promoCode).toMatchObject({ code: 'ZIMA20', discountGrosze: 1600 });
+    const path = salon.base + '/promo-codes/' + p.id;
+    await ctx
+      .http()
+      .put(path)
+      .set(salon.owner.auth)
+      .send({ ...terms, version: 1, code: 'SNOW', percent: 50 })
+      .expect(200);
+    await ctx
+      .http()
+      .put(path + '/stop')
+      .set(salon.owner.auth)
+      .send({ version: 2 })
+      .expect(200);
+    const visit = (
+      await ctx
+        .http()
+        .get(salon.base + '/appointments/' + res.body.appointment.id)
+        .set(salon.owner.auth)
+        .expect(200)
+    ).body;
+    expect(visit).toMatchObject({
+      priceGrosze: 8000,
+      discountGrosze: 1600,
+      promoCode: { code: 'ZIMA20', discountGrosze: 1600 },
+    });
+    expect((await read()).body[0]).toMatchObject({ uses: 1, status: 'stopped' });
+    expectError((await book(12, { promoCode: { code: 'SNOW' } }, 409)).body, 'PROMO_EXPIRED');
+  });
+
+  it('compares a fixed amount against happy hours at full price, caps it, and rolls back stale confirmations', async () => {
+    await ctx
+      .http()
+      .put(salon.base + '/happy-hours')
+      .set(salon.owner.auth)
+      .send({
+        rules: [
+          { weekdays: [1, 2, 3, 4, 5, 6, 7], start: '09:00', end: '16:00', discountPercent: 25 },
+        ],
+      })
+      .expect(200);
+    await save().expect(201);
+    await save({ code: 'CASH', percent: null, amountGrosze: 3000 }).expect(201);
+    await save({ code: 'FREE', percent: null, amountGrosze: 99999 }).expect(201);
+    const h = await hold(10);
+    expectError((await preview(h).expect(409)).body, 'PROMO_BETTER_DISCOUNT');
+    expect((await preview(h, 'CASH').expect(200)).body.totalGrosze).toBe(5000);
+    expect((await preview(h, 'FREE').expect(200)).body.discountGrosze).toBe(8000);
+    expectError(
+      (await book(11, { promoCode: { code: 'CASH', expectedTotalGrosze: 4000 } }, 409)).body,
+      'PROMO_PRICE_CHANGED',
+    );
+    expect(await ctx.prisma.appointment.count({ where: { status: 'confirmed' } })).toBe(0);
+    const res = await book(12, { promoCode: { code: 'CASH', expectedTotalGrosze: 5000 } });
+    expect(
+      await ctx.prisma.appointment.findUnique({ where: { id: res.body.appointment.id } }),
+    ).toMatchObject({ priceGrosze: 8000, discountGrosze: 3000, happyHourPercent: null });
+  });
+
+  it('admits only one of two simultaneous bookings, returns the right on cancellation but not a no-show', async () => {
+    await save().expect(201);
+    await ctx.http().post('/v1/client/auth/code').send({ email: ANNA, locale: 'pl' }).expect(202);
+    const login = await ctx
+      .http()
+      .post('/v1/client/auth/verify')
+      .send({ email: ANNA, code: lastCode(ANNA), clientType: 'mobile' })
+      .expect(200);
+    const auth = { Authorization: 'Bearer ' + login.body.token };
+    const confirm = (h: Awaited<ReturnType<typeof hold>>) =>
+      ctx
+        .http()
+        .post('/v1/client/holds/' + h.holdId + '/confirm')
+        .set(auth)
+        .send({ ...CLIENT, holdToken: h.holdToken, promoCode: { code: 'ZIMA20' } });
+    const holds = [await hold(10), await hold(11)];
+    const results = await Promise.all(holds.map(confirm));
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expectError(results.find((r) => r.status === 409)!.body, 'PROMO_USED');
+    const id = results.find((r) => r.status === 200)!.body.appointment.id;
+    const url = '/v1/client/appointments/' + id;
+    const retry = await ctx
+      .http()
+      .put(url + '/promo-code')
+      .set(auth)
+      .send({ code: 'zi ma 20' })
+      .expect(200);
+    expect(retry.body.discountGrosze).toBe(1600);
+    expect((await read()).body[0].uses).toBe(1);
+    await ctx
+      .http()
+      .post(url + '/cancel')
+      .set(auth)
+      .send({})
+      .expect(200);
+    expect((await read()).body[0].uses).toBe(0);
+    const next = await confirm(await hold(12)).expect(200);
+    const endAt = new Date(Date.now() - 60000);
+    const missed = await ctx.prisma.appointment.update({
+      where: { id: next.body.appointment.id },
+      data: { startAt: new Date(endAt.getTime() - 30 * 60000), endAt, blockedUntil: endAt },
+    });
+    await ctx
+      .http()
+      .post(salon.base + '/appointments/' + missed.id + '/status')
+      .set(salon.owner.auth)
+      .send({ status: 'no_show', version: missed.version })
+      .expect(200);
+    expectError((await confirm(await hold(13)).expect(409)).body, 'PROMO_USED');
+    expect((await read()).body[0].uses).toBe(1);
+  });
+
+  // 09:00–12:00 is happy hours, the rest of the day is not.
+  const happy = (discountPercent: number) =>
+    ctx
+      .http()
+      .put(salon.base + '/happy-hours')
+      .set(salon.owner.auth)
+      .send({
+        rules: [{ weekdays: [1, 2, 3, 4, 5, 6, 7], start: '09:00', end: '12:00', discountPercent }],
+      })
+      .expect(200);
+  const row = (id: string) => ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
+  const moveBy = {
+    client: (booked: { appointment: { id: string }; manageToken: string }, hour: number) =>
+      ctx
+        .http()
+        .post('/v1/public/appointments/' + booked.manageToken + '/reschedule')
+        .send({ start: at(hour) }),
+    salon: async (booked: { appointment: { id: string } }, hour: number) =>
+      ctx
+        .http()
+        .post(salon.base + '/appointments/' + booked.appointment.id + '/reschedule')
+        .set(salon.owner.auth)
+        .send({ start: at(hour), version: (await row(booked.appointment.id)).version }),
+  };
+  const priceOf = (visit: Awaited<ReturnType<typeof row>>) =>
+    visit.priceGrosze - visit.discountGrosze;
+
+  describe.each(['client', 'salon'] as const)('a move by the %s', (who) => {
+    it('keeps the discount saved at booking when the code was edited, stopped or expired', async () => {
+      const code = (await save({ validUntil: '2099-12-31' }).expect(201)).body[0];
+      const booked = (await book(10, { promoCode: { code: 'ZIMA20' } })).body;
+      const id = booked.appointment.id;
+      const path = salon.base + '/promo-codes/' + code.id;
+      const expectKept = async (hour: number) => {
+        const res = await moveBy[who](booked, hour);
+        expect(res.status).toBe(200);
+        expect(res.body.promoCode).toMatchObject({ code: 'ZIMA20', discountGrosze: 1600 });
+        expect(await row(id)).toMatchObject({
+          startAt: new Date(at(hour)),
+          priceGrosze: 8000,
+          discountGrosze: 1600,
+          promoCodeId: code.id,
+        });
+      };
+      await expectKept(11);
+      // Another name, a bigger discount and other services: only for new visits.
+      const service = await ctx
+        .http()
+        .post(salon.base + '/services')
+        .set(salon.owner.auth)
+        .send({ name: 'Broda', durationMinutes: 20, priceGrosze: 4000 })
+        .expect(201);
+      await ctx
+        .http()
+        .put(path)
+        .set(salon.owner.auth)
+        .send({ ...terms, version: 1, code: 'SNOW', percent: 50, serviceIds: [service.body.id] })
+        .expect(200);
+      await expectKept(12);
+      await ctx.prisma.promoCode.update({
+        where: { id: code.id },
+        data: { validUntil: new Date('2020-01-01') },
+      });
+      await expectKept(13);
+      await ctx
+        .http()
+        .put(path + '/stop')
+        .set(salon.owner.auth)
+        .send({ version: 2 })
+        .expect(200);
+      await expectKept(14);
+      expect((await read()).body[0].uses).toBe(1);
+    });
+
+    it('takes better happy hours instead of the code and gives the right to the code back', async () => {
+      const code = (await save().expect(201)).body[0];
+      const booked = (await book(14, { promoCode: { code: 'ZIMA20' } })).body;
+      await happy(25);
+      await ctx.prisma.promoCode.update({
+        where: { id: code.id },
+        data: { stoppedAt: new Date() },
+      });
+      const res = await moveBy[who](booked, 10);
+      expect(res.status).toBe(200);
+      expect(res.body.promoCode).toBeUndefined();
+      expect(who === 'client' ? res.body.service.priceGrosze : res.body.priceGrosze).toBe(6000);
+      expect(await row(booked.appointment.id)).toMatchObject({
+        priceGrosze: 6000,
+        listPriceGrosze: 8000,
+        happyHourPercent: 25,
+        discountGrosze: 0,
+        promoCodeId: null,
+      });
+      expect((await read()).body[0].uses).toBe(0);
+      await ctx.prisma.promoCode.update({ where: { id: code.id }, data: { stoppedAt: null } });
+      await book(16, { promoCode: { code: 'ZIMA20' } });
+    });
+
+    it('keeps a code that is worth more than happy hours when moved into and out of them', async () => {
+      await happy(10);
+      await save().expect(201);
+      const booked = (await book(14, { promoCode: { code: 'ZIMA20' } })).body;
+      for (const hour of [10, 15]) {
+        const res = await moveBy[who](booked, hour);
+        expect(res.status).toBe(200);
+        expect(res.body.promoCode.discountGrosze).toBe(1600);
+        expect(await row(booked.appointment.id)).toMatchObject({
+          priceGrosze: 8000,
+          discountGrosze: 1600,
+          happyHourPercent: null,
+          // What comes back if a better coupon replaces the code and is then removed.
+          replacedHappyHourPercent: hour === 10 ? 10 : null,
+        });
+      }
+      expect((await read()).body[0].uses).toBe(1);
+    });
+  });
+
+  it('keeps editing a code whose service was deleted, and never opens it to all services', async () => {
+    const service = await ctx
+      .http()
+      .post(salon.base + '/services')
+      .set(salon.owner.auth)
+      .send({ name: 'Broda', durationMinutes: 20, priceGrosze: 4000 })
+      .expect(201);
+    const gone = service.body.id as string;
+    const code = (await save({ serviceIds: [gone] }).expect(201)).body[0];
+    await ctx
+      .http()
+      .delete(salon.base + '/services/' + gone)
+      .set(salon.owner.auth)
+      .expect(204);
+    const edit = (version: number, data: object) =>
+      ctx
+        .http()
+        .put(salon.base + '/promo-codes/' + code.id)
+        .set(salon.owner.auth)
+        .send({ ...terms, version, ...data });
+    const edited = await edit(1, { percent: 30, serviceIds: [gone] }).expect(200);
+    expect(edited.body[0]).toMatchObject({ percent: 30, serviceIds: [gone] });
+    expectError((await preview(await hold(10)).expect(409)).body, 'PROMO_NOT_FOR_SERVICE');
+    const wider = await edit(2, { serviceIds: [gone, salon.serviceId] }).expect(200);
+    expect(wider.body[0].serviceIds).toEqual([gone, salon.serviceId]);
+    // Only what the code already had: not another salon's service, not in a new code.
+    await edit(3, { serviceIds: [gone, other.serviceId] }).expect(400);
+    await save({ code: 'NEW1', serviceIds: [gone] }).expect(400);
+  });
+
+  it('shows the price after the code in the emails', async () => {
+    await save().expect(201);
+    const booked = (await book(10, { promoCode: { code: 'ZIMA20' } })).body;
+    await ctx.app.get(OutboxService).drain();
+    const price = (to: string) => ctx.mail.lastTo(to)?.text.match(/^Cena: (.+)$/m)?.[1];
+    expect(price(ANNA)).toMatch(/^64,00/);
+    expect(price('owner@example.com')).toMatch(/^64,00/);
+    await moveBy.client(booked, 12).expect(200);
+    await ctx.app.get(OutboxService).drain();
+    expect(price(ANNA)).toMatch(/^64,00/);
+    expect(priceOf(await row(booked.appointment.id))).toBe(6400);
+  });
+
+  it('limits guessing even when the code changes', async () => {
+    const h = await hold(10);
+    for (let i = 0; i < 30; i++) await preview(h, 'TEST' + i).expect(409);
+    await preview(h, 'ABC123').expect(429);
+  });
+});

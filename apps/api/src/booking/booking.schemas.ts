@@ -1,3 +1,4 @@
+import { applyPromoSchema } from './promo.schemas';
 import { visitWishesInputSchema } from './visit-wishes';
 import { z } from 'zod';
 import { LOCALES } from '../auth/auth.schemas';
@@ -107,6 +108,7 @@ export const confirmSchema = z.object({
   wishes: visitWishesInputSchema.optional(),
   payNoticeAccepted,
   products: chosenProducts,
+  promoCode: applyPromoSchema.optional(),
 });
 
 /**
@@ -124,9 +126,12 @@ export const signedInConfirmSchema = z.object({
   wishes: visitWishesInputSchema.optional(),
   payNoticeAccepted,
   products: chosenProducts,
+  promoCode: applyPromoSchema.optional(),
 });
 
 export const releaseHoldSchema = z.object({ holdToken: token });
+export const holdPromoSchema = releaseHoldSchema.extend({ code: applyPromoSchema.shape.code });
+export type HoldPromoInput = z.infer<typeof holdPromoSchema>;
 
 export const attendanceSchema = z.object({ start: instant });
 

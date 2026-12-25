@@ -337,3 +337,252 @@ describe('coupons on my upcoming visit', () => {
     );
   });
 });
+
+it('compares personal coupons and a salon promo in either order without consuming the smaller discount', async () => {
+  const salon = await setupSalon('owner@example.com', 'Barber');
+  await saveProgram(salon, {});
+  const visit = await upcoming(salon);
+  const reward = (percent: number) =>
+    coupon(salon, visit.customerId, {
+      name: 'Rabat ' + percent,
+      kind: 'discount_percent',
+      discountPercent: percent,
+    });
+  const small = await reward(10);
+  const big = await reward(40);
+  const anna = await signIn(ANNA);
+  await ctx
+    .http()
+    .post(salon.base + '/promo-codes')
+    .set(salon.owner.auth)
+    .send({ code: 'SALON', percent: 20, amountGrosze: null, serviceIds: [], validUntil: null })
+    .expect(201);
+  const use = (couponId: string) =>
+    ctx
+      .http()
+      .post(visitUrl(visit.id) + '/coupons')
+      .set(anna)
+      .send({ couponId });
+  const promo = () =>
+    ctx
+      .http()
+      .put(visitUrl(visit.id) + '/promo-code')
+      .set(anna)
+      .send({ code: 'salon' });
+  await use(small).expect(200);
+  expect((await promo().expect(200)).body).toMatchObject({ discountGrosze: 1600, coupons: [] });
+  expectError((await use(small).expect(409)).body, 'COUPON_NO_DISCOUNT');
+  const result = await use(big).expect(200);
+  expect(result.body.discountGrosze).toBe(3200);
+  expect(result.body.promoCode).toBeUndefined();
+  expectError((await promo().expect(409)).body, 'PROMO_BETTER_DISCOUNT');
+});
+
+describe('happy hours under a promo code that a personal discount replaces', () => {
+  const FULL = 8000;
+  const HAPPY = 6000;
+
+  /** A visit in 25% happy hours, a 30% code and helpers for the client's own discounts. */
+  async function setup(program: object = {}) {
+    const salon = await setupSalon('owner@example.com', 'Barber');
+    await saveProgram(salon, { maxDiscountPercent: 100, ...program });
+    const send = (method: 'post' | 'put', path: string, body: object) =>
+      ctx.http()[method](path).set(salon.owner.auth).send(body);
+    await send('put', salon.base + '/happy-hours', {
+      rules: [
+        { weekdays: [1, 2, 3, 4, 5, 6, 7], start: '00:00', end: '24:00', discountPercent: 25 },
+      ],
+    }).expect(200);
+    for (const [code, percent] of [
+      ['SALON', 30],
+      ['MORE', 60],
+    ] as const)
+      await send('post', salon.base + '/promo-codes', {
+        code,
+        percent,
+        amountGrosze: null,
+        serviceIds: [],
+        validUntil: null,
+      }).expect(201);
+    const visit = await upcoming(salon);
+    // The saved happy-hours price stays with the visit whatever the salon changes later.
+    await send('put', salon.base + '/happy-hours', { rules: [] }).expect(200);
+    const anna = await signIn(ANNA);
+    const row = () => ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } });
+    const price = async () => {
+      const a = await row();
+      return a.priceGrosze - a.discountGrosze;
+    };
+    const reward = (percent: number) =>
+      coupon(salon, visit.customerId, {
+        name: 'Rabat ' + percent,
+        kind: 'discount_percent',
+        discountPercent: percent,
+      });
+    const act = async (method: 'post' | 'put', path: string, body: object = {}) => {
+      const http = ctx.http();
+      return http[method](visitUrl(visit.id) + path)
+        .set(anna)
+        .send(body)
+        .expect(200);
+    };
+    const tier = async (path: '' | '/remove') =>
+      send('post', `${salon.base}/appointments/${visit.id}/tier-discount${path}`, {
+        version: (await row()).version,
+      }).expect(200);
+    const putTier = (discountPercent: number) =>
+      send('put', `${loyaltyUrl(salon)}/tiers`, {
+        basis: 'visits',
+        periodDays: 365,
+        tiers: [{ name: 'Gold', threshold: 0, discountPercent }],
+      }).expect(200);
+    return {
+      salon,
+      visit,
+      row,
+      price,
+      reward,
+      tier,
+      putTier,
+      code: (code = 'SALON') => act('put', '/promo-code', { code }),
+      use: (couponId: string) => act('post', '/coupons', { couponId }),
+      remove: (couponId: string) => act('post', `/coupons/${couponId}/remove`),
+    };
+  }
+  const happyAgain = {
+    priceGrosze: HAPPY,
+    listPriceGrosze: FULL,
+    happyHourPercent: 25,
+    discountGrosze: 0,
+  };
+
+  it('come back when the better coupon is removed, also after a second round', async () => {
+    const v = await setup();
+    const big = await v.reward(40);
+    for (let round = 0; round < 2; round++) {
+      expect(await v.price()).toBe(HAPPY);
+      await v.code();
+      expect(await v.price()).toBe(5600);
+      await v.use(big);
+      expect(await v.price()).toBe(4800);
+      const removed = await v.remove(big);
+      expect(removed.body.service.priceGrosze).toBe(HAPPY);
+      expect(removed.body.promoCode).toBeUndefined();
+      expect(await v.row()).toMatchObject(happyAgain);
+    }
+  });
+
+  it('survive code → coupon → better code → better coupon → nothing', async () => {
+    const v = await setup();
+    const big = await v.reward(40);
+    const huge = await v.reward(70);
+    await v.code();
+    await v.use(big);
+    await v.code('MORE');
+    expect(await v.price()).toBe(3200);
+    await v.use(huge);
+    expect(await v.price()).toBe(2400);
+    await v.remove(huge);
+    expect(await v.row()).toMatchObject(happyAgain);
+  });
+
+  it('survive a coupon used before the code', async () => {
+    const v = await setup();
+    const small = await v.reward(10);
+    const huge = await v.reward(70);
+    await v.use(small);
+    expect(await v.price()).toBe(5400);
+    await v.code('MORE');
+    await v.use(huge);
+    await v.remove(huge);
+    expect(await v.row()).toMatchObject(happyAgain);
+    // The first coupon went back to the client when the code replaced it.
+    await v.use(small);
+    expect(await v.price()).toBe(5400);
+  });
+
+  it('come back when the better tier is removed', async () => {
+    const v = await setup();
+    await v.putTier(40);
+    await v.code();
+    await v.tier('');
+    expect(await v.price()).toBe(4800);
+    await v.tier('/remove');
+    expect(await v.row()).toMatchObject(happyAgain);
+  });
+
+  it('win over what is left when one of two combined discounts is removed', async () => {
+    const v = await setup({ allowStacking: true });
+    await v.putTier(10);
+    const big = await v.reward(40);
+    await v.code();
+    await v.use(big);
+    await v.tier('');
+    expect(await v.price()).toBe(4000);
+    // 10% off the full price is worse than happy hours: the tier is counted on their price again.
+    await v.remove(big);
+    expect(await v.row()).toMatchObject({
+      priceGrosze: HAPPY,
+      happyHourPercent: 25,
+      discountGrosze: 600,
+      tierDiscountGrosze: 600,
+    });
+  });
+
+  it('stay replaced while the discount that is left is still better', async () => {
+    const v = await setup({ allowStacking: true });
+    await v.putTier(10);
+    const big = await v.reward(40);
+    await v.code();
+    await v.use(big);
+    await v.tier('');
+    await v.tier('/remove');
+    expect(await v.price()).toBe(4800);
+    await v.remove(big);
+    expect(await v.row()).toMatchObject(happyAgain);
+  });
+
+  it('are the price of a visit the client missed, once its coupon goes back', async () => {
+    const v = await setup();
+    const big = await v.reward(40);
+    await v.code();
+    await v.use(big);
+    const endAt = new Date(Date.now() - 60_000);
+    const missed = await ctx.prisma.appointment.update({
+      where: { id: v.visit.id },
+      data: { startAt: new Date(endAt.getTime() - 30 * 60_000), endAt, blockedUntil: endAt },
+    });
+    await ctx
+      .http()
+      .post(`${v.salon.base}/appointments/${missed.id}/status`)
+      .set(v.salon.owner.auth)
+      .send({ status: 'no_show', version: missed.version })
+      .expect(200);
+    expect(await v.row()).toMatchObject(happyAgain);
+  });
+
+  it('do not appear on a visit that never had them', async () => {
+    const v = await setup();
+    const plain = await upcoming(v.salon);
+    const big = await v.reward(40);
+    const anna = await signIn(ANNA);
+    const act = (method: 'post' | 'put', path: string, body: object) => {
+      const http = ctx.http();
+      return http[method](visitUrl(plain.id) + path)
+        .set(anna)
+        .send(body)
+        .expect(200);
+    };
+    await act('put', '/promo-code', { code: 'SALON' });
+    await act('post', '/coupons', { couponId: big });
+    await act('post', `/coupons/${big}/remove`, {});
+    expect(
+      await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: plain.id } }),
+    ).toMatchObject({
+      priceGrosze: FULL,
+      listPriceGrosze: null,
+      happyHourPercent: null,
+      discountGrosze: 0,
+    });
+  });
+});

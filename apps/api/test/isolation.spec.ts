@@ -50,6 +50,7 @@ type Ids = Record<
   | 'photoId'
   | 'drinkId'
   | 'rewardId'
+  | 'promoId'
   | 'couponId'
   | 'entryId'
   | 'reviewId'
@@ -263,6 +264,16 @@ function validBody(route: Route): object {
     };
   }
   if (p.endsWith('/services/:serviceId/staff-durations')) return { durations: [] };
+  if (p.endsWith('/promo-codes/:promoId/stop')) return { version: 1 };
+  if (p.endsWith('/promo-codes') || p.endsWith('/promo-codes/:promoId'))
+    return {
+      code: 'HACK',
+      percent: 100,
+      amountGrosze: null,
+      serviceIds: [],
+      validUntil: null,
+      ...(route.method === 'put' ? { version: 1 } : {}),
+    };
   if (p.endsWith('/happy-hours')) {
     return { rules: [{ weekdays: [1], start: '10:00', end: '12:00', discountPercent: 50 }] };
   }
@@ -688,7 +699,11 @@ async function seedLocation(
     .set(user.auth)
     .send({ country: 'PL', lotId: lot.id, version: 0, dossier })
     .expect(201);
+  const promo = await ctx.prisma.promoCode.create({
+    data: { locationId: org.locationId, code: 'ZIMA20', percent: 20, serviceIds: [] },
+  });
   return {
+    promoId: promo.id,
     orgId: org.orgId,
     sellerId: seller.id,
     lotId: lot.id,
@@ -735,6 +750,7 @@ async function snapshotOf(ids: Ids) {
       include: { locations: true, profile: true, countries: true },
     }),
     location: await ctx.prisma.location.findUnique({ where: { id: ids.locationId } }),
+    promoCodes: await ctx.prisma.promoCode.findMany({ where: { locationId: ids.locationId } }),
     services: await ctx.prisma.service.findMany({ where: { locationId: ids.locationId } }),
     staff: await ctx.prisma.staffMember.findMany({
       where: { locationId: ids.locationId },
@@ -849,7 +865,7 @@ describe('tenant isolation', () => {
       name: "B's services and staff under A's own location",
       ids: () => ({ ...bobIds, orgId: aliceIds.orgId, locationId: aliceIds.locationId }),
       applies: (r) =>
-        /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|drinkId|rewardId|couponId|entryId|movementId|productId|saleId|orderId)/.test(
+        /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|drinkId|rewardId|couponId|promoId|entryId|movementId|productId|saleId|orderId)/.test(
           r.path,
         ) || r.path.endsWith('/availability'),
     },

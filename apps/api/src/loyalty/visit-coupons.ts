@@ -1,7 +1,9 @@
+import { clearPromo } from '../booking/visit-promo';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
 import type { VisitCouponsResponse } from '../booking/booking.responses';
 import type { LoyaltyCoupon, LoyaltyProgram, Prisma } from '../generated/prisma/client';
+import { visitPrice } from '../scheduling/happy-hours';
 import { tierStatus } from './loyalty-tiers';
 
 /** Why a coupon cannot be used on a visit (null = it can). */
@@ -44,6 +46,7 @@ type CouponTerms = Pick<
 type Applied = Pick<LoyaltyCoupon, 'id' | 'kind' | 'discountGrosze'>;
 
 export interface VisitPrice {
+  promoDiscountGrosze?: number;
   serviceId: string;
   priceGrosze: number;
 }
@@ -87,16 +90,19 @@ export function couponDiscount(
     const own = Math.floor((visit.priceGrosze * (coupon.discountPercent ?? 0)) / 100);
     amount = Math.min(own, cap, left);
   }
-  if (amount <= 0) return none('NO_DISCOUNT');
+  if (amount <= (visit.promoDiscountGrosze ?? 0)) return none('NO_DISCOUNT');
   return { discountGrosze: amount, problem: null };
 }
 
 export interface CouponVisit {
+  promoDiscountGrosze?: number;
   id: string;
   organizationId: string;
   serviceId: string;
   customerId: string | null;
   priceGrosze: number;
+  /** Happy hours a promo code replaced on this visit (null = none); see `recompute`. */
+  replacedHappyHourPercent: number | null;
   /** Task 10e: the part of the visit's discount that is the client's tier discount. */
   tierDiscountGrosze: number;
   tierName: string | null;
@@ -318,7 +324,7 @@ export class VisitCoupons {
         tierDiscountGrosze: 0,
       },
       data: {
-        discountGrosze: { increment: tier.discountGrosze },
+        ...discountUpdate(visit, tier.discountGrosze),
         tierDiscountGrosze: tier.discountGrosze,
         tierName: tier.name,
         tierDiscountPercent: tier.discountPercent,
@@ -362,6 +368,9 @@ export class VisitCoupons {
    * the salon's maximum share, or by a "free service" that had taken the rest, gets what it is
    * due now. Example: 10 % tier, then a free-service coupon (90 % left); the tier comes off →
    * the coupon covers the whole price, not 90 %. Writes the visit's discount as the new sum.
+   *
+   * When a promo code had replaced happy hours and what is left is worth less than they were,
+   * their price comes back and the discounts that stay are counted on it, like on any such visit.
    */
   private async recompute(
     tx: Prisma.TransactionClient,
@@ -371,55 +380,37 @@ export class VisitCoupons {
       | 'organizationId'
       | 'serviceId'
       | 'priceGrosze'
+      | 'replacedHappyHourPercent'
       | 'tierDiscountGrosze'
       | 'tierDiscountPercent'
     >,
   ): Promise<void> {
     const rules = await this.rules(tx, visit.organizationId);
     const coupons = await this.applied(tx, visit.id);
-    const applied: Applied[] = [];
-    let tierDiscountGrosze = 0;
-    if (visit.tierDiscountGrosze > 0) {
-      const tier = couponDiscount(
-        rules,
-        visit,
-        {
-          id: TIER,
-          kind: 'discount_percent',
-          discountPercent: visit.tierDiscountPercent ?? 0,
-          freeServiceId: null,
-          serviceIds: [],
-          status: 'active',
-          expiresAt: null,
-        },
-        applied,
-      );
-      tierDiscountGrosze = tier.problem ? visit.tierDiscountGrosze : tier.discountGrosze;
-      applied.push({ id: TIER, kind: 'discount_percent', discountGrosze: tierDiscountGrosze });
+    let due = discountsDue(rules, visit, coupons);
+    let happyHours = {};
+    if (visit.replacedHappyHourPercent !== null) {
+      const price = visitPrice(visit.priceGrosze, visit.replacedHappyHourPercent);
+      if (price.priceGrosze < visit.priceGrosze - due.discountGrosze) {
+        due = discountsDue(rules, { ...visit, ...price }, coupons);
+        happyHours = { ...price, replacedHappyHourPercent: null };
+      }
     }
-    for (const coupon of coupons) {
-      // As of when it was used: a coupon that has expired since stays on the visit.
-      const { discountGrosze, problem } = couponDiscount(
-        rules,
-        visit,
-        coupon,
-        applied,
-        coupon.usedAt ?? undefined,
-      );
-      const amount = problem ? (coupon.discountGrosze ?? 0) : discountGrosze;
+    for (const [i, coupon] of coupons.entries()) {
+      const amount = due.coupons[i]!;
       if (amount !== (coupon.discountGrosze ?? 0)) {
         await tx.loyaltyCoupon.update({
           where: { id: coupon.id },
           data: { discountGrosze: amount, version: { increment: 1 } },
         });
       }
-      applied.push({ id: coupon.id, kind: coupon.kind, discountGrosze: amount });
     }
     await tx.appointment.update({
       where: { id: visit.id },
       data: {
-        discountGrosze: applied.reduce((sum, a) => sum + (a.discountGrosze ?? 0), 0),
-        tierDiscountGrosze,
+        ...happyHours,
+        discountGrosze: due.discountGrosze,
+        ...(due.tierDiscountGrosze > 0 ? { tierDiscountGrosze: due.tierDiscountGrosze } : NO_TIER),
       },
     });
   }
@@ -454,7 +445,7 @@ export class VisitCoupons {
         status: { in: ['confirmed', 'completed'] },
         paidAt: null,
       },
-      data: { discountGrosze: { increment: discountGrosze }, version: { increment: 1 } },
+      data: { ...discountUpdate(visit, discountGrosze), version: { increment: 1 } },
     });
     // The checks before the transaction passed, so someone changed the visit meanwhile.
     if (visitChanged.count !== 1) throw changedMeanwhile();
@@ -515,11 +506,19 @@ export class VisitCoupons {
       where: { id: appointmentId, tierDiscountGrosze: { gt: 0 } },
       data: { discountGrosze: 0, ...NO_TIER },
     });
-    if (coupons.length === 0) return 0;
-    if (hadTier === 0) {
+    if (coupons.length === 0 && hadTier === 0) return 0;
+    const visit = await tx.appointment.update({
+      where: { id: appointmentId },
+      data: { discountGrosze: 0 },
+    });
+    // Without them the visit costs what its happy hours made it cost.
+    if (visit.replacedHappyHourPercent !== null) {
       await tx.appointment.update({
         where: { id: appointmentId },
-        data: { discountGrosze: 0 },
+        data: {
+          ...visitPrice(visit.priceGrosze, visit.replacedHappyHourPercent),
+          replacedHappyHourPercent: null,
+        },
       });
     }
     await this.release(
@@ -543,7 +542,52 @@ export class VisitCoupons {
   }
 }
 
+/** A better personal coupon or tier replaces a promo, even when loyalty stacking is enabled. */
+function discountUpdate(visit: CouponVisit, amount: number) {
+  return visit.promoDiscountGrosze
+    ? { ...clearPromo, discountGrosze: amount }
+    : { discountGrosze: { increment: amount } };
+}
+
 const NO_TIER = { tierDiscountGrosze: 0, tierName: null, tierDiscountPercent: null } as const;
+
+/** What a visit's tier discount and used coupons take off its price, in the order they count. */
+function discountsDue(
+  rules: Rules,
+  visit: VisitPrice & Pick<CouponVisit, 'tierDiscountGrosze' | 'tierDiscountPercent'>,
+  coupons: LoyaltyCoupon[],
+) {
+  const applied: Applied[] = [];
+  let discountGrosze = 0;
+  const add = (terms: CouponTerms, before: number, now?: Date): number => {
+    const { discountGrosze: due, problem } = couponDiscount(rules, visit, terms, applied, now);
+    const amount = Math.min(problem ? before : due, visit.priceGrosze - discountGrosze);
+    applied.push({ id: terms.id, kind: terms.kind, discountGrosze: amount });
+    discountGrosze += amount;
+    return amount;
+  };
+  const tierDiscountGrosze =
+    visit.tierDiscountGrosze > 0
+      ? add(
+          {
+            id: TIER,
+            kind: 'discount_percent',
+            discountPercent: visit.tierDiscountPercent ?? 0,
+            freeServiceId: null,
+            serviceIds: [],
+            status: 'active',
+            expiresAt: null,
+          },
+          visit.tierDiscountGrosze,
+        )
+      : 0;
+  return {
+    tierDiscountGrosze,
+    // As of when it was used: a coupon that has expired since stays on the visit.
+    coupons: coupons.map((c) => add(c, c.discountGrosze ?? 0, c.usedAt ?? undefined)),
+    discountGrosze,
+  };
+}
 
 /** A visit's coupons and its tier discount as one more percentage discount. */
 function withTier(used: Applied[], visit: Pick<CouponVisit, 'tierDiscountGrosze'>): Applied[] {

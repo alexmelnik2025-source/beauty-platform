@@ -1,0 +1,410 @@
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { ApiError, type BusinessApi, type Locale, type PromoCodeList } from '../api';
+import { errorText } from '../errors';
+import { FormField } from '../formFields';
+import type { Dictionary } from '../i18n';
+import { screenRead } from '../network';
+import { promoDraft, promoMoney, promoTerms, type Draft, type Promo } from '../promoCodes';
+import { promoWords } from '../promoWords';
+import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import type { SalonChoice } from './SalonsScreen';
+import { VisitActionLayout } from './VisitActionLayout';
+
+type Props = {
+  api: BusinessApi;
+  t: Dictionary;
+  locale: Locale;
+  salon: SalonChoice;
+  services: Map<string, string>;
+  onBack: () => void;
+};
+
+export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Props) {
+  const { orgId, locationId, currency } = salon;
+  const w = promoWords[locale];
+  const h = t.happyHours;
+  const [codes, setCodes] = useState<PromoCodeList>();
+  const [attempt, retry] = useState(0);
+  const [draft, setDraft] = useState<Draft>();
+  const [pick, setPick] = useState<'services' | 'date'>();
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState('');
+  const [problem, setProblem] = useState<
+    'invalid' | 'duplicate' | 'badPercent' | 'badAmount' | 'badDate'
+  >();
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  useEffect(() => {
+    const controller = screenRead(() => retry((n) => n + 1));
+    const { signal } = controller;
+    void api
+      .promoCodes(orgId, locationId, signal)
+      .then((rows) => {
+        if (!signal.aborted) setCodes(rows);
+      })
+      .catch((e: unknown) => {
+        if (!signal.aborted) setError(errorText(e, t) || t.error.network);
+      });
+    return () => controller.abort();
+  }, [api, orgId, locationId, t, attempt]);
+
+  function show(next?: Draft) {
+    setDraft(next);
+    setConfirm(false);
+    setProblem(undefined);
+    setError('');
+    setPick(undefined);
+  }
+  function back() {
+    if (!saving.current) {
+      if (confirm) setConfirm(false);
+      else if (draft) show();
+      else onBack();
+    }
+  }
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      back();
+      return true;
+    });
+    return () => sub.remove();
+  });
+  function change(fields: Partial<Draft>) {
+    if (!draft || saving.current) return;
+    setDraft({ ...draft, ...fields });
+    setProblem(undefined);
+    setError('');
+  }
+  async function save() {
+    if (!draft || saving.current) return;
+    const check = promoTerms(draft);
+    if (!confirm && 'problem' in check) {
+      if (check.problem === 'badDate') setPick('date');
+      setProblem(check.problem);
+      return;
+    }
+    saving.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      if (confirm && draft.current)
+        setCodes(await api.stopPromoCode(orgId, locationId, draft.current));
+      else if ('terms' in check)
+        setCodes(await api.savePromoCode(orgId, locationId, check.terms, draft.current));
+      show();
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'PROMO_DUPLICATE') setProblem('duplicate');
+      else setError(errorText(e, t) || t.error.network);
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+  const names = (ids: string[]) => ids.map((id) => services.get(id) ?? h.services).join(', ');
+  const date = (day: string) =>
+    new Intl.DateTimeFormat(locale, {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'UTC',
+    }).format(new Date(day));
+  const value = (p: Promo) =>
+    p.percent ? `${p.percent} %` : promoMoney(p.amountGrosze!, currency, locale);
+  const validity = (p: Promo) =>
+    p.status === 'stopped'
+      ? w.stopped
+      : p.validUntil
+        ? (p.status === 'expired' ? w.expired : w.until) + ' ' + date(p.validUntil)
+        : w.forever;
+  const heading = draft ? (draft.current ? w.edit : w.add) : w.title;
+  return (
+    <VisitActionLayout
+      key={heading}
+      contentStyle={s.body}
+      error={draft && error ? <ErrorText>{error}</ErrorText> : null}
+      action={
+        draft ? (
+          <Button label={confirm ? w.stop : h.save} busy={busy} onPress={save} />
+        ) : (
+          <Button label={'+ ' + w.add} disabled={!codes} onPress={() => show(promoDraft())} />
+        )
+      }
+    >
+      <View style={s.row}>
+        <Button
+          kind="link"
+          label={'‹ ' + (draft ? w.title : h.title)}
+          onPress={back}
+          disabled={busy}
+        />
+      </View>
+      <Heading>{heading}</Heading>
+      {draft ? (
+        <>
+          {confirm ? (
+            <Card>
+              <Text style={s.name}>{draft.current?.code}</Text>
+              <Text style={s.text}>{w.confirm}</Text>
+              <Text style={s.muted}>{h.onlyNew}</Text>
+              <Button
+                kind="secondary"
+                label={h.cancel}
+                onPress={() => setConfirm(false)}
+                disabled={busy}
+              />
+            </Card>
+          ) : (
+            <>
+              <Card>
+                <View style={{ gap: 8 }}>
+                  <Text style={s.muted}>{w.code}</Text>
+                  <FormField
+                    style={[s.input, { fontWeight: '700' }]}
+                    accessibilityLabel={w.code}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    multiline
+                    editable={!busy}
+                    maxLength={100}
+                    value={draft.code}
+                    onChangeText={(code) => change({ code })}
+                    error={
+                      problem === 'invalid' || problem === 'duplicate' ? w[problem] : undefined
+                    }
+                  />
+                  <Text style={s.muted}>{w.discount}</Text>
+                  <View style={s.row}>
+                    <FormField
+                      containerStyle={{ flexBasis: 120, flexGrow: 1 }}
+                      accessibilityLabel={w.discount}
+                      style={s.input}
+                      editable={!busy}
+                      keyboardType="decimal-pad"
+                      value={draft.value}
+                      onChangeText={(value) => change({ value })}
+                      error={
+                        problem === 'badAmount' || problem === 'badPercent' ? w[problem] : undefined
+                      }
+                    />
+                    <View style={s.segment}>
+                      {[true, false].map((percent) => {
+                        const active = draft.percent === percent;
+                        return (
+                          <Pressable
+                            key={String(percent)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            style={[s.unit, active && { backgroundColor: colors.ink }]}
+                            onPress={() => change({ percent })}
+                          >
+                            <Text
+                              style={[
+                                s.text,
+                                { fontWeight: '700', color: active ? colors.card : colors.ink },
+                              ]}
+                            >
+                              {percent ? '%' : currency === 'PLN' ? 'zł' : currency}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                  <Text style={s.muted}>{w.scope}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: pick === 'services' }}
+                    style={s.selector}
+                    onPress={() => setPick(pick === 'services' ? undefined : 'services')}
+                  >
+                    <Text style={s.text}>
+                      {draft.serviceIds.length ? names(draft.serviceIds) : w.all}
+                    </Text>
+                    <Text aria-hidden>›</Text>
+                  </Pressable>
+                  {pick === 'services' && (
+                    <>
+                      <Button
+                        kind="secondary"
+                        label={w.all}
+                        selected={!draft.serviceIds.length}
+                        onPress={() => change({ serviceIds: [] })}
+                      />
+                      {Array.from(services, ([id, name]) => {
+                        const selected = draft.serviceIds.includes(id);
+                        return (
+                          <Pressable
+                            key={id}
+                            style={s.row}
+                            accessibilityRole="checkbox"
+                            accessibilityLabel={name}
+                            accessibilityState={{ checked: selected }}
+                            onPress={() =>
+                              change({
+                                serviceIds: selected
+                                  ? draft.serviceIds.filter((x) => x !== id)
+                                  : [...draft.serviceIds, id],
+                              })
+                            }
+                          >
+                            <Text aria-hidden>{selected ? '☑' : '☐'}</Text>
+                            <Text style={s.text}>{name}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </>
+                  )}
+                  <Text style={s.muted}>{w.until}</Text>
+                  {pick === 'date' ? (
+                    <>
+                      <FormField
+                        accessibilityLabel={w.until}
+                        style={s.input}
+                        editable={!busy}
+                        placeholder={w.date}
+                        value={draft.until}
+                        onChangeText={(until) => change({ until })}
+                        error={problem === 'badDate' ? w.badDate : undefined}
+                      />
+                      <Button
+                        kind="link"
+                        label={w.forever}
+                        onPress={() => {
+                          change({ until: '' });
+                          setPick(undefined);
+                        }}
+                      />
+                    </>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      style={s.selector}
+                      onPress={() => setPick('date')}
+                    >
+                      <Text style={s.text}>
+                        {draft.until
+                          ? /^\d{4}-\d{2}-\d{2}$/.test(draft.until) &&
+                            Number.isFinite(Date.parse(draft.until))
+                            ? date(draft.until)
+                            : draft.until
+                          : w.forever}
+                      </Text>
+                      <Text aria-hidden>›</Text>
+                    </Pressable>
+                  )}
+                </View>
+              </Card>
+              <Text style={s.muted}>{w.hint}</Text>
+              {draft.current && (
+                <>
+                  <Text style={s.muted}>{h.onlyNew}</Text>
+                  <Button
+                    label={w.stop}
+                    kind="secondary"
+                    disabled={busy}
+                    onPress={() => {
+                      setConfirm(true);
+                      setError('');
+                    }}
+                  />
+                </>
+              )}
+            </>
+          )}
+        </>
+      ) : error ? (
+        <>
+          <ErrorText>{error}</ErrorText>
+          <Button
+            label={t.retry}
+            onPress={() => {
+              setError('');
+              retry((n) => n + 1);
+            }}
+          />
+        </>
+      ) : !codes ? (
+        <Text style={s.muted}>{t.loading}</Text>
+      ) : !codes.length ? (
+        <Text style={s.muted}>{w.empty}</Text>
+      ) : (
+        codes.map((p) => {
+          const ended = p.status !== 'active';
+          const stopped = p.status === 'stopped';
+          const summary =
+            '−' +
+            value(p) +
+            ' ' +
+            w.on +
+            ' ' +
+            (p.serviceIds.length ? names(p.serviceIds) : w.allLabel);
+          const usage = validity(p) + ' · ' + w.uses + ': ' + p.uses;
+          return (
+            <Pressable
+              accessibilityRole="button"
+              disabled={stopped}
+              accessibilityState={{ disabled: stopped }}
+              accessibilityLabel={p.code + ', ' + summary + ', ' + usage}
+              key={p.id}
+              style={ended && { opacity: 0.6 }}
+              onPress={() => show(promoDraft(p))}
+            >
+              <Card>
+                <View style={s.row}>
+                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                    <Text style={s.name}>{p.code}</Text>
+                    <Text style={s.text}>{summary}</Text>
+                    <Text style={s.muted}>{usage}</Text>
+                  </View>
+                  {!stopped && (
+                    <Text aria-hidden style={s.muted}>
+                      ›
+                    </Text>
+                  )}
+                </View>
+              </Card>
+            </Pressable>
+          );
+        })
+      )}
+    </VisitActionLayout>
+  );
+}
+const s = StyleSheet.create({
+  body: { padding: 18, gap: 12, flexGrow: 1 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  name: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  text: { fontSize: 16, color: colors.ink, flexShrink: 1 },
+  muted: { fontSize: 14, color: colors.muted },
+  input: {
+    backgroundColor: colors.background,
+    padding: 12,
+    borderRadius: 12,
+    color: colors.ink,
+    fontSize: 16,
+  },
+  segment: {
+    flexDirection: 'row',
+    flexGrow: 1,
+    backgroundColor: colors.soft,
+    padding: 3,
+    borderRadius: 12,
+  },
+  unit: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+  },
+  selector: {
+    backgroundColor: colors.background,
+    padding: 12,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+});

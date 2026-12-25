@@ -1,3 +1,5 @@
+import { applyPromo } from '../booking/visit-promo';
+import type { PromoRequest } from '../booking/promo.schemas';
 import { locationWithMenu } from '../organizations/location-drinks';
 import type { VisitWishesInput } from '../booking/visit-wishes';
 import { randomInt } from 'node:crypto';
@@ -335,6 +337,15 @@ export class ClientService {
     return this.get(auth, id);
   }
 
+  async usePromo(auth: ClientAuth, id: string, input: PromoRequest) {
+    const visit = await this.changeable(auth, id);
+    await this.prisma.$transaction(async (tx) => {
+      const price = await applyPromo(tx, visit, input);
+      if (price) await this.ledger.repriceReservation(tx, visit, price);
+    });
+    return this.get(auth, id);
+  }
+
   async coupons(auth: ClientAuth, id: string): Promise<VisitCouponsResponse> {
     const a = await this.mine(auth, id);
     return this.visitCoupons.overview(this.prisma, couponVisit(a), true);
@@ -503,6 +514,8 @@ function couponVisit(a: LoadedAppointment) {
     serviceId: a.serviceId,
     customerId: a.customerId,
     priceGrosze: a.priceGrosze,
+    promoDiscountGrosze: a.promoDiscountGrosze,
+    replacedHappyHourPercent: a.replacedHappyHourPercent,
     tierDiscountGrosze: a.tierDiscountGrosze,
     tierName: a.tierName,
     tierDiscountPercent: a.tierDiscountPercent,
