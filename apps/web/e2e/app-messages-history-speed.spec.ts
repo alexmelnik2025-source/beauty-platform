@@ -114,7 +114,7 @@ test('reading one notification and then all preserves the list on return', async
   await expect(read).toBeVisible();
   await expect(page.getByRole('button', { name: n.readAll })).toHaveCount(0);
   expect(reads).toBe(1);
-  expect(writes).toEqual([{ ids: ['Anna'] }, { all: true }]);
+  expect(writes).toEqual([{ ids: ['Anna'] }, { ids: ['Ewa', 'Ola'] }]);
 });
 
 test('history fetches each cursor once and reopens with both pages', async ({ page }) => {

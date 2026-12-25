@@ -26,10 +26,12 @@ export async function readInboxPage(
   salon: { orgId: string; locationId: string },
   before?: string,
   signal?: AbortSignal,
+  unreadOnly = false,
 ): Promise<InboxPage> {
   // The shared session transport handles auth and cancellation for the existing cursor endpoint.
   const query = new URLSearchParams({ limit: String(pageSize) });
   if (before) query.set('before', before);
+  if (unreadOnly) query.set('unreadOnly', 'true');
   const page = await api['authed']<NotificationList>(
     'GET',
     `/v1/me/notifications?${query}`,
