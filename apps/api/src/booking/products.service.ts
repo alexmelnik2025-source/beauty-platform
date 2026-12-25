@@ -13,10 +13,11 @@ import {
 } from '../shop/country-settings';
 import { offerFields } from '../shop/import-fields';
 import { heldQuantities } from '../shop/put-aside';
-import { instantToLocal } from '../scheduling/time';
+import { instantToLocal, localToday } from '../scheduling/time';
 import { AppointmentsService } from './appointments.service';
 import { creditedStaff, saleStaffSelect, saleStaffView } from './sale-staff';
 import { stockCsv, toOrder } from './stock-csv';
+import { vatHistory } from '../reports/vat';
 import type { CsvLocale } from '../reports/visits-csv';
 import type {
   AddProductSaleInput,
@@ -191,16 +192,21 @@ export class ProductsService {
       where: { locationId, status: 'active' },
       orderBy: [{ active: 'desc' }, { name: 'asc' }, { id: 'asc' }],
     });
-    const [sold, held] = await Promise.all([
+    const seesPurchase = seesPurchasePrice(m);
+    const [vat, sold, held] = await Promise.all([
+      // Of the owner's VAT settings only the rate, and only with the purchase prices it belongs to.
+      seesPurchase ? vatHistory(this.prisma, locationId) : null,
       this.sold30Days(locationId),
       heldQuantities(
         this.prisma,
         products.map((p) => p.id),
       ),
     ]);
+    const permille = vat?.(localToday(Date.now(), location.timezone)).products.permille;
     return {
+      ...(vat ? { productVatPercent: permille == null ? null : permille / 10 } : {}),
       products: products.map((p) => ({
-        ...toProduct(p, location.shopLowStockAt, seesPurchasePrice(m)),
+        ...toProduct(p, location.shopLowStockAt, seesPurchase),
         ...(p.courier !== null ? { canPublishToMarket: location.marketVerified } : {}),
       })),
       sold30Days: [...sold]

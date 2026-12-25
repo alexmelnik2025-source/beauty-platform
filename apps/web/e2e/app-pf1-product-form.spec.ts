@@ -113,8 +113,8 @@ for (const width of [320, 390]) {
         await button('Szkic · ' + card.name).click();
         await expect(field('Nazwa')).toHaveValue(card.name);
         await button('Dalej').click();
-        await field('Cena').fill('120');
-        await field('Cena zakupu').fill('66');
+        await field('Cena dla klienta').fill('120');
+        await field('Za sztukę').fill('66');
         await expect(page.getByText(/54,00.*45%/)).toBeVisible();
         await expect(page.getByRole('switch', { name: /Market/ })).toHaveCount(0);
         await page.getByRole('switch', { name: 'Wysyłka kurierem' }).click();
@@ -126,7 +126,7 @@ for (const width of [320, 390]) {
         ] as const) {
           await button('+ Dodaj wariant').click();
           await field('Pojemność / rozmiar').fill(label);
-          await field('Cena').last().fill(price);
+          await field('Cena dla klienta').last().fill(price);
           await field('Sztuk').last().fill(count);
           await field('SKU').fill('s' + count);
           if (count === '8') {

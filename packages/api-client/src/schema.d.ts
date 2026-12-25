@@ -9361,7 +9361,7 @@ export interface components {
             effectiveLowStockAt: number | null;
             /** @description The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433) */
             lowStock: boolean;
-            /** @description "Cena zakupu" — what the salon pays for one (task 448); null = not written, and always null for a specialist */
+            /** @description "Cena zakupu" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist */
             purchasePriceGrosze: number | null;
             /** @description "Dostawca" — whom the salon orders it from (task 462); null = not written */
             supplier: string | null;
@@ -9448,7 +9448,7 @@ export interface components {
                 effectiveLowStockAt: number | null;
                 /** @description The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433) */
                 lowStock: boolean;
-                /** @description "Cena zakupu" — what the salon pays for one (task 448); null = not written, and always null for a specialist */
+                /** @description "Cena zakupu" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist */
                 purchasePriceGrosze: number | null;
                 /** @description "Dostawca" — whom the salon orders it from (task 462); null = not written */
                 supplier: string | null;
@@ -9461,6 +9461,8 @@ export interface components {
                 /** @description Task Q3: "Sprzedawaj też online w Sklepie" — every client of the platform sees it in the "Sklep" tab */
                 inMarketplace: boolean;
             }[];
+            /** @description Today’s VAT rate inside the prices of products, to count a purchase price and the margin without VAT; null = the salon does not pay VAT (or has not said so); left out for whoever does not see purchase prices */
+            productVatPercent?: number | null;
             /** @description Task 461: pieces sold at the visits of the last 30 days, by product (for "Starczy na ~N dni"); products without sales are left out */
             sold30Days: {
                 productId: string;
@@ -10145,12 +10147,14 @@ export interface components {
                 margin: {
                     /** @description Pieces sold with a known purchase price */
                     quantity: number;
-                    /** @description What these pieces brought, in hundredths of the salon currency */
+                    /** @description What these pieces brought, without VAT when the salon pays it, in hundredths of the salon currency */
                     salesGrosze: number;
-                    /** @description What the salon paid for them, in hundredths of the salon currency */
+                    /** @description What the salon paid for them (without VAT when the salon pays it), in hundredths of the salon currency */
                     costGrosze: number;
                     /** @description salesGrosze − costGrosze, in hundredths of the salon currency */
                     marginGrosze: number;
+                    /** @description true when VAT was taken off these sales; left out otherwise */
+                    withoutVat?: boolean;
                 } | null;
                 /** @description Task 471: the same sales by supplier (any letter case), most money first, those without a supplier last; empty in a specialist’s own report */
                 suppliers: {
@@ -11268,7 +11272,7 @@ export interface components {
                 effectiveLowStockAt: number | null;
                 /** @description The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433) */
                 lowStock: boolean;
-                /** @description "Cena zakupu" — what the salon pays for one (task 448); null = not written, and always null for a specialist */
+                /** @description "Cena zakupu" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist */
                 purchasePriceGrosze: number | null;
                 /** @description "Dostawca" — whom the salon orders it from (task 462); null = not written */
                 supplier: string | null;
@@ -11338,7 +11342,7 @@ export interface components {
                 effectiveLowStockAt: number | null;
                 /** @description The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433) */
                 lowStock: boolean;
-                /** @description "Cena zakupu" — what the salon pays for one (task 448); null = not written, and always null for a specialist */
+                /** @description "Cena zakupu" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist */
                 purchasePriceGrosze: number | null;
                 /** @description "Dostawca" — whom the salon orders it from (task 462); null = not written */
                 supplier: string | null;

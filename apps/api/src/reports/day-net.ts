@@ -17,7 +17,7 @@ export interface DayLine {
   gross: number;
   /** What the specialist's percent is taken from. */
   base: number;
-  /** Purchase cost; null = it was not written with the sale. Services have none. */
+  /** Purchase cost, already without VAT; null = not written with the sale. Services have none. */
   cost: number | null;
 }
 

@@ -1091,6 +1091,7 @@ export const pl = {
     orderFailed: 'Nie udało się wysłać zamówienia.',
     stockValue: 'Wartość magazynu: {amount} ({n} szt.) — w cenach sprzedaży.',
     cost: 'Cena zakupu',
+    costNet: 'Cena zakupu bez VAT',
     costNew: 'Cena zakupu (puste — nie wpisujemy)',
     supplier: 'Dostawca',
     supplierNew: 'Dostawca (puste — nie wpisujemy)',
@@ -1110,7 +1111,7 @@ export const pl = {
     searchNone: 'Nic nie znaleziono — sprawdź nazwę albo kod.',
     stockCostValue: 'W cenach zakupu: {amount}.',
     costHint:
-      'Cena zakupu: ile salon płaci dostawcy za sztukę — widzą ją tylko właściciel i menedżer; z niej liczymy marżę w raportach.',
+      'Cena zakupu: ile salon płaci dostawcy za sztukę, z dostawą i cłem. Jeśli salon płaci VAT, wpisz ją bez VAT. Widzą ją tylko właściciel i menedżer; z niej liczymy marżę w raportach.',
     history: 'Historia',
     historyFor: 'Historia magazynu — {name}',
     historyEmpty: 'Brak zmian w magazynie.',
@@ -1331,6 +1332,7 @@ export const pl = {
     productsRow: '{n} szt. · {amount}',
     writeOffs: 'Odpisy z magazynu: {amount} ({n} szt.)',
     margin: 'Marża: {amount} ({n} szt. z ceną zakupu: sprzedaż {sales}, zakup {cost})',
+    marginNet: 'Marża bez VAT: {amount} ({n} szt. z ceną zakupu: sprzedaż {sales}, zakup {cost})',
     marginItem: 'marża {amount}',
     writeOffsHint:
       'Sztuki zużyte w salonie, uszkodzone lub zgubione w tym okresie — w dzisiejszych cenach sprzedaży.',

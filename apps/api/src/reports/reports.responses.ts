@@ -144,7 +144,7 @@ export const salonReportSchema = responseSchema(
               quantity: z.number().int(),
               totalGrosze: money('What this product brought'),
               marginGrosze: money(
-                'Sale price minus purchase price of the pieces whose purchase price was known (task 449)',
+                'Sale price (without VAT when the salon pays it) minus purchase price of the pieces whose purchase price was known (task 449)',
               )
                 .nullable()
                 .describe(
@@ -166,9 +166,13 @@ export const salonReportSchema = responseSchema(
         margin: z
           .strictObject({
             quantity: z.number().int().describe('Pieces sold with a known purchase price'),
-            salesGrosze: money('What these pieces brought'),
-            costGrosze: money('What the salon paid for them'),
+            salesGrosze: money('What these pieces brought, without VAT when the salon pays it'),
+            costGrosze: money('What the salon paid for them (without VAT when the salon pays it)'),
             marginGrosze: money('salesGrosze − costGrosze'),
+            withoutVat: z
+              .boolean()
+              .optional()
+              .describe('true when VAT was taken off these sales; left out otherwise'),
           })
           .nullable()
           .describe(
@@ -186,7 +190,7 @@ export const salonReportSchema = responseSchema(
               quantity: z.number().int(),
               totalGrosze: money('What these products brought'),
               marginGrosze: money(
-                'Sale price minus purchase price of the pieces whose purchase price was known',
+                'Sale price (without VAT when the salon pays it) minus purchase price of the pieces whose purchase price was known',
               )
                 .nullable()
                 .describe('null when no piece had a purchase price'),
