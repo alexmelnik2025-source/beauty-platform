@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { dossier } from './cosmetics-fixture';
 import { afterAll, beforeAll, beforeEach, expect, it, onTestFinished } from 'vitest';
 import { generateToken, hashToken } from '../src/common/crypto';
@@ -13,6 +14,7 @@ import {
   type SignedInUser,
   type TestContext,
 } from './helpers';
+import { clientLogin } from './market-fixture';
 import { verifiedSeller } from './seller-fixture';
 
 let ctx: TestContext;
@@ -722,4 +724,49 @@ it('the Market basket counts only approved LOTs and follows their expiry (A19L)'
   expect(body).toMatchObject({ totalGrosze: 0, unavailable: [{ reason: 'not_offered' }] });
   expect(body.calculation.version).not.toBe(basket.body.calculation.version);
   expect(await holds()).toEqual([]);
+});
+
+it('an order from the Market basket takes approved LOTs and rechecks them (A21)', async () => {
+  const email = 'order@example.org';
+  const client = await clientLogin(ctx, email);
+  const url = '/v1/client/market/basket';
+  await enableChecks();
+  lotId = await batch('L1', 2);
+  const id = await approve();
+  const { pickupAt } = await makeVisit();
+  const { slug } = await ctx.prisma.location.findUniqueOrThrow({ where: { id: locationId } });
+  const send = (method: 'put' | 'post', path: string, body: object) =>
+    ctx.http()[method](path).set(client).send(body);
+  await send('put', url + '/items/' + marketOfferId, { quantity: 2, revision: 0 }).expect(200);
+  await send('put', url + '/pickups/' + slug, { pickupAt, revision: 1 }).expect(200);
+  const agree = async () => {
+    const { version } = (await ctx.http().get(url).set(client).expect(200)).body.calculation;
+    await send('post', url + '/confirm', { version }).expect(200);
+    return version as string;
+  };
+  const order = (version: string) =>
+    send('post', '/v1/client/market/orders', { version }).set('Idempotency-Key', randomUUID());
+
+  // The permission ends between the confirmation and the order.
+  const stale = await agree();
+  await expire(id);
+  const refused = await order(stale).expect(409);
+  expect(refused.body).toMatchObject({
+    error: { code: 'BASKET_CHANGED' },
+    basket: { parts: [], unavailable: [{ reason: 'not_offered' }] },
+  });
+  expect(await holds()).toEqual([]);
+  await ctx.prisma.cosmeticCompliance.update({
+    where: { id },
+    data: { validUntil: new Date(Date.now() + 86400000) },
+  });
+
+  const { body } = await order(await agree()).expect(201);
+  expect(await holds()).toEqual([{ source: 'order', quantity: 2 }]);
+  expect(await ctx.prisma.lotAllocation.findMany()).toMatchObject([
+    { complianceId: id, quantity: 2 },
+  ]);
+  await change(body.order.parts[0].id, { status: 'delivered' }).expect(200);
+  const lot = await ctx.prisma.stockBalance.findFirst({ where: { productId, lotId } });
+  expect(lot).toBeNull();
 });

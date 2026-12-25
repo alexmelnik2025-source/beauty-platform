@@ -1,4 +1,6 @@
 import { basketOrder } from '../shop/market-basket';
+import { exportOrder } from '../shop/order-export';
+import { orderRows, owned } from '../shop/shipping.service';
 import { readChoice } from './client-market';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -77,7 +79,7 @@ export class ClientExportService {
     });
 
     // Task 617: the waiting list keeps the client by e-mail, favorites and sessions by person.
-    const [waitlist, favorites, sessions] = await Promise.all([
+    const [waitlist, favorites, sessions, orders] = await Promise.all([
       this.prisma.waitlistEntry.findMany({
         where: { email: { equals: auth.email, mode: 'insensitive' } },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -95,6 +97,11 @@ export class ClientExportService {
       }),
       this.prisma.clientSession.findMany({
         where: { personId: auth.personId, expiresAt: { gt: now } },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.shopOrder.findMany({
+        where: owned(auth.personId, auth.email),
+        include: orderRows,
         orderBy: { createdAt: 'asc' },
       }),
     ]);
@@ -239,6 +246,7 @@ export class ClientExportService {
             .find((p) => p.locationId === item.locationId)
             ?.pickupAt.toISOString() ?? null,
       })),
+      orders: orders.map((o) => ({ orderId: o.clientOrderId ?? o.id, ...exportOrder(o) })),
       sessions: sessions.map((k) => ({
         clientType: k.clientType,
         userAgent: k.userAgent,

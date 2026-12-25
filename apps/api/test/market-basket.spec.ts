@@ -4,30 +4,27 @@ import { registeredResponseSchema } from '../src/common/openapi';
 import type { MarketBasketResponse } from '../src/shop/market-basket.schemas';
 import { publishMarket, suspendMarket } from './country-fixture';
 import {
-  createOrgWithLocation,
   createTestApp,
   expectError,
-  LEGAL_TEXTS,
   resetState,
   signUp,
   type SignedInUser,
   type TestContext,
 } from './helpers';
-import { verifiedSeller } from './seller-fixture';
+import {
+  clientLogin,
+  createOffer,
+  openSalon,
+  pickupSlots,
+  type Auth,
+  type Offer,
+  type Salon,
+} from './market-fixture';
 
 /** Task A19L: one server basket with offers of several verified sellers in Poland. */
 const ANNA = 'anna.basket@example.com';
 const EWA = 'ewa.basket@example.com';
 const PATH = '/v1/client/market/basket';
-type Auth = { Authorization: string };
-type Salon = {
-  orgId: string;
-  locationId: string;
-  slug: string;
-  sellerId: string;
-  staffId: string;
-};
-type Offer = { id: string; marketOfferId: string };
 
 let ctx: TestContext;
 let owner: SignedInUser;
@@ -41,62 +38,9 @@ function expectShape(name: string, body: unknown): void {
   const result = registeredResponseSchema(name).safeParse(body);
   expect(result.error?.issues ?? [], `response does not match ${name}`).toEqual([]);
 }
-async function login(email: string): Promise<Auth> {
-  await ctx.http().post('/v1/client/auth/code').send({ email, locale: 'pl' }).expect(202);
-  const code = ctx.mail.lastTo(email)?.text.match(/\b(\d{6})\b/)?.[1];
-  const res = await ctx
-    .http()
-    .post('/v1/client/auth/verify')
-    .send({ email, code, clientType: 'mobile' })
-    .expect(200);
-  return { Authorization: 'Bearer ' + res.body.token };
-}
-async function openSalon(name: string): Promise<Salon> {
-  const db = ctx.prisma;
-  const salon = await createOrgWithLocation(ctx, owner, name);
-  const { locationId } = salon;
-  await db.location.update({
-    where: { id: locationId },
-    data: { ...LEGAL_TEXTS, onlineBookingEnabled: true, shopFulfillment: ['pickup_at_salon'] },
-  });
-  const seller = await verifiedSeller(ctx, locationId, owner.userId);
-  const service = await db.service.create({
-    data: { locationId, name: 'Cut', priceGrosze: 9000, durationMinutes: 30 },
-  });
-  const staff = await db.staffMember.create({
-    data: {
-      locationId,
-      displayName: 'Kasia',
-      services: { create: { serviceId: service.id } },
-      workingHours: {
-        create: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
-          weekday,
-          startMinute: 540,
-          endMinute: 960,
-        })),
-      },
-    },
-  });
-  return { ...salon, sellerId: seller.id, staffId: staff.id };
-}
-async function offer(salon: Salon, name: string, priceGrosze: number, extra: object = {}) {
-  const card = await ctx.prisma.catalogProduct.create({ data: { name, category: 'tools' } });
-  const { body } = await ctx
-    .http()
-    .post(`/v1/organizations/${salon.orgId}/locations/${salon.locationId}/products`)
-    .set(owner.auth)
-    .send({
-      name,
-      catalogProductId: card.id,
-      priceGrosze,
-      stockQuantity: 5,
-      inSalonShop: true,
-      inMarketplace: true,
-      ...extra,
-    })
-    .expect(201);
-  return ctx.prisma.product.findUniqueOrThrow({ where: { id: body.id } });
-}
+const login = (email: string) => clientLogin(ctx, email);
+const offer = (salon: Salon, name: string, priceGrosze: number, extra: object = {}) =>
+  createOffer(ctx, salon, name, priceGrosze, extra);
 async function read(auth = anna): Promise<MarketBasketResponse> {
   const { body } = await ctx.http().get(PATH).set(auth).expect(200);
   expectShape('MarketBasket', body);
@@ -115,15 +59,7 @@ const confirm = (version: string | undefined, auth = anna) =>
   ctx.http().post(`${PATH}/confirm`).set(auth).send({ version });
 const merge = (items: { marketOfferId: string; quantity: number }[], mergeId = randomUUID()) =>
   ctx.http().post(`${PATH}/merge`).set(anna).send({ mergeId, items });
-async function slots(salon: Salon): Promise<string[]> {
-  const { body } = await ctx
-    .http()
-    .get(`/v1/public/locations/${salon.slug}/shop/pickups`)
-    .expect(200);
-  return body.days.flatMap((d: { slots: { pickupAt: string }[] }) =>
-    d.slots.map((s) => s.pickupAt),
-  );
-}
+const slots = (salon: Salon) => pickupSlots(ctx, salon);
 async function choose(salon: Salon) {
   const { revision } = await read();
   const pickupAt = (await slots(salon)).at(-1);
@@ -162,8 +98,8 @@ afterAll(async () => {
 beforeEach(async () => {
   await resetState(ctx);
   owner = await signUp(ctx, 'owner@example.com');
-  north = await openSalon('North');
-  south = await openSalon('South');
+  north = await openSalon(ctx, owner, 'North');
+  south = await openSalon(ctx, owner, 'South');
   comb = await offer(north, 'Comb', 3500);
   brush = await offer(south, 'Brush', 2300);
   anna = await login(ANNA);

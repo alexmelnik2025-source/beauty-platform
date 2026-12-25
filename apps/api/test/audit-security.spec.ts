@@ -372,6 +372,9 @@ describe('the wrong kind of session (SEC-AUTH-01)', () => {
       await ctx.http().put(`${basket}/pickups/${slug}`).set(session).send({}).expect(401);
       await ctx.http().post(`${basket}/confirm`).set(session).send({}).expect(401);
       await ctx.http().post(`${basket}/merge`).set(session).send({}).expect(401);
+      // Task A21: and the orders made from it.
+      await ctx.http().get('/v1/client/market/orders').set(session).expect(401);
+      await ctx.http().post('/v1/client/market/orders').set(session).send({}).expect(401);
     }
   });
 });

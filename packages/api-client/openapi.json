@@ -12205,6 +12205,115 @@
         ]
       }
     },
+    "/v1/client/market/orders": {
+      "get": {
+        "description": "The same salon orders as GET /v1/client/shop/orders, gathered into what was ordered at once. An order of one salon has one part.",
+        "operationId": "ClientOrdersController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientOrders"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My orders, the latest first, with a part per seller and salon",
+        "tags": [
+          "client app"
+        ]
+      },
+      "post": {
+        "description": "All parts or none. Ordered lines leave the basket. Repeating a request with its Idempotency-Key returns the same order; with another version → 422 IDEMPOTENCY_KEY_REUSED. 409 with the fresh `basket`: BASKET_CHANGED (price, stock, permission, country or pickup time changed, or the confirmation expired), BASKET_NOT_CONFIRMED.",
+        "operationId": "ClientOrdersController_place",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Made by the device once per order (8–100 letters, digits, - or _)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "`calculation.version` the client agrees to"
+                  },
+                  "locale": {
+                    "default": "pl",
+                    "description": "Language of the e-mails",
+                    "type": "string",
+                    "enum": [
+                      "pl",
+                      "uk",
+                      "ru",
+                      "en",
+                      "tr",
+                      "sq"
+                    ]
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacedMarketOrder"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketBasketConflict"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Order the confirmed Market basket: every part collected and paid at its salon",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
     "/v1/client/market/countries": {
       "get": {
         "operationId": "ClientMarketController_options",
@@ -26855,6 +26964,145 @@
             },
             "description": "Task A19L: the client’s Market basket, with the prices last shown"
           },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "salon": {
+                  "type": "string"
+                },
+                "seller": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "new",
+                    "accepted",
+                    "shipped",
+                    "delivered",
+                    "cancelled"
+                  ]
+                },
+                "orderedAt": {
+                  "type": "string"
+                },
+                "pickupAt": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "deliveredAt": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "cancelledAt": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "phone": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "street": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "postalCode": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "city": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "carrier": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "trackingNumber": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "priceGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "quantity",
+                      "priceGrosze"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "shippingGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "totalGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "orderId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": [
+                "salon",
+                "seller",
+                "status",
+                "orderedAt",
+                "pickupAt",
+                "deliveredAt",
+                "cancelledAt",
+                "name",
+                "email",
+                "phone",
+                "street",
+                "postalCode",
+                "city",
+                "carrier",
+                "trackingNumber",
+                "items",
+                "shippingGrosze",
+                "totalGrosze",
+                "currency",
+                "orderId"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Task A21: shop orders, a row per salon; rows ordered at once share `orderId`"
+          },
           "sessions": {
             "type": "array",
             "items": {
@@ -26899,6 +27147,7 @@
           "salons",
           "favorites",
           "basket",
+          "orders",
           "sessions"
         ],
         "additionalProperties": false
@@ -27572,6 +27821,245 @@
         "required": [
           "selection",
           "countries"
+        ],
+        "additionalProperties": false
+      },
+      "ClientOrders": {
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "totalGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "All parts as ordered, also cancelled ones"
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "locationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "new",
+                          "accepted",
+                          "shipped",
+                          "delivered",
+                          "cancelled"
+                        ]
+                      },
+                      "createdAt": {
+                        "type": "string"
+                      },
+                      "deliveredAt": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "cancelledAt": {
+                        "description": "null also for an order cancelled before this time was kept",
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "phone": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "street": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "postalCode": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "city": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "country": {
+                        "type": "string"
+                      },
+                      "originCountry": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "destinationCountry": {
+                        "type": "string"
+                      },
+                      "shippingCurrency": {
+                        "type": "string"
+                      },
+                      "currency": {
+                        "type": "string"
+                      },
+                      "paymentMethod": {
+                        "type": "string",
+                        "enum": [
+                          "cod",
+                          "at_salon"
+                        ]
+                      },
+                      "pickupAt": {
+                        "type": "string"
+                      },
+                      "pickupTimezone": {
+                        "type": "string"
+                      },
+                      "salonName": {
+                        "type": "string"
+                      },
+                      "shippingGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "totalGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "carrier": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "trackingNumber": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "productId": {
+                              "nullable": true,
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "unitPriceGrosze": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "photoId": {
+                              "description": "/v1/public/photos/<id>; null = none",
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "brand": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "productId",
+                            "name",
+                            "unitPriceGrosze",
+                            "quantity",
+                            "brand"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "seller": {
+                        "nullable": true,
+                        "description": "null = unknown, or several sellers in an older order",
+                        "type": "string"
+                      },
+                      "salonSlug": {
+                        "type": "string"
+                      },
+                      "salonAddress": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "locationId",
+                      "status",
+                      "createdAt",
+                      "name",
+                      "email",
+                      "phone",
+                      "street",
+                      "postalCode",
+                      "city",
+                      "country",
+                      "currency",
+                      "paymentMethod",
+                      "salonName",
+                      "shippingGrosze",
+                      "totalGrosze",
+                      "carrier",
+                      "trackingNumber",
+                      "items",
+                      "seller",
+                      "salonSlug",
+                      "salonAddress"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "One per seller and salon: its own status, pickup and payment"
+                }
+              },
+              "required": [
+                "id",
+                "createdAt",
+                "currency",
+                "totalGrosze",
+                "parts"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "orders"
         ],
         "additionalProperties": false
       },
@@ -29098,6 +29586,139 @@
               ],
               "additionalProperties": false
             }
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "salon": {
+                  "type": "string"
+                },
+                "seller": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "new",
+                    "accepted",
+                    "shipped",
+                    "delivered",
+                    "cancelled"
+                  ]
+                },
+                "orderedAt": {
+                  "type": "string"
+                },
+                "pickupAt": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "deliveredAt": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "cancelledAt": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "phone": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "street": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "postalCode": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "city": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "carrier": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "trackingNumber": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "priceGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "quantity",
+                      "priceGrosze"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "shippingGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "totalGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "salon",
+                "seller",
+                "status",
+                "orderedAt",
+                "pickupAt",
+                "deliveredAt",
+                "cancelledAt",
+                "name",
+                "email",
+                "phone",
+                "street",
+                "postalCode",
+                "city",
+                "carrier",
+                "trackingNumber",
+                "items",
+                "shippingGrosze",
+                "totalGrosze",
+                "currency"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Shop orders at this company, by the client’s e-mail"
           }
         },
         "required": [
@@ -29106,7 +29727,8 @@
           "client",
           "consents",
           "visits",
-          "loyalty"
+          "loyalty",
+          "orders"
         ],
         "additionalProperties": false
       },
@@ -35494,6 +36116,493 @@
         "required": [
           "timezone",
           "days"
+        ],
+        "additionalProperties": false
+      },
+      "PlacedMarketOrder": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "currency": {
+                "type": "string"
+              },
+              "totalGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "All parts as ordered, also cancelled ones"
+              },
+              "parts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "locationId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "new",
+                        "accepted",
+                        "shipped",
+                        "delivered",
+                        "cancelled"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "deliveredAt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "cancelledAt": {
+                      "description": "null also for an order cancelled before this time was kept",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "phone": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "street": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "postalCode": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "city": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "country": {
+                      "type": "string"
+                    },
+                    "originCountry": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "destinationCountry": {
+                      "type": "string"
+                    },
+                    "shippingCurrency": {
+                      "type": "string"
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "paymentMethod": {
+                      "type": "string",
+                      "enum": [
+                        "cod",
+                        "at_salon"
+                      ]
+                    },
+                    "pickupAt": {
+                      "type": "string"
+                    },
+                    "pickupTimezone": {
+                      "type": "string"
+                    },
+                    "salonName": {
+                      "type": "string"
+                    },
+                    "shippingGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "totalGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "carrier": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "trackingNumber": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "productId": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "unitPriceGrosze": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "currency": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "photoId": {
+                            "description": "/v1/public/photos/<id>; null = none",
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "brand": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "productId",
+                          "name",
+                          "unitPriceGrosze",
+                          "quantity",
+                          "brand"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "seller": {
+                      "nullable": true,
+                      "description": "null = unknown, or several sellers in an older order",
+                      "type": "string"
+                    },
+                    "salonSlug": {
+                      "type": "string"
+                    },
+                    "salonAddress": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "locationId",
+                    "status",
+                    "createdAt",
+                    "name",
+                    "email",
+                    "phone",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "country",
+                    "currency",
+                    "paymentMethod",
+                    "salonName",
+                    "shippingGrosze",
+                    "totalGrosze",
+                    "carrier",
+                    "trackingNumber",
+                    "items",
+                    "seller",
+                    "salonSlug",
+                    "salonAddress"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "One per seller and salon: its own status, pickup and payment"
+              }
+            },
+            "required": [
+              "id",
+              "createdAt",
+              "currency",
+              "totalGrosze",
+              "parts"
+            ],
+            "additionalProperties": false
+          },
+          "basket": {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Send it with the next change"
+              },
+              "country": {
+                "type": "string"
+              },
+              "currency": {
+                "nullable": true,
+                "description": "null while the Market is unavailable",
+                "type": "string"
+              },
+              "parts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "salon": {
+                      "type": "object",
+                      "properties": {
+                        "slug": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "addressLine": {
+                          "type": "string"
+                        },
+                        "postalCode": {
+                          "type": "string"
+                        },
+                        "city": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "slug",
+                        "name",
+                        "addressLine",
+                        "postalCode",
+                        "city"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "pickup": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "nullable": true,
+                          "description": "null = the client still has to choose a time",
+                          "type": "string"
+                        },
+                        "timezone": {
+                          "type": "string"
+                        },
+                        "lapsed": {
+                          "type": "boolean",
+                          "description": "The time chosen earlier is no longer possible"
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "timezone",
+                        "lapsed"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "marketOfferId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "catalogProductId": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "variantLabel": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "brand": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "photoId": {
+                            "nullable": true,
+                            "description": "/v1/public/photos/<id>; null = none",
+                            "type": "string"
+                          },
+                          "seller": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "priceGrosze": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "previousPriceGrosze": {
+                            "nullable": true,
+                            "description": "The price before the salon changed it; null = unchanged since added or confirmed",
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "totalGrosze": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "marketOfferId",
+                          "catalogProductId",
+                          "name",
+                          "variantLabel",
+                          "brand",
+                          "photoId",
+                          "seller",
+                          "quantity",
+                          "priceGrosze",
+                          "previousPriceGrosze",
+                          "totalGrosze"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "subtotalGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "To pay at this salon"
+                    }
+                  },
+                  "required": [
+                    "salon",
+                    "pickup",
+                    "items",
+                    "subtotalGrosze"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "One part per salon, only with what can be ordered now"
+              },
+              "unavailable": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "marketOfferId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "salon": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "market_unavailable",
+                        "seller_unavailable",
+                        "not_offered",
+                        "sold_out",
+                        "not_enough_stock"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "marketOfferId",
+                    "name",
+                    "salon",
+                    "quantity",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Kept in the basket, but not in any total"
+              },
+              "totalGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "calculation": {
+                "nullable": true,
+                "description": "null = the basket is empty",
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "expiresAt": {
+                    "type": "string"
+                  },
+                  "confirmed": {
+                    "type": "boolean",
+                    "description": "false = the client has to agree to this calculation (again)"
+                  }
+                },
+                "required": [
+                  "version",
+                  "expiresAt",
+                  "confirmed"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "revision",
+              "country",
+              "currency",
+              "parts",
+              "unavailable",
+              "totalGrosze",
+              "calculation"
+            ],
+            "additionalProperties": false,
+            "description": "What is left: only lines that were not ordered"
+          }
+        },
+        "required": [
+          "order",
+          "basket"
         ],
         "additionalProperties": false
       },
