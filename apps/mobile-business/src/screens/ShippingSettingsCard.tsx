@@ -3,7 +3,7 @@ import { useScreenLifetime } from './HistoryScreen';
 import { matchesSettings, useInlineError } from './SalonDraft';
 import { OfflineError } from '../network';
 import { useContext, useRef, useState } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { Switch, Text, View, useWindowDimensions } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type Location } from '../api';
 import { errorText } from '../errors';
 import { FieldError, FormField } from '../formFields';
@@ -54,6 +54,7 @@ export function ShippingSettingsCard({
   t: Dictionary;
 }) {
   const s = t.shipping;
+  const { fontScale } = useWindowDimensions();
   const words = simpleShopWords[locale];
   const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
   const [draft, setDraft] = useState<boolean | null>(null);
@@ -154,9 +155,16 @@ export function ShippingSettingsCard({
   }
   return (
     <>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
         <Pressable
-          style={{ flex: 1, minHeight: 48, justifyContent: 'center' }}
+          style={{
+            flexGrow: 1,
+            flexBasis: fontScale >= 1.5 ? '100%' : 0,
+            minWidth: 'auto',
+            maxWidth: '100%',
+            minHeight: 48,
+            justifyContent: 'center',
+          }}
           accessibilityRole={enabled ? 'button' : 'header'}
           accessibilityLabel={s.title}
           accessibilityState={{ expanded: enabled ? showDetails : undefined }}
