@@ -73,7 +73,11 @@ export function DaySummaryPanel({
         {error ? (
           <>
             <ErrorText>{error}</ErrorText>
-            <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
+            <Button
+              label={t.retry}
+              a11yLabel={t.retry + ' · ' + t.day.summary}
+              onPress={() => setAttempt((n) => n + 1)}
+            />
           </>
         ) : !report ? (
           <Text
