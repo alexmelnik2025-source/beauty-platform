@@ -9,6 +9,7 @@ import {
 } from '../common/enums.schemas';
 import { loyaltyTransactionTypeSchema } from '../loyalty/loyalty.responses';
 import { visitDrinkSchema, visitMoodSchema } from '../booking/visit-wishes';
+import { exportedOrder } from '../shop/order-export';
 import { RESERVATION_STATUSES } from '../shop/shop.schemas';
 import { waitlistStatusSchema } from '../waitlist/waitlist.responses';
 
@@ -177,6 +178,9 @@ export const clientExportSchema = responseSchema(
         }),
       )
       .describe('Task A19L: the client’s Market basket, with the prices last shown'),
+    orders: z
+      .array(exportedOrder.extend({ orderId: z.uuid() }))
+      .describe('Task A21: shop orders, a row per salon; rows ordered at once share `orderId`'),
     sessions: z
       .array(exportSessionSchema)
       .describe('Task 617: where the client is signed in right now (no tokens)'),

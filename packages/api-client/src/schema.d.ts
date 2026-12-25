@@ -2749,6 +2749,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/market/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My orders, the latest first, with a part per seller and salon
+         * @description The same salon orders as GET /v1/client/shop/orders, gathered into what was ordered at once. An order of one salon has one part.
+         */
+        get: operations["ClientOrdersController_list"];
+        put?: never;
+        /**
+         * Order the confirmed Market basket: every part collected and paid at its salon
+         * @description All parts or none. Ordered lines leave the basket. Repeating a request with its Idempotency-Key returns the same order; with another version → 422 IDEMPOTENCY_KEY_REUSED. 409 with the fresh `basket`: BASKET_CHANGED (price, stock, permission, country or pickup time changed, or the confirmation expired), BASKET_NOT_CONFIRMED.
+         */
+        post: operations["ClientOrdersController_place"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/market/countries": {
         parameters: {
             query?: never;
@@ -5405,6 +5429,8 @@ export interface components {
                 code: string;
                 currency: string;
                 discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
             };
             /**
              * @description online = booked by the client, manual = by the salon
@@ -5522,6 +5548,8 @@ export interface components {
                 code: string;
                 currency: string;
                 discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
             };
             /**
              * @description online = booked by the client, manual = by the salon
@@ -5666,6 +5694,8 @@ export interface components {
                 code: string;
                 currency: string;
                 discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
             };
             /**
              * @description online = booked by the client, manual = by the salon
@@ -5852,7 +5882,7 @@ export interface components {
             syncEveryMinutes: number;
             /** @description ISO time the last renewal started; null = never */
             lastSyncAt: string | null;
-            /** @description The last import or renewal failed with this code; null = it went well */
+            /** @description The last import or renewal failed with this code (OTHER_MARKET = it only skipped some products); null = it went well */
             lastErrorCode: string | null;
             /** @description Products of the salon that came from Base */
             importedProducts: number;
@@ -5929,7 +5959,7 @@ export interface components {
             changed: number;
             /** @description Imported products no longer in the chosen catalogue: their stock is now 0 */
             missing: number;
-            /** @description null = went well; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, … */
+            /** @description null = went well; OTHER_MARKET = products saved for another country or currency were skipped, the rest renewed; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, … */
             errorCode: string | null;
             errorMessage: string | null;
         };
@@ -5951,7 +5981,7 @@ export interface components {
                 changed: number;
                 /** @description Imported products no longer in the chosen catalogue: their stock is now 0 */
                 missing: number;
-                /** @description null = went well; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, … */
+                /** @description null = went well; OTHER_MARKET = products saved for another country or currency were skipped, the rest renewed; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, … */
                 errorCode: string | null;
                 errorMessage: string | null;
             }[];
@@ -5966,7 +5996,11 @@ export interface components {
                     code: string;
                     currency: string;
                     discountGrosze: number;
+                    /** @description The percentage of the code when it was applied; null = an amount or not known */
+                    percent: number | null;
                 };
+                /** @description All discounts of the visit together: what they take off service.priceGrosze */
+                discountGrosze: number;
                 start: string;
                 end: string;
                 /** @description Location-local date, YYYY-MM-DD */
@@ -6117,6 +6151,8 @@ export interface components {
                     code: string;
                     currency: string;
                     discountGrosze: number;
+                    /** @description The percentage of the code when it was applied; null = an amount or not known */
+                    percent: number | null;
                 };
                 /**
                  * @description online = booked by the client, manual = by the salon
@@ -6312,7 +6348,11 @@ export interface components {
                 code: string;
                 currency: string;
                 discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
             };
+            /** @description All discounts of the visit together: what they take off service.priceGrosze */
+            discountGrosze: number;
             start: string;
             end: string;
             /** @description Location-local date, YYYY-MM-DD */
@@ -6380,8 +6420,6 @@ export interface components {
                 serviceId: string;
                 staffId: string | null;
             } | null;
-            /** @description What the client's loyalty coupons take off service.priceGrosze */
-            discountGrosze: number;
             /** @description Loyalty coupons used on this visit */
             coupons: {
                 id: string;
@@ -6404,7 +6442,11 @@ export interface components {
                     code: string;
                     currency: string;
                     discountGrosze: number;
+                    /** @description The percentage of the code when it was applied; null = an amount or not known */
+                    percent: number | null;
                 };
+                /** @description All discounts of the visit together: what they take off service.priceGrosze */
+                discountGrosze: number;
                 start: string;
                 end: string;
                 /** @description Location-local date, YYYY-MM-DD */
@@ -6472,8 +6514,6 @@ export interface components {
                     serviceId: string;
                     staffId: string | null;
                 } | null;
-                /** @description What the client's loyalty coupons take off service.priceGrosze */
-                discountGrosze: number;
                 /** @description Loyalty coupons used on this visit */
                 coupons: {
                     id: string;
@@ -6657,6 +6697,35 @@ export interface components {
                 addedAt: string;
                 pickupAt: string | null;
             }[];
+            /** @description Task A21: shop orders, a row per salon; rows ordered at once share `orderId` */
+            orders: {
+                salon: string;
+                seller: string | null;
+                /** @enum {string} */
+                status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
+                orderedAt: string;
+                pickupAt: string | null;
+                deliveredAt: string | null;
+                cancelledAt: string | null;
+                name: string;
+                email: string;
+                phone: string | null;
+                street: string | null;
+                postalCode: string | null;
+                city: string | null;
+                carrier: string | null;
+                trackingNumber: string | null;
+                items: {
+                    name: string;
+                    quantity: number;
+                    priceGrosze: number;
+                }[];
+                shippingGrosze: number;
+                totalGrosze: number;
+                currency: string;
+                /** Format: uuid */
+                orderId: string;
+            }[];
             /** @description Task 617: where the client is signed in right now (no tokens) */
             sessions: {
                 /** @enum {string} */
@@ -6822,6 +6891,66 @@ export interface components {
                 localPhonePattern: string;
                 postalCodePattern: string;
                 addressFields: ("street" | "postalCode" | "city")[];
+            }[];
+        };
+        ClientOrders: {
+            orders: {
+                /** Format: uuid */
+                id: string;
+                createdAt: string;
+                currency: string;
+                /** @description All parts as ordered, also cancelled ones */
+                totalGrosze: number;
+                /** @description Still to pay: the parts neither handed over (paid then) nor cancelled */
+                toPayGrosze: number;
+                /** @description One per seller and salon: its own status, pickup and payment */
+                parts: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: uuid */
+                    locationId: string;
+                    /** @enum {string} */
+                    status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
+                    createdAt: string;
+                    deliveredAt?: string | null;
+                    /** @description null also for an order cancelled before this time was kept */
+                    cancelledAt?: string | null;
+                    name: string;
+                    email: string | null;
+                    phone: string | null;
+                    street: string | null;
+                    postalCode: string | null;
+                    city: string | null;
+                    country: string;
+                    originCountry?: string | null;
+                    destinationCountry?: string;
+                    shippingCurrency?: string;
+                    currency: string;
+                    /** @enum {string} */
+                    paymentMethod: "cod" | "at_salon";
+                    pickupAt?: string;
+                    pickupTimezone?: string;
+                    salonName: string;
+                    shippingGrosze: number;
+                    totalGrosze: number;
+                    carrier: string | null;
+                    trackingNumber: string | null;
+                    items: {
+                        /** Format: uuid */
+                        productId: string | null;
+                        name: string;
+                        unitPriceGrosze: number;
+                        currency?: string;
+                        quantity: number;
+                        /** @description /v1/public/photos/<id>; null = none */
+                        photoId?: string | null;
+                        brand: string | null;
+                    }[];
+                    /** @description null = unknown, or several sellers in an older order */
+                    seller: string | null;
+                    salonSlug: string;
+                    salonAddress: string;
+                }[];
             }[];
         };
         ClientPerson: {
@@ -7201,6 +7330,33 @@ export interface components {
                     status: string;
                     expiresAt: string | null;
                 }[];
+            }[];
+            /** @description Shop orders at this company, by the client’s e-mail */
+            orders: {
+                salon: string;
+                seller: string | null;
+                /** @enum {string} */
+                status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
+                orderedAt: string;
+                pickupAt: string | null;
+                deliveredAt: string | null;
+                cancelledAt: string | null;
+                name: string;
+                email: string;
+                phone: string | null;
+                street: string | null;
+                postalCode: string | null;
+                city: string | null;
+                carrier: string | null;
+                trackingNumber: string | null;
+                items: {
+                    name: string;
+                    quantity: number;
+                    priceGrosze: number;
+                }[];
+                shippingGrosze: number;
+                totalGrosze: number;
+                currency: string;
             }[];
         };
         CustomerList: {
@@ -8823,6 +8979,129 @@ export interface components {
                 }[];
             }[];
         };
+        PlacedMarketOrder: {
+            order: {
+                /** Format: uuid */
+                id: string;
+                createdAt: string;
+                currency: string;
+                /** @description All parts as ordered, also cancelled ones */
+                totalGrosze: number;
+                /** @description Still to pay: the parts neither handed over (paid then) nor cancelled */
+                toPayGrosze: number;
+                /** @description One per seller and salon: its own status, pickup and payment */
+                parts: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: uuid */
+                    locationId: string;
+                    /** @enum {string} */
+                    status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
+                    createdAt: string;
+                    deliveredAt?: string | null;
+                    /** @description null also for an order cancelled before this time was kept */
+                    cancelledAt?: string | null;
+                    name: string;
+                    email: string | null;
+                    phone: string | null;
+                    street: string | null;
+                    postalCode: string | null;
+                    city: string | null;
+                    country: string;
+                    originCountry?: string | null;
+                    destinationCountry?: string;
+                    shippingCurrency?: string;
+                    currency: string;
+                    /** @enum {string} */
+                    paymentMethod: "cod" | "at_salon";
+                    pickupAt?: string;
+                    pickupTimezone?: string;
+                    salonName: string;
+                    shippingGrosze: number;
+                    totalGrosze: number;
+                    carrier: string | null;
+                    trackingNumber: string | null;
+                    items: {
+                        /** Format: uuid */
+                        productId: string | null;
+                        name: string;
+                        unitPriceGrosze: number;
+                        currency?: string;
+                        quantity: number;
+                        /** @description /v1/public/photos/<id>; null = none */
+                        photoId?: string | null;
+                        brand: string | null;
+                    }[];
+                    /** @description null = unknown, or several sellers in an older order */
+                    seller: string | null;
+                    salonSlug: string;
+                    salonAddress: string;
+                }[];
+            };
+            /** @description What is left: only lines that were not ordered */
+            basket: {
+                /** @description Send it with the next change */
+                revision: number;
+                country: string;
+                /** @description null while the Market is unavailable */
+                currency: string | null;
+                /** @description One part per salon, only with what can be ordered now */
+                parts: {
+                    salon: {
+                        slug: string;
+                        name: string;
+                        addressLine: string;
+                        postalCode: string;
+                        city: string;
+                    };
+                    pickup: {
+                        /** @description null = the client still has to choose a time */
+                        at: string | null;
+                        timezone: string;
+                        /** @description The time chosen earlier is no longer possible */
+                        lapsed: boolean;
+                    };
+                    items: {
+                        /** Format: uuid */
+                        marketOfferId: string;
+                        /** Format: uuid */
+                        catalogProductId: string | null;
+                        name: string;
+                        variantLabel: string | null;
+                        brand: string | null;
+                        /** @description /v1/public/photos/<id>; null = none */
+                        photoId: string | null;
+                        seller: string;
+                        quantity: number;
+                        priceGrosze: number;
+                        /** @description The price before the salon changed it; null = unchanged since added or confirmed */
+                        previousPriceGrosze: number | null;
+                        totalGrosze: number;
+                    }[];
+                    /** @description To pay at this salon */
+                    subtotalGrosze: number;
+                }[];
+                /** @description Kept in the basket, but not in any total */
+                unavailable: {
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    name: string;
+                    salon: string;
+                    quantity: number;
+                    /** @enum {string} */
+                    reason: "market_unavailable" | "seller_unavailable" | "not_offered" | "sold_out" | "not_enough_stock";
+                }[];
+                totalGrosze: number;
+                /** @description null = the basket is empty */
+                calculation: {
+                    /** Format: uuid */
+                    version: string;
+                    expiresAt: string;
+                    /** @description false = the client has to agree to this calculation (again) */
+                    confirmed: boolean;
+                } | null;
+            };
+        };
         PortfolioPhotos: {
             id: string;
             url: string;
@@ -8983,6 +9262,8 @@ export interface components {
             code: string;
             currency: string;
             discountGrosze: number;
+            /** @description The percentage of the code when it was applied; null = an amount or not known */
+            percent: number | null;
             priceGrosze: number;
             totalGrosze: number;
         };
@@ -8995,7 +9276,11 @@ export interface components {
                 code: string;
                 currency: string;
                 discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
             };
+            /** @description All discounts of the visit together: what they take off service.priceGrosze */
+            discountGrosze: number;
             start: string;
             end: string;
             /** @description Location-local date, YYYY-MM-DD */
@@ -16537,6 +16822,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MergedMarketBasket"];
+                };
+            };
+        };
+    };
+    ClientOrdersController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientOrders"];
+                };
+            };
+        };
+    };
+    ClientOrdersController_place: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Made by the device once per order (8–100 letters, digits, - or _) */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description `calculation.version` the client agrees to
+                     */
+                    version: string;
+                    /**
+                     * @description Language of the e-mails
+                     * @default pl
+                     * @enum {string}
+                     */
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacedMarketOrder"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasketConflict"];
                 };
             };
         };

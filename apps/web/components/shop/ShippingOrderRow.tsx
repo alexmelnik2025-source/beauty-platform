@@ -27,6 +27,8 @@ export function ShippingOrderRow({
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const status = order.status;
+  // A pickup is handed over at the salon, never sent.
+  const deliverable = status === (order.pickupAt ? 'accepted' : 'shipped');
   const carriers: Record<string, string> = {
     inpost: 'InPost',
     dpd: 'DPD',
@@ -91,7 +93,7 @@ export function ShippingOrderRow({
                   {s.accept}
                 </button>
               )}
-              {status === 'accepted' && (
+              {status === 'accepted' && !order.pickupAt && (
                 <button
                   className="btn btn--small"
                   onClick={() => {
@@ -102,13 +104,13 @@ export function ShippingOrderRow({
                   {s.ship}
                 </button>
               )}
-              {status === 'shipped' && (
+              {deliverable && (
                 <button
                   className="btn btn--small"
                   disabled={busy}
                   onClick={() => void change('delivered')}
                 >
-                  {s.deliver}
+                  {order.pickupAt ? t.shopOrders.handed : s.deliver}
                 </button>
               )}
               <button

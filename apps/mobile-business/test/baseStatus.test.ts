@@ -112,6 +112,19 @@ describe('lastSyncLine', () => {
     }
   });
 
+  it('a renewal that skipped some products went through, and says what it left out', () => {
+    const skipped = status({ lastErrorCode: 'OTHER_MARKET' });
+    expect(baseCardState(skipped)).toEqual({ kind: 'on' });
+    expect(lastSyncLine(skipped, t, NOW)).toBe(
+      'Ostatnia synchronizacja: 12 min temu. Pominięto produkty zapisane dla innego kraju lub waluty.',
+    );
+    for (const dictionary of Object.values(DICTIONARIES)) {
+      const { otherMarket, other } = dictionary.shop.base.errors;
+      expect(otherMarket).not.toBe(other);
+      expect(lastSyncLine(skipped, dictionary, NOW)).toContain(otherMarket);
+    }
+  });
+
   it('only the import so far, or nothing', () => {
     expect(lastSyncLine(status({ lastSyncAt: null }), t, NOW)).toBe(
       'Ostatnia synchronizacja: 2 godz. temu.',
@@ -127,6 +140,12 @@ describe('runResultText', () => {
     expect(runResultText(run(), t)).toBe('Sprawdzono: 12 · zmieniono: 2');
     expect(runResultText(run({ missing: 1 }), t)).toBe(
       'Sprawdzono: 12 · zmieniono: 2 · brak w Base: 1 (stan 0)',
+    );
+  });
+
+  it('a run that skipped some products still shows what was renewed', () => {
+    expect(runResultText(run({ errorCode: 'OTHER_MARKET' }), t)).toBe(
+      'Sprawdzono: 12 · zmieniono: 2',
     );
   });
 

@@ -69,10 +69,6 @@ export const clientAppointmentSchema = responseSchema(
       .describe(
         'Same service and staff member again; null when the salon no longer takes it online',
       ),
-    discountGrosze: z
-      .number()
-      .int()
-      .describe("What the client's loyalty coupons take off service.priceGrosze"),
     coupons: z
       .array(
         z.strictObject({

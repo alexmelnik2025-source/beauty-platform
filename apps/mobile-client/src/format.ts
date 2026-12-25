@@ -69,6 +69,11 @@ export function formatPrice(
   return formatter.format(whole).replace(/0+(?=\D*$)/, fraction);
 }
 
+/** "20%", "20 %" or "%20", as the language writes it. */
+export function formatPercent(percent: number, locale: Locale): string {
+  return new Intl.NumberFormat(LOCALE_TAGS[locale], { style: 'percent' }).format(percent / 100);
+}
+
 /**
  * Service lists always show the starting price, even for a single price.
  */

@@ -1,4 +1,6 @@
 import { forgetBasketPart } from '../shop/market-basket';
+import { exportedOrder, exportOrder } from '../shop/order-export';
+import { companyOrderRows, forgetOrders } from '../shop/market-orders';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AppException, forbidden, notFound } from '../common/app-exception';
@@ -79,6 +81,7 @@ export const customerExportSchema = responseSchema(
         ),
       }),
     ),
+    orders: z.array(exportedOrder).describe('Shop orders at this company, by the client’s e-mail'),
   }),
 );
 export type CustomerExportResponse = z.infer<typeof customerExportSchema>;
@@ -112,7 +115,7 @@ export class CustomerPrivacyService {
     customerId: string,
   ): Promise<CustomerExportResponse> {
     const customer = await this.ownersClient(m, customerId);
-    const [organization, consents, visits, accounts] = await Promise.all([
+    const [organization, consents, visits, accounts, orders] = await Promise.all([
       this.prisma.organization.findUniqueOrThrow({ where: { id: m.organizationId } }),
       this.prisma.consentRecord.findMany({ where: { customerId }, orderBy: { createdAt: 'asc' } }),
       this.prisma.appointment.findMany({
@@ -127,6 +130,7 @@ export class CustomerPrivacyService {
           coupons: { orderBy: { createdAt: 'asc' } },
         },
       }),
+      customer.email ? companyOrderRows(this.prisma, customer.email, m.organizationId) : [],
     ]);
     await this.audit.record({
       organizationId: m.organizationId,
@@ -183,6 +187,7 @@ export class CustomerPrivacyService {
           expiresAt: c.expiresAt?.toISOString() ?? null,
         })),
       })),
+      orders: orders.map(exportOrder),
     };
   }
 
@@ -190,9 +195,9 @@ export class CustomerPrivacyService {
    * Erases the personal data: name, phone, email, note, tags, the wishes (mood, drink, free
    * text — task 616), the visits' notes, wishes and cancellation reasons, the contact typed
    * during a hold, the client's name in staff notifications, the manage links and the
-   * client's waiting-list entries in the organization's salons (task 616). Visits, prices and
-   * loyalty entries stay without them. Refused while the client has upcoming visits (cancel
-   * them first).
+   * client's waiting-list entries in the organization's salons (task 616), and the contact on
+   * their shop orders there (task A21). Visits, orders, prices and loyalty entries stay without
+   * them. Refused while the client has upcoming visits (cancel them first).
    */
   async anonymize(
     m: MembershipContext,
@@ -270,7 +275,11 @@ export class CustomerPrivacyService {
       await tx.recommendation.deleteMany({ where: { customerId } });
       // Task A19L: the Market basket belongs to the client's account and can hold offers of other
       // companies, so only this organization's part of it goes.
-      if (customer.email) await forgetBasketPart(tx, customer.email, m.organizationId);
+      // Its lock also keeps an order from that basket out until this commits, so none is missed below.
+      if (customer.email) {
+        await forgetBasketPart(tx, customer.email, m.organizationId);
+        await forgetOrders(tx, customer.email, m.organizationId);
+      }
       // Task 616: the waiting list keeps the client by e-mail, not by card. Open entries are
       // closed (an offered time goes back), and the name, e-mail and phone leave every entry
       // in the organization's salons.

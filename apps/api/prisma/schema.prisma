@@ -393,6 +393,7 @@ model Seller {
   locations    SellerLocation[]
   profile      SellerProfile?
   countries    SellerCountry[]
+  orders       ShopOrder[]
 
   @@unique([organizationId, id])
   @@map("seller")
@@ -1149,6 +1150,8 @@ model Appointment {
   promoCode           PromoCode?        @relation(fields: [promoCodeId], references: [id], onDelete: NoAction)
   promoCodeText       String?           @map("promo_code_text") @db.VarChar(20)
   promoDiscountGrosze Int               @default(0) @map("promo_discount_grosze")
+  /// The code's percentage then; null = an amount code or a visit saved before this was kept.
+  promoPercent        Int?              @map("promo_percent")
   /// Total discount on the visit, including any promotional code.
   /// The client pays priceGrosze - discountGrosze; loyalty is earned on that.
   discountGrosze      Int               @default(0) @map("discount_grosze")
@@ -1350,6 +1353,7 @@ model Person {
   receiveVisitSummary Boolean  @default(true) @map("receive_visit_summary")
 
   shopOrders  ShopOrder[]
+  orders      ClientOrder[]
   sessions    ClientSession[]
   favorites   ClientFavorite[]
   market      ClientMarket?
@@ -2700,7 +2704,29 @@ enum ShopOrderSource {
   @@map("shop_order_source")
 }
 
+/// Task A21: what a client ordered at once. Each ShopOrder in it is the part of one seller at one
+/// salon, with its own status, pickup and payment. A salon only ever reads its own part, never this.
+model ClientOrder {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  personId       String?  @map("person_id") @db.Uuid
+  /// Only for orders made from the Market basket: a repeated request finds the first order.
+  idempotencyKey String?  @map("idempotency_key")
+  /// The confirmed calculation this order was made from.
+  basketVersion  String?  @map("basket_version") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  person Person?     @relation(fields: [personId], references: [id], onDelete: SetNull)
+  parts  ShopOrder[]
+
+  @@unique([personId, idempotencyKey])
+  @@map("client_order")
+}
+
 model ShopOrder {
+  /// Null only for orders written by an older server while this version is being deployed.
+  clientOrderId  String?         @map("client_order_id") @db.Uuid
+  /// Null when unknown, or when an order of one salon mixes its sellers.
+  sellerId       String?         @map("seller_id") @db.Uuid
   source         ShopOrderSource @default(salon)
   messages       ShopOrderMail[]
   id             String          @id @default(uuid(7)) @db.Uuid
@@ -2732,8 +2758,12 @@ model ShopOrder {
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   location       Location        @relation(fields: [locationId], references: [id], onDelete: Cascade)
   person         Person?         @relation(fields: [personId], references: [id], onDelete: SetNull)
+  clientOrder    ClientOrder?    @relation(fields: [clientOrderId], references: [id], onDelete: SetNull)
+  seller         Seller?         @relation(fields: [sellerId], references: [id], onDelete: SetNull)
   items          ShopOrderItem[]
 
+  @@unique([clientOrderId, locationId, sellerId])
+  @@index([sellerId])
   @@index([locationId, createdAt])
   @@index([locationId, pickupAt])
   @@index([personId, createdAt])

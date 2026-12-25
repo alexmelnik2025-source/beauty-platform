@@ -23,7 +23,7 @@ import { heldQuantities } from './put-aside';
 
 /**
  * Task A19L: the Market basket of a signed-in client, with offers of several verified sellers.
- * It reserves nothing: the order checks price, stock and permission again (A21, A22).
+ * It reserves nothing: the order (market-orders.ts) checks price, stock and permission again.
  *
  * `revision` guards edits against another device; `calculation.version` is what the client agrees
  * to. Any change of price, stock, permission, address or pickup time starts a new calculation.
@@ -56,7 +56,10 @@ const offerRows = {
 } as const;
 type Offer = Prisma.ProductGetPayload<{ include: typeof offerRows }>;
 
-const changed = { code: 'BASKET_CHANGED', message: 'The basket has changed. Check it again' };
+export const changed = {
+  code: 'BASKET_CHANGED',
+  message: 'The basket has changed. Check it again',
+};
 const outOfStock = { code: 'OUT_OF_STOCK', message: 'Not enough available pieces' };
 const full = { code: 'BASKET_FULL', message: 'The basket has too many products' };
 
@@ -225,14 +228,20 @@ async function calculate(db: Db, basket: BasketRow) {
       unavailable.map((u) => [u.marketOfferId, u.quantity, u.reason]),
     ]),
   );
-  return { view, hash, offers: [...groups.values()].flat() };
+  const lines = [...groups.values()].flatMap((rows, index) =>
+    rows.map((row) => ({ ...row, pickupAt: parts[index]!.pickup.at })),
+  );
+  return { view, hash, market, lines };
 }
 
-/** The basket as it is now. Starts a new calculation if this one changed or ran out. */
-async function current(db: Db, personId: string) {
+/**
+ * The basket as it is now, `lines` being what can be ordered. Starts a new calculation if this one
+ * changed or ran out.
+ */
+export async function current(db: Db, personId: string) {
   const row = await db.marketBasket.findUnique({ where: { personId }, include: basketRows });
   if (!row) return null;
-  const { view, hash, offers } = await calculate(db, row);
+  const { view, hash, market, lines } = await calculate(db, row);
   let { calculationVersion: version, expiresAt, confirmedAt } = row;
   if (!row.items.length) {
     version = expiresAt = confirmedAt = null;
@@ -258,28 +267,36 @@ async function current(db: Db, personId: string) {
         ? { version, expiresAt: expiresAt.toISOString(), confirmed: !!confirmedAt }
         : null,
   };
-  return { basket, offers };
+  return { basket, market, lines };
 }
 
 const latest = async (db: Db, personId: string) => (await current(db, personId))!.basket;
 
 /** Creates the basket if needed and keeps other requests of this client out of it. */
-async function lock(db: Db, personId: string) {
+export async function lock(db: Db, personId: string) {
   await db.$queryRaw`INSERT INTO market_basket (person_id, updated_at)
     VALUES (${personId}::uuid, now())
     ON CONFLICT (person_id) DO UPDATE SET person_id = EXCLUDED.person_id RETURNING person_id`;
   return db.marketBasket.findUniqueOrThrow({ where: { personId }, include: basketRows });
 }
 
-const touch = (db: Db, personId: string) =>
+export const touch = (db: Db, personId: string) =>
   db.marketBasket.update({ where: { personId }, data: { revision: { increment: 1 } } });
 
 /** Refused only after commit: the fresh calculation sent with the refusal must be kept. */
-async function settle(db: PrismaService, work: (tx: Db) => Promise<Reply>) {
-  const { basket, conflict } = await db.$transaction(work);
-  if (conflict) throw new AppException(409, conflict.code, conflict.message, undefined, { basket });
-  return basket;
+export async function settleBasket<T extends Reply>(
+  db: PrismaService,
+  work: (tx: Db) => Promise<T>,
+) {
+  const { conflict, ...reply } = await db.$transaction(work);
+  if (conflict) {
+    const { basket } = reply;
+    throw new AppException(409, conflict.code, conflict.message, undefined, { basket });
+  }
+  return reply;
 }
+const settle = async (db: PrismaService, work: (tx: Db) => Promise<Reply>) =>
+  (await settleBasket(db, work)).basket;
 
 export function readBasket(db: PrismaService, personId: string): Promise<MarketBasketResponse> {
   return db.$transaction(async (tx) => {
@@ -397,7 +414,7 @@ export function confirmBasket(
 ) {
   return settle(db, async (tx) => {
     await lock(tx, personId);
-    const { basket, offers } = (await current(tx, personId))!;
+    const { basket, lines } = (await current(tx, personId))!;
     const { calculation } = basket;
     if (calculation?.version !== version) return { basket, conflict: changed };
     if (calculation.confirmed) return { basket };
@@ -416,7 +433,7 @@ export function confirmBasket(
         basket,
         conflict: { code: 'ORDER_TOO_LARGE', message: 'Order total exceeds limit' },
       };
-    for (const { item, offer } of offers)
+    for (const { item, offer } of lines)
       await tx.marketBasketItem.update({
         where: { personId_marketOfferId: { personId, marketOfferId: item.marketOfferId } },
         data: snapshot(offer),

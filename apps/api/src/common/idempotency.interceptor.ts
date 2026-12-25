@@ -15,7 +15,7 @@ import { AppException } from './app-exception';
 import type { AppRequest } from './request-context';
 
 const IDEMPOTENT = 'idempotent';
-const KEY = /^[A-Za-z0-9_-]{8,100}$/;
+export const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,100}$/;
 const TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -41,7 +41,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
   }
 
   private async handle(request: AppRequest, key: string, next: CallHandler): Promise<unknown> {
-    if (!KEY.test(key)) {
+    if (!IDEMPOTENCY_KEY.test(key)) {
       throw new AppException(
         HttpStatus.BAD_REQUEST,
         'VALIDATION_ERROR',

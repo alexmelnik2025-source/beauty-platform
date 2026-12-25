@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { localeSchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
+import { orderFields } from './shipping.schemas';
 
 export const MAX_BASKET_ITEMS = 50;
 const quantity = z.number().int().min(1).max(999);
@@ -16,6 +18,10 @@ export const basketPickupInput = z.strictObject({
 export const basketConfirmInput = z.strictObject({
   version: z.uuid().toLowerCase().describe('`calculation.version` the client agrees to'),
 });
+export const basketOrderInput = basketConfirmInput.extend({
+  locale: localeSchema.default('pl').describe('Language of the e-mails'),
+});
+export type BasketOrderInput = z.infer<typeof basketOrderInput>;
 export const basketMergeInput = z.strictObject({
   mergeId: z
     .uuid()
@@ -137,3 +143,39 @@ export const marketBasketConflict = responseSchema(
       .describe('The fresh calculation; absent with INVALID_PICKUP_TIME'),
   }),
 );
+
+// A part is an ordinary salon order with everything the client needs to collect it.
+const orderPart = orderFields.extend({
+  seller: z.string().nullable().describe('null = unknown, or several sellers in an older order'),
+  salonName: z.string(),
+  salonSlug: z.string(),
+  salonAddress: z.string(),
+  items: z.array(orderFields.shape.items.element.extend({ brand: z.string().nullable() })),
+});
+const clientOrder = z.strictObject({
+  id: z.uuid(),
+  createdAt: z.string(),
+  currency: z.string(),
+  totalGrosze: z.number().int().describe('All parts as ordered, also cancelled ones'),
+  toPayGrosze: z
+    .number()
+    .int()
+    .describe('Still to pay: the parts neither handed over (paid then) nor cancelled'),
+  parts: z
+    .array(orderPart)
+    .describe('One per seller and salon: its own status, pickup and payment'),
+});
+export type ClientOrderResponse = z.infer<typeof clientOrder>;
+export const clientOrders = responseSchema(
+  'ClientOrders',
+  z.strictObject({ orders: z.array(clientOrder) }),
+);
+export type ClientOrdersResponse = z.infer<typeof clientOrders>;
+export const placedMarketOrder = responseSchema(
+  'PlacedMarketOrder',
+  z.strictObject({
+    order: clientOrder,
+    basket: marketBasket.describe('What is left: only lines that were not ordered'),
+  }),
+);
+export type PlacedMarketOrderResponse = z.infer<typeof placedMarketOrder>;

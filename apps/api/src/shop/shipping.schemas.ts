@@ -80,7 +80,7 @@ export const shippingAction = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('delivered') }),
   z.strictObject({ status: z.literal('cancelled') }),
 ]);
-const orderFields = z.strictObject({
+export const orderFields = z.strictObject({
   id: z.uuid(),
   locationId: z.uuid(),
   status: z.enum(['new', 'accepted', 'shipped', 'delivered', 'cancelled']),
