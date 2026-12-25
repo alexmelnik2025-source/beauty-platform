@@ -5,10 +5,10 @@ import {
   auditBase,
   expectAuditTextFits,
   installAuditSession,
-  openAuditSalon,
   scaleAuditText,
   useAuditPreview,
 } from './audit-business';
+import { openDay } from './mobile-app';
 
 const auditUrl = useAuditPreview();
 
@@ -109,7 +109,7 @@ for (const locale of LOCALES) {
         const clients = page.getByRole('tab', { name: t.clients.open, exact: true });
         const refresh = button(page, t.offline.retry);
         await installAuditSession(page, role);
-        await openAuditSalon(page, auditUrl());
+        await openDay(page, () => page.goto(auditUrl()));
         await more.click();
         await scaleAuditText(
           page,
