@@ -165,6 +165,30 @@ async function noSideScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 }
 
+test('Reserve checks a typed code before booking, including after an edit', async ({ page }) => {
+  const promo = promoServerFor(page, { ZIMA20: { percent: 20 } });
+  await bookVisit(page, app.url, {
+    setup: promo.setup,
+    before: async () => {
+      await field(page).fill('NIEMA');
+      await button(page, reserve).click();
+      await expect(field(page)).toHaveAccessibleDescription('! ' + words.notFound);
+      expect(promo.server.bookings).toHaveLength(0);
+
+      await field(page).fill(' zima20 ');
+      await doubleTap(button(page, reserve));
+      await expect(footer(page)).toContainText(money('64'));
+      expect(promo.server.checks).toHaveLength(2);
+      expect(promo.server.bookings).toHaveLength(0);
+    },
+  });
+  expect(promo.server.bookings).toHaveLength(1);
+  expect(promo.server.bookings[0]!.body.promoCode).toEqual({
+    code: 'ZIMA20',
+    expectedTotalGrosze: 6400,
+  });
+});
+
 test('a percent code: the server price before booking, in the booking and after it', async ({
   page,
 }) => {
