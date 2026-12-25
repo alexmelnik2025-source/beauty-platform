@@ -39,6 +39,10 @@ function orderError(error: unknown, t: Dictionary) {
     : errorText(error, t);
 }
 
+function canRefreshGuest(order: Ticket) {
+  return !!order.statusToken && isActive(order);
+}
+
 export function useMarketOrders(signedIn: boolean, t: Dictionary) {
   const [rows, setRows] = useState<Ticket[]>([]);
   const [failure, setFailure] = useState('');
@@ -50,7 +54,7 @@ export function useMarketOrders(signedIn: boolean, t: Dictionary) {
     if (active.current && !active.current.signal.aborted) return;
     if (!force && Date.now() < freshUntil.current) return;
     freshUntil.current = 0;
-    if (!signedIn && !guests.current.some((o) => o.statusToken && isActive(o))) return;
+    if (!signedIn && !guests.current.some(canRefreshGuest)) return;
     const request = new AbortController();
     active.current = request;
     setFailure('');
@@ -119,7 +123,7 @@ export function useMarketOrders(signedIn: boolean, t: Dictionary) {
     rows,
     loading,
     failure,
-    refresh: signedIn || rows.some((o) => o.statusToken) ? refresh : undefined,
+    refresh: signedIn || rows.some(canRefreshGuest) ? refresh : undefined,
     update,
     count: rows.filter(isActive).length,
   };
@@ -398,17 +402,17 @@ function TicketForm({
         {o.pickupAt ? (
           <>
             <Text style={s.date}>{when(o, locale)}</Text>
-            {receipt && o.status !== 'cancelled' ? (
-              <Text role="status" style={[s.muted, s.center]}>
-                {pickupMessage(o, locale)}
-              </Text>
-            ) : (
-              <Text style={[s.muted, s.center]}>
-                {pickupWords[locale].margin} · {w.payment}
-              </Text>
-            )}
             {isActive(o) && (
               <>
+                {receipt ? (
+                  <Text role="status" style={[s.muted, s.center]}>
+                    {pickupMessage(o, locale)}
+                  </Text>
+                ) : (
+                  <Text style={[s.muted, s.center]}>
+                    {pickupWords[locale].margin} · {w.payment}
+                  </Text>
+                )}
                 <QrView text={code} label={w.show + ' ' + code} module={5} />
                 <Text selectable style={s.code}>
                   {code.slice(0, 4)} {code.slice(4)}
