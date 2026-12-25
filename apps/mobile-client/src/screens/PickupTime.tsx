@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { ApiError, newRequestKey, parseEmail, type ClientApi, type Locale } from '../api';
 import { errorText, isCodeError } from '../errors';
@@ -258,6 +258,7 @@ export function PickupPicker({
   expired: rejected,
   initialOpen,
   initialDay = '',
+  row,
 }: {
   slug: string;
   locale: Locale;
@@ -268,6 +269,8 @@ export function PickupPicker({
   initialDay?: string;
   expired: boolean;
   initialOpen: boolean;
+  /** One line with the chosen time instead of the heading; the times are read when it opens. */
+  row?: (press: { expanded: boolean; onPress: () => void }) => ReactNode;
 }) {
   const labels = cartText[locale];
   const [readError, setReadError] = useState('');
@@ -278,8 +281,12 @@ export function PickupPicker({
   const [day, setDay] = useState(initialDay);
   const [expired, setExpired] = useState(rejected);
 
-  const selected = schedule?.days.find((d) => d.date === day);
+  const selected = schedule?.days.find((d) =>
+    row && !day ? d.slots.some((slot) => slot.pickupAt === pickupAt) : d.date === day,
+  );
+  const needed = !row || expanded;
   useEffect(() => {
+    if (!needed) return;
     const controller = new AbortController();
     setSchedule(undefined);
     setReadError('');
@@ -295,7 +302,7 @@ export function PickupPicker({
       },
     );
     return () => controller.abort();
-  }, [slug, attempt, t]);
+  }, [slug, attempt, t, needed]);
 
   const dateLabel = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
     timeZone: 'UTC',
@@ -307,36 +314,40 @@ export function PickupPicker({
   const selection = selected
     ? [dateLabel.format(new Date(selected.date)), chosen?.time].filter(Boolean).join(' · ')
     : '';
-  useAnnounceSelection(selection);
+  useAnnounceSelection(row ? '' : selection);
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded, disabled: busy }}
-        aria-expanded={expanded}
-        accessibilityLabel={labels.when}
-        accessibilityValue={selection ? { text: selection } : undefined}
-        aria-invalid={expired}
-        disabled={busy}
-        onPress={() => setExpanded(!expanded)}
-        style={{
-          borderTopWidth: 1,
-          borderColor: expired ? colors.danger : colors.line,
-          paddingVertical: 10,
-          marginTop: 6,
-          justifyContent: 'center',
-          gap: 3,
-        }}
-      >
-        <Text style={{ fontWeight: '600' }}>
-          {labels.when} {expanded ? '⌃' : '›'}
-        </Text>
-        <Text aria-live="polite" style={{ color: colors.muted }}>
-          {selected && chosen ? selection : words.day + ' · ' + words.time} (±15 min)
-        </Text>
-      </Pressable>
+      {row ? (
+        row({ expanded, onPress: () => setExpanded(!expanded) })
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded, disabled: busy }}
+          aria-expanded={expanded}
+          accessibilityLabel={labels.when}
+          accessibilityValue={selection ? { text: selection } : undefined}
+          aria-invalid={expired}
+          disabled={busy}
+          onPress={() => setExpanded(!expanded)}
+          style={{
+            borderTopWidth: 1,
+            borderColor: expired ? colors.danger : colors.line,
+            paddingVertical: 10,
+            marginTop: 6,
+            justifyContent: 'center',
+            gap: 3,
+          }}
+        >
+          <Text style={{ fontWeight: '600' }}>
+            {labels.when} {expanded ? '⌃' : '›'}
+          </Text>
+          <Text aria-live="polite" style={{ color: colors.muted }}>
+            {selected && chosen ? selection : words.day + ' · ' + words.time} (±15 min)
+          </Text>
+        </Pressable>
+      )}
       {expired && <ErrorText>{words.expired}</ErrorText>}
-      {readError || schedule?.days.length === 0 ? (
+      {needed && (readError || schedule?.days.length === 0) ? (
         <View>
           {readError ? <ErrorText>{readError}</ErrorText> : <Text>{words.empty}</Text>}
           <Button
@@ -361,7 +372,7 @@ export function PickupPicker({
               {schedule.days.map((d) => (
                 <Chip
                   key={d.date}
-                  pressed={d.date === day}
+                  pressed={d === selected}
                   disabled={busy}
                   label={dateLabel.format(new Date(d.date))}
                   onPress={() => {
@@ -384,7 +395,7 @@ export function PickupPicker({
                       label={slot.time}
                       onPress={() => {
                         setExpired(false);
-                        onChange(slot.pickupAt, day);
+                        onChange(slot.pickupAt, selected.date);
                         setExpanded(false);
                       }}
                     />

@@ -16,6 +16,7 @@ import type { Dictionary } from '../../i18n';
 import { errorText } from '../../errors';
 import {
   basketCount,
+  inBasket,
   type Basket,
   emptyMarketSelection,
   marketCategories,
@@ -231,9 +232,7 @@ export function MarketCatalog(props: CatalogProps) {
       t={t}
       locale={locale}
       actions={actions}
-      selected={
-        item.offers.length === 1 && !!item.offers[0] && basket.has(item.offers[0].productId)
-      }
+      selected={item.offers.length === 1 && !!item.offers[0] && inBasket(basket, item.offers[0])}
       saved={savedIds.has(item.id)}
     />
   );

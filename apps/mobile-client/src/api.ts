@@ -78,6 +78,10 @@ export type PromoQuote = components['schemas']['PromoQuote'];
 export type ShopList = components['schemas']['PublicShopList'];
 export type ShopProduct = components['schemas']['PublicShopProduct'];
 export type ShopOffer = ShopProduct['offers'][number];
+/** Task A20L: the signed-in client's Market basket and the order made from it. */
+export type MarketBasket = components['schemas']['MarketBasket'];
+export type MergedMarketBasket = components['schemas']['MergedMarketBasket'];
+export type PlacedMarketOrder = components['schemas']['PlacedMarketOrder'];
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 export type ShippingAddress = {
   name: string;
@@ -174,6 +178,8 @@ export class ApiError extends Error {
     message: string,
     readonly code?: string,
     readonly details: unknown = undefined,
+    /** The fresh Market basket that comes with a refused change or order. */
+    readonly basket?: MarketBasket,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -282,6 +288,41 @@ export class ClientApi {
 
   saveMarket(choice: MarketChoice, signal: AbortSignal): Promise<MarketProfile> {
     return this.authed('PUT', '/v1/client/market', choice, {}, signal);
+  }
+
+  marketBasket(): Promise<MarketBasket> {
+    return this.authed('GET', '/v1/client/market/basket');
+  }
+
+  setBasketItem(marketOfferId: string, quantity: number, revision: number): Promise<MarketBasket> {
+    const path = '/v1/client/market/basket/items/' + encodeURIComponent(marketOfferId);
+    return this.authed('PUT', path, { quantity, revision });
+  }
+
+  setBasketPickup(slug: string, pickupAt: string, revision: number): Promise<MarketBasket> {
+    const path = '/v1/client/market/basket/pickups/' + encodeURIComponent(slug);
+    return this.authed('PUT', path, { pickupAt, revision });
+  }
+
+  confirmBasket(version: string): Promise<MarketBasket> {
+    return this.authed('POST', '/v1/client/market/basket/confirm', { version });
+  }
+
+  mergeBasket(
+    mergeId: string,
+    items: { marketOfferId: string; quantity: number }[],
+  ): Promise<MergedMarketBasket> {
+    return this.authed('POST', '/v1/client/market/basket/merge', { mergeId, items });
+  }
+
+  /** The same key with the same version always gives the same order. */
+  orderBasket(version: string, locale: Locale, key: string): Promise<PlacedMarketOrder> {
+    return this.authed(
+      'POST',
+      '/v1/client/market/orders',
+      { version, locale },
+      { 'idempotency-key': key },
+    );
   }
 
   setReceiveVisitSummary(receiveVisitSummary: boolean): Promise<ClientPerson> {
@@ -1111,6 +1152,7 @@ export class ClientApi {
       typeof error?.message === 'string' ? error.message : `HTTP ${res.status}`,
       typeof error?.code === 'string' ? error.code : undefined,
       error?.details,
+      (data as { basket?: MarketBasket } | null)?.basket,
     );
   }
 }

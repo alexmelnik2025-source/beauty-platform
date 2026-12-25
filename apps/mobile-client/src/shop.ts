@@ -350,6 +350,11 @@ export function setQuantity(basket: Basket, id: string, quantity: number, replac
   return next;
 }
 
+/** The server's Market basket is kept by offer, the basket on this device by product. */
+export function inBasket(basket: Basket, offer: ShopOffer) {
+  return basket.has(offer.productId) || (!!offer.marketOfferId && basket.has(offer.marketOfferId));
+}
+
 export function basketCount(basket: Basket) {
   return Array.from(basket.values()).reduce((sum, n) => sum + n, 0);
 }

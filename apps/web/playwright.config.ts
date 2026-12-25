@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // Only mobile previews with stubbed APIs belong here. New specs run serially by default.
 const mockedApps = [
+  'a20l-basket-parts',
   'ae-business-clients',
   'af-business-reports',
   'ai-client-visit-cards',

@@ -398,6 +398,9 @@ export default function App() {
                           initialCardId={finder?.kind === 'shop' ? finder.cardId : undefined}
                           onBack={closeMarket}
                           signedIn={stage.kind === 'visits'}
+                          personId={stage.kind === 'visits' ? stage.person.id : undefined}
+                          onSignedIn={signedIn}
+                          onSessionEnded={sessionEnded}
                           onOpenSalon={openSalon}
                           onBookWith={(s, productId) =>
                             setFinderPath([

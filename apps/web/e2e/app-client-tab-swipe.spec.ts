@@ -4,7 +4,7 @@ import { pl } from '../../mobile-client/src/locales/pl';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { enlargeText } from './app-audit-client-fixture';
 import { openClientTab } from './client-tabs';
-import { recentMarketSalons, salonStock } from './market-fixture';
+import { mockEmptyBasket, recentMarketSalons, salonStock } from './market-fixture';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -48,6 +48,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/v1/**', (route) =>
     route.fulfill({ json: { items: [], orders: [], completed: 0 } }),
   );
+  await mockEmptyBasket(page);
   await page.route('**/v1/public/locations/**/products', (route) =>
     route.fulfill({
       json: salonStock([
