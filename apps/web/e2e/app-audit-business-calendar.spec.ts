@@ -10,6 +10,7 @@ import {
   scaleAuditText,
   useAuditPreview,
 } from './audit-business';
+import { openDetails, openNewClient } from './new-visit';
 
 const auditUrl = useAuditPreview();
 
@@ -294,15 +295,7 @@ for (const lang of LOCALES) {
         await openAuditSalon(page, auditUrl());
         await button(t.day.actions).click();
         await button(n.title).click();
-        const save = button(
-          n.save +
-            ' · ' +
-            new Intl.NumberFormat(lang, {
-              style: 'currency',
-              currency: 'PLN',
-              minimumFractionDigits: 0,
-            }).format(20),
-        );
+        const save = button(n.save + ' · 20 zł');
         const title = page.getByRole('heading', { name: n.title });
         await scaleAuditText(page, title);
         await page.getByRole('button', { name: /^Cut ·/ }).click();
@@ -310,8 +303,11 @@ for (const lang of LOCALES) {
         await button(n.nextDay).click();
         await button(slot.time).click();
         await expect(field(n.search)).toHaveCount(role === 'staff' ? 0 : 1);
+        // The phone typed in the search becomes the new client's phone.
+        if (role === 'staff') await field(n.phone).fill('+48600100200');
+        else await openNewClient(page, n, '+48600100200');
         await field(n.name).fill('Anna DR');
-        await field(n.phone).fill('+48600100200');
+        await openDetails(page, n);
         await field(n.note).fill('DR');
         await page.route('**' + auditBase + '/appointments', (route) =>
           route.abort('internetdisconnected'),

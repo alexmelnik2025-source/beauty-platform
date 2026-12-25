@@ -8,6 +8,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { chosenTime } from './new-visit';
 
 const url = useAuditPreview();
 const base = '**' + auditBase;
@@ -159,7 +160,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await expect(time).toHaveAttribute('aria-invalid', 'false');
         await doublePress();
         await expect(page.getByTestId('offline-banner')).toContainText(t.offline.title);
-        await expect(button('11:00')).toHaveAttribute('aria-pressed', 'true');
+        await expect(chosenTime(page, n, '11:00')).toBeVisible();
         const visit = {
           id: 'saved',
           date,

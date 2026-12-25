@@ -2,7 +2,9 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import { dayTitle } from '../../mobile-business/src/day';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { openDay, serveApp } from './mobile-app';
+import { chosenTime, openNewClient } from './new-visit';
 
+const n = pl.newVisit;
 const today = '2026-11-26';
 const tomorrow = '2026-11-27';
 const salon = '/v1/organizations/org/locations/salon';
@@ -87,7 +89,7 @@ async function chooseService(page: Page) {
   await button(page, /^Strzyżenie ·/).click();
 }
 
-test('the selected time stays pressed when a response arrives late for the previous date', async ({
+test('the selected time stays chosen when a response arrives late for the previous date', async ({
   page,
 }) => {
   let delayed: Route | undefined;
@@ -110,19 +112,21 @@ test('the selected time stays pressed when a response arrives late for the previ
   const second = button(page, '15:00');
   await expect(first).toHaveAttribute('aria-pressed', 'false');
   await first.click();
-  await expect(first).toHaveAttribute('aria-pressed', 'true');
-  await expect(second).toHaveAttribute('aria-pressed', 'false');
+  await expect(chosenTime(page, n, '14:00')).toBeVisible();
+  await expect(second).toHaveCount(0);
 
   const stale = delayed!;
   await Promise.all([
     page.waitForEvent('requestfinished', (request) => request === stale.request()),
     stale.fulfill({ json: { durationMinutes: 30, slots: [slot(today, 10)] } }),
   ]);
+  await expect(chosenTime(page, n, '14:00')).toBeVisible();
+  await button(page, `${n.change}: ${n.time}`).click();
   await expect(first).toHaveAttribute('aria-pressed', 'true');
-  await second.click();
-  await expect(second).toHaveAttribute('aria-pressed', 'true');
-  await expect(first).toHaveAttribute('aria-pressed', 'false');
+  await expect(second).toHaveAttribute('aria-pressed', 'false');
   await expect(button(page, '10:00')).toHaveCount(0);
+  await second.click();
+  await expect(chosenTime(page, n, '15:00')).toBeVisible();
 });
 
 for (const resource of ['services', 'staff']) {
@@ -197,12 +201,15 @@ test('two save presses submit one appointment and a retry keeps the selected sta
   await openNewVisit(page);
   await chooseService(page);
   const time = button(page, '10:00');
+  const change = button(page, `${n.change}: ${n.time}`);
   const background = () => time.evaluate((el) => getComputedStyle(el).backgroundColor);
   const unselected = await background();
   await time.click();
+  await change.click();
   await expect(time).not.toHaveCSS('background-color', unselected);
   const selected = await background();
-  await page.getByLabel(pl.newVisit.name, { exact: true }).fill('Jan Kowalski');
+  await page.route('**/v1/organizations/org/customers?*', (route) => route.fulfill({ json: [] }));
+  await openNewClient(page, n, 'Jan Kowalski');
   await page.getByLabel(pl.newVisit.phone, { exact: true }).fill('600100200');
   const save = button(page, pl.newVisit.save + ' · 80 zł');
   try {

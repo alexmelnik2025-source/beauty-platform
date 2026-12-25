@@ -7,6 +7,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { chosenTime, openDetails, openOtherTime } from './new-visit';
 
 const url = useAuditPreview();
 const base = '**' + auditBase;
@@ -98,6 +99,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         const save = button(new RegExp('^' + n.save));
         await expect(page.getByTestId('offline-banner')).toContainText(t.offline.title);
         await expect(save).toBeDisabled();
+        await openDetails(page, n);
         await field(n.note).fill('AU');
         await page.setViewportSize({ width, height: 410 });
         await expect(field(n.note)).toBeInViewport({ ratio: 1 });
@@ -115,6 +117,8 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         const walkIn = page.getByRole('checkbox', { name: n.walkIn });
         await save.click();
         await expect(time).toHaveAccessibleDescription('! ' + n.pickTime);
+        await expect(walkIn).toHaveCount(0);
+        await openOtherTime(page, n);
         await walkIn.click();
         await expect(field(n.startTime)).toHaveAttribute('aria-invalid', 'false');
         await expect(button(n.today)).toHaveAttribute('aria-pressed', 'true');
@@ -130,7 +134,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await expect(outside).toHaveAccessibleDescription('! ' + n.chooseOutside);
         }
         await button('11:00').click();
-        await expect(button('11:00')).toHaveAttribute('aria-pressed', 'true');
+        await expect(chosenTime(page, n, '11:00')).toBeVisible();
         await expect(field(n.note)).toHaveValue('AU');
         await expectAuditTextFits(page.locator('#root'));
         await expect(page.locator('#root')).not.toContainText(/newVisit\.|undefined|\bNaN\b/);

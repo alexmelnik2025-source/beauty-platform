@@ -10,6 +10,7 @@ import { pl } from '../../mobile-business/src/locales/pl';
 import { en } from '../../mobile-business/src/locales/en';
 import { ru } from '../../mobile-business/src/locales/ru';
 import { uk } from '../../mobile-business/src/locales/uk';
+import { chosenTime } from './new-visit';
 
 const preview = useAuditPreview();
 const date = '2026-12-15';
@@ -241,7 +242,7 @@ test.describe('touch', () => {
     const add = page.getByRole('button', { name: pl.touch.visit, exact: true });
     await expect(add).toHaveCount(1);
     await add.tap();
-    await expect(page.getByRole('button', { name: '10:30', pressed: true })).toBeVisible();
+    await expect(chosenTime(page, pl.newVisit, '10:30')).toBeVisible();
     await expect(page.getByText('✓ Anna 1', { exact: true })).toBeVisible();
     expect(requests.map((q) => [q.get('staffId'), q.get('from')])).toEqual([['s1', date]]);
   });

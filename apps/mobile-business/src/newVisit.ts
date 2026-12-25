@@ -9,7 +9,8 @@ import {
   type StaffList,
 } from './api';
 import { localToIso } from './blocks';
-import { addDays, isScheduleDate, salonFormatter } from './day';
+import { clock, freeRanges, gridItems, minutes } from './calendarTouch';
+import { addDays, amountDigits, isScheduleDate, salonFormatter } from './day';
 import { normalizePhone } from './phone';
 import type { PaymentMethod } from './payment';
 import type { NewVisitPreset } from './waitlist';
@@ -44,6 +45,20 @@ export function activeServices(services: ServiceList): ServiceList {
   return services
     .filter((s) => s.active && s.durationMinutes > 0 && s.staffIds.length > 0)
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+}
+
+/** Zloty prices read "120 zł" in every language, as in the client app. */
+export function priceLocale(currency: string, locale: Locale): Locale {
+  return currency === 'PLN' ? 'pl' : locale;
+}
+
+/** "120 zł" in the list of services: whole amounts without the cents. */
+export function shortPrice(grosze: number, currency: string, locale: Locale): string {
+  return new Intl.NumberFormat(priceLocale(currency, locale), {
+    style: 'currency',
+    currency,
+    ...amountDigits(grosze),
+  }).format(grosze / 100);
 }
 
 /**
@@ -105,6 +120,50 @@ export function freeTimes(
       .find((part) => part.type === 'timeZoneName')!.value;
     return { ...slot, label: `${slot.time} (${suffix})` };
   });
+}
+
+/**
+ * Why a service does not fit at the time held in the calendar: how many minutes are missing
+ * before the end of the shift or the next visit or block. Null = the time itself is not free.
+ */
+export function slotShortage(
+  calendar: Calendar,
+  staffId: string,
+  date: string,
+  time: string,
+  durationMinutes: number,
+): { missing: number; until: string; endOfShift: boolean } | null {
+  const shifts = (
+    calendar.staff.find((s) => s.id === staffId)?.days.find((d) => d.date === date)?.intervals ?? []
+  ).map((i) => ({ start: minutes(i.start), end: minutes(i.end) }));
+  const start = minutes(time);
+  const free = freeRanges(shifts, gridItems(calendar, date, staffId, '', ''), 1).find(
+    (gap) => gap.start <= start && start < gap.end,
+  );
+  if (!free || start + durationMinutes <= free.end) return null;
+  return {
+    missing: start + durationMinutes - free.end,
+    until: clock(free.end),
+    endOfShift: free.end === Math.max(...shifts.map((shift) => shift.end)),
+  };
+}
+
+/** Up to two free times next to the wanted one: the closest earlier ones, otherwise later. */
+export function timesNear<T extends { time: string }>(
+  times: T[],
+  wanted: string,
+): { earlier: boolean; times: T[] } {
+  const earlier = times.filter((slot) => slot.time < wanted).slice(-2);
+  return earlier.length
+    ? { earlier: true, times: earlier }
+    : { earlier: false, times: times.filter((slot) => slot.time > wanted).slice(0, 2) };
+}
+
+/** What was typed in the client search starts the new client: a phone, an email or a name. */
+export function newClientFrom(query: string): Partial<ClientForm> {
+  const text = query.trim();
+  if (text.includes('@')) return { email: text };
+  return /^[+\d][\d\s().-]*$/.test(text) ? { phone: text } : { name: text };
 }
 
 /**

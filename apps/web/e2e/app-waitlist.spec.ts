@@ -272,7 +272,8 @@ test('business app: the day’s waiting list — remove one client, book the oth
     const ten = phone.getByRole('button', { name: '10:00', exact: true });
     await expect(ten).toBeVisible();
     await ten.click();
-    await expect(ten).toHaveAttribute('aria-pressed', 'true');
+    await expect(ten).toHaveCount(0);
+    await expect(phone.getByText(/^✓ .* · 10:00$/)).toBeVisible();
     await shot(phone, '88b-business-app-waitlist-new-visit');
     const [saved] = await Promise.all([
       phone.waitForResponse(
