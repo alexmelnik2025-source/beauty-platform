@@ -333,6 +333,13 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     async (fresh: boolean) => {
       if (!api.signedIn) return onSessionEnded();
       const request = ++latestLoad.current;
+      if (fresh && (tab === 'upcoming' || tab === 'past')) {
+        // A cancellation can move a visit between tabs. An older in-flight
+        // response must not restore the other tab's snapshot either.
+        const other = tab === 'upcoming' ? 'past' : 'upcoming';
+        cache.current.delete(other);
+        reading.current.delete(other);
+      }
       const saved = cache.current.get(tab);
       let read = reading.current.get(tab);
       if (!read && !fresh && saved && saved.until > Date.now() && saved.version === version) {
@@ -383,6 +390,31 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       latestLoad.current++;
     };
   }, [load, visible, profileOverview]);
+
+  const lastEnd = useRef(0);
+  useEffect(() => {
+    if (!visible || open || loading || panel?.tab !== 'upcoming') return;
+    // The server keeps an ongoing visit in upcoming until its end. Handle
+    // delayed responses too, without looping if the device clock is ahead.
+    let next = Infinity;
+    for (const visit of panel.items) {
+      const end = Date.parse(visit.end);
+      if (end > lastEnd.current && end < next) next = end;
+    }
+    if (!Number.isFinite(next)) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule() {
+      const delay = next - Date.now();
+      if (delay > 0) {
+        timer = setTimeout(schedule, Math.min(delay, 2_147_483_647));
+        return;
+      }
+      lastEnd.current = Date.now();
+      void load(true);
+    }
+    schedule();
+    return () => clearTimeout(timer);
+  }, [visible, open, loading, panel, load]);
 
   function selectTab(next: Tab) {
     if (tab === next && !profileOverview) return;
