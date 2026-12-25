@@ -30281,13 +30281,13 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Visit receipts across specialists, in hundredths of the salon currency"
+            "description": "Visit receipts across specialists and, for the location, shop orders handed over that day, in hundredths of the salon currency"
           },
           "unassignedProductsGrosze": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Products without commission attribution, location summary only, in hundredths of the salon currency"
+            "description": "Products without commission attribution, with the shop orders handed over that day; location summary only, in hundredths of the salon currency"
           },
           "ownerShareGrosze": {
             "nullable": true,

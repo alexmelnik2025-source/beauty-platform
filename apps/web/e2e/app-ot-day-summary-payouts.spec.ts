@@ -154,3 +154,41 @@ for (const width of [320, 390]) {
     }
   });
 }
+
+test('a shop order handed over that day is in the total of the day, not at a specialist', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(date + 'T12:00:00Z'));
+  await installAuditSession(page, 'owner');
+  await page.route('**' + auditBase + '/reports/day-summary?*', (route) =>
+    route.fulfill({
+      json: {
+        date,
+        scope: 'location',
+        staff: [anna],
+        payments: [
+          { method: 'cash', amountGrosze: 8000 },
+          { method: 'other', amountGrosze: 11470 },
+        ],
+        totalGrosze: 19470,
+        unassignedProductsGrosze: 11470,
+        ownerShareGrosze: 16070,
+      },
+    }),
+  );
+  await page.goto(preview());
+  await page.getByTestId('calendar-summary-action').click();
+  const panel = page.getByTestId('day-money');
+  await expect(panel.getByText('Bez specjalisty', { exact: true })).toBeVisible();
+  await expect(panel.getByText(/^\+ 114,70/)).toBeVisible();
+  // 80,00 + 114,70 and the tip of 3,25 still due.
+  await expect(panel).toContainText('197,95');
+  await expect(panel).toContainText('160,70');
+  const toggle = page.getByRole('button', { name: 'Podsumowanie dnia', exact: true });
+  await toggle.click();
+  const card = page.getByRole('heading', { name: 'Anna', exact: true }).locator('..');
+  await expect(card).toContainText('Gotówka · 80,00');
+  await expect(card).not.toContainText('114,70');
+  await expect(toggle.locator('..')).toContainText('Razem · 194,70');
+  await expect(toggle.locator('..')).toContainText('Inna · 114,70');
+});

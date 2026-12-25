@@ -218,7 +218,7 @@ test('C5: owner checks out two visits and reconciles the day with the specialist
   await staffRow(dialog, 'Alexandr', card, 0, 0);
   await amount(dialog, 'Gotówka', cash);
   await amount(dialog, 'Karta', card);
-  await expect(dialog.getByText('Wpływy z wizyt · ' + money(cash + card))).toBeVisible();
+  await expect(dialog.getByText('Utarg · ' + money(cash + card))).toBeVisible();
   await shot(page, '11-podsumowanie');
 
   const specialist = await browser.newPage({ extraHTTPHeaders: freshAddress() });

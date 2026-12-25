@@ -1,3 +1,4 @@
+import { deliveredOrders } from './shop-orders';
 import { finishShift, readDay, settlementConflict, type Finish } from './settlement';
 import { changeReminder, ownerDay, shiftReminder, type ReminderAction } from './shift-reminders';
 import { visitTender } from './visit-tender';
@@ -34,7 +35,7 @@ export async function otherPaymentsOfDay(
   const methods: PaymentMethod[] = [...OTHER_METHODS];
   const from = new Date(zonedToInstant(date, 0, location.timezone));
   const to = new Date(zonedToInstant(addDays(date, 1), 0, location.timezone));
-  const [visits, vouchers, deliveries, pickups] = await Promise.all([
+  const [visits, vouchers, orders] = await Promise.all([
     prisma.appointment.findMany({
       where: {
         locationId: location.id,
@@ -69,28 +70,11 @@ export async function otherPaymentsOfDay(
       _count: { _all: true },
       _sum: { amountGrosze: true },
     }),
-    prisma.shopOrder.aggregate({
-      where: {
-        locationId: location.id,
-        pickupAt: null,
-        status: 'delivered',
-        deliveredAt: { gte: from, lt: to },
-      },
-      _sum: { totalGrosze: true },
-    }),
-    prisma.shopOrder.aggregate({
-      where: {
-        locationId: location.id,
-        pickupAt: { not: null },
-        status: 'delivered',
-        deliveredAt: { gte: from, lt: to },
-      },
-      _sum: { totalGrosze: true },
-    }),
+    deliveredOrders(prisma, location.id, { gte: from, lt: to }),
   ]);
   return OTHER_METHODS.map((method) => {
-    const collected = method === 'other' ? (pickups._sum.totalGrosze ?? 0) : 0;
-    const cod = method === 'other' ? (deliveries._sum.totalGrosze ?? 0) : 0;
+    const collected = method === 'other' ? orders.pickupsGrosze : 0;
+    const cod = method === 'other' ? orders.courierGrosze : 0;
     const own = visits.filter((a) => a.paymentMethod === method);
     const tenders = own.map(visitTender);
     const productsGrosze = tenders.reduce(
