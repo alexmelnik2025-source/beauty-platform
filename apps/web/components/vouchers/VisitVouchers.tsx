@@ -2,12 +2,24 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { parseTip as parseAmount } from '@/components/calendar/TipField';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { useSubmitLock } from '@/lib/submit-lock';
 import { formatPrice } from '@/lib/time';
 import type { GiftVoucherDetails, VisitVoucherPayments } from '@/lib/types';
 import { ErrorBox, FieldError } from '../ui';
+
+/** Keep the same key for an unanswered sale or payment until the form succeeds or changes. */
+export function useVoucherPost() {
+  const retry = useRef<{ request: string; key: string } | null>(null);
+  return async function post<T>(path: string, body: unknown) {
+    const request = JSON.stringify([path, body]);
+    if (retry.current?.request !== request) retry.current = { request, key: newIdempotencyKey() };
+    const result = await api<T>(path, { method: 'POST', body, idempotencyKey: retry.current.key });
+    retry.current = null;
+    return result;
+  };
+}
 
 /** "ABCDEFGH" → "ABCD-EFGH", as printed on the voucher. */
 const shown = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
@@ -78,6 +90,7 @@ export function VisitVouchers({
   const formRef = useRef<HTMLFormElement>(null);
   const [info, setInfo] = useState('');
   const { lock, unlock, busy } = useSubmitLock();
+  const post = useVoucherPost();
   const url = `${base}/appointments/${appointmentId}/gift-voucher-payments`;
 
   const load = useCallback(async () => {
@@ -131,12 +144,9 @@ export function VisitVouchers({
         }
         throw err;
       }
-      const next = await api<GiftVoucherDetails>(
+      const next = await post<GiftVoucherDetails>(
         `${base}/gift-vouchers/${voucher.voucher.id}/redeem`,
-        {
-          method: 'POST',
-          body: { amountGrosze: grosze, appointmentId, note: serviceName.slice(0, 120) },
-        },
+        { amountGrosze: grosze, appointmentId, note: serviceName.slice(0, 120) },
       );
       setInfo(fill(v.paid, { amount: money(grosze), left: money(next.voucher.balanceGrosze) }));
       setCode('');
