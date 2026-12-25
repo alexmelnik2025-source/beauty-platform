@@ -1,6 +1,6 @@
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Product, type Stocktake } from '../api';
 import { errorText } from '../errors';
 import { invalidateSaleStock } from './ProductSalesSection';
@@ -75,10 +75,14 @@ const StocktakeRow = memo(function StocktakeRow({
   const invalid = count === undefined;
   const fieldError = invalid ? fill(p.orderPieces, { n: '0–100 000' }) : saveError;
   const errorId = `stocktake-error-${id}`;
+  const { fontScale } = useWindowDimensions();
+  // Browser text adjustment changes the input height without changing fontScale.
+  const [largeInput, setLargeInput] = useState(false);
+  const stack = fontScale >= 1.5 || largeInput;
   return (
     <View style={styles.product} testID="stocktake-row">
-      <View style={styles.row}>
-        <View style={styles.details}>
+      <View style={[styles.row, stack && styles.stacked]}>
+        <View style={stack ? undefined : styles.details}>
           <Text style={styles.name}>{name}</Text>
           <Text style={styles.muted}>
             {stockQuantity === null
@@ -89,8 +93,13 @@ const StocktakeRow = memo(function StocktakeRow({
               : ''}
           </Text>
         </View>
-        <FormGroup style={styles.field}>
+        <FormGroup style={[styles.field, stack && styles.fullWidth]}>
           <TextInput
+            onLayout={
+              Platform.OS === 'web'
+                ? ({ nativeEvent }) => setLargeInput(nativeEvent.layout.height > 50)
+                : undefined
+            }
             accessibilityLabel={fill(p.stocktakeCount, { name })}
             accessibilityHint={fieldError}
             aria-invalid={Boolean(fieldError)}
@@ -311,6 +320,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '700', color: colors.ink },
   product: { marginTop: 8 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
+  fullWidth: { width: '100%' },
   details: { flex: 1, minWidth: 0 },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
@@ -318,6 +329,7 @@ const styles = StyleSheet.create({
   invalidInput: { borderColor: colors.danger },
   field: { width: 116, maxWidth: '100%' },
   input: {
+    minWidth: 0,
     minHeight: 44,
     backgroundColor: colors.card,
     borderWidth: 1,

@@ -1,6 +1,6 @@
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Product, type StockDelivery } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
@@ -328,6 +328,10 @@ const DeliveryRow = memo(function DeliveryRow({
   hasSaveError: boolean;
   onChange: (id: string, value: string) => void;
 }) {
+  const { fontScale } = useWindowDimensions();
+  // Browser text adjustment changes the input height without changing fontScale.
+  const [largeInput, setLargeInput] = useState(false);
+  const stack = fontScale >= 1.5 || largeInput;
   return (
     <View style={styles.row}>
       <View style={styles.details}>
@@ -338,8 +342,13 @@ const DeliveryRow = memo(function DeliveryRow({
             : fill(p.stocktakeWas, { n: String(x.stockQuantity) })}
         </Text>
       </View>
-      <FormGroup style={styles.quantity}>
+      <FormGroup style={[styles.quantity, stack && styles.fullWidth]}>
         <TextInput
+          onLayout={
+            Platform.OS === 'web'
+              ? ({ nativeEvent }) => setLargeInput(nativeEvent.layout.height > 50)
+              : undefined
+          }
           accessibilityLabel={fill(p.deliveryCame, { name: x.name })}
           accessibilityHint={fieldError || undefined}
           editable={!busy}
@@ -386,6 +395,7 @@ const styles = StyleSheet.create({
   activeText: { color: colors.card },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 8 },
+  fullWidth: { flexBasis: '100%', width: '100%' },
   details: { flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0 },
   quantity: { flexBasis: 100, flexGrow: 1, gap: 4 },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
