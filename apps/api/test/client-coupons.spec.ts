@@ -586,3 +586,215 @@ describe('happy hours under a promo code that a personal discount replaces', () 
     });
   });
 });
+
+describe('services added while paying for a visit booked in happy hours', () => {
+  const FULL = 8000;
+  const HAPPY = 6000;
+  const TAKEN_OFF = FULL - HAPPY;
+
+  /** A visit in 25% happy hours; `came` moves it to the past, `pay` adds services to the bill. */
+  async function setup() {
+    const salon = await setupSalon('owner@example.com', 'Barber');
+    await saveProgram(salon, { maxDiscountPercent: 100 });
+    const send = (method: 'post' | 'put', path: string, body: object) =>
+      ctx.http()[method](path).set(salon.owner.auth).send(body);
+    await send('put', salon.base + '/happy-hours', {
+      rules: [
+        { weekdays: [1, 2, 3, 4, 5, 6, 7], start: '00:00', end: '24:00', discountPercent: 25 },
+      ],
+    }).expect(200);
+    await send('put', `${salon.base}/reports/commissions/${salon.staffId}`, {
+      commissionPercent: 50,
+    }).expect(200);
+    const visit = await upcoming(salon);
+    const url = `${salon.base}/appointments/${visit.id}`;
+    const row = () => ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } });
+    const version = async () => (await row()).version;
+    const today = localToday(Date.now(), TZ);
+    const get = async (path: string, query: object) =>
+      (
+        await ctx
+          .http()
+          .get(salon.base + path)
+          .query(query)
+          .set(salon.owner.auth)
+          .expect(200)
+      ).body;
+    return {
+      salon,
+      visit,
+      row,
+      /** Extra services of the same specialist, by price. */
+      async extras(...prices: number[]) {
+        const ids: string[] = [];
+        for (const priceGrosze of prices) {
+          const body = { name: 'Dodatek ' + priceGrosze, durationMinutes: 15, priceGrosze };
+          const service = await send('post', salon.base + '/services', body).expect(201);
+          ids.push(service.body.id);
+          await ctx.prisma.staffService.create({
+            data: { staffId: salon.staffId, serviceId: service.body.id },
+          });
+        }
+        return ids;
+      },
+      async came() {
+        const startAt = new Date(zonedToInstant(today, 0, TZ));
+        const endAt = new Date(startAt.getTime() + 30 * 60_000);
+        await ctx.prisma.appointment.update({
+          where: { id: visit.id },
+          data: { startAt, endAt, blockedUntil: endAt },
+        });
+        await send('post', url + '/status', {
+          status: 'completed',
+          version: await version(),
+        }).expect(200);
+      },
+      pay: async (serviceIds: string[], totalGrosze: number, discountGrosze = 0) =>
+        send('post', url + '/payment', {
+          paid: true,
+          version: await version(),
+          checkout: { method: 'cash', serviceIds, discountGrosze, tipGrosze: 0, totalGrosze },
+        }),
+      unpay: async () =>
+        send('post', url + '/payment', { paid: false, version: await version() }).expect(200),
+      status: async (status: string) =>
+        send('post', url + '/status', { status, version: await version() }).expect(200),
+      report: () => get('/reports', { from: today, to: today }),
+      till: () => get('/reports/till-close', { date: today }),
+    };
+  }
+  const booked = {
+    priceGrosze: HAPPY,
+    listPriceGrosze: FULL,
+    happyHourPercent: 25,
+    discountGrosze: 0,
+    paidAt: null,
+    checkoutServices: null,
+  };
+  const kind = (report: { discounts: { kinds: { key: string }[] } }, key: string) =>
+    report.discounts.kinds.find((k) => k.key === key);
+
+  it.each([
+    ['cheaper than', [TAKEN_OFF - 500]],
+    ['equal to', [TAKEN_OFF]],
+    ['a grosz above', [TAKEN_OFF + 1]],
+    ['larger than', [TAKEN_OFF + 1500, 700]],
+  ])('extras %s the discount: paid, undone and paid again', async (_name, prices) => {
+    const v = await setup();
+    const extras = await v.extras(...prices);
+    const added = prices.reduce((sum, p) => sum + p, 0);
+    const total = HAPPY + added;
+    await v.came();
+    for (let round = 0; round < 2; round++) {
+      const paid = await v.pay(extras, total);
+      expect(paid.status, paid.text).toBe(200);
+      expect(paid.body).toMatchObject({ discountGrosze: 0, checkoutMethod: 'cash' });
+      expect(paid.body.priceGrosze).toBe(total);
+      expect(paid.body.checkoutServices).toHaveLength(prices.length);
+      // The price before happy hours counts the extras too, so what they took off stays the same.
+      expect(await v.row()).toMatchObject({
+        priceGrosze: total,
+        listPriceGrosze: FULL + added,
+        happyHourPercent: 25,
+      });
+      const report = await v.report();
+      expect(report.totals).toMatchObject({ paid: 1, revenueGrosze: total, discountGrosze: 0 });
+      expect(report.staff[0]).toMatchObject({
+        revenueGrosze: total,
+        commissionGrosze: Math.round(total / 2),
+      });
+      expect(kind(report, 'happyHours')).toMatchObject({ visits: 1, grosze: TAKEN_OFF });
+      expect((await v.till()).visitsCashGrosze).toBe(total);
+
+      await v.unpay();
+      expect(await v.row()).toMatchObject(booked);
+      const after = await v.report();
+      expect(after.totals).toMatchObject({ paid: 0, revenueGrosze: 0 });
+      expect(after.discounts.totalGrosze).toBe(0);
+      expect((await v.till()).visitsCashGrosze).toBe(0);
+    }
+  });
+
+  it('a visit paid before extras were counted in the price without happy hours is undone correctly', async () => {
+    const v = await setup();
+    const extras = await v.extras(1500);
+    await v.came();
+    await v.pay(extras, HAPPY + 1500).then((r) => expect(r.status, r.text).toBe(200));
+    await ctx.prisma.appointment.update({
+      where: { id: v.visit.id },
+      data: { listPriceGrosze: FULL },
+    });
+    await v.unpay();
+    expect(await v.row()).toMatchObject(booked);
+  });
+
+  it('with a coupon and a discount given at the till; a missed visit gives all back', async () => {
+    const v = await setup();
+    const extras = await v.extras(3500);
+    const quarter = await coupon(v.salon, v.visit.customerId, {
+      name: 'Rabat 25%',
+      kind: 'discount_percent',
+      discountPercent: 25,
+    });
+    const anna = await signIn(ANNA);
+    await ctx
+      .http()
+      .post(visitUrl(v.visit.id) + '/coupons')
+      .set(anna)
+      .send({ couponId: quarter })
+      .expect(200);
+    await v.came();
+    const total = HAPPY - 1500 + 3500 - 200;
+    const paid = await v.pay(extras, total, 200);
+    expect(paid.status, paid.text).toBe(200);
+    expect(await v.row()).toMatchObject({
+      priceGrosze: HAPPY + 3500,
+      listPriceGrosze: FULL + 3500,
+      discountGrosze: 1700,
+    });
+    const report = await v.report();
+    expect(report.totals.revenueGrosze).toBe(total);
+    expect(kind(report, 'coupon')).toMatchObject({ grosze: 1700 });
+    expect(kind(report, 'happyHours')).toMatchObject({ grosze: TAKEN_OFF });
+    await v.unpay();
+    expect(await v.row()).toMatchObject({ ...booked, discountGrosze: 1500 });
+    expect((await v.pay(extras, total, 200)).status).toBe(200);
+    // Marked as missed while paid: the payment, the extras and the coupon all come off.
+    await v.status('no_show');
+    expect(await v.row()).toMatchObject(booked);
+  });
+
+  it('with a promo code used instead of happy hours', async () => {
+    const v = await setup();
+    const extras = await v.extras(3500);
+    const code = { code: 'SALON', percent: 30, amountGrosze: null, serviceIds: [] };
+    await ctx
+      .http()
+      .post(v.salon.base + '/promo-codes')
+      .set(v.salon.owner.auth)
+      .send({ ...code, validUntil: null })
+      .expect(201);
+    const anna = await signIn(ANNA);
+    await ctx
+      .http()
+      .put(visitUrl(v.visit.id) + '/promo-code')
+      .set(anna)
+      .send({ code: 'SALON' })
+      .expect(200);
+    await v.came();
+    const before = {
+      priceGrosze: FULL,
+      listPriceGrosze: null,
+      happyHourPercent: null,
+      replacedHappyHourPercent: 25,
+      discountGrosze: 2400,
+    };
+    for (let round = 0; round < 2; round++) {
+      const paid = await v.pay(extras, FULL - 2400 + 3500);
+      expect(paid.status, paid.text).toBe(200);
+      expect(await v.row()).toMatchObject({ ...before, priceGrosze: FULL + 3500 });
+      await v.unpay();
+      expect(await v.row()).toMatchObject(before);
+    }
+  });
+});
