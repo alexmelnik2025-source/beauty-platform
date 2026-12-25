@@ -157,7 +157,8 @@ function OtherPayments({ view, currency }: { view: TillCloseView; currency: stri
             method: t.appointment.paymentMethods[row.method],
             sum: money(row.totalGrosze),
             parts: parts.join(', '),
-          });
+            // Orders collected from the shop have neither visits nor vouchers to count.
+          }).replace(' ()', '');
         })
         .join(' · ')}
     </span>

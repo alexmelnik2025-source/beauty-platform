@@ -673,6 +673,7 @@ export class ClientApi {
     bonusGrosze?: number,
     /** Booked only at this price: another one is answered with PROMO_PRICE_CHANGED. */
     promoCode?: { code: string; expectedTotalGrosze: number },
+    products?: { productId: string; quantity: number }[],
   ): Promise<BookingConfirmed> {
     return this.authed<BookingConfirmed>(
       'POST',
@@ -683,6 +684,7 @@ export class ClientApi {
         locale,
         ...(bonusGrosze ? { bonusGrosze } : {}),
         ...(promoCode ? { promoCode } : {}),
+        ...(products ? { products } : {}),
         ...(wishes ? { wishes } : {}),
         ...(payNoticeAccepted ? { payNoticeAccepted } : {}),
       },

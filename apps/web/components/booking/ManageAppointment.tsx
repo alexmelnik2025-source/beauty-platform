@@ -294,7 +294,7 @@ export function AppointmentManager<T extends PublicAppointment>({
           </span>
           <span>
             {a.service.name} · {a.staff.displayName} ·{' '}
-            {formatPrice(a.service.priceGrosze, a.currency, tag)}
+            {formatPrice(a.service.priceGrosze - a.discountGrosze, a.currency, tag)}
           </span>
           <span className="small">{t.appointment.status[a.status]}</span>
         </div>

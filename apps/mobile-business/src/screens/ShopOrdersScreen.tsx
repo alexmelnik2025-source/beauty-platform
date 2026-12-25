@@ -731,7 +731,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             busy={busy || stale}
             items={shop.items}
             client={shop.name}
-            when={pickupTime(shop) + ' (±15 min)'}
+            when={`${pickupTime(shop)} (±15 ${t.touch.minuteUnit})`}
             amount={shopAmount(shop)}
             onClose={close}
             onHand={() => void collect(shop, 'delivered')}

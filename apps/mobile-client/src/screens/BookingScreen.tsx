@@ -128,6 +128,7 @@ const AVAILABILITY_TTL = 30_000;
 type CachedDay = { slots: Slot[]; durationMinutes: number; loadedAt: number };
 type AvailabilityQuery = Parameters<ClientApi['availability']>[1];
 type ProductReservationResult = { confirmed: number; unconfirmed: number };
+type ProductQuantity = { productId: string; quantity: number };
 
 export async function reserveBookingProducts(
   api: Pick<ClientApi, 'reserveByToken'>,
@@ -145,6 +146,36 @@ export async function reserveBookingProducts(
     }
   }
   return { confirmed, unconfirmed: productIds.length - confirmed };
+}
+
+/**
+ * The products sent with the booking, so that the salon's letter about it lists them all;
+ * undefined when there are none or more than one booking may carry.
+ */
+export function productsToSend(productIds: string[]): ProductQuantity[] | undefined {
+  const items = new Map<string, number>();
+  for (const id of productIds) items.set(id, (items.get(id) ?? 0) + 1);
+  const quantities = [...items.values()];
+  if (!items.size || items.size > 10 || Math.max(...quantities) > 10) return undefined;
+  return [...items].map(([productId, quantity]) => ({ productId, quantity }));
+}
+
+/** Pieces the booking itself did not put aside are asked for one by one. */
+export async function finishBookingProducts(
+  api: Pick<ClientApi, 'reserveByToken'>,
+  booked: Pick<BookingConfirmed, 'manageToken' | 'products'>,
+  productIds: string[],
+): Promise<ProductReservationResult> {
+  const reserved = new Map(
+    booked.products?.map((p) => [p.productId, p.status === 'reserved' ? p.quantity : 0]),
+  );
+  const rest = productIds.filter((id) => {
+    const left = reserved.get(id) ?? 0;
+    if (left) reserved.set(id, left - 1);
+    return !left;
+  });
+  const result = await reserveBookingProducts(api, booked.manageToken, rest);
+  return { ...result, confirmed: result.confirmed + productIds.length - rest.length };
 }
 
 // Calendar days and slot labels belong to the salon, even when the phone is abroad.
@@ -405,11 +436,13 @@ export function BookingScreen(props: {
   }, [api, salon.slug, loadProducts, marketReady, country, includeHistory, productAttempt]);
   const reservation = useRef<Promise<ProductReservationResult> | null>(null);
   const [products, setProducts] = useState<ProductReservationResult | null>(null);
+  /** What a confirmation without an answer carried: its retry must be the same request. */
+  const sentProducts = useRef<{ holdId: string; items?: ProductQuantity[] } | null>(null);
   useEffect(() => {
     if (!done || !productIds?.length) return;
     let visible = true;
     // Reuse the pending result if the effect runs again; a second POST could reserve twice.
-    reservation.current ??= reserveBookingProducts(api, done.manageToken, productIds);
+    reservation.current ??= finishBookingProducts(api, done, productIds);
     void reservation.current.then(
       (result) => {
         if (visible) setProducts(result);
@@ -432,11 +465,11 @@ export function BookingScreen(props: {
   const shownStaff = speakingStaff(staffList, activeSpeaks);
   /** Task 62: specialists' own prices — each one's price is shown when they differ. */
   const pricesDiffer = !!service && service.priceFromGrosze < service.priceToGrosze;
-  const staffPrice = (id: string): number =>
-    salon.staff.find((s) => s.id === id)?.prices.find((p) => p.serviceId === serviceId)
-      ?.priceGrosze ??
-    service?.priceGrosze ??
-    0;
+  const ownPrice = (id: string | undefined) =>
+    salon.staff.find((s) => s.id === id)?.prices.find((p) => p.serviceId === serviceId);
+  const staffPrice = (id: string): number => ownPrice(id)?.priceGrosze ?? service?.priceGrosze ?? 0;
+  const staffDuration = (id: string | undefined): number =>
+    ownPrice(id)?.durationMinutes ?? service?.durationMinutes ?? 0;
 
   // The staff hints and "any specialist" use exactly the same availability query.
   const from = useBookingDay(salon.timezone, !!person && (step === 'staff' || step === 'time'));
@@ -731,6 +764,8 @@ export function BookingScreen(props: {
     try {
       const { email: _email, ...contact } = checked.contact;
       const questions = salon.wishQuestions;
+      if (sentProducts.current?.holdId !== hold.holdId)
+        sentProducts.current = { holdId: hold.holdId, items: productsToSend(productIds ?? []) };
       let settled = false;
       const request = api
         .confirmBookingSignedIn(
@@ -741,6 +776,7 @@ export function BookingScreen(props: {
           payNoticeAccepted,
           bonus?.id === hold.holdId ? fitBonus(bonus.amount) : undefined,
           quote ? { code: quote.code, expectedTotalGrosze: quote.totalGrosze } : undefined,
+          sentProducts.current.items,
         )
         .finally(() => {
           settled = true;
@@ -766,6 +802,8 @@ export function BookingScreen(props: {
       setStep('done');
     } catch (e) {
       if (attempt !== confirmationAttempt.current) return;
+      if (e instanceof ApiError && e.status < 500 && e.code !== 'REQUEST_IN_PROGRESS')
+        sentProducts.current = null;
       if (e instanceof ApiError && e.status === 401) {
         onSessionEnded();
         return;
@@ -873,7 +911,7 @@ export function BookingScreen(props: {
           : formatPrice(service.priceFromGrosze, salon.currency, locale)
         : '';
   const summaryLine = [
-    service && durationText(service.durationMinutes, t.units),
+    service && durationText(staffDuration(previewHold?.staffId ?? footerStaff?.id), t.units),
     previewHold
       ? formatDay(previewHold.date, locale)
       : step === 'time' && day && firstSlot
@@ -1295,7 +1333,7 @@ export function BookingScreen(props: {
               {heldPercent ? ` −${heldPercent}%` : ''}
             </Text>
             {step === 'details' && service && (
-              <Text style={styles.muted}>{durationText(service.durationMinutes, t.units)}</Text>
+              <Text style={styles.muted}>{durationText(staffDuration(hold.staffId), t.units)}</Text>
             )}
             <HoldCountdown key={hold.holdId} expiresAt={hold.expiresAt} label={b.heldFor} />
             <View style={{ flexDirection: 'row', marginLeft: -8 }}>

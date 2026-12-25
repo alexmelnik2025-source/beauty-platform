@@ -90,7 +90,8 @@ export function otherPaymentsLine(
       method: t.visit.paymentMethods[row.method],
       sum: money(row.totalGrosze),
       parts: parts.join(', '),
-    });
+      // Orders collected from the shop have neither visits nor vouchers to count.
+    }).replace(' ()', '');
   });
   return `${t.day.tillOther} ${rows.join(' · ')}`;
 }

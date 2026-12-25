@@ -2,6 +2,7 @@ import type { TeamRatesData, RatePlan } from '../rateStepsApi';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../api';
 import { percentText, stepExample, type StepDraft } from '../commissions';
+import { amountDigits } from '../day';
 import { FormField } from '../formFields';
 import { fill } from '../i18n';
 import { Card, colors, Pressable } from '../ui';
@@ -9,11 +10,7 @@ import { rateStepWords } from './rateStepWords';
 
 type Display = { locale: Locale; currency: string };
 function money(amount: number, { locale, currency }: Display) {
-  return (
-    new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(amount / 100) +
-    ' ' +
-    currency
-  );
+  return new Intl.NumberFormat(locale, amountDigits(amount)).format(amount / 100) + ' ' + currency;
 }
 
 export function RateProgress(props: Display & { person: TeamRatesData['staff'][number] }) {

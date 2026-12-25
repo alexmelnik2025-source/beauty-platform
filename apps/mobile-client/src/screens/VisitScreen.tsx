@@ -487,9 +487,10 @@ export function VisitScreen(props: {
             value={`−${formatPrice(c.discountGrosze, visit.currency, locale)}`}
           />
         ))}
-        {visit.discountGrosze > 0 ||
-        (visit.reservedBonusGrosze ?? 0) > 0 ||
-        (visit.paidBonusGrosze ?? 0) > 0 ? (
+        {visit.status !== 'cancelled' &&
+        (visit.discountGrosze > 0 ||
+          (visit.reservedBonusGrosze ?? 0) > 0 ||
+          (visit.paidBonusGrosze ?? 0) > 0) ? (
           <Row
             label={v.toPay}
             value={formatPrice(

@@ -176,6 +176,11 @@ export function formatPrice(hundredths: number, currency: string, locale: DayLoc
   );
 }
 
+/** Intl options for "100 zł" and "100,50 zł": whole amounts are written without the cents. */
+export function amountDigits(hundredths: number) {
+  return { minimumFractionDigits: hundredths % 100 ? 2 : 0, maximumFractionDigits: 2 };
+}
+
 /** "poniedziałek" … "niedziela" for ISO weekdays 1–7. */
 export function weekdayName(weekday: number, locale: DayLocale): string {
   // 2026-11-02 is a Monday.

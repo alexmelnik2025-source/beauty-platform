@@ -16,6 +16,7 @@ import {
 } from '../commissions';
 import { RateProgress, RateSteps } from './RateSteps';
 import { rateStepWords } from './rateStepWords';
+import { amountDigits } from '../day';
 import { errorText } from '../errors';
 import { FormField } from '../formFields';
 import { FormScrollView } from '../FormScrollView';
@@ -190,14 +191,11 @@ function RateSheet({
     const price = field === 'commissionPercent' ? 170 : 100;
     const label = field === 'commissionPercent' ? t.team.haircutExample : t.team.productExample;
     const rate = parsePercent(draft[field]);
+    const pay = Math.round(price * (rate ?? 0));
     const amount =
       rate === undefined || (rate === null && field === 'commissionPercent')
         ? '—'
-        : new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(
-            Math.round(price * (rate ?? 0)) / 100,
-          ) +
-          ' ' +
-          salon.currency;
+        : new Intl.NumberFormat(locale, amountDigits(pay)).format(pay / 100) + ' ' + salon.currency;
     return (
       <Text key={field} style={styles.caption}>
         {fill(label, { price: price + ' ' + salon.currency })}{' '}
