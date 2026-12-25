@@ -35,6 +35,12 @@ export function shippingSwitchState(confirmed: boolean, draft: boolean | null, f
   };
 }
 
+function amountText(amount: number | null | undefined, saved?: string) {
+  if (amount == null) return '';
+  if (saved !== undefined && shippingAmount(saved) === amount) return saved;
+  return money(amount);
+}
+
 export function ShippingSettingsCard({
   locale,
   api,
@@ -64,10 +70,10 @@ export function ShippingSettingsCard({
   const [priceDraft, setPrice] = useState<string>();
   const [thresholdDraft, setThreshold] = useState<string>();
   const [noteDraft, setNote] = useState<string>();
-  const price = priceDraft ?? money(location.shippingPriceGrosze ?? 0);
+  const [savedAmounts, setSavedAmounts] = useState<{ price: string; threshold: string }>();
+  const price = priceDraft ?? amountText(location.shippingPriceGrosze ?? 0, savedAmounts?.price);
   const threshold =
-    thresholdDraft ??
-    (location.freeShippingFromGrosze == null ? '' : money(location.freeShippingFromGrosze));
+    thresholdDraft ?? amountText(location.freeShippingFromGrosze, savedAmounts?.threshold);
   const note = noteDraft ?? location.shippingNote ?? '';
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [saved, setSaved] = useState(false);
@@ -139,6 +145,7 @@ export function ShippingSettingsCard({
       if (signal.aborted) return;
       setDraft(null);
       if (enabled) {
+        setSavedAmounts({ price, threshold });
         setPrice(undefined);
         setThreshold(undefined);
         setNote(undefined);

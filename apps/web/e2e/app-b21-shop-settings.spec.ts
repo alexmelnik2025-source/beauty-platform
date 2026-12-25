@@ -37,23 +37,25 @@ test('retrying a shipping edit keeps the other employee’s new rate and note', 
   const save = page.getByRole('button', { name: pl.shipping.save });
   await expect(price).toHaveValue('10');
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
-  await threshold.fill('75');
+  await threshold.fill('75,50');
   const refresh = page.waitForResponse(
     (r) => r.url().endsWith(auditBase) && r.request().method() === 'GET',
   );
   await save.click();
   await refresh;
   await expect(save).toBeEnabled();
-  await expect(threshold).toHaveValue('75');
+  await expect(threshold).toHaveValue('75,50');
   await expect(price).toHaveValue('18');
   await save.click();
   await expect.poll(() => writes.length).toBe(2);
   expect(writes[1]).toMatchObject({
     version: 2,
     shippingPriceGrosze: 1800,
-    freeShippingFromGrosze: 7500,
+    freeShippingFromGrosze: 7550,
     shippingNote: 'B',
   });
+  await expect(page.getByText(pl.salon.saved, { exact: true })).toBeVisible();
+  await expect(threshold).toHaveValue('75,50');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
