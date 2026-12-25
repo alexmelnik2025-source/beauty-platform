@@ -519,6 +519,7 @@ export default function App() {
               onSessionEnded={sessionEnded}
               preset={finder.preset}
               onBack={back}
+              onChanged={reloadVisits}
               onFinished={() => {
                 setFinderPath([]);
                 setBaseTab('visits');

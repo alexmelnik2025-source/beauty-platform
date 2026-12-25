@@ -278,7 +278,6 @@ export const tr: Dictionary = {
     badPhone: 'Bir telefon numarası girin, ör. 532 100 20 00.',
     badEmail: 'Bir e-posta adresi girin, ör. ayse@example.com.',
     termsNeeded: 'Rezervasyon koşullarını kabul ettiğinizi işaretleyin.',
-    inVisits: 'Randevu zaten “Randevularım”da.',
     noCodeNeeded: 'Giriş yaptınız — kod gerekmez.',
     toVisits: 'Randevularım',
     signInLead:
@@ -319,7 +318,7 @@ export const tr: Dictionary = {
     confirm: 'Randevuyu onayla',
     resend: 'Kodu yeniden gönder',
     doneTitle: 'Görüşmek üzere!',
-    doneLead: 'Randevunuz onaylandı. Ayrıntıları e-postayla gönderdik.',
+    doneLead: 'Ayrıntıları e-postayla gönderdik',
     manage: 'Değiştir veya iptal et',
     salonClosed: 'Bu salon şu anda çevrimiçi randevu almıyor.',
     changeTime: 'Değiştir',

@@ -271,7 +271,6 @@ export const en: Dictionary = {
     badPhone: 'Enter a phone number, e.g. 600 100 200.',
     badEmail: 'Enter an email address, e.g. anna@example.com.',
     termsNeeded: 'Tick that you accept the booking rules.',
-    inVisits: 'The visit is already in “My visits”.',
     noCodeNeeded: 'You are signed in — no code needed.',
     toVisits: 'My visits',
     signInLead:
@@ -312,7 +311,7 @@ export const en: Dictionary = {
     confirm: 'Confirm booking',
     resend: 'Resend code',
     doneTitle: 'See you soon!',
-    doneLead: 'Your booking is confirmed. We emailed you the details.',
+    doneLead: 'We emailed you the details',
     manage: 'Change or cancel',
     salonClosed: 'This salon is not taking online bookings right now.',
     changeTime: 'Change',
