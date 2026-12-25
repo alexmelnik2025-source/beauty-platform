@@ -118,7 +118,7 @@ export function specialistsWithAccess(members: MemberList, locationId: string): 
     .sort((a, b) => a.user.name.localeCompare(b.user.name));
 }
 
-const sameMap = (a: PermissionMap, b: PermissionMap) => {
+export const samePermissions = (a: PermissionMap, b: PermissionMap) => {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<PermissionKey>;
   return [...keys].every((k) => a[k] === b[k]);
 };
@@ -129,7 +129,7 @@ export function memberUnchanged(
   categoryId: string | null,
   overrides: PermissionMap,
 ): boolean {
-  return member.staffCategoryId === categoryId && sameMap(member.overrides, overrides);
+  return member.staffCategoryId === categoryId && samePermissions(member.overrides, overrides);
 }
 
 /** Someone else saved it meanwhile (the version did not match). */
@@ -144,6 +144,7 @@ export function categoryMatches(
   catalog: PermissionCatalog['permissions'],
 ) {
   return (
-    category.name === name && sameMap(categoryForm(category, catalog).permissions, permissions)
+    category.name === name &&
+    samePermissions(categoryForm(category, catalog).permissions, permissions)
   );
 }

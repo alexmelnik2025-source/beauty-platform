@@ -3,10 +3,26 @@ import { OfflineBanner } from './OfflineBanner';
 import { BusinessNetwork, OfflineError } from './network';
 import { restoreSalonDrafts, FormDrafts } from './formDrafts';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import {
+  ActivityIndicator,
+  AppState,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { BusinessApi, type Locale } from './api';
+import { ApiError, BusinessApi, type Locale } from './api';
+import { samePermissions } from './rights';
 import { API_URL } from './config';
 import { errorText } from './errors';
 import { DICTIONARIES } from './i18n';
@@ -34,7 +50,7 @@ type Stage =
   | { kind: 'signIn'; failedLogout?: boolean }
   | { kind: 'salons'; choices: Salon[] }
   | { kind: 'newSalon'; choices: Salon[] }
-  | { kind: 'day'; choices: Salon[]; salon: Salon };
+  | { kind: 'day'; choices: Salon[]; salon: Salon; accessVersion?: number };
 
 const deviceName = `Business app (${Platform.OS})`;
 
@@ -42,16 +58,36 @@ const deviceName = `Business app (${Platform.OS})`;
 export default function App() {
   const network = useMemo(() => new BusinessNetwork(), []);
   const notice = useSyncExternalStore(network.subscribe, network.snapshot, network.snapshot);
-  const api = useMemo(
-    () => new BusinessApi(API_URL, tokenStore, undefined, deviceName, network),
-    [network],
-  );
   const [locale, setLocale] = useState<Locale>('pl');
   const [stage, setStage] = useState<Stage>({ kind: 'loading' });
   const [pendingOrganization, setPendingOrganization] = useState<PendingOrganization | null>(null);
   const organizationAttempt = useRef<OrganizationAttempt | null>(null);
   const salonDrafts = useRef(new Map<string, Salon['drafts']>());
   const starting = useRef<Promise<void> | null>(null);
+  const loggingOut = useRef(false);
+  const api: BusinessApi = useMemo(
+    () =>
+      new BusinessApi(
+        API_URL,
+        {
+          get: tokenStore.get,
+          set(value) {
+            // Only a rejected refresh clears credentials during an active session.
+            if (value === null && !loggingOut.current && !api.signedIn) {
+              network.reset();
+              organizationAttempt.current = null;
+              setPendingOrganization(null);
+              setStage((current) => ('choices' in current ? { kind: 'signIn' } : current));
+            }
+            return tokenStore.set(value);
+          },
+        },
+        undefined,
+        deviceName,
+        network,
+      ),
+    [network],
+  );
   const t = DICTIONARIES[locale];
 
   const applyLocale = useCallback(
@@ -151,10 +187,12 @@ export default function App() {
   }, [applyLocale, start]);
 
   const signOut = useCallback(async () => {
+    loggingOut.current = true;
     const results = await Promise.allSettled([
       api.signOut(),
       ...Array.from(salonDrafts.current.values(), (drafts) => drafts.discard()),
     ]);
+    loggingOut.current = false;
     salonDrafts.current.clear();
     organizationAttempt.current = null;
     setPendingOrganization(null);
@@ -163,6 +201,73 @@ export default function App() {
       failedLogout: results.some((result) => result.status === 'rejected'),
     });
   }, [api]);
+
+  const salon = stage.kind === 'day' ? stage.salon : null;
+  useLayoutEffect(() => {
+    if (!salon) return;
+    let pending: AbortController | undefined;
+    const access: NonNullable<BusinessNetwork['access']> = {
+      resource: `/v1/organizations/${encodeURIComponent(salon.orgId)}/permissions`,
+      async refresh() {
+        if (pending || !api.signedIn) return;
+        pending = new AbortController();
+        const { signal } = pending;
+        const initial = access.initial;
+        try {
+          const { me } = await api.permissions(salon.orgId, signal);
+          if (signal.aborted || !api.signedIn) return;
+          if (
+            initial &&
+            salon.role === me.role &&
+            initial.role === me.role &&
+            samePermissions(initial.permissions, me.permissions)
+          )
+            return;
+
+          // Close screens that may still hold data or actions from the old grants.
+          setStage((current) => {
+            if (current.kind !== 'day' || current.salon !== salon) return current;
+            const updated = { ...salon, role: me.role };
+            return {
+              ...current,
+              salon: updated,
+              accessVersion: (current.accessVersion ?? 0) + 1,
+              choices: current.choices.map((item) =>
+                item === salon
+                  ? updated
+                  : item.orgId === salon.orgId
+                    ? { ...item, role: me.role }
+                    : item,
+              ),
+            };
+          });
+        } catch (error) {
+          // A denied catalog can mean membership was revoked. Retry via the salon list.
+          if (!signal.aborted && error instanceof ApiError && error.status === 403)
+            setStage((current) =>
+              current.kind === 'day' && current.salon === salon
+                ? { kind: 'failed', error }
+                : current,
+            );
+        } finally {
+          if (pending?.signal === signal) pending = undefined;
+        }
+      },
+    };
+    network.access = access;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background') {
+        pending?.abort();
+        pending = undefined;
+      }
+      if (state === 'active') access.refresh();
+    });
+    return () => {
+      network.access = undefined;
+      pending?.abort();
+      subscription.remove();
+    };
+  }, [api, network, salon]);
 
   const openFreshSalonList = useCallback(() => {
     setPendingOrganization(null);
@@ -237,7 +342,7 @@ export default function App() {
                   onBack={() => setStage({ kind: 'salons', choices: stage.choices })}
                 />
               ) : (
-                <FormDrafts store={stage.salon.drafts}>
+                <FormDrafts key={stage.accessVersion} store={stage.salon.drafts}>
                   <CalendarNavigation timeZone={stage.salon.timeZone}>
                     <SalonCurrencyContext.Provider value={updateCurrency}>
                       <DayScreen
