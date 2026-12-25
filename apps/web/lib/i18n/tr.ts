@@ -44,6 +44,13 @@ export const tr: Dict = {
     invalid: 'Bu alanı kontrol edin.',
     emailStatus: 'Sipariş durumu bağlantınız e-posta ile gönderilecek.',
     other: 'Diğer kargo şirketi',
+    preparing: 'Hazırlanıyor',
+    showCode: 'Kodu salonda gösterin',
+    due: 'Salonda ödenecek tutar',
+    payment: 'salonda ödeme',
+    margin: '±15 dk',
+    fee: 'Teslimat',
+    sum: 'Toplam',
   },
   daySummary: {
     checkout: 'Ziyaret ödemesini al',

@@ -12,6 +12,7 @@ import { useShopInventory } from '../products/ProductsSection';
 import { matchesProductSearch } from '@/lib/barcode';
 import { useSession } from '../Session';
 import { ErrorBox, FieldError, Spinner } from '../ui';
+import { isOpenOrder, type ShippingOrder } from './ShippingOrderRow';
 
 const SHOP_CATEGORIES = [
   'hair_care',
@@ -91,11 +92,16 @@ export function MyShopSection({ base }: { base: string }) {
     };
   }, [base, products]);
 
-  /** Fix 3: how many products wait to be handed over — the way into "Zamówienia". */
+  /** Fix 3: how much waits in "Do wydania", shop orders included — the way into "Zamówienia". */
   const [toHand, setToHand] = useState<number | null>(null);
   useEffect(() => {
-    api<ShopOrders>(`${base}/shop/reservations?status=open`)
-      .then((d) => setToHand(d.openCount))
+    Promise.all([
+      api<ShopOrders>(`${base}/shop/reservations?status=open`),
+      api<{ orders: ShippingOrder[] }>(`${base}/shop/orders`),
+    ])
+      .then(([visits, shop]) =>
+        setToHand(visits.openCount + shop.orders.filter(isOpenOrder).length),
+      )
       .catch(() => setToHand(null));
   }, [base]);
 

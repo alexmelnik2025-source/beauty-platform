@@ -256,6 +256,26 @@ describe('"Zamówienia": products put aside for visits, in one list (fix 3)', ()
     });
   });
 
+  it('says in the visit card that a product is no longer sold, as its hand-over is refused', async () => {
+    const { id: productId } = await product('Wosk', 4500);
+    const visit = await book(10, kasiaId);
+    await putAside(visit.token, productId);
+    await came(visit.id);
+    const path = `${base}/appointments/${visit.id}/reservations`;
+    const card = async () => {
+      const { body } = await ctx.http().get(path).set(owner.auth).expect(200);
+      expect(registeredResponseSchema('VisitReservations').safeParse(body).error).toBeUndefined();
+      return body.reservations[0];
+    };
+    expect(await card()).toMatchObject({ status: 'reserved', productActive: true });
+    await ctx.prisma.product.update({ where: { id: productId }, data: { active: false } });
+    const row = await card();
+    expect(row).toMatchObject({ status: 'reserved', productActive: false });
+    expect((await orders('open')).body.orders[0]).toMatchObject({ canHandOver: false });
+    await ctx.http().post(`${path}/${row.id}/hand-over`).set(owner.auth).expect(404);
+    await ctx.http().post(`${path}/${row.id}/cancel`).set(owner.auth).expect(200);
+  });
+
   it('lists what waits, hands over once the visit took place and moves it to "done"', async () => {
     const pomade = await product('Pomada', 5900);
     const wax = await product('Wosk', 4500);

@@ -109,12 +109,23 @@ test('the web panel and status page use the words of the apps', () => {
 });
 
 for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
-  test(`a pickup order fits 320 px and 200% text (${locale})`, async ({ page }) => {
+  test(`shop orders fit 320 px and 200% text (${locale})`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     const long = { ...pickup, name: 'Aleksandra Wiśniewska', status: 'accepted' };
-    await openOrders(page, [long, { ...long, id: '6b0c1d2e', status: 'new' }], locale);
+    const parcel = { ...courier, id: '7c0c1d2e', name: long.name };
+    const sent = { ...parcel, id: '8d0c1d2e', status: 'shipped', carrier: 'inpost' };
+    await openOrders(
+      page,
+      [
+        long,
+        { ...long, id: '6b0c1d2e', status: 'new' },
+        parcel,
+        { ...sent, trackingNumber: '520000012345678901234567' },
+      ],
+      locale,
+    );
     const rows = page.getByTestId('shipping-order');
-    await expect(rows).toHaveCount(2);
+    await expect(rows).toHaveCount(4);
     for (const size of ['100%', '200%']) {
       await page.evaluate((value) => {
         document.documentElement.style.fontSize = value;

@@ -12,7 +12,8 @@ import { FieldError } from '../ui';
  * for this visit. "Wydaj i dolicz" hands one over: it becomes the usual sale at the visit (task
  * 394), so it shows under "Produkty" and in the till; it needs the visit marked "Przyszedł".
  * "Anuluj rezerwację" frees the pieces once "Anulować rezerwację…?" is confirmed (QA 30.11, B15).
- * Nothing is shown when nothing was put aside.
+ * Nothing is shown when nothing was put aside. A product no longer sold only waits or is cancelled,
+ * as in "Zamówienia" and the salon app: the server refuses to hand it over.
  * `onHanded` lets the card reload the sales list.
  */
 export function VisitToHand({
@@ -99,7 +100,10 @@ export function VisitToHand({
               <span className="small muted">✓ {p.toHandHanded}</span>
             ) : canChange ? (
               <span className="row" style={{ gap: 8 }}>
-                {completed ? (
+                {completed && !r.productActive ? (
+                  <span className="small muted">{t.shopOrders.reserved}</span>
+                ) : null}
+                {completed && r.productActive ? (
                   <button
                     type="button"
                     className="btn btn--small"
