@@ -2276,6 +2276,8 @@ export const pl = {
     stocktakeMissing: 'brakuje {n} szt.',
     stocktakeExtra: 'nadwyżka {n} szt.',
     stocktakeSave: 'Zapisz inwentaryzację',
+    stockChanged: 'Stan magazynowy się zmienił. Sprawdź ilość przed ponownym zapisem.',
+    saleRefreshFailed: 'Sprzedaż zaktualizowana. Nie udało się odświeżyć stanu magazynowego.',
     stocktakeSame: 'Nic się nie zmieniło — wpisz, ile sztuk jest na półce.',
     stocktakeDone:
       'Inwentaryzacja zapisana: zmienione produkty: {changed}, brakuje {missing} szt., nadwyżka {extra} szt.',

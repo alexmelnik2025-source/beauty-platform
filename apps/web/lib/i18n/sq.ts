@@ -7,6 +7,11 @@ import type { Dict } from './pl';
  */
 export const sq: Dict = {
   ...en,
+  products: {
+    ...en.products,
+    stockChanged: 'Stoku ka ndryshuar. Kontrolloni sasinë para se të ruani përsëri.',
+    saleRefreshFailed: 'Shitja u përditësua. Stoku nuk u rifreskua.',
+  },
   salonCountry: {
     location: 'Shteti i sallonit',
     company: 'Shteti i regjistrimit të kompanisë',

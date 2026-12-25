@@ -24,9 +24,21 @@ export function ShopStockPanel({
   const { t, locale } = useI18n();
   const w = stockWords[locale === 'tr' || locale === 'sq' ? 'en' : locale];
   const [state, set] = useState(closedStock);
+  const [original, setOriginal] = useState(state.draft);
+  function close(action: () => void) {
+    if (
+      panel.inputs.some(({ field, value }) => original[field] !== value) &&
+      !window.confirm(t.settings.unsaved + ' — ' + t.settings.discard + '?')
+    )
+      return;
+    action();
+  }
   const panel = stockPanel(
     state,
-    set,
+    (next) => {
+      if (next.editor && !state.editor) setOriginal(next.draft);
+      set(next);
+    },
     w,
     (price) => formatPrice(price, currency, LOCALE_TAGS[locale]),
     async (change) => {
@@ -44,7 +56,7 @@ export function ShopStockPanel({
         type="button"
         disabled={busy}
         aria-expanded={panel.open}
-        onClick={panel.toggle}
+        onClick={() => close(panel.toggle)}
       >
         {w.title}
       </button>
@@ -106,7 +118,7 @@ export function ShopStockPanel({
                   type="button"
                   className="btn btn--quiet"
                   disabled={busy}
-                  onClick={panel.cancel}
+                  onClick={() => close(panel.cancel)}
                 >
                   {t.common.cancel}
                 </button>

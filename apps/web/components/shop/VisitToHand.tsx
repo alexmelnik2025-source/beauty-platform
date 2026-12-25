@@ -47,7 +47,10 @@ export function VisitToHand({
   const load = useCallback(
     () =>
       api<VisitReservations>(url)
-        .then(setData)
+        .then((result) => {
+          setData(result);
+          return result;
+        })
         .catch(() => setData(null)),
     [url],
   );
@@ -66,7 +69,11 @@ export function VisitToHand({
       if (action === 'hand-over') onHanded();
     } catch (err) {
       setError({ id: reservationId, text: errorText(t, err) });
-      await load();
+      const latest = await load();
+      if (latest?.reservations.some((r) => r.id === reservationId && r.status === 'handed')) {
+        if (action === 'hand-over') setError(null);
+        onHanded();
+      }
     } finally {
       setBusy(false);
     }

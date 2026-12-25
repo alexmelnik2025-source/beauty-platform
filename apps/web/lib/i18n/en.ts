@@ -2285,6 +2285,8 @@ export const en: Dict = {
     stocktakeMissing: '{n} pcs missing',
     stocktakeExtra: '{n} pcs extra',
     stocktakeSave: 'Save the stocktake',
+    stockChanged: 'Stock has changed. Check the quantity before saving again.',
+    saleRefreshFailed: 'Sale updated. Stock could not be refreshed.',
     stocktakeSame: 'Nothing has changed — enter how many pieces are on the shelf.',
     stocktakeDone:
       'Stocktake saved: products changed: {changed}, {missing} pcs missing, {extra} pcs extra.',

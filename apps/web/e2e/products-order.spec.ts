@@ -1,3 +1,4 @@
+import { checkStockRetry } from './stock-retries';
 import {
   expect,
   test,
@@ -303,4 +304,13 @@ test('the owner receives and counts a product from the single Products page', as
   await expect(products.getByRole('list', { name: 'Mój sklep' }).getByRole('listitem')).toHaveCount(
     1,
   );
+  for (const panel of ['delivery', 'stocktake'] as const) {
+    const toggle = products.getByRole('button', {
+      name: panel === 'delivery' ? 'Przyjmij dostawę' : 'Inwentaryzacja',
+      exact: true,
+    });
+    await toggle.click();
+    await checkStockRetry(page, panel);
+    await toggle.click();
+  }
 });

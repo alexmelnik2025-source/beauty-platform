@@ -7,6 +7,11 @@ import type { Dict } from './pl';
  */
 export const tr: Dict = {
   ...en,
+  products: {
+    ...en.products,
+    stockChanged: 'Stok değişti. Tekrar kaydetmeden önce miktarı kontrol edin.',
+    saleRefreshFailed: 'Satış güncellendi. Stok yenilenemedi.',
+  },
   salonCountry: {
     location: 'Salonun ülkesi',
     company: 'Şirketin kayıtlı olduğu ülke',
