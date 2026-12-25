@@ -1,4 +1,5 @@
 import type { ImagePickerAsset, ImagePickerResult } from 'expo-image-picker';
+import type { Dictionary } from './i18n';
 import { ApiError, type ClientAppointment, type VisitPhoto } from './api';
 
 /**
@@ -37,6 +38,36 @@ export function drinkChoices(q: WishQuestions): VisitDrink[] {
 export function answeredWishChoices(w: VisitWishes, q: WishQuestions): boolean {
   const hasDrink = !drinkChoices(q).length || Boolean(w.drink || w.drinkId);
   return (!q.mood || Boolean(w.mood)) && hasDrink;
+}
+
+/** The chosen answers in one line: "Coffee, in silence" — the drink, the mood, the note. */
+export function wishesSummary(
+  { wishes, wishQuestions }: Pick<ClientAppointment, 'wishes' | 'wishQuestions'>,
+  t: Dictionary,
+): string {
+  if (!wishes) return '';
+  const { drink, drinkId, drinkName, mood, note } = wishes;
+  const cup =
+    drinkName ||
+    wishQuestions?.drinkMenu?.find((item) => item.id === drinkId)?.name ||
+    (drink ? t.wishStep.drink[drink] : '');
+  const manner = mood ? t.wishStep.bookingMood[mood] : '';
+  return [
+    cup,
+    cup && manner ? manner.charAt(0).toLowerCase() + manner.slice(1) : manner,
+    note?.trim(),
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** Did the client change an answer? Empty and missing answers are the same. */
+export function wishesChanged(draft: VisitWishes, saved: VisitWishes | null | undefined): boolean {
+  return (
+    (['mood', 'drink', 'drinkId'] as const).some(
+      (field) => (draft[field] ?? null) !== (saved?.[field] ?? null),
+    ) || (draft.note ?? '').trim() !== (saved?.note ?? '').trim()
+  );
 }
 
 /** What is sent: only the questions asked, the note trimmed (empty → null, at most 200). */

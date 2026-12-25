@@ -1,5 +1,9 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { pl as t } from '../../mobile-client/src/locales/pl';
+import {
+  missingCalendarLink,
+  visitCardWords,
+} from '../../mobile-client/src/screens/visitCardWords';
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { openClientTab } from './client-tabs';
 import { serveApp } from './mobile-app';
@@ -122,11 +126,12 @@ test('visit card and details fit at 200%', async ({ page }) => {
   await fits(button(page, '10:00 ' + visit.service.name + ', Salon AI'));
   await tap(tab(t.visits.upcoming));
   await tap(button(page, '10:00 ' + visit.service.name + ', Salon AI'));
-  const calendar = button(page, t.visit.addToCalendar);
-  await tap(calendar);
-  await expect(calendar).toContainText(t.retry);
-  await tap(calendar);
-  await expect(calendar).toContainText(t.retry);
+  const calendar = button(page, visitCardWords.pl.calendar);
+  for (let i = 0; i < 2; i++) {
+    await tap(calendar);
+    await fits(page.getByRole('alert').filter({ hasText: missingCalendarLink.pl }));
+    await expect(calendar).toBeEnabled();
+  }
 });
 
 const salon = {

@@ -1,9 +1,10 @@
 import { visitProductsWords } from '../../mobile-client/src/screens/visitProductsWords';
-import { openClientTab } from './client-tabs';
+import { openClientTab, openVisitWishes } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import type { ClientAppointment, Slot } from '../../mobile-client/src/api';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
+import { visitCardWords } from '../../mobile-client/src/screens/visitCardWords';
 import { auditLocales, enlargeText, expectFits } from './app-audit-client-fixture';
 import { serveApp } from './mobile-app';
 
@@ -121,6 +122,7 @@ for (const locale of auditLocales) {
   test.describe(locale, () => {
     test.use({ locale, viewport: { width: 320, height: 844 }, isMobile: true, hasTouch: true });
     const t = DICTIONARIES[locale];
+    const words = visitCardWords[locale];
     const button = (panel: Page | Locator, name: string) =>
       panel.getByRole('button', { name, exact: true });
 
@@ -128,6 +130,7 @@ for (const locale of auditLocales) {
       const open = await prepare(page, locale);
       const details = await holdRequests(page, base);
       await open.click();
+      await openVisitWishes(page);
       const note = page.getByRole('textbox', { name: t.wishStep.noteQ });
       await expect(note).toHaveValue(visit.wishes.note!);
       await note.click();
@@ -135,7 +138,7 @@ for (const locale of auditLocales) {
       await note.fill('My new note');
       await expect(note).toBeFocused();
       await expect(note).toBeInViewport({ ratio: 0.99 });
-      await expect(button(page, t.wishStep.save)).toBeInViewport({ ratio: 0.99 });
+      await expect(button(page, words.save)).toBeInViewport({ ratio: 0.99 });
       const mood = button(page, '🤫 ' + t.wishStep.mood.quiet);
       await expect.poll(() => details.length).toBe(1);
       await details[0]!.fulfill({
@@ -144,7 +147,7 @@ for (const locale of auditLocales) {
       await expect(note).toHaveValue('My new note');
       await expect(mood).toHaveAttribute('aria-pressed', 'true');
       const writes = await holdRequests(page, base + '/wishes');
-      await doublePress(button(page, t.wishStep.save));
+      await doublePress(button(page, words.save));
       await expect.poll(() => writes.length).toBe(1);
       const wishes = { mood: 'quiet', drink: 'tea', note: 'My new note' };
       expect(writes[0]!.request().postDataJSON()).toEqual(wishes);
@@ -161,7 +164,7 @@ for (const locale of auditLocales) {
     test('calendar, move and cancellation keep a single pending action', async ({ page }) => {
       const open = await prepare(page, locale);
       await open.click();
-      const calendar = button(page, t.visit.addToCalendar);
+      const calendar = button(page, words.calendar);
       const links = await holdRequests(page, base + '/calendar-link');
       await expectFits(calendar);
       await doublePress(calendar);
@@ -221,8 +224,8 @@ for (const locale of auditLocales) {
         await writes[0]!.fulfill({ json: action.result });
         await expect(page.getByRole('status').filter({ hasText: action.done })).toBeVisible();
       }
-      await expectFits(page.getByText(t.visitProducts.title + ': 0', { exact: true }));
       await expectFits(button(page, t.visit.bookAgain));
+      await expect(page.getByText(t.visitProducts.title)).toHaveCount(0);
     });
 
     test('optional coupons, products and photos recover independently', async ({ page }) => {
@@ -235,14 +238,16 @@ for (const locale of auditLocales) {
       });
       const photos = await holdRequests(page, base + '/photos');
       await open.click();
-      const coupons = page.getByRole('region', { name: t.visit.coupons, exact: true });
+      const coupons = page.getByRole('region', { name: words.payment, exact: true });
       await expect(coupons.getByRole('alert')).toHaveText(t.error.network);
       await expectFits(button(coupons, t.retry));
       await doublePress(button(coupons, t.retry));
-      await expect(coupons).toContainText(coupon.name);
+      const couponSwitch = coupons.getByRole('switch');
+      await expect(couponSwitch).toHaveAccessibleName(/10\s?%/);
       await expect(coupons.getByRole('alert')).toHaveCount(0);
       await expectFits(coupons);
-      await expect(coupons.getByRole('button')).toBeEnabled();
+      await expect(couponSwitch).toBeEnabled();
+      await expect(couponSwitch).not.toBeChecked();
       await expect.poll(() => products.length).toBe(1);
       await expect.poll(() => photos.length).toBe(1);
       await products[0]!.abort('internetdisconnected');
@@ -302,23 +307,22 @@ for (const locale of auditLocales) {
       expect(removes[0]!.request().method()).toBe('DELETE');
       await removes[0]!.fulfill({ json: emptyProducts });
       await expect(productCard).toHaveCount(0);
-      const couponButton = coupons.getByRole('button');
       const writes = await holdRequests(page, base + '/coupons');
-      await doublePress(couponButton);
-      await expect(couponButton).toBeDisabled();
+      await doublePress(couponSwitch);
+      await expect(couponSwitch).toBeDisabled();
       await expect.poll(() => writes.length).toBe(1);
       expect(writes[0]!.request().postDataJSON()).toEqual({ couponId: coupon.id });
       await writes[0]!.fulfill({ json: { ...visit, discountGrosze: 800, coupons: [coupon] } });
       await expect.poll(() => writes.length).toBe(2);
       expect(writes.map((route) => route.request().method())).toEqual(['POST', 'GET']);
       await writes[1]!.fulfill({ json: { applied: [coupon], available: [], tier: null } });
-      const remove = button(coupons, t.visit.couponRemove);
-      await expectFits(remove);
+      await expect(couponSwitch).toBeChecked();
+      await expect(couponSwitch).toBeEnabled();
       await reply(page, base + '/coupons/' + coupon.id + '/remove', visit);
-      await remove.click();
+      await couponSwitch.click();
       await expect.poll(() => writes.length).toBe(3);
       await writes[2]!.fulfill({ json: { applied: [], available: [], tier: null } });
-      await expect(coupons).toHaveCount(0);
+      await expect(couponSwitch).toHaveCount(0);
     });
 
     test('cancelled visit restores its product and rebooks after the list returns', async ({

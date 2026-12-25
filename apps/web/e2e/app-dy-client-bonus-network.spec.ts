@@ -85,13 +85,14 @@ test('retry a stalled bonus quote and reconcile a lost reservation after a doubl
     await page.goto(app.url);
     await openClientTab(page, 'visits');
     await button(/11:00 Strzyżenie, Studio NZ/).click();
-    await pay.evaluate((el) => {
+    const bonus = page.getByRole('switch', { name: /^Moje bonusy.*24\s*zł/ });
+    await bonus.evaluate((el) => {
       (el as HTMLElement).click();
       (el as HTMLElement).click();
     });
     await expect(error).toBeVisible();
-    await pay.click();
-    await expect(button(/Cofnij wybór bonusów/)).toBeVisible();
+    await bonus.click();
+    await expect(bonus).toBeChecked();
     expect(writes).toEqual([2400]);
   } finally {
     app.server.close();

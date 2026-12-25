@@ -268,8 +268,8 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
       route.fulfill({ json: { reservations: [], currency: 'PLN' } }),
     );
     await visit.click();
-    await expectLargeTextToFit(app.getByText('Produkty do odbioru: 0', { exact: true }));
     await expectTouchTarget(app.getByRole('button', { name: 'Umów ponownie' }));
+    await expect(app.getByText('Produkty do odbioru: 0', { exact: true })).toHaveCount(0);
     await expect(app.getByRole('button', { name: 'Wybierz nowy termin' })).toHaveCount(0);
     await app.getByRole('button', { name: '‹ Wróć' }).click();
     await app.unroute(productsUrl);
