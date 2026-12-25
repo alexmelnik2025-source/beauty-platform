@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSalonMarket } from '../clientMarket';
+import { useLargeText } from './useLargeText';
 import { MarketAddress } from './MarketAddress';
 import { productCount } from './marketWords';
 import { ProductPhoto } from './market/ProductCard';
@@ -452,6 +453,17 @@ function ProductPicker({
   }
   const count = selected.reduce((sum, r) => sum + r.quantity, 0);
 
+  const large = useLargeText();
+  const summary = (
+    <View style={styles.summary} accessibilityLiveRegion="polite">
+      <Text style={styles.muted}>{fill(words.count, { n: productCount(locale, count) })}</Text>
+      <Text style={styles.name}>
+        {fill(words.payment, {
+          amount: formatPrice(data.totalGrosze, data.currency, locale),
+        })}
+      </Text>
+    </View>
+  );
   return (
     <Modal transparent onRequestClose={close}>
       <KeyboardAvoidingView
@@ -473,9 +485,12 @@ function ProductPicker({
               accessibilityRole="button"
               accessibilityLabel={words.close}
               onPress={close}
-              style={styles.center}
+              style={[styles.center, large && styles.largeTarget]}
             >
-              <Text allowFontScaling={false} style={styles.close}>
+              <Text
+                allowFontScaling={false}
+                style={[styles.close, large && { width: 44, lineHeight: 44, borderRadius: 22 }]}
+              >
                 ×
               </Text>
             </Pressable>
@@ -505,16 +520,17 @@ function ProductPicker({
                   setQuery('');
                   input.current?.focus();
                 }}
-                style={styles.center}
+                style={[styles.center, large && styles.largeTarget]}
               >
                 <Text style={styles.title}>×</Text>
               </Pressable>
             )}
           </View>
           <FlatList
-            key={search}
+            key={JSON.stringify([large, search])}
             keyboardShouldPersistTaps="handled"
-            numColumns={2}
+            numColumns={large ? 1 : 2}
+            ListFooterComponent={large ? summary : undefined}
             style={{ flex: 1 }}
             contentContainerStyle={styles.grid}
             data={items}
@@ -530,16 +546,7 @@ function ProductPicker({
           />
           {!keyboard && (
             <View style={styles.footer}>
-              <View style={styles.summary} accessibilityLiveRegion="polite">
-                <Text style={styles.muted}>
-                  {fill(words.count, { n: productCount(locale, count) })}
-                </Text>
-                <Text style={styles.name}>
-                  {fill(words.payment, {
-                    amount: formatPrice(data.totalGrosze, data.currency, locale),
-                  })}
-                </Text>
-              </View>
+              {!large && summary}
               <Button label={words.done} onPress={close} />
             </View>
           )}
@@ -572,6 +579,7 @@ function ProductTile({
   failure?: QuantityFailure;
   change: (direction: 1 | -1) => void;
 }) {
+  const large = useLargeText();
   const added = quantity > 0;
   const plus = t.visitProducts.reserve + ': ' + p.name;
   const minus = cartText[locale].decrease + ': ' + p.name;
@@ -585,7 +593,7 @@ function ProductTile({
     .filter(Boolean)
     .join(' · ');
   return (
-    <View style={styles.cell}>
+    <View style={[styles.cell, large && { width: '100%' }]}>
       <View style={styles.tile}>
         <View style={styles.image}>
           <ProductPhoto id={p.photoId} name={p.name} />
@@ -606,7 +614,7 @@ function ProductTile({
                 accessibilityLabel={minus}
                 disabled={busy || !removable || !!retry}
                 onPress={() => change(-1)}
-                style={[styles.center, !removable && styles.dim]}
+                style={[styles.center, large && styles.largeTarget, !removable && styles.dim]}
               >
                 <Text style={styles.sign}>−</Text>
               </Pressable>
@@ -621,7 +629,12 @@ function ProductTile({
             accessibilityHint={!p.available ? t.visitProducts.unavailable : undefined}
             disabled={busy || !p.available || !!retry}
             onPress={() => change(1)}
-            style={[styles.center, !added && styles.full, !p.available && styles.dim]}
+            style={[
+              styles.center,
+              large && styles.largeTarget,
+              !added && styles.full,
+              !p.available && styles.dim,
+            ]}
           >
             <Text style={[styles.sign, !added && styles.dark]}>+</Text>
           </Pressable>
@@ -830,6 +843,7 @@ const ProductDetails = memo(function ProductDetails({
   available?: boolean;
   status: string;
 }) {
+  const large = useLargeText();
   const price = formatPrice(amount, currency, locale);
   return (
     <>
@@ -842,7 +856,7 @@ const ProductDetails = memo(function ProductDetails({
           style={featured ? styles.usedPhoto : styles.photo}
         />
       ) : null}
-      <View style={styles.grow}>
+      <View style={[styles.grow, large && { flexBasis: '100%' }]}>
         <Text style={featured ? styles.usedName : styles.name}>
           {quantity && quantity > 1 ? `${name} × ${quantity}` : name}
           {brand ? <Text style={styles.muted}> · {brand}</Text> : null}
@@ -881,6 +895,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.line,
   },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 14 },
+  largeTarget: { minWidth: 44, minHeight: 44 },
   center: { alignItems: 'center', justifyContent: 'center' },
   close: {
     textAlign: 'center',
@@ -944,7 +959,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     flexDirection: 'row',
     alignItems: 'center',
-    height: 44,
+    minHeight: 44,
     borderRadius: 22,
     backgroundColor: colors.background,
   },
