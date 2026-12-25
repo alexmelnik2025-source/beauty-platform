@@ -20,14 +20,10 @@ export const HomeCategories = memo(function HomeCategories({
 }) {
   const large = useLargeText();
   const { width, fontScale } = useWindowDimensions();
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.grid}
-    >
+  const tiles = (
+    <>
       {rows.map((row) => (
-        <View key={row[0]} style={styles.row}>
+        <View key={row[0]} style={[styles.row, large && { flexDirection: 'column' }]}>
           {row.map((kind) => {
             const label = kind === 'all' ? t.catalog.allKinds : t.specialty[kind];
             return (
@@ -38,18 +34,31 @@ export const HomeCategories = memo(function HomeCategories({
                 onPress={() => onSearch(kind === 'all' ? undefined : kind)}
                 style={[
                   styles.tile,
-                  { width: Math.min(width - 40, 90 * Math.max(large ? 2 : 1, fontScale)) },
+                  large
+                    ? { flexDirection: 'row' }
+                    : { width: Math.min(width - 40, 90 * Math.max(1, fontScale)) },
                 ]}
               >
                 <View style={styles.square}>
                   <HomeIcon name={kind} />
                 </View>
-                <Text style={styles.label}>{label}</Text>
+                <Text style={[styles.label, large && { flex: 1, textAlign: 'left' }]}>{label}</Text>
               </Pressable>
             );
           })}
         </View>
       ))}
+    </>
+  );
+  return large ? (
+    <View style={styles.grid}>{tiles}</View>
+  ) : (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.grid}
+    >
+      {tiles}
     </ScrollView>
   );
 });

@@ -1,5 +1,6 @@
+import { useLargeText } from './screens/useLargeText';
 import { colors } from './ui';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, type TextProps } from 'react-native';
 import type { ClientLoyaltyCard } from './api';
 import { fill, type Dictionary } from './i18n';
 
@@ -7,14 +8,23 @@ export function TierBadge({ t, tier }: { t: Dictionary; tier: ClientLoyaltyCard[
   const name = tier?.current?.name?.trim();
   if (!tier || !name) return null;
   return (
-    <Text
+    <BadgeText
       accessibilityLabel={fill(t.bonuses.tier, { name })}
-      numberOfLines={1}
-      ellipsizeMode="tail"
       style={[styles.badge, tier.next ? styles.silver : styles.top]}
     >
       {tier.next ? name : `★ ${name}`}
-    </Text>
+    </BadgeText>
+  );
+}
+
+function BadgeText({ style, ...props }: TextProps) {
+  const large = useLargeText();
+  return (
+    <Text
+      {...props}
+      numberOfLines={large ? undefined : 1}
+      style={[style, large && { maxWidth: '100%', flexShrink: 1 }]}
+    />
   );
 }
 
