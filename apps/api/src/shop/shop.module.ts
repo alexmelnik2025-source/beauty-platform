@@ -1,3 +1,4 @@
+import { MasterPicksController } from './master-picks.controller';
 import { ShopStockController } from './shop-stock.controller';
 import { CosmeticsController } from './cosmetics.controller';
 import { ProductFormService } from './product-form.service';
@@ -27,6 +28,7 @@ import { ShopService } from './shop.service';
 @Module({
   imports: [OrganizationsModule, BookingModule],
   controllers: [
+    MasterPicksController,
     PublicShippingController,
     SalonShippingController,
     SellersController,

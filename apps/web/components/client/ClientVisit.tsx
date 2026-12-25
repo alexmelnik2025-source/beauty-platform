@@ -8,8 +8,10 @@ import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { ClientAppointment, VisitCoupons } from '@/lib/types';
 import { AppointmentManager } from '../booking/ManageAppointment';
+import { MyMasterPicks } from '../shop/MasterPicks';
 import { FieldError } from '../ui';
-import { bookAgainHref } from './ClientVisits';
+import { announceClientSession } from '@/lib/client-session';
+import { bookAgainHref, SignIn } from './ClientVisits';
 
 /** One visit in the "My visits" app: move, cancel, coupons, book again. */
 export function ClientVisit({ id, stores }: { id: string; stores: StoreLinks }) {
@@ -19,6 +21,14 @@ export function ClientVisit({ id, stores }: { id: string; stores: StoreLinks }) 
       stores={stores}
       endpoint={`/v1/client/appointments/${id}`}
       title={t.visits.title}
+      signIn={(retry) => (
+        <SignIn
+          onSignedIn={() => {
+            announceClientSession();
+            retry();
+          }}
+        />
+      )}
       // Like the visit link (/m/[token]): "Na wizycie użyto" once the visit took place.
       usedProducts
       top={
@@ -30,6 +40,7 @@ export function ClientVisit({ id, stores }: { id: string; stores: StoreLinks }) 
         const href = bookAgainHref(locale, a);
         return (
           <>
+            {a.status === 'completed' ? <MyMasterPicks key={a.id} id={a.id} /> : null}
             <VisitCouponsPicker appointment={a} onChanged={update} />
             {href ? (
               <Link className="btn btn--quiet btn--block" href={href}>

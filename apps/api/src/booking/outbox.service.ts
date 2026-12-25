@@ -1,3 +1,5 @@
+import { MASTER_PICKS } from '../shop/master-picks';
+import { masterPicksMail } from '../shop/master-picks-mail';
 import {
   BIRTHDAY,
   WINBACK,
@@ -621,6 +623,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     if (row.type === WAITLIST_JOINED || row.type === WAITLIST_FREE || row.type === WAITLIST_OFFER) {
       return this.renderWaitlist(row, slot);
     }
+    if (row.type === MASTER_PICKS)
+      return masterPicksMail(this.prisma, this.config, row.payload.appointmentId);
     if (row.type === VISIT_SUMMARY) {
       const summary = await visitSummaryMessages(
         this.prisma,

@@ -261,6 +261,8 @@ describe('one client cannot reach another client’s visit (SEC-CLI-01)', () => 
           .post(`/v1/client/appointments/${visit.id}/products`)
           .set(ewa)
           .send({ productId: pomade.id }),
+      'GET /v1/client/appointments/:id/products/picks': () =>
+        ctx.http().get(`/v1/client/appointments/${visit.id}/products/picks`).set(ewa),
       'GET /v1/client/appointments/:id/products/used': () =>
         ctx.http().get(`/v1/client/appointments/${visit.id}/products/used`).set(ewa),
       'POST /v1/client/appointments/:id/products/pickup': () =>

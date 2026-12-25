@@ -91,7 +91,7 @@ export function ClientVisits() {
   );
 }
 
-function SignIn({ onSignedIn }: { onSignedIn: (person: ClientPerson) => void }) {
+export function SignIn({ onSignedIn }: { onSignedIn: (person: ClientPerson) => void }) {
   const { t, locale } = useI18n();
   const [email, setEmail] = useState('');
   const [sentTo, setSentTo] = useState('');
