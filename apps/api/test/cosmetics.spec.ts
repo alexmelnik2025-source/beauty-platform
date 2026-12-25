@@ -3,6 +3,7 @@ import { dossier } from './cosmetics-fixture';
 import { afterAll, beforeAll, beforeEach, expect, it, onTestFinished } from 'vitest';
 import { generateToken, hashToken } from '../src/common/crypto';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
+import type { RequestTiming } from '../src/common/request-timing';
 import { publishMarket, suspendMarket } from './country-fixture';
 import { reconcileLot } from '../src/shop/stock-lots';
 import {
@@ -14,10 +15,11 @@ import {
   type SignedInUser,
   type TestContext,
 } from './helpers';
-import { clientLogin, openSalon, pickupSlots } from './market-fixture';
+import { clientLogin, createOffer, openSalon, pickupSlots } from './market-fixture';
 import { verifiedSeller } from './seller-fixture';
 
 let ctx: TestContext;
+const timings: RequestTiming[] = [];
 let owner: SignedInUser, admin: SignedInUser;
 let locationId: string, sellerId: string, productId: string, variantId: string, lotId: string;
 let marketOfferId: string;
@@ -97,7 +99,7 @@ const change = (id: string, data: object) =>
 const ship = { status: 'shipped', carrier: 'dpd', trackingNumber: 'ABC123' };
 
 beforeAll(async () => {
-  ctx = await createTestApp();
+  ctx = await createTestApp({ timing: (t) => timings.push(t) });
 });
 afterAll(async () => {
   await ctx.app.close();
@@ -879,4 +881,94 @@ it('a cancelled part gives back its own LOT pieces, not those of the same LOT el
   expect(next.added).toEqual([200, 409]);
   expect(await held()).toHaveLength(2);
   expect(await held()).toEqual(expect.arrayContaining([here, there]));
+});
+
+it('a Market order of many cosmetics takes as many queries as an order of one', async () => {
+  await enableChecks();
+  const salon = await openSalon(ctx, await signUp(ctx, 'many@example.org'), 'Many');
+  const offers: { id: string; marketOfferId: string; checks: string[] }[] = [];
+  for (let n = 0; n < 6; n++) {
+    const { id, marketOfferId, catalogProductId } = await createOffer(ctx, salon, 'Mask ' + n, 100);
+    await ctx.prisma.catalogProduct.update({
+      where: { id: catalogProductId! },
+      data: { category: 'hair_care' },
+    });
+    const { variantId, product } = await ctx.prisma.sellerOffer.findUniqueOrThrow({
+      where: { legacyProductId: id },
+      include: { product: { include: { catalogProduct: true } } },
+    });
+    const checks = [];
+    for (const expiresOn of ['2099-01-01', '2098-01-01']) {
+      const lot = await ctx.prisma.lot.create({
+        data: {
+          variantId: variantId!,
+          code: expiresOn,
+          manufacturer: 'Lab',
+          expiresOn: new Date(expiresOn),
+        },
+      });
+      const scope = { productId: id, warehouseId: salon.locationId, sellerId: salon.sellerId };
+      await reconcileLot(ctx.prisma, scope, lot.id, 2);
+      const check = await ctx.prisma.cosmeticCompliance.create({
+        data: {
+          productId: id,
+          sellerId: salon.sellerId,
+          lotId: lot.id,
+          countryCode: 'PL',
+          settingsVersion: 1,
+          dossier,
+          barcode: product.barcode,
+          variantLabel: product.variantLabel,
+          cardUpdatedAt: product.catalogProduct!.updatedAt,
+          submittedBy: salon.owner.userId,
+          status: 'approved',
+          reviewedBy: admin.userId,
+          reviewedAt: new Date(Date.now() - 1000),
+          labelChecked: true,
+          validUntil: new Date(Date.now() + 86400000),
+        },
+      });
+      checks.push(check.id);
+    }
+    offers.push({ id, marketOfferId, checks });
+  }
+  const client = await clientLogin(ctx, 'many.client@example.org');
+  const url = '/v1/client/market/basket';
+  const send = (method: 'put' | 'post', path: string, body: object) =>
+    ctx.http()[method](path).set(client).send(body);
+  const [pickupAt] = await pickupSlots(ctx, salon);
+
+  /** The queries of reading, confirming and ordering a basket of these offers. */
+  const buy = async (chosen: typeof offers, quantity: number) => {
+    let { revision } = (await ctx.http().get(url).set(client).expect(200)).body;
+    for (const { marketOfferId } of chosen)
+      ({ revision } = (
+        await send('put', url + '/items/' + marketOfferId, { quantity, revision }).expect(200)
+      ).body);
+    await send('put', url + '/pickups/' + salon.slug, { pickupAt, revision }).expect(200);
+    timings.length = 0;
+    const { version } = (await ctx.http().get(url).set(client).expect(200)).body.calculation;
+    await send('post', url + '/confirm', { version }).expect(200);
+    const { body } = await send('post', '/v1/client/market/orders', { version })
+      .set('Idempotency-Key', randomUUID())
+      .expect(201);
+    expect(body.order.parts[0].items).toHaveLength(chosen.length);
+    expect(timings).toHaveLength(3);
+    return timings.map((t) => t.dbQueries);
+  };
+  // The first order holds a piece of the LOT that expires first.
+  const one = await buy(offers.slice(0, 1), 1);
+  expect(await buy(offers, 2)).toEqual(one);
+
+  // Every line took its own LOTs, the first to expire first, past what is held.
+  const allocated = async ({ id }: { id: string }, quantity: number) =>
+    (
+      await ctx.prisma.lotAllocation.findMany({
+        where: { orderItem: { productId: id, quantity } },
+      })
+    ).map((a) => [a.complianceId, a.quantity]);
+  const [first, ...others] = offers;
+  expect(await allocated(first!, 1)).toEqual([[first!.checks[1], 1]]);
+  expect((await allocated(first!, 2)).sort()).toEqual(first!.checks.map((id) => [id, 1]).sort());
+  for (const offer of others) expect(await allocated(offer, 2)).toEqual([[offer.checks[1], 2]]);
 });
