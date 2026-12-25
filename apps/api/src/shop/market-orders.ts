@@ -53,8 +53,17 @@ function clientOrders(rows: Order[]): ClientOrderResponse[] {
       .map((row) => ({ ...ticket(row), seller: row.seller?.name ?? null }))
       .sort((a, b) => a.salonName.localeCompare(b.salonName) || a.id.localeCompare(b.id));
     const { createdAt, currency } = parts[0]!;
-    const totalGrosze = parts.reduce((sum, p) => sum + p.totalGrosze, 0);
-    return { id, createdAt, currency, totalGrosze, parts };
+    const totalOf = (rows: typeof parts) => rows.reduce((sum, p) => sum + p.totalGrosze, 0);
+    // A part is paid when it is handed over or delivered (A22).
+    const unpaid = parts.filter((p) => p.status !== 'delivered' && p.status !== 'cancelled');
+    return {
+      id,
+      createdAt,
+      currency,
+      totalGrosze: totalOf(parts),
+      toPayGrosze: totalOf(unpaid),
+      parts,
+    };
   });
 }
 

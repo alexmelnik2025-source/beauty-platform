@@ -6901,6 +6901,8 @@ export interface components {
                 currency: string;
                 /** @description All parts as ordered, also cancelled ones */
                 totalGrosze: number;
+                /** @description Still to pay: the parts neither handed over (paid then) nor cancelled */
+                toPayGrosze: number;
                 /** @description One per seller and salon: its own status, pickup and payment */
                 parts: {
                     /** Format: uuid */
@@ -8985,6 +8987,8 @@ export interface components {
                 currency: string;
                 /** @description All parts as ordered, also cancelled ones */
                 totalGrosze: number;
+                /** @description Still to pay: the parts neither handed over (paid then) nor cancelled */
+                toPayGrosze: number;
                 /** @description One per seller and salon: its own status, pickup and payment */
                 parts: {
                     /** Format: uuid */

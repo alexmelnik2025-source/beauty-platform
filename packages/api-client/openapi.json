@@ -27912,6 +27912,12 @@
                   "maximum": 9007199254740991,
                   "description": "All parts as ordered, also cancelled ones"
                 },
+                "toPayGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Still to pay: the parts neither handed over (paid then) nor cancelled"
+                },
                 "parts": {
                   "type": "array",
                   "items": {
@@ -28115,6 +28121,7 @@
                 "createdAt",
                 "currency",
                 "totalGrosze",
+                "toPayGrosze",
                 "parts"
               ],
               "additionalProperties": false
@@ -36205,6 +36212,12 @@
                 "maximum": 9007199254740991,
                 "description": "All parts as ordered, also cancelled ones"
               },
+              "toPayGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Still to pay: the parts neither handed over (paid then) nor cancelled"
+              },
               "parts": {
                 "type": "array",
                 "items": {
@@ -36408,6 +36421,7 @@
               "createdAt",
               "currency",
               "totalGrosze",
+              "toPayGrosze",
               "parts"
             ],
             "additionalProperties": false
