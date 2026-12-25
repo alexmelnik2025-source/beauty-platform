@@ -5,7 +5,7 @@ import {
   FormScrollView as ScrollView,
 } from '../FormScrollView';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
   parseContact,
@@ -43,6 +43,7 @@ export function SignInScreen(props: {
   onSignedIn: () => void;
 }) {
   const { api, t, locale } = props;
+  const { fontScale } = useWindowDimensions();
   const [input, setInput] = useState('');
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [code, setCode] = useState('');
@@ -191,7 +192,12 @@ export function SignInScreen(props: {
               autoComplete="one-time-code"
               textContentType="oneTimeCode"
               inputMode="numeric"
-              style={[styles.input, styles.code, invalid && styles.invalid]}
+              style={[
+                styles.input,
+                styles.code,
+                fontScale >= 1.5 && { letterSpacing: 0 },
+                invalid && styles.invalid,
+              ]}
             />
             {feedback}
           </FormGroup>
@@ -230,7 +236,13 @@ export function SignInScreen(props: {
 const styles = StyleSheet.create({
   screen: { flexGrow: 1, padding: 24, gap: 16, justifyContent: 'center', maxWidth: 480 },
   text: { color: colors.muted, fontSize: 16, lineHeight: 22 },
-  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 8 },
+  links: {
+    maxWidth: '100%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    columnGap: 8,
+  },
   field: { gap: 4, minWidth: 0 },
   input: {
     minHeight: 44,
