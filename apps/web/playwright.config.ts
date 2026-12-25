@@ -297,6 +297,7 @@ const mockedApps = [
   'ow-team-languages',
   'pa-cancel-12h',
   'pb-products-on-booking',
+  'vf5-booking-done',
   'pd-product-commission',
   'pe-notifications',
   'permissions-link-speed',

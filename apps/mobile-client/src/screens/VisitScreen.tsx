@@ -5,52 +5,41 @@ import { bookingProductsWords } from './bookingProductsWords';
 import { visitCopy } from '../locales/visitCopy';
 import { FormFeedback } from '../FormFeedback';
 import { withNetworkTimeout } from '../withNetworkTimeout';
-import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { BackHandler, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
-  ApiError,
-  newRequestKey,
-  todayIn,
   type ClientApi,
   type ClientAppointment,
   type Locale,
   type ShopOffer,
-  type Slot,
   type VisitCoupons,
 } from '../api';
 import type { BookingPreset } from '../booking';
 import {
   errorText,
   formFailure,
-  isNetworkError,
   validationField,
   wishFields,
   type FormFailure,
   type WishField,
 } from '../errors';
-import {
-  dayChip,
-  formatDay,
-  formatMoment,
-  formatPrice,
-  salonAddress,
-  slotsByDay,
-  visitActions,
-} from '../format';
+import { formatDay, formatMoment, formatPrice, salonAddress, visitActions } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { directionsUrl } from '../salon';
-import { invalidateProductLists } from '../shop';
 import { shareSalon, visitShareMessage } from '../share';
 import { shareTools } from './shareTools';
-import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui';
+import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import { WishesPicker } from '../WishesPicker';
 import { VisitPhotos } from '../WishPhotosPicker';
 import { ReviewCard } from '../ReviewCard';
+import { CancelVisit, MoveVisit, useVisitChanges } from './visitChanges';
 import { missingCalendarLink } from './visitCardWords';
 import { VisitLinkButton } from './VisitLinkButton';
 import { VisitProductsCard, CompletedVisitProducts } from './VisitProductsCard';
 import { MoveProductsCard } from './MoveProductsCard';
 import { asksWishes, wishesToSend, type VisitWishes } from '../wishes';
+
+export { visitChangeRetry } from './visitChanges';
 
 // Copy specific to the visits flow, including every supported client locale.
 export const visitLabels = {
@@ -87,15 +76,6 @@ export function visitDrink(visit: ClientAppointment, t: Dictionary) {
   );
 }
 
-/** Preserve the confirmed action and its key when the server may still apply it. */
-export function visitChangeRetry(cause: unknown): 'pending' | 'network' | null {
-  if (cause instanceof ApiError && cause.code === 'REQUEST_IN_PROGRESS') return 'pending';
-  if (isNetworkError(cause) || (cause instanceof Error && cause.name === 'AbortError')) {
-    return 'network';
-  }
-  return null;
-}
-
 /**
  * One visit: when, what, with whom, where and for how much; change the time or cancel (both
  * ask first, until the salon's deadline), pick one of my coupons, call the salon, book again.
@@ -126,27 +106,25 @@ export function VisitScreen(props: {
   const [wishEdits, setWishEdits] = useState<Partial<VisitWishes>>({});
   const wishDraft = { ...visit.wishes, ...wishEdits };
 
-  const [asking, setAsking] = useState(false);
-  const changingVisit = useRef(false);
-  const [changeFailure, setChangeFailure] = useState<ReturnType<typeof visitChangeRetry>>(null);
-  const [moveError, setMoveError] = useState('');
-  const [lateAction, setLateAction] = useState<'cancel' | 'move' | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<FormFailure | null>(null);
-  const [done, setDone] = useState('');
   const [delivery, setDelivery] = useState<{ offer: ShopOffer; productName: string } | null>(null);
-  /** "Change time": the specialist's free times (null while loading), the day and the time picked. */
-  const [moving, setMoving] = useState(false);
-  const loadingSlots = useRef(false);
-  const [slotFailure, setSlotFailure] = useState<FormFailure | null>(null);
-  const [slots, setSlots] = useState<Slot[] | null>(null);
-  const [pickedDay, setPickedDay] = useState('');
-  const [pending, setPending] = useState<Slot | null>(null);
   const tRef = useRef(t);
   tRef.current = t;
-  // One key per "Yes": a second tap or a retry after a lost answer cancels once.
-  const keyRef = useRef<string | null>(null);
-  const moveKeyRef = useRef<{ start: string; key: string } | null>(null);
+  const changes = useVisitChanges({
+    client: api,
+    api,
+    visit,
+    t,
+    onVisit: visitChanged,
+    onUncertain: () => props.onChanged(),
+    sessionEnded: () => {
+      if (api.signedIn) return false;
+      onSessionEnded();
+      return true;
+    },
+    refresh,
+  });
+  const { changing: changingVisit, busy, setBusy, error, setError, done, setDone } = changes;
+  const { moving, setMoving, asking, startMoving, lateAction } = changes;
   /** My coupons for this visit (task 10d): loaded while the visit can still be changed. */
   const [couponList, setCouponList] = useState<{ data?: VisitCoupons; error?: unknown }>({});
   const [couponAttempt, setCouponAttempt] = useState(0);
@@ -265,102 +243,21 @@ export function VisitScreen(props: {
       return true;
     });
     return () => sub.remove();
-  }, [onBack, moving, delivery]);
-
-  // Free times of the same specialist, from today in the salon's time zone.
-  const loadSlots = useCallback(
-    async (target: ClientAppointment): Promise<void> => {
-      if (loadingSlots.current) return;
-      loadingSlots.current = true;
-      setSlotFailure(null);
-      setSlots(null);
-      setPending(null);
-      try {
-        const res = await withNetworkTimeout(api.freeTimes(target, todayIn(target.timezone)));
-        setSlots(res.slots);
-      } catch (e) {
-        setSlots([]);
-        setSlotFailure(formFailure(e, tRef.current, () => void loadSlots(target)));
-      } finally {
-        loadingSlots.current = false;
-      }
-    },
-    [api],
-  );
+  }, [onBack, moving, setMoving, changingVisit, delivery]);
 
   const initialMove = useRef(props.initialAction === 'move');
+  const beginInitialMove = useEffectEvent(startMoving);
   useEffect(() => {
     if (!details || !initialMove.current) return;
     initialMove.current = false;
     if (visitActions(details).move) {
-      setMoving(true);
-      void loadSlots(details);
+      beginInitialMove();
     }
-  }, [details, loadSlots]);
-
-  function startMoving() {
-    setChangeFailure(null);
-    setMoveError('');
-    setMoving(true);
-    setAsking(false);
-    setError(null);
-    setDone('');
-    void loadSlots(visit);
-  }
+  }, [details]);
 
   function visitChanged(updated: ClientAppointment) {
     setVisit(updated);
     props.onChanged(updated);
-  }
-
-  function handleChangeFailure(e: unknown, action: 'cancel' | 'move') {
-    const retry = visitChangeRetry(e);
-    if (retry) {
-      if (action === 'cancel') invalidateProductLists(api);
-      props.onChanged();
-      setChangeFailure(retry);
-      return true;
-    }
-    if (e instanceof ApiError && e.code === 'TOO_LATE_TO_CHANGE') {
-      visitChanged({ ...visit, canChange: false });
-      setLateAction(action);
-      setMoving(false);
-      setAsking(false);
-      setPending(null);
-      return true;
-    }
-    return false;
-  }
-
-  async function move(slot: Slot) {
-    if (changingVisit.current || busy) return;
-    changingVisit.current = true;
-    setChangeFailure(null);
-    setBusy(true);
-    setError(null);
-    try {
-      if (moveKeyRef.current?.start !== slot.start) {
-        moveKeyRef.current = { start: slot.start, key: newRequestKey() };
-      }
-      visitChanged(
-        await withNetworkTimeout(api.reschedule(visitId, slot.start, moveKeyRef.current.key)),
-      );
-      moveKeyRef.current = null;
-      setPending(null);
-      setMoving(false);
-      setDone(t.visit.moved);
-    } catch (e) {
-      if (!api.signedIn) return onSessionEnded();
-      if (handleChangeFailure(e, 'move')) return;
-      setPending(null);
-      setMoveError(errorText(e, t));
-      moveKeyRef.current = null;
-      // Someone took the time meanwhile: show what is free now.
-      await loadSlots(visit);
-    } finally {
-      changingVisit.current = false;
-      setBusy(false);
-    }
   }
 
   const couponsOpen = details?.status === 'confirmed' && details.canChange;
@@ -411,33 +308,6 @@ export function VisitScreen(props: {
     }
   }
 
-  async function cancel() {
-    if (changingVisit.current || busy) return;
-    changingVisit.current = true;
-    setChangeFailure(null);
-    setBusy(true);
-    setError(null);
-    try {
-      const cancelled = await withNetworkTimeout(
-        api.cancel(visit.id, (keyRef.current ??= newRequestKey())),
-      );
-      invalidateProductLists(api);
-      visitChanged(cancelled);
-      setAsking(false);
-      setDone(t.visit.cancelled);
-    } catch (e) {
-      if (!api.signedIn) return onSessionEnded();
-      if (handleChangeFailure(e, 'cancel')) return;
-      setAsking(false);
-      setError({ message: errorText(e, t) });
-      keyRef.current = null;
-      await refresh();
-    } finally {
-      changingVisit.current = false;
-      setBusy(false);
-    }
-  }
-
   /** Task 80: change the wishes until the visit starts. */
   async function saveWishes(wishes: VisitWishes) {
     if (changingVisit.current || busy || !asksWishes(visit.wishQuestions)) return;
@@ -465,34 +335,12 @@ export function VisitScreen(props: {
     }
   }
 
-  const changeMessage = changeFailure === 'pending' ? t.loading : t.error.network;
   const v = t.visit;
   const day = formatDay(visit.date, locale);
   const actions = visitActions(visit);
   const again = visit.bookAgain;
   const address = salonAddress(visit.salon);
   const faded = visit.status === 'cancelled' || visit.status === 'expired';
-  const days = useMemo(
-    () =>
-      slotsByDay(slots ?? [], { start: visit.start }).map((d) => ({
-        ...d,
-        chip: dayChip(d.date, locale),
-        label: formatDay(d.date, locale),
-      })),
-    [slots, visit.start, locale],
-  );
-  const selectDay = useCallback((date: string) => {
-    setChangeFailure(null);
-    setMoveError('');
-    setPickedDay(date);
-    setPending(null);
-  }, []);
-  const selectSlot = useCallback((slot: Slot) => {
-    setChangeFailure(null);
-    setMoveError('');
-    setPending(slot);
-  }, []);
-  const activeDay = days.find((d) => d.date === pickedDay) ?? days[0];
   const showReview =
     details?.status === 'completed' ||
     (details?.status === 'confirmed' &&
@@ -605,12 +453,7 @@ export function VisitScreen(props: {
       ) : null}
       {lateAction ? (
         <View style={{ gap: 8 }}>
-          <Button
-            kind="secondary"
-            label={v[lateAction]}
-            disabled
-            onPress={lateAction === 'cancel' ? cancel : startMoving}
-          />
+          <Button kind="secondary" label={v[lateAction]} disabled onPress={() => undefined} />
           <ErrorText>{v.tooLate}</ErrorText>
         </View>
       ) : actions.tooLate ? (
@@ -621,115 +464,14 @@ export function VisitScreen(props: {
         <Button kind="secondary" label={v.move} onPress={startMoving} />
       ) : null}
       {actions.move && moving ? (
-        <View role="region" aria-label={v.moveTitle} style={styles.move}>
-          <Text role="heading" aria-level={2} style={styles.moveTitle}>
-            {v.moveTitle}
-          </Text>
-          <Text style={mutedStyle}>{fill(v.moveLead, { staff: visit.staff.displayName })}</Text>
-          {moveError ? <ErrorText>{moveError}</ErrorText> : null}
-          {slots === null ? (
-            <Text role="status" style={mutedStyle}>
-              {v.loadingSlots}
-            </Text>
-          ) : slotFailure ? (
-            <FormFeedback failure={slotFailure} retryLabel={t.retry} />
-          ) : days.length === 0 ? (
-            <Text style={mutedStyle}>{v.noSlots}</Text>
-          ) : (
-            <>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.days}
-              >
-                {days.map((d) => (
-                  <MoveDay key={d.date} d={d} on={d === activeDay} busy={busy} select={selectDay} />
-                ))}
-              </ScrollView>
-              <View style={styles.times}>
-                {(activeDay?.slots ?? []).map((slot) => (
-                  <MoveTime
-                    key={slot.start}
-                    slot={slot}
-                    pressed={pending?.start === slot.start}
-                    busy={busy}
-                    select={selectSlot}
-                  />
-                ))}
-              </View>
-            </>
-          )}
-          {pending ? (
-            <View role="alertdialog" aria-label={v.move} style={[styles.ask, styles.askMove]}>
-              <Text style={styles.askText}>
-                {fill(v.moveAsk, { day: formatDay(pending.date, locale), time: pending.time })}
-              </Text>
-              <FormFeedback
-                failure={
-                  changeFailure ? { message: changeMessage, retry: () => void move(pending) } : null
-                }
-                retryLabel={t.retry}
-                busy={busy}
-              />
-              <View style={styles.askButtons}>
-                <View style={large ? { width: '100%' } : styles.askButton}>
-                  <Button
-                    kind="secondary"
-                    label={v.moveNo}
-                    disabled={busy}
-                    onPress={() => setPending(null)}
-                  />
-                </View>
-                <View style={large ? { width: '100%' } : styles.askButton}>
-                  <Button label={v.moveYes} busy={busy} onPress={() => void move(pending)} />
-                </View>
-              </View>
-            </View>
-          ) : null}
-          <Button
-            kind="link"
-            label={v.moveClose}
-            disabled={busy}
-            onPress={() => {
-              setMoving(false);
-              setPending(null);
-            }}
-          />
-        </View>
+        <MoveVisit changes={changes} visit={visit} t={t} locale={locale} />
       ) : null}
 
       {actions.cancel && !asking && !moving ? (
-        <Button
-          kind="secondary"
-          label={v.cancel}
-          onPress={() => {
-            setChangeFailure(null);
-            setAsking(true);
-          }}
-        />
+        <Button kind="secondary" label={v.cancel} onPress={changes.askCancel} />
       ) : null}
       {actions.cancel && asking ? (
-        <View role="alertdialog" aria-label={v.cancel} style={styles.ask}>
-          <Text style={styles.askText}>{fill(v.cancelAsk, { day, time: visit.time })}</Text>
-          <FormFeedback
-            failure={changeFailure ? { message: changeMessage, retry: () => void cancel() } : null}
-            retryLabel={t.retry}
-            busy={busy}
-          />
-          <View style={styles.askButtons}>
-            <View style={large ? { width: '100%' } : styles.askButton}>
-              <Button
-                kind="secondary"
-                label={v.cancelNo}
-                disabled={busy}
-                onPress={() => setAsking(false)}
-              />
-            </View>
-            <View style={large ? { width: '100%' } : styles.askButton}>
-              <Button label={v.cancelYes} busy={busy} onPress={() => void cancel()} />
-            </View>
-          </View>
-        </View>
+        <CancelVisit changes={changes} visit={visit} t={t} locale={locale} />
       ) : null}
 
       <Card>
@@ -949,48 +691,6 @@ export function VisitScreen(props: {
   );
 }
 
-const MoveDay = memo(function MoveDay({
-  d,
-  on,
-  busy,
-  select,
-}: {
-  d: { date: string; chip: ReturnType<typeof dayChip>; label: string };
-  on: boolean;
-  busy: boolean;
-  select: (date: string) => void;
-}) {
-  const { chip } = d;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={d.label}
-      accessibilityState={{ selected: on, disabled: busy }}
-      aria-pressed={on}
-      disabled={busy}
-      onPress={() => select(d.date)}
-      style={[styles.dayChip, on && styles.dayChipOn]}
-    >
-      <Text style={[styles.dayWeek, on && styles.onText]}>{chip.weekday}</Text>
-      <Text style={[styles.dayNumber, on && styles.onText]}>{chip.day}</Text>
-    </Pressable>
-  );
-});
-
-const MoveTime = memo(function MoveTime({
-  slot,
-  pressed,
-  busy,
-  select,
-}: {
-  slot: Slot;
-  pressed: boolean;
-  busy: boolean;
-  select: (slot: Slot) => void;
-}) {
-  return <Chip label={slot.time} pressed={pressed} disabled={busy} onPress={() => select(slot)} />;
-});
-
 export function VisitPointsHint({
   api,
   slug,
@@ -1059,18 +759,6 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   done: { color: colors.success, fontSize: 15, fontWeight: '600' },
-  ask: {
-    backgroundColor: colors.card,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.danger,
-    padding: 16,
-    gap: 12,
-  },
-  askText: { fontSize: 16, color: colors.ink, fontWeight: '600' },
-  askButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  askButton: { flexGrow: 1, flexBasis: 140 },
-  askMove: { borderColor: colors.ink },
   move: {
     backgroundColor: colors.card,
     borderRadius: 14,
@@ -1089,22 +777,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   couponName: { fontSize: 15, color: colors.ink, flexShrink: 1 },
-  days: { gap: 8, paddingVertical: 2 },
-  dayChip: {
-    minWidth: 56,
-    paddingHorizontal: 4,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: 'center',
-    backgroundColor: colors.background,
-  },
-  dayChipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  dayWeek: { fontSize: 12, color: colors.muted, textTransform: 'capitalize' },
-  dayNumber: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  onText: { color: colors.card },
-  times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   badge: {
     maxWidth: '100%',
     fontSize: 12,

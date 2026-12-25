@@ -271,7 +271,6 @@ export const pl = {
     badPhone: 'Wpisz numer telefonu, np. 600 100 200.',
     badEmail: 'Wpisz adres e-mail, np. anna@example.com.',
     termsNeeded: 'Zaznacz akceptację zasad rezerwacji.',
-    inVisits: 'Wizyta jest już w „Moich wizytach”.',
     noCodeNeeded: 'Jesteś zalogowany(-a) — kod nie jest potrzebny.',
     toVisits: 'Moje wizyty',
     signInLead:
@@ -312,7 +311,7 @@ export const pl = {
     confirm: 'Potwierdź wizytę',
     resend: 'Wyślij kod ponownie',
     doneTitle: 'Do zobaczenia!',
-    doneLead: 'Wizyta jest potwierdzona. Szczegóły wysłaliśmy e-mailem.',
+    doneLead: 'Szczegóły wysłaliśmy e-mailem',
     manage: 'Zmień lub odwołaj wizytę',
     salonClosed: 'Ten salon nie przyjmuje teraz rezerwacji online.',
     changeTime: 'Zmień',

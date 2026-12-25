@@ -91,10 +91,9 @@ import {
 } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { dialForTimeZone } from '../phone';
-import { directionsUrl, durationText, serviceGroups, specialtyText } from '../salon';
-import { shareSalon, visitShareMessage } from '../share';
-import { shareTools } from './shareTools';
-import { Button, Card, Chip, colors, ErrorText, FieldInput, Heading, Pressable } from '../ui';
+import { durationText, serviceGroups, specialtyText } from '../salon';
+import { Button, Card, Chip, colors, ErrorText, FieldInput, Pressable } from '../ui';
+import { BookingDone } from './booking/BookingDone';
 import { useAnnounceSelection } from './booking/useAnnounceSelection';
 import { StepFooter, StepHeader } from './booking/BookingStepLayout';
 import { SlotList } from './booking/SlotList';
@@ -244,6 +243,8 @@ export function BookingScreen(props: {
   preset?: BookingPreset;
   onBack: () => void;
   onFinished: () => void;
+  /** The booked visit is new or changed: the list of visits must be read again. */
+  onChanged: () => void;
 }) {
   const { api, t, locale, salon } = props;
   const b = t.book;
@@ -340,10 +341,6 @@ export function BookingScreen(props: {
     };
   }, [api, person, initialPersonId, salon.slug, salon.timezone, onSessionEnded, attempt]);
   const [done, setDone] = useState<BookingConfirmed | null>(null);
-  const [calendarInfo, setCalendarInfo] = useState<'opened' | 'error'>();
-  const [mapFailed, setMapFailed] = useState(false);
-  // Task 418: what "Udostępnij wizytę" says after it ran (copied, failed).
-  const [shareInfo, setShareInfo] = useState('');
   const [invalidContact, setInvalidContact] = useState<ContactProblem | null>(null);
   const [failure, setFailure] = useState<(FormFailure & { confirmationPending?: boolean }) | null>(
     null,
@@ -413,7 +410,9 @@ export function BookingScreen(props: {
         if (visible) setProducts(result);
       },
       () => {
-        if (visible) onSessionEnded();
+        if (!visible) return;
+        setProducts({ confirmed: 0, unconfirmed: productIds.length });
+        onSessionEnded();
       },
     );
     return () => {
@@ -919,7 +918,8 @@ export function BookingScreen(props: {
         ? formatDay(selectedHold.date, locale) + ' · ' + selectedHold.time
         : '',
   );
-  if (!person)
+  // A session that ends after the booking does not take the booked visit off the screen.
+  if (!person && !done)
     return (
       <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
         <Button kind="link" label={b.back} onPress={props.onBack} />
@@ -956,9 +956,7 @@ export function BookingScreen(props: {
             onBack={goBack}
             onClose={props.onBack}
           />
-        ) : (
-          <Text style={styles.brand}>{salon.name.toUpperCase()}</Text>
-        )}
+        ) : null}
         {presetStep && step === presetStep ? (
           <Button
             kind="link"
@@ -1541,117 +1539,27 @@ export function BookingScreen(props: {
           </View>
         )}
         {step === 'done' && done ? (
-          <View style={{ gap: 14 }}>
-            <View style={styles.doneBadge} aria-hidden>
-              <Text style={styles.doneMark}>✓</Text>
-            </View>
-            {/* Task 161b: the salon's cancellation guard asks it to accept this visit first. */}
-            <Heading>
-              {done.appointment.awaitingApproval ? b.doneTitleWaiting : b.doneTitle}
-            </Heading>
-            <Text style={styles.text}>
-              {done.appointment.awaitingApproval ? b.doneLeadWaiting : b.doneLead}
-            </Text>
-            <Card>
-              <Text style={styles.big}>
-                {done.appointment.time} · {formatDay(done.appointment.date, locale)}
-              </Text>
-              <Text style={styles.text}>
-                {done.appointment.service.name} · {done.appointment.staff.displayName}
-              </Text>
-              <Text style={styles.muted}>
-                {salon.name}, {salon.addressLine}, {salon.city}
-              </Text>
-            </Card>
-            {productIds?.length ? (
-              <Text role="status" aria-live="polite" style={styles.text}>
-                {products
-                  ? [
-                      products.confirmed > 0 &&
-                        `✓ ${fill(t.visitProducts.brought, { n: String(products.confirmed) })}`,
-                      products.unconfirmed > 0 &&
-                        fill(t.visitProducts.reserveUnconfirmed, {
-                          n: String(products.unconfirmed),
-                        }),
-                    ]
-                      .filter(Boolean)
-                      .join(' ')
-                  : t.visitProducts.reserving}
-              </Text>
-            ) : null}
-            {!done.appointment.awaitingApproval ? (
-              <View style={{ gap: 4 }}>
-                <Button
-                  label={t.visit.addToCalendar}
-                  onPress={() =>
-                    void Linking.openURL(
-                      `${API_URL}/v1/public/appointments/${encodeURIComponent(done.manageToken)}/calendar.ics`,
-                    ).then(
-                      () => setCalendarInfo('opened'),
-                      () => setCalendarInfo('error'),
-                    )
-                  }
-                />
-                {calendarInfo === 'opened' && (
-                  <Text role="status" style={styles.muted}>
-                    {t.visit.calendarAdded}
-                  </Text>
-                )}
-                {calendarInfo === 'error' && <ErrorText>{t.error.generic}</ErrorText>}
-              </View>
-            ) : null}
-            <View style={{ gap: 4 }}>
-              <Button
-                kind="secondary"
-                label={t.visit.directions}
-                onPress={() => {
-                  setMapFailed(false);
-                  void Linking.openURL(directionsUrl(salon, Platform.OS)).catch(() =>
-                    setMapFailed(true),
-                  );
-                }}
-              />
-              {mapFailed && <ErrorText>{t.error.generic}</ErrorText>}
-            </View>
-            {/* Task 418: tell someone when and where, right after booking (as on the site, 413). */}
-            <Button
-              kind="link"
-              label={t.visit.share}
-              onPress={() =>
-                void shareSalon(
-                  visitShareMessage(
-                    t.visit.shareText,
-                    {
-                      service: done.appointment.service.name,
-                      staff: done.appointment.staff.displayName,
-                      day: formatDay(done.appointment.date, locale),
-                      time: done.appointment.time,
-                      salon: salon.name,
-                      address: `${salon.addressLine}, ${salon.city}`,
-                    },
-                    directionsUrl(salon, 'web'),
-                  ),
-                  shareTools(),
-                  'message',
-                ).then((result) =>
-                  setShareInfo(
-                    result === 'copied'
-                      ? t.visit.shareCopied
-                      : result === 'failed'
-                        ? t.visit.shareFailed
-                        : '',
-                  ),
-                )
-              }
-            />
-            {shareInfo ? (
-              <Text role="status" style={styles.muted}>
-                {shareInfo}
-              </Text>
-            ) : null}
-            <Text style={styles.text}>{b.inVisits}</Text>
-            <Button kind="link" label={b.toVisits} onPress={props.onFinished} />
-          </View>
+          <BookingDone
+            api={api}
+            t={t}
+            locale={locale}
+            salon={salon}
+            booked={done}
+            products={{
+              chosen: productIds ?? [],
+              result: products,
+              nameOf: (id) =>
+                [...(items?.previous ?? []), ...(items?.other ?? [])].find((p) => p.id === id)
+                  ?.name,
+            }}
+            onChanged={props.onChanged}
+            onSessionEnded={onSessionEnded}
+            onClose={() => {
+              props.onChanged();
+              props.onBack();
+            }}
+            onVisits={props.onFinished}
+          />
         ) : null}
       </ScrollView>
       {currentStep && (
@@ -1886,7 +1794,6 @@ const styles = StyleSheet.create({
   guestInitials: { fontWeight: '800', color: colors.card, fontSize: 17 },
   guestName: { fontWeight: '700', color: colors.ink, fontSize: 18 },
   screen: { padding: 20, gap: 14 },
-  brand: { color: colors.accent, fontSize: 13, fontWeight: '700', letterSpacing: 2 },
   section: { color: colors.ink, fontSize: 18, fontWeight: '700' },
   qrStaff: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
   qrStaffText: { maxWidth: '100%', color: colors.ink, fontSize: 16 },
@@ -1953,14 +1860,4 @@ const styles = StyleSheet.create({
   },
   boxOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   boxMark: { color: colors.card, fontSize: 14, fontWeight: '700' },
-  doneBadge: {
-    alignSelf: 'flex-start',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.success,
-    minWidth: 52,
-    minHeight: 52,
-    borderRadius: 26,
-  },
-  doneMark: { fontSize: 28, color: colors.card },
 });

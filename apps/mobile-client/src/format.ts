@@ -227,7 +227,7 @@ export function nearestText(
 }
 
 /** What the client can do with a visit on its card. */
-export function visitActions(visit: ClientAppointment): {
+export function visitActions(visit: Pick<ClientAppointment, 'status' | 'canChange' | 'end'>): {
   cancel: boolean;
   /** Change the time (same rules as cancelling: confirmed and before the salon's deadline). */
   move: boolean;
