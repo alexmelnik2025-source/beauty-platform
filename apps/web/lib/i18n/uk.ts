@@ -1592,6 +1592,7 @@ export const uk: Dict = {
     specialSave: 'Зберегти особливий день',
     specialSaved: 'Особливий день збережено.',
     specialRemoved: 'Звичайні години цього дня повернуто.',
+    hoursOverlap: 'Робочі години перетинаються.',
     specialBadTime: 'Година «До» має бути пізніше за «Від».',
     account: 'Акаунт',
     linked: 'Має акаунт: {email}',

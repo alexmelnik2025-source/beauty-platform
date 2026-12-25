@@ -7,6 +7,7 @@ import type { Dict } from './pl';
  */
 export const sq: Dict = {
   ...en,
+  team: { ...en.team, hoursOverlap: 'Oraret e punës mbivendosen.' },
   salonCountry: {
     location: 'Shteti i sallonit',
     company: 'Shteti i regjistrimit të kompanisë',
