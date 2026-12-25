@@ -1,0 +1,339 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { act, createElement, Fragment, type ReactNode, useLayoutEffect } from 'react';
+import {
+  BusinessApi,
+  type AppointmentDetail,
+  type DaySettlement,
+  type Shift,
+  type Checkout,
+} from '../src/api';
+import { formatPrice } from '../src/day';
+import { DICTIONARIES } from '../src/i18n';
+import { SettlementScreen } from '../src/screens/SettlementScreen';
+import { VisitCheckout } from '../src/screens/VisitCheckout';
+
+// Keep React state and effects real. Register only mounted native controls and text.
+type Control = {
+  label?: string;
+  accessibilityLabel?: string;
+  children?: ReactNode;
+  disabled?: boolean;
+  busy?: boolean;
+  onPress?: () => void;
+  onChangeText?: (text: string) => void;
+};
+const controls = new Set<Control>();
+function MockControl(props: Control) {
+  useLayoutEffect(() => {
+    controls.add(props);
+    return () => {
+      controls.delete(props);
+    };
+  }, [props]);
+  return null;
+}
+function MockGroup({ children }: Control) {
+  return children;
+}
+
+jest.mock('react-native', () => ({
+  ...jest.requireActual<object>('react-native-web'),
+  useWindowDimensions: () => ({ width: 390, fontScale: 1 }),
+  BackHandler: { addEventListener: () => ({ remove: () => {} }) },
+  View: MockGroup,
+  Text: MockControl,
+  TextInput: MockControl,
+}));
+jest.mock('../src/ui', () => ({
+  colors: {},
+  Button: MockControl,
+  Pressable: MockControl,
+  ErrorText: MockControl,
+  Heading: MockControl,
+  Card: MockGroup,
+}));
+jest.mock('../src/screens/VisitActionLayout', () => ({
+  VisitActionLayout: ({
+    children,
+    error,
+    action,
+  }: {
+    children: ReactNode;
+    error: ReactNode;
+    action: ReactNode;
+  }) => createElement(Fragment, null, children, error, action),
+}));
+jest.mock('../src/screens/ProductSalesSection', () => ({ ProductSalesSection: () => null }));
+jest.mock('../src/screens/DaySummaryScreen', () => ({}));
+
+function button(label: string) {
+  const match = [...controls].find(
+    (c) =>
+      c.onPress &&
+      (c.label ?? c.accessibilityLabel ?? (c.children as { props?: Control })?.props?.children) ===
+        label,
+  );
+  if (!match) throw new Error('Missing button: ' + label);
+  return match;
+}
+async function press(label: string, twice = false) {
+  const target = button(label);
+  expect(target.disabled || target.busy).toBeFalsy();
+  await act(async () => {
+    target.onPress!();
+    if (twice) target.onPress!();
+  });
+}
+async function input(label: string, text: string) {
+  const field = [...controls].find((c) => c.onChangeText && c.accessibilityLabel === label);
+  if (!field) throw new Error('Missing field: ' + label);
+  await act(async () => field.onChangeText!(text));
+}
+const texts = () => [...controls].map((c) => c.children);
+const t = DICTIONARIES.pl;
+const date = '2026-12-25';
+const salon = {
+  orgId: 'org',
+  orgName: 'Org',
+  locationId: 'loc',
+  locationName: 'Salon',
+  city: '',
+  role: 'staff',
+  currency: 'PLN',
+} as const;
+const api = new BusinessApi('', { get: async () => null, set: async () => {} });
+const common = { api, salon, t, locale: 'pl' } as const;
+const money = (grosze: number) => formatPrice(grosze, 'PLN', 'pl');
+let root: { render(node: ReactNode): void; unmount(): void };
+beforeEach(() => {
+  Object.assign(globalThis, {
+    window: { HTMLIFrameElement: class {} },
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const { createRoot } = jest.requireActual<{ createRoot(container: object): typeof root }>(
+    'react-dom/client',
+  );
+  root = createRoot({
+    nodeType: 11,
+    addEventListener: () => {},
+    ownerDocument: { addEventListener: () => {} },
+  });
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  Reflect.deleteProperty(globalThis, 'window');
+  Reflect.deleteProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT');
+  jest.restoreAllMocks();
+});
+
+describe('SettlementScreen', () => {
+  const shift: Shift = {
+    id: 's',
+    name: 'Ada',
+    clients: 2,
+    totalGrosze: 17050,
+    cashGrosze: 12050,
+    cardGrosze: 5000,
+    tipsOutGrosze: 725,
+    missing: 0,
+    settled: false,
+    snapshot: 'v1',
+    visits: [],
+  };
+  const day: DaySettlement = {
+    date,
+    controlled: true,
+    scope: 'own',
+    servicesGrosze: 17050,
+    productsGrosze: 0,
+    staff: [shift],
+  };
+  const open = () =>
+    act(async () =>
+      root.render(createElement(SettlementScreen, { ...common, date, onBack: jest.fn() })),
+    );
+
+  it('retries a failed read and shows an empty day without a finish action', async () => {
+    const read = jest
+      .spyOn(api, 'settlement')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ ...day, staff: [], servicesGrosze: 0 });
+    await open();
+    expect(texts()).toContain(t.error.network);
+    await press(t.day.refresh);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(texts()).toContain(t.accounting.empty);
+    expect(texts()).not.toContain(t.error.network);
+    expect([...controls].some((c) => c.label?.startsWith(t.accounting.finish))).toBe(false);
+  });
+
+  it('subtracts tips from cash and sends one shift snapshot on two simultaneous taps', async () => {
+    const settled = { ...day, staff: [{ ...shift, settled: true }] };
+    const request = jest
+      .spyOn(api, 'settlement')
+      .mockResolvedValueOnce(day)
+      .mockResolvedValue(settled);
+    await open();
+    expect(texts()).toEqual(
+      expect.arrayContaining([money(12050), money(5000), money(-725), money(11325)]),
+    );
+    await press(t.accounting.finish, true);
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(request).toHaveBeenNthCalledWith(2, 'org', 'loc', date, shift);
+    expect(request).toHaveBeenNthCalledWith(
+      3,
+      'org',
+      'loc',
+      date,
+      undefined,
+      expect.any(AbortSignal),
+    );
+    expect(button(t.accounting.finished).disabled).toBe(true);
+  });
+
+  it('blocks another payment after an uncertain network result until a fresh read', async () => {
+    const visit = {
+      id: 'v',
+      version: 3,
+      time: '12:00',
+      customer: 'Jan',
+      completed: true,
+      paid: false,
+      marked: false,
+      method: null,
+      amountGrosze: 5000,
+      dueGrosze: 4000,
+      bonusGrosze: 1000,
+      voucherGrosze: 0,
+      tipGrosze: 0,
+      tipPaidOut: false,
+    };
+    jest
+      .spyOn(api, 'settlement')
+      .mockResolvedValue({ ...day, staff: [{ ...shift, missing: 1, visits: [visit] }] });
+    const pay = jest.spyOn(api, 'checkout').mockRejectedValue(new Error('offline'));
+    await open();
+    expect([...controls].find((c) => c.label?.startsWith(t.accounting.finish))?.disabled).toBe(
+      true,
+    );
+    await press(t.visit.paymentMethods.cash);
+    await input(t.checkout.noRevenue, '2,50');
+    const label = t.checkout.settle + ' · ' + money(4250);
+    await press(label, true);
+    expect(pay).toHaveBeenCalledTimes(1);
+    expect(pay).toHaveBeenCalledWith('org', 'loc', 'v', 3, {
+      method: 'cash',
+      tipGrosze: 250,
+      totalGrosze: 4250,
+    });
+    expect(texts()).toContain(t.error.network);
+    expect(button(label).disabled).toBe(true);
+    await press(t.day.refresh);
+    expect(button(label).disabled).toBe(false);
+    expect(pay).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('VisitCheckout', () => {
+  const w = t.checkout;
+  const visit = {
+    id: 'v',
+    service: { id: 's', name: 'Cut' },
+    staff: { id: 'a', displayName: 'Ada' },
+    time: '12:00',
+    tipGrosze: 0,
+    priceGrosze: null,
+    discountGrosze: null,
+  } as AppointmentDetail;
+  const onPay = jest.fn<(input: Checkout) => void>();
+  beforeEach(() => {
+    onPay.mockClear();
+  });
+  function render(data: AppointmentDetail, busy = false, error?: string) {
+    return act(async () =>
+      root.render(
+        createElement(VisitCheckout, {
+          ...common,
+          visit: data,
+          onPay,
+          busy,
+          error,
+          onClose: jest.fn(),
+        }),
+      ),
+    );
+  }
+
+  it('defaults missing prices and extras to zero and requires a payment method', async () => {
+    await render(visit);
+    await press(money(0) + ' · ' + w.next);
+    const action = button(money(0) + ' · ' + w.settle);
+    expect(action.disabled).toBe(true);
+    await act(async () => action.onPress!());
+    expect(onPay).not.toHaveBeenCalled();
+  });
+
+  it('tips only the discounted services and splits the remaining balance including products', async () => {
+    await render({
+      ...visit,
+      priceGrosze: 10000,
+      discountGrosze: 500,
+      productsGrosze: 1200,
+      paidBonusGrosze: 1000,
+      voucherGrosze: 500,
+      serviceOptions: [{ id: 'extra', name: 'Extra', priceGrosze: 1500 }],
+    });
+    await press(w.add);
+    await press('Extra · ' + money(1500));
+    await press(w.discount);
+    await input(w.discount + ' (PLN)', '10,00');
+    await press('10%');
+    await press(money(10700) + ' · ' + w.next);
+    await press(w.mixed);
+    const label = money(10700) + ' · ' + w.settle;
+    await input(t.visit.paymentMethods.cash, '97');
+    await press(w.now);
+    expect(button(label).disabled).toBe(true);
+    await input(t.visit.paymentMethods.cash, '30,50');
+    expect(texts()).toContain(money(7650));
+    await press(label);
+    expect(onPay).toHaveBeenCalledWith({
+      method: 'mixed',
+      serviceIds: ['extra'],
+      discountGrosze: 1000,
+      tipGrosze: 1000,
+      totalGrosze: 10700,
+      cashGrosze: 3050,
+      payTipNow: true,
+    });
+  });
+
+  it('ignores a second tap while busy and preserves the voucher for a manual retry', async () => {
+    const data = { ...visit, priceGrosze: 4321 };
+    await render(data);
+    await press(money(4321) + ' · ' + w.next);
+    await press(w.voucher);
+    const label = money(4321) + ' · ' + w.settle;
+    await input(w.code, '   ');
+    expect(button(label).disabled).toBe(true);
+    await input(w.code, ' ABCD1234 ');
+    await press(label);
+    await render(data, true);
+    expect(button(label).busy).toBe(true);
+    await act(async () => button(label).onPress!());
+    expect(onPay).toHaveBeenCalledTimes(1);
+    await render(data, false, t.error.network);
+    expect(texts()).toContain(t.error.network);
+    expect(onPay).toHaveBeenCalledTimes(1);
+    await press(label);
+    expect(onPay).toHaveBeenCalledTimes(2);
+    expect(onPay).toHaveBeenLastCalledWith({
+      method: 'voucher',
+      serviceIds: [],
+      discountGrosze: 0,
+      tipGrosze: 0,
+      totalGrosze: 4321,
+      voucherCode: 'ABCD1234',
+    });
+  });
+});
