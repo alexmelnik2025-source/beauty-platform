@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, Locale, VisitProducts } from '../api';
@@ -33,6 +34,7 @@ export function MoveProductsCard(props: MoveProps) {
 
 function MoveProductsContent(props: MoveProps) {
   const { api, t, locale, visitId } = props;
+  const large = useLargeText();
   const s = t.visitProducts;
   // The visit can stay mounted under the booking screen. Allow another tap on return.
   const bookAfter = useRef(0);
@@ -113,7 +115,7 @@ function MoveProductsContent(props: MoveProps) {
         {s.moveTitle}
       </Text>
       {waiting.map((r) => (
-        <View key={r.id} accessible style={styles.row}>
+        <View key={r.id} accessible style={[styles.row, large && styles.stacked]}>
           <Text style={styles.name}>{r.quantity > 1 ? `${r.name} × ${r.quantity}` : r.name}</Text>
           <Text style={styles.price}>{formatPrice(r.totalGrosze, data.currency, locale)}</Text>
         </View>
@@ -146,6 +148,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   title: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
   name: { maxWidth: '100%', flexShrink: 1, fontSize: 15, fontWeight: '600', color: colors.ink },
   price: { maxWidth: '100%', fontSize: 15, color: colors.ink },

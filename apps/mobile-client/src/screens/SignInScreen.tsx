@@ -90,6 +90,7 @@ const noop = () => {};
 export function SignInScreen(props: SignInProps) {
   const { api, t, locale } = props;
   const large = useLargeText();
+  const textStyle = [styles.text, large && { lineHeight: undefined }];
   const [what, setWhat] = useState('');
   // Task 370: how many salons are open right now; the button is there only when some are.
   const [openNowCount, setOpenNowCount] = useState(0);
@@ -117,19 +118,21 @@ export function SignInScreen(props: SignInProps) {
       <Text style={styles.brand}>{t.appTitle.toUpperCase()}</Text>
       {/* Task 180b: the client looks for a salon first; signing in is only needed for "Moje wizyty". */}
       <View role="group" aria-label={t.catalog.searchGo} style={styles.search}>
-        <Text style={styles.text}>{t.catalog.startLead}</Text>
-        {large && <Text style={styles.text}>{t.catalog.search}</Text>}
-        <TextInput
-          accessibilityLabel={t.catalog.startSearch}
-          placeholder={large ? undefined : t.catalog.search}
-          placeholderTextColor={colors.muted}
-          value={what}
-          onChangeText={setWhat}
-          onSubmitEditing={() => props.onFindSalon(what.trim())}
-          autoCorrect={false}
-          inputMode="search"
-          style={styles.input}
-        />
+        <Text style={textStyle}>{t.catalog.startLead}</Text>
+        {large && <Text style={textStyle}>{t.catalog.search}</Text>}
+        <KeyboardSafe embedded>
+          <TextInput
+            accessibilityLabel={t.catalog.startSearch}
+            placeholder={large ? undefined : t.catalog.search}
+            placeholderTextColor={colors.muted}
+            value={what}
+            onChangeText={setWhat}
+            onSubmitEditing={() => props.onFindSalon(what.trim())}
+            autoCorrect={false}
+            inputMode="search"
+            style={styles.input}
+          />
+        </KeyboardSafe>
         <Button label={t.catalog.searchGo} onPress={() => props.onFindSalon(what.trim())} />
         {openNowCount > 0 ? (
           <Button
@@ -163,6 +166,8 @@ export function SignInScreen(props: SignInProps) {
 }
 
 function CodeTimer({ expiresAt }: { expiresAt: string }) {
+  const large = useLargeText();
+  const textStyle = [styles.text, large && { lineHeight: undefined }];
   const [time, setTime] = useState(() => countdown(expiresAt));
   useEffect(() => {
     if (Date.parse(expiresAt) <= Date.now()) return;
@@ -173,7 +178,7 @@ function CodeTimer({ expiresAt }: { expiresAt: string }) {
     return () => clearInterval(timer);
   }, [expiresAt]);
   return (
-    <Text accessible role="timer" aria-live="off" style={styles.text}>
+    <Text accessible role="timer" aria-live="off" style={textStyle}>
       {time}
     </Text>
   );
@@ -186,6 +191,7 @@ export const SignInForm = memo(function SignInForm(
 ) {
   const { api, t, locale } = props;
   const large = useLargeText();
+  const textStyle = [styles.text, large && { lineHeight: undefined }];
   const [input, setInput] = useState(props.initialEmail ?? '');
   const [sentTo, setSentTo] = useState('');
   const [code, setCode] = useState('');
@@ -300,7 +306,7 @@ export const SignInForm = memo(function SignInForm(
       <Heading>{props.booking ? t.signIn.confirm : t.signIn.title}</Heading>
       {!sentTo ? (
         <>
-          <Text style={styles.text}>{props.booking ? t.book.signInToBook : t.signIn.subtitle}</Text>
+          <Text style={textStyle}>{props.booking ? t.book.signInToBook : t.signIn.subtitle}</Text>
           <KeyboardSafe embedded style={{ gap: 16 }}>
             <SignInField
               key="email"
@@ -334,7 +340,7 @@ export const SignInForm = memo(function SignInForm(
         </>
       ) : (
         <>
-          <Text style={styles.text}>{fill(t.signIn.sent, { email: sentTo })}</Text>
+          <Text style={textStyle}>{fill(t.signIn.sent, { email: sentTo })}</Text>
           {expiresAt ? <CodeTimer key={expiresAt} expiresAt={expiresAt} /> : null}
           <KeyboardSafe embedded style={{ gap: 16 }}>
             <SignInField
@@ -368,7 +374,7 @@ export const SignInForm = memo(function SignInForm(
               disabled={busy || codeWasRejected || code.length !== 6}
             />
           </KeyboardSafe>
-          <View style={styles.row}>
+          <View style={[styles.row, large && { flexDirection: 'column' }]}>
             <Button
               kind="link"
               label={t.signIn.resend}
