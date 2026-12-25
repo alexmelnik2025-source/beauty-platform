@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
-import { sameEmail } from '../common/same-email';
+import { sameText } from '../common/same-text';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { requireLots } from './cosmetic-stock';
@@ -195,7 +195,7 @@ export class MarketOrdersService {
 
 /** Orders of this e-mail in the salons of one company. */
 const companyOrders = (email: string, organizationId: string): Prisma.ShopOrderWhereInput => ({
-  email: sameEmail(email),
+  email: sameText(email),
   location: { organizationId },
 });
 
@@ -236,12 +236,12 @@ export async function forgetOrders(tx: Tx, email: string, organizationId: string
   await tx.shopOrderMail.deleteMany({
     where: {
       orderId: { in: rows.map((o) => o.id) },
-      recipient: sameEmail(email),
+      recipient: sameText(email),
     },
   });
   // A code asked for and never used.
   await tx.shopOrderCode.deleteMany({
-    where: { email: sameEmail(email), location: { organizationId } },
+    where: { email: sameText(email), location: { organizationId } },
   });
   // The order itself forgets the client with the last part that knew them.
   await tx.clientOrder.updateMany({

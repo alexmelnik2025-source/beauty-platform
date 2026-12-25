@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { AppException, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
+import { hasText } from '../common/same-text';
 import type { CatalogProduct, Prisma, Product } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -173,8 +174,8 @@ export class ShopService {
     const where: Prisma.CatalogProductWhereInput = q
       ? {
           OR: [
-            { name: { contains: q, mode: 'insensitive' } },
-            { brand: { contains: q, mode: 'insensitive' } },
+            { name: hasText(q) },
+            { brand: hasText(q) },
             ...(code && /^\d{8,14}$/.test(code)
               ? [{ ean: code }, { variantCodes: { has: code } }]
               : []),
@@ -483,8 +484,8 @@ export class ShopService {
       ...(query.q
         ? {
             OR: [
-              { name: { contains: query.q, mode: 'insensitive' } },
-              { brand: { contains: query.q, mode: 'insensitive' } },
+              { name: hasText(query.q) },
+              { brand: hasText(query.q) },
               ...(/^\d{8,14}$/.test(query.q.replace(/[\s-]+/g, ''))
                 ? [
                     { ean: query.q.replace(/[\s-]+/g, '') },

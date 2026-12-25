@@ -4,6 +4,7 @@ import { createProductSchema } from '../booking/products.schemas';
 import { ProductsService } from '../booking/products.service';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
+import { sameText } from '../common/same-text';
 import type { Prisma } from '../generated/prisma/client';
 import { membershipPermissions } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
@@ -65,7 +66,7 @@ async function findOffer(tx: Tx, locationId: string, item: Item) {
   const byName = await tx.product.findMany({
     where: {
       locationId,
-      name: { equals: item.name, mode: 'insensitive' },
+      name: sameText(item.name),
       externalRef: null,
       status: 'active',
       ...(item.barcode ? { barcode: null } : {}),
@@ -79,8 +80,8 @@ async function findOffer(tx: Tx, locationId: string, item: Item) {
 async function findCard(tx: Tx, item: Item, linkedId?: string | null) {
   const cards = await tx.catalogProduct.findMany({
     where: {
-      brand: { equals: item.brand, mode: 'insensitive' },
-      name: { equals: item.name, mode: 'insensitive' },
+      brand: sameText(item.brand),
+      name: sameText(item.name),
       ...(item.ean ? { ean: null } : {}),
     },
     take: 2,

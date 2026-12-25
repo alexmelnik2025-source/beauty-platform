@@ -8,6 +8,7 @@ import { isOpenAt, todayHoursOf } from './today-hours';
 import { ApiZodResponse } from '../common/openapi';
 import type { AppRequest } from '../common/request-context';
 import { RateLimiterService } from '../common/rate-limiter.service';
+import { likeText } from '../common/same-text';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
 import { PUBLIC_REVIEW_WHERE } from '../reviews/took-place';
@@ -349,7 +350,7 @@ export class PublicDirectoryController {
       .filter(Boolean)
       .slice(0, 5)
       // LIKE wildcards typed by the client are plain characters.
-      .map((word) => `%${word.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`);
+      .map((word) => `%${likeText(word)}%`);
     if (words.length === 0) return [];
     const text = Prisma.sql`translate(lower(
       l.name || ' ' || l.city || ' ' || l.address_line || ' ' || coalesce((

@@ -5,7 +5,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
-import { sameEmail } from '../common/same-email';
+import { sameText } from '../common/same-text';
 import { appointmentStatusSchema, localeSchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
 import type { MembershipContext } from '../common/request-context';
@@ -292,7 +292,7 @@ export class CustomerPrivacyService {
       // in the organization's salons.
       if (customer.email) {
         const where = {
-          email: sameEmail(customer.email),
+          email: sameText(customer.email),
           location: { organizationId: m.organizationId },
         };
         const offered = await tx.waitlistEntry.findMany({

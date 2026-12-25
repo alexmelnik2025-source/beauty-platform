@@ -1,7 +1,8 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Prisma } from '../../generated/prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { AppException } from '../../common/app-exception';
-import { conflictReason, eanCards, rememberEan, requestReview } from '../catalog-ean';
+import { conflictReason, eanCards, gtinCodes, rememberEan, requestReview } from '../catalog-ean';
 import { offerFields } from '../import-fields';
 import { productMarket } from '../country-settings';
 
@@ -25,21 +26,38 @@ export interface SellerProductInput {
   source: string;
 }
 
-const isUniqueViolation = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && (error as { code?: string }).code === 'P2002';
-
-/** The code on the package as the catalogue keeps it (digits of EAN-8/UPC/EAN-13/GTIN-14). */
-export const normalEan = (value: string | null): string | null => {
-  const digits = value?.replace(/[\s-]+/g, '') ?? '';
-  return /^\d{8}$|^\d{12,14}$/.test(digits) ? digits : null;
+/**
+ * Another import wrote the same card or product (P2002), or data this one had read (P2034; when
+ * PostgreSQL says so only at COMMIT, Prisma passes on the driver's own error without a code).
+ */
+const isRace = (error: unknown): boolean => {
+  const { code, cause } = (error ?? {}) as { code?: string; cause?: { kind?: string } };
+  return code === 'P2002' || code === 'P2034' || cause?.kind === 'TransactionWriteConflict';
 };
+
+/** How many times one product is tried while other imports write at the same moment. */
+const ATTEMPTS = 8;
+
+/**
+ * The code on the package as the catalogue keeps it (digits of EAN-8/UPC/EAN-13/GTIN-14), also
+ * from '590… or ="590…", as spreadsheets keep a leading zero. Only zeros = "no code".
+ */
+export const normalEan = (value: string | null): string | null => {
+  const digits = value?.replace(/[\s\-'="]+/g, '') ?? '';
+  return /^(\d{8}|\d{12,14})$/.test(digits) && !/^0+$/.test(digits) ? digits : null;
+};
+
+/** Without NUL characters and halves of emoji: PostgreSQL refuses the whole row for one. */
+export const storable = (text: string) => text.replaceAll('\0', '').replace(/\p{Cs}/gu, '');
+
+export const cut = (value: string, max: number) => storable(value.trim().slice(0, max)).trim();
 
 /** Sellers keep descriptions as HTML; the catalogue keeps plain text. */
 export const plainText = (html: string | null, max: number): string | null => {
   if (!html) return null;
   const text = html
     .replace(/<\s*(br|\/p|\/li|\/h\d)\s*\/?>/gi, '\n')
-    .replace(/<[^>]*>/g, ' ')
+    .replace(/<[^<>]*>/g, ' ')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
@@ -50,10 +68,8 @@ export const plainText = (html: string | null, max: number): string | null => {
     .replace(/ *\n */g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-  return text ? text.slice(0, max).trim() : null;
+  return cut(text, max) || null;
 };
-
-export const cut = (value: string, max: number) => value.trim().slice(0, max).trim();
 
 /**
  * The market an imported price is written in. The salon's own market first: without one no price
@@ -90,12 +106,13 @@ export async function upsertSellerProduct(
   const result = await prisma
     .$transaction(
       async (tx) => {
+        const codes = p.ean ? gtinCodes(p.ean) : [];
         // The same product imported before, or the salon's own product with the same code.
         const existing =
           (await tx.product.findFirst({ where: { locationId, externalRef: p.externalRef } })) ??
           (p.ean
             ? await tx.product.findFirst({
-                where: { locationId, barcode: p.ean, externalRef: null, status: 'active' },
+                where: { locationId, barcode: { in: codes }, externalRef: null, status: 'active' },
               })
             : null);
         const managed = await offerFields(tx, existing);
@@ -122,7 +139,11 @@ export async function upsertSellerProduct(
         const barcodeFree =
           code &&
           !(await tx.product.findFirst({
-            where: { locationId, barcode: code, NOT: existing ? { id: existing.id } : undefined },
+            where: {
+              locationId,
+              barcode: { in: codes },
+              NOT: existing ? { id: existing.id } : undefined,
+            },
             select: { id: true },
           }));
         const barcode = barcodeFree ? code : (existing?.barcode ?? null);
@@ -188,9 +209,11 @@ export async function upsertSellerProduct(
       { isolationLevel: 'Serializable' },
     )
     .catch(async (error: unknown) => {
-      // Another import made the same card or product a moment ago: once more finds it.
-      if (isUniqueViolation(error) && attempt === 0) {
-        return upsertSellerProduct(prisma, userId, locationId, p, 1);
+      // Another import made the same card or product a moment ago: once more finds it. The pause
+      // is random, so that two imports do not meet again.
+      if (isRace(error) && attempt + 1 < ATTEMPTS) {
+        await sleep(Math.random() * 20 * 2 ** attempt);
+        return upsertSellerProduct(prisma, userId, locationId, p, attempt + 1);
       }
       throw error;
     });
