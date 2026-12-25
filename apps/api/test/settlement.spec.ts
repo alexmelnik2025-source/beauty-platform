@@ -128,6 +128,36 @@ function close(user = owner, report: object | undefined = fiscal) {
 }
 
 describe('CO2', () => {
+  it.each(['2026-03-29', '2026-10-25'])(
+    'keeps a visit crossing midnight on its start day on %s',
+    async (day) => {
+      await mode(true);
+      const late = await visit(anna, 23.75, 'completed', day);
+      await ctx.prisma.appointment.update({
+        where: { id: late.id },
+        data: { paidAt: late.endAt, paymentMethod: 'cash' },
+      });
+      const next = addDays(day, 1);
+      const early = await visit(ola, 0, 'completed', next);
+      await ctx.prisma.appointment.update({
+        where: { id: early.id },
+        data: { paidAt: early.endAt, paymentMethod: 'card' },
+      });
+      for (const [date, id, expectedCashGrosze] of [
+        [day, late.id, 12000],
+        [next, early.id, 0],
+      ] as const) {
+        const report = (name: string) =>
+          ctx.http().get(`${base}/reports/${name}`).set(owner.auth).query({ date }).expect(200);
+        expect((await report('settlement')).body).toMatchObject({
+          servicesGrosze: 12000,
+          staff: [{ visits: [{ id }] }],
+        });
+        expect((await report('till-close')).body.expectedCashGrosze).toBe(expectedCashGrosze);
+      }
+    },
+  );
+
   it('uses the booked price without manufacturing payments or counting cancelled attendance', async () => {
     await visit(anna, 0);
     await visit(ola, 12, 'no_show');
