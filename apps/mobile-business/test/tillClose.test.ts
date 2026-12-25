@@ -181,4 +181,24 @@ describe('"Bez gotówki" (task 552)', () => {
       'Bez gotówki — sprawdź z terminalem i kontem: Karta 180,00 zł (wizyty: 2, bony: 1) · Przelew 80,00 zł (bony: 1)',
     );
   });
+
+  it('shows no empty brackets for an order collected from the shop', () => {
+    const view: TillClose = {
+      ...closed(0, 0),
+      otherPayments: [
+        {
+          method: 'other',
+          visits: 0,
+          visitsGrosze: 0,
+          productsGrosze: 11_470,
+          vouchers: 0,
+          vouchersGrosze: 0,
+          totalGrosze: 11_470,
+        },
+      ],
+    };
+    expect(otherPaymentsLine(view, pl, money)).toBe(
+      'Bez gotówki — sprawdź z terminalem i kontem: Inna 114,70 zł',
+    );
+  });
 });

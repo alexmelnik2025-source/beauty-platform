@@ -363,7 +363,10 @@ it('e-mails, alerts and pushes tell each location about its own part only', asyn
   expectNothingElse(await told(manager), whole, branch);
   expect(await told(south.owner)).toContain(PRODUCTS.razor);
   expectNothingElse(await told(south.owner), whole, south);
-  expect(await told(shopkeeper)).toBe('[[],[]]');
+  // Whoever runs the shop is told about its order; the stock alert is for the managers.
+  expect(await told(shopkeeper)).toContain(partAt(whole, branch).id);
+  expect(await told(shopkeeper)).not.toContain(PRODUCTS.brush);
+  expectNothingElse(await told(shopkeeper), whole, branch);
   const both = await told(north.owner);
   expect(both).toContain(PRODUCTS.comb);
   expect(both).toContain(PRODUCTS.brush);

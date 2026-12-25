@@ -1,11 +1,12 @@
 import { Sizes, Gallery } from './market/Variants';
 import { OldPrice } from './market/OldPrice';
-import { memo, useEffect, useContext, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useEffectEvent, useContext, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type {
   ClientApi,
   ClientAppointment,
   ClientAppointmentList,
+  ClientPerson,
   Locale,
   ShopOffer,
   ShopProduct,
@@ -22,6 +23,8 @@ import { withNetworkTimeout } from '../withNetworkTimeout';
 import {
   sizeName,
   deliveryFee,
+  inBasket,
+  invalidateProductLists,
   setQuantity,
   recentReads,
   type Basket,
@@ -34,7 +37,10 @@ import { Button, Card, Chip, colors, ErrorText, Heading } from '../ui';
 
 import { MarketTabs, MarketOrders, OrderTicket, useMarketOrders } from './MarketOrders';
 import { visitCopy } from '../locales/visitCopy';
-import { CartPickup } from './CartPickup';
+import { CartPickup, sharedOffer } from './CartPickup';
+import { noticeText } from './market/BasketParts';
+import { quantityOf } from './market/sharedBasket';
+import { useSharedBasket } from './market/useSharedBasket';
 import { MarketCatalog, initialCatalog } from './market/MarketCatalog';
 import { MarketProduct } from './market/MarketProduct';
 import { cardId, groupProducts, offerRows, type Channel, type StockItem } from './market/catalog';
@@ -64,13 +70,17 @@ type ShopProps = {
   locale: Locale;
   onBack: () => void;
   signedIn: boolean;
+  /** The signed-in client: their Market basket is kept on the server. */
+  personId?: string;
+  onSignedIn: (person: ClientPerson) => void;
+  onSessionEnded: () => void;
   onOpenSalon: (salon: { slug: string; name: string }) => void;
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
 };
 
 // Keep quantities and the corresponding seller/variant rows across navigation and sign-in.
 // Orders, contact details and checkout drafts must never be part of this state.
-function useShopBasket() {
+function useShopBasket({ api, personId, onSessionEnded }: ShopProps) {
   const [basket, setBasket] = useState<Basket>(new Map());
   const [cartRows, setCartRows] = useState<BasketRow[]>([]);
   // A slow read can finish after the client has changed the basket.
@@ -80,17 +90,56 @@ function useShopBasket() {
   });
   const refreshCart = (fresh: FreshStock) =>
     setCartRows((rows) => updateBasketRows(rows, fresh, latest.current));
-  return { basket, setBasket, cartRows, setCartRows, refreshCart };
+  const shared = useSharedBasket(
+    api,
+    personId,
+    () =>
+      cartRows.flatMap((row) => {
+        const marketOfferId = sharedOffer(row);
+        const quantity = basket.get(row.id);
+        return marketOfferId && quantity ? [{ marketOfferId, quantity }] : [];
+      }),
+    (merged) => {
+      const ids = new Set(merged);
+      const done = cartRows.filter((row) => ids.has(sharedOffer(row) ?? '')).map((row) => row.id);
+      setBasket((current) => new Map([...current].filter(([id]) => !done.includes(id))));
+    },
+    onSessionEnded,
+  );
+  return { shared, basket, setBasket, cartRows, setCartRows, refreshCart };
 }
 
 export function ShopScreen({ routeKey, ...props }: ShopProps & { routeKey: number }) {
-  const cart = useShopBasket();
+  const cart = useShopBasket(props);
   return <ShopContent key={routeKey} {...props} {...cart} />;
 }
 
 function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
-  const { api, t, locale, basket, setBasket, cartRows, setCartRows, refreshCart } = props;
+  const { api, t, locale, basket, setBasket, cartRows, setCartRows, refreshCart, shared } = props;
   const orders = useMarketOrders(props.signedIn, t);
+  const placed = shared?.order;
+  const showPlaced = useEffectEvent(() => {
+    invalidateProductLists(api);
+    for (const part of [...(placed?.parts ?? [])].reverse()) orders.update(part);
+  });
+  useEffect(() => {
+    if (placed) showPlaced();
+  }, [placed]);
+  // What the catalogue marks and counts: products on this device and offers on the server.
+  const chosen = useMemo(() => {
+    const all = new Map(basket);
+    const server = shared?.basket;
+    for (const line of [
+      ...(server?.parts.flatMap((p) => p.items) ?? []),
+      ...(server?.unavailable ?? []),
+    ])
+      all.set(line.marketOfferId, line.quantity);
+    return all;
+  }, [basket, shared?.basket]);
+  const closeSheet = () => {
+    setSheet(null);
+    shared?.actions.dismiss();
+  };
   const [showOrders, setShowOrders] = useState(false);
   const [ticketId, setTicketId] = useState('');
   const ticket = orders.rows.find((o) => o.id === ticketId);
@@ -162,13 +211,19 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
     api,
     locale,
     t,
-    basket,
+    basket: chosen,
     initialOfferId: open?.offerId ?? '',
     saved: saved.ids.includes(heart),
     onSave: () => saved.toggle(heart),
     onOpenSalon: props.onOpenSalon,
     onBack: () => setOpen(null),
   };
+
+  // Adding from the catalogue has no other place to say that it did not work.
+  const trouble =
+    shared?.failure?.during === 'change'
+      ? errorText(shared.failure.error, t)
+      : shared?.notice && noticeText(shared.notice, locale, t);
 
   function show(row: StockItem, rows: StockItem[]) {
     if (row.channel === 'market' && row.catalogProductId) {
@@ -190,7 +245,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
   }
 
   // Keep the chosen seller and its variants for the basket, never as catalog results.
-  function remember(id: string, rows: StockItem[]) {
+  function remember(id: string, rows: StockItem[], quantity = 1) {
     const row = rows.find((item) => item.id === id);
     if (!row || basket.has(id)) return;
     const variants = rows.filter(
@@ -212,11 +267,29 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
         if (!basket.has(variant.id)) byId.set(variant.id, { ...variant, country });
       return [...byId.values()];
     });
-    setBasket((current) => setQuantity(current, id, 1));
+    setBasket((current) => setQuantity(current, id, quantity));
+  }
+
+  async function change(id: string, rows: StockItem[], quantity: 0 | 1) {
+    const offerId = sharedOffer(rows.find((item) => item.id === id));
+    // While the guest basket is being taken over, its products already belong to the server.
+    if (shared && offerId && (shared.merging || !basket.has(id))) {
+      const kept = await shared.actions.change(offerId, (now) => (quantity ? now || 1 : 0));
+      if (kept) return;
+    }
+    if (quantity) remember(id, rows);
+    else setBasket((current) => setQuantity(current, id, 0));
   }
 
   function add(offer: ShopOffer, rows: StockItem[], courier = false) {
-    remember(offer.productId, rows);
+    const id = offer.productId;
+    const offerId = sharedOffer(rows.find((item) => item.id === id));
+    if (courier) {
+      // The server's basket is for collecting at the salon. The salon's own courier stays here.
+      const quantity = quantityOf(shared?.basket, offerId ?? '');
+      remember(id, rows, quantity || 1);
+      if (quantity && offerId) void shared?.actions.change(offerId, () => 0);
+    } else if (!inBasket(chosen, offer)) void change(id, rows, 1);
     setSheet(courier ? { courier: offer.salon.slug } : {});
   }
 
@@ -227,6 +300,11 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
         aria-hidden={!!sheet}
         importantForAccessibility={sheet ? 'no-hide-descendants' : 'auto'}
       >
+        {trouble && !sheet && (
+          <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>
+            <ErrorText>{trouble}</ErrorText>
+          </View>
+        )}
         {ticket ? (
           <ScrollView contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 48 }}>
             <Button
@@ -295,7 +373,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
             failure={stock.failure}
             state={catalog}
             onChange={setCatalog}
-            basket={basket}
+            basket={chosen}
             saved={saved.ids}
             onSave={saved.toggle}
             onOpen={(product) => {
@@ -303,23 +381,30 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
               if (row) show(row, items);
             }}
             onToggle={(id) => {
-              if (basket.has(id)) setBasket((current) => setQuantity(current, id, 0));
-              else remember(id, items);
+              const offer = items.find((item) => item.id === id)?.offers[0];
+              void change(id, items, offer && inBasket(chosen, offer) ? 0 : 1);
             }}
             onCart={() => setSheet({})}
             // While the modal is open the catalogue must not enable the root tab swipe.
-            onBack={sheet ? () => setSheet(null) : props.onBack}
+            onBack={sheet ? closeSheet : props.onBack}
             onRetry={stock.retry}
           />
         )}
       </View>
       {sheet && (
         <CartPickup
-          key={api.sessionId}
+          shared={shared}
+          onSignedIn={props.onSignedIn}
+          onOpenCard={(cardId, offerId) => {
+            setShowOrders(false);
+            setTicketId('');
+            setOpen({ id: cardId, offerId });
+            closeSheet();
+          }}
           orderData={orders}
           onOrder={orders.update}
           onOrders={() => {
-            setSheet(null);
+            closeSheet();
             setOpen(null);
             setTicketId('');
             setShowOrders(true);
@@ -340,7 +425,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
             setTicketId('');
             setShowOrders(false);
           }}
-          onClose={() => setSheet(null)}
+          onClose={closeSheet}
           onSoldOut={(id) => {
             setBasket((current) => setQuantity(current, id, 0));
             setSoldOut((current) => new Set(current).add(id));

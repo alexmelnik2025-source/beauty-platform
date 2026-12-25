@@ -18,6 +18,7 @@ import type { Location, PaymentMethod, Prisma } from '../generated/prisma/client
 import type { InstantRange, LocalInterval } from '../scheduling/slots';
 import { commissionGrosze, permilleToPercent } from './commissions.service';
 import { periodRates } from './rate-steps';
+import { deliveredOrders } from './shop-orders';
 import { occupancy, occupancyPercent } from './occupancy';
 import { ownerEarnings, payouts, servicesRanking, timeSeries } from './earnings';
 import { visitTender } from './visit-tender';
@@ -2082,6 +2083,10 @@ export class ReportsService {
         productCommissionPermille: true,
       },
     };
+    const period = {
+      gte: new Date(zonedToInstant(date, 0, location.timezone)),
+      lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
+    };
     const visits = await this.prisma.appointment.findMany({
       where: {
         locationId,
@@ -2095,10 +2100,7 @@ export class ReportsService {
               ],
             }
           : {}),
-        startAt: {
-          gte: new Date(zonedToInstant(date, 0, location.timezone)),
-          lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
-        },
+        startAt: period,
       },
       select: {
         staff: specialist,
@@ -2187,6 +2189,14 @@ export class ReportsService {
         if (amount) payments.set(method, (payments.get(method) ?? 0) + amount);
       }
     }
+    // Shop orders are the salon's: no specialist sees or earns them. Paid as the till counts them.
+    let ordersGrosze = 0;
+    if (!own) {
+      const orders = await deliveredOrders(this.prisma, locationId, period);
+      unassignedProductsGrosze += orders.productsGrosze;
+      ordersGrosze = orders.pickupsGrosze + orders.courierGrosze;
+      if (ordersGrosze) payments.set('other', (payments.get('other') ?? 0) + ordersGrosze);
+    }
     // RP (08.12): the commission of the day's services after discounts (as in the report), the
     // payout with the tips, and what stays in the salon (services + products − commissions).
     const rateFor = await periodRates(
@@ -2229,7 +2239,7 @@ export class ReportsService {
       date,
       scope: own ? 'own' : 'location',
       staff: rows,
-      totalGrosze: rows.reduce((sum, row) => sum + row.totalGrosze, 0),
+      totalGrosze: rows.reduce((sum, row) => sum + row.totalGrosze, ordersGrosze),
       ownerShareGrosze: own ? null : ownerShare,
       ...(!own ? { unassignedProductsGrosze } : {}),
       payments: [...payments].map(([method, amountGrosze]) => ({ method, amountGrosze })),

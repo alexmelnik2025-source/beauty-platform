@@ -119,7 +119,7 @@ test('cancelled visit and product transfer fit at 200%', async ({ page }) => {
     service: { id: 'cut', name: 'Strzyżenie', priceGrosze: 6000, durationMinutes: 30 },
     bookAgain: { slug: 'ai', serviceId: 'cut', staffId: 'ola' },
     coupons: [],
-    discountGrosze: 0,
+    discountGrosze: 1000,
   };
   const reply = (path: string, json: unknown) =>
     page.route('**/v1/client/' + path, (route) => route.fulfill({ json }));
@@ -145,6 +145,9 @@ test('cancelled visit and product transfer fit at 200%', async ({ page }) => {
   await tap(button(page, '10:00 Strzyżenie, Salon AI'));
   await fits(page.getByText(visit.staff.displayName, { exact: true }));
   await fits(page.getByText(t.visits.status.cancelled, { exact: true }));
+  await expect(page.getByText(t.visit.price, { exact: true })).toBeVisible();
+  // Nothing is left to pay for a cancelled visit, discount or not.
+  await expect(page.getByText(t.visit.toPay, { exact: true })).toHaveCount(0);
   await fits(page.getByText(name + ' × 2', { exact: true }));
   await fits(page.getByText(t.visitProducts.moveLead, { exact: true }));
   await tap(button(page, t.visitProducts.moveBook));

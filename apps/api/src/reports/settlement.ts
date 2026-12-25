@@ -7,6 +7,7 @@ import type { MembershipContext } from '../common/request-context';
 import type { Location, Prisma } from '../generated/prisma/client';
 import { localDateSchema } from '../scheduling/scheduling.schemas';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
+import { deliveredOrders } from './shop-orders';
 import { visitTender } from './visit-tender';
 
 export const finishSchema = z.strictObject({
@@ -87,6 +88,10 @@ export async function readShifts(
 ) {
   const ends = new Map<string, { end: number; userId: string | null }>();
   const { id: locationId, timezone, controlledAccounting: controlled } = location;
+  const period = {
+    gte: new Date(zonedToInstant(date, 0, timezone)),
+    lt: new Date(zonedToInstant(addDays(date, 1), 0, timezone)),
+  };
   const day = {
     locationId,
     date: new Date(date),
@@ -105,10 +110,7 @@ export async function readShifts(
         locationId,
         ...(ownUserId ? { staff: { userId: ownUserId } } : {}),
         status: controlled ? { in: ['confirmed', 'completed'] } : 'completed',
-        startAt: {
-          gte: new Date(zonedToInstant(date, 0, timezone)),
-          lt: new Date(zonedToInstant(addDays(date, 1), 0, timezone)),
-        },
+        startAt: period,
       },
       select: {
         id: true,
@@ -232,6 +234,9 @@ export async function readShifts(
     row.snapshot = createHash('sha256').update(JSON.stringify(row)).digest('hex');
     row.settled = !row.missing && confirmed.get(row.id) === row.snapshot;
   }
+  // The fiscal report of the day has the shop orders too. They belong to no shift.
+  if (controlled && !ownUserId)
+    productsGrosze += (await deliveredOrders(db, locationId, period)).productsGrosze;
   const result: DaySettlement = {
     date,
     scope: ownUserId ? 'own' : 'location',

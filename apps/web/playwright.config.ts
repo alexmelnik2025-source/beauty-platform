@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // Only mobile previews with stubbed APIs belong here. New specs run serially by default.
 const mockedApps = [
+  'a20l-basket-parts',
   'ae-business-clients',
   'af-business-reports',
   'ai-client-visit-cards',
@@ -69,6 +70,7 @@ const mockedApps = [
   'business-vouchers-minimal',
   'cal1-calendar-columns',
   'cart1-sheet-pickup-courier',
+  'courier-prefill',
   'ci-settlement-check',
   'cj-client-orders-check',
   'ck-business-pickup-check',
@@ -345,6 +347,7 @@ const mockedApps = [
   'tv-business-product-list',
   'vf9-now-line',
   'visit-network',
+  'visit-not-sold',
   'visit-sections-speed',
   'week-visit-block-a11y',
 ].map((name) => `**/app-${name}.spec.ts`);

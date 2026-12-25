@@ -30,6 +30,7 @@ const server: StaffAlertSettings = {
   unclosedVisits: true,
   syncFailure: false,
   lowStock: true,
+  shopOrders: true,
   awaitingApproval: true,
   awaitingApprovalHours: 4,
   tillDifferenceGrosze: 500,

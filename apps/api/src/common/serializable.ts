@@ -1,0 +1,36 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { Prisma } from '../generated/prisma/client';
+import type { PrismaService } from '../prisma/prisma.service';
+
+/** How many times the work is tried while others write the same data at the same moment. */
+const ATTEMPTS = 8;
+
+/**
+ * Someone else wrote the same row (P2002) or data this transaction had read (P2034; when
+ * PostgreSQL says so only at COMMIT, Prisma passes on the driver's own error without a code).
+ * In every one of these cases PostgreSQL has rolled the whole transaction back. A lost connection
+ * is not among them: nobody knows then whether the work was committed.
+ */
+export const isWriteConflict = (error: unknown): boolean => {
+  const { code, cause } = (error ?? {}) as { code?: string; cause?: { kind?: string } };
+  return code === 'P2002' || code === 'P2034' || cause?.kind === 'TransactionWriteConflict';
+};
+
+/**
+ * The work as if nobody else worked at the same time. On a conflict nothing of it stays and all of
+ * it runs again from its first read, so it must write only through `tx` (no mail, no HTTP).
+ */
+export async function serializable<T>(
+  prisma: PrismaService,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(work, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      if (attempt >= ATTEMPTS || !isWriteConflict(error)) throw error;
+      // The pause is random, so that the same two do not meet again.
+      await sleep(Math.random() * 10 * 2 ** attempt);
+    }
+  }
+}

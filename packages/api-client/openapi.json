@@ -21643,6 +21643,10 @@
                     "description": "AU-C7: «Kończy się» when a product drops to its level (set on the product)",
                     "type": "boolean"
                   },
+                  "shopOrders": {
+                    "description": "A new shop order, or one its client cancelled: to those who may see the orders",
+                    "type": "boolean"
+                  },
                   "awaitingApproval": {
                     "description": "AU-C9: an online booking waits for approval longer than the hours below",
                     "type": "boolean"
@@ -28010,6 +28014,9 @@
                       "salonName": {
                         "type": "string"
                       },
+                      "salonAddress": {
+                        "type": "string"
+                      },
                       "shippingGrosze": {
                         "type": "integer",
                         "minimum": -9007199254740991,
@@ -28082,9 +28089,6 @@
                       },
                       "salonSlug": {
                         "type": "string"
-                      },
-                      "salonAddress": {
-                        "type": "string"
                       }
                     },
                     "required": [
@@ -28102,14 +28106,14 @@
                       "currency",
                       "paymentMethod",
                       "salonName",
+                      "salonAddress",
                       "shippingGrosze",
                       "totalGrosze",
                       "carrier",
                       "trackingNumber",
                       "items",
                       "seller",
-                      "salonSlug",
-                      "salonAddress"
+                      "salonSlug"
                     ],
                     "additionalProperties": false
                   },
@@ -30277,13 +30281,13 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Visit receipts across specialists, in hundredths of the salon currency"
+            "description": "Visit receipts across specialists and, for the location, shop orders handed over that day, in hundredths of the salon currency"
           },
           "unassignedProductsGrosze": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Products without commission attribution, location summary only, in hundredths of the salon currency"
+            "description": "Products without commission attribution, with the shop orders handed over that day; location summary only, in hundredths of the salon currency"
           },
           "ownerShareGrosze": {
             "nullable": true,
@@ -34867,11 +34871,13 @@
               "settlement.reminder",
               "shop.sync_failed",
               "shop.low_stock",
+              "shop.order_new",
+              "shop.order_cancelled",
               "appointment.awaiting_approval",
               "summary.monthly",
               "statement.monthly"
             ],
-            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
+            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
           },
           "appointmentId": {
             "nullable": true,
@@ -35100,6 +35106,43 @@
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
               },
+              "order": {
+                "description": "shop.order_new / shop.order_cancelled: the order of this salon",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "number": {
+                    "type": "string",
+                    "description": "\"#\" and the first 8 characters of the id"
+                  },
+                  "pickup": {
+                    "nullable": true,
+                    "description": "Location-local, when the alert was made; null: sent by courier",
+                    "type": "object",
+                    "properties": {
+                      "date": {
+                        "type": "string"
+                      },
+                      "time": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "date",
+                      "time"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "number",
+                  "pickup"
+                ],
+                "additionalProperties": false
+              },
               "waitingHours": {
                 "description": "appointment.awaiting_approval (AU-C9): hours the booking has waited",
                 "type": "integer",
@@ -35317,11 +35360,13 @@
                 "settlement.reminder",
                 "shop.sync_failed",
                 "shop.low_stock",
+                "shop.order_new",
+                "shop.order_cancelled",
                 "appointment.awaiting_approval",
                 "summary.monthly",
                 "statement.monthly"
               ],
-              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
+              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
             },
             "appointmentId": {
               "nullable": true,
@@ -35549,6 +35594,43 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "order": {
+                  "description": "shop.order_new / shop.order_cancelled: the order of this salon",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "string",
+                      "description": "\"#\" and the first 8 characters of the id"
+                    },
+                    "pickup": {
+                      "nullable": true,
+                      "description": "Location-local, when the alert was made; null: sent by courier",
+                      "type": "object",
+                      "properties": {
+                        "date": {
+                          "type": "string"
+                        },
+                        "time": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "date",
+                        "time"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "number",
+                    "pickup"
+                  ],
+                  "additionalProperties": false
                 },
                 "waitingHours": {
                   "description": "appointment.awaiting_approval (AU-C9): hours the booking has waited",
@@ -36310,6 +36392,9 @@
                     "salonName": {
                       "type": "string"
                     },
+                    "salonAddress": {
+                      "type": "string"
+                    },
                     "shippingGrosze": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -36382,9 +36467,6 @@
                     },
                     "salonSlug": {
                       "type": "string"
-                    },
-                    "salonAddress": {
-                      "type": "string"
                     }
                   },
                   "required": [
@@ -36402,14 +36484,14 @@
                     "currency",
                     "paymentMethod",
                     "salonName",
+                    "salonAddress",
                     "shippingGrosze",
                     "totalGrosze",
                     "carrier",
                     "trackingNumber",
                     "items",
                     "seller",
-                    "salonSlug",
-                    "salonAddress"
+                    "salonSlug"
                   ],
                   "additionalProperties": false
                 },
@@ -42850,6 +42932,10 @@
           "salonName": {
             "type": "string"
           },
+          "salonAddress": {
+            "description": "Where to collect; only by the order link",
+            "type": "string"
+          },
           "shippingGrosze": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -43026,6 +43112,10 @@
                   "type": "string"
                 },
                 "salonName": {
+                  "type": "string"
+                },
+                "salonAddress": {
+                  "description": "Where to collect; only by the order link",
                   "type": "string"
                 },
                 "shippingGrosze": {
@@ -43634,6 +43724,9 @@
           "lowStock": {
             "type": "boolean"
           },
+          "shopOrders": {
+            "type": "boolean"
+          },
           "awaitingApproval": {
             "type": "boolean"
           },
@@ -43668,6 +43761,7 @@
           "unclosedVisits",
           "syncFailure",
           "lowStock",
+          "shopOrders",
           "awaitingApproval",
           "awaitingApprovalHours",
           "tillDifferenceGrosze",
@@ -46048,6 +46142,10 @@
                 "earnsProductCommission": {
                   "description": "Only visible to the owner, manager or credited specialist",
                   "type": "boolean"
+                },
+                "productActive": {
+                  "type": "boolean",
+                  "description": "false = no longer sold: \"Wydaj i dolicz\" would be refused"
                 }
               },
               "required": [
@@ -46060,7 +46158,8 @@
                 "status",
                 "photoId",
                 "createdAt",
-                "saleId"
+                "saleId",
+                "productActive"
               ],
               "additionalProperties": false
             },

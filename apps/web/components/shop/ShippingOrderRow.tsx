@@ -4,10 +4,17 @@ import { useRef, useState } from 'react';
 import type { components } from '@beauty/api-client';
 import { api } from '@/lib/api';
 import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { formatPrice } from '@/lib/time';
+import { addDays, formatDay, formatPrice, toLocal, todayIn } from '@/lib/time';
+import { useSession } from '../Session';
 import { FieldError } from '../ui';
 
 export type ShippingOrder = components['schemas']['ShippingOrder'];
+
+/** Still to be handed over or delivered. */
+export const isOpenOrder = (o: Pick<ShippingOrder, 'status'>) =>
+  o.status !== 'delivered' && o.status !== 'cancelled';
+
+const MINUTES: Record<string, string> = { ru: 'мин', uk: 'хв' };
 
 export function ShippingOrderRow({
   base,
@@ -20,6 +27,8 @@ export function ShippingOrderRow({
 }) {
   const { t, locale } = useI18n();
   const s = t.shipping;
+  const o = t.shopOrders;
+  const { timezone } = useSession().location;
   const [form, setForm] = useState<'ship' | 'cancel' | null>(null);
   const [carrier, setCarrier] = useState('inpost');
   const [number, setNumber] = useState('');
@@ -27,14 +36,38 @@ export function ShippingOrderRow({
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const status = order.status;
+  const pickup = !!order.pickupAt;
+  const closed = !isOpenOrder(order);
   // A pickup is handed over at the salon, never sent.
-  const deliverable = status === (order.pickupAt ? 'accepted' : 'shipped');
+  const deliverable = status === (pickup ? 'accepted' : 'shipped');
+  const statusText = !pickup
+    ? s[status]
+    : status === 'accepted'
+      ? o.atSalon.ready
+      : status === 'delivered'
+        ? o.handed
+        : status === 'cancelled'
+          ? o.cancelled
+          : s[status];
   const carriers: Record<string, string> = {
     inpost: 'InPost',
     dpd: 'DPD',
     poczta_polska: 'Poczta Polska',
     other: s.other,
   };
+
+  function pickupTime(at: string) {
+    const zone = order.pickupTimezone ?? timezone;
+    const { date, time } = toLocal(at, zone);
+    const today = todayIn(zone);
+    const day =
+      date === today
+        ? t.profile.today
+        : date === addDays(today, 1)
+          ? t.profile.tomorrow
+          : formatDay(date, LOCALE_TAGS[locale], { short: true });
+    return `${day}, ${time}${closed ? '' : ` (±15\u00a0${MINUTES[locale] ?? 'min'})`}`;
+  }
 
   async function change(next: Exclude<ShippingOrder['status'], 'new'>) {
     if (lock.current) return;
@@ -59,17 +92,29 @@ export function ShippingOrderRow({
     }
   }
   return (
-    <li className="order-row" data-testid="shipping-order" style={{ overflowWrap: 'anywhere' }}>
+    <li className="order-row" data-testid="shipping-order">
       <div className="order-row__main">
         <strong>
-          {order.name} · {s.title}
+          {order.name} · {pickup ? o.atSalon.label : s.title}
         </strong>
         {order.items.map((item, i) => (
           <span key={item.productId ?? i}>
             {item.name} × {item.quantity}
           </span>
         ))}
-        <span>{[order.street, order.postalCode, order.city].filter(Boolean).join(' ')}</span>
+        {order.pickupAt ? (
+          <>
+            <span>
+              {o.atSalon.when}: {pickupTime(order.pickupAt)}
+            </span>
+            <span className="small muted">
+              {['#' + order.id.slice(0, 8).toUpperCase(), order.email].filter(Boolean).join(' · ')}
+            </span>
+            <span className="small muted">{o.atSalon.payment}</span>
+          </>
+        ) : (
+          <span>{[order.street, order.postalCode, order.city].filter(Boolean).join(' ')}</span>
+        )}
         {order.trackingNumber && (
           <span>
             {order.carrier && carriers[order.carrier]} · {order.trackingNumber}
@@ -79,8 +124,12 @@ export function ShippingOrderRow({
       <span className="shop-row__price">
         {formatPrice(order.totalGrosze, order.currency, LOCALE_TAGS[locale])}
       </span>
-      <span className="status-pill">{s[status]}</span>
-      {status !== 'cancelled' && status !== 'delivered' && (
+      <span
+        className={`status-pill${pickup && status === 'delivered' ? ' status-pill--salon' : ''}`}
+      >
+        {statusText}
+      </span>
+      {!closed && (
         <div className="stack" style={{ gridColumn: '1 / -1' }}>
           {!form && (
             <div className="row order-row__actions">
@@ -90,10 +139,10 @@ export function ShippingOrderRow({
                   disabled={busy}
                   onClick={() => void change('accepted')}
                 >
-                  {s.accept}
+                  {pickup ? o.atSalon.ready : s.accept}
                 </button>
               )}
-              {status === 'accepted' && !order.pickupAt && (
+              {status === 'accepted' && !pickup && (
                 <button
                   className="btn btn--small"
                   onClick={() => {
@@ -110,7 +159,7 @@ export function ShippingOrderRow({
                   disabled={busy}
                   onClick={() => void change('delivered')}
                 >
-                  {order.pickupAt ? t.shopOrders.handed : s.deliver}
+                  {pickup ? o.atSalon.handOver : s.deliver}
                 </button>
               )}
               <button
@@ -121,7 +170,7 @@ export function ShippingOrderRow({
                   setError('');
                 }}
               >
-                {s.cancel}
+                {pickup ? o.atSalon.cancel : s.cancel}
               </button>
             </div>
           )}
@@ -171,7 +220,7 @@ export function ShippingOrderRow({
                 disabled={busy}
                 onClick={() => void change('cancelled')}
               >
-                {s.cancel}
+                {pickup ? o.atSalon.cancel : s.cancel}
               </button>
             </>
           )}

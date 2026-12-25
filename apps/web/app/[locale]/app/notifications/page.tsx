@@ -147,6 +147,22 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
       </>
     );
   }
+  if ((n.type === 'shop.order_new' || n.type === 'shop.order_cancelled') && d.order) {
+    const { number, pickup } = d.order;
+    return (
+      <>
+        <span>
+          {number} ·{' '}
+          {pickup
+            ? `${w.orderPickup}: ${formatDay(pickup.date, tag, { short: true })} ${pickup.time}`
+            : w.orderShipping}
+        </span>
+        <Link className="small" href={`/${locale}/app/shop/orders`}>
+          {t.shopOrders.title}
+        </Link>
+      </>
+    );
+  }
   // appointment.awaiting_approval
   return (
     <>
@@ -170,6 +186,8 @@ const ALERT_TYPES = new Set([
   'visits.unclosed',
   'shop.sync_failed',
   'shop.low_stock',
+  'shop.order_new',
+  'shop.order_cancelled',
   'appointment.awaiting_approval',
   'summary.monthly',
   'statement.monthly',

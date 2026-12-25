@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { formatDay } from '../../mobile-client/src/format';
-import { fill, LOCALES } from '../../mobile-client/src/i18n';
+import { DICTIONARIES, fill, LOCALES } from '../../mobile-client/src/i18n';
 import { bookingDoneWords } from '../../mobile-client/src/screens/booking/bookingDoneWords';
 import { bookingProductsWords } from '../../mobile-client/src/screens/bookingProductsWords';
 import { cartText } from '../../mobile-client/src/shop';
 import { enlargeText } from './app-audit-client-fixture';
 import { expectAuditTextFits } from './audit-business';
 import { bookVisit, product, salonPhone, TOKEN } from './booking-done-fixture';
+import { mockBookingSteps } from './booking-steps-fixture';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -317,6 +318,67 @@ test('says which product was not put aside', async ({ page }) => {
   );
   await expect(card(page).getByRole('heading')).toHaveCount(0);
   await expect(button(bookingProductsWords.pl.heading)).toBeVisible();
+});
+
+test('chosen products are sent with the booking, the same after a lost answer', async ({
+  page,
+}) => {
+  const bookings: { key?: string; body: { products?: unknown } }[] = [];
+  const { server } = await bookVisit(page, app.url, {
+    choose: 2,
+    before: async () => {
+      await page.route('**/v1/client/holds/nz/confirm', async (route) => {
+        const request = route.request();
+        const key = request.headers()['idempotency-key'];
+        bookings.push({ key, body: request.postDataJSON() as { products?: unknown } });
+        if (bookings.length === 1) return route.abort('connectionreset');
+        const appointment = await page.evaluate(async () =>
+          (await fetch('/v1/client/appointments/visit')).json(),
+        );
+        const { id: productId, name, priceGrosze: unitPriceGrosze } = product;
+        const reserved = { productId, name, unitPriceGrosze, quantity: 2, status: 'reserved' };
+        const products = [{ ...reserved, reservationId: 'r1' }];
+        await route.fulfill({ json: { manageToken: TOKEN, appointment, products } });
+      });
+      const { book, error } = DICTIONARIES.pl;
+      await page.getByRole('button', { name: book.reserve, exact: true }).click();
+      await expect(page.getByRole('alert')).toHaveText(error.network);
+    },
+  });
+  expect(bookings[0]!.body.products).toEqual([{ productId: product.id, quantity: 2 }]);
+  expect(bookings).toHaveLength(2);
+  expect(bookings[1]).toEqual(bookings[0]);
+  // Nothing is put aside a second time.
+  await expect(page.getByText(/London Grooming Clay/).first()).toBeVisible();
+  expect(server.writes).toEqual([]);
+});
+
+test("the footer shows the chosen specialist's own duration", async ({ page }) => {
+  const { path, service, staff } = await mockBookingSteps(page);
+  const own = { serviceId: service.id, priceGrosze: service.priceGrosze, durationMinutes: 90 };
+  await page.route('**/v1/public/locations/studio-nz', (route) =>
+    route.fulfill({
+      json: {
+        slug: 'studio-nz',
+        name: 'Studio NZ',
+        addressLine: 'Marszałkowska 1',
+        city: 'Warszawa',
+        currency: 'PLN',
+        timezone: 'Europe/Warsaw',
+        services: [service],
+        categories: [],
+        staff: [
+          { ...staff, prices: [own] },
+          { ...staff, id: 'Jan', displayName: 'Jan' },
+        ],
+        wishQuestions: { note: false, mood: false, drinks: [] },
+      },
+    }),
+  );
+  await page.goto(app.url + path);
+  await expect(page.getByText(/^30 min · /)).toBeVisible();
+  await page.getByRole('button', { name: /^Ola/ }).click();
+  await expect(page.getByText(/^1 godz. 30 min · .*Ola$/)).toBeVisible();
 });
 
 test('a salon without products has no product card', async ({ page }) => {

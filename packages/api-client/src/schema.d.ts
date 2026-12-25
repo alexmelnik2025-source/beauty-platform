@@ -6931,6 +6931,7 @@ export interface components {
                     pickupAt?: string;
                     pickupTimezone?: string;
                     salonName: string;
+                    salonAddress: string;
                     shippingGrosze: number;
                     totalGrosze: number;
                     carrier: string | null;
@@ -6949,7 +6950,6 @@ export interface components {
                     /** @description null = unknown, or several sellers in an older order */
                     seller: string | null;
                     salonSlug: string;
-                    salonAddress: string;
                 }[];
             }[];
         };
@@ -7469,9 +7469,9 @@ export interface components {
                 /** @description RP (08.12): "Do wypłaty" = commission + product commission + tips, in hundredths of the salon currency */
                 payoutGrosze: number;
             }[];
-            /** @description Visit receipts across specialists, in hundredths of the salon currency */
+            /** @description Visit receipts across specialists and, for the location, shop orders handed over that day, in hundredths of the salon currency */
             totalGrosze: number;
-            /** @description Products without commission attribution, location summary only, in hundredths of the salon currency */
+            /** @description Products without commission attribution, with the shop orders handed over that day; location summary only, in hundredths of the salon currency */
             unassignedProductsGrosze?: number;
             /** @description null in a specialist’s own summary */
             ownerShareGrosze: number | null;
@@ -8638,10 +8638,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -8711,6 +8711,17 @@ export interface components {
                 stock?: number;
                 /** @description shop.low_stock: the «Kończy się» level */
                 threshold?: number;
+                /** @description shop.order_new / shop.order_cancelled: the order of this salon */
+                order?: {
+                    id: string;
+                    /** @description "#" and the first 8 characters of the id */
+                    number: string;
+                    /** @description Location-local, when the alert was made; null: sent by courier */
+                    pickup: {
+                        date: string;
+                        time: string;
+                    } | null;
+                };
                 /** @description appointment.awaiting_approval (AU-C9): hours the booking has waited */
                 waitingHours?: number;
                 /** @description summary.monthly (AU-C4): the month before, as «Raporty» show it; owners only */
@@ -8756,10 +8767,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -8829,6 +8840,17 @@ export interface components {
                 stock?: number;
                 /** @description shop.low_stock: the «Kończy się» level */
                 threshold?: number;
+                /** @description shop.order_new / shop.order_cancelled: the order of this salon */
+                order?: {
+                    id: string;
+                    /** @description "#" and the first 8 characters of the id */
+                    number: string;
+                    /** @description Location-local, when the alert was made; null: sent by courier */
+                    pickup: {
+                        date: string;
+                        time: string;
+                    } | null;
+                };
                 /** @description appointment.awaiting_approval (AU-C9): hours the booking has waited */
                 waitingHours?: number;
                 /** @description summary.monthly (AU-C4): the month before, as «Raporty» show it; owners only */
@@ -9017,6 +9039,7 @@ export interface components {
                     pickupAt?: string;
                     pickupTimezone?: string;
                     salonName: string;
+                    salonAddress: string;
                     shippingGrosze: number;
                     totalGrosze: number;
                     carrier: string | null;
@@ -9035,7 +9058,6 @@ export interface components {
                     /** @description null = unknown, or several sellers in an older order */
                     seller: string | null;
                     salonSlug: string;
-                    salonAddress: string;
                 }[];
             };
             /** @description What is left: only lines that were not ordered */
@@ -10672,6 +10694,8 @@ export interface components {
             pickupAt?: string;
             pickupTimezone?: string;
             salonName?: string;
+            /** @description Where to collect; only by the order link */
+            salonAddress?: string;
             shippingGrosze: number;
             totalGrosze: number;
             carrier: string | null;
@@ -10715,6 +10739,8 @@ export interface components {
                 pickupAt?: string;
                 pickupTimezone?: string;
                 salonName?: string;
+                /** @description Where to collect; only by the order link */
+                salonAddress?: string;
                 shippingGrosze: number;
                 totalGrosze: number;
                 carrier: string | null;
@@ -10868,6 +10894,7 @@ export interface components {
             unclosedVisits: boolean;
             syncFailure: boolean;
             lowStock: boolean;
+            shopOrders: boolean;
             awaitingApproval: boolean;
             awaitingApprovalHours: number;
             tillDifferenceGrosze: number;
@@ -11518,6 +11545,8 @@ export interface components {
                 saleStaffName?: string | null;
                 /** @description Only visible to the owner, manager or credited specialist */
                 earnsProductCommission?: boolean;
+                /** @description false = no longer sold: "Wydaj i dolicz" would be refused */
+                productActive: boolean;
             }[];
             /** @description Products still waiting to be handed over, in hundredths of the salon currency */
             toHandGrosze: number;
@@ -21108,6 +21137,8 @@ export interface operations {
                     syncFailure?: boolean;
                     /** @description AU-C7: «Kończy się» when a product drops to its level (set on the product) */
                     lowStock?: boolean;
+                    /** @description A new shop order, or one its client cancelled: to those who may see the orders */
+                    shopOrders?: boolean;
                     /** @description AU-C9: an online booking waits for approval longer than the hours below */
                     awaitingApproval?: boolean;
                     awaitingApprovalHours?: number;

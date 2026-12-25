@@ -20,6 +20,7 @@ import {
 } from './country-settings';
 import { heldQuantities } from './put-aside';
 import { codeSubject, queueOrderMail } from './shipping-mail';
+import { alertAboutOrder } from '../staff-alerts/order-alerts';
 import { pickupTimes } from './pickup-times';
 import type {
   PickupEdit,
@@ -28,6 +29,11 @@ import type {
   ShippingInput,
   ShippingAction,
 } from './shipping.schemas';
+
+const pictured = {
+  variantPhotoId: true,
+  catalogProduct: { select: { brand: true, photo: { select: { id: true } } } },
+} as const;
 
 export const orderRows = {
   location: {
@@ -41,21 +47,11 @@ export const orderRows = {
     },
   },
   seller: { select: { name: true } },
-  items: {
-    orderBy: { productId: 'asc' },
-    include: {
-      product: {
-        select: {
-          variantPhotoId: true,
-          catalogProduct: { select: { brand: true, photo: { select: { id: true } } } },
-        },
-      },
-    },
-  },
+  items: { orderBy: { productId: 'asc' }, include: { product: { select: pictured } } },
 } satisfies Prisma.ShopOrderInclude;
 export type Order = Prisma.ShopOrderGetPayload<{ include: typeof orderRows }>;
 const unavailable = () => new AppException(409, 'OUT_OF_STOCK', 'Not enough available pieces');
-const view = (o: Order, contacts = true) => ({
+const view = (o: Omit<Order, 'seller'>, contacts = true) => ({
   id: o.id,
   locationId: o.locationId,
   status: o.status,
@@ -372,7 +368,7 @@ export class ShippingService {
       };
     return view(order);
   }
-  /** Writes one salon's order as checked by the caller, who also tells the salon and the client. */
+  /** Writes one salon's order as checked by the caller, who also queues its e-mails. */
   async insert(
     tx: Prisma.TransactionClient,
     location: Location,
@@ -394,7 +390,7 @@ export class ShippingService {
           select: { name: true },
           orderBy: { updatedAt: 'desc' },
         });
-    return tx.shopOrder.create({
+    const order = await tx.shopOrder.create({
       data: {
         ...data,
         name: contact?.name ?? orderNumber(data.id),
@@ -405,6 +401,13 @@ export class ShippingService {
       },
       include: orderRows,
     });
+    await alertAboutOrder(
+      tx,
+      'shop.order_new',
+      { ...order, number: orderNumber(order.id) },
+      location,
+    );
+    return order;
   }
   async status(token: string) {
     const order = await this.db.shopOrder.findUnique({
@@ -412,7 +415,12 @@ export class ShippingService {
       include: orderRows,
     });
     if (!order) throw notFound('Order');
-    return view(order, false);
+    const { salonName, salonAddress } = ticket(order);
+    return {
+      ...view(order, false),
+      salonName,
+      ...(order.pickupAt ? { salonAddress } : {}),
+    };
   }
   async mine(personId: string, email: string, mobile = false) {
     return {
@@ -456,21 +464,40 @@ export class ShippingService {
         data: { ...edit, ...('status' in edit ? { cancelledAt: new Date() } : {}) },
         include: orderRows,
       });
-      if ('status' in edit) await queueOrderMail(tx, updated, location, this.url(id));
+      if ('status' in edit) {
+        await queueOrderMail(tx, updated, location, this.url(id));
+        const number = orderNumber(id);
+        await alertAboutOrder(tx, 'shop.order_cancelled', { ...updated, number }, location);
+      }
       return ticket(updated);
     });
   }
 
   async list(m: MembershipContext, locationId: string) {
     await this.access.readable(m, locationId);
+    const { location, items } = orderRows;
+    const orders = await this.db.shopOrder.findMany({
+      where: { locationId },
+      include: { location, items: { orderBy: items.orderBy } },
+      orderBy: { createdAt: 'desc' },
+    });
+    // The same few products are in thousands of orders: read each picture once.
+    const ids = new Set(orders.flatMap((o) => o.items.flatMap((i) => i.productId ?? [])));
+    const products = await this.db.product.findMany({
+      where: { id: { in: [...ids] } },
+      select: { id: true, ...pictured },
+    });
+    const byId = new Map(products.map((p) => [p.id, p]));
     return {
-      orders: (
-        await this.db.shopOrder.findMany({
-          where: { locationId },
-          include: orderRows,
-          orderBy: { createdAt: 'desc' },
-        })
-      ).map((o) => view(o, m.permissions.viewClientContacts)),
+      orders: orders.map((o) =>
+        view(
+          {
+            ...o,
+            items: o.items.map((i) => ({ ...i, product: byId.get(i.productId ?? '') ?? null })),
+          },
+          m.permissions.viewClientContacts,
+        ),
+      ),
     };
   }
   async change(
@@ -568,6 +595,8 @@ export class ShippingService {
                 product.currency === order.currency ? product.purchasePriceGrosze : null,
               stockTaken,
               createdByUserId: userId,
+              // One moment for both, so the reports and the till put them on the same day.
+              createdAt: changed.deliveredAt ?? undefined,
               orderItem: { connect: { id: item.id } },
             },
           });

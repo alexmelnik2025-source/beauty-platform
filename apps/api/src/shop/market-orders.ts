@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
+import { sameText } from '../common/same-text';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { requireLots } from './cosmetic-stock';
 import { changed, current, lock, settleBasket, touch } from './market-basket';
 import type {
   BasketOrderInput,
@@ -143,21 +143,15 @@ export class MarketOrdersService {
         const { offer, pickupAt } = group[0]!;
         const { location } = offer;
         const { sellerId } = offer.sellerOffer!;
-        const items = [];
-        for (const { item, offer } of group) {
-          const plan = market.requireMarketCosmetics
-            ? await requireLots(tx, offer.id, item.quantity, market)
-            : undefined;
-          items.push({
-            productId: offer.id,
-            sellerId,
-            name: offer.name,
-            quantity: item.quantity,
-            unitPriceGrosze: offer.priceGrosze,
-            currency: market.currency,
-            lotAllocations: plan ? { create: plan.parts } : undefined,
-          });
-        }
+        const items = group.map(({ item, offer }) => ({
+          id: randomUUID(),
+          productId: offer.id,
+          sellerId,
+          name: offer.name,
+          quantity: item.quantity,
+          unitPriceGrosze: offer.priceGrosze,
+          currency: market.currency,
+        }));
         const { id } = await this.shipping.insert(tx, location, {
           id: randomUUID(),
           clientOrderId,
@@ -172,7 +166,13 @@ export class MarketOrdersService {
           currency: market.currency,
           shippingGrosze: 0,
           totalGrosze: items.reduce((sum, i) => sum + i.quantity * i.unitPriceGrosze, 0),
-          items: { create: items },
+          items: { createMany: { data: items } },
+        });
+        // Planned under the locks above.
+        await tx.lotAllocation.createMany({
+          data: group.flatMap(({ lots }, index) =>
+            (lots?.parts ?? []).map((part) => ({ ...part, orderItemId: items[index]!.id })),
+          ),
         });
         parts.push({ id, salon: location, statusUrl: this.shipping.url(id) });
       }
@@ -194,7 +194,7 @@ export class MarketOrdersService {
 
 /** Orders of this e-mail in the salons of one company. */
 const companyOrders = (email: string, organizationId: string): Prisma.ShopOrderWhereInput => ({
-  email: { equals: email, mode: 'insensitive' },
+  email: sameText(email),
   location: { organizationId },
 });
 
@@ -211,6 +211,7 @@ export function companyOrderRows(db: Tx, email: string, organizationId: string) 
  * A company erases its client: the contact leaves its own parts, which stay for its sales and
  * reports. Parts at other companies are theirs to erase. An open part can still be handed over: it
  * is called by its number, like any order without a name, and its client gets no more e-mails.
+ * Returns the ids of the parts.
  */
 export async function forgetOrders(tx: Tx, email: string, organizationId: string) {
   const rows = await tx.shopOrder.findMany({
@@ -234,8 +235,12 @@ export async function forgetOrders(tx: Tx, email: string, organizationId: string
   await tx.shopOrderMail.deleteMany({
     where: {
       orderId: { in: rows.map((o) => o.id) },
-      recipient: { equals: email, mode: 'insensitive' },
+      recipient: sameText(email),
     },
+  });
+  // A code asked for and never used.
+  await tx.shopOrderCode.deleteMany({
+    where: { email: sameText(email), location: { organizationId } },
   });
   // The order itself forgets the client with the last part that knew them.
   await tx.clientOrder.updateMany({
@@ -245,4 +250,5 @@ export async function forgetOrders(tx: Tx, email: string, organizationId: string
     },
     data: { personId: null, idempotencyKey: null },
   });
+  return rows.map((o) => o.id);
 }

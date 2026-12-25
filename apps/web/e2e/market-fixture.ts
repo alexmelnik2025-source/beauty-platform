@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import type { MarketProfile } from '../../mobile-client/src/api';
+import type { MarketBasket, MarketProfile } from '../../mobile-client/src/api';
 
 export function mockClientMarket(page: Page, token: string) {
   return page.route('**/v1/client/market', (route) => {
@@ -23,6 +23,20 @@ export function mockClientMarket(page: Page, token: string) {
     };
     return route.fulfill({ json });
   });
+}
+
+/** Task A20L: the signed-in client's basket on the server, with nothing in it. */
+export function mockEmptyBasket(page: Page) {
+  const json: MarketBasket = {
+    revision: 0,
+    country: 'PL',
+    currency: null,
+    parts: [],
+    unavailable: [],
+    totalGrosze: 0,
+    calculation: null,
+  };
+  return page.route('**/v1/client/market/basket', (route) => route.fulfill({ json }));
 }
 
 export async function recentMarketSalons(page: Page, ...salons: { slug: string; name: string }[]) {

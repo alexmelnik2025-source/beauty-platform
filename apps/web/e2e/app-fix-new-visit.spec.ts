@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { dayTitle } from '../../mobile-business/src/day';
 import { pl } from '../../mobile-business/src/locales/pl';
-import { serveApp } from './mobile-app';
+import { openDay, serveApp } from './mobile-app';
 
 const today = '2026-11-26';
 const tomorrow = '2026-11-27';
@@ -68,7 +68,7 @@ test.beforeEach(async ({ page }) => {
       ? route.fulfill({ json: replies[pathname] })
       : route.fulfill({ status: 404 });
   });
-  await page.goto(app.url);
+  await openDay(page, () => page.goto(app.url));
   await expect(button(page, pl.day.actions)).toBeVisible();
   const day = page.getByRole('heading', { name: dayTitle(today, 'pl'), exact: true });
   const size = () => day.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));

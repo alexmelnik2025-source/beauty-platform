@@ -33,7 +33,8 @@ async function doubleText(sample: Locator) {
 }
 
 async function fits(item: Locator) {
-  await item.scrollIntoViewIfNeeded();
+  // The screen may still be changing its layout for the larger text and draw the item anew.
+  await expect(() => item.scrollIntoViewIfNeeded({ timeout: 1_000 })).toPass({ timeout: 5_000 });
   await expect(item).toBeInViewport({ ratio: 1 });
   const issue = await item.evaluate((el) => {
     const box = el.getBoundingClientRect();

@@ -1,23 +1,31 @@
 name: CI
 
+# Every pull request is checked once, as it will be after the merge; main once more afterwards.
 on:
   push:
-    # e2e-screenshots only stores pictures for review (see the e2e job).
-    branches: ['**', '!e2e-screenshots']
+    branches: [main]
+    # Logs and task lists change nothing that runs. Their pull requests are still checked.
+    paths-ignore: ['docs/**']
   pull_request:
 
 permissions:
-  contents: write # feature branches only: commit the refreshed pnpm-lock.yaml
+  contents: read
 
-# A newer push to the same branch replaces the checks of the outdated one. Runs on main all finish.
+# A newer push to a pull request replaces its outdated checks. On main the current run finishes
+# and only the latest commit waits, so merges do not queue up a run each.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  check:
+  api-tests:
+    name: api-tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
 
     services:
       postgres:
@@ -43,49 +51,54 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
-
       - uses: pnpm/action-setup@v4
-
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
-
-      # main and pull requests: the lockfile must match exactly.
-      # Feature branches: refresh the lockfile and commit it back (dependencies cannot be
-      # resolved in the cloud workspace where most code is written).
       - &install
         name: Install dependencies
-        run: |
-          if [ "$GITHUB_REF" = "refs/heads/main" ] || [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            .github/scripts/run.sh pnpm install --frozen-lockfile
-          else
-            .github/scripts/run.sh pnpm install --no-frozen-lockfile
-          fi
-
-      - name: Commit refreshed lockfile (feature branches)
-        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
-        run: |
-          if [ -n "$(git status --porcelain pnpm-lock.yaml)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add pnpm-lock.yaml
-            git commit -m "chore: refresh pnpm-lock.yaml"
-            git push
-          fi
+        run: .github/scripts/run.sh pnpm install --frozen-lockfile
 
       - name: Migrations match schema
+        if: matrix.shard == 1
         run: .github/scripts/check-migrations.sh
 
       - name: Test (real PostgreSQL)
-        run: SUMMARY=1 .github/scripts/run.sh pnpm test
+        run: SUMMARY=1 .github/scripts/run.sh pnpm --filter @beauty/api exec vitest run --shard=${{ matrix.shard }}/3
 
-  # Tests use the sources and a dedicated database. Build and static checks
-  # can run alongside them, with the same lockfile policy on both runners.
+  # The tests of the apps and packages, which need no database.
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TURBO_TELEMETRY_DISABLED: '1'
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+      - *install
+
+      - name: Test
+        run: SUMMARY=1 .github/scripts/run.sh pnpm exec turbo run test --filter='!@beauty/api'
+
+  # Green only when every part of the tests is.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [api-tests, unit-tests]
+    if: always()
+    steps:
+      - name: All tests passed
+        run: |
+          echo "api-tests: ${{ needs.api-tests.result }}, unit-tests: ${{ needs.unit-tests.result }}"
+          [ "${{ needs.api-tests.result }}" = success ] && [ "${{ needs.unit-tests.result }}" = success ]
+
   static-checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: read
     env:
       TURBO_TELEMETRY_DISABLED: '1'
 
@@ -118,14 +131,33 @@ jobs:
             exit 1
           }
 
-  # The main scenario in a real browser: web app + API + PostgreSQL + Mailpit.
-  # Screenshots of every step are uploaded as the "e2e-screenshots" artifact.
-  e2e:
+  # Documents and the apps' own unit tests cannot change what a browser shows: such pull requests
+  # skip the browser tests. Anything else, and every run on main, does them all.
+  changes:
     runs-on: ubuntu-latest
-    # ~1000 browser checks now take ~30 min (owner checks C1–C9 and app audits added 05.12);
-    # 30 cut every run off as "cancelled", so the suite never finished. 60 leaves room.
-    timeout-minutes: 60
-    needs: [check, static-checks]
+    timeout-minutes: 5
+    outputs:
+      browser: ${{ steps.files.outputs.browser }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The merge commit and its parents: the first one is the target branch.
+          fetch-depth: 2
+      - id: files
+        run: .github/scripts/needs-browser.sh >> "$GITHUB_OUTPUT"
+
+  # The main scenario in a real browser: web app + API + PostgreSQL + Mailpit, in 6 equal parts,
+  # each with its own servers and database.
+  browser-tests:
+    name: browser-tests (${{ matrix.shard }}/6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: changes
+    if: needs.changes.outputs.browser == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
 
     services:
       postgres:
@@ -168,18 +200,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
-        with:
-          # The check job may have committed a refreshed lockfile to this branch.
-          ref: ${{ github.ref }}
-
       - uses: pnpm/action-setup@v4
-
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
-
-      - name: Install dependencies
-        run: .github/scripts/run.sh pnpm install --frozen-lockfile
+      - *install
 
       - name: Build
         run: .github/scripts/run.sh pnpm build
@@ -199,39 +224,74 @@ jobs:
       - name: Install browser
         run: .github/scripts/run.sh pnpm --filter @beauty/web exec playwright install --with-deps chromium
 
+      # The two projects run apart: a teardown project is never split between machines.
+      - name: Apps with a stubbed API
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/apps
+        run: SUMMARY=1 .github/scripts/run.sh pnpm --filter @beauty/web exec playwright test --project=app-mocked --no-deps --shard=${{ matrix.shard }}/6 --output=test-results/apps
+
       - name: Main scenario in the browser
-        run: SUMMARY=1 .github/scripts/run.sh pnpm --filter @beauty/web e2e
+        if: success() || failure()
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/main
+        run: SUMMARY=1 .github/scripts/run.sh pnpm --filter @beauty/web exec playwright test --project=chromium --no-deps --shard=${{ matrix.shard }}/6 --output=test-results/main
 
       - name: Server logs
         if: failure()
         run: tail -n 120 api.log web.log
 
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-${{ matrix.shard }}
+          path: |
+            apps/web/e2e/screenshots/*.png
+            apps/web/playwright-report
+            apps/web/test-results
+          if-no-files-found: ignore
+
+  # Green only when every part of the browser tests is, or when they were not needed.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [changes, browser-tests]
+    if: always()
+    permissions:
+      contents: write # the e2e-screenshots branch
+    steps:
+      - name: All browser tests passed
+        run: |
+          echo "changes: ${{ needs.changes.result }}, needed: ${{ needs.changes.outputs.browser }}, browser-tests: ${{ needs.browser-tests.result }}"
+          [ "${{ needs.changes.result }}" = success ] || exit 1
+          if [ "${{ needs.changes.outputs.browser }}" = false ]; then
+            echo "::notice::Only documents or unit tests changed: browser tests were not needed"
+          else
+            [ "${{ needs.browser-tests.result }}" = success ]
+          fi
+
+      - uses: actions/download-artifact@v4
+        if: always() && needs.changes.outputs.browser == 'true'
+        with:
+          pattern: e2e-*
+          path: parts
+
       # Screenshots also go to the e2e-screenshots branch, where they can be read with git.
       - name: Publish screenshots to a branch
-        if: always() && github.event_name == 'push'
+        if: always() && needs.changes.outputs.browser == 'true' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
         env:
           TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
-          ls apps/web/e2e/screenshots/*.png > /dev/null 2>&1 || exit 0
           dir="$(mktemp -d)"
-          cp apps/web/e2e/screenshots/*.png "$dir"/
+          find parts -path '*/screenshots/*.png' -exec cp {} "$dir"/ \;
+          ls "$dir"/*.png > /dev/null 2>&1 || exit 0
           cd "$dir"
           git init -q -b shots
           git add .
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Screenshots of $GITHUB_SHA ($GITHUB_REF_NAME)"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Screenshots of $GITHUB_SHA ($BRANCH)"
           # Two runs finishing together race for the branch ("cannot lock ref") — try again (task 652).
           for try in 1 2 3; do
             git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" shots:refs/heads/e2e-screenshots && exit 0
             sleep $((try * 5))
           done
           exit 1
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: e2e-screenshots
-          path: |
-            apps/web/e2e/screenshots/*.png
-            apps/web/playwright-report
-            apps/web/test-results
-          if-no-files-found: ignore

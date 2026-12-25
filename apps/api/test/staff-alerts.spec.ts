@@ -89,6 +89,7 @@ describe('settings', () => {
       unclosedVisits: true,
       syncFailure: true,
       lowStock: true,
+      shopOrders: true,
       awaitingApproval: true,
       awaitingApprovalHours: 2,
       tillDifferenceGrosze: 1000,

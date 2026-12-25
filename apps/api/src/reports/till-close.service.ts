@@ -1,9 +1,11 @@
+import { deliveredOrders } from './shop-orders';
 import { finishShift, readDay, settlementConflict, type Finish } from './settlement';
 import { changeReminder, ownerDay, shiftReminder, type ReminderAction } from './shift-reminders';
 import { visitTender } from './visit-tender';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
+import { isWriteConflict, serializable } from '../common/serializable';
 import type { Location, PaymentMethod, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -34,7 +36,7 @@ export async function otherPaymentsOfDay(
   const methods: PaymentMethod[] = [...OTHER_METHODS];
   const from = new Date(zonedToInstant(date, 0, location.timezone));
   const to = new Date(zonedToInstant(addDays(date, 1), 0, location.timezone));
-  const [visits, vouchers, deliveries, pickups] = await Promise.all([
+  const [visits, vouchers, orders] = await Promise.all([
     prisma.appointment.findMany({
       where: {
         locationId: location.id,
@@ -69,28 +71,11 @@ export async function otherPaymentsOfDay(
       _count: { _all: true },
       _sum: { amountGrosze: true },
     }),
-    prisma.shopOrder.aggregate({
-      where: {
-        locationId: location.id,
-        pickupAt: null,
-        status: 'delivered',
-        deliveredAt: { gte: from, lt: to },
-      },
-      _sum: { totalGrosze: true },
-    }),
-    prisma.shopOrder.aggregate({
-      where: {
-        locationId: location.id,
-        pickupAt: { not: null },
-        status: 'delivered',
-        deliveredAt: { gte: from, lt: to },
-      },
-      _sum: { totalGrosze: true },
-    }),
+    deliveredOrders(prisma, location.id, { gte: from, lt: to }),
   ]);
   return OTHER_METHODS.map((method) => {
-    const collected = method === 'other' ? (pickups._sum.totalGrosze ?? 0) : 0;
-    const cod = method === 'other' ? (deliveries._sum.totalGrosze ?? 0) : 0;
+    const collected = method === 'other' ? orders.pickupsGrosze : 0;
+    const cod = method === 'other' ? orders.courierGrosze : 0;
     const own = visits.filter((a) => a.paymentMethod === method);
     const tenders = own.map(visitTender);
     const productsGrosze = tenders.reduce(
@@ -144,14 +129,9 @@ export class TillCloseService {
 
   // Re-read the entire snapshot on concurrent confirmations, never just retry the write.
   private async settle<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        return await this.prisma.$transaction(work, { isolationLevel: 'Serializable' });
-      } catch (error) {
-        if ((error as { code?: string }).code !== 'P2034') throw error;
-      }
-    }
-    throw settlementConflict();
+    return serializable(this.prisma, work).catch((error: unknown) => {
+      throw isWriteConflict(error) ? settlementConflict() : error;
+    });
   }
 
   async day(m: MembershipContext, userId: string, locationId: string, date: string) {

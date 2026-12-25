@@ -103,6 +103,7 @@ for (const locale of auditLocales) {
         await field.fill('  # aB  12 cD  34  ');
         await expect(field).toHaveValue('AB12CD34');
         await hand.click();
+        await expect(page.getByText(`(±15 ${t.touch.minuteUnit})`)).toBeVisible();
         await expect(ready).toBeEnabled();
         await twice(ready);
         const retry = button(t.offline.retry);

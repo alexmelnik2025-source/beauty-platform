@@ -4,6 +4,7 @@ import { fill } from '../i18n';
 
 export const pickupWords = {
   pl: {
+    margin: '±15 min',
     day: 'Dzień odbioru',
     time: 'Godzina odbioru',
     submit: 'Zamów · odbiorę w punkcie',
@@ -12,6 +13,7 @@ export const pickupWords = {
     confirmation: 'Odbiór {day} ok. {time} (±15 min) · płatność na miejscu',
   },
   en: {
+    margin: '±15 min',
     day: 'Pickup day',
     time: 'Pickup time',
     submit: 'Order · pick up at the collection point',
@@ -20,6 +22,7 @@ export const pickupWords = {
     confirmation: 'Pickup on {day} around {time} (±15 min) · pay on pickup',
   },
   uk: {
+    margin: '±15 хв',
     day: 'День самовивозу',
     time: 'Час самовивозу',
     submit: 'Замовити · заберу в пункті',
@@ -28,6 +31,7 @@ export const pickupWords = {
     confirmation: 'Самовивіз {day} близько {time} (±15 хв) · оплата на місці',
   },
   ru: {
+    margin: '±15 мин',
     day: 'День самовывоза',
     time: 'Время самовывоза',
     submit: 'Заказать · заберу в пункте',
@@ -36,6 +40,7 @@ export const pickupWords = {
     confirmation: 'Самовывоз {day} около {time} (±15 мин) · оплата на месте',
   },
   tr: {
+    margin: '±15 dk',
     day: 'Teslim alma günü',
     time: 'Teslim alma saati',
     submit: 'Sipariş ver · teslim noktasından alacağım',
@@ -44,6 +49,7 @@ export const pickupWords = {
     confirmation: 'Teslim alma {day} saat {time} civarında (±15 dk) · yerinde ödeme',
   },
   sq: {
+    margin: '±15 min',
     day: 'Dita e tërheqjes',
     time: 'Ora e tërheqjes',
     submit: 'Porosit · do ta marr në pikë',
@@ -53,7 +59,7 @@ export const pickupWords = {
   },
 } satisfies Record<
   Locale,
-  Record<'day' | 'time' | 'submit' | 'empty' | 'expired' | 'confirmation', string>
+  Record<'margin' | 'day' | 'time' | 'submit' | 'empty' | 'expired' | 'confirmation', string>
 >;
 
 export function pickupMessage(order: ShippingOrder, locale: Locale) {

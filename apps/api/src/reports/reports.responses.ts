@@ -937,9 +937,11 @@ export const daySummarySchema = responseSchema(
         payoutGrosze: money('RP (08.12): "Do wypłaty" = commission + product commission + tips'),
       }),
     ),
-    totalGrosze: money('Visit receipts across specialists'),
+    totalGrosze: money(
+      'Visit receipts across specialists and, for the location, shop orders handed over that day',
+    ),
     unassignedProductsGrosze: money(
-      'Products without commission attribution, location summary only',
+      'Products without commission attribution, with the shop orders handed over that day; location summary only',
     ).optional(),
     ownerShareGrosze: money(
       'RP (08.12): "Zostaje w salonie" = services after discounts + products − commissions on services and products (tips are the specialists\')',

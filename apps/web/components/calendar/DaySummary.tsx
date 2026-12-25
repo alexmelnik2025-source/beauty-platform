@@ -44,6 +44,7 @@ export function DaySummary({
     value === null
       ? t.reports.commissionNone
       : `${new Intl.NumberFormat(LOCALE_TAGS[locale], { maximumFractionDigits: 1 }).format(value)}%`;
+  const salonProducts = report?.unassignedProductsGrosze ?? 0;
   return (
     <Sheet title={t.daySummary.title} onClose={onClose}>
       <p>{formatDay(date, LOCALE_TAGS[locale])}</p>
@@ -105,11 +106,21 @@ export function DaySummary({
               </dl>
             </section>
           ))}
-          <strong>
-            {report.scope === 'own' ? t.calendar.tillOwn : t.daySummary.receipts} ·{' '}
+          {salonProducts > 0 ? (
+            // Products nobody is credited with, among them the shop orders handed over that day.
+            <section data-testid="day-summary-salon-products">
+              <h3>{t.services.filterNoOne}</h3>
+              <dl className="kv">
+                <dt>{t.products.title}</dt>
+                <dd>{money(salonProducts)}</dd>
+              </dl>
+            </section>
+          ) : null}
+          <strong data-testid="day-summary-total">
+            {report.scope === 'own' ? t.calendar.tillOwn : t.reports.turnover} ·{' '}
             {money(report.totalGrosze)}
           </strong>
-          {report.ownerShareGrosze !== null && report.staff.length > 0 ? (
+          {report.ownerShareGrosze !== null && (report.staff.length > 0 || salonProducts > 0) ? (
             // RP (08.12): what stays in the salon after the commissions; tips are the specialists'.
             <p data-testid="day-summary-owner-share">
               <strong>

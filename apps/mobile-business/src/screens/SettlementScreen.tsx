@@ -2,6 +2,7 @@ import { memo, useMemo, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { BusinessApi, Checkout, DaySettlement, Locale, Shift, TillClose } from '../api';
 import { screenRead } from '../network';
+import { amountDigits } from '../day';
 import { reportMoney } from '../reports';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -56,11 +57,12 @@ export function SettlementEntry(
   if (!day) return null;
   if (day.controlled) return <Button label={title(props)} onPress={props.open} />;
   if (!day.staff.length) return null;
-  const formatter = new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency: salon.currency,
-    minimumFractionDigits: 0,
-  });
+  const money = (amount: number) =>
+    new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: salon.currency,
+      ...amountDigits(amount),
+    }).format(amount / 100);
   return (
     <Card>
       <Text style={s.bold}>{t.accounting.summary}</Text>
@@ -68,7 +70,7 @@ export function SettlementEntry(
         <Line
           key={r.id}
           label={r.name}
-          value={quantity(r.clients, locale, t) + ' · ' + formatter.format(r.totalGrosze / 100)}
+          value={quantity(r.clients, locale, t) + ' · ' + money(r.totalGrosze)}
         />
       ))}
     </Card>

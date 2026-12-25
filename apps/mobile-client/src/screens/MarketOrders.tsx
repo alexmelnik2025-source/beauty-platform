@@ -19,7 +19,7 @@ import {
   editPickup,
   type Ticket,
 } from './pickupOrder';
-import { pickupMessage } from './pickupWords';
+import { pickupMessage, pickupWords } from './pickupWords';
 import { isActive, orderCode, orderWords, statusText } from './orderWords';
 import { marketWords, productCount } from './marketWords';
 import { ProductPhoto } from './market/ProductCard';
@@ -403,7 +403,9 @@ function TicketForm({
                 {pickupMessage(o, locale)}
               </Text>
             ) : (
-              <Text style={[s.muted, s.center]}>±15 min · {w.payment}</Text>
+              <Text style={[s.muted, s.center]}>
+                {pickupWords[locale].margin} · {w.payment}
+              </Text>
             )}
             {isActive(o) && (
               <>

@@ -333,3 +333,46 @@ export const SETTLEMENT_WORDS: Record<
     cover: 'Arka e datës {date} nuk mund të mbyllet. T’i mbyllësh llogaritë në vend të tij?',
   },
 };
+
+/** A shop order of the salon. No client name: the number and the pickup time are enough. */
+export const ORDER_WORDS: Record<
+  Locale,
+  Record<'new' | 'cancelled' | 'pickup' | 'shipping', string>
+> = {
+  pl: {
+    new: 'Nowe zamówienie',
+    cancelled: 'Klient anulował zamówienie',
+    pickup: 'Odbiór',
+    shipping: 'Wysyłka',
+  },
+  en: {
+    new: 'New order',
+    cancelled: 'The client cancelled an order',
+    pickup: 'Pickup',
+    shipping: 'Shipping',
+  },
+  uk: {
+    new: 'Нове замовлення',
+    cancelled: 'Клієнт скасував замовлення',
+    pickup: 'Самовивіз',
+    shipping: 'Доставка',
+  },
+  ru: {
+    new: 'Новый заказ',
+    cancelled: 'Клиент отменил заказ',
+    pickup: 'Самовывоз',
+    shipping: 'Доставка',
+  },
+  tr: {
+    new: 'Yeni sipariş',
+    cancelled: 'Müşteri siparişi iptal etti',
+    pickup: 'Teslim alma',
+    shipping: 'Kargo',
+  },
+  sq: {
+    new: 'Porosi e re',
+    cancelled: 'Klienti anuloi porosinë',
+    pickup: 'Tërheqja',
+    shipping: 'Dërgesa',
+  },
+};

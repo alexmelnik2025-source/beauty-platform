@@ -3,7 +3,7 @@ import { AppException, notFound } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import type { MarketBasketItem, Prisma } from '../generated/prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
-import { hasLots } from './cosmetic-stock';
+import { lotPlanner, type Plan } from './cosmetic-stock';
 import { enabledMarkets } from './country-settings';
 import {
   MAX_BASKET_ITEMS,
@@ -36,6 +36,8 @@ const COUNTRY = 'PL';
 const CALCULATION_MS = 15 * 60_000;
 const MERGE_MEMORY_MS = 30 * 86_400_000;
 const INT32_MAX = 2_147_483_647;
+/** Orders of the same products queue. */
+const TRANSACTION = { timeout: 20_000 };
 
 export const basketOrder = [
   { createdAt: 'asc' },
@@ -95,11 +97,15 @@ async function checkOffers(
     offers.map((o) => o.id),
   );
   const visible = new Set(published.map((p) => p.id));
+  const plan = market?.requireMarketCosmetics
+    ? await lotPlanner(db, [...visible], market)
+    : () => undefined;
 
-  async function reasonFor(
+  function reasonFor(
     offer: Offer | undefined,
     quantity: number,
-  ): Promise<UnavailableReason | null> {
+    lots: Plan | null | undefined,
+  ): UnavailableReason | null {
     if (!market) return 'market_unavailable';
     if (!offer) return 'not_offered';
     if (!visible.has(offer.id)) {
@@ -114,26 +120,20 @@ async function checkOffers(
       if (left <= 0) return 'sold_out';
       if (left < quantity) return 'not_enough_stock';
     }
-    if (market.requireMarketCosmetics && !(await hasLots(db, offer.id, quantity, market)))
-      return quantity > 1 && (await hasLots(db, offer.id, 1, market))
-        ? 'not_enough_stock'
-        : 'not_offered';
+    if (lots === null)
+      return quantity > 1 && plan(offer.id, 1) !== null ? 'not_enough_stock' : 'not_offered';
     return null;
   }
 
   const byId = new Map(offers.map((o) => [o.marketOfferId, o]));
-  const checked = new Map<
-    string,
-    { offer?: Offer; visible: boolean; reason: UnavailableReason | null }
-  >();
-  for (const { marketOfferId: id, quantity } of lines) {
-    const offer = byId.get(id);
-    checked.set(id, {
-      offer,
-      visible: !!offer && visible.has(offer.id),
-      reason: await reasonFor(offer, quantity),
-    });
-  }
+  const checked = new Map(
+    lines.map(({ marketOfferId: id, quantity }) => {
+      const offer = byId.get(id);
+      const shown = !!offer && visible.has(offer.id);
+      const lots = shown ? plan(offer.id, quantity) : undefined;
+      return [id, { offer, visible: shown, lots, reason: reasonFor(offer, quantity, lots) }];
+    }),
+  );
   return { market, checked };
 }
 
@@ -150,10 +150,10 @@ async function possiblePickup(db: Db, location: Offer['location'], at: Date) {
 
 async function calculate(db: Db, basket: BasketRow) {
   const { market, checked } = await checkOffers(db, basket.personId, basket.items);
-  const groups = new Map<string, { item: MarketBasketItem; offer: Offer }[]>();
+  const groups = new Map<string, { item: MarketBasketItem; offer: Offer; lots?: Plan | null }[]>();
   const unavailable: MarketBasketResponse['unavailable'] = [];
   for (const item of basket.items) {
-    const { offer, reason } = checked.get(item.marketOfferId)!;
+    const { offer, lots, reason } = checked.get(item.marketOfferId)!;
     if (reason || !offer) {
       unavailable.push({
         marketOfferId: item.marketOfferId,
@@ -165,7 +165,7 @@ async function calculate(db: Db, basket: BasketRow) {
       continue;
     }
     const group = groups.get(offer.locationId) ?? [];
-    group.push({ item, offer });
+    group.push({ item, offer, lots });
     groups.set(offer.locationId, group);
   }
   const parts: MarketBasketResponse['parts'] = [];
@@ -235,8 +235,8 @@ async function calculate(db: Db, basket: BasketRow) {
 }
 
 /**
- * The basket as it is now, `lines` being what can be ordered. Starts a new calculation if this one
- * changed or ran out.
+ * The basket as it is now, `lines` being what can be ordered and from which LOTs. Starts a new
+ * calculation if this one changed or ran out.
  */
 export async function current(db: Db, personId: string) {
   const row = await db.marketBasket.findUnique({ where: { personId }, include: basketRows });
@@ -288,7 +288,7 @@ export async function settleBasket<T extends Reply>(
   db: PrismaService,
   work: (tx: Db) => Promise<T>,
 ) {
-  const { conflict, ...reply } = await db.$transaction(work);
+  const { conflict, ...reply } = await db.$transaction(work, TRANSACTION);
   if (conflict) {
     const { basket } = reply;
     throw new AppException(409, conflict.code, conflict.message, undefined, { basket });
@@ -433,11 +433,13 @@ export function confirmBasket(
         basket,
         conflict: { code: 'ORDER_TOO_LARGE', message: 'Order total exceeds limit' },
       };
-    for (const { item, offer } of lines)
-      await tx.marketBasketItem.update({
-        where: { personId_marketOfferId: { personId, marketOfferId: item.marketOfferId } },
-        data: snapshot(offer),
-      });
+    // Rewritten together: up to 50 separate updates would be slow.
+    await tx.marketBasketItem.deleteMany({
+      where: { personId, marketOfferId: { in: lines.map((l) => l.item.marketOfferId) } },
+    });
+    await tx.marketBasketItem.createMany({
+      data: lines.map(({ item, offer }) => ({ ...item, ...snapshot(offer) })),
+    });
     const now = Date.now();
     await tx.marketBasket.update({
       where: { personId },

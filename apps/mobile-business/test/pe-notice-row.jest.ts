@@ -70,6 +70,22 @@ const cases: {
     target: { screen: 'stock' },
   },
   {
+    type: 'shop.order_new',
+    data: {
+      order: { id: 'o', number: '#1A2B3C4D', pickup: { date: '2026-12-28', time: '14:30' } },
+    },
+    title: 'orderNew',
+    detail: ', 14:30',
+    target: { screen: 'orders' },
+  },
+  {
+    type: 'shop.order_cancelled',
+    data: { order: { id: 'o', number: '#1A2B3C4D', pickup: null } },
+    title: 'orderCancelled',
+    detail: '#1A2B3C4D · ',
+    target: { screen: 'orders' },
+  },
+  {
     type: 'appointment.awaiting_approval',
     appointmentId: 'visit',
     data: { waitingHours: 5, customerName: 'Ewa' },

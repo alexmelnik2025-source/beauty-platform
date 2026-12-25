@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { z } from 'zod';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { formatMoney } from '../common/currency';
 import type { MembershipContext } from '../common/request-context';
@@ -136,6 +137,7 @@ export class MonthlyReports {
       throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_FAILED', 'month: YYYY-MM');
     }
     const seesAll = m.role !== 'staff' || m.permissions.viewReports === true;
+    if (staffId && !z.uuid().safeParse(staffId).success) throw notFound('Staff member');
     const staff = staffId
       ? await this.prisma.staffMember.findFirst({ where: { id: staffId, locationId } })
       : await this.prisma.staffMember.findFirst({ where: { userId, locationId } });

@@ -1,5 +1,5 @@
 import { expect, it } from '@jest/globals';
-import { promoDraft, promoLine, promoTerms } from '../src/promoCodes';
+import { promoDraft, promoLine, promoMoney, promoTerms } from '../src/promoCodes';
 import { LOCALES } from '../src/i18n';
 import { promoWords } from '../src/promoWords';
 
@@ -41,4 +41,9 @@ it('formats the saved service amount on every salon phone locale', () => {
     expect(Object.keys(promoWords[locale])).toEqual(Object.keys(promoWords.pl));
     expect(promoLine(saved, locale)).toBe(promoWords[locale].code + ' ZIMA20: −30 zł');
   }
+});
+
+it('writes cents with two digits and whole amounts without them', () => {
+  expect(promoMoney(3050, 'PLN', 'ru')).toBe('30,50 zł');
+  expect(promoMoney(3000, 'PLN', 'ru')).toBe('30 zł');
 });

@@ -4,8 +4,9 @@ import { AppException, notFound } from '../../common/app-exception';
 import type { MembershipContext } from '../../common/request-context';
 import { LocationAccessService } from '../../organizations/location-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { cardIdsByEan } from '../catalog-ean';
 import { productMarket } from '../country-settings';
-import { parseFeed, type FeedRow } from './feed-parser';
+import { MAX_STOCK, parseFeed, type FeedRow } from './feed-parser';
 import type {
   FeedImportResultResponse,
   FeedPreviewResponse,
@@ -47,11 +48,27 @@ const empty = (): AppException =>
     'No product with a name and an id was found in the file',
   );
 
-/** Text of the file: UTF-8, or Windows-1250 (Polish Excel's CSV) when it is not valid UTF-8. */
+/**
+ * Text of the file: UTF-16 with its mark (Excel's "Unicode text"), UTF-8, or Windows-1250 (Polish
+ * Excel's CSV) or what the XML itself declares when it is not valid UTF-8.
+ */
 export function decodeFeed(bytes: Buffer): string {
+  const mark = bytes.toString('hex', 0, 2);
+  if (mark === 'fffe') return new TextDecoder('utf-16le').decode(bytes);
+  if (mark === 'feff') return new TextDecoder('utf-16be').decode(bytes);
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
+    const declared = /^\s*<\?xml[^>]*\sencoding\s*=\s*["']([\w-]+)["']/.exec(
+      bytes.toString('latin1', 0, 300),
+    )?.[1];
+    if (declared && !/^utf-?8$/i.test(declared)) {
+      try {
+        return new TextDecoder(declared).decode(bytes);
+      } catch {
+        // An encoding nobody knows: the usual one.
+      }
+    }
     return new TextDecoder('windows-1250').decode(bytes);
   }
 }
@@ -70,10 +87,11 @@ async function readFeedBody(req: Request): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/** null = no price; 0 is none too: nothing is imported as free (owner, 25.12.2026). */
+const hundredths = (row: FeedRow): number | null => Math.round((row.price ?? 0) * 100) || null;
+
 const toGrosze = (row: FeedRow, salonCurrency: string): number | null =>
-  row.price === null || (row.currency !== null && row.currency !== salonCurrency.toUpperCase())
-    ? null
-    : Math.round(row.price * 100);
+  row.currency !== null && row.currency !== salonCurrency.toUpperCase() ? null : hundredths(row);
 
 /**
  * Task Q4 (part 3): "Integracje" → "Importuj z pliku" for sellers without Base: the seller sends
@@ -111,19 +129,17 @@ export class ShopFeedService {
       },
     });
     const refs = parsed.rows.map((r) => `feed:${r.key}`);
-    const eans = [...new Set(parsed.rows.map((r) => normalEan(r.ean)).filter((e) => e !== null))];
-    const [imported, cards] = await Promise.all([
+    const [imported, cardOf] = await Promise.all([
       this.prisma.product.findMany({
         where: { locationId, externalRef: { in: refs } },
         select: { id: true, externalRef: true, catalogProductId: true },
       }),
-      this.prisma.catalogProduct.findMany({
-        where: { ean: { in: eans } },
-        select: { id: true, ean: true },
-      }),
+      cardIdsByEan(
+        this.prisma,
+        parsed.rows.map((r) => normalEan(r.ean)),
+      ),
     ]);
     const byRef = new Map(imported.map((p) => [p.externalRef, p]));
-    const cardByEan = new Map(cards.map((c) => [c.ean, c.id]));
     return {
       feedId: upload.id,
       format: parsed.format,
@@ -142,7 +158,7 @@ export class ShopFeedService {
           stock: r.stock,
           imageUrl: r.imageUrl,
           importedProductId: mine?.id ?? null,
-          catalogProductId: mine?.catalogProductId ?? (ean ? (cardByEan.get(ean) ?? null) : null),
+          catalogProductId: mine?.catalogProductId ?? cardOf(ean),
         };
       }),
     };
@@ -184,7 +200,7 @@ export class ShopFeedService {
           key: item.key,
           reason: row.priceUnclear
             ? 'PRICE_UNCLEAR'
-            : row.price === null
+            : hundredths(row) === null
               ? 'NO_PRICE'
               : 'OTHER_CURRENCY',
         });
@@ -198,7 +214,7 @@ export class ShopFeedService {
         ean: normalEan(row.ean),
         description: plainText(row.description, 2000),
         priceGrosze,
-        stockQuantity: row.stock === null ? null : Math.min(100_000, row.stock),
+        stockQuantity: row.stock === null ? null : Math.min(MAX_STOCK, row.stock),
         inSalonShop: item.inSalonShop,
         online: item.online,
         source: 'Plik',

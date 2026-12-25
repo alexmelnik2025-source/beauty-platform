@@ -69,7 +69,10 @@ for (const width of [320, 390]) {
             date,
             scope: 'location',
             controlled: false,
-            staff: [{ ...person, clients: 8, totalGrosze: 96000 }],
+            staff: [
+              { ...person, clients: 8, totalGrosze: 96000 },
+              { ...person, id: 'jan', name: 'Jan', clients: 4, totalGrosze: 64490 },
+            ],
           },
         }),
       );
@@ -83,6 +86,7 @@ for (const width of [320, 390]) {
       await page.goto(preview());
       await page.getByTestId('calendar-summary-action').click();
       await expect(page.getByText(/8 klientów · 960\s*zł/)).toBeVisible();
+      await expect(page.getByText(/4 klientów · 644,90\s*zł/)).toBeVisible();
       await page.getByTestId('day-summary-back').click();
       await openBusinessMenu(page, 'Ustawienia');
       await page.getByRole('button', { name: 'Tryb rozliczeń' }).click();
