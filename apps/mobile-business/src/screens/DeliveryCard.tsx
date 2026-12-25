@@ -1,6 +1,14 @@
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Platform,
+  type LayoutChangeEvent,
+  useWindowDimensions,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { ApiError, type BusinessApi, type Product, type StockDelivery } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
@@ -80,6 +88,17 @@ export function DeliveryCard(props: {
   onSaved: (result: StockDelivery) => void;
 }) {
   const { api, t, salon, onSaved } = props;
+  const { fontScale } = useWindowDimensions();
+  // Browser text adjustment changes the input height without changing fontScale.
+  const [largeInput, setLargeInput] = useState(false);
+  const stack = fontScale >= 1.5 || largeInput;
+  const measureInput = useCallback(
+    ({ nativeEvent }: LayoutChangeEvent) => {
+      const large = nativeEvent.layout.height > 50;
+      if (large !== largeInput) setLargeInput(large);
+    },
+    [largeInput],
+  );
   const p = t.products;
   const active = props.products.filter((x) => x.active);
   const [draft, setDraft] = useFormDraft(
@@ -265,8 +284,10 @@ export function DeliveryCard(props: {
           </View>
         ) : null}
         {parsed.length === 0 ? <Text style={styles.muted}>{p.empty}</Text> : null}
-        {parsed.map(({ product: x, value, n }) => (
+        {parsed.map(({ product: x, value, n }, index) => (
           <DeliveryRow
+            stack={stack}
+            measure={Platform.OS === 'web' && index === 0 ? measureInput : undefined}
             key={x.id}
             product={x}
             p={p}
@@ -318,6 +339,8 @@ const DeliveryRow = memo(function DeliveryRow({
   value,
   fieldError,
   hasSaveError,
+  stack,
+  measure,
   onChange,
 }: {
   product: Product;
@@ -326,6 +349,8 @@ const DeliveryRow = memo(function DeliveryRow({
   value: string;
   fieldError: string;
   hasSaveError: boolean;
+  stack: boolean;
+  measure: ((event: LayoutChangeEvent) => void) | undefined;
   onChange: (id: string, value: string) => void;
 }) {
   return (
@@ -338,8 +363,9 @@ const DeliveryRow = memo(function DeliveryRow({
             : fill(p.stocktakeWas, { n: String(x.stockQuantity) })}
         </Text>
       </View>
-      <FormGroup style={styles.quantity}>
+      <FormGroup style={[styles.quantity, stack && styles.fullWidth]}>
         <TextInput
+          onLayout={measure}
           accessibilityLabel={fill(p.deliveryCame, { name: x.name })}
           accessibilityHint={fieldError || undefined}
           editable={!busy}
@@ -386,6 +412,7 @@ const styles = StyleSheet.create({
   activeText: { color: colors.card },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 8 },
+  fullWidth: { flexBasis: '100%', width: '100%' },
   details: { flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0 },
   quantity: { flexBasis: 100, flexGrow: 1, gap: 4 },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
