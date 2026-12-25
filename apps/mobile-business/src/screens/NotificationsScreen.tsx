@@ -7,6 +7,7 @@ import { type DayVisit, isScheduleDate, todayIn } from '../day';
 import { SettlementScreen } from './SettlementScreen';
 import { NoticeDayScreen } from './NoticeDayScreen';
 import { MyShopScreen } from './MyShopScreen';
+import { shippingCache, ShopOrdersScreen } from './ShopOrdersScreen';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
 import { StaffAlertSettingsSection } from './StaffAlertSettingsSection';
 import { NoticeRow } from './NoticeRow';
@@ -222,6 +223,8 @@ export function NotificationsScreen(props: {
       if (!notice.read) void markRead(notice.id);
       if (target) {
         if (target.screen !== 'day') days.clear(salon);
+        // The list kept from before may not have this order yet.
+        if (target.screen === 'orders') shippingCache.clear(salon);
         opening.current = true;
         if (target.screen === 'visit') setOpenId(target.id);
         else setDestination(target);
@@ -238,9 +241,7 @@ export function NotificationsScreen(props: {
         t={t}
         locale={locale}
         open={open}
-        canOpenShop={
-          canOpenShop && (item.type === 'shop.low_stock' || item.type === 'shop.sync_failed')
-        }
+        canOpenShop={canOpenShop && item.type.startsWith('shop.')}
         error={
           !item.read && markErrors.has(item.id)
             ? errorText(markErrors.get(item.id), t) || t.error.network
@@ -298,6 +299,8 @@ export function NotificationsScreen(props: {
   }
   if (destination?.screen === 'stock')
     return <MyShopScreen {...props} canEdit={access.settings} onBack={closeDestination} />;
+  if (destination?.screen === 'orders')
+    return <ShopOrdersScreen {...props} onBack={closeDestination} />;
   if (destination?.screen === 'shopSettings')
     return (
       <ShopSettingsScreen

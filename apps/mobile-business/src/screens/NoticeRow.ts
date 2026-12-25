@@ -3,6 +3,7 @@ import { NoticeCard } from './NoticeCard';
 import type { Locale } from '../api';
 import { dayTitle, isScheduleDate } from '../day';
 import { fill, type Dictionary } from '../i18n';
+import { pickupLabel } from '../pickupWords';
 import {
   noticeDestination,
   noticeKind,
@@ -94,6 +95,21 @@ function describeNotice(
           .filter(Boolean)
           .join(' · '),
       };
+    case 'shop.order_new':
+    case 'shop.order_cancelled': {
+      const pickup = data.order?.pickup;
+      return {
+        title: notice.type === 'shop.order_new' ? w.orderNew : w.orderCancelled,
+        body: [
+          data.order?.number,
+          pickup
+            ? `${pickupLabel(t)}: ${dayTitle(pickup.date, locale)}, ${pickup.time}`
+            : t.shipping.title,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      };
+    }
     case 'appointment.awaiting_approval':
       return {
         title: w.approval,

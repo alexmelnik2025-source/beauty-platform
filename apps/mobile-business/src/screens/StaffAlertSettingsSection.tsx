@@ -14,6 +14,7 @@ const switches = [
   'unclosedVisits',
   'awaitingApproval',
   'lowStock',
+  'shopOrders',
   'syncFailure',
   'monthlySummary',
   'masterStatement',

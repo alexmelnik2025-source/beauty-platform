@@ -1922,6 +1922,8 @@ model StaffAlertSettings {
   syncFailure           Boolean  @default(true) @map("sync_failure")
   /// AU-C7: a product's stock dropped to its «Kończy się» level.
   lowStock              Boolean  @default(true) @map("low_stock")
+  /// A new shop order, or one its client cancelled.
+  shopOrders            Boolean  @default(true) @map("shop_orders")
   /// AU-C9: an online booking waits for approval longer than awaitingApprovalHours.
   awaitingApproval      Boolean  @default(true) @map("awaiting_approval")
   awaitingApprovalHours Int      @default(2) @map("awaiting_approval_hours")

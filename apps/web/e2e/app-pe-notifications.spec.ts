@@ -15,6 +15,8 @@ const alerts = pl.notifications.alerts;
 for (const [type, title, endpoint] of [
   ['summary.morning', alerts.morning, '/calendar?from=' + day + '&to=' + day],
   ['shop.low_stock', alerts.lowStock, '/products'],
+  ['shop.order_new', alerts.orderNew, '/shop/orders'],
+  ['shop.order_cancelled', alerts.orderCancelled, '/shop/orders'],
   ['shop.sync_failed', alerts.syncFailed, '/shop/integrations/base'],
   ['appointment.product_added', alerts.productAdded, '/appointments/visit'],
   ['appointment.awaiting_approval', alerts.approval, '/appointments/visit'],

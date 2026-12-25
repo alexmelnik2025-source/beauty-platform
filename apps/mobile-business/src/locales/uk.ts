@@ -831,6 +831,8 @@ export const uk: Dictionary = {
       unclosed: 'Незакриті візити: {n}',
       syncFailed: 'Помилка синхронізації з Base',
       lowStock: 'Закінчується товар',
+      orderNew: 'Нове замовлення',
+      orderCancelled: 'Клієнт скасував замовлення',
       approval: 'Очікує підтвердження',
       productAdded: 'Клієнт додав товар до запису',
       visitsCount: 'Візити: {n}',

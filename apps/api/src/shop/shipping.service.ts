@@ -20,6 +20,7 @@ import {
 } from './country-settings';
 import { heldQuantities } from './put-aside';
 import { codeSubject, queueOrderMail } from './shipping-mail';
+import { alertAboutOrder } from '../staff-alerts/order-alerts';
 import { pickupTimes } from './pickup-times';
 import type {
   PickupEdit,
@@ -372,7 +373,7 @@ export class ShippingService {
       };
     return view(order);
   }
-  /** Writes one salon's order as checked by the caller, who also tells the salon and the client. */
+  /** Writes one salon's order as checked by the caller, who also queues its e-mails. */
   async insert(
     tx: Prisma.TransactionClient,
     location: Location,
@@ -394,7 +395,7 @@ export class ShippingService {
           select: { name: true },
           orderBy: { updatedAt: 'desc' },
         });
-    return tx.shopOrder.create({
+    const order = await tx.shopOrder.create({
       data: {
         ...data,
         name: contact?.name ?? orderNumber(data.id),
@@ -405,6 +406,13 @@ export class ShippingService {
       },
       include: orderRows,
     });
+    await alertAboutOrder(
+      tx,
+      'shop.order_new',
+      { ...order, number: orderNumber(order.id) },
+      location,
+    );
+    return order;
   }
   async status(token: string) {
     const order = await this.db.shopOrder.findUnique({
@@ -456,7 +464,11 @@ export class ShippingService {
         data: { ...edit, ...('status' in edit ? { cancelledAt: new Date() } : {}) },
         include: orderRows,
       });
-      if ('status' in edit) await queueOrderMail(tx, updated, location, this.url(id));
+      if ('status' in edit) {
+        await queueOrderMail(tx, updated, location, this.url(id));
+        const number = orderNumber(id);
+        await alertAboutOrder(tx, 'shop.order_cancelled', { ...updated, number }, location);
+      }
       return ticket(updated);
     });
   }

@@ -115,6 +115,13 @@ test('alerts in the feed and their switches', async ({ page, request }) => {
           stock: 1,
           threshold: 2,
         }),
+        row('shop.order_new', {
+          order: {
+            id: visitId,
+            number: '#1A2B3C4D',
+            pickup: { date: '2026-12-11', time: '14:30' },
+          },
+        }),
         row('shop.sync_failed', { errorCode: 'BASE_ERROR', failures: 2 }),
         row(
           'appointment.awaiting_approval',
@@ -158,6 +165,12 @@ test('alerts in the feed and their switches', async ({ page, request }) => {
   await expect(list.getByRole('link', { name: 'Ustawienia sklepu' })).toHaveAttribute(
     'href',
     '/pl/app/shop/settings',
+  );
+  await expect(list.getByText('Nowe zamówienie')).toBeVisible();
+  await expect(list.getByText(/#1A2B3C4D · Odbiór: .*14:30/)).toBeVisible();
+  await expect(list.getByRole('link', { name: 'Zamówienia' })).toHaveAttribute(
+    'href',
+    '/pl/app/shop/orders',
   );
   await expect(list.getByText('Rezerwacja czeka na akceptację')).toBeVisible();
   await shot(page, 'automation-feed');

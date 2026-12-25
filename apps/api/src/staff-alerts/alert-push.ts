@@ -2,7 +2,13 @@ import type { Locale } from '../generated/prisma/client';
 import type { NotificationData } from '../common/system.responses';
 import type { PushMessage } from '../push/push.sender';
 import { formatMoney } from '../common/currency';
-import { SETTLEMENT_WORDS, ALERT_WORDS, fill, MONTHLY_WORDS } from './staff-alert-texts';
+import {
+  SETTLEMENT_WORDS,
+  ALERT_WORDS,
+  fill,
+  MONTHLY_WORDS,
+  ORDER_WORDS,
+} from './staff-alert-texts';
 
 /** The automation kinds (owner 08.12.2026); see NOTIFICATION_TYPES. */
 export const ALERT_TYPES = [
@@ -11,6 +17,8 @@ export const ALERT_TYPES = [
   'settlement.reminder',
   'shop.sync_failed',
   'shop.low_stock',
+  'shop.order_new',
+  'shop.order_cancelled',
   'appointment.awaiting_approval',
   'summary.monthly',
   'statement.monthly',
@@ -23,7 +31,7 @@ export function isAlertType(type: string): type is AlertType {
 
 /**
  * The push of an automation feed row, in the user's language. A tap opens the page the feed row
- * opens: the day in the calendar, the visit, the shop or its Base settings.
+ * opens: the day in the calendar, the visit, the shop, its orders or its Base settings.
  */
 export function alertPushMessage(
   locale: Locale,
@@ -103,6 +111,26 @@ export function alertPushMessage(
         url: `/${locale}/app/shop`,
         tag: `${notification.type}:${data.productId ?? ''}`,
       };
+    case 'shop.order_new':
+    case 'shop.order_cancelled': {
+      const words = ORDER_WORDS[locale];
+      const order = data.order;
+      const pickup = order?.pickup;
+      return {
+        title: notification.type === 'shop.order_new' ? words.new : words.cancelled,
+        body: [
+          order?.number,
+          pickup
+            ? `${words.pickup}: ${pickup.date.slice(8)}.${pickup.date.slice(5, 7)} ${pickup.time}`
+            : words.shipping,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        url: `/${locale}/app/shop/orders`,
+        // A cancellation replaces the «new order» still on the screen.
+        tag: `shop.order:${order?.id ?? ''}`,
+      };
+    }
     case 'summary.monthly': {
       const m = MONTHLY_WORDS[locale];
       const s = data.monthly;
