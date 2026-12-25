@@ -151,6 +151,10 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const clearReason = useClearFormDraft(`${draftKey}.cancelReason`);
   const [reasonSubmitted, setReasonSubmitted] = useState(false);
   const badReason = reasonSubmitted && !cancelReason(reason);
+  const [correction, setCorrection] = useState<{
+    visit: AppointmentDetail;
+    action: 'no_show' | 'unpay';
+  } | null>(null);
   const [askCancel, setAskCancel] = useState(false);
   const [notice, setNotice] = useState('');
   const { orgId, locationId } = salon;
@@ -256,6 +260,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     const signal = scope.current?.signal;
     if (!visit || locked.current || !signal || signal.aborted) return false;
     locked.current = name;
+    setCorrection(null);
     setPendingAction(name);
     setLoadFailure(null);
     setActionError(null);
@@ -425,6 +430,34 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       api.setPaid(salon.orgId, salon.locationId, a.id, a.version, paid, method, bonusGrosze),
     );
 
+  const correctionButton = (action: 'no_show' | 'unpay') => {
+    const missed = action === 'no_show';
+    const apply = () => (missed ? setStatus('no_show') : setPaid(false));
+    if (correction?.visit === visit && correction.action === action) {
+      return (
+        <View style={{ gap: 8 }}>
+          <Text style={styles.value} accessibilityLiveRegion="polite">
+            {missed ? v.paidNoShowAsk : v.unpayAsk}{' '}
+            {visit.checkoutMethod && visit.tipGrosze > 0 ? v.reverseWithTip : v.reversePayment}
+          </Text>
+          <View style={styles.row}>
+            <Button kind="secondary" label={v.no} onPress={() => setCorrection(null)} />
+            <Button label={v.yes} busy={busy} onPress={() => void apply()} />
+          </View>
+        </View>
+      );
+    }
+    return (
+      <Button
+        kind={missed && auto ? 'link' : 'secondary'}
+        label={missed ? v.markNoShow : v.unmarkPaid}
+        busy={busy}
+        disabled={missed && !auto && !actions.noShow}
+        onPress={() => (visit.paidAt ? setCorrection({ visit, action }) : void apply())}
+      />
+    );
+  };
+
   return (
     <VisitActionLayout
       contentStyle={styles.screen}
@@ -510,12 +543,16 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       mayCorrect &&
       props.canChange &&
       (visit.status === 'completed' || visit.status === 'no_show') ? (
-        <Button
-          kind="link"
-          label={visit.status === 'completed' ? v.markNoShow : v.markCame}
-          busy={busy}
-          onPress={() => void setStatus(visit.status === 'completed' ? 'no_show' : 'completed')}
-        />
+        visit.status === 'completed' ? (
+          correctionButton('no_show')
+        ) : (
+          <Button
+            kind="link"
+            label={v.markCame}
+            busy={busy}
+            onPress={() => void setStatus('completed')}
+          />
+        )
       ) : null}
       {(visit.paidBonusGrosze ?? 0) > 0 ? (
         <Text style={styles.section}>
@@ -685,14 +722,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       {inlineError('approve')}
       {props.canChange && visit.status === 'confirmed' ? (
         <>
-          <View style={styles.row}>
-            <Button
-              kind="secondary"
-              label={v.markNoShow}
-              disabled={busy || !actions.noShow}
-              onPress={() => void setStatus('no_show')}
-            />
-          </View>
+          <View style={styles.row}>{correctionButton('no_show')}</View>
           {!actions.came && <Text style={styles.muted}>{v.attendanceFromStart}</Text>}
         </>
       ) : null}
@@ -743,14 +773,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
               disabled={busy}
             />
           ) : null}
-          {actions.unpay ? (
-            <Button
-              kind="secondary"
-              label={v.unmarkPaid}
-              busy={busy}
-              onPress={() => void setPaid(false)}
-            />
-          ) : null}
+          {actions.unpay ? correctionButton('unpay') : null}
         </Card>
       ) : null}
       {inlineError('payment')}
