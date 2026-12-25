@@ -385,6 +385,11 @@ export class ShippingService {
             organizationId: location.organizationId,
             email: data.email,
             anonymizedAt: null,
+            // The staff here may not see the clients of the company's other locations.
+            OR: [
+              { appointments: { some: { locationId: location.id } } },
+              { organization: { locations: { every: { id: location.id } } } },
+            ],
           },
           select: { name: true },
           orderBy: { updatedAt: 'desc' },
