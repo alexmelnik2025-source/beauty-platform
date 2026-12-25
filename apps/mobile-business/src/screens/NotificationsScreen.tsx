@@ -36,7 +36,7 @@ type Load = 'initial' | 'refresh' | 'older';
 type LoadError = { action: Load; cause: unknown };
 
 const AlertSettings = memo(StaffAlertSettingsSection);
-let noticeCache = new SalonReadCache<InboxPage>();
+const noticeCache = new SalonReadCache<InboxPage>();
 
 /**
  * The bell: new online bookings, visits added, moved or cancelled — in this salon, newest first.
@@ -183,20 +183,40 @@ export function NotificationsScreen(props: {
       else setPendingReads((count) => count + 1);
       const signal = lifetime.current!.signal;
       try {
-        await withNetworkTimeout(api.markNotificationsRead(id ? { ids: [id] } : { all: true }));
-        // The all endpoint also marks notifications of the user's other salons.
-        if (!id) noticeCache = new SalonReadCache<InboxPage>();
-        if (signal.aborted) {
-          noticeCache.clear(salon);
-          return;
-        }
         const current = shown.current;
-        if (current) {
-          const notices = current.notices.map((item) =>
-            !item.read && (!id || item.id === id) ? { ...item, read: true } : item,
+        if (!current) return;
+        const markBatch = async (ids: string[]) => {
+          await withNetworkTimeout(api.markNotificationsRead({ ids }));
+          if (signal.aborted) noticeCache.clear(salon);
+        };
+        // The server's "all" spans every salon. Finish unseen pages first so a
+        // failure leaves an unread row and the retry action on screen.
+        let before = id ? undefined : current.before;
+        while (before && !signal.aborted) {
+          const page = await withNetworkTimeout(
+            readInboxPage(api, salon, before, signal, true),
+            signal,
           );
-          publish({ ...current, notices });
+          const ids = page.notices
+            .filter((item) => !item.read && item.id !== before)
+            .map((item) => item.id);
+          if (ids.length) await markBatch(ids);
+          before = page.before;
         }
+        const ids = id ? [id] : current.notices.filter((item) => !item.read).map((item) => item.id);
+        for (let offset = 0; offset < ids.length; offset += 100) {
+          if (signal.aborted) return;
+          const batch = ids.slice(offset, offset + 100);
+          await markBatch(batch);
+          if (signal.aborted) return;
+          const latest = shown.current!;
+          const confirmed = new Set(batch);
+          const notices = latest.notices.map((item) =>
+            !item.read && confirmed.has(item.id) ? { ...item, read: true } : item,
+          );
+          publish({ ...latest, notices });
+        }
+        if (signal.aborted) return;
         setMarkErrors((failed) => {
           if (!failed.size) return failed;
           if (!id) return new Map();

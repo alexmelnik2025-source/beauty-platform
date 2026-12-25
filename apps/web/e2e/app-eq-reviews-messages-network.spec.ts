@@ -99,7 +99,7 @@ for (const width of [320, 390]) {
       await list.getByRole('button', { name: pl.retry, exact: true }).click();
       await expect(list.getByRole('listitem', { name: /Alicja/ })).toBeVisible();
       expect(reads).toBe(3);
-      expect(writes).toEqual([{ all: true }, { all: true }]);
+      expect(writes).toEqual([{ ids: [notice.id] }, { ids: [notice.id] }]);
     });
 
     test('previews the edited draft before the old response arrives and keeps it on save failure', async ({

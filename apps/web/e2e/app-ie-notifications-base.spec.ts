@@ -182,3 +182,29 @@ test('Base reports an unavailable service and an overdue update, then recovers a
   await expect(card.getByRole('alert')).toHaveCount(0);
   expect(syncs).toBe(3);
 });
+
+test('read all keeps other salons unread and includes older pages of this salon', async ({
+  page,
+}) => {
+  const first = Array.from({ length: 100 }, (_, i) => notice(String(i), 'Anna'));
+  const otherOrg = { ...notice('foreign', 'Ewa'), organizationId: 'other' };
+  const older = [notice('other', 'Maria', 'elsewhere'), otherOrg, notice('old', 'Jan')];
+  await page.route('**/v1/me/notifications?*', (route) => {
+    const before = new URL(route.request().url()).searchParams.get('before');
+    return route.fulfill({ json: before === '99' ? older : first });
+  });
+  const writes: unknown[] = [];
+  await page.route('**/v1/me/notifications/read', (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { updated: 1 } });
+  });
+  await page.goto(app.url);
+  await openBusinessMenu(page, n.open);
+  const all = page.getByRole('button', { name: n.readAll });
+  await expect(all).toBeVisible();
+  await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+  await expectAuditTextFits(all);
+  await all.click();
+  await expect(all).toHaveCount(0);
+  expect(writes).toEqual([{ ids: ['old'] }, { ids: first.map((item) => item.id) }]);
+});

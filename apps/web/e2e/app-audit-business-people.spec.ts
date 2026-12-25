@@ -248,7 +248,7 @@ for (const locale of LOCALES) {
             t,
             read,
             '**/v1/me/notifications/read',
-            { all: true },
+            { ids: [notice.id] },
             { updated: 1 },
           );
           await expect(read).toHaveCount(0);
