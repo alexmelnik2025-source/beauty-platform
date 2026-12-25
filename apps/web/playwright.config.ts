@@ -298,6 +298,7 @@ const mockedApps = [
   'pa-cancel-12h',
   'pb-products-on-booking',
   'vf5-booking-done',
+  'vf8b-client-promo',
   'pd-product-commission',
   'pe-notifications',
   'permissions-link-speed',

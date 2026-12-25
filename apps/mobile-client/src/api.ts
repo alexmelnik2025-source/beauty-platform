@@ -73,6 +73,8 @@ export type {
 export type MarketProfile = components['schemas']['ClientMarketProfile'];
 export type MarketChoice = NonNullable<MarketProfile['selection']>;
 export type MarketCountry = MarketProfile['countries'][number];
+/** What a promo code makes of the price of a held time (services only). */
+export type PromoQuote = components['schemas']['PromoQuote'];
 export type ShopList = components['schemas']['PublicShopList'];
 export type ShopProduct = components['schemas']['PublicShopProduct'];
 export type ShopOffer = ShopProduct['offers'][number];
@@ -320,6 +322,24 @@ export class ClientApi {
       'POST',
       '/v1/client/holds/' + encodeURIComponent(visit.holdId) + '/bonus',
       { holdToken: visit.holdToken },
+    );
+  }
+
+  /** The server's price of a held time with a promo code; nothing is used up yet. */
+  promoQuote(hold: Hold, code: string): Promise<PromoQuote> {
+    return this.authed<PromoQuote>(
+      'POST',
+      `/v1/client/holds/${encodeURIComponent(hold.holdId)}/promo-code`,
+      { holdToken: hold.holdToken, code },
+    );
+  }
+
+  /** Uses a promo code on a booked visit; the same code again changes nothing. */
+  applyPromo(id: string, code: string): Promise<ClientAppointment> {
+    return this.authed<ClientAppointment>(
+      'PUT',
+      `/v1/client/appointments/${encodeURIComponent(id)}/promo-code`,
+      { code },
     );
   }
 
@@ -651,6 +671,8 @@ export class ClientApi {
     wishes?: ClientAppointment['wishes'],
     payNoticeAccepted = false,
     bonusGrosze?: number,
+    /** Booked only at this price: another one is answered with PROMO_PRICE_CHANGED. */
+    promoCode?: { code: string; expectedTotalGrosze: number },
   ): Promise<BookingConfirmed> {
     return this.authed<BookingConfirmed>(
       'POST',
@@ -660,6 +682,7 @@ export class ClientApi {
         ...contact,
         locale,
         ...(bonusGrosze ? { bonusGrosze } : {}),
+        ...(promoCode ? { promoCode } : {}),
         ...(wishes ? { wishes } : {}),
         ...(payNoticeAccepted ? { payNoticeAccepted } : {}),
       },

@@ -159,7 +159,8 @@ async function mockBooking(page: Page, service: string, specialist: string) {
         appointment: {
           date,
           time,
-          service: { name: service },
+          currency: 'PLN',
+          service: { name: service, priceGrosze: 7200 },
           staff: { displayName: specialist },
         },
       },
@@ -246,7 +247,9 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
       await button(b.next).click();
       await button(b.reserve).click();
       await expect(page.getByRole('heading', { name: b.doneTitle, exact: true })).toBeVisible();
-      await expect(page.getByText(service + ' · ' + specialist, { exact: true })).toBeVisible();
+      await expect(
+        page.getByText(service + ' · ' + specialist + ' · 72\u00a0zł', { exact: true }),
+      ).toBeVisible();
       await expectTextFits(page);
     });
   });

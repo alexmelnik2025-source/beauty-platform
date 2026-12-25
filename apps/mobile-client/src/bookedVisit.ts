@@ -1,4 +1,10 @@
-import { ApiError, type BookedVisit, type ClientApi, type VisitProducts } from './api';
+import {
+  ApiError,
+  type BookedVisit,
+  type ClientApi,
+  type ClientAppointment,
+  type VisitProducts,
+} from './api';
 
 /**
  * The visit booked just now. The signed-in client uses their session; a client without one (or
@@ -8,13 +14,14 @@ import { ApiError, type BookedVisit, type ClientApi, type VisitProducts } from '
 export function bookedVisitApi(api: ClientApi, manageToken: string, onSessionEnded: () => void) {
   const link = api.byManageToken(manageToken);
   const session = api.signedIn ? api.sessionId : null;
+  // Never the session of another person who signed in meanwhile.
+  const mySession = () => api.signedIn && api.sessionId === session;
   function either<A extends unknown[], T>(
     mine: (...args: A) => Promise<T>,
     guest: (...args: A) => Promise<T>,
   ) {
     return async (...args: A): Promise<T> => {
-      // Never the session of another person who signed in meanwhile.
-      if (api.signedIn && api.sessionId === session) {
+      if (mySession()) {
         try {
           return await mine(...args);
         } catch (e) {
@@ -26,6 +33,17 @@ export function bookedVisitApi(api: ClientApi, manageToken: string, onSessionEnd
     };
   }
   return {
+    /** The server takes a promo code for a booked visit only from its signed-in client. */
+    canUsePromo: mySession,
+    async applyPromo(id: string, code: string): Promise<ClientAppointment> {
+      if (!mySession()) throw new ApiError(401, 'Not signed in');
+      try {
+        return await api.applyPromo(id, code);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) onSessionEnded();
+        throw e;
+      }
+    },
     appointment: either<[string], BookedVisit>((id) => api.appointment(id), link.appointment),
     cancel: either<[string, string], BookedVisit>((id, key) => api.cancel(id, key), link.cancel),
     reschedule: either<[string, string, string], BookedVisit>(
@@ -45,6 +63,14 @@ export function bookedVisitApi(api: ClientApi, manageToken: string, onSessionEnd
       link.unreserveProduct,
     ),
   };
+}
+
+/**
+ * What the client pays for the service. A signed-in answer has the whole discount of the visit,
+ * an answer by the token only the promo code's.
+ */
+export function visitPrice(visit: BookedVisit & { discountGrosze?: number }): number {
+  return visit.service.priceGrosze - (visit.discountGrosze ?? visit.promoCode?.discountGrosze ?? 0);
 }
 
 /** What the client chose but the visit does not hold: product id → pieces. */

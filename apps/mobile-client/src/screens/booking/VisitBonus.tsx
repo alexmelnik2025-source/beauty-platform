@@ -55,6 +55,7 @@ export function VisitBonus({
   disabled,
   onSessionEnded,
   onSelect,
+  fit = (amount) => amount,
 }: {
   api: ClientApi;
   hold?: Hold;
@@ -66,6 +67,8 @@ export function VisitBonus({
   disabled: boolean;
   onSessionEnded: () => void;
   onSelect: (amount: number, retry: boolean) => void | Promise<void>;
+  /** The part of the amount a price lowered by a promo code still takes. */
+  fit?: (amount: number) => number;
 }) {
   const [available, setAvailable] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -102,7 +105,8 @@ export function VisitBonus({
         {label.paid} {formatPrice(paid, 'PLN', locale)}
       </Text>
     );
-  const amount = selected || (quoted ?? available);
+  const full = selected || (quoted ?? available);
+  const amount = fit(full);
   if (!amount && loadError)
     return (
       <FormFeedback
@@ -118,7 +122,7 @@ export function VisitBonus({
     setBusy(true);
     setError('');
     try {
-      await onSelect(selected ? 0 : amount, retry.current);
+      await onSelect(selected ? 0 : full, retry.current);
       retry.current = false;
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return onSessionEnded();
