@@ -2,6 +2,7 @@ import { HttpStatus } from '@nestjs/common';
 import { z } from 'zod';
 import { AppException } from '../common/app-exception';
 import { Prisma, type Appointment, type Location } from '../generated/prisma/client';
+import { visitPrice } from '../scheduling/happy-hours';
 import { localToday } from '../scheduling/time';
 import { versionConflict } from './appointment-writer';
 
@@ -76,6 +77,18 @@ async function movement(
   });
 }
 
+const sumOf = (services: { priceGrosze: number }[]) =>
+  services.reduce((sum, service) => sum + service.priceGrosze, 0);
+
+/** The price before happy hours once the services added at checkout come off again. */
+function listPriceWithout(visit: Visit, extrasGrosze: number) {
+  if (visit.listPriceGrosze === null) return null;
+  const listPriceGrosze = visit.listPriceGrosze - extrasGrosze;
+  const booked = visitPrice(listPriceGrosze, visit.happyHourPercent).priceGrosze;
+  // A visit paid before the added services were counted in this price keeps it as it is.
+  return booked === visit.priceGrosze - extrasGrosze ? listPriceGrosze : visit.listPriceGrosze;
+}
+
 /** Called after the versioned payment update has locked the visit. Recompute the amount on the server. */
 export async function checkout(
   tx: Tx,
@@ -83,9 +96,12 @@ export async function checkout(
   input: z.infer<typeof checkoutSchema>,
   userId: string,
 ) {
+  if (visit.promoCodeId && input.discountGrosze)
+    throw new AppException(HttpStatus.CONFLICT, 'PROMO_NOT_COMBINABLE', 'One discount per visit');
   const services = await extraServices(tx, visit, input.serviceIds);
   if (services.length !== input.serviceIds.length) throw versionConflict();
-  const priceGrosze = visit.priceGrosze + services.reduce((s, p) => s + p.priceGrosze, 0);
+  const extrasGrosze = sumOf(services);
+  const priceGrosze = visit.priceGrosze + extrasGrosze;
   const discountGrosze = visit.discountGrosze + input.discountGrosze;
   const { productsGrosze, voucherGrosze } = await checkoutLines(tx, visit.id);
   const serviceDue = priceGrosze - discountGrosze - visit.bonusServiceGrosze - voucherGrosze;
@@ -146,7 +162,11 @@ export async function checkout(
     tipMethod: tipGrosze ? paymentMethod : null,
     tipPaidOut: !!input.payTipNow,
   } as const;
-  await tx.appointment.update({ where: { id: visit.id }, data });
+  // Happy hours cover only the booked service: added ones cost the same before and after them,
+  // so what happy hours took off stays the difference between the two prices.
+  const listPriceGrosze =
+    visit.listPriceGrosze === null ? null : visit.listPriceGrosze + extrasGrosze;
+  await tx.appointment.update({ where: { id: visit.id }, data: { ...data, listPriceGrosze } });
   return data;
 }
 
@@ -169,11 +189,12 @@ export async function undoCheckout(tx: Tx, visit: Visit, userId: string) {
     }
   }
   if (visit.tipPaidOut) await movement(tx, visit, userId, visit.tipGrosze, 'in');
-  const extras = visit.checkoutServices as { priceGrosze: number }[];
+  const extrasGrosze = sumOf(visit.checkoutServices as { priceGrosze: number }[]);
   await tx.appointment.update({
     where: { id: visit.id },
     data: {
-      priceGrosze: { decrement: extras.reduce((s, p) => s + p.priceGrosze, 0) },
+      priceGrosze: { decrement: extrasGrosze },
+      listPriceGrosze: listPriceWithout(visit, extrasGrosze),
       discountGrosze: { decrement: visit.checkoutDiscountGrosze },
       checkoutServices: Prisma.DbNull,
       checkoutMethod: null,

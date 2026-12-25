@@ -702,6 +702,7 @@ model Location {
   staffMembers        StaffMember[]
   appointments        Appointment[]
   happyHours          HappyHour[]
+  promoCodes          PromoCode[]
   timeBlocks          TimeBlock[]
   serviceCategories   ServiceCategory[]
   photos              Photo[]
@@ -995,6 +996,25 @@ model TimeBlock {
   @@map("time_block")
 }
 
+model PromoCode {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  locationId      String    @map("location_id") @db.Uuid
+  code            String    @db.VarChar(20)
+  percent         Int?
+  amountGrosze    Int?      @map("amount_grosze")
+  serviceIds      String[]  @map("service_ids") @db.Uuid
+  validUntil      DateTime? @map("valid_until") @db.Date
+  stoppedAt       DateTime? @map("stopped_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  version         Int       @default(1)
+
+  location        Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  visits          Appointment[]
+
+  @@unique([locationId, code])
+  @@map("promo_code")
+}
+
 /// Task 16: the salon's "happy hours" — a lower price on chosen weekdays and hours, for all or
 /// some staff members and services. The best matching rule sets the price of a new visit.
 model HappyHour {
@@ -1124,7 +1144,12 @@ model Appointment {
   staffChosenByClient Boolean           @default(false) @map("staff_chosen_by_client")
   /// Snapshot at booking time; later price changes do not affect it.
   priceGrosze         Int               @map("price_grosze")
-  /// Task 10d: what the client's loyalty coupons take off the price (0 = none).
+  /// Keep the displayed code and amount independent of edits and checkout additions.
+  promoCodeId         String?           @map("promo_code_id") @db.Uuid
+  promoCode           PromoCode?        @relation(fields: [promoCodeId], references: [id], onDelete: NoAction)
+  promoCodeText       String?           @map("promo_code_text") @db.VarChar(20)
+  promoDiscountGrosze Int               @default(0) @map("promo_discount_grosze")
+  /// Total discount on the visit, including any promotional code.
   /// The client pays priceGrosze - discountGrosze; loyalty is earned on that.
   discountGrosze      Int               @default(0) @map("discount_grosze")
   /// Task 10e: the part of discountGrosze that is the client's tier discount (0 = none), with
@@ -1138,6 +1163,11 @@ model Appointment {
   /// before it and the percentage, as they were at booking time.
   listPriceGrosze     Int?              @map("list_price_grosze")
   happyHourPercent    Int?              @map("happy_hour_percent")
+
+  /// The happy-hour discount a promo code replaced: priceGrosze is the full price meanwhile. It
+  /// comes back when the discounts used instead of it are gone or worth less.
+  replacedHappyHourPercent Int? @map("replaced_happy_hour_percent")
+
   note                String?
   /// Task 80: the client's wishes for this visit (seen like the visit note).
   wishMood            VisitMood?        @map("wish_mood")

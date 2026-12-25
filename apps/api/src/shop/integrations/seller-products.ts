@@ -18,7 +18,8 @@ export interface SellerProductInput {
   priceGrosze: number;
   currency: string;
   stockQuantity: number | null;
-  /** "też online w Sklepie"; it is always on the salon's own page. */
+  /** Where clients see a new product. On one already there `false` hides nothing. */
+  inSalonShop: boolean;
   online: boolean;
   /** Written as the note of stock changes: "Base" or "Plik". */
   source: string;
@@ -57,7 +58,7 @@ export const cut = (value: string, max: number) => value.trim().slice(0, max).tr
 /**
  * One imported product becomes (or renews) the salon's product: the product imported before
  * from the same place, or the salon's own product with the same code, or a new one; joined to
- * the platform card with the same EAN, or to a new card. On the salon's page; online if asked.
+ * the platform card with the same EAN, or to a new card.
  */
 export async function upsertSellerProduct(
   prisma: PrismaService,
@@ -99,7 +100,13 @@ export async function upsertSellerProduct(
             return null;
           }
         }
-        const market = await productMarket(tx, locationId, existing, p.currency);
+        // The salon's own market first: without one no product can be written and the import stops.
+        const market = await productMarket(tx, locationId, null, p.currency);
+        if (
+          existing &&
+          (existing.country !== market.country || existing.currency !== market.currency)
+        )
+          throw new AppException(409, 'OTHER_MARKET', 'Product market does not match the salon');
         // Another imported product of this salon already carries the code: this one goes without it.
         const code = found?.matchedEan ?? p.ean;
         const barcodeFree =
@@ -142,8 +149,8 @@ export async function upsertSellerProduct(
           barcode,
           externalRef: p.externalRef,
           catalogProductId,
-          inSalonShop: true,
-          inMarketplace: p.online,
+          inSalonShop: p.inSalonShop || !!existing?.inSalonShop,
+          inMarketplace: p.online || !!existing?.inMarketplace,
         } satisfies Prisma.ProductUncheckedUpdateInput;
         if (existing) {
           const changes = { ...managed.forProduct(data), externalRef: p.externalRef };
@@ -180,6 +187,17 @@ export async function upsertSellerProduct(
   // Throw outside the transaction so the review survives the rejected write.
   if (!result) throw new AppException(409, 'CATALOG_REVIEW', 'EAN submitted for review');
   return result;
+}
+
+/** Errors about one product only: the import skips it (nothing of it is written) and goes on. */
+export const PRODUCT_CONFLICTS = ['CARD_UNLINKED', 'CATALOG_REVIEW', 'OTHER_MARKET'] as const;
+
+/** Why this product was refused; any other error stops the import. */
+export function productConflict(error: unknown): (typeof PRODUCT_CONFLICTS)[number] {
+  const reason =
+    error instanceof AppException && PRODUCT_CONFLICTS.find((code) => code === error.code);
+  if (!reason) throw error;
+  return reason;
 }
 
 /** The pieces the seller's system reports, written down as a correction (task 440's history). */

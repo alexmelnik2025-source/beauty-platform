@@ -91,6 +91,9 @@ export type ShippingBody = ShippingAddress & {
 };
 export type ShopCategory = ShopProduct['category'];
 
+/** A visit as every client sees it, signed in or by the link of the booking. */
+export type BookedVisit = BookingConfirmed['appointment'];
+
 /** Contact details the booking asks for (the same form as the web booking page). */
 export interface BookingContact {
   name: string;
@@ -400,6 +403,30 @@ export class ClientApi {
     );
   }
 
+  /**
+   * The visit behind its "manage" token, for a client without a session: the same calls as for
+   * a signed-in client's visit, so the screens share one code (the id is in the token).
+   */
+  byManageToken(manageToken: string) {
+    const path = `/v1/public/appointments/${encodeURIComponent(manageToken)}`;
+    return {
+      appointment: () => this.call<BookedVisit>('GET', path),
+      cancel: (_id: string, key: string) =>
+        this.call<BookedVisit>('POST', `${path}/cancel`, {}, undefined, {
+          'idempotency-key': key,
+        }),
+      reschedule: (_id: string, start: string, key: string) =>
+        this.call<BookedVisit>('POST', `${path}/reschedule`, { start }, undefined, {
+          'idempotency-key': key,
+        }),
+      visitProducts: () => this.call<VisitProducts>('GET', `${path}/products`),
+      reserveProduct: (_id: string, productId: string, quantity = 1) =>
+        this.call<VisitProducts>('POST', `${path}/products`, { productId, quantity }),
+      unreserveProduct: (_id: string, reservationId: string) =>
+        this.call<VisitProducts>('DELETE', `${path}/products/${encodeURIComponent(reservationId)}`),
+    };
+  }
+
   /** Task Q3: takes a product back, until the visit starts. */
   unreserveProduct(id: string, reservationId: string): Promise<VisitProducts> {
     return this.authed<VisitProducts>(
@@ -494,7 +521,7 @@ export class ClientApi {
    * (the salon's local date). Public: the same answer the booking page gets.
    */
   freeTimes(
-    visit: ClientAppointment,
+    visit: Pick<BookedVisit, 'service' | 'staff' | 'salon'>,
     from: string,
     days: number = MOVE_DAYS,
   ): Promise<Availability> {

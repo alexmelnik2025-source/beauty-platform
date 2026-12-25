@@ -277,7 +277,6 @@ export const sq: Dictionary = {
     badPhone: 'Shkruani një numër telefoni, p.sh. 069 123 4567.',
     badEmail: 'Shkruani një adresë emaili, p.sh. arta@example.com.',
     termsNeeded: 'Shënoni që pranoni kushtet e rezervimit.',
-    inVisits: 'Takimi është tashmë te “Takimet e mia”.',
     noCodeNeeded: 'Jeni identifikuar — nuk nevojitet kod.',
     toVisits: 'Takimet e mia',
     signInLead:
@@ -318,7 +317,7 @@ export const sq: Dictionary = {
     confirm: 'Konfirmo rezervimin',
     resend: 'Ridërgo kodin',
     doneTitle: 'Shihemi së shpejti!',
-    doneLead: 'Rezervimi juaj është konfirmuar. Ju dërguam detajet me email.',
+    doneLead: 'Ju dërguam detajet me email',
     manage: 'Ndrysho ose anulo',
     salonClosed: 'Ky sallon nuk pranon rezervime online tani.',
     changeTime: 'Ndrysho',

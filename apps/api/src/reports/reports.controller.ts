@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   ParseUUIDPipe,
   Post,
   Put,
@@ -15,6 +16,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiExcludeEndpoint,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
@@ -41,6 +43,9 @@ import {
 } from './reports.responses';
 import {
   closeTillSchema,
+  rateChangeSchema,
+  dayMoneyQuery,
+  type RateChange,
   reportQuerySchema,
   staffCommissionSchema,
   tillCloseQuerySchema,
@@ -145,9 +150,9 @@ export class ReportsController {
     @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', locationIdPipe) locationId: string,
-    @Query(new ZodValidationPipe(tillCloseQuerySchema)) query: TillCloseQuery,
+    @Query(new ZodValidationPipe(dayMoneyQuery)) query: TillCloseQuery & { withSteps?: string },
   ) {
-    return this.reports.daySummary(m, auth.userId, locationId, query.date);
+    return this.reports.daySummary(m, auth.userId, locationId, query.date, query.withSteps === '1');
   }
 
   @Get('visits-csv')
@@ -363,6 +368,29 @@ export class ReportsController {
     return this.till.removeMovement(m, locationId, movementId);
   }
 
+  // Private business app views. Keep the existing fixed commission API unchanged.
+  @Get('rate-steps')
+  @ApiExcludeEndpoint()
+  rates(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+  ) {
+    return this.commissions.rates(m, auth.userId, locationId);
+  }
+
+  @Patch('commissions/:staffId')
+  @ApiExcludeEndpoint()
+  updateRates(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Param('staffId', staffIdPipe) staffId: string,
+    @Body(new ZodValidationPipe(rateChangeSchema)) body: RateChange,
+  ) {
+    return this.commissions.set(m, auth.userId, locationId, staffId, body, true);
+  }
+
   @Get('commissions')
   @ApiOperation({
     summary: '"Prowizje": the commission of every specialist of the location',
@@ -382,7 +410,7 @@ export class ReportsController {
   @ApiOperation({
     summary: "Set or remove (null) a specialist's commission in percent",
     description:
-      'Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is.',
+      'Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.',
   })
   @ApiZodBody(staffCommissionSchema)
   @ApiZodResponse(staffCommissionsSchema)

@@ -315,3 +315,16 @@ it('keeps ordinary items separate in a mixed Market pickup and rejects guest att
     sellerId,
   });
 });
+
+it('erasing the client removes the picks with the fingerprint of the e-mail', async () => {
+  await share().expect(201);
+  const selection = await read();
+  const order = await buy(selection.id).expect(201);
+  const { version } = await ctx.prisma.customer.findUniqueOrThrow({ where: { id: customerId } });
+  const erase = base.replace(/\/locations\/.*/, '/customers/' + customerId + '/anonymize');
+  await ctx.http().post(erase).set(owner.auth).send({ version }).expect(200);
+  expect(await ctx.prisma.recommendation.count()).toBe(0);
+  expect(await ctx.prisma.recommendationItem.count()).toBe(0);
+  // The sale itself stays in the shop's records.
+  expect(await ctx.prisma.shopOrderItem.count({ where: { orderId: order.body.id } })).toBe(1);
+});

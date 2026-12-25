@@ -4,17 +4,19 @@ import { simpleShopWords } from './simpleShopWords';
 import { withNetworkTimeout } from './HistoryScreen';
 import { screenRead } from '../network';
 import { FormScrollView as ScrollView } from '../FormScrollView';
-import { useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import type { BusinessApi, Location, Locale } from '../api';
 import { canSeeBase } from '../baseStatus';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
-import { Button, Card, colors, ErrorText, Heading } from '../ui';
+import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { SellerProfileCard } from './SellerProfileCard';
 import { ShippingSettingsCard } from './ShippingSettingsCard';
-import { BaseStatusCard } from './BaseStatusCard';
+import { importWords } from './importWords';
 import type { SalonChoice } from './SalonsScreen';
+
+const ProductImportScreen = lazy(() => import('./ProductImportScreen'));
 
 export function ShopSettingsScreen({
   locale,
@@ -25,6 +27,7 @@ export function ShopSettingsScreen({
   onBack,
   header,
   onSynced,
+  openImport = false,
 }: {
   locale: Locale;
   api: BusinessApi;
@@ -33,8 +36,11 @@ export function ShopSettingsScreen({
   canEdit: boolean;
   onBack: () => void;
   header?: ReactNode;
+  openImport?: boolean;
   onSynced?: () => void;
 }) {
+  const [importing, setImporting] = useState(openImport);
+  const w = importWords[locale];
   const m = t.businessMenu;
   const key = JSON.stringify([salon.orgId, salon.locationId]);
   const [loaded, setLoaded] = useState<{ key: string; location: Location } | null>(null);
@@ -78,13 +84,32 @@ export function ShopSettingsScreen({
     },
     onRefresh: () => retry((n) => n + 1),
   };
-  return (
+  const content = (
     <ScrollView
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={{ padding: 16, gap: 12 }}
     >
       {header ?? <Button kind="link" label={t.shop.back} onPress={onBack} />}
       {!header && <Heading>{m.shopSettings}</Heading>}
+      {canSeeBase(salon.role) && (
+        <Card>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={w.entry}
+            accessibilityHint={w.hint}
+            onPress={() => setImporting(true)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: '600', fontSize: 16, color: colors.ink }}>{w.entry}</Text>
+              <Text style={{ fontSize: 14, color: colors.muted }}>{w.hint}</Text>
+            </View>
+            <Text aria-hidden style={{ fontSize: 22, color: colors.muted }}>
+              ›
+            </Text>
+          </Pressable>
+        </Card>
+      )}
       {!location && loading && (
         <Text role="status" accessibilityLiveRegion="polite">
           {t.loading}
@@ -108,9 +133,6 @@ export function ShopSettingsScreen({
           <Text style={{ color: colors.ink }}>{shopPolicyWords[locale].info}</Text>
         </View>
       )}
-      {canSeeBase(salon.role) && (
-        <BaseStatusCard api={api} t={t} salon={salon} onSynced={onSynced ?? (() => {})} />
-      )}
       {settings && (
         <Card key={key}>
           <ShippingSettingsCard {...settings} />
@@ -129,5 +151,23 @@ export function ShopSettingsScreen({
         </Card>
       )}
     </ScrollView>
+  );
+  return (
+    <>
+      {content}
+      {importing && canSeeBase(salon.role) && (
+        <Suspense fallback={<Text role="status">{t.loading}</Text>}>
+          <ProductImportScreen
+            key={key}
+            api={api}
+            salon={salon}
+            t={t}
+            locale={locale}
+            onClose={() => setImporting(false)}
+            onSynced={onSynced}
+          />
+        </Suspense>
+      )}
+    </>
   );
 }

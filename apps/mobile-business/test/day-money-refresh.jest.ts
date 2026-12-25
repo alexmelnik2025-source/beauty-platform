@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { act, createElement, type ReactNode } from 'react';
 import { ApiError, BusinessApi, type DaySummary } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
+import * as rateStepsApi from '../src/rateStepsApi';
 import { DaySummaryPanel } from '../src/screens/DaySummaryPanel';
 import type { SalonChoice } from '../src/screens/SalonsScreen';
 
@@ -88,7 +89,7 @@ beforeEach(async () => {
   });
   reads = [];
   jest
-    .spyOn(api, 'daySummary')
+    .spyOn(rateStepsApi, 'readDayMoney')
     .mockImplementation(
       () => new Promise((resolve, reject) => void reads.push({ resolve, reject })),
     );

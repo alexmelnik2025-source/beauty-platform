@@ -1,3 +1,5 @@
+import { readDayMoney, type DayMoneyData } from '../rateStepsApi';
+import { rateStepWords } from './rateStepWords';
 import {
   useContext,
   useEffect,
@@ -51,15 +53,14 @@ function DaySummaryReport({
 }) {
   // The initial read also serves the first expansion. Reopening refreshes the receipts.
   const [open, setOpen] = useState<boolean | undefined>(undefined);
-  const [report, setReport] = useState<DaySummary | null>(null);
+  const [report, setReport] = useState<DayMoneyData | null>(null);
   const [failure, setFailure] = useState('');
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
     setLoading(true);
-    api
-      .daySummary(salon.orgId, salon.locationId, date)
+    readDayMoney(api, salon, date)
       .then((data) => {
         if (!active) return;
         setLoading(false);
@@ -194,7 +195,12 @@ function DaySummaryReport({
                         {person.commissionPercent == null
                           ? t.reports.commissionNone
                           : person.commissionPercent.toLocaleString(locale) + '%'}
-                        ) · {money(person.commissionGrosze)}
+                        ) · {money(person.commissionGrosze - (person.monthTopUpGrosze ?? 0))}
+                      </Text>
+                    )}
+                    {!!person.monthTopUpGrosze && (
+                      <Text>
+                        {rateStepWords[locale].topUp} · {money(person.monthTopUpGrosze)}
                       </Text>
                     )}
                     {productLabel && (

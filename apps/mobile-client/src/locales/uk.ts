@@ -279,7 +279,6 @@ export const uk: Dictionary = {
     badPhone: 'Вкажіть номер телефону, напр. 600 100 200.',
     badEmail: 'Введіть адресу пошти, наприклад anna@example.com.',
     termsNeeded: 'Позначте згоду з правилами запису.',
-    inVisits: 'Візит уже в «Моїх візитах».',
     noCodeNeeded: 'Ви увійшли — код не потрібен.',
     toVisits: 'Мої візити',
     signInLead:
@@ -320,7 +319,7 @@ export const uk: Dictionary = {
     confirm: 'Підтвердити запис',
     resend: 'Надіслати код знову',
     doneTitle: 'До зустрічі!',
-    doneLead: 'Запис підтверджено. Деталі надіслали поштою.',
+    doneLead: 'Деталі надіслали поштою',
     manage: 'Змінити або скасувати запис',
     salonClosed: 'Цей салон зараз не приймає онлайн-записи.',
     changeTime: 'Змінити',

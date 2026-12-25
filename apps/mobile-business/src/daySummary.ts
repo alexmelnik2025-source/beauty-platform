@@ -1,3 +1,4 @@
+import type { DayMoneyData } from './rateStepsApi';
 import type { Locale, DaySummary } from './api';
 
 import { percentText } from './commissions';
@@ -27,12 +28,13 @@ export function salonShare(report: DaySummary) {
 
 // Receipts belong to the visit. Sales and commissions belong to the credited seller.
 // Only tips still due enter the payout, so include those on both sides of the balance.
-export function dayMoney(people: DaySummary['staff'], unassigned = 0) {
+export function dayMoney(people: DayMoneyData['staff'], unassigned = 0) {
   let services = 0,
     products = unassigned,
     visits = 0,
     quantity = 0;
-  let servicePay = 0,
+  let monthTopUp = 0,
+    servicePay = 0,
     productPay = 0,
     payout = 0,
     tips = 0;
@@ -43,6 +45,7 @@ export function dayMoney(people: DaySummary['staff'], unassigned = 0) {
     }
     products += person.productsGrosze;
     quantity += person.productsQuantity;
+    monthTopUp += person.monthTopUpGrosze ?? 0;
     servicePay += person.commissionGrosze ?? 0;
     productPay += person.productCommissionGrosze ?? 0;
     payout += person.payoutGrosze ?? 0;
@@ -55,7 +58,8 @@ export function dayMoney(people: DaySummary['staff'], unassigned = 0) {
     products,
     visits,
     quantity,
-    servicePay,
+    servicePay: servicePay - monthTopUp,
+    monthTopUp,
     productPay,
     payout,
     dueTips,

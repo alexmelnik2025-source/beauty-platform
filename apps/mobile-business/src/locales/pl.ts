@@ -1375,6 +1375,8 @@ export const pl = {
     commissionsView: 'Zobacz prowizje',
     commissionsSet: 'Ustaw prowizje',
     commissionsHide: 'Zwiń prowizje',
+    commissionStepsSet:
+      'Ten specjalista ma procent według obrotu. Zmienisz go w „Zespół i grafik”.',
     commissionsSetHint:
       'Od 0 do 100, np. 40 albo 42,5. Puste pole — bez prowizji. Widzą to tylko właściciel i menedżerowie; specjalista z wglądem we własne wyniki widzi tylko swoją.',
     commissionServices: 'Usługi',

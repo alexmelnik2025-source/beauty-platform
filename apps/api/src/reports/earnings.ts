@@ -20,13 +20,15 @@ export function payouts(
     completed: number;
     revenueGrosze: number;
     commissionPermille: number | null;
+    commissionGrosze?: number | null;
     productCommissionPermille: number;
   }[],
   tipsByStaff: Map<string, number>,
   productsByStaff: Map<string, number> = new Map(),
 ): SalonReport['payouts'] {
   return staff.map((s) => {
-    const commission = commissionGrosze(s.revenueGrosze, s.commissionPermille) ?? 0;
+    const commission =
+      s.commissionGrosze ?? commissionGrosze(s.revenueGrosze, s.commissionPermille) ?? 0;
     const products = productsByStaff.get(s.id) ?? 0;
     const productCommission = commissionGrosze(products, s.productCommissionPermille) ?? 0;
     const tips = tipsByStaff.get(s.id) ?? 0;

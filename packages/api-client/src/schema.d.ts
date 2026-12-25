@@ -1160,6 +1160,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/promo-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PromoCodesController_list"];
+        put?: never;
+        post: operations["PromoCodesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/promo-codes/{promoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PromoCodesController_edit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/promo-codes/{promoId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PromoCodesController_stop"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/staff-prices": {
         parameters: {
             query?: never;
@@ -1251,6 +1299,22 @@ export interface paths {
          * @description Call again to resend (at most 3 codes per hold). The code never outlives the hold. codeChannel=sms sends it to the phone when the salon page lists sms in codeChannels; an SMS code confirms the phone, not the email (no "My visits" sign-in on confirm).
          */
         post: operations["PublicBookingController_sendCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/holds/{holdId}/promo-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PublicBookingController_previewPromo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2786,6 +2850,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/holds/{holdId}/promo-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientController_previewPromo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/holds/{holdId}/confirm": {
         parameters: {
             query?: never;
@@ -3002,6 +3082,22 @@ export interface paths {
         };
         get?: never;
         put: operations["ClientController_reserveBonus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/appointments/{id}/promo-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ClientController_usePromo"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4249,7 +4345,7 @@ export interface paths {
         put?: never;
         /**
          * Step 3: import the ticked products (up to 200 at once)
-         * @description Each becomes the salon’s product on its booking page ("Produkty salonu"); `online: true` also shows it in "Sklep". Joined to the platform card with the same EAN, or a new card is made. Importing again renews the price, stock and code. Nothing else is published.
+         * @description Each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing. Joined to the platform card with the same EAN, or a new card is made. Importing again renews the price, stock and code. Nothing else is published.
          */
         post: operations["ShopIntegrationsController_import"];
         delete?: never;
@@ -4369,7 +4465,7 @@ export interface paths {
         put?: never;
         /**
          * Import the ticked rows of a sent file (up to 500 at once)
-         * @description Like the Base import: each becomes the salon’s product ("Produkty salonu"); `online: true` also shows it in "Sklep"; joined to the card with the same EAN or a new card is made; importing again renews price, stock and code. A file older than a day → 404.
+         * @description Like the Base import: each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing; joined to the card with the same EAN or a new card is made; importing again renews price, stock and code. A file older than a day → 404.
          */
         post: operations["ShopFeedController_import"];
         delete?: never;
@@ -4772,7 +4868,7 @@ export interface paths {
         get?: never;
         /**
          * Set or remove (null) a specialist's commission in percent
-         * @description Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is.
+         * @description Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.
          */
         put: operations["ReportsController_setCommission"];
         post?: never;
@@ -5205,6 +5301,11 @@ export interface components {
             locationId: string;
             /** @enum {string} */
             status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+            promoCode?: {
+                code: string;
+                currency: string;
+                discountGrosze: number;
+            };
             /**
              * @description online = booked by the client, manual = by the salon
              * @enum {string}
@@ -5238,7 +5339,7 @@ export interface components {
             } | null;
             /** @description Hundredths of the location currency; null when a staff member may not see prices */
             priceGrosze: number | null;
-            /** @description What loyalty coupons take off priceGrosze (the client pays the difference); null when prices are hidden */
+            /** @description Total discount taken off priceGrosze (the client pays the difference); null when prices are hidden */
             discountGrosze: number | null;
             /** @description Loyalty coupons used on this visit (task 10d) */
             coupons: {
@@ -5317,6 +5418,11 @@ export interface components {
             locationId: string;
             /** @enum {string} */
             status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+            promoCode?: {
+                code: string;
+                currency: string;
+                discountGrosze: number;
+            };
             /**
              * @description online = booked by the client, manual = by the salon
              * @enum {string}
@@ -5350,7 +5456,7 @@ export interface components {
             } | null;
             /** @description Hundredths of the location currency; null when a staff member may not see prices */
             priceGrosze: number | null;
-            /** @description What loyalty coupons take off priceGrosze (the client pays the difference); null when prices are hidden */
+            /** @description Total discount taken off priceGrosze (the client pays the difference); null when prices are hidden */
             discountGrosze: number | null;
             /** @description Loyalty coupons used on this visit (task 10d) */
             coupons: {
@@ -5456,6 +5562,11 @@ export interface components {
             locationId: string;
             /** @enum {string} */
             status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+            promoCode?: {
+                code: string;
+                currency: string;
+                discountGrosze: number;
+            };
             /**
              * @description online = booked by the client, manual = by the salon
              * @enum {string}
@@ -5489,7 +5600,7 @@ export interface components {
             } | null;
             /** @description Hundredths of the location currency; null when a staff member may not see prices */
             priceGrosze: number | null;
-            /** @description What loyalty coupons take off priceGrosze (the client pays the difference); null when prices are hidden */
+            /** @description Total discount taken off priceGrosze (the client pays the difference); null when prices are hidden */
             discountGrosze: number | null;
             /** @description Loyalty coupons used on this visit (task 10d) */
             coupons: {
@@ -5617,10 +5728,10 @@ export interface components {
             skipped: {
                 externalId: string;
                 /**
-                 * @description Not in the chosen catalogue, no price in the group, or no name
+                 * @description Not in the chosen catalogue, no price in the group, no name, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s
                  * @enum {string}
                  */
-                reason: "NOT_IN_BASE" | "NO_PRICE" | "NO_NAME";
+                reason: "NOT_IN_BASE" | "NO_PRICE" | "NO_NAME" | "CARD_UNLINKED" | "CATALOG_REVIEW" | "OTHER_MARKET";
             }[];
         };
         BaseIntegration: {
@@ -5751,6 +5862,11 @@ export interface components {
                 id: string;
                 /** @enum {string} */
                 status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+                promoCode?: {
+                    code: string;
+                    currency: string;
+                    discountGrosze: number;
+                };
                 start: string;
                 end: string;
                 /** @description Location-local date, YYYY-MM-DD */
@@ -5897,6 +6013,11 @@ export interface components {
                 locationId: string;
                 /** @enum {string} */
                 status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+                promoCode?: {
+                    code: string;
+                    currency: string;
+                    discountGrosze: number;
+                };
                 /**
                  * @description online = booked by the client, manual = by the salon
                  * @enum {string}
@@ -5930,7 +6051,7 @@ export interface components {
                 } | null;
                 /** @description Hundredths of the location currency; null when a staff member may not see prices */
                 priceGrosze: number | null;
-                /** @description What loyalty coupons take off priceGrosze (the client pays the difference); null when prices are hidden */
+                /** @description Total discount taken off priceGrosze (the client pays the difference); null when prices are hidden */
                 discountGrosze: number | null;
                 /** @description Loyalty coupons used on this visit (task 10d) */
                 coupons: {
@@ -6087,6 +6208,11 @@ export interface components {
             id: string;
             /** @enum {string} */
             status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+            promoCode?: {
+                code: string;
+                currency: string;
+                discountGrosze: number;
+            };
             start: string;
             end: string;
             /** @description Location-local date, YYYY-MM-DD */
@@ -6174,6 +6300,11 @@ export interface components {
                 id: string;
                 /** @enum {string} */
                 status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+                promoCode?: {
+                    code: string;
+                    currency: string;
+                    discountGrosze: number;
+                };
                 start: string;
                 end: string;
                 /** @description Location-local date, YYYY-MM-DD */
@@ -8521,11 +8652,37 @@ export interface components {
                 quantity: number;
             }[];
         };
+        PromoCodeList: {
+            code: string;
+            percent: number | null;
+            amountGrosze: number | null;
+            serviceIds: string[];
+            /** Format: date */
+            validUntil: string | null;
+            version: number;
+            /** Format: uuid */
+            id: string;
+            uses: number;
+            /** @enum {string} */
+            status: "active" | "stopped" | "expired";
+        }[];
+        PromoQuote: {
+            code: string;
+            currency: string;
+            discountGrosze: number;
+            priceGrosze: number;
+            totalGrosze: number;
+        };
         /** @description An appointment as the client sees it */
         PublicAppointment: {
             id: string;
             /** @enum {string} */
             status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+            promoCode?: {
+                code: string;
+                currency: string;
+                discountGrosze: number;
+            };
             start: string;
             end: string;
             /** @description Location-local date, YYYY-MM-DD */
@@ -9049,7 +9206,7 @@ export interface components {
                 cancelledByClient: number;
                 /** @description Task 219: visits the salon cancelled */
                 cancelledBySalon: number;
-                /** @description Task 373: the specialist's "Prowizja" (e.g. 45.5); null = not set */
+                /** @description Task 373: the specialist's "Prowizja" (e.g. 45.5); null = not set, or no single percent gives commissionGrosze (steps by monthly revenue) */
                 commissionPercent: number | null;
                 /** @description Task 373: revenue × commission, rounded to whole hundredths; tips not included, in hundredths of the salon currency */
                 commissionGrosze: number | null;
@@ -9564,7 +9721,7 @@ export interface components {
                 servicesCount: number;
                 /** @description What their paid visits brought (price minus discounts), in hundredths of the salon currency */
                 revenueGrosze: number;
-                /** @description null = commission not set */
+                /** @description null = not set, or no single percent gives commissionGrosze (steps by monthly revenue) */
                 commissionPercent: number | null;
                 /** @description revenue × commission, rounded once to whole hundredths for the period; 0 when not set, in hundredths of the salon currency */
                 commissionGrosze: number;
@@ -9986,10 +10143,10 @@ export interface components {
             skipped: {
                 key: string;
                 /**
-                 * @description Not in the file, no price, or a price in another currency than the salon’s
+                 * @description Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s
                  * @enum {string}
                  */
-                reason: "NOT_IN_FEED" | "NO_PRICE" | "OTHER_CURRENCY";
+                reason: "NOT_IN_FEED" | "NO_PRICE" | "PRICE_UNCLEAR" | "OTHER_CURRENCY" | "CARD_UNLINKED" | "CATALOG_REVIEW" | "OTHER_MARKET";
             }[];
         };
         ShopFeedPreview: {
@@ -10005,7 +10162,7 @@ export interface components {
                 ean: string | null;
                 sku: string | null;
                 brand: string | null;
-                /** @description null = no price, or a price in another currency than the salon’s */
+                /** @description null = no price, an unclear price, or a price in another currency than the salon’s */
                 priceGrosze: number | null;
                 /** @description As the file says it; null = not said */
                 currency: string | null;
@@ -13207,6 +13364,119 @@ export interface operations {
             };
         };
     };
+    PromoCodesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoCodeList"];
+                };
+            };
+        };
+    };
+    PromoCodesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    percent: number | null;
+                    amountGrosze: number | null;
+                    serviceIds: string[];
+                    validUntil: string | null;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoCodeList"];
+                };
+            };
+        };
+    };
+    PromoCodesController_edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                promoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    percent: number | null;
+                    amountGrosze: number | null;
+                    serviceIds: string[];
+                    validUntil: string | null;
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoCodeList"];
+                };
+            };
+        };
+    };
+    PromoCodesController_stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                promoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoCodeList"];
+                };
+            };
+        };
+    };
     StaffPricesController_list: {
         parameters: {
             query?: never;
@@ -13373,6 +13643,34 @@ export interface operations {
             };
         };
     };
+    PublicBookingController_previewPromo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                holdId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    holdToken: string;
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoQuote"];
+                };
+            };
+        };
+    };
     PublicBookingController_confirm: {
         parameters: {
             query?: never;
@@ -13403,6 +13701,10 @@ export interface operations {
                         /** @default 1 */
                         quantity?: number;
                     }[];
+                    promoCode?: {
+                        code: string;
+                        expectedTotalGrosze?: number;
+                    };
                 };
             };
         };
@@ -16112,6 +16414,34 @@ export interface operations {
             };
         };
     };
+    ClientController_previewPromo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                holdId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    holdToken: string;
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoQuote"];
+                };
+            };
+        };
+    };
     ClientController_confirmHold: {
         parameters: {
             query?: never;
@@ -16151,6 +16481,10 @@ export interface operations {
                         /** @default 1 */
                         quantity?: number;
                     }[];
+                    promoCode?: {
+                        code: string;
+                        expectedTotalGrosze?: number;
+                    };
                 };
             };
         };
@@ -16411,6 +16745,34 @@ export interface operations {
             content: {
                 "application/json": {
                     amountGrosze: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAppointment"];
+                };
+            };
+        };
+    };
+    ClientController_usePromo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    expectedTotalGrosze?: number;
                 };
             };
         };
@@ -18682,6 +19044,8 @@ export interface operations {
                 "application/json": {
                     items: {
                         externalId: string;
+                        /** @default true */
+                        inSalonShop?: boolean;
                         /** @default false */
                         online?: boolean;
                     }[];
@@ -18840,6 +19204,8 @@ export interface operations {
                     items: {
                         /** @description The row’s id in the file */
                         key: string;
+                        /** @default true */
+                        inSalonShop?: boolean;
                         /** @default false */
                         online?: boolean;
                     }[];

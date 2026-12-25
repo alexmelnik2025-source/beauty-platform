@@ -447,3 +447,49 @@ describe('tier discount on a visit', () => {
     await useTier(olas, olas.version, kasia.auth).expect(404);
   });
 });
+
+it('restricts code management and lets only a better tier replace a service code', async () => {
+  const path = base + '/promo-codes';
+  const terms = {
+    code: 'ZIMA20',
+    percent: 20,
+    amountGrosze: null,
+    serviceIds: [],
+    validUntil: null,
+  };
+  await ctx.http().get(path).set(kasia.auth).expect(403);
+  await ctx.http().post(path).set(kasia.auth).send(terms).expect(403);
+  await ctx.http().post(path).set(owner.auth).send(terms).expect(201);
+  const visit = await booked();
+  const email = 'jan@example.com';
+  await ctx.http().post('/v1/client/auth/code').send({ email, locale: 'pl' }).expect(202);
+  const login = await ctx
+    .http()
+    .post('/v1/client/auth/verify')
+    .send({
+      email,
+      code: ctx.mail.lastTo(email)?.text.match(/\b(\d{6})\b/)?.[1],
+      clientType: 'mobile',
+    })
+    .expect(200);
+  const promo = () =>
+    ctx
+      .http()
+      .put('/v1/client/appointments/' + visit.id + '/promo-code')
+      .set({ Authorization: 'Bearer ' + login.body.token })
+      .send({ code: terms.code });
+  await putTiers(SILVER_GOLD);
+  await useTier(visit, visit.version).expect(200);
+  await promo().expect(200);
+  const current = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } });
+  expect(current).toMatchObject({ discountGrosze: 1600, tierDiscountGrosze: 0, tierName: null });
+  await useTier(visit, current.version).expect(409);
+  await putTiers([{ name: 'Gold', threshold: 0, discountPercent: 30 }]);
+  const larger = await useTier(visit, current.version).expect(200);
+  expect(larger.body).toMatchObject({
+    discountGrosze: 2400,
+    tierDiscount: { discountGrosze: 2400 },
+  });
+  expect(larger.body.promoCode).toBeUndefined();
+  expectError((await promo().expect(409)).body, 'PROMO_BETTER_DISCOUNT');
+});

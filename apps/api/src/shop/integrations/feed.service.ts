@@ -11,7 +11,7 @@ import type {
   ImportFeedInput,
 } from './feed.schemas';
 import { attachImportedPhotos, type CardPicture } from './product-photos';
-import { cut, normalEan, plainText, upsertSellerProduct } from './seller-products';
+import { cut, normalEan, plainText, productConflict, upsertSellerProduct } from './seller-products';
 
 /** The largest file a seller may send. */
 export const MAX_FEED_BYTES = 10 * 1024 * 1024;
@@ -179,7 +179,11 @@ export class ShopFeedService {
       if (priceGrosze === null) {
         result.skipped.push({
           key: item.key,
-          reason: row.price === null ? 'NO_PRICE' : 'OTHER_CURRENCY',
+          reason: row.priceUnclear
+            ? 'PRICE_UNCLEAR'
+            : row.price === null
+              ? 'NO_PRICE'
+              : 'OTHER_CURRENCY',
         });
         continue;
       }
@@ -192,9 +196,14 @@ export class ShopFeedService {
         description: plainText(row.description, 2000),
         priceGrosze,
         stockQuantity: row.stock === null ? null : Math.min(100_000, row.stock),
+        inSalonShop: item.inSalonShop,
         online: item.online,
         source: 'Plik',
-      });
+      }).catch(productConflict);
+      if (typeof outcome === 'string') {
+        result.skipped.push({ key: item.key, reason: outcome });
+        continue;
+      }
       result[outcome.product] += 1;
       if (outcome.card === 'created') result.cardsCreated += 1;
       if (outcome.card === 'matched') result.cardsMatched += 1;

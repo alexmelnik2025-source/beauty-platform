@@ -1,3 +1,4 @@
+import { readRates } from '../rateStepsApi';
 import { TeamRates } from './TeamRates';
 import { rateSummary } from '../commissions';
 import { withNetworkTimeout } from './HistoryScreen';
@@ -94,10 +95,7 @@ export function TeamScreen(props: {
   );
   const rates = useTeamRead(
     useCallback(
-      () =>
-        canManageAccess
-          ? withNetworkTimeout(api.commissions(salon.orgId, salon.locationId))
-          : Promise.resolve(null),
+      () => (canManageAccess ? withNetworkTimeout(readRates(api, salon)) : Promise.resolve(null)),
       [api, salon, canManageAccess],
     ),
     t,
@@ -462,6 +460,7 @@ export function TeamScreen(props: {
               t={t}
               locale={props.locale}
               person={person}
+              hasPlans={!!rates.data?.staff.some((s) => s.ratePlan)}
               onSaved={rates.setData}
             />
           )}

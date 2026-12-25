@@ -118,6 +118,184 @@ describe('Reading product files', () => {
     expect(parsePrice('1,299.50')).toEqual({ price: 1299.5, currency: null });
     expect(parsePrice('abc')).toEqual({ price: null, currency: null });
   });
+
+  it.each([
+    ['49.99', 49.99],
+    ['49,9', 49.9],
+    ['49.9900', 49.99],
+    ['49,9900', 49.99],
+    ['0.999', 0.999],
+    ['1299.000', 1299],
+    ['1299', 1299],
+    ['1 299', 1299],
+    ['1 299,00', 1299],
+    ['1\u00a0299,00 zł', 1299],
+    ['1\u202f299.00', 1299],
+    ['1,299.00', 1299],
+    ['1.299,00', 1299],
+    ['1,299.0000', 1299],
+    ['1.299.000', 1299000],
+    ['1,299,000.50', 1299000.5],
+    ['12 zł', 12],
+    ['49,- zł', 49],
+  ])('reads the price %s', (text, price) => {
+    expect(parsePrice(text)).toMatchObject({ price });
+    expect(parsePrice(text).unclear).toBeUndefined();
+  });
+
+  // One and the same text means 20 zł to one shop and almost 20 000 zł to another.
+  it.each([
+    '19.999',
+    '19,999 zł',
+    '1.299',
+    '49.990',
+    '1,29,00',
+    '12 34',
+    '1.29.99',
+    '10-20',
+    '12 zł / 100 ml',
+  ])('never guesses the price %s', (text) => {
+    expect(parsePrice(text)).toMatchObject({ price: null, unclear: true });
+  });
+
+  it('does not fall back to the regular price when the sale price is unclear', () => {
+    const feed = parseFeed(GOOGLE.replace('59.00 PLN', '1.299 PLN'));
+    expect(feed.rows[0]).toMatchObject({ price: null, priceUnclear: true });
+  });
+});
+
+const table = (...rows: string[][]) =>
+  rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n');
+const brief = (text: string) => {
+  const feed = parseFeed(text);
+  return {
+    unreadable: feed.unreadable,
+    rows: feed.rows.map((r) => [r.key, r.name, r.price, r.stock, r.ean, r.imageUrl]),
+  };
+};
+const front = 'https://cdn.example.com/front.jpg';
+const small = 'https://cdn.example.com/small.jpg';
+
+describe('Reading a shop’s own export', () => {
+  it('reads Shopify’s classic columns: variants, a product without options, pictures', () => {
+    const text = table(
+      // prettier-ignore
+      ['Handle', 'Title', 'Body (HTML)', 'Vendor', 'Option1 Name', 'Option1 Value', 'Option2 Name', 'Option2 Value', 'Option3 Name', 'Option3 Value', 'Variant SKU', 'Variant Inventory Tracker', 'Variant Inventory Qty', 'Variant Price', 'Variant Compare At Price', 'Variant Barcode', 'Image Src', 'Image Position', 'Variant Image'],
+      // prettier-ignore
+      ['clay', 'Clay', '<p>Matte</p>', 'Reuzel', 'Size', '100 ml', 'Scent', 'Mint', '', '', 'CL-100', 'shopify', '13', '120.00', '150.00', "'5901234123457", front, '1', ''],
+      // prettier-ignore
+      ['clay', '', '', '', '', '50 ml', '', 'Mint', '', '', 'CL-50', 'shopify', '8', '70.00', '', '', '', '', small],
+      // prettier-ignore
+      ['clay', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'https://cdn.example.com/back.jpg', '2', ''],
+      // prettier-ignore
+      ['comb', 'Comb', '', 'Kent', 'Title', 'Default Title', '', '', '', '', '', '', '0', '24.90', '', '', '', '', ''],
+    );
+    expect(brief(text)).toEqual({
+      unreadable: 0,
+      rows: [
+        ['CL-100', 'Clay · 100 ml · Mint', 120, 13, '5901234123457', front],
+        ['CL-50', 'Clay · 50 ml · Mint', 70, 8, null, small],
+        // Shopify does not count this one: the 0 is not "sold out".
+        ['comb', 'Comb', 24.9, null, null, null],
+      ],
+    });
+    expect(parseFeed(text).rows[1]).toMatchObject({ brand: 'Reuzel', description: '<p>Matte</p>' });
+  });
+
+  it.each(['Barcode', 'Barcodes'])('reads Shopify’s newer columns (%s)', (barcode) => {
+    const text = table(
+      // prettier-ignore
+      ['Title', 'URL handle', 'Description', 'Vendor', 'SKU', barcode, 'Option1 name', 'Option1 value', 'Price', 'Compare-at price', 'Inventory tracker', 'Inventory quantity', 'Product image URL', 'Variant image URL'],
+      // prettier-ignore
+      ['Clay', 'clay', 'Matte', 'Reuzel', 'CL-100', '5901234123457', 'Size', '100 ml', '120.00', '', 'shopify', '13', front, ''],
+      ['', 'clay', '', '', 'CL-50', '', '', '50 ml', '70.00', '', 'shopify', '8', '', small],
+      ['', 'clay', '', '', '', '', '', '', '', '', '', '', small, ''],
+    );
+    expect(brief(text)).toEqual({
+      unreadable: 0,
+      rows: [
+        ['CL-100', 'Clay · 100 ml', 120, 13, '5901234123457', front],
+        ['CL-50', 'Clay · 50 ml', 70, 8, null, small],
+      ],
+    });
+  });
+
+  it('keeps Shopify variants apart when their SKU is missing or shared', () => {
+    const long = 'a-very-long-handle-'.repeat(5);
+    const { unreadable, rows } = brief(
+      table(
+        ['Handle', 'Title', 'Option1 Value', 'Variant SKU', 'Variant Price'],
+        ['wax', 'Wax', 'S', 'W', '10.00'],
+        ['wax', '', 'M', 'W', '11.00'],
+        [long, 'Long', 'S', '', '12.00'],
+        [long, '', 'M', '', '13.00'],
+        ['ghost', '', 'S', 'G', '1.00'],
+      ),
+    );
+    expect(rows.map((r) => r[1])).toEqual(['Wax · S', 'Wax · M', 'Long · S', 'Long · M']);
+    expect(new Set(rows.map((r) => r[0])).size).toBe(4);
+    // The first row of "ghost" was cut out of the file: nobody knows its name.
+    expect(unreadable).toBe(1);
+  });
+
+  // prettier-ignore
+  const WOO = ['ID', 'Type', 'SKU', 'GTIN, UPC, EAN, or ISBN', 'Name', 'Published', 'Description', 'Date sale price starts', 'Date sale price ends', 'In stock?', 'Stock', 'Sale price', 'Regular price', 'Images', 'Parent', 'Attribute 1 name', 'Attribute 1 value(s)'];
+
+  it('reads a WooCommerce export: simple products, variations and their parent', () => {
+    expect(
+      brief(
+        table(
+          WOO,
+          // prettier-ignore
+          ['1', 'simple', 'OIL', '5901234123457', 'Oil', '1', '', '', '', '1', '6', '', '65,00', `${front}, ${small}`, '', '', ''],
+          // prettier-ignore
+          ['2', 'variable', 'CLAY', '', 'Clay', '1', 'Matte', '', '', '1', '9', '', '', front, '', 'Size', '100 ml, 50 ml'],
+          // prettier-ignore
+          ['3', 'variation', 'CLAY-100', '', 'Clay - 100 ml', '1', '', '', '', '1', '4', '99', '120', small, 'CLAY', 'Size', '100 ml'],
+          // prettier-ignore
+          ['4', 'variation, virtual', '', '', 'Clay', '1', '', '', '', '1', 'parent', '', '70.5000', '', 'CLAY', 'Size', '1\\,5 l'],
+          // prettier-ignore
+          ['5', 'variable', '', '', 'Comb', '1', '', '', '', '1', '', '', '', '', '', 'Color', 'Black'],
+          // prettier-ignore
+          ['6', 'variation', '', '', '', '1', '', '', '', '0', '', '', '24.90', '', 'id:5', 'Color', 'Black'],
+        ),
+      ),
+    ).toEqual({
+      unreadable: 0,
+      rows: [
+        ['1', 'Oil', 65, 6, '5901234123457', front],
+        ['3', 'Clay - 100 ml', 99, 4, null, small],
+        ['4', 'Clay · 1,5 l', 70.5, 9, null, front],
+        ['6', 'Comb · Black', 24.9, 0, null, null],
+      ],
+    });
+  });
+
+  it('takes the WooCommerce sale price only while the sale lasts', () => {
+    const row = (id: string, from: string, to: string, sale = '50') =>
+      // prettier-ignore
+      [id, 'simple', '', '', 'Wax ' + id, '1', '', from, to, '1', '', sale, '80', '', '', '', ''];
+    const feed = parseFeed(
+      table(
+        WOO,
+        row('1', '', ''),
+        row('2', '2020-01-01 00:00:00', '2020-02-01 23:59:59'),
+        row('3', '2999-01-01', ''),
+        row('4', '2020-01-01', '2999-01-01'),
+        row('5', '', '01/02/2030'),
+        row('6', '', '', '1.299'),
+      ),
+    );
+    expect(feed.rows.map((r) => r.price)).toEqual([50, 80, 80, 50, null, null]);
+    expect(feed.rows.map((r) => !!r.priceUnclear)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+  });
 });
 
 /** The smallest PNG: 1×1 pixel. */
@@ -224,6 +402,98 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
     expect(
       await ctx.prisma.catalogProduct.findUniqueOrThrow({ where: { id: card.id } }),
     ).toMatchObject({ name: card.name, description: card.description });
+  });
+
+  it('shows new products only where asked, and never hides an imported one', async () => {
+    const res = await send(CSV).expect(201);
+    const seen = async (inSalonShop: boolean, online: boolean) => {
+      await ctx
+        .http()
+        .post(`${feedBase}/${res.body.feedId}/import`)
+        .set(owner.auth)
+        .send({ items: [{ key: 'GR-1', inSalonShop, online }] })
+        .expect(200);
+      return ctx.prisma.product.findMany({
+        where: { locationId },
+        select: { inSalonShop: true, inMarketplace: true },
+      });
+    };
+    expect(await seen(false, false)).toEqual([{ inSalonShop: false, inMarketplace: false }]);
+    expect(await seen(false, true)).toEqual([{ inSalonShop: false, inMarketplace: true }]);
+    expect(await seen(true, false)).toEqual([{ inSalonShop: true, inMarketplace: true }]);
+    expect(await seen(false, false)).toEqual([{ inSalonShop: true, inMarketplace: true }]);
+  });
+
+  it('skips a product whose card was unlinked, says why and imports the rest', async () => {
+    const unlinked = await ctx.prisma.product.create({
+      data: {
+        locationId,
+        name: 'Comb',
+        priceGrosze: 900,
+        stockQuantity: 1,
+        externalRef: 'feed:GR-1',
+        country: 'PL',
+        currency: 'PLN',
+      },
+    });
+    const { body } = await send(CSV + '\r\nBIG-1;Szampon;;19.999;1;;').expect(201);
+    const load = () =>
+      ctx
+        .http()
+        .post(`${feedBase}/${body.feedId}/import`)
+        .set(owner.auth)
+        .send({ items: [{ key: 'GR-1' }, { key: 'BIG-1' }, { key: 'OIL-1' }] })
+        .expect(200);
+    const skipped = [
+      { key: 'GR-1', reason: 'CARD_UNLINKED' },
+      { key: 'BIG-1', reason: 'PRICE_UNCLEAR' },
+    ];
+    const first = await load();
+    shape('ShopFeedImportResult', first.body);
+    expect(first.body).toMatchObject({ created: 1, updated: 0, skipped });
+    expect((await load()).body).toMatchObject({ created: 0, updated: 1, skipped });
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: unlinked.id } })).toEqual(
+      unlinked,
+    );
+    expect(await ctx.prisma.stockMovement.count({ where: { productId: unlinked.id } })).toBe(0);
+    expect(await ctx.prisma.product.count({ where: { locationId } })).toBe(2);
+    expect(await ctx.prisma.catalogProduct.count()).toBe(1);
+  });
+
+  it('skips a product saved for another country or currency, and imports the rest', async () => {
+    const card = await ctx.prisma.catalogProduct.create({ data: { name: 'Comb' } });
+    const foreign = await ctx.prisma.product.create({
+      data: {
+        locationId,
+        name: 'Comb',
+        priceGrosze: 900,
+        stockQuantity: 1,
+        externalRef: 'feed:GR-1',
+        catalogProductId: card.id,
+        country: 'PL',
+        currency: 'EUR',
+      },
+    });
+    const { body } = await send(CSV).expect(201);
+    const load = () =>
+      ctx
+        .http()
+        .post(`${feedBase}/${body.feedId}/import`)
+        .set(owner.auth)
+        .send({ items: [{ key: 'GR-1' }, { key: 'OIL-1' }] });
+    const skipped = [{ key: 'GR-1', reason: 'OTHER_MARKET' }];
+    const first = await load().expect(200);
+    shape('ShopFeedImportResult', first.body);
+    expect(first.body).toMatchObject({ created: 1, updated: 0, skipped });
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: foreign.id } })).toEqual(
+      foreign,
+    );
+    expect(await ctx.prisma.stockMovement.count({ where: { productId: foreign.id } })).toBe(0);
+
+    // The whole salon has no usable market: that is no fault of one product, so the import stops.
+    await ctx.prisma.location.update({ where: { id: locationId }, data: { currency: 'EUR' } });
+    const denied = await load().expect(409);
+    expect(denied.body.error.code).toBe('MARKET_UNAVAILABLE');
   });
 
   it('shows what was read, imports the ticked rows and renews them from a newer file', async () => {

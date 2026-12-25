@@ -299,9 +299,10 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
     await app.getByRole('button', { name: 'Pomiń', exact: true }).click();
     await app.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(app.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
-    await expect(
-      app.getByText('✓ Produkty czekają na Ciebie w salonie: 1. Zapłacisz przy odbiorze.'),
-    ).toBeVisible();
+    const booked = app.getByTestId('booked-products');
+    await expect(booked.getByRole('heading', { name: 'Odłożyliśmy dla Ciebie' })).toBeVisible();
+    await expect(booked.getByText(/ × 1$/)).toBeVisible();
+    await expect(booked.getByText(/, płatność w salonie$/)).toBeVisible();
     await shot(app, 'Q3-move-app-booked');
     await phone.close();
   } finally {

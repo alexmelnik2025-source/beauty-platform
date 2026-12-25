@@ -237,6 +237,8 @@ export const en: Dict = {
       'The client has upcoming visits — cancel them first, then erase the data.',
     CUSTOMER_ANONYMIZED: "This client's data have already been erased.",
     CUSTOMER_EMAIL_EXISTS: 'A client with this email exists.',
+    COMMISSION_STEPS_SET:
+      'This specialist has a percentage by revenue. Change it in the salon app: “Team & hours”.',
     CATEGORY_NAME_TAKEN: 'This name is already taken.',
     INVITATION_EXPIRED: 'This invitation is no longer valid.',
     EMAIL_MISMATCH: 'Sign in with the address the invitation was sent to.',
