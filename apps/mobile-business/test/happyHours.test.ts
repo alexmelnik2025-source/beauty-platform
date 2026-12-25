@@ -36,6 +36,9 @@ describe('happy hours texts', () => {
     expect(namesText([], names, 'wszyscy')).toBe('wszyscy');
     expect(namesText(['s2', 's1'], names, 'wszyscy')).toBe('Marek, Kasia');
     expect(namesText(['gone'], names, 'wszyscy')).toBe('wszyscy');
+    expect(namesText(['s1', 'gone'], names, 'wszyscy', 'Brak usługi w katalogu')).toBe(
+      'Kasia, Brak usługi w katalogu',
+    );
   });
 });
 

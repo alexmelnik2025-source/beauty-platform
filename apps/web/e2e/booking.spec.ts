@@ -2288,10 +2288,10 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       .getByRole('button', { name: /Strzyżenie męskie, Gestalt Barbershop/ })
       .first()
       .click();
-    await expect(phone.getByRole('heading', { name: 'Strzyżenie męskie' })).toBeVisible();
-    await expect(phone.getByText('Kasia', { exact: true })).toBeVisible();
-    await expect(phone.getByText(/Odwołać lub zmienić online możesz do/)).toBeVisible();
-    await expect(phone.getByRole('button', { name: 'Umów ponownie' })).toBeVisible();
+    await expect(phone.getByText(/^Strzyżenie męskie · Kasia · \d+ min$/)).toBeVisible();
+    await expect(phone.getByText(/^Zmiana lub odwołanie do /)).toBeVisible();
+    // The visit is still ahead: booking again waits in the list and on past visits.
+    await expect(phone.getByRole('button', { name: 'Umów ponownie' })).toHaveCount(0);
     await shot(phone, '59-client-app-visit');
     // Task 411: "Udostępnij wizytę" in the app (the browser's share menu in the web preview).
     await phone.evaluate(() => {
@@ -2309,7 +2309,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     // "Add to calendar" (task 22): the app gets a link to the visit's .ics file and opens it.
     const [calendarLink] = await Promise.all([
       phone.waitForResponse((r) => r.url().endsWith('/calendar-link')),
-      phone.getByRole('button', { name: 'Dodaj do kalendarza' }).click(),
+      phone.getByRole('button', { name: 'Do kalendarza', exact: true }).click(),
     ]);
     const { url: icsUrl } = (await calendarLink.json()) as { url: string };
     const appIcs = await phone.request.get(icsUrl);
@@ -2335,7 +2335,9 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await freeTime.click();
     await phone.getByRole('alertdialog').getByRole('button', { name: 'Tak, przenieś' }).click();
     await expect(phone.getByText('Termin zmieniony.')).toBeVisible();
-    await expect(phone.getByText(`godz. ${newTime}`, { exact: false }).first()).toBeVisible();
+    await expect(
+      phone.getByRole('heading', { name: new RegExp(`^${newTime} · `) }).first(),
+    ).toBeVisible();
     await expect(phone.getByRole('heading', { name: 'Wybierz nowy termin' })).toBeHidden();
     await shot(phone, '59e-client-app-moved');
     await phone.getByRole('button', { name: 'Odwołaj wizytę' }).click();
@@ -2345,7 +2347,13 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     // "Nie" changes nothing.
     await cancelAsk.getByRole('button', { name: 'Nie', exact: true }).click();
     await expect(cancelAsk).toBeHidden();
-    await expect(phone.getByText('Potwierdzona')).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'Odwołaj wizytę' })).toBeVisible();
+    await phone.getByRole('button', { name: 'Odwołaj wizytę' }).click();
+    await phone.getByRole('alertdialog').getByRole('button', { name: 'Tak, odwołaj' }).click();
+    await expect(phone.getByText('Wizyta odwołana.')).toBeVisible();
+    await expect(phone.getByText('Odwołana', { exact: true })).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'Odwołaj wizytę' })).toBeHidden();
+    await shot(phone, '59b-client-app-cancelled');
     // "Book again" books in the app: the same service and specialist, straight to free times;
     // "back" returns to the visit card.
     await phone.getByRole('button', { name: 'Umów ponownie' }).click();
@@ -2356,13 +2364,6 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await shot(phone, '59f-client-app-book-again');
     await phone.getByRole('button', { name: '‹ Wróć' }).click();
     await expect(phone.getByRole('heading', { name: 'Strzyżenie męskie' })).toBeVisible();
-    await expect(phone.getByRole('button', { name: 'Odwołaj wizytę' })).toBeVisible();
-    await phone.getByRole('button', { name: 'Odwołaj wizytę' }).click();
-    await phone.getByRole('alertdialog').getByRole('button', { name: 'Tak, odwołaj' }).click();
-    await expect(phone.getByText('Wizyta odwołana.')).toBeVisible();
-    await expect(phone.getByText('Odwołana', { exact: true })).toBeVisible();
-    await expect(phone.getByRole('button', { name: 'Odwołaj wizytę' })).toBeHidden();
-    await shot(phone, '59b-client-app-cancelled');
     await phone.getByRole('button', { name: '‹ Wróć' }).click();
     await expect(phone.getByRole('tab', { name: 'Nadchodzące', selected: true })).toBeVisible();
     await expect(phone.getByText(`Zalogowano jako ${CLIENT}`)).toHaveCount(0);

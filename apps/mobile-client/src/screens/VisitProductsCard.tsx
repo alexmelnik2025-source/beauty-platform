@@ -210,13 +210,15 @@ type Props = {
   completed: boolean;
   showEmpty?: boolean;
   summaryOnly?: boolean;
+  /** What the products put aside cost, for the visit's sum. */
+  onTotal?: (grosze: number) => void;
 };
 export const VisitProductsCard = memo(function VisitProductsCard(props: Props) {
   return <VisitProductsContent key={props.visitId} {...props} />;
 });
 
 function VisitProductsContent(props: Props) {
-  const { api, t, locale, visitId } = props;
+  const { api, t, locale, visitId, onTotal } = props;
   const s = t.visitProducts;
   const [open, setOpen] = useState(false);
   const { data, setData, feedback, refresh } = useVisitProductList(
@@ -227,6 +229,10 @@ function VisitProductsContent(props: Props) {
     api.visitProducts,
   );
   const quantity = useVisitQuantity({ client: api, api, t, visitId, data, setData });
+  const total = data?.totalGrosze;
+  useEffect(() => {
+    if (total !== undefined) onTotal?.(total);
+  }, [total, onTotal]);
   const { lock } = quantity;
   if (props.summaryOnly)
     return (

@@ -223,3 +223,33 @@ test('moves focus to a missing rating and retries the same draft once', async ({
   await expect(text).toHaveValue(draft);
   await expect(card.getByRole('status')).toHaveCount(0);
 });
+
+test('availability expires at salon midnight while the client is still on the previous day', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-12-03T14:59:40Z') });
+  await page.clock.pauseAt(new Date('2026-12-03T14:59:55Z'));
+  await reply(page, base, {
+    ...salon,
+    timezone: 'Asia/Tokyo',
+    services: [service],
+    staff: [
+      {
+        id: 'a',
+        displayName: 'Anna',
+        serviceIds: ['cut'],
+        specialties: [],
+        languages: [],
+        prices: [],
+      },
+    ],
+  });
+  await reply(page, base + '/free-today', { date: '2026-12-03', staffIds: ['a'] });
+  await reply(page, base + '/reviews*', empty);
+  await page.goto(app.url + '/pl/b/' + salon.slug);
+  const badge = page.getByText(pl.salon.freeToday);
+  await expect(badge).toBeVisible();
+  await page.clock.fastForward(6000);
+  await expect(badge).toHaveCount(0, { timeout: 3000 });
+  await expect(page.getByText('Anna', { exact: true })).toBeVisible();
+});

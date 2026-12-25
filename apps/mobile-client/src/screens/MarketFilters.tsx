@@ -35,8 +35,11 @@ export const MarketFilters = memo(function MarketFilters(props: FilterProps & { 
   return (
     <View style={list ? {} : { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
       {(['price', 'brand', 'salon'] as const).map((key) => {
-        if (!options[key].length) return null;
-        const selected = options[key].find(([value]) => value === selection[key])?.[1];
+        // Server search can exclude the active brand or salon from every returned card.
+        const selected =
+          options[key].find(([value]) => value === selection[key])?.[1] ??
+          (key === 'brand' ? selection.brand : key === 'salon' ? selection.salonName : undefined);
+        if (!options[key].length && !selected) return null;
         const expanded = open === key;
         const control = {
           a11yLabel: selected ? words[key] + ', ' + selected : words[key],
@@ -101,7 +104,11 @@ export const MarketFilters = memo(function MarketFilters(props: FilterProps & { 
             a11yLabel={words[key] + ', ' + label}
             pressed={selection[key] === value}
             onPress={() => {
-              props.onChange({ ...selection, [key]: value });
+              props.onChange(
+                key === 'salon'
+                  ? { ...selection, salon: value, salonName: salons.get(value) }
+                  : { ...selection, [key]: value },
+              );
               setOpen(null);
             }}
           />

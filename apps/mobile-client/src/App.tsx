@@ -1,7 +1,16 @@
 import { withNetworkTimeout } from './withNetworkTimeout';
 import { StatusBar } from 'expo-status-bar';
 import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  AppState,
+  BackHandler,
+  Linking,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {
   SafeAreaInsetsContext,
   SafeAreaProvider,
@@ -186,12 +195,12 @@ export default function App() {
   );
   // Task 370: "Otwarte teraz (n)" on the start screen — the catalogue with the filter on.
   const openCatalogOpenNow = useCallback(
-    () => setFinderPath([{ kind: 'catalog', openNow: true }]),
+    (query?: string) => setFinderPath([{ kind: 'catalog', openNow: true, query }]),
     [],
   );
   // Task 379: "★ Najlepiej oceniane" on the start screen — the best rated salons first.
   const openCatalogBestRated = useCallback(
-    () => setFinderPath([{ kind: 'catalog', bestRated: true }]),
+    (query?: string) => setFinderPath([{ kind: 'catalog', bestRated: true, query }]),
     [],
   );
   const openBooking = useCallback(
@@ -295,6 +304,22 @@ export default function App() {
     setStage({ kind: 'signIn' });
   }, []);
 
+  // The tabs stay mounted in the background, including any private visit details.
+  useEffect(() => {
+    if (stage.kind !== 'visits') return;
+    let background = AppState.currentState === 'background';
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background') background = true;
+      if (state !== 'active' || !background) return;
+      background = false;
+      void api.me().catch(() => {
+        // ClientApi clears only the rejected session. Keep it on network failures.
+        if (!api.signedIn) sessionEnded();
+      });
+    });
+    return () => subscription.remove();
+  }, [api, stage.kind, sessionEnded]);
+
   const market = useClientMarket(
     api,
     selectedTab === 'market' || (selectedTab === 'profile' && stage.kind === 'visits'),
@@ -381,7 +406,9 @@ export default function App() {
                       t={t}
                       recent={recent}
                       onOpen={openRecent}
-                      onSearch={(specialty) => setFinderPath([{ kind: 'catalog', specialty }])}
+                      onSearch={(specialty, query) =>
+                        setFinderPath([{ kind: 'catalog', specialty, query }])
+                      }
                       onOpenNow={openCatalogOpenNow}
                       onBestRated={openCatalogBestRated}
                       onClear={clearRecent}

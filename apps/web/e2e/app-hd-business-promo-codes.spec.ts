@@ -193,3 +193,60 @@ for (const locale of ['en', 'ru', 'uk'] as const) {
     await expectAuditTextFits(button(page, t.happyHours.save));
   });
 }
+
+test('shows unavailable services on the last day of a promotion at 200%', async ({ page }) => {
+  await page.route(base + '/happy-hours', (r) =>
+    r.fulfill({
+      json: {
+        rules: [
+          {
+            id: 'rule',
+            kind: 'hours',
+            weekdays: [2],
+            start: '10:00',
+            end: '12:00',
+            discountPercent: 20,
+            staffIds: [],
+            serviceIds: ['old', 'gone'],
+            lastMinuteHours: null,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(base + '/services', (r) =>
+    r.fulfill({ json: [{ id: 'old', name: 'Combo', active: false }] }),
+  );
+  await page.route(base + '/promo-codes', (r) =>
+    r.fulfill({
+      json: [
+        {
+          id: 'one',
+          code: 'ZIMA',
+          percent: 100,
+          amountGrosze: null,
+          serviceIds: ['old', 'gone'],
+          validUntil: '2026-12-15',
+          version: 1,
+          uses: 3,
+          status: 'active',
+        },
+      ],
+    }),
+  );
+  await openAuditSalon(page, url());
+  await page.getByRole('tab', { name: pl.navigation.more, exact: true }).click();
+  await button(page, pl.happyHours.open).click();
+  await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+  const label = 'Combo · ' + pl.services.hidden;
+  const scope = label + ', Brak usługi w katalogu';
+  await expectAuditTextFits(page.getByText(pl.happyHours.services + ': ' + scope, { exact: true }));
+  await button(page, w.title).click();
+  const row = page.getByRole('button', { name: /ZIMA/ });
+  await expect(row).toContainText('15 grudnia 2026');
+  await expect(row).toContainText(scope);
+  await expectAuditTextFits(row);
+  await row.click();
+  await button(page, scope).click();
+  await expectAuditTextFits(page.getByRole('checkbox', { name: label }));
+});

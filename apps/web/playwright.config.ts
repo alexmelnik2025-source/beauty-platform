@@ -96,6 +96,7 @@ const mockedApps = [
   'client-signin-visit-network',
   'client-tab-swipe',
   'client-tier-badge',
+  'client-visit-simple',
   'client-visits-profile-check',
   'client-voucher-reviews-a11y',
   'client-wishes-network',

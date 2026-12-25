@@ -1,4 +1,4 @@
-import { openClientTab } from './client-tabs';
+import { openClientTab, openVisitWishes } from './client-tabs';
 import {
   recentMarketSalons,
   openSalonProductFromMarket,
@@ -254,6 +254,7 @@ test('photos, wishes and reservation actions stay readable and tappable at 130% 
   await page.getByRole('button', { name: '‹ Wróć' }).click();
   await openClientTab(page, 'visits');
   await page.getByRole('button', { name: /Strzyżenie, Pracownia/ }).click();
+  await openVisitWishes(page);
   const wishes = page.getByRole('region', { name: 'Twoje życzenia' });
   await expectLargeTextFits(wishes);
   const mood = wishes
@@ -262,6 +263,8 @@ test('photos, wishes and reservation actions stay readable and tappable at 130% 
   await expectTarget(mood);
   await mood.click();
   await expect(mood).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '‹ Wróć', exact: true }).click();
+  await page.getByRole('button', { name: 'Nie zapisuj', exact: true }).click();
   const second = page.getByRole('img', { name: 'Twoje zdjęcie 2' });
   await expect(second).toBeVisible();
   const remove = page.getByRole('button', { name: 'Usuń: Twoje zdjęcie 2' });

@@ -148,8 +148,11 @@ test('the client reserves and releases a salon bonus before the visit', async ({
     await page.goto(app.url);
     await openClientTab(page, 'visits');
     await page.getByRole('button', { name: /11:00 Combo, Studio/ }).click();
-    await page.getByRole('button', { name: /Zapłać bonusami 20\s*zł/ }).click();
-    await page.getByRole('button', { name: /Cofnij wybór bonusów/ }).click();
+    const bonus = page.getByRole('switch', { name: /^Moje bonusy.*20\s*zł/ });
+    await bonus.click();
+    await expect(bonus).toBeChecked();
+    await expect(bonus).toBeEnabled();
+    await bonus.click();
     await expect.poll(() => writes).toEqual([2000, 0]);
   } finally {
     app.server.close();

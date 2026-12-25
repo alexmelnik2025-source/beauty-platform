@@ -740,14 +740,18 @@ test('the salon pays with cashback, the client sees the balance and can still us
       .getByRole('button', { name: /Strzyżenie męskie, Gestalt Barbershop/ })
       .first()
       .click();
-    const appCoupons = app.getByRole('region', { name: 'Moje kupony' });
-    await expect(appCoupons).toContainText('−25% na strzyżenie');
-    await expect(app.getByText('Do zapłaty')).toBeVisible();
-    await appCoupons.getByRole('button', { name: 'Nie używaj' }).click();
-    await expect(app.getByText('Do zapłaty')).toHaveCount(0);
-    await appCoupons.getByRole('button', { name: /Użyj −22,50/ }).click();
-    await expect(app.getByText('Do zapłaty')).toBeVisible();
-    await expect(app.getByText(/67,50/)).toBeVisible();
+    const payment = app.getByRole('region', { name: 'Płatność' });
+    const toPay = payment.getByText('Do zapłaty w salonie', { exact: true }).locator('..');
+    const couponSwitch = payment.getByRole('switch', { name: /^Kupon 25%.*22,50/ });
+    await expect(couponSwitch).toBeChecked();
+    await expect(toPay).toContainText('67,50');
+    await couponSwitch.click();
+    await expect(couponSwitch).not.toBeChecked();
+    await expect(toPay).toContainText(/90\szł/);
+    await expect(couponSwitch).toBeEnabled();
+    await couponSwitch.click();
+    await expect(couponSwitch).toBeChecked();
+    await expect(toPay).toContainText('67,50');
     await shot(app, '72c-client-app-visit-coupon');
   } finally {
     await couponContext.close();

@@ -111,9 +111,11 @@ export class SharedBasket {
       } catch (error) {
         if (this.closed) return;
         if (error instanceof ApiError && error.basket)
-          this.set({ basket: error.basket, notice: error.code });
+          this.set({ basket: error.basket, notice: error.code, failure: undefined });
         else {
-          const retry = () => void this.run(during, work);
+          const retry = () => {
+            if (!this.jobs && this.state.failure?.retry === retry) void this.run(during, work);
+          };
           this.set({ failure: kept ?? { error, during, retry } });
         }
         if (error instanceof ApiError && error.status === 401) this.options.onEnded();
@@ -196,7 +198,7 @@ export class SharedBasket {
       const { order, basket } = await withNetworkTimeout(
         api.orderBasket(attempt.version, attempt.locale, attempt.key),
       );
-      this.set({ order, basket });
+      this.set({ order, basket, failure: undefined });
     } catch (error) {
       if (unanswered(error)) throw error;
       this.attempt = undefined;
@@ -210,40 +212,53 @@ export class SharedBasket {
   }
 
   /** `seen` is what this change starts from: untouched elsewhere, it is safe to send it again. */
-  private async write(
+  private prepareWrite(
     seen: (basket: MarketBasket) => unknown,
     send: (basket: MarketBasket) => Promise<MarketBasket>,
   ) {
-    if (!this.state.basket) await this.read();
-    if (!this.state.basket) return;
-    let before = this.state.basket;
-    let basket: MarketBasket;
-    try {
-      try {
-        basket = await withNetworkTimeout(send(before));
-      } catch (error) {
-        const fresh =
-          error instanceof ApiError && error.code === 'BASKET_CHANGED' ? error.basket : undefined;
-        if (!fresh || seen(fresh) !== seen(before)) throw error;
-        before = fresh;
-        basket = await withNetworkTimeout(send(before));
+    // Keep progress across retries of this one action, including after a basket refresh.
+    let original: MarketBasket | undefined;
+    let applied = false;
+    return async () => {
+      if (applied) return this.settle(true);
+      if (!this.state.basket) await this.read();
+      if (!this.state.basket) return;
+      let before = this.state.basket;
+      if (original && seen(original) !== seen(before)) {
+        this.set({ notice: 'BASKET_CHANGED' });
+        return;
       }
-    } catch (error) {
-      if (!isMissing(error)) throw error;
-      this.set({
-        basket: await withNetworkTimeout(this.options.api.marketBasket()),
-        notice: 'GONE',
-      });
-      return;
-    }
-    this.set({ basket });
-    await this.settle(true);
+      original = before;
+      let basket: MarketBasket;
+      try {
+        try {
+          basket = await withNetworkTimeout(send(before));
+        } catch (error) {
+          const fresh =
+            error instanceof ApiError && error.code === 'BASKET_CHANGED' ? error.basket : undefined;
+          if (!fresh || seen(fresh) !== seen(before)) throw error;
+          before = fresh;
+          basket = await withNetworkTimeout(send(before));
+        }
+      } catch (error) {
+        if (!isMissing(error)) throw error;
+        this.set({
+          basket: await withNetworkTimeout(this.options.api.marketBasket()),
+          notice: 'GONE',
+        });
+        return;
+      }
+      this.set({ basket });
+      applied = true;
+      await this.settle(true);
+    };
   }
 
   /** Resolves to false when this server keeps no basket and the device has to. */
   async change(marketOfferId: string, next: (quantity: number) => number) {
-    await this.run('change', () =>
-      this.write(
+    await this.run(
+      'change',
+      this.prepareWrite(
         (basket) => quantityOf(basket, marketOfferId),
         (basket) => {
           const quantity = Math.max(0, Math.min(999, next(quantityOf(basket, marketOfferId))));
@@ -255,12 +270,13 @@ export class SharedBasket {
   }
 
   pickup(slug: string, pickupAt: string) {
+    const write = this.prepareWrite(
+      (basket) => basket.parts.find((p) => p.salon.slug === slug)?.pickup.at,
+      (basket) => this.options.api.setBasketPickup(slug, pickupAt, basket.revision),
+    );
     return this.run('change', async () => {
       try {
-        await this.write(
-          (basket) => basket.parts.find((p) => p.salon.slug === slug)?.pickup.at,
-          (basket) => this.options.api.setBasketPickup(slug, pickupAt, basket.revision),
-        );
+        await write();
         this.set({ badPickup: undefined });
       } catch (error) {
         if (!(error instanceof ApiError && error.code === 'INVALID_PICKUP_TIME')) throw error;
@@ -271,7 +287,7 @@ export class SharedBasket {
 
   /** Orders the version the client sees; a second tap while it is being sent does nothing. */
   async order(version: string, locale: Locale) {
-    if (this.state.ordering) return;
+    if (this.jobs) return;
     await this.run('order', async () => {
       const { api, personId, store } = this.options;
       if (!this.attempt) {

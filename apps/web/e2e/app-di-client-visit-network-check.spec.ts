@@ -1,8 +1,9 @@
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
+import { visitCardWords } from '../../mobile-client/src/screens/visitCardWords';
 import { enlargeText } from './app-audit-client-fixture';
-import { openClientTab, openVisitsSignIn } from './client-tabs';
+import { openClientTab, openVisitWishes, openVisitsSignIn } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -155,19 +156,23 @@ test.describe('DI pl', () => {
     await page.route(base + '/wishes', async (r) => {
       if (++wishes > 1) await r.fulfill({ json: { ...visit, wishes: r.request().postDataJSON() } });
     });
+    await openVisitWishes(page);
     const note = page.getByRole('textbox');
     await note.fill('DI');
-    await tap(button(page, t.wishStep.save));
+    await tap(button(page, visitCardWords.pl.save));
     await expect.poll(() => wishes).toBe(1);
     await page.clock.fastForward(31000);
     await expect(note).toHaveValue('DI');
     await tap(button(page, t.retry));
     await expect(page.getByText(t.wishStep.saved)).toBeVisible();
-    const use = page.getByRole('button', { name: new RegExp('^' + t.visit.couponUse) });
+    const use = page.getByRole('switch', { name: /^Kupon: DI/ });
     await tap(use);
     await expect(page.getByText(t.error.network)).toBeVisible();
     await tap(button(page, t.retry));
-    await tap(button(page, t.visit.couponRemove));
+    await expect(use).toBeChecked();
+    await expect(use).toBeEnabled();
+    await tap(use);
+    await expect(use).not.toBeChecked();
     await expect(use).toBeEnabled();
     await expect(page.getByText(t.error.network)).toHaveCount(0);
     expect([writes, wishes]).toEqual([3, 2]);

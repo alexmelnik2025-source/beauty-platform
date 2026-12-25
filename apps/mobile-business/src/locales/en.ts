@@ -517,6 +517,10 @@ export const en: Dictionary = {
     markNoShow: 'Did not come',
     markPaid: 'Paid',
     unmarkPaid: 'Undo payment (refund)',
+    paidNoShowAsk: 'Mark the client as a no-show?',
+    unpayAsk: 'Undo payment?',
+    reverseWithTip: 'This will reverse the payment, tip and changes to the bonus balance.',
+    reversePayment: 'This will reverse the payment and changes to the bonus balance.',
     paidHint: 'A paid visit earns the client loyalty stamps or points.',
     paymentMethod: 'Payment method',
     paymentMethodHint: 'How the client paid — for the report and the till total. You can skip it.',
@@ -1716,6 +1720,7 @@ export const en: Dictionary = {
     },
   },
   happyHours: {
+    missingService: 'Service missing from catalog',
     open: 'Promotions',
     title: 'Promotions',
     back: '‹ Back',

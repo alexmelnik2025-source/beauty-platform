@@ -1,10 +1,10 @@
 import { Text, Linking } from 'react-native';
 import { OpenNow } from '../src/OpenNow';
 import { TierBadge } from '../src/TierBadge';
-import { VisitLinkButton } from '../src/screens/VisitLinkButton';
+import { useVisitLink } from '../src/screens/VisitQuickActions';
 import { visitCopy } from '../src/locales/visitCopy';
 import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ApiError, ClientApi, type ClientAppointment } from '../src/api';
 import { DICTIONARIES, fill } from '../src/i18n';
@@ -104,22 +104,23 @@ it('reports a refused native link and allows retry', async () => {
     .mocked(Linking.openURL)
     .mockRejectedValueOnce(new Error('Cannot open URL'))
     .mockResolvedValueOnce(undefined);
-  await act(async () =>
-    root.render(
-      createElement(VisitLinkButton, {
-        label: t.visit.directions,
-        success: copy.directionsOpened,
-        openError: copy.openLinkError,
-        retry: t.retry,
-        getUrl: () => 'https://example.test/visit',
-      }),
-    ),
-  );
+  function Route() {
+    const link = useVisitLink({
+      success: copy.directionsOpened,
+      openError: copy.openLinkError,
+      getUrl: () => 'https://example.test/visit',
+    });
+    return createElement(
+      Fragment,
+      null,
+      createElement(Button, { label: t.visit.directions, onPress: () => void link.open() }),
+      link.message,
+    );
+  }
+  await act(async () => root.render(createElement(Route)));
   const button = () => jest.mocked(Button).mock.lastCall![0];
   await act(async () => button().onPress());
   expect(jest.mocked(ErrorText).mock.lastCall?.[0].children).toBe(copy.openLinkError);
-  expect(button().label).toContain(t.retry);
-  expect(button().a11yLabel).toBe(t.visit.directions);
   await act(async () => button().onPress());
   expect(open).toHaveBeenCalledTimes(2);
   expect(jest.mocked(Text).mock.lastCall?.[0].children).toBe(copy.directionsOpened);

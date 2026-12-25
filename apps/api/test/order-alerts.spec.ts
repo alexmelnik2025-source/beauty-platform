@@ -213,8 +213,10 @@ it('pushes the number and pickup time of its own part, in the language of the pe
   const { body } = await ctx.http().get('/v1/me/notifications').set(south.owner.auth).expect(200);
   expect(body).toHaveLength(2);
   const text = JSON.stringify(body);
-  for (const secret of [ANNA, order.id, partAt(order, north).id, 'North', 'Comb', '7600'])
+  for (const secret of [ANNA, order.id, partAt(order, north).id, 'North', 'Comb'])
     expect(text).not.toContain(secret);
+  // A random id can hold the digits of the sum, so the sum is looked for outside the ids.
+  expect(text.replace(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/g, 'id')).not.toContain('7600');
 });
 
 it('tells once per part, whatever is repeated or happens at the same moment', async () => {

@@ -209,11 +209,17 @@ test('client reviews a completed visit, moves and cancels an upcoming visit and 
       await expect(visitRow).not.toContainText('Potwierdzona');
       await visitRow.click();
       const visits = page.getByRole('tabpanel', { name: 'Wizyty', exact: true });
-      await expect(visits.getByRole('heading', { name: serviceName })).toBeVisible();
+      await expect(
+        visits.getByRole('heading', {
+          name: `${original.time} · ${dayLabel(original)}`,
+          exact: true,
+        }),
+      ).toBeVisible();
       await expect(visits.getByText(name, { exact: true })).toBeVisible();
-      await expect(visits.getByText(`${dayLabel(original)}, godz. ${original.time}`)).toBeVisible();
-      await expect(visits.getByText(staffName, { exact: true })).toBeInViewport({ ratio: 1 });
-      await expect(visits.getByText(/90\s*zł/)).toBeVisible();
+      await expect(visits.getByText(`${serviceName} · ${staffName} · `)).toBeInViewport({
+        ratio: 1,
+      });
+      await expect(visits.getByText(/90\s*zł/).first()).toBeVisible();
       await button('Zmień termin').click();
       await button(dayLabel(target)).click();
       await button(target.time).click();
@@ -222,7 +228,7 @@ test('client reviews a completed visit, moves and cancels an upcoming visit and 
       await move.getByRole('button', { name: 'Tak, przenieś' }).click();
       await expect(page.getByRole('status').filter({ hasText: 'Termin zmieniony.' })).toBeVisible();
       await expect(
-        page.getByText(`${dayLabel(target)}, godz. ${target.time}`, { exact: true }),
+        page.getByRole('heading', { name: `${target.time} · ${dayLabel(target)}`, exact: true }),
       ).toBeVisible();
       await button('Odwołaj wizytę').click();
       const cancel = page.getByRole('alertdialog', { name: 'Odwołaj wizytę' });

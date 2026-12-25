@@ -65,3 +65,52 @@ test('pickup search and order details remain usable with double text and a short
   await sheet.getByRole('button', { name: pl.shipping.back, exact: true }).click();
   await expect(sheet).toHaveCount(0);
 });
+
+test('a pickup cancelled by the customer during handover stays identifiable after refresh', async ({
+  page,
+}) => {
+  const o = pl.businessMenu.orders;
+  const order = {
+    id: 'ab12cd34-0000',
+    name: 'Ewa',
+    status: 'new',
+    pickupAt: '2027-01-12T10:00:00Z',
+    pickupTimezone: 'Europe/Warsaw',
+    items: [{ name: 'Maska', quantity: 1 }],
+    currency: 'PLN',
+    totalGrosze: 2500,
+  };
+  await installAuditSession(page, 'owner');
+  const endpoint = '**' + auditBase + '/shop/orders';
+  await page.route(endpoint, (r) => r.fulfill({ json: { orders: [order] } }));
+  await page.route('**' + auditBase + '/shop/reservations?*', (r) =>
+    r.fulfill({ json: { currency: 'PLN', orders: [] } }),
+  );
+  const writes: string[] = [];
+  await page.route(endpoint + '/' + order.id + '/status', (r) => {
+    writes.push(r.request().postDataJSON().status);
+    order.status = 'cancelled';
+    return r.fulfill({
+      status: 409,
+      json: { error: { code: 'INVALID_ORDER_STATUS', message: 'Invalid order transition' } },
+    });
+  });
+  await page.goto(url());
+  await page.getByRole('tab', { name: pl.navigation.more, exact: true }).click();
+  await page.getByRole('button', { name: o.title, exact: true }).click();
+  await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+  await page.getByRole('button', { name: /#AB12CD34/ }).click();
+  await page
+    .getByRole('button', { name: o.confirmHand, exact: true })
+    .evaluate((el: HTMLElement) => {
+      el.click();
+      el.click();
+    });
+  await expect(page.getByText(o.emptyOpen)).toBeVisible();
+  expect(writes).toEqual(['delivered']);
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText(o.cancelled);
+  await expect(alert).toContainText('#AB12CD34');
+  await expectAuditTextFits(alert);
+  await expect(page.getByText(o.success)).toHaveCount(0);
+});

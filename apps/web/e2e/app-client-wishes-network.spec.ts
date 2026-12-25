@@ -1,6 +1,7 @@
-import { openClientTab } from './client-tabs';
+import { openClientTab, openVisitWishes } from './client-tabs';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
+import { visitCardWords } from '../../mobile-client/src/screens/visitCardWords';
 import { serveApp } from './mobile-app';
 
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true, locale: 'pl-PL' });
@@ -284,13 +285,19 @@ test('a visit recovers from a stalled list, broken thumbnail and lost delete res
   await retry.click();
   await expect(photos.getByRole('img', { name: 'Twoje zdjęcie 1' })).toBeVisible();
   await expect(photos.getByRole('alert')).toHaveCount(0);
+  await openVisitWishes(page);
   const checkWishes = await chooseWishes(page);
-  await page.getByRole('button', { name: w.save }).click();
+  await page.getByRole('button', { name: visitCardWords.pl.save, exact: true }).click();
   await expect(page.getByText(pl.error.network, { exact: true })).toBeVisible();
   await checkWishes();
   await page.getByRole('button', { name: pl.retry }).click();
   await expect(page.getByText(w.saved, { exact: true })).toBeVisible();
+  await openVisitWishes(page);
   await checkWishes();
+  await page.getByRole('button', { name: pl.visit.back, exact: true }).click();
+  // Back on the visit the photos are read again, and the thumbnail is still broken.
+  await expect(photos.getByRole('alert')).toHaveText(pl.error.network);
+  await retry.click();
   await photos.getByRole('button', { name: 'Usuń: Twoje zdjęcie 1' }).click();
   await expect(photos.getByRole('alert')).toHaveText(pl.error.network);
   await expect(photos.getByRole('img', { name: 'Twoje zdjęcie 1' })).toBeVisible();

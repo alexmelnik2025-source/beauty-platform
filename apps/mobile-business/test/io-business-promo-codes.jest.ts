@@ -301,3 +301,19 @@ it('keeps the draft after losing connection and retries the same save on demand'
   expect(mockLayout.error).toBeNull();
   expect(button('LATO').accessibilityLabel).toContain('15 %');
 });
+
+it('keeps an impossible deadline visible instead of rolling it into March when choosing services', async () => {
+  const { save } = await open([active]);
+  await press('LATO');
+  await press(w.forever);
+  await enter(w.until, '2031-02-29');
+  await press(w.all);
+  expect(
+    controls()
+      .map((node) => node.props.children)
+      .filter((value) => typeof value === 'string'),
+  ).toContain('2031-02-29');
+  await press(saveLabel);
+  expect(field(w.until).error).toBe(w.badDate);
+  expect(save).not.toHaveBeenCalled();
+});

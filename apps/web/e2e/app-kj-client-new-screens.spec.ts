@@ -1,6 +1,8 @@
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { DICTIONARIES, LOCALES, fill } from '../../mobile-client/src/i18n';
+import { visitCardWords } from '../../mobile-client/src/screens/visitCardWords';
+import { openVisitWishes } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -19,7 +21,7 @@ const drinks = [
 ];
 const visit = {
   id: 'visit',
-  status: 'completed',
+  status: 'confirmed',
   canChangeWishes: true,
   salon: {
     name: 'Studio KJ',
@@ -128,12 +130,13 @@ for (const locale of LOCALES) {
         await page.getByRole('tab', { name: t.appTitle, exact: true }).click();
         await page.getByRole('tab', { name: visitCopy[locale].pastTab }).click();
         await page.getByRole('button', { name: /Strzyżenie, Studio KJ$/ }).click();
+        await openVisitWishes(page);
         const drink = page
           .getByRole('group', { name: t.wishStep.drinkQ })
           .getByRole('button', { name: '☕ Cola' });
         await touchTarget(drink, width);
         await drink.click();
-        await page.getByRole('button', { name: t.wishStep.save }).click();
+        await page.getByRole('button', { name: visitCardWords[locale].save, exact: true }).click();
         const retry = page.getByRole('button', { name: t.retry, exact: true });
         await expect(retry).toBeVisible();
         await expect(drink).toHaveAttribute('aria-pressed', 'true');
@@ -168,6 +171,7 @@ for (const locale of LOCALES) {
         );
         await page.getByRole('button', { name: t.visit.back, exact: true }).click();
         await page.getByRole('button', { name: /Strzyżenie, Studio KJ$/ }).click();
+        await openVisitWishes(page);
         await expect(page.getByRole('textbox', { name: t.wishStep.noteQ })).toBeVisible();
         await expect(page.getByRole('group', { name: t.wishStep.drinkQ })).toHaveCount(0);
       });

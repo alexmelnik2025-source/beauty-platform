@@ -1,3 +1,4 @@
+import { money } from '../loyalty';
 import { simpleShopWords } from './simpleShopWords';
 import { useScreenLifetime } from './HistoryScreen';
 import { matchesSettings, useInlineError } from './SalonDraft';
@@ -59,11 +60,15 @@ export function ShippingSettingsCard({
   const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
   const [draft, setDraft] = useState<boolean | null>(null);
   const [expanded, setExpanded] = useState(true);
-  const [price, setPrice] = useState(String((location.shippingPriceGrosze ?? 0) / 100));
-  const [threshold, setThreshold] = useState(
-    location.freeShippingFromGrosze == null ? '' : String(location.freeShippingFromGrosze / 100),
-  );
-  const [note, setNote] = useState(location.shippingNote ?? '');
+  // Keep only local edits so a version refresh updates the other fields before retry.
+  const [priceDraft, setPrice] = useState<string>();
+  const [thresholdDraft, setThreshold] = useState<string>();
+  const [noteDraft, setNote] = useState<string>();
+  const price = priceDraft ?? money(location.shippingPriceGrosze ?? 0);
+  const threshold =
+    thresholdDraft ??
+    (location.freeShippingFromGrosze == null ? '' : money(location.freeShippingFromGrosze));
+  const note = noteDraft ?? location.shippingNote ?? '';
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -133,6 +138,11 @@ export function ShippingSettingsCard({
         : await api.updateLocation(salon.orgId, salon.locationId, base.version, changes);
       if (signal.aborted) return;
       setDraft(null);
+      if (enabled) {
+        setPrice(undefined);
+        setThreshold(undefined);
+        setNote(undefined);
+      }
       // A partial PATCH response can omit the fulfillment modes we just saved.
       onSaved({
         ...base,

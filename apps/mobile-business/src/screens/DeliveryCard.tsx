@@ -313,7 +313,7 @@ export function DeliveryCard(props: {
             disabled={wrong || items.length === 0 || (Boolean(unconfirmed) && needsRefresh)}
             onPress={() => save()}
           />
-          {draft !== EMPTY_DELIVERY ? (
+          {draft !== EMPTY_DELIVERY || unconfirmed ? (
             <Button
               kind="secondary"
               label={p.cancel}

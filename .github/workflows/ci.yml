@@ -6,7 +6,10 @@ on:
     branches: [main]
     # Logs and task lists change nothing that runs. Their pull requests are still checked.
     paths-ignore: ['docs/**']
+  # A draft gets only the quick checks (unit tests, format, lint, types, build): it cannot be merged.
+  # "Ready for review" starts all of them.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -20,6 +23,7 @@ concurrency:
 jobs:
   api-tests:
     name: api-tests (${{ matrix.shard }}/3)
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -89,7 +93,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: [api-tests, unit-tests]
-    if: always()
+    if: always() && github.event.pull_request.draft != true
     steps:
       - name: All tests passed
         run: |
@@ -134,6 +138,7 @@ jobs:
   # Documents and the apps' own unit tests cannot change what a browser shows: such pull requests
   # skip the browser tests. Anything else, and every run on main, does them all.
   changes:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -255,7 +260,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [changes, browser-tests]
-    if: always()
+    if: always() && github.event.pull_request.draft != true
     permissions:
       contents: write # the e2e-screenshots branch
     steps:

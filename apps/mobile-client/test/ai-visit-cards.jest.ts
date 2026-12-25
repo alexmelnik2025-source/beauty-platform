@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Linking, Text } from 'react-native';
 import { ClientApi, type UsedProducts } from '../src/api';
 import { pl } from '../src/locales/pl';
 import { MoveProductsCard } from '../src/screens/MoveProductsCard';
 import { UsedProductsCard } from '../src/screens/UsedProductsCard';
-import { VisitLinkButton } from '../src/screens/VisitLinkButton';
+import { useVisitLink } from '../src/screens/VisitQuickActions';
 import { Button, ErrorText } from '../src/ui';
 
 jest.mock('react-native', () => ({
@@ -65,24 +65,27 @@ it('does not open a missing or unsafe link and retries only once per pair of tap
     .mockResolvedValueOnce('  ')
     .mockResolvedValueOnce('javascript:void(0)')
     .mockResolvedValue('https://example.test/calendar');
-  await act(async () =>
-    root.render(
-      createElement(VisitLinkButton, {
-        getUrl,
-        label: 'Calendar',
-        success: 'Opened',
-        openError: 'Failed',
-        missingError: 'Missing',
-        retry: 'Retry',
-      }),
-    ),
-  );
+  function CalendarLink() {
+    const link = useVisitLink({
+      getUrl,
+      success: 'Opened',
+      openError: 'Failed',
+      missingError: 'Missing',
+    });
+    return createElement(
+      Fragment,
+      null,
+      createElement(Button, { label: 'Calendar', onPress: () => void link.open() }),
+      link.message,
+    );
+  }
+  await act(async () => root.render(createElement(CalendarLink)));
   await pressTwice('Calendar');
   expect(jest.mocked(ErrorText).mock.lastCall![0].children).toBe('Missing');
-  await pressTwice('Calendar · Retry');
+  await pressTwice('Calendar');
   expect(jest.mocked(ErrorText).mock.lastCall![0].children).toBe('Failed');
   expect(Linking.openURL).not.toHaveBeenCalled();
-  await pressTwice('Calendar · Retry');
+  await pressTwice('Calendar');
   expect(getUrl).toHaveBeenCalledTimes(3);
   expect(Linking.openURL).toHaveBeenCalledTimes(1);
   expect(Linking.openURL).toHaveBeenCalledWith('https://example.test/calendar');

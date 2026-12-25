@@ -181,7 +181,8 @@ export type RulesProblem =
   | 'validityDays'
   | 'maxDiscountPercent';
 
-const money = (grosze: number) =>
+/** "12,50" for a form field; whole amounts stay short. */
+export const money = (grosze: number) =>
   grosze % 100 === 0 ? String(grosze / 100) : (grosze / 100).toFixed(2).replace('.', ',');
 
 export function rulesForm(program: LoyaltyProgram): RulesForm {

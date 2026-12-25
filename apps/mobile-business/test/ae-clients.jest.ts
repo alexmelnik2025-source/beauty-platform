@@ -53,3 +53,27 @@ it('preserves memoized rows when loading an overlapping page after 1000 clients'
   expect(list[999]).toBe(rows[999]);
   expect(list[1049]?.id).toBe('1049');
 });
+
+it('refreshes only the changed namesake on overlapping pages of 5000 clients', () => {
+  const rows: CustomerList = Array.from({ length: 5000 }, (_, i) => ({
+    id: String(i),
+    name: 'Anna',
+    phone: '+48600100200',
+    email: null,
+    note: null,
+    birthday: null,
+    tags: [],
+    anonymizedAt: null,
+    locale: 'pl',
+    version: 1,
+    createdAt: '',
+  }));
+  let list: CustomerList = [];
+  for (let i = 0; i < rows.length; i += 50) list = appendClients(list, rows.slice(i, i + 50));
+  const updated = { ...rows[4999]!, version: 2, phone: '+48600100201' };
+  const result = appendClients(list, [updated, rows[4999]!]);
+  expect(result).toHaveLength(5000);
+  expect(result[4998]).toBe(rows[4998]);
+  expect(result[4999]).toBe(updated);
+  expect(list[4999]).toBe(rows[4999]);
+});

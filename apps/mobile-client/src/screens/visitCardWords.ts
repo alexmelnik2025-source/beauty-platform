@@ -8,3 +8,101 @@ export const missingCalendarLink = {
   tr: 'Takvim bağlantısı kullanılamıyor.',
   sq: 'Lidhja e kalendarit nuk është e disponueshme.',
 } satisfies Record<Locale, string>;
+
+/** The short words of an upcoming visit: everything important fits the first screen. */
+export const visitCardWords = {
+  pl: {
+    route: 'Trasa',
+    call: 'Zadzwoń',
+    calendar: 'Do kalendarza',
+    changeUntil: 'Zmiana lub odwołanie do {when}',
+    payment: 'Płatność',
+    toPay: 'Do zapłaty w salonie',
+    wishes: 'Życzenia',
+    add: 'Dodaj',
+    save: 'Zapisz',
+    unsaved: 'Zapisać zmiany?',
+    discard: 'Nie zapisuj',
+  },
+  en: {
+    route: 'Directions',
+    call: 'Call',
+    calendar: 'To calendar',
+    changeUntil: 'Change or cancel until {when}',
+    payment: 'Payment',
+    toPay: 'To pay at the salon',
+    wishes: 'Wishes',
+    add: 'Add',
+    save: 'Save',
+    unsaved: 'Save your changes?',
+    discard: 'Don’t save',
+  },
+  uk: {
+    route: 'Маршрут',
+    call: 'Подзвонити',
+    calendar: 'У календар',
+    changeUntil: 'Змінити або скасувати до {when}',
+    payment: 'Оплата',
+    toPay: 'До сплати в салоні',
+    wishes: 'Побажання',
+    add: 'Додати',
+    save: 'Зберегти',
+    unsaved: 'Зберегти зміни?',
+    discard: 'Не зберігати',
+  },
+  ru: {
+    route: 'Маршрут',
+    call: 'Позвонить',
+    calendar: 'В календарь',
+    changeUntil: 'Изменить или отменить до {when}',
+    payment: 'Оплата',
+    toPay: 'К оплате в салоне',
+    wishes: 'Пожелания',
+    add: 'Добавить',
+    save: 'Сохранить',
+    unsaved: 'Сохранить изменения?',
+    discard: 'Не сохранять',
+  },
+  tr: {
+    route: 'Yol tarifi',
+    call: 'Ara',
+    calendar: 'Takvime ekle',
+    changeUntil: 'Değişiklik veya iptal için son saat: {when}',
+    payment: 'Ödeme',
+    toPay: 'Salonda ödenecek',
+    wishes: 'İstekler',
+    add: 'Ekle',
+    save: 'Kaydet',
+    unsaved: 'Değişiklikler kaydedilsin mi?',
+    discard: 'Kaydetme',
+  },
+  sq: {
+    route: 'Rruga',
+    call: 'Telefono',
+    calendar: 'Në kalendar',
+    changeUntil: 'Ndrysho ose anulo deri më {when}',
+    payment: 'Pagesa',
+    toPay: 'Për të paguar në sallon',
+    wishes: 'Dëshirat',
+    add: 'Shto',
+    save: 'Ruaj',
+    unsaved: 'Të ruhen ndryshimet?',
+    discard: 'Mos i ruaj',
+  },
+} satisfies Record<
+  Locale,
+  Record<
+    | 'route'
+    | 'call'
+    | 'calendar'
+    | 'changeUntil'
+    | 'payment'
+    | 'toPay'
+    | 'wishes'
+    | 'add'
+    | 'save'
+    | 'unsaved'
+    | 'discard',
+    string
+  >
+>;

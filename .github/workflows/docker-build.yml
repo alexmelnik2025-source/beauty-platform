@@ -2,6 +2,8 @@ name: Production Docker build
 
 on:
   pull_request:
+    # Not for drafts: they are built once they are ready for review.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       # Any change to the code can break the images, not only the Docker files.
       - '.dockerignore'
@@ -44,6 +46,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 30
 

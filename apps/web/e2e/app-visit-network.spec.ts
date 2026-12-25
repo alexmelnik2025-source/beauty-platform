@@ -1,3 +1,4 @@
+import { expectAuditTextFits } from './audit-business';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -266,6 +267,98 @@ test('photo retry and failed conflict refresh preserve the open visit', async ({
     await expect(networkError(page)).toHaveCount(0);
     await expect(header).toBeVisible();
     await expect(page.getByText(v.conflict)).toBeVisible();
+  } finally {
+    app.server.close();
+  }
+});
+
+for (const endpoint of ['status', 'payment'] as const) {
+  test(`paid correction: confirm ${endpoint} before reversing a checkout`, async ({ page }) => {
+    const app = await serveApp('mobile-business');
+    const missed = endpoint === 'status';
+    const paid = {
+      ...visit,
+      awaitingApproval: false,
+      status: 'completed',
+      autoCompletedAt: visit.end,
+      paidAt: visit.end,
+      checkoutMethod: 'mixed',
+      tipGrosze: 501,
+      version: 4,
+    };
+    const requests: unknown[] = [];
+    await page.clock.setFixedTime(new Date(date + 'T14:00:00Z'));
+    await page.route('**' + path, (route) => route.fulfill({ json: paid }));
+    await page.route('**' + path + '/{status,payment}', (route) => {
+      requests.push([new URL(route.request().url()).pathname, route.request().postDataJSON()]);
+      return route.fulfill({
+        json: {
+          ...paid,
+          version: 5,
+          status: missed ? 'no_show' : 'completed',
+          paidAt: null,
+          checkoutMethod: null,
+          tipGrosze: 0,
+        },
+      });
+    });
+    try {
+      await openVisit(page, app.url);
+      await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+      const action = button(page, missed ? v.markNoShow : v.unmarkPaid);
+      await action.click();
+      const warning = page.getByText(/opłat.*napiw.*bonus/i);
+      await expectAuditTextFits(warning);
+      await expectAuditTextFits(button(page, v.no));
+      await button(page, v.no).click();
+      await expect(warning).toHaveCount(0);
+      await action.click();
+      const yes = button(page, v.yes);
+      await expectAuditTextFits(yes);
+      expect(requests).toEqual([]);
+      await yes.evaluate((el: HTMLElement) => {
+        el.click();
+        el.click();
+      });
+      await expect(button(page, v.unmarkPaid)).toHaveCount(0);
+      await expect(warning).toHaveCount(0);
+      expect(requests).toEqual([
+        [
+          path + '/' + endpoint,
+          missed ? { version: 4, status: 'no_show' } : { version: 4, paid: false },
+        ],
+      ]);
+    } finally {
+      app.server.close();
+    }
+  });
+}
+
+test('payment on another phone refreshes the visit without repeating the charge', async ({
+  page,
+}) => {
+  const app = await serveApp('mobile-business');
+  const completed = { ...visit, awaitingApproval: false, status: 'completed' };
+  const paid = { ...completed, version: 2, paidAt: visit.end, paymentMethod: 'card' };
+  const requests: unknown[] = [];
+  await page.clock.setFixedTime(new Date(date + 'T14:00:00Z'));
+  await page.route('**' + path, (route) =>
+    route.fulfill({ json: requests.length ? paid : completed }),
+  );
+  await page.route('**' + path + '/payment', (route) => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({ status: 409, json: { error: { code: 'VERSION_CONFLICT' } } });
+  });
+  try {
+    await openVisit(page, app.url);
+    await button(page, v.markPaid).click();
+    await expect(page.getByText(v.conflict)).toBeVisible();
+    await expect(button(page, v.markPaid)).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: v.paymentMethods.card })).toBeChecked();
+    await button(page, v.unmarkPaid).click();
+    await expect(page.getByText(v.unpayAsk, { exact: false })).toBeVisible();
+    await button(page, v.no).click();
+    expect(requests).toEqual([{ version: 1, paid: true }]);
   } finally {
     app.server.close();
   }

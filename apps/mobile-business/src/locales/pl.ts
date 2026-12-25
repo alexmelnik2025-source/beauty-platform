@@ -513,6 +513,10 @@ export const pl = {
     markNoShow: 'Nie przyszedł',
     markPaid: 'Opłacono',
     unmarkPaid: 'Cofnij opłatę (zwrot)',
+    paidNoShowAsk: 'Oznaczyć nieobecność klienta?',
+    unpayAsk: 'Cofnąć opłatę?',
+    reverseWithTip: 'Opłata, napiwek i zmiany w saldzie bonusów zostaną cofnięte.',
+    reversePayment: 'Opłata i zmiany w saldzie bonusów zostaną cofnięte.',
     paidHint: 'Za opłaconą wizytę klient dostaje pieczątki lub punkty programu lojalnościowego.',
     paymentMethod: 'Sposób płatności',
     paymentMethodHint: 'Jak klient zapłacił — do raportu i rozliczenia kasy. Można pominąć.',
@@ -1715,6 +1719,7 @@ export const pl = {
     },
   },
   happyHours: {
+    missingService: 'Brak usługi w katalogu',
     open: 'Promocje',
     title: 'Promocje',
     back: '‹ Wróć',

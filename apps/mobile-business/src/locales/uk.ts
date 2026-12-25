@@ -516,6 +516,10 @@ export const uk: Dictionary = {
     markNoShow: 'Не прийшов',
     markPaid: 'Оплачено',
     unmarkPaid: 'Скасувати оплату (повернення)',
+    paidNoShowAsk: 'Позначити, що клієнт не прийшов?',
+    unpayAsk: 'Скасувати оплату?',
+    reverseWithTip: 'Оплату, чайові та зміни балансу бонусів буде скасовано.',
+    reversePayment: 'Оплату та зміни балансу бонусів буде скасовано.',
     paidHint: 'За оплачений візит клієнт отримує штампи або бали програми лояльності.',
     paymentMethod: 'Спосіб оплати',
     paymentMethodHint: 'Як клієнт заплатив — для звіту й підсумку каси. Можна пропустити.',
@@ -1717,6 +1721,7 @@ export const uk: Dictionary = {
     },
   },
   happyHours: {
+    missingService: 'Послуги немає в каталозі',
     open: 'Акції',
     title: 'Акції',
     back: '‹ Назад',

@@ -45,6 +45,7 @@ it.each(LOCALES)(
       );
     const html = render(order);
     expect(html).toContain('D50A 9402');
+    expect(html).toContain(orderWords[locale].payment);
     expect(html).toContain('10:15');
     expect(html).toContain('Polna 2');
     expect(html).not.toContain('private@example.org');
@@ -57,6 +58,7 @@ it.each(LOCALES)(
       const closed = { ...order, status };
       expect(isActive(closed)).toBe(false);
       expect(render(closed)).not.toContain('D50A');
+      expect(render(closed)).not.toContain(orderWords[locale].payment);
       expect(render(closed)).not.toContain(orderWords[locale].change);
     }
   },
