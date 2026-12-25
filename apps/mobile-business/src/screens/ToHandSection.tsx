@@ -48,6 +48,11 @@ function InlineError({ label, message }: { label: string; message: string }) {
   );
 }
 
+/** The server refuses to hand over a product no longer sold. An older one does not say it. */
+function canHand(r: VisitReservations['reservations'][number]) {
+  return (r.productActive as boolean | undefined) !== false;
+}
+
 export function ToHandSection(props: {
   api: BusinessApi;
   t: Dictionary;
@@ -136,7 +141,8 @@ export function ToHandSection(props: {
     if (
       unverified ||
       !canChange ||
-      (action === 'hand-over' && !completed) ||
+      (action === 'hand-over' &&
+        !(completed && data?.reservations.some((r) => r.id === reservationId && canHand(r)))) ||
       !signal ||
       signal.aborted ||
       submitting.current
@@ -271,8 +277,22 @@ export function ToHandSection(props: {
             <Text style={styles.muted}>{p.toHandHanded}</Text>
           ) : canChange ? (
             <View style={styles.row}>
-              {completed && actionButton(r, 'hand-over')}
+              {completed &&
+                (canHand(r) ? (
+                  actionButton(r, 'hand-over')
+                ) : (
+                  <View style={styles.feedback}>
+                    <Text style={styles.muted}>{t.businessMenu.orders.reserved}</Text>
+                    {error?.id === r.id && error.action === 'hand-over' && !!error.message && (
+                      <InlineError
+                        label={fill(p.toHandGiveFor, { name: r.name })}
+                        message={error.message}
+                      />
+                    )}
+                  </View>
+                ))}
               {(!completed ||
+                !canHand(r) ||
                 !validAmount(r.totalGrosze) ||
                 (error?.id === r.id && error.action === 'cancel')) &&
                 actionButton(r, 'cancel')}
@@ -296,12 +316,14 @@ export function ToHandSection(props: {
           credit={current}
           onClose={() => open(undefined)}
           onHand={
-            completed && validAmount(current.totalGrosze)
+            completed && canHand(current) && validAmount(current.totalGrosze)
               ? (id) => void run(current.id, 'hand-over', id)
               : undefined
           }
           onCancel={() => void run(current.id, 'cancel')}
-        />
+        >
+          {completed && !canHand(current) && <Text>{t.businessMenu.orders.reserved}</Text>}
+        </HandoverSheet>
       )}
       {showTotal ? (
         <Text style={styles.muted}>

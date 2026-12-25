@@ -92,11 +92,7 @@ export function ShippingOrderRow({
     }
   }
   return (
-    <li
-      className="order-row order-row--shop"
-      data-testid="shipping-order"
-      style={{ overflowWrap: 'anywhere' }}
-    >
+    <li className="order-row" data-testid="shipping-order">
       <div className="order-row__main">
         <strong>
           {order.name} · {pickup ? o.atSalon.label : s.title}

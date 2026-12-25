@@ -4382,23 +4382,28 @@ ul.wish-photos {
 }
 
 /* Fix 3: "Mój sklep" → "Zamówienia" — one row per product waiting for a client. */
+/* A shop order says a lot: on a phone its price and status go under the text. */
 .order-row {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
   padding: 10px 12px;
+  overflow-wrap: anywhere;
 }
 
 .order-row__main {
   display: grid;
+  flex: 1 1 17rem;
   gap: 2px;
   min-width: 0;
 }
 
-.order-row__actions,
+.order-row > .stack,
+.order-row > .order-row__actions,
 .order-row > .field-error {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
+  min-width: 0;
 }
 
 .order-row__actions {
@@ -4406,29 +4411,9 @@ ul.wish-photos {
   align-items: center;
 }
 
-/* The buttons keep their own width, as in the visit card. */
+/* The buttons keep their own width, as in the visit card, but never leave the row. */
 .order-row__actions > * {
-  flex: 0 0 auto;
-}
-
-/* A shop order says a lot: on a phone its price and status go under the text. */
-.order-row--shop {
-  display: flex;
-  flex-wrap: wrap;
-}
-
-.order-row--shop > .order-row__main {
-  flex: 1 1 17rem;
-}
-
-.order-row--shop > .stack,
-.order-row--shop > .field-error {
-  flex-basis: 100%;
-  min-width: 0;
-}
-
-.order-row--shop .order-row__actions > * {
-  flex-shrink: 1;
+  flex: 0 1 auto;
   min-width: 0;
   white-space: normal;
 }
