@@ -1,6 +1,5 @@
 import { formatPrice } from './format';
 import {
-  ApiError,
   ClientApi,
   type Locale,
   type MarketCountry,
@@ -210,54 +209,6 @@ export function salonCards(rows: SalonRow[]) {
       cards.set(key, row);
   }
   return [...cards.values()];
-}
-
-/** The market uses the same salon offers as the shop on a salon's page. */
-export async function clientMarket(
-  api: ClientApi,
-  recent: { slug: string; name: string }[],
-  signedIn: boolean,
-  signal: AbortSignal,
-  onProducts: (products: ShopProduct[]) => void,
-): Promise<ShopProduct[]> {
-  const salons = new Map<string, ShopOffer['salon']>();
-  for (const salon of recent) salons.set(salon.slug, { ...salon, city: '', addressLine: '' });
-  if (signedIn) {
-    const [favorites, upcoming, past] = await Promise.all([
-      api.favorites(),
-      api.appointments('upcoming'),
-      api.appointments('past'),
-    ]);
-    for (const salon of [
-      ...favorites.items,
-      ...upcoming.items.map((v) => v.salon),
-      ...past.items.map((v) => v.salon),
-    ]) {
-      salons.set(salon.slug, salon);
-    }
-  }
-  const products: ShopProduct[] = [];
-  let failure: unknown;
-  for (const salon of salons.values()) {
-    if (signal.aborted) break;
-    try {
-      const shop = await api.salonProducts(salon.slug, signal);
-      for (const item of shop.products) {
-        if (item.inMarketplace === false) continue;
-        products.push({
-          ...salonShopProduct(salon, shop, item),
-          category: item.category ?? 'other',
-          ean: null,
-          fromPriceGrosze: item.priceGrosze,
-        });
-      }
-      if (!signal.aborted) onProducts([...products]);
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 404)) failure = error;
-    }
-  }
-  if (failure) throw failure;
-  return products;
 }
 
 export const marketText = {

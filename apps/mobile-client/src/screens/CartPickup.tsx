@@ -1,4 +1,5 @@
 import { addressWords } from '../locales/marketAddress';
+import { basketWords } from '../locales/basketWords';
 import { ClientMarketContext, marketUnavailable, useMarketPrice } from '../clientMarket';
 import { useContext, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -11,9 +12,11 @@ import {
   StyleSheet,
   Text,
   View,
+  ActivityIndicator,
 } from 'react-native';
 import type { ClientApi, Locale, ShippingOrder } from '../api';
-import type { Dictionary } from '../i18n';
+import { errorText } from '../errors';
+import { fill, type Dictionary } from '../i18n';
 import {
   basketCount,
   cartText,
@@ -32,7 +35,9 @@ import type { Ticket } from './pickupOrder';
 import { ShippingCheckout } from './ShippingCheckout';
 import { useProductLock } from './VisitProductsCard';
 import { BagIcon } from './market/MarketCatalog';
-import { cardId, type StockItem } from './market/catalog';
+import { cardId } from './market/catalog';
+import { isSoldOut, previousPrice, type BasketRow, type FreshStock } from './market/basketStock';
+import { useBasketStock } from './market/useBasketStock';
 import { ProductPhoto } from './market/ProductCard';
 import { Sizes } from './market/Variants';
 import { marketWords } from './marketWords';
@@ -44,13 +49,15 @@ type CartProps = {
   onOrder?: (o: Ticket) => void;
   onOrders?: () => void;
   api: ClientApi;
-  items: StockItem[];
+  items: BasketRow[];
   basket: Basket;
   signedIn: boolean;
   locale: Locale;
   t: Dictionary;
   initialCourier?: string;
   onChange: (basket: Basket) => void;
+  onFresh?: (fresh: FreshStock) => void;
+  onChooseCountry?: () => void;
   onSoldOut: (id: string) => void;
   onClose: () => void;
   onOpen: (id: string) => void;
@@ -70,6 +77,10 @@ export function CartPickup(props: CartProps) {
     [items, basket],
   );
   const count = basketCount(basket);
+  const stock = useBasketStock(props.api, items, basket, props.onFresh);
+  const hold = Array.from(groups.values(), (group) => stock.buyer.hold(group[0]!.country)).find(
+    Boolean,
+  );
   const close = () => {
     if (!lock.busy) onClose();
   };
@@ -173,11 +184,43 @@ export function CartPickup(props: CartProps) {
               <>
                 {soldOut && <ErrorText>{t.shop.soldOut}</ErrorText>}
                 {groups.size === 0 && <Text role="status">{market.empty}</Text>}
+                {hold === 'loading' && (
+                  <ActivityIndicator accessibilityLabel={t.loading} color={colors.ink} />
+                )}
+                {hold === 'failed' && (
+                  <View>
+                    <ErrorText>{basketWords[locale].countryFailed}</ErrorText>
+                    <Button
+                      kind="secondary"
+                      label={t.retry}
+                      onPress={() => stock.buyer.reload?.()}
+                    />
+                  </View>
+                )}
+                {hold === 'choose' && (
+                  <Button
+                    kind="secondary"
+                    label={addressWords[locale].choose}
+                    onPress={() => props.onChooseCountry?.()}
+                  />
+                )}
+                {!!stock.failure && (
+                  <View>
+                    <ErrorText>{errorText(stock.failure, t)}</ErrorText>
+                    <Button
+                      kind="secondary"
+                      label={t.retry}
+                      disabled={lock.busy}
+                      onPress={stock.retry}
+                    />
+                  </View>
+                )}
                 {Array.from(groups, ([key, group]) => (
                   <Seller
                     key={key + '-' + marketChoice?.revision}
                     {...props}
                     group={group}
+                    stock={stock}
                     lock={lock}
                     onDone={(order) => {
                       const remaining = new Map(basket);
@@ -206,22 +249,23 @@ export function CartPickup(props: CartProps) {
 
 function Seller(
   props: CartProps & {
-    group: StockItem[];
+    group: BasketRow[];
+    stock: ReturnType<typeof useBasketStock>;
     lock: ReturnType<typeof useProductLock>;
     onDone: (order: ShippingOrder) => void;
   },
 ) {
-  const { api, t, locale, group, basket, lock, signedIn, onDone } = props;
+  const { api, t, locale, group, basket, lock, signedIn, onDone, stock } = props;
   const labels = cartText[locale];
   const market = marketText[locale];
   const marketPrice = useMarketPrice();
   const choice = useContext(ClientMarketContext);
-  const country =
-    choice?.selected?.country ??
-    (choice?.profile?.countries.length === 1 ? choice.profile.countries[0]?.country : undefined);
+  const words = basketWords[locale];
+  // Never call a product unavailable before the buyer's country is known.
+  const hold = stock.buyer.hold(group[0]!.country);
   const unavailable = group.some(
     (row) =>
-      (row.country !== undefined && row.country !== country) ||
+      stock.buyer.foreign(row.country) ||
       marketUnavailable(
         choice?.profile,
         choice?.selected,
@@ -233,11 +277,13 @@ function Seller(
   const { salon } = order.offer;
   const [delivery, setDelivery] = useState(props.initialCourier === salon.slug);
   const [openedCourier, setOpenedCourier] = useState(delivery);
-  if (unavailable)
+  const soldOut = group.some(isSoldOut);
+  const [changed, setChanged] = useState(false);
+  if (hold || unavailable)
     return (
       <Card>
         <Text style={styles.seller}>{salon.name}</Text>
-        <ErrorText>{addressWords[locale].unavailableItems}</ErrorText>
+        {!hold && <ErrorText>{addressWords[locale].unavailableItems}</ErrorText>}
         {group.map((item) => (
           <View key={item.id} style={styles.item}>
             <Text>
@@ -259,6 +305,14 @@ function Seller(
     order,
     lock,
     onDone,
+    soldOut,
+    notice: soldOut ? words.soldOut : changed ? words.totalChanged : undefined,
+    confirm: async (courier: boolean, repeated?: boolean) => {
+      setChanged(false);
+      const same = await stock.confirm(group, courier, repeated);
+      setChanged(!same);
+      return same;
+    },
     // The API doesn't identify the missing row in a multi-item or multi-piece order.
     onSoldOut:
       group.length === 1 && basket.get(group[0]!.id) === 1
@@ -277,6 +331,7 @@ function Seller(
           const name = sizeName(item.name, offer);
           const description = name + ', ' + salon.name;
           const price = marketPrice(offer.priceGrosze * quantity, offer.currency, locale);
+          const before = previousPrice(item);
           return (
             <View key={item.id} style={styles.item}>
               <Pressable
@@ -294,6 +349,16 @@ function Seller(
                   {!!item.brand && <Text style={styles.muted}>{item.brand}</Text>}
                 </View>
               </Pressable>
+              {!offer.available ? (
+                <Text style={styles.warning}>{t.shop.soldOut}</Text>
+              ) : before !== undefined ? (
+                <Text style={styles.warning}>
+                  {fill(words.priceChanged, {
+                    before: marketPrice(before, offer.currency, locale),
+                    now: marketPrice(offer.priceGrosze, offer.currency, locale),
+                  })}
+                </Text>
+              ) : null}
               {!!offer.variantLabel && (
                 <Sizes
                   current={offer}
@@ -459,6 +524,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   muted: { fontSize: 13, color: colors.muted },
+  warning: { fontSize: 14, color: colors.danger },
   bold: { fontSize: 16, fontWeight: '700', color: colors.ink },
   tabs: {
     flexDirection: 'row',
