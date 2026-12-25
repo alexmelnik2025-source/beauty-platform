@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
+import { sameEmail } from '../common/same-email';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { requireLots } from './cosmetic-stock';
@@ -194,7 +195,7 @@ export class MarketOrdersService {
 
 /** Orders of this e-mail in the salons of one company. */
 const companyOrders = (email: string, organizationId: string): Prisma.ShopOrderWhereInput => ({
-  email: { equals: email, mode: 'insensitive' },
+  email: sameEmail(email),
   location: { organizationId },
 });
 
@@ -211,6 +212,7 @@ export function companyOrderRows(db: Tx, email: string, organizationId: string) 
  * A company erases its client: the contact leaves its own parts, which stay for its sales and
  * reports. Parts at other companies are theirs to erase. An open part can still be handed over: it
  * is called by its number, like any order without a name, and its client gets no more e-mails.
+ * Returns the ids of the parts.
  */
 export async function forgetOrders(tx: Tx, email: string, organizationId: string) {
   const rows = await tx.shopOrder.findMany({
@@ -234,8 +236,12 @@ export async function forgetOrders(tx: Tx, email: string, organizationId: string
   await tx.shopOrderMail.deleteMany({
     where: {
       orderId: { in: rows.map((o) => o.id) },
-      recipient: { equals: email, mode: 'insensitive' },
+      recipient: sameEmail(email),
     },
+  });
+  // A code asked for and never used.
+  await tx.shopOrderCode.deleteMany({
+    where: { email: sameEmail(email), location: { organizationId } },
   });
   // The order itself forgets the client with the last part that knew them.
   await tx.clientOrder.updateMany({
@@ -245,4 +251,5 @@ export async function forgetOrders(tx: Tx, email: string, organizationId: string
     },
     data: { personId: null, idempotencyKey: null },
   });
+  return rows.map((o) => o.id);
 }
