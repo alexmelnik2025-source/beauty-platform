@@ -1,5 +1,6 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/app-exception';
+import { storable } from '../../common/same-text';
 import { APP_CONFIG, type AppConfig } from '../../config/config';
 
 /** How long one call to Base may take before the seller sees "Base nie odpowiada". */
@@ -109,7 +110,7 @@ type Json = Record<string, unknown>;
 const str = (value: unknown): string | null => {
   if (typeof value === 'number') return String(value);
   if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
+  const trimmed = storable(value).trim();
   return trimmed === '' ? null : trimmed;
 };
 

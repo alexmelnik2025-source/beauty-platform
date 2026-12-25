@@ -10,6 +10,10 @@ import { FieldError } from '../ui';
 
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 
+/** Still to be handed over or delivered. */
+export const isOpenOrder = (o: Pick<ShippingOrder, 'status'>) =>
+  o.status !== 'delivered' && o.status !== 'cancelled';
+
 const MINUTES: Record<string, string> = { ru: 'мин', uk: 'хв' };
 
 export function ShippingOrderRow({
@@ -33,7 +37,7 @@ export function ShippingOrderRow({
   const lock = useRef(false);
   const status = order.status;
   const pickup = !!order.pickupAt;
-  const closed = status === 'cancelled' || status === 'delivered';
+  const closed = !isOpenOrder(order);
   // A pickup is handed over at the salon, never sent.
   const deliverable = status === (pickup ? 'accepted' : 'shipped');
   const statusText = !pickup
@@ -88,11 +92,7 @@ export function ShippingOrderRow({
     }
   }
   return (
-    <li
-      className={`order-row${pickup ? ' order-row--pickup' : ''}`}
-      data-testid="shipping-order"
-      style={{ overflowWrap: 'anywhere' }}
-    >
+    <li className="order-row" data-testid="shipping-order">
       <div className="order-row__main">
         <strong>
           {order.name} · {pickup ? o.atSalon.label : s.title}

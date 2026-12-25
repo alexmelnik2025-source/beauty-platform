@@ -2,7 +2,7 @@
 
 import { can } from '@/lib/access';
 import { useSession } from '../Session';
-import { ShippingOrderRow, type ShippingOrder } from './ShippingOrderRow';
+import { isOpenOrder, ShippingOrderRow, type ShippingOrder } from './ShippingOrderRow';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
@@ -45,9 +45,8 @@ export function ShopOrdersSection({ base }: { base: string }) {
       current = false;
     };
   }, [base, showShipping, t]);
-  const active = (r: ShippingOrder) => r.status !== 'delivered' && r.status !== 'cancelled';
   const visibleShipping = showShipping
-    ? (shipping?.filter((r) => active(r) === (tab === 'open')) ?? [])
+    ? (shipping?.filter((r) => isOpenOrder(r) === (tab === 'open')) ?? [])
     : [];
   const tag = LOCALE_TAGS[locale];
   const [data, setData] = useState<ShopOrders | null>(null);
@@ -97,9 +96,12 @@ export function ShopOrdersSection({ base }: { base: string }) {
 
   return (
     <section className="stack" aria-labelledby="shop-orders-title">
-      <p className="small">
-        <Link href={`/${locale}/app/shop`}>{o.back}</Link>
-      </p>
+      {/* The front desk opens the orders without having the shop itself. */}
+      {showShipping ? (
+        <p className="small">
+          <Link href={`/${locale}/app/shop`}>{o.back}</Link>
+        </p>
+      ) : null}
       <h1 id="shop-orders-title" style={{ overflowWrap: 'anywhere' }}>
         {o.title}
       </h1>
@@ -122,7 +124,8 @@ export function ShopOrdersSection({ base }: { base: string }) {
                   <>
                     {' '}
                     <span className="muted">
-                      {data.openCount + (showShipping ? (shipping?.filter(active).length ?? 0) : 0)}
+                      {data.openCount +
+                        (showShipping ? (shipping?.filter(isOpenOrder).length ?? 0) : 0)}
                     </span>
                   </>
                 ) : null}

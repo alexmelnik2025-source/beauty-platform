@@ -282,6 +282,9 @@ export function MoveVisit({ changes, visit, t, locale }: PanelProps) {
     [slots, visit.start, locale],
   );
   const activeDay = days.find((d) => d.date === changes.pickedDay) ?? days[0];
+  const dayButtons = days.map((d) => (
+    <MoveDay key={d.date} d={d} on={d === activeDay} busy={busy} select={changes.selectDay} />
+  ));
   return (
     <View role="region" aria-label={v.moveTitle} style={styles.move}>
       <Text role="heading" aria-level={2} style={styles.moveTitle}>
@@ -299,22 +302,18 @@ export function MoveVisit({ changes, visit, t, locale }: PanelProps) {
         <Text style={mutedStyle}>{v.noSlots}</Text>
       ) : (
         <>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.days}
-          >
-            {days.map((d) => (
-              <MoveDay
-                key={d.date}
-                d={d}
-                on={d === activeDay}
-                busy={busy}
-                select={changes.selectDay}
-              />
-            ))}
-          </ScrollView>
-          <View style={styles.times}>
+          {large ? (
+            <View style={[styles.days, styles.options]}>{dayButtons}</View>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.days}
+            >
+              {dayButtons}
+            </ScrollView>
+          )}
+          <View style={styles.options}>
             {(activeDay?.slots ?? []).map((slot) => (
               <MoveTime
                 key={slot.start}
@@ -484,5 +483,5 @@ const styles = StyleSheet.create({
   dayWeek: { fontSize: 12, color: colors.muted, textTransform: 'capitalize' },
   dayNumber: { fontSize: 18, fontWeight: '700', color: colors.ink },
   onText: { color: colors.card },
-  times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

@@ -44,6 +44,13 @@ export const sq: Dict = {
     invalid: 'Kontrolloni këtë fushë.',
     emailStatus: 'Lidhjen për statusin e porosisë do ta merrni me e-mail.',
     other: 'Korrier tjetër',
+    preparing: 'Po përgatitet',
+    showCode: 'Trego kodin në sallon',
+    due: 'Për pagesë në sallon',
+    payment: 'pagesë në sallon',
+    margin: '±15 min',
+    fee: 'Dërgesa',
+    sum: 'Gjithsej',
   },
   daySummary: {
     checkout: 'Përfundo pagesën',

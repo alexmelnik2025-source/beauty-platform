@@ -4,7 +4,7 @@ import type { MembershipContext } from '../../common/request-context';
 import type { ShopIntegration, ShopSyncRun, ShopSyncTrigger } from '../../generated/prisma/client';
 import { LocationAccessService } from '../../organizations/location-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { conflictReason, eanCards, requestReview } from '../catalog-ean';
+import { cardIdsByEan, conflictReason, eanCards, requestReview } from '../catalog-ean';
 import { offerFields } from '../import-fields';
 import { productMarket } from '../country-settings';
 import {
@@ -29,6 +29,7 @@ import type {
   ImportBaseInput,
 } from './integrations.schemas';
 import { BaseOrdersService } from './base-orders.service';
+import { MAX_PRICE } from './feed-parser';
 import { SecretBox } from './secret-box';
 import { closeRun } from './sync-runs';
 import { attachImportedPhotos, type CardPicture } from './product-photos';
@@ -91,9 +92,12 @@ const toRun = (r: ShopSyncRun): BaseSyncRunResponse => ({
 /** Where a product came from in Base: one catalogue, one product id. */
 const baseRef = (inventoryId: string, productId: string) => `base:${inventoryId}:${productId}`;
 
-/** Prices in Base are in units of the currency (49.99); the platform counts hundredths. */
+/**
+ * Prices in Base are in units of the currency (49.99); the platform counts hundredths. A price of
+ * 0 is no price (owner, 25.12.2026).
+ */
 const toGrosze = (price: number | undefined): number | null =>
-  price === undefined || price < 0 ? null : Math.round(price * 100);
+  price === undefined || price < 0 || price > MAX_PRICE ? null : Math.round(price * 100) || null;
 
 /** Stock in the chosen warehouse; null = the product is not kept there (the salon does not count). */
 const toStock = (stock: Record<string, number>, warehouseId: string): number | null => {
@@ -325,19 +329,17 @@ export class ShopIntegrationsService {
       query.page,
     );
     const refs = listed.map((p) => baseRef(integration.inventoryId, p.id));
-    const eans = [...new Set(listed.map((p) => normalEan(p.ean)).filter((e) => e !== null))];
-    const [imported, cards] = await Promise.all([
+    const [imported, cardOf] = await Promise.all([
       this.prisma.product.findMany({
         where: { locationId, externalRef: { in: refs } },
         select: { id: true, externalRef: true, catalogProductId: true },
       }),
-      this.prisma.catalogProduct.findMany({
-        where: { ean: { in: eans } },
-        select: { id: true, ean: true },
-      }),
+      cardIdsByEan(
+        this.prisma,
+        listed.map((p) => normalEan(p.ean)),
+      ),
     ]);
     const byRef = new Map(imported.map((p) => [p.externalRef, p]));
-    const cardByEan = new Map(cards.map((c) => [c.ean, c.id]));
     return {
       page: query.page,
       hasMore: listed.length >= BASE_PAGE_SIZE,
@@ -352,7 +354,7 @@ export class ShopIntegrationsService {
           priceGrosze: toGrosze(p.prices[integration.priceGroupId]),
           stock: toStock(p.stock, integration.warehouseId),
           importedProductId: mine?.id ?? null,
-          catalogProductId: mine?.catalogProductId ?? (ean ? (cardByEan.get(ean) ?? null) : null),
+          catalogProductId: mine?.catalogProductId ?? cardOf(ean),
         };
       }),
     };

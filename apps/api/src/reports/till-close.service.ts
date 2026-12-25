@@ -5,6 +5,7 @@ import { visitTender } from './visit-tender';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
+import { isWriteConflict, serializable } from '../common/serializable';
 import type { Location, PaymentMethod, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -128,14 +129,9 @@ export class TillCloseService {
 
   // Re-read the entire snapshot on concurrent confirmations, never just retry the write.
   private async settle<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        return await this.prisma.$transaction(work, { isolationLevel: 'Serializable' });
-      } catch (error) {
-        if ((error as { code?: string }).code !== 'P2034') throw error;
-      }
-    }
-    throw settlementConflict();
+    return serializable(this.prisma, work).catch((error: unknown) => {
+      throw isWriteConflict(error) ? settlementConflict() : error;
+    });
   }
 
   async day(m: MembershipContext, userId: string, locationId: string, date: string) {

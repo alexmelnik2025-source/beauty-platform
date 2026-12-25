@@ -6975,6 +6975,7 @@ export interface components {
                     pickupAt?: string;
                     pickupTimezone?: string;
                     salonName: string;
+                    salonAddress: string;
                     shippingGrosze: number;
                     totalGrosze: number;
                     carrier: string | null;
@@ -6993,7 +6994,6 @@ export interface components {
                     /** @description null = unknown, or several sellers in an older order */
                     seller: string | null;
                     salonSlug: string;
-                    salonAddress: string;
                 }[];
             }[];
         };
@@ -9247,6 +9247,7 @@ export interface components {
                     pickupAt?: string;
                     pickupTimezone?: string;
                     salonName: string;
+                    salonAddress: string;
                     shippingGrosze: number;
                     totalGrosze: number;
                     carrier: string | null;
@@ -9265,7 +9266,6 @@ export interface components {
                     /** @description null = unknown, or several sellers in an older order */
                     seller: string | null;
                     salonSlug: string;
-                    salonAddress: string;
                 }[];
             };
             /** @description What is left: only lines that were not ordered */
@@ -10912,6 +10912,8 @@ export interface components {
             pickupAt?: string;
             pickupTimezone?: string;
             salonName?: string;
+            /** @description Where to collect; only by the order link */
+            salonAddress?: string;
             shippingGrosze: number;
             totalGrosze: number;
             carrier: string | null;
@@ -10955,6 +10957,8 @@ export interface components {
                 pickupAt?: string;
                 pickupTimezone?: string;
                 salonName?: string;
+                /** @description Where to collect; only by the order link */
+                salonAddress?: string;
                 shippingGrosze: number;
                 totalGrosze: number;
                 carrier: string | null;
@@ -11788,6 +11792,8 @@ export interface components {
                 saleStaffName?: string | null;
                 /** @description Only visible to the owner, manager or credited specialist */
                 earnsProductCommission?: boolean;
+                /** @description false = no longer sold: "Wydaj i dolicz" would be refused */
+                productActive: boolean;
             }[];
             /** @description Products still waiting to be handed over, in hundredths of the salon currency */
             toHandGrosze: number;

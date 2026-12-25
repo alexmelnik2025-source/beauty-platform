@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { Platform, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import type { Locale, ShippingOrder } from '../api';
 import { DICTIONARIES } from '../i18n';
 import { pickupDesk } from '../pickupWords';
@@ -26,6 +26,23 @@ export function PickupSearch({
   hasMatches: boolean;
   canScan: boolean;
 }) {
+  const { fontScale } = useWindowDimensions();
+  const [largeWebText, setLargeWebText] = useState(false);
+  const large = fontScale >= 1.5 || largeWebText;
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const field = input.current as unknown as HTMLInputElement;
+    const reveal = () => {
+      if (document.activeElement === field) field.scrollIntoView({ block: 'center' });
+    };
+    window.addEventListener('resize', reveal);
+    window.visualViewport?.addEventListener('resize', reveal);
+    return () => {
+      window.removeEventListener('resize', reveal);
+      window.visualViewport?.removeEventListener('resize', reveal);
+    };
+  }, []);
   const w = pickupDesk[locale];
   const [camera, setCamera] = useState<typeof import('expo-camera') | null>(null);
   const [invalid, setInvalid] = useState(false);
@@ -62,6 +79,7 @@ export function PickupSearch({
   }
   return (
     <View style={{ gap: 6 }}>
+      {large && <Text style={{ fontSize: 14, color: colors.ink }}>{labels.search}</Text>}
       <View
         style={{
           flexDirection: 'row',
@@ -78,7 +96,16 @@ export function PickupSearch({
           autoCapitalize="words"
           autoCorrect={false}
           accessibilityLabel={labels.search}
-          placeholder={labels.search}
+          placeholder={large ? undefined : labels.search}
+          onLayout={
+            Platform.OS === 'web'
+              ? (event) => {
+                  // Browser text zoom changes the input height without changing fontScale.
+                  setLargeWebText(event.nativeEvent.layout.height > 46);
+                }
+              : undefined
+          }
+          ref={input}
           editable={!disabled && !requesting && !camera}
           value={value}
           accessibilityHint={problem || undefined}
@@ -90,7 +117,7 @@ export function PickupSearch({
           style={{
             minHeight: 46,
             flexGrow: 1,
-            flexBasis: 158,
+            flexBasis: large ? '100%' : 158,
             minWidth: 0,
             maxWidth: '100%',
             borderWidth: 0,

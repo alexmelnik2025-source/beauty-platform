@@ -6,6 +6,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openDay } from './mobile-app';
 
 const url = useAuditPreview();
 const base = '**' + auditBase;
@@ -45,7 +46,7 @@ for (const locale of LOCALES)
         page,
       }) => {
         await installAuditSession(page, role);
-        await page.goto(url());
+        await openDay(page, () => page.goto(url()));
         const more = page.getByRole('tab', { name: t.navigation.more, exact: true });
         await more.click();
         const open = button(page, u.open);
@@ -137,7 +138,7 @@ test.describe('catalog writes', () => {
     );
     await page.route(base + '/services', (r) => r.fulfill({ json: [service] }));
     await page.route(base + '/service-categories', (r) => r.fulfill({ json: [category] }));
-    await page.goto(url());
+    await openDay(page, () => page.goto(url()));
     await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
   });
   test('keeps a conflicting edit and confirms lost patch and delete responses', async ({

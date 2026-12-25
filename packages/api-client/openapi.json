@@ -28188,6 +28188,9 @@
                       "salonName": {
                         "type": "string"
                       },
+                      "salonAddress": {
+                        "type": "string"
+                      },
                       "shippingGrosze": {
                         "type": "integer",
                         "minimum": -9007199254740991,
@@ -28260,9 +28263,6 @@
                       },
                       "salonSlug": {
                         "type": "string"
-                      },
-                      "salonAddress": {
-                        "type": "string"
                       }
                     },
                     "required": [
@@ -28280,14 +28280,14 @@
                       "currency",
                       "paymentMethod",
                       "salonName",
+                      "salonAddress",
                       "shippingGrosze",
                       "totalGrosze",
                       "carrier",
                       "trackingNumber",
                       "items",
                       "seller",
-                      "salonSlug",
-                      "salonAddress"
+                      "salonSlug"
                     ],
                     "additionalProperties": false
                   },
@@ -37147,6 +37147,9 @@
                     "salonName": {
                       "type": "string"
                     },
+                    "salonAddress": {
+                      "type": "string"
+                    },
                     "shippingGrosze": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -37219,9 +37222,6 @@
                     },
                     "salonSlug": {
                       "type": "string"
-                    },
-                    "salonAddress": {
-                      "type": "string"
                     }
                   },
                   "required": [
@@ -37239,14 +37239,14 @@
                     "currency",
                     "paymentMethod",
                     "salonName",
+                    "salonAddress",
                     "shippingGrosze",
                     "totalGrosze",
                     "carrier",
                     "trackingNumber",
                     "items",
                     "seller",
-                    "salonSlug",
-                    "salonAddress"
+                    "salonSlug"
                   ],
                   "additionalProperties": false
                 },
@@ -43703,6 +43703,10 @@
           "salonName": {
             "type": "string"
           },
+          "salonAddress": {
+            "description": "Where to collect; only by the order link",
+            "type": "string"
+          },
           "shippingGrosze": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -43879,6 +43883,10 @@
                   "type": "string"
                 },
                 "salonName": {
+                  "type": "string"
+                },
+                "salonAddress": {
+                  "description": "Where to collect; only by the order link",
                   "type": "string"
                 },
                 "shippingGrosze": {
@@ -46974,6 +46982,10 @@
                 "earnsProductCommission": {
                   "description": "Only visible to the owner, manager or credited specialist",
                   "type": "boolean"
+                },
+                "productActive": {
+                  "type": "boolean",
+                  "description": "false = no longer sold: \"Wydaj i dolicz\" would be refused"
                 }
               },
               "required": [
@@ -46986,7 +46998,8 @@
                 "status",
                 "photoId",
                 "createdAt",
-                "saleId"
+                "saleId",
+                "productActive"
               ],
               "additionalProperties": false
             },

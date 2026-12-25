@@ -154,7 +154,8 @@ export function ShippingCheckout({
     ])
       .then(([person, { orders }]) => {
         if (signal.aborted) return;
-        const last = orders[0];
+        // A pickup has no address, and its name is the number of the order.
+        const last = orders.find((o) => !o.pickupAt);
         setForm({
           ...initial,
           email: person.email,

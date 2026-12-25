@@ -1,6 +1,6 @@
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { BackHandler, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -746,6 +746,7 @@ const CategoryPicker = memo(function CategoryPicker({
   busy: boolean;
   onSelect: (id: string | null) => void;
 }) {
+  const { fontScale } = useWindowDimensions();
   function option(id: string | null, name: string) {
     const on = selected === id;
     return (
@@ -757,7 +758,7 @@ const CategoryPicker = memo(function CategoryPicker({
         disabled={busy}
         accessibilityState={{ selected: on, disabled: busy }}
         onPress={() => onSelect(id)}
-        style={[styles.chip, on && styles.chipOn]}
+        style={[styles.chip, fontScale >= 1.5 && styles.fullWidth, on && styles.chipOn]}
       >
         <Text style={[styles.chipText, on && { color: '#fff' }]}>{name}</Text>
       </Pressable>
@@ -788,6 +789,7 @@ const MemberPermission = memo(function MemberPermission({
   busy: boolean;
   onChange: (key: PermissionKey, value: Exception) => void;
 }) {
+  const { fontScale } = useWindowDimensions();
   const options: [Exception, string][] = [
     ['category', r.asCategory],
     ['yes', r.allow],
@@ -811,7 +813,7 @@ const MemberPermission = memo(function MemberPermission({
               accessibilityState={{ checked: on, disabled: busy }}
               aria-checked={on}
               onPress={() => onChange(permission, key)}
-              style={[styles.seg, on && styles.chipOn]}
+              style={[styles.seg, fontScale >= 1.5 && styles.fullWidth, on && styles.chipOn]}
             >
               <Text style={[styles.segText, on && { color: '#fff' }]}>{text}</Text>
             </Pressable>
@@ -966,6 +968,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   disclosure: { minHeight: 44, justifyContent: 'center' },
+  fullWidth: { width: '100%' },
   chip: {
     maxWidth: '100%',
     justifyContent: 'center',

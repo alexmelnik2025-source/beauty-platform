@@ -91,6 +91,13 @@ export const en: Dict = {
     invalid: 'Check this field.',
     emailStatus: 'Your order status link will arrive by email.',
     other: 'Other carrier',
+    preparing: 'Preparing',
+    showCode: 'Show this code at the salon',
+    due: 'Due at the salon',
+    payment: 'pay at the salon',
+    margin: '±15 min',
+    fee: 'Delivery',
+    sum: 'Total',
   },
   daySummary: {
     checkout: 'Settle visit',

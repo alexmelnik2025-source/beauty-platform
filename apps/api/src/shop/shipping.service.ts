@@ -30,6 +30,11 @@ import type {
   ShippingAction,
 } from './shipping.schemas';
 
+const pictured = {
+  variantPhotoId: true,
+  catalogProduct: { select: { brand: true, photo: { select: { id: true } } } },
+} as const;
+
 export const orderRows = {
   location: {
     select: {
@@ -42,21 +47,11 @@ export const orderRows = {
     },
   },
   seller: { select: { name: true } },
-  items: {
-    orderBy: { productId: 'asc' },
-    include: {
-      product: {
-        select: {
-          variantPhotoId: true,
-          catalogProduct: { select: { brand: true, photo: { select: { id: true } } } },
-        },
-      },
-    },
-  },
+  items: { orderBy: { productId: 'asc' }, include: { product: { select: pictured } } },
 } satisfies Prisma.ShopOrderInclude;
 export type Order = Prisma.ShopOrderGetPayload<{ include: typeof orderRows }>;
 const unavailable = () => new AppException(409, 'OUT_OF_STOCK', 'Not enough available pieces');
-const view = (o: Order, contacts = true) => ({
+const view = (o: Omit<Order, 'seller'>, contacts = true) => ({
   id: o.id,
   locationId: o.locationId,
   status: o.status,
@@ -420,7 +415,12 @@ export class ShippingService {
       include: orderRows,
     });
     if (!order) throw notFound('Order');
-    return view(order, false);
+    const { salonName, salonAddress } = ticket(order);
+    return {
+      ...view(order, false),
+      salonName,
+      ...(order.pickupAt ? { salonAddress } : {}),
+    };
   }
   async mine(personId: string, email: string, mobile = false) {
     return {
@@ -475,14 +475,29 @@ export class ShippingService {
 
   async list(m: MembershipContext, locationId: string) {
     await this.access.readable(m, locationId);
+    const { location, items } = orderRows;
+    const orders = await this.db.shopOrder.findMany({
+      where: { locationId },
+      include: { location, items: { orderBy: items.orderBy } },
+      orderBy: { createdAt: 'desc' },
+    });
+    // The same few products are in thousands of orders: read each picture once.
+    const ids = new Set(orders.flatMap((o) => o.items.flatMap((i) => i.productId ?? [])));
+    const products = await this.db.product.findMany({
+      where: { id: { in: [...ids] } },
+      select: { id: true, ...pictured },
+    });
+    const byId = new Map(products.map((p) => [p.id, p]));
     return {
-      orders: (
-        await this.db.shopOrder.findMany({
-          where: { locationId },
-          include: orderRows,
-          orderBy: { createdAt: 'desc' },
-        })
-      ).map((o) => view(o, m.permissions.viewClientContacts)),
+      orders: orders.map((o) =>
+        view(
+          {
+            ...o,
+            items: o.items.map((i) => ({ ...i, product: byId.get(i.productId ?? '') ?? null })),
+          },
+          m.permissions.viewClientContacts,
+        ),
+      ),
     };
   }
   async change(

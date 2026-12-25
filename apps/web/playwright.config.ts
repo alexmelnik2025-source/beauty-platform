@@ -70,6 +70,7 @@ const mockedApps = [
   'business-vouchers-minimal',
   'cal1-calendar-columns',
   'cart1-sheet-pickup-courier',
+  'courier-prefill',
   'ci-settlement-check',
   'cj-client-orders-check',
   'ck-business-pickup-check',
@@ -347,6 +348,7 @@ const mockedApps = [
   'tv-business-product-list',
   'vf9-now-line',
   'visit-network',
+  'visit-not-sold',
   'visit-sections-speed',
   'week-visit-block-a11y',
 ].map((name) => `**/app-${name}.spec.ts`);
