@@ -218,6 +218,14 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
   const query = status === 'open' ? code.trim().toLowerCase() : '';
   const searching = !!query;
   const stale = reading || shippingError !== null;
+  // A cancelled pickup disappears from the open list, including its inline error.
+  // Exact code searches already report the verified status in PickupSearch.
+  const cancelledPickup =
+    actionError && !stale && status === 'open' && !isPickupCode(code)
+      ? shipping?.find(
+          (row) => row.id === actionError.id && row.pickupAt && row.status === 'cancelled',
+        )
+      : undefined;
   const match = matchPickup(shipping ?? [], code);
   const visibleShipping = (shipping ?? [])
     .filter((order) => {
@@ -611,7 +619,10 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             close={t.shipping.back}
             canScan={canShip}
             hasMatches={
-              (!data && !isPickupCode(code)) || !!visibleVisits.length || !!visibleShipping.length
+              !!cancelledPickup ||
+              (!data && !isPickupCode(code)) ||
+              !!visibleVisits.length ||
+              !!visibleShipping.length
             }
             change={(value) => {
               close();
@@ -622,6 +633,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             }}
           />
         )}
+        {cancelledPickup && <ErrorText>{number(cancelledPickup) + ' · ' + o.cancelled}</ErrorText>}
         {notice > 0 && (
           <Text
             accessibilityLiveRegion="polite"
