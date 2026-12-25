@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   ParseUUIDPipe,
   Post,
   Put,
@@ -15,6 +16,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiExcludeEndpoint,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
@@ -41,6 +43,9 @@ import {
 } from './reports.responses';
 import {
   closeTillSchema,
+  rateChangeSchema,
+  dayMoneyQuery,
+  type RateChange,
   reportQuerySchema,
   staffCommissionSchema,
   tillCloseQuerySchema,
@@ -145,9 +150,9 @@ export class ReportsController {
     @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', locationIdPipe) locationId: string,
-    @Query(new ZodValidationPipe(tillCloseQuerySchema)) query: TillCloseQuery,
+    @Query(new ZodValidationPipe(dayMoneyQuery)) query: TillCloseQuery & { withSteps?: string },
   ) {
-    return this.reports.daySummary(m, auth.userId, locationId, query.date);
+    return this.reports.daySummary(m, auth.userId, locationId, query.date, query.withSteps === '1');
   }
 
   @Get('visits-csv')
@@ -361,6 +366,29 @@ export class ReportsController {
     @Param('movementId', movementIdPipe) movementId: string,
   ): Promise<TillCloseResponse> {
     return this.till.removeMovement(m, locationId, movementId);
+  }
+
+  // Private business app views. Keep the existing fixed commission API unchanged.
+  @Get('rate-steps')
+  @ApiExcludeEndpoint()
+  rates(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+  ) {
+    return this.commissions.rates(m, auth.userId, locationId);
+  }
+
+  @Patch('commissions/:staffId')
+  @ApiExcludeEndpoint()
+  updateRates(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Param('staffId', staffIdPipe) staffId: string,
+    @Body(new ZodValidationPipe(rateChangeSchema)) body: RateChange,
+  ) {
+    return this.commissions.set(m, auth.userId, locationId, staffId, body, true);
   }
 
   @Get('commissions')

@@ -68,3 +68,15 @@ it('includes only outstanding tips in the payout and keeps the salon share uncha
     payout: 18139,
   });
 });
+
+it('separates the month top-up without adding it to tips or paying it twice', () => {
+  expect(
+    dayMoney([{ ...ilya, monthTopUpGrosze: 700, commissionGrosze: 17700, payoutGrosze: 18439 }]),
+  ).toMatchObject({
+    servicePay: 17000,
+    monthTopUp: 700,
+    dueTips: 0,
+    payout: 18439,
+    share: 22950,
+  });
+});

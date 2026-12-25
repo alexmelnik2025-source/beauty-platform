@@ -1,3 +1,4 @@
+import type { RatePlan } from './rateStepsApi';
 import { fill, type Dictionary } from './i18n';
 import type { SalonReport, StaffCommissions } from './api';
 
@@ -79,8 +80,59 @@ export function commissionSummary(staff: SalonReport['staff'], tips: SalonReport
 export function rateSummary(person: Rates, t: Dictionary, locale: keyof typeof INTL_LOCALE) {
   if (person.commissionPercent === null && !person.productCommissionPercent) return t.team.unset;
   return fill(t.team.rates, {
-    services:
-      person.commissionPercent === null ? '—' : percentText(person.commissionPercent, locale),
+    services: serviceRateLabel(person, locale),
     products: percentText(person.productCommissionPercent ?? 0, locale),
   });
+}
+
+export type StepDraft = { from: string; percent: string };
+
+export function parseSteps(rows: StepDraft[]) {
+  const steps: RatePlan['steps'] = [];
+  for (const [index, row] of rows.entries()) {
+    const value = row.from.trim().replace(',', '.');
+    const fromGrosze = Math.round(Number(value.replace(/\s/g, '')) * 100);
+    if (
+      !/^(?:\d{1,8}|\d{1,3}(?:\s\d{3}){1,2})(?:\.\d{1,2})?$/.test(value) ||
+      fromGrosze > 2147483647 ||
+      (index === 0 ? fromGrosze !== 0 : fromGrosze <= steps[index - 1]!.fromGrosze)
+    )
+      return { error: { index, field: 'from' } } as const;
+    const percent = parsePercent(row.percent);
+    if (percent == null) return { error: { index, field: 'percent' } } as const;
+    if (index && percent <= steps[index - 1]!.percent)
+      return { error: { index, field: 'higher' } } as const;
+    steps.push({ fromGrosze, percent });
+  }
+  if (steps.length < 2) return { error: { index: 1, field: 'from' } } as const;
+  return { steps };
+}
+
+// Show the live example at the last threshold, in integer hundredths.
+export function stepExample({ steps, wholeMonth }: RatePlan) {
+  const last = steps[steps.length - 1]!;
+  const weighted = wholeMonth
+    ? last.fromGrosze * Math.round(last.percent * 10)
+    : steps
+        .slice(1)
+        .reduce(
+          (sum, step, i) =>
+            sum + (step.fromGrosze - steps[i]!.fromGrosze) * Math.round(steps[i]!.percent * 10),
+          0,
+        );
+  return { amount: last.fromGrosze, pay: Math.round(weighted / 1000) };
+}
+
+export function serviceRateLabel(
+  person: Rates & { ratePlan?: RatePlan },
+  locale: keyof typeof INTL_LOCALE,
+) {
+  const steps = person.ratePlan?.steps;
+  if (steps?.length)
+    return (
+      percentInput(steps[0]!.percent, locale) +
+      '–' +
+      percentText(steps[steps.length - 1]!.percent, locale)
+    );
+  return person.commissionPercent === null ? '—' : percentText(person.commissionPercent, locale);
 }

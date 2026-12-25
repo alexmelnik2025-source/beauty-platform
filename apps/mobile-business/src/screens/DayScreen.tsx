@@ -842,6 +842,7 @@ export function DayScreen(props: {
   if (profileOpen && mineId) {
     return (
       <ProfileScreen
+        canViewEarnings={canReport}
         locale={props.locale}
         api={api}
         t={t}

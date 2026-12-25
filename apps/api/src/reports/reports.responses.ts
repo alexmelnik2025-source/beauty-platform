@@ -948,3 +948,14 @@ export const daySummarySchema = responseSchema(
   }),
 );
 export type DaySummary = z.infer<typeof daySummarySchema>;
+
+// Internal salon views opt in to the additional compensation details.
+export type TeamRatesResponse = {
+  staff: (StaffCommissionsResponse['staff'][number] & {
+    ratePlan?: import('./reports.schemas').RateChange['ratePlan'];
+    monthServicesGrosze?: number;
+  })[];
+};
+export type DayMoneyResponse = Omit<DaySummary, 'staff'> & {
+  staff: (DaySummary['staff'][number] & { monthTopUpGrosze?: number })[];
+};

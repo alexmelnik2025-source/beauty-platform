@@ -1,3 +1,5 @@
+import { readDayMoney, type DayMoneyData } from '../rateStepsApi';
+import { rateStepWords } from './rateStepWords';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import type { BusinessApi, DaySummary, Locale } from '../api';
@@ -31,15 +33,14 @@ export function DaySummaryPanel({
 }) {
   // The initial read also serves the first expansion. Reopening refreshes the receipts.
   const [open, setOpen] = useState<boolean | undefined>(undefined);
-  const [report, setReport] = useState<DaySummary | null>(null);
+  const [report, setReport] = useState<DayMoneyData | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
     setReport(null);
     setError('');
-    api
-      .daySummary(salon.orgId, salon.locationId, date)
+    readDayMoney(api, salon, date)
       .then((data) => {
         if (!active) return;
         if (salon.role === 'staff' && data.scope !== 'own') setError(t.error.generic);
@@ -151,7 +152,12 @@ export function DaySummaryPanel({
                         {person.commissionPercent == null
                           ? t.reports.commissionNone
                           : person.commissionPercent.toLocaleString(locale) + '%'}
-                        ) · {money(person.commissionGrosze)}
+                        ) · {money(person.commissionGrosze - (person.monthTopUpGrosze ?? 0))}
+                      </Text>
+                    )}
+                    {!!person.monthTopUpGrosze && (
+                      <Text>
+                        {rateStepWords[locale].topUp} · {money(person.monthTopUpGrosze)}
                       </Text>
                     )}
                     {productLabel && (

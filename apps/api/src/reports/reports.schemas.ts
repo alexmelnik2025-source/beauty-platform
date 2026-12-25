@@ -76,6 +76,27 @@ const percentSchema = z
   .max(100)
   .refine((v) => Math.abs(v * 10 - Math.round(v * 10)) < 1e-9, 'at most one decimal place');
 
+export const ratePlanSchema = z.strictObject({
+  wholeMonth: z.boolean(),
+  steps: z
+    .array(
+      z.strictObject({
+        fromGrosze: z.number().int().min(0).max(2147483647),
+        percent: percentSchema,
+      }),
+    )
+    .min(2)
+    .refine(
+      (steps) =>
+        steps.every((step, i) =>
+          i === 0
+            ? step.fromGrosze === 0
+            : step.fromGrosze > steps[i - 1]!.fromGrosze && step.percent > steps[i - 1]!.percent,
+        ),
+      'Start at zero and increase both revenue and percent',
+    ),
+});
+
 /**
  * Task 373: the specialist's commission in percent, at most one decimal place (45 or 45.5);
  * null removes it. Owner's decision 08.12.2026: "productCommissionPercent" — the separate percent
@@ -92,3 +113,10 @@ export const staffCommissionSchema = z
   );
 
 export type StaffCommissionInput = z.infer<typeof staffCommissionSchema>;
+
+export const rateChangeSchema = z.union([
+  z.strictObject({ ratePlan: ratePlanSchema }),
+  staffCommissionSchema.strict(),
+]);
+export type RateChange = StaffCommissionInput & { ratePlan?: z.infer<typeof ratePlanSchema> };
+export const dayMoneyQuery = tillCloseQuerySchema.extend({ withSteps: z.literal('1').optional() });
