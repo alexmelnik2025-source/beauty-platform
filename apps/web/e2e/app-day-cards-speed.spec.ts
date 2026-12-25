@@ -242,7 +242,13 @@ test('returning to Base reuses its status and typing a count renders one stockta
     await tab(t.navigation.products).click();
   }
   expect(reads(base + '/shop/integrations/base')).toBe(1);
-  await page.getByRole('button', { name: t.products.stocktake, exact: true }).click();
+  // Keep the action in the header while the virtualized list fills in below it.
+  const inventory = page.getByRole('button', { name: t.navigation.inventory, exact: true });
+  await inventory.click();
+  await expect(inventory).toHaveAttribute('aria-expanded', 'true');
+  const count = page.getByRole('button', { name: t.products.stocktake, exact: true });
+  await count.click();
+  await expect(count).toHaveAttribute('aria-expanded', 'true');
   const stock = page.getByTestId('stocktake');
   await expect(stock.getByTestId('stocktake-row')).toHaveCount(products.length);
   const initialReads = reads(base + '/products');
