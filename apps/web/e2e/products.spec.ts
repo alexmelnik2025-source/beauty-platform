@@ -767,13 +767,13 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await appList.getByRole('button', { name: '+ Dodaj produkt', exact: true }).click();
     await appList.getByLabel('Nazwa', { exact: true }).fill('Wosk');
     await appList.getByRole('button', { name: 'Dalej', exact: true }).click();
-    await appList.getByLabel('Cena', { exact: true }).fill('25');
+    await appList.getByLabel('Cena dla klienta', { exact: true }).fill('25');
     // Task 431: five pieces in stock.
     await appList.getByLabel('Sztuk', { exact: true }).fill('5');
     // Task 435: five waxes are already few for this salon.
     await appList.getByLabel('Kończy się przy').fill('5');
     // Task 448: "Cena zakupu" from the phone.
-    await appList.getByLabel('Cena zakupu').last().fill('10');
+    await appList.getByLabel('Za sztukę', { exact: true }).fill('10');
     // Task 464: "Dostawca" from the phone.
     await appList.getByLabel('Dostawca').last().fill('Barber Hurt');
     // Task 522: "Kod kreskowy" from the phone — spaces dropped, capital letters.

@@ -504,6 +504,101 @@ describe('the settings', () => {
   });
 });
 
+describe('the purchase price is without VAT', () => {
+  const reportOf = async (query: object) =>
+    (await ctx.http().get(`${base}/reports`).query(query).set(owner.auth).expect(200)).body;
+  const productsOf = async (auth = owner.auth) => {
+    const res = await ctx.http().get(`${base}/products`).set(auth).expect(200);
+    expect(registeredResponseSchema('ProductList').safeParse(res.body).error).toBeUndefined();
+    return res.body as { productVatPercent?: number | null };
+  };
+  const join = async (role: 'manager' | 'staff', email: string, manageShop?: boolean) => {
+    const user = await signUp(ctx, email);
+    await ctx.prisma.membership.create({
+      data: {
+        userId: user.userId,
+        organizationId: orgId,
+        role,
+        staffAccess: role === 'staff' ? 'specialist_pro' : undefined,
+        locations: { create: { locationId } },
+        permissionOverrides: manageShop ? { manageShop } : {},
+      },
+    });
+    return user;
+  };
+
+  it('takes VAT off the sale once, the same in the day, the report and the CSV', async () => {
+    // 150.00 at 23% is 121.95 without VAT; bought for 60.00 without VAT.
+    await visit(ilian, 0, { sales: [{ price: 15000, cost: 6000 }] });
+    await visit(ilian, 1, { sales: [{ price: 7001, cost: 1000, quantity: 3 }] });
+    await visit(ilian, 2, { sales: [{ price: 5000, cost: null }] });
+    const period = { from: today, to: today };
+    const products = async () => (await reportOf(period)).products;
+
+    // Nobody said the salon pays VAT: the full price, as before.
+    expect((await products()).margin).toEqual({
+      quantity: 4,
+      salesGrosze: 36003,
+      costGrosze: 9000,
+      marginGrosze: 27003,
+    });
+    await set({ vatPayer: false }).expect(200);
+    expect((await products()).margin.marginGrosze).toBe(27003);
+    const plain = await get('products-csv', period);
+    expect(plain).toContain(';Cena zakupu;Marża\r\n');
+    expect(plain).toContain(';150,00;60,00;90,00\r\n');
+
+    await set(PL).expect(200);
+    const sales = 36003 - vatOf(15000, 230) - vatOf(21003, 230);
+    const report = await products();
+    expect(report.margin).toEqual({
+      quantity: 4,
+      salesGrosze: sales,
+      costGrosze: 9000,
+      marginGrosze: sales - 9000,
+      withoutVat: true,
+    });
+    expect(report.items[0].marginGrosze).toBe(sales - 9000);
+    expect(report.suppliers[0].marginGrosze).toBe(sales - 9000);
+    // What was rung up stays the full amount.
+    expect(report.totalGrosze).toBe(41003);
+    const csv = await get('products-csv', period);
+    expect(csv).toContain(';Cena zakupu bez VAT;Marża bez VAT\r\n');
+    expect(csv).toContain(';150,00;60,00;61,95\r\n');
+    // The day takes the same VAT and the same purchase price, plus the specialist's share.
+    const day = await netOf();
+    const line = day.products.lines.find((l: { grossGrosze: number }) => l.grossGrosze === 15000);
+    expect(line).toMatchObject({ vatGrosze: 2805, purchaseCostGrosze: 6000 });
+    expect(line.netGrosze + line.commissionGrosze).toBe(6195);
+  });
+
+  it('counts each sale by the VAT rules of its own day', async () => {
+    await visit(ilian, 0, { date: yesterday, sales: [{ price: 15000, cost: 6000 }] });
+    await visit(ilian, 0, { sales: [{ price: 15000, cost: 6000 }] });
+    await set({ vatPayer: false }).expect(200);
+    await madeEarlier(1);
+    await set(PL).expect(200);
+    const { products } = await reportOf({ from: yesterday, to: today });
+    expect(products.margin.marginGrosze).toBe(9000 + 6195);
+  });
+
+  it('tells the product rate only to those who see purchase prices', async () => {
+    const manager = await join('manager', 'manager@example.com');
+    const seller = await join('staff', 'seller@example.com', true);
+    const specialist = await join('staff', 'specialist@example.com');
+    expect((await productsOf()).productVatPercent).toBeNull();
+    await set({ ...PL, productVatPercent: 8.5 }).expect(200);
+    for (const user of [owner, manager, seller])
+      expect((await productsOf(user.auth)).productVatPercent).toBe(8.5);
+    expect((await productsOf(specialist.auth)).productVatPercent).toBeUndefined();
+    // The settings themselves stay with the owner.
+    for (const user of [manager, seller])
+      await ctx.http().get(`${base}/reports/vat-settings`).set(user.auth).expect(403);
+    await set({ vatPayer: false }).expect(200);
+    expect((await productsOf()).productVatPercent).toBeNull();
+  });
+});
+
 describe('the percent counted without VAT', () => {
   it('is the same in the day, the report, the payouts, both CSV files and the statement', async () => {
     const user = await signUp(ctx, 'staff@example.com');

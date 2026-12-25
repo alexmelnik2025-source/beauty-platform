@@ -315,6 +315,7 @@ const mockedApps = [
   'pt-voucher-check',
   'pu-client-shipping-total',
   'pu-pickup-without-visit',
+  'purchase-net',
   'px-business-shop-settings',
   'qy-client-discovery',
   'qz2-day-bottom',

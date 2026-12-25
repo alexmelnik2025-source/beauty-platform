@@ -1096,6 +1096,7 @@ export const en: Dictionary = {
     orderFailed: 'Could not send the order.',
     stockValue: 'Stock value: {amount} ({n} pcs) — at selling prices.',
     cost: 'Purchase price',
+    costNet: 'Purchase price without VAT',
     costNew: 'Purchase price (empty — not written)',
     supplier: 'Supplier',
     supplierNew: 'Supplier (empty — not written)',
@@ -1115,7 +1116,7 @@ export const en: Dictionary = {
     searchNone: 'Nothing found — check the name or the code.',
     stockCostValue: 'At purchase prices: {amount}.',
     costHint:
-      'Purchase price: what the salon pays the supplier for one — only the owner and managers see it; the reports count the margin from it.',
+      'Purchase price: what the salon pays the supplier for one, with delivery and duty. If the salon pays VAT, enter it without VAT. Only the owner and managers see it; the reports count the margin from it.',
     history: 'History',
     historyFor: 'Stock history — {name}',
     historyEmpty: 'No stock changes yet.',
@@ -1335,6 +1336,8 @@ export const en: Dictionary = {
     productsRow: '{n} pcs · {amount}',
     writeOffs: 'Written off: {amount} ({n} pcs)',
     margin: 'Margin: {amount} ({n} pcs with a purchase price: sales {sales}, cost {cost})',
+    marginNet:
+      'Margin without VAT: {amount} ({n} pcs with a purchase price: sales {sales}, cost {cost})',
     marginItem: 'margin {amount}',
     writeOffsHint:
       'Pieces used in the salon, damaged or lost in this period — at today’s sale prices.',

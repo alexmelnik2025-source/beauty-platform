@@ -170,7 +170,7 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
     await app.getByRole('button', { name: '+ Dodaj produkt', exact: true }).click();
     await app.getByLabel('Nazwa', { exact: true }).fill('Wosk matowy');
     await app.getByRole('button', { name: 'Dalej', exact: true }).click();
-    await app.getByLabel('Cena', { exact: true }).fill('39,90');
+    await app.getByLabel('Cena dla klienta', { exact: true }).fill('39,90');
     await app.getByLabel('Sztuk', { exact: true }).fill('10');
     const visible = app.getByRole('switch', { name: 'Strona salonu' });
     await expect(visible).toBeChecked();

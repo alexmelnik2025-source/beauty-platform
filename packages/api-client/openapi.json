@@ -37627,7 +37627,7 @@
           },
           "purchasePriceGrosze": {
             "nullable": true,
-            "description": "\"Cena zakupu\" — what the salon pays for one (task 448); null = not written, and always null for a specialist",
+            "description": "\"Cena zakupu\" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist",
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -37981,7 +37981,7 @@
                 },
                 "purchasePriceGrosze": {
                   "nullable": true,
-                  "description": "\"Cena zakupu\" — what the salon pays for one (task 448); null = not written, and always null for a specialist",
+                  "description": "\"Cena zakupu\" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist",
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
@@ -38029,6 +38029,11 @@
               "additionalProperties": false
             },
             "description": "The salon’s products, sold ones first, then by name"
+          },
+          "productVatPercent": {
+            "description": "Today’s VAT rate inside the prices of products, to count a purchase price and the margin without VAT; null = the salon does not pay VAT (or has not said so); left out for whoever does not see purchase prices",
+            "nullable": true,
+            "type": "number"
           },
           "sold30Days": {
             "type": "array",
@@ -40728,19 +40733,23 @@
                     "type": "integer",
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991,
-                    "description": "What these pieces brought, in hundredths of the salon currency"
+                    "description": "What these pieces brought, without VAT when the salon pays it, in hundredths of the salon currency"
                   },
                   "costGrosze": {
                     "type": "integer",
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991,
-                    "description": "What the salon paid for them, in hundredths of the salon currency"
+                    "description": "What the salon paid for them (without VAT when the salon pays it), in hundredths of the salon currency"
                   },
                   "marginGrosze": {
                     "type": "integer",
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991,
                     "description": "salesGrosze − costGrosze, in hundredths of the salon currency"
+                  },
+                  "withoutVat": {
+                    "description": "true when VAT was taken off these sales; left out otherwise",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -45101,7 +45110,7 @@
                 },
                 "purchasePriceGrosze": {
                   "nullable": true,
-                  "description": "\"Cena zakupu\" — what the salon pays for one (task 448); null = not written, and always null for a specialist",
+                  "description": "\"Cena zakupu\" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist",
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
@@ -45342,7 +45351,7 @@
                 },
                 "purchasePriceGrosze": {
                   "nullable": true,
-                  "description": "\"Cena zakupu\" — what the salon pays for one (task 448); null = not written, and always null for a specialist",
+                  "description": "\"Cena zakupu\" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist",
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991

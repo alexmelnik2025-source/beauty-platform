@@ -29,6 +29,12 @@ function parseCost(value: string): number | null | undefined {
   return parseAmount(value) ?? undefined;
 }
 
+/** Rounded as the server rounds it: 73.80 at 23% is 60.00 without VAT. */
+function withoutVat(grosze: number, percent: number): number {
+  const permille = Math.round(percent * 10);
+  return grosze - Math.round((grosze * permille) / (1000 + permille));
+}
+
 /** Task 663: the fields of the new-product form that can be wrong. */
 type NewField = 'name' | 'price' | 'stock' | 'cost' | 'low' | 'barcode';
 
@@ -110,6 +116,10 @@ export function useShopInventory(base: string) {
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
   const [cost, setCost] = useState('');
+  /** The typed purchase price includes VAT; the one saved never does. */
+  const [costHasVat, setCostHasVat] = useState(false);
+  /** VAT inside product prices, %; null = the salon does not pay it. */
+  const [vat, setVat] = useState<number | null>(null);
   const [stock, setStock] = useState('');
   const [low, setLow] = useState('');
   const [supplier, setSupplier] = useState('');
@@ -206,6 +216,7 @@ export function useShopInventory(base: string) {
     try {
       const list = await api<ProductList>(`${base}/products`);
       setSold30(new Map(list.sold30Days.map((x) => [x.productId, x.quantity])));
+      setVat(list.productVatPercent ?? null);
       show(list.products);
     } catch (err) {
       setError(errorText(t, err));
@@ -337,7 +348,8 @@ export function useShopInventory(base: string) {
   }
 
   const newPrice = parseAmount(price);
-  const newCost = parseCost(cost);
+  const typedCost = parseCost(cost);
+  const newCost = typedCost && vat && costHasVat ? withoutVat(typedCost, vat) : typedCost;
   const newStock = parseStock(stock);
   const newLow = parseStock(low);
   const newBarcode = parseBarcode(barcode);
@@ -399,7 +411,7 @@ export function useShopInventory(base: string) {
     ({
       name: p.name,
       price: p.price,
-      cost: p.cost,
+      cost: vat ? p.costNet : p.cost,
       barcode: p.barcode,
       stock: p.stock,
       low: p.low,
@@ -470,6 +482,7 @@ export function useShopInventory(base: string) {
       setName('');
       setPrice('');
       setCost('');
+      setCostHasVat(false);
       setStock('');
       setLow('');
       setSupplier('');
@@ -565,9 +578,9 @@ export function useShopInventory(base: string) {
         <span className="commission-row__input">
           <input
             inputMode="decimal"
-            aria-label={`${p.cost} — ${x.name}`}
+            aria-label={`${vat ? p.costNet : p.cost} — ${x.name}`}
             {...rowProps('cost')}
-            placeholder={p.costPlaceholder}
+            placeholder={vat ? p.costPlaceholderNet : p.costPlaceholder}
             value={draft.cost}
             onChange={(e) => editRow(x.id, { ...draft, cost: e.target.value })}
           />
@@ -1163,7 +1176,12 @@ export function useShopInventory(base: string) {
         <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
           <label className="field">
             <span>
-              {p.costNew} ({location.currency})
+              {!vat
+                ? p.costNew
+                : costHasVat
+                  ? fill(p.costNewVat, { percent: `${vat.toLocaleString(LOCALE_TAGS[locale])}%` })
+                  : p.costNewNet}{' '}
+              ({location.currency})
             </span>
             <input
               inputMode="decimal"
@@ -1218,6 +1236,24 @@ export function useShopInventory(base: string) {
             <FieldError id="product-new-barcode-error" text={newFieldError('barcode')} />
           </label>
         </div>
+        {vat ? (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={costHasVat}
+              onChange={(e) => setCostHasVat(e.target.checked)}
+            />
+            {p.costHasVat}
+          </label>
+        ) : null}
+        {vat && costHasVat && newCost != null ? (
+          <p className="small" data-testid="purchase-net" role="status">
+            {fill(p.costSaved, {
+              amount: formatPrice(newCost, location.currency, LOCALE_TAGS[locale]),
+            })}
+          </p>
+        ) : null}
+        <p className="small muted">{p.costExtra}</p>
       </details>
       <FieldError id="shop-add-save-error" text={addError} />
     </form>

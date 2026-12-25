@@ -7,6 +7,7 @@
  * Task 451: for owners and managers two more columns — the purchase price kept with the sale
  * ("Cena zakupu", empty when it was not written then) and the margin of the line ("Marża"); the
  * total row sums the margin of the lines that have one. A specialist's own file has neither.
+ * When the salon pays VAT both are without VAT, and the two columns say so.
  */
 
 import { amount, cell, type CsvLocale } from './visits-csv';
@@ -21,6 +22,8 @@ export interface ProductsCsvLine {
   unitPriceGrosze: number;
   /** Task 451: the purchase price at the time of the sale; null = not written then. */
   unitCostGrosze: number | null;
+  /** VAT inside the sum of the line; 0 when the salon did not pay it that day. */
+  vatGrosze: number;
 }
 
 type Header = [
@@ -38,6 +41,13 @@ const COST_HEADERS: Record<CsvLocale, [cost: string, margin: string]> = {
   uk: ['Закупівельна ціна', 'Маржа'],
   ru: ['Закупочная цена', 'Маржа'],
   en: ['Purchase price', 'Margin'],
+};
+
+const NET_COST_HEADERS: typeof COST_HEADERS = {
+  pl: ['Cena zakupu bez VAT', 'Marża bez VAT'],
+  uk: ['Закупівельна ціна без VAT', 'Маржа без VAT'],
+  ru: ['Закупочная цена без VAT', 'Маржа без VAT'],
+  en: ['Purchase price without VAT', 'Margin without VAT'],
 };
 
 const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
@@ -61,7 +71,8 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
 
 export function productsCsv(lines: ProductsCsvLine[], locale: CsvLocale, withCost = false): string {
   const t = HEADERS[locale];
-  const out = [[...t.header, ...(withCost ? COST_HEADERS[locale] : [])].map(cell).join(';')];
+  const costHeaders = lines.some((l) => l.vatGrosze) ? NET_COST_HEADERS : COST_HEADERS;
+  const out = [[...t.header, ...(withCost ? costHeaders[locale] : [])].map(cell).join(';')];
   let quantity = 0;
   let total = 0;
   let margin: number | null = null;
@@ -69,7 +80,8 @@ export function productsCsv(lines: ProductsCsvLine[], locale: CsvLocale, withCos
     const sum = l.quantity * l.unitPriceGrosze;
     quantity += l.quantity;
     total += sum;
-    const lineMargin = l.unitCostGrosze === null ? null : sum - l.quantity * l.unitCostGrosze;
+    const lineMargin =
+      l.unitCostGrosze === null ? null : sum - l.vatGrosze - l.quantity * l.unitCostGrosze;
     if (lineMargin !== null) margin = (margin ?? 0) + lineMargin;
     out.push(
       [
