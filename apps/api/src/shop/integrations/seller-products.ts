@@ -56,6 +56,22 @@ export const plainText = (html: string | null, max: number): string | null => {
 export const cut = (value: string, max: number) => value.trim().slice(0, max).trim();
 
 /**
+ * The market an imported price is written in. The salon's own market first: without one no price
+ * can be written and the run stops. A product saved for another market is a fault of that one only.
+ */
+export async function sellerMarket(
+  tx: Prisma.TransactionClient,
+  locationId: string,
+  existing: { country: string | null; currency: string | null } | null,
+  currency: string,
+) {
+  const market = await productMarket(tx, locationId, null, currency);
+  if (existing && (existing.country !== market.country || existing.currency !== market.currency))
+    throw new AppException(409, 'OTHER_MARKET', 'Product market does not match the salon');
+  return market;
+}
+
+/**
  * One imported product becomes (or renews) the salon's product: the product imported before
  * from the same place, or the salon's own product with the same code, or a new one; joined to
  * the platform card with the same EAN, or to a new card.
@@ -100,13 +116,7 @@ export async function upsertSellerProduct(
             return null;
           }
         }
-        // The salon's own market first: without one no product can be written and the import stops.
-        const market = await productMarket(tx, locationId, null, p.currency);
-        if (
-          existing &&
-          (existing.country !== market.country || existing.currency !== market.currency)
-        )
-          throw new AppException(409, 'OTHER_MARKET', 'Product market does not match the salon');
+        const market = await sellerMarket(tx, locationId, existing, p.currency);
         // Another imported product of this salon already carries the code: this one goes without it.
         const code = found?.matchedEan ?? p.ean;
         const barcodeFree =

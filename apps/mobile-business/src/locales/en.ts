@@ -2349,6 +2349,7 @@ export const en: Dictionary = {
         token: 'Base does not accept the token — paste it again in the web panel.',
         unreachable: 'Base is not answering. Try again in a moment.',
         tooSoon: 'It was synchronised a moment ago — try again in a minute.',
+        otherMarket: 'Skipped products saved for another country or currency.',
         other: 'Base returned an error. Details are in the log in the web panel.',
       },
     },

@@ -391,6 +391,18 @@ describe('AU-C6 Base sync failure', () => {
     expect(await feed(salon.owner, 'shop.sync_failed')).toHaveLength(2);
   });
 
+  it('a renewal that only skipped a product is not a failure and ends a run of failures', async () => {
+    const id = await integration();
+    await syncRun(id, 'OTHER_MARKET');
+    await syncRun(id, 'OTHER_MARKET');
+    await syncRun(id, 'BASE_ERROR');
+    await syncRun(id, 'OTHER_MARKET');
+    await syncRun(id, 'BASE_ERROR');
+    expect(await jobs().run()).toBe(0);
+    await syncRun(id, 'BASE_ERROR');
+    expect(await jobs().run()).toBe(1);
+  });
+
   it('switched off: nothing', async () => {
     const id = await integration();
     await settings(salon.owner, { syncFailure: false });

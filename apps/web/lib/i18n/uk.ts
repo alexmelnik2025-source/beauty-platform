@@ -158,6 +158,7 @@ export const uk: Dict = {
       'Base не прийняв цей токен. Скопіюйте його ще раз: Base → Мій акаунт → API.',
     BASE_ERROR: 'Base повернув помилку. Спробуйте за хвилину.',
     BASE_UNREACHABLE: 'Base не відповідає. Спробуйте за хвилину.',
+    OTHER_MARKET: 'Пропущено товари, збережені для іншої країни або валюти.',
     BASE_RECONNECT: 'Вставте токен API з Base ще раз.',
     BASE_NOT_CONNECTED: 'Спочатку підключіть Base токеном API.',
     BASE_NOT_CONFIGURED: 'Спочатку виберіть каталог, групу цін і склад.',

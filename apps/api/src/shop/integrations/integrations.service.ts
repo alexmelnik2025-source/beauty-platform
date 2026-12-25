@@ -37,6 +37,7 @@ import {
   normalEan,
   plainText,
   productConflict,
+  sellerMarket,
   stockMoved,
   upsertSellerProduct,
 } from './seller-products';
@@ -390,6 +391,8 @@ export class ShopIntegrationsService {
   ): Promise<BaseImportResultResponse> {
     const token = this.token(integration);
     const currency = await this.priceCurrency(token, integration);
+    // No usable market in the whole salon: one error before anything is written or reviewed.
+    await productMarket(this.prisma, locationId, null, currency);
     const ids = input.items.map((i) => i.externalId);
     const data: BaseProductData[] = [];
     for (let i = 0; i < ids.length; i += BASE_DATA_BATCH) {
@@ -543,6 +546,7 @@ export class ShopIntegrationsService {
    * Renews price (from the chosen price group) and stock (from the chosen warehouse) of every
    * product imported from the chosen catalogue. A product gone from the catalogue gets stock 0
    * (clients see it as not available); its other data stays. Errors go to the log, not out.
+   * A product saved for another market is left as it is, and the run says so (OTHER_MARKET).
    */
   private async sync(
     integration: Configured,
@@ -561,6 +565,7 @@ export class ShopIntegrationsService {
     let checked = 0;
     let changed = 0;
     let missing = 0;
+    const otherMarket: string[] = [];
     try {
       const token = this.token(integration);
       const currency = await this.priceCurrency(token, integration);
@@ -569,6 +574,7 @@ export class ShopIntegrationsService {
         select: {
           id: true,
           externalRef: true,
+          name: true,
         },
       });
       const inOrders = await inOpenBaseOrders(this.prisma, integration.locationId, prefix);
@@ -593,7 +599,7 @@ export class ShopIntegrationsService {
         if (!found) missing += 1;
         // The network round trip may have taken minutes. Compare with the
         // latest salon values under the same row lock as manual corrections.
-        const written = await this.prisma.$transaction(async (tx) => {
+        const write = this.prisma.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT id FROM product WHERE id = ${product.id}::uuid FOR UPDATE`;
           const current = await tx.product.findFirst({
             where: {
@@ -626,16 +632,25 @@ export class ShopIntegrationsService {
           const data = managed.forProduct(changes);
           if (!Object.keys(data).length) return false;
           if (data.priceGrosze !== undefined || data.priceAfterPromotionGrosze !== undefined)
-            await productMarket(tx, integration.locationId, current, currency);
+            await sellerMarket(tx, integration.locationId, current, currency);
           await tx.product.update({ where: { id: product.id }, data });
           await managed.record(product.id, changes);
           if (data.stockQuantity !== undefined)
             await stockMoved(tx, product.id, current.stockQuantity, stock, userId, 'Base');
           return true;
         });
-        if (written) changed += 1;
+        const outcome = await write.catch(productConflict);
+        if (outcome === true) changed += 1;
+        if (outcome === 'OTHER_MARKET') otherMarket.push(product.name);
       }
-      return await this.finish(run.id, { checked, changed, missing });
+      const skipped = otherMarket.length
+        ? new AppException(
+            HttpStatus.CONFLICT,
+            'OTHER_MARKET',
+            `Skipped ${otherMarket.length} product(s) saved for another country or currency: ${otherMarket.join(', ')}`,
+          )
+        : undefined;
+      return await this.finish(run.id, { checked, changed, missing }, skipped);
     } catch (error: unknown) {
       return this.finish(run.id, { checked, changed, missing }, error);
     }

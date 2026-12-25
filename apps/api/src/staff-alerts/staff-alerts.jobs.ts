@@ -453,7 +453,8 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
   /**
    * After 2 renewals from Base in a row that failed (by schedule or «Synchronizuj teraz»), the
    * owners get a feed row, a push and an e-mail — once per run of failures: the key is the first
-   * failed renewal after the last good one.
+   * failed renewal after the last good one. A renewal that only skipped products saved for another
+   * market (OTHER_MARKET) reached Base and renewed the rest: the Base card says so, not an alert.
    */
   async syncFailure(location: SalonLocation, now: Date): Promise<number> {
     const integrations = await this.prisma.shopIntegration.findMany({
@@ -467,7 +468,11 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
         trigger: { in: ['schedule', 'manual'] },
       };
       const lastGood = await this.prisma.shopSyncRun.findFirst({
-        where: { ...renewal, finishedAt: { not: null }, errorCode: null },
+        where: {
+          ...renewal,
+          finishedAt: { not: null },
+          OR: [{ errorCode: null }, { errorCode: 'OTHER_MARKET' }],
+        },
         orderBy: { startedAt: 'desc' },
         select: { startedAt: true },
       });

@@ -4,6 +4,7 @@ import { AppException, notFound } from '../../common/app-exception';
 import type { MembershipContext } from '../../common/request-context';
 import { LocationAccessService } from '../../organizations/location-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { productMarket } from '../country-settings';
 import { parseFeed, type FeedRow } from './feed-parser';
 import type {
   FeedImportResultResponse,
@@ -159,6 +160,8 @@ export class ShopFeedService {
       where: { id: feedId, locationId, createdAt: { gte: new Date(Date.now() - KEEP_MS) } },
     });
     if (!upload) throw notFound('Feed');
+    // No usable market in the whole salon: one error before anything is written.
+    await productMarket(this.prisma, locationId, null, location.currency);
     const rows = new Map((upload.rows as unknown as FeedRow[]).map((r) => [r.key, r]));
     const result: FeedImportResultResponse = {
       created: 0,
