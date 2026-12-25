@@ -1,4 +1,4 @@
-import { createElement, useState, type ReactNode } from 'react';
+import { Children, isValidElement, createElement, useState, type ReactNode } from 'react';
 import { useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BusinessApi, type Calendar } from '../src/api';
@@ -86,9 +86,8 @@ it('names both wheels and exposes the selected hour and only valid minute at 24:
   expect(html).not.toContain('aria-label="' + t.touch.minutes + ' 10"');
 });
 
-it('names visits and reasoned blocks in the grid and leaves room for a five-minute row at 130%', () => {
-  viewport(320);
-  const date = '2027-01-02';
+function renderGrid(version = 1, count = 1, step = 5) {
+  const date = '2097-01-02';
   const staff = {
     id: 'a',
     displayName: 'Anna',
@@ -126,9 +125,10 @@ it('names visits and reasoned blocks in the grid and leaves room for a five-minu
     paidAt: null,
     paymentMethod: null,
     tipGrosze: 0,
-    version: 1,
+    version,
     createdAt: time('00:00'),
   };
+  const api = new BusinessApi('', { get: vi.fn(), set: vi.fn() });
   const html = renderToStaticMarkup(
     createElement(CalendarGrid, {
       t,
@@ -142,9 +142,9 @@ it('names visits and reasoned blocks in the grid and leaves room for a five-minu
           name: 'Salon',
           timezone: 'Europe/Warsaw',
           currency: 'PLN',
-          slotStepMinutes: 5,
+          slotStepMinutes: step,
         },
-        staff: [staff],
+        staff: Array.from({ length: count }, (_, i) => (i ? { ...staff, id: String(i) } : staff)),
         timeOff: [],
         appointments: [visit],
         blocks: [
@@ -152,14 +152,14 @@ it('names visits and reasoned blocks in the grid and leaves room for a five-minu
             id: 'b',
             staffId: 'a',
             locationId: 'salon',
-            start: time('00:20'),
-            end: time('00:25'),
+            start: time('00:40'),
+            end: time('00:45'),
             date,
-            time: '00:20',
+            time: '00:40',
             reason: 'Przerwa',
             deleted: false,
             seriesId: null,
-            version: 1,
+            version,
             updatedAt: time('00:00'),
           },
         ],
@@ -173,7 +173,7 @@ it('names visits and reasoned blocks in the grid and leaves room for a five-minu
         currency: 'PLN',
         city: 'Warsaw',
       },
-      api: new BusinessApi('', { get: vi.fn(), set: vi.fn() }),
+      api,
       filter: null,
       mine: null,
       targets: [{ staffId: 'a' }],
@@ -184,9 +184,15 @@ it('names visits and reasoned blocks in the grid and leaves room for a five-minu
       lock: vi.fn(),
     }),
   );
+  return { html, api };
+}
+
+it('names visits and reasoned blocks in the grid and leaves room for a five-minute row at 130%', () => {
+  viewport(320);
+  const { html } = renderGrid();
   for (const name of [
     t.visit.title + ' · Strzyżenie 00:10–00:15',
-    t.blocks.title + ' · Przerwa 00:20–00:25',
+    t.blocks.title + ' · Przerwa 00:40–00:45',
   ]) {
     const control = html.match(new RegExp('<[^>]*aria-label="' + name + '"[^>]*>'))?.[0];
     expect(control).toContain('role="button"');
@@ -224,4 +230,51 @@ it('activates the native gesture by screen reader and finishes a held drag using
     [10, 100, true, 15],
   ]);
   expect(onLock.mock.calls).toEqual([[true], [false]]);
+});
+
+it.each([1, 12])(
+  'resets the held card on a new version even when its start stays fixed (%i staff)',
+  (count) => {
+    vi.mocked(useWindowDimensions).mockReturnValue({
+      width: 320,
+      height: 640,
+      fontScale: 2,
+      scale: 1,
+    });
+    function cardKey(version: number) {
+      vi.mocked(View).mockClear();
+      const { html } = renderGrid(version, count);
+      expect(html).toContain('height:40px');
+      expect(html.match(/data-testid="calendar-column-/g)).toHaveLength(count);
+      let key;
+      for (const [props] of vi.mocked(View).mock.calls) {
+        if (props.accessibilityLabel !== t.touch.grid) continue;
+        Children.forEach(props.children, (child) => {
+          if (
+            isValidElement<{ testID?: string }>(child) &&
+            child.props.testID === 'calendar-visit-visit'
+          )
+            key = child.key;
+        });
+      }
+      expect(key).toBeTruthy();
+      return key;
+    }
+    expect(cardKey(1)).toEqual(cardKey(1));
+    expect(cardKey(2)).not.toEqual(cardKey(1));
+  },
+);
+
+it('does not lengthen a five-minute visit on a 15-minute grid when the held handle drifts one pixel', () => {
+  viewport(320);
+  vi.useFakeTimers();
+  const { api } = renderGrid(1, 1, 15);
+  const save = vi.spyOn(api, 'reschedule').mockImplementation(() => new Promise(() => {}));
+  const handle = vi.mocked(View).mock.calls.find(([p]) => p.testID === 'resize-visit')![0];
+  const at = (pageY: number) =>
+    ({ nativeEvent: { pageX: 50, pageY, locationX: 15, locationY: 1 } }) as GestureResponderEvent;
+  handle.onResponderGrant!(at(110));
+  vi.advanceTimersByTime(500);
+  handle.onResponderRelease!(at(111));
+  expect(save).not.toHaveBeenCalled();
 });
