@@ -241,7 +241,11 @@ export function ReportsScreen(props: {
   }, [back, hidden]);
 
   const currency = report?.location.currency ?? salon.currency;
-  const money = useMemo(() => reportMoney(currency, locale), [currency, locale]);
+  const money = useMemo(() => {
+    const format = reportMoney(currency, locale);
+    // Let enlarged amounts wrap between digit groups and before the currency.
+    return (grosze: number) => format(grosze).replace(/[\u00a0\u202f]/g, ' ');
+  }, [currency, locale]);
   const shown = report && report.from === range.from && report.to === range.to ? report : null;
   const totals = shown?.totals;
 
@@ -1820,6 +1824,7 @@ const styles = StyleSheet.create({
   header: { gap: 12 },
   row: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   period: {
+    maxWidth: '100%',
     flexGrow: 1,
     minWidth: 44,
     paddingHorizontal: 2,
@@ -1856,12 +1861,12 @@ const styles = StyleSheet.create({
   value: { fontSize: 17, fontWeight: '700', color: colors.ink },
   section: { fontSize: 16, fontWeight: '700', color: colors.ink },
   muted: { maxWidth: '100%', color: colors.muted, fontSize: 15 },
-  small: { color: colors.muted, fontSize: 13 },
+  small: { maxWidth: '100%', color: colors.muted, fontSize: 13 },
   tableRow: { gap: 4 },
   tableDivider: { marginTop: 4, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8 },
   inventory: { alignItems: 'center', paddingVertical: 6 },
   cardTop: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
-  name: { fontSize: 16, fontWeight: '600', color: colors.ink, flexShrink: 1 },
+  name: { maxWidth: '100%', fontSize: 16, fontWeight: '600', color: colors.ink, flexShrink: 1 },
   trend: { fontSize: 13, fontWeight: '600', color: colors.danger },
   trendUp: { color: colors.ink },
   weekday: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
@@ -1869,7 +1874,7 @@ const styles = StyleSheet.create({
   bar: { flex: 1, height: 8, backgroundColor: colors.line, borderRadius: 4, overflow: 'hidden' },
   barFill: { height: '100%', backgroundColor: colors.tabActive },
   dayRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
-  dayName: { width: 60, color: colors.ink, fontSize: 13 },
+  dayName: { minWidth: 60, maxWidth: '100%', color: colors.ink, fontSize: 13 },
   dayValue: { minWidth: 84, maxWidth: '100%', textAlign: 'right', color: colors.ink, fontSize: 13 },
   dayVisits: {
     minWidth: 22,
