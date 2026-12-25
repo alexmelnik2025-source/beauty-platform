@@ -1719,6 +1719,7 @@ export const pl = {
     },
   },
   happyHours: {
+    missingService: 'Brak usługi w katalogu',
     open: 'Promocje',
     title: 'Promocje',
     back: '‹ Wróć',

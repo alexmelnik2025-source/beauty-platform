@@ -1720,6 +1720,7 @@ export const en: Dictionary = {
     },
   },
   happyHours: {
+    missingService: 'Service missing from catalog',
     open: 'Promotions',
     title: 'Promotions',
     back: '‹ Back',

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type PromoCodeList } from '../api';
+import { namesText } from '../happyHours';
+import { parseValidUntil } from '../vouchers';
 import { errorText } from '../errors';
 import { FormField } from '../formFields';
 import type { Dictionary } from '../i18n';
@@ -16,7 +18,7 @@ type Props = {
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
-  services: Map<string, string>;
+  services: Map<string, string> | null;
   onBack: () => void;
 };
 
@@ -103,7 +105,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
       setBusy(false);
     }
   }
-  const names = (ids: string[]) => ids.map((id) => services.get(id) ?? h.services).join(', ');
+  const names = (ids: string[]) => namesText(ids, services, w.all, h.missingService);
   const date = (day: string) =>
     new Intl.DateTimeFormat(locale, {
       year: 'numeric',
@@ -239,7 +241,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                         selected={!draft.serviceIds.length}
                         onPress={() => change({ serviceIds: [] })}
                       />
-                      {Array.from(services, ([id, name]) => {
+                      {Array.from(services ?? [], ([id, name]) => {
                         const selected = draft.serviceIds.includes(id);
                         return (
                           <Pressable
@@ -292,9 +294,8 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                     >
                       <Text style={s.text}>
                         {draft.until
-                          ? /^\d{4}-\d{2}-\d{2}$/.test(draft.until) &&
-                            Number.isFinite(Date.parse(draft.until))
-                            ? date(draft.until)
+                          ? parseValidUntil(draft.until)
+                            ? date(draft.until.trim())
                             : draft.until
                           : w.forever}
                       </Text>
