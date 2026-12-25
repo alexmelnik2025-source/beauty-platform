@@ -10,6 +10,8 @@ import { FieldError } from '../ui';
 
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 
+const MINUTES: Record<string, string> = { ru: 'мин', uk: 'хв' };
+
 export function ShippingOrderRow({
   base,
   order,
@@ -60,7 +62,7 @@ export function ShippingOrderRow({
         : date === addDays(today, 1)
           ? t.profile.tomorrow
           : formatDay(date, LOCALE_TAGS[locale], { short: true });
-    return `${day}, ${time}${closed ? '' : ' (±15\u00a0min)'}`;
+    return `${day}, ${time}${closed ? '' : ` (±15\u00a0${MINUTES[locale] ?? 'min'})`}`;
   }
 
   async function change(next: Exclude<ShippingOrder['status'], 'new'>) {

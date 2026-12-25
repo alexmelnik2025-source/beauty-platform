@@ -342,7 +342,7 @@ export function PickupPicker({
             {labels.when} {expanded ? '⌃' : '›'}
           </Text>
           <Text aria-live="polite" style={{ color: colors.muted }}>
-            {selected && chosen ? selection : words.day + ' · ' + words.time} (±15 min)
+            {selected && chosen ? selection : words.day + ' · ' + words.time} ({words.margin})
           </Text>
         </Pressable>
       )}
@@ -385,7 +385,9 @@ export function PickupPicker({
             </ScrollView>
             {selected && (
               <>
-                <Text style={{ fontWeight: '600' }}>{words.time} (±15 min)</Text>
+                <Text style={{ fontWeight: '600' }}>
+                  {words.time} ({words.margin})
+                </Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {selected.slots.map((slot) => (
                     <Chip
