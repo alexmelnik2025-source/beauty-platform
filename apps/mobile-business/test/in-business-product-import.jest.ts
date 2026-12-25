@@ -1,0 +1,292 @@
+import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
+import { act, createElement, type ReactNode } from 'react';
+import { getDocumentAsync } from 'expo-document-picker';
+import { ApiError, BusinessApi } from '../src/api';
+import { formatPrice } from '../src/day';
+import { DICTIONARIES, fill } from '../src/i18n';
+import { BusinessNetwork, OfflineError } from '../src/network';
+import { foundProducts, importWords } from '../src/screens/importWords';
+import ProductImportScreen from '../src/screens/ProductImportScreen';
+import { BusinessNetworkContext } from '../src/ui';
+
+type Control = {
+  accessibilityLabel: string;
+  accessibilityState?: { checked?: boolean | 'mixed'; busy?: boolean };
+  disabled?: boolean;
+  onPress: () => void;
+  children: ReactNode;
+};
+const mockControls = new Map<string, Control>();
+const mockTexts = new Set<string>();
+
+jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: ({ children }: { children: ReactNode }) => children,
+}));
+jest.mock('../src/screens/BaseStatusCard', () => ({
+  BaseStatusCard: () => null,
+  SourceMark: () => null,
+  statusCache: { clear: jest.fn() },
+}));
+
+// Keep React state, effects and the real Button press lock. Only render visible list rows.
+jest.mock('react-native', () => {
+  const { useLayoutEffect, Children, createElement, Fragment } =
+    jest.requireActual<typeof import('react')>('react');
+  const container = ({ children }: { children: ReactNode }) => children;
+  return {
+    ...jest.requireActual<object>('react-native-web'),
+    View: container,
+    Modal: container,
+    KeyboardAvoidingView: container,
+    ScrollView: container,
+    Keyboard: { dismiss: jest.fn() },
+    TextInput: () => null,
+    ActivityIndicator: () => null,
+    FlatList: ({
+      data,
+      renderItem,
+      ListHeaderComponent,
+    }: {
+      data: { key: string }[];
+      renderItem: (row: { item: unknown; index: number }) => ReactNode;
+      ListHeaderComponent: ReactNode;
+    }) =>
+      createElement(
+        Fragment,
+        null,
+        ListHeaderComponent,
+        data
+          .slice(0, 10)
+          .map((item, index) =>
+            createElement(Fragment, { key: item.key }, renderItem({ item, index })),
+          ),
+      ),
+    Text: ({ children }: { children: ReactNode }) => {
+      const value = Children.toArray(children).join('');
+      useLayoutEffect(() => {
+        mockTexts.add(value);
+        return () => {
+          mockTexts.delete(value);
+        };
+      });
+      return null;
+    },
+    Pressable: (props: Control) => {
+      useLayoutEffect(() => {
+        const label = props.accessibilityLabel;
+        mockControls.set(label, props);
+        return () => {
+          mockControls.delete(label);
+        };
+      });
+      return props.children;
+    },
+  };
+});
+
+const t = DICTIONARIES.ru;
+const w = importWords.ru;
+const salon = {
+  orgId: 'org',
+  locationId: 'loc',
+  orgName: 'Org',
+  locationName: 'Salon',
+  city: '',
+  role: 'owner' as const,
+  currency: 'PLN',
+};
+const wax = {
+  key: 'wax',
+  name: 'Wax',
+  priceGrosze: 1250,
+  stock: 3,
+  sku: null,
+  ean: null,
+  brand: null,
+  currency: 'PLN',
+  imageUrl: null,
+  importedProductId: null,
+  catalogProductId: null,
+};
+const gel = { ...wax, key: 'gel', name: 'Gel', priceGrosze: null, stock: null };
+const feed = { feedId: 'feed', format: 'csv' as const, unreadable: 0, products: [wax, gel] };
+const result = {
+  created: 1,
+  updated: 0,
+  skipped: [],
+  cardsCreated: 0,
+  cardsMatched: 0,
+  photosAdded: 0,
+};
+const file = new File(['id,name,price,stock\nwax,Wax,12.50,3\ngel,Gel,,'], 'products.csv');
+const pick = jest.mocked(getDocumentAsync);
+type Service = ReturnType<BusinessApi['productImport']>;
+const preview = jest.fn<Service['preview']>();
+const fromFile = jest.fn<Service['fromFile']>();
+let root: { render(node: ReactNode): void; unmount(): void };
+
+beforeEach(async () => {
+  Object.assign(globalThis, {
+    window: { HTMLIFrameElement: class {} },
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const { createRoot } = jest.requireActual<{ createRoot(container: object): typeof root }>(
+    'react-dom/client',
+  );
+  root = createRoot({
+    nodeType: 11,
+    addEventListener: () => {},
+    ownerDocument: { addEventListener: () => {} },
+  });
+  const api = new BusinessApi('', { get: async () => null, set: async () => {} });
+  jest.spyOn(api, 'productImport').mockReturnValue({
+    preview,
+    fromFile,
+    page: jest.fn<Service['page']>(),
+    fromBase: jest.fn<Service['fromBase']>(),
+  });
+  pick.mockResolvedValue({
+    canceled: false,
+    assets: [{ name: file.name, lastModified: file.lastModified, uri: 'blob:products', file }],
+  });
+  preview.mockResolvedValue(feed);
+  fromFile.mockResolvedValue(result);
+  await act(async () =>
+    root.render(
+      createElement(
+        BusinessNetworkContext.Provider,
+        { value: new BusinessNetwork() },
+        createElement(ProductImportScreen, { api, salon, t, locale: 'ru', onClose: jest.fn() }),
+      ),
+    ),
+  );
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  Reflect.deleteProperty(globalThis, 'window');
+  Reflect.deleteProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT');
+  jest.restoreAllMocks();
+  jest.resetAllMocks();
+});
+
+function control(label: string) {
+  const button = mockControls.get(label);
+  if (!button) throw new Error('Missing control: ' + label);
+  return button;
+}
+async function press(label: string, times = 1) {
+  const button = control(label);
+  expect(button.disabled).toBeFalsy();
+  await act(async () => {
+    for (let i = 0; i < times; i++) button.onPress();
+  });
+}
+const submit = (n: number) => fill(w.submit, { n: String(n) });
+
+it('previews the selected CSV, shows parsed rows and sends only checked keys', async () => {
+  expect(control(w.next).disabled).toBe(true);
+  await press(w.file);
+  expect(preview).toHaveBeenCalledWith(file, 'text/csv', expect.any(AbortSignal));
+  expect(preview.mock.calls[0]?.[0]).toBe(file);
+  expect(mockTexts).toContain(foundProducts('ru', 2));
+  await press(w.next);
+  const detail = formatPrice(1250, 'PLN', 'ru') + ' · ' + fill(t.shop.pieces, { n: '3' });
+  expect(control('Wax, ' + detail).accessibilityState?.checked).toBe(true);
+  await press('Gel, —');
+  expect(control(w.all).accessibilityState?.checked).toBe('mixed');
+  await press(submit(1));
+  expect(fromFile).toHaveBeenCalledWith(
+    'feed',
+    [{ key: 'wax', inSalonShop: true, online: false }],
+    expect.any(AbortSignal),
+  );
+  expect(mockTexts).toContain(w.loaded + ' · 1');
+});
+
+it('counts unreadable rows and missing prices separately in the summary', async () => {
+  preview.mockResolvedValueOnce({ ...feed, unreadable: 2 });
+  fromFile.mockResolvedValueOnce({ ...result, skipped: [{ key: 'gel', reason: 'NO_PRICE' }] });
+  await press(w.file);
+  await press(w.next);
+  await press(submit(2));
+  expect(mockTexts).toContain(w.loaded + ' · 1');
+  expect(mockTexts).toContain(w.skipped + ' · 3');
+  expect(mockTexts).toContain(w.unreadable + ' · 2');
+  expect(mockTexts).toContain(w.NO_PRICE + ' · 1');
+});
+
+it('clears a previous preview when an empty file is rejected', async () => {
+  await press(w.file);
+  expect(control(w.next).disabled).toBeFalsy();
+  pick.mockResolvedValueOnce({
+    canceled: false,
+    assets: [
+      {
+        name: 'empty.csv',
+        lastModified: 0,
+        uri: 'blob:empty',
+        size: 0,
+        file: new File([], 'empty.csv'),
+      },
+    ],
+  });
+  preview.mockRejectedValueOnce(new ApiError(400, 'Empty', 'FEED_EMPTY'));
+  await press(w.file);
+  expect(mockTexts).toContain(w.invalid);
+  expect(mockTexts).not.toContain(foundProducts('ru', 2));
+  expect(control(w.next).disabled).toBe(true);
+  expect(fromFile).not.toHaveBeenCalled();
+});
+
+it('allows another file after losing the connection during preview', async () => {
+  preview.mockRejectedValueOnce(new OfflineError());
+  await press(w.file);
+  expect(mockTexts).toContain(t.offline.title);
+  expect(control(w.next).disabled).toBe(true);
+  await press(w.file);
+  expect(mockTexts).not.toContain(t.offline.title);
+  expect(control(w.next).disabled).toBeFalsy();
+});
+
+it('retries only the unfinished batch after a disconnect', async () => {
+  const products = Array.from({ length: 501 }, (_, i) => ({ ...wax, key: String(i) }));
+  preview.mockResolvedValueOnce({ ...feed, products });
+  fromFile
+    .mockResolvedValueOnce({ ...result, created: 500 })
+    .mockRejectedValueOnce(new OfflineError());
+  await press(w.file);
+  await press(w.next);
+  await press(submit(501));
+  expect(mockTexts).toContain(t.offline.title);
+  expect(mockTexts).toContain(w.loaded + ' · 500');
+  await press(t.retry);
+  expect(fromFile).toHaveBeenCalledTimes(3);
+  expect(fromFile).toHaveBeenLastCalledWith(
+    'feed',
+    [{ key: '500', inSalonShop: true, online: false }],
+    expect.any(AbortSignal),
+  );
+  expect(mockTexts).toContain(w.loaded + ' · 501');
+  expect(mockTexts).not.toContain(t.offline.title);
+});
+
+it('opens one picker and starts one import on double taps before rerender', async () => {
+  preview.mockResolvedValueOnce({ ...feed, products: [wax] });
+  let finish!: (value: typeof result) => void;
+  fromFile.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  await press(w.file, 2);
+  expect(pick).toHaveBeenCalledTimes(1);
+  expect(preview).toHaveBeenCalledTimes(1);
+  await press(w.next);
+  await press(submit(1), 2);
+  expect(fromFile).toHaveBeenCalledTimes(1);
+  expect(control(submit(1)).disabled).toBe(true);
+  await act(async () => finish(result));
+  expect(mockTexts).toContain(w.result);
+});
