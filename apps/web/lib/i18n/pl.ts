@@ -84,6 +84,8 @@ export const pl = {
     shipped: 'Wysłane',
     delivered: 'Dostarczone',
     cancelled: 'Anulowane',
+    ready: 'Gotowe do odbioru',
+    collected: 'Odebrane',
     tracking: 'Śledź przesyłkę',
     invalid: 'Sprawdź to pole.',
     emailStatus: 'Link do statusu zamówienia otrzymasz e-mailem.',
@@ -2558,6 +2560,15 @@ export const pl = {
     headerLink: 'Zamówienia do wydania: {count} ›',
     headerLinkNone: 'Zamówienia ›',
     back: '← Mój sklep',
+    /** An order collected at the salon without a visit: the words of the salon app. */
+    atSalon: {
+      label: 'Odbiór',
+      when: 'Odbiór',
+      ready: 'Gotowe do odbioru',
+      handOver: 'Gotowe, wydano',
+      cancel: 'Anuluj zamówienie',
+      payment: 'Płatność w salonie',
+    },
   },
   shopIntegrations: {
     title: 'Integracje',

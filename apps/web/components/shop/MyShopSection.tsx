@@ -364,25 +364,32 @@ export function MyShopSection({ base }: { base: string }) {
                         />
                         <span>{s.inSalonShop}</span>
                       </label>
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={x.inMarketplace}
-                          disabled={busy || inventory.busy || !canMarket}
-                          aria-describedby={
-                            rowError?.id === x.id ? `shop-product-${x.id}-error` : undefined
-                          }
-                          onChange={(e) => void patch(x.id, { inMarketplace: e.target.checked })}
-                        />
-                        <span>{s.inMarketplace}</span>
-                      </label>
-                      {!canMarket ? (
-                        <p className="small muted">
-                          {!x.inSalonShop ? s.marketNeedsSalonShop : s.marketNeedsCard}
-                        </p>
-                      ) : !x.inMarketplace ? (
-                        // QA 30.11 (B7): the salon page is not the app's "Sklep" tab.
-                        <p className="small muted">{s.marketTabHint}</p>
+                      {/* The server refuses the Market to a location it has not verified. */}
+                      {x.canPublishToMarket !== false || x.inMarketplace ? (
+                        <>
+                          <label className="check">
+                            <input
+                              type="checkbox"
+                              checked={x.inMarketplace}
+                              disabled={busy || inventory.busy || !canMarket}
+                              aria-describedby={
+                                rowError?.id === x.id ? `shop-product-${x.id}-error` : undefined
+                              }
+                              onChange={(e) =>
+                                void patch(x.id, { inMarketplace: e.target.checked })
+                              }
+                            />
+                            <span>{s.inMarketplace}</span>
+                          </label>
+                          {!canMarket ? (
+                            <p className="small muted">
+                              {!x.inSalonShop ? s.marketNeedsSalonShop : s.marketNeedsCard}
+                            </p>
+                          ) : !x.inMarketplace ? (
+                            // QA 30.11 (B7): the salon page is not the app's "Sklep" tab.
+                            <p className="small muted">{s.marketTabHint}</p>
+                          ) : null}
+                        </>
                       ) : null}
                       {card ? (
                         <div className="row" style={{ alignItems: 'center', gap: 12 }}>
@@ -395,7 +402,7 @@ export function MyShopSection({ base }: { base: string }) {
                               style={{ objectFit: 'cover', borderRadius: 8 }}
                             />
                           ) : null}
-                          {card.editable || card.photoId === null ? (
+                          {card.editable || (card.photoId === null && card.offeredHere) ? (
                             <label
                               className={`btn btn--quiet btn--small${busy ? ' is-disabled' : ''}`}
                             >

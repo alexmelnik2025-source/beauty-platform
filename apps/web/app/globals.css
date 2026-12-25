@@ -4411,6 +4411,28 @@ ul.wish-photos {
   flex: 0 0 auto;
 }
 
+/* A pickup says more than a courier order: on a phone its price and status go under the text. */
+.order-row--pickup {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.order-row--pickup > .order-row__main {
+  flex: 1 1 17rem;
+}
+
+.order-row--pickup > .stack,
+.order-row--pickup > .field-error {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.order-row--pickup .order-row__actions > * {
+  flex-shrink: 1;
+  min-width: 0;
+  white-space: normal;
+}
+
 .order-empty {
   margin: 0;
   padding: 12px;

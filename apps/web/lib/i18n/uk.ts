@@ -86,6 +86,8 @@ export const uk: Dict = {
     shipped: 'Відправлено',
     delivered: 'Доставлено',
     cancelled: 'Скасовано',
+    ready: 'Готово до видачі',
+    collected: 'Отримано',
     tracking: 'Відстежити посилку',
     invalid: 'Перевірте це поле.',
     emailStatus: 'Посилання на статус замовлення надійде електронною поштою.',
@@ -2557,6 +2559,14 @@ export const uk: Dict = {
     headerLink: 'Замовлення до видачі: {count} ›',
     headerLinkNone: 'Замовлення ›',
     back: '← Мій магазин',
+    atSalon: {
+      label: 'Самовивіз',
+      when: 'Забере',
+      ready: 'Готово до видачі',
+      handOver: 'Готово, видано',
+      cancel: 'Скасувати замовлення',
+      payment: 'Оплата в салоні',
+    },
   },
   shopIntegrations: {
     title: 'Інтеграції',
