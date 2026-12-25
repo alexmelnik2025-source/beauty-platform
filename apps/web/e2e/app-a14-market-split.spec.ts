@@ -361,6 +361,7 @@ test('typing a search keeps the price limit even when only a more expensive offe
   await page.goto(app.url);
   await openClientTab(page, 'market');
   await button(words.allSalons).click();
+  await button(pl.shop.all).click();
   await button(words.filters).click();
   const high = page.getByRole('slider', { name: words.price + ' ' + words.max });
   await high.press('Home');
@@ -390,7 +391,7 @@ test('B08 returns to the same catalog row at double text size', async ({ page })
   await page.goto(app.url);
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
   await openClientTab(page, 'market');
-  await page.getByRole('button', { name: pl.shop.more, exact: true }).click();
+  await page.getByRole('button', { name: pl.shop.all, exact: true }).click();
   const card = page.getByRole('button', { name: /^Cream 3,/ });
   await card.scrollIntoViewIfNeeded();
   const top = () => card.evaluate((el) => el.getBoundingClientRect().top);
@@ -411,15 +412,19 @@ for (const [filter, label] of [
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await page.route('**/v1/public/shop/products?*', (r) => {
       const search = new URL(r.request().url()).searchParams.get('q');
-      const card = search
-        ? { ...product, name: 'Oil', offers: product.offers.slice(1, 2) }
-        : { ...product, brand: 'Alpha' };
-      return r.fulfill({ json: { products: [card], total: 1, page: 1, pageSize: 24 } });
+      const products = search
+        ? [{ ...product, name: 'Oil', offers: product.offers.slice(1, 2) }]
+        : [
+            { ...product, brand: 'Alpha' },
+            { ...product, id: foreign, name: 'Mask', brand: 'Beta' },
+          ];
+      return r.fulfill({ json: { products, total: products.length, page: 1, pageSize: 24 } });
     });
     await page.goto(app.url);
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
     await openClientTab(page, 'market');
     await button(words.allSalons).click();
+    await button(pl.shop.all).click();
     await button(words[filter]).click();
     await button(words[filter] + ', ' + label).click();
     const search = page.getByRole('searchbox', { name: pl.shop.search });

@@ -73,6 +73,7 @@ const mockedApps = [
   'courier-prefill',
   'ci-settlement-check',
   'cj-client-orders-check',
+  'cm-market-simple',
   'ck-business-pickup-check',
   'client-booking-a11y',
   'client-booking-check',

@@ -22,9 +22,9 @@ import {
   marketCategories,
   marketText,
 } from '../../shop';
-import { Button, Chip, colors, ErrorText, Pressable } from '../../ui';
+import { Button, Chip, colors, ErrorText, MarketRootMark, Pressable } from '../../ui';
 import { MarketFilters } from '../MarketFilters';
-import { marketSummary, marketWords, productCount } from '../marketWords';
+import { marketSummary, marketWords } from '../marketWords';
 import {
   catalogResults,
   priceRange,
@@ -47,7 +47,8 @@ export const initialCatalog = {
 type CatalogState = typeof initialCatalog;
 
 type CatalogProps = {
-  tabs?: React.ReactNode;
+  /** The way to the orders, shown on the Market home only. */
+  orders?: React.ReactNode;
   channel?: Channel;
   onChannel?: (channel: Channel) => void;
   onMore?: () => void;
@@ -74,6 +75,7 @@ const CatalogCard = memo(function CatalogCard({
   selected,
   saved,
   expanded,
+  showSalon,
   t,
   locale,
   actions,
@@ -82,6 +84,7 @@ const CatalogCard = memo(function CatalogCard({
   selected: boolean;
   saved: boolean;
   expanded: boolean;
+  showSalon: boolean;
   actions: { current: Pick<CatalogProps, 'onOpen' | 'onSave' | 'onToggle'> };
 }) {
   return (
@@ -90,6 +93,7 @@ const CatalogCard = memo(function CatalogCard({
       t={t}
       locale={locale}
       expanded={expanded}
+      showSalon={showSalon}
       saved={saved}
       selected={selected}
       onOpen={() => actions.current.onOpen(product)}
@@ -157,6 +161,8 @@ export function MarketCatalog(props: CatalogProps) {
       ),
     [items],
   );
+  // One salon needs no repeating under every product. Pages still to load can bring another one.
+  const showSalon = salons.size > 1 || !!props.onMore;
   const savedIds = useMemo(() => new Set(saved), [saved]);
   // All offers of a grouped card share the same saved id. Keep the grouped
   // objects stable when a heart removes a card from the saved list.
@@ -205,7 +211,8 @@ export function MarketCatalog(props: CatalogProps) {
   if (editing)
     return (
       <FilterScreen
-        {...controls}
+        locale={locale}
+        selection={filters}
         t={t}
         range={range}
         count={(draft) => {
@@ -229,6 +236,7 @@ export function MarketCatalog(props: CatalogProps) {
     <CatalogCard
       product={item}
       expanded={large || visible.length === 1}
+      showSalon={showSalon}
       t={t}
       locale={locale}
       actions={actions}
@@ -273,7 +281,7 @@ export function MarketCatalog(props: CatalogProps) {
                 <ProductPhoto id={hero} />
               </View>
             )}
-            <View style={styles.line}>
+            <View style={[styles.line, styles.heading, home && { paddingLeft: 16 }]}>
               {category ? (
                 <Pressable
                   accessibilityRole="button"
@@ -283,13 +291,10 @@ export function MarketCatalog(props: CatalogProps) {
                 >
                   <Text style={{ color: colors.card, fontSize: 26 }}>‹</Text>
                 </Pressable>
+              ) : home ? (
+                <MarketRootMark back={props.onBack} />
               ) : (
-                <Button
-                  label="‹"
-                  kind="link"
-                  a11yLabel={home ? t.salon.back : t.shop.backToShop}
-                  onPress={home ? props.onBack : reset}
-                />
+                <Button label="‹" kind="link" a11yLabel={t.shop.backToShop} onPress={reset} />
               )}
               <Text
                 role="heading"
@@ -300,7 +305,7 @@ export function MarketCatalog(props: CatalogProps) {
               </Text>
             </View>
           </View>
-          {home && props.tabs}
+          {home && props.orders}
           {props.onChannel && (
             <View style={styles.pills}>
               {(['salon', 'market'] as const).map((channel) => (
@@ -354,7 +359,7 @@ export function MarketCatalog(props: CatalogProps) {
               showsHorizontalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
               accessibilityLabel={t.shop.categoriesLabel}
-              contentContainerStyle={{ gap: 8 }}
+              contentContainerStyle={{ gap: home ? 4 : 5 }}
             >
               {[null, ...categories].map((c) => {
                 const label = c ? t.shop.categories[c] : t.shop.all;
@@ -363,6 +368,7 @@ export function MarketCatalog(props: CatalogProps) {
                   return (
                     <Chip
                       key={c ?? 'all'}
+                      tight
                       label={label}
                       pressed={category === c}
                       onPress={choose}
@@ -381,13 +387,16 @@ export function MarketCatalog(props: CatalogProps) {
                     <View style={[styles.circle, !c && { backgroundColor: colors.ink }]}>
                       {photo ? (
                         <ProductPhoto id={photo} />
-                      ) : (
-                        <Text
-                          allowFontScaling={false}
-                          style={[styles.letter, !c && { color: colors.card }]}
-                        >
-                          {c ? label.charAt(0) : '▦'}
+                      ) : c ? (
+                        <Text allowFontScaling={false} style={styles.letter}>
+                          {label.charAt(0)}
                         </Text>
+                      ) : (
+                        <View style={styles.squares}>
+                          {[0, 1, 2, 3].map((i) => (
+                            <View key={i} style={styles.square} />
+                          ))}
+                        </View>
                       )}
                     </View>
                     <Text style={styles.collectionLabel}>{label}</Text>
@@ -397,40 +406,37 @@ export function MarketCatalog(props: CatalogProps) {
             </ScrollView>
           )}
           {items.length > 0 && (
-            <View style={{ gap: 6 }}>
-              <View style={styles.pills}>
-                <MarketFilters {...controls} />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={words.filters}
-                  onPress={() => setEditing(true)}
-                  style={[
-                    styles.filters,
-                    (filters.min != null || filters.max != null) && {
-                      backgroundColor: colors.soft,
-                    },
-                  ]}
-                >
-                  {[20, 14, 8].map((width) => (
-                    <View key={width} style={{ height: 2, width, backgroundColor: colors.ink }} />
-                  ))}
-                </Pressable>
-                {!home && (
-                  <Chip
-                    compact
-                    label={words.available}
-                    pressed={!!filters.available}
-                    onPress={() =>
-                      update({ filters: { ...filters, available: !filters.available } })
-                    }
-                  />
-                )}
-              </View>
+            <View style={{ gap: 10 }}>
+              {!home && (
+                <MarketFilters {...controls}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={words.filters}
+                    onPress={() => setEditing(true)}
+                    style={[
+                      styles.filters,
+                      (filters.min != null || filters.max != null) && {
+                        backgroundColor: colors.soft,
+                      },
+                    ]}
+                  >
+                    {[20, 14, 8].map((width) => (
+                      <View key={width} style={{ height: 2, width, backgroundColor: colors.ink }} />
+                    ))}
+                  </Pressable>
+                  {/* Set on the filter screen. While it is on, it stays visible and removable here. */}
+                  {filters.available && (
+                    <Chip
+                      label={words.available}
+                      pressed
+                      onPress={() => update({ filters: { ...filters, available: false } })}
+                    />
+                  )}
+                </MarketFilters>
+              )}
               {!busy && !failure && visible.length > 0 && (
                 <Text aria-live="polite" style={styles.count}>
-                  {home
-                    ? marketSummary(locale, visible.length)
-                    : productCount(locale, visible.length)}
+                  {marketSummary(locale, visible.length)}
                 </Text>
               )}
             </View>
@@ -499,9 +505,6 @@ export function MarketCatalog(props: CatalogProps) {
               )}
             </View>
           )}
-          {!props.onMore && featured.length > 0 && visible.length > featured.length && (
-            <Button kind="secondary" label={t.shop.more} onPress={() => update({ all: true })} />
-          )}
         </View>
       }
     />
@@ -513,6 +516,7 @@ const styles = StyleSheet.create({
   screen: { padding: 16, paddingBottom: 48, gap: 18 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   top: { marginHorizontal: -16, marginTop: -16, paddingTop: 6, paddingRight: 12 },
+  heading: { minHeight: 44 },
   hero: {
     backgroundColor: colors.catalogHeader,
     minHeight: 122,
@@ -573,7 +577,15 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   badgeText: { fontSize: 12, color: colors.card, fontWeight: '700', textAlign: 'center' },
-  collection: { minWidth: 82, maxWidth: 132, alignItems: 'center', gap: 5 },
+  collection: {
+    minWidth: 70,
+    maxWidth: 140,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    gap: 5,
+  },
+  squares: { width: 20, flexDirection: 'row', flexWrap: 'wrap', gap: 2 },
+  square: { width: 9, height: 9, backgroundColor: colors.card },
   circle: {
     width: 62,
     height: 62,
@@ -586,7 +598,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   letter: { fontSize: 23, fontWeight: '700' },
-  collectionLabel: { fontSize: 12, textAlign: 'center', color: colors.ink },
+  collectionLabel: { fontSize: 14, textAlign: 'center', color: colors.ink },
   filters: {
     width: 44,
     height: 44,
@@ -598,5 +610,5 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   pills: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  count: { fontSize: 14, color: colors.muted },
+  count: { fontSize: 15, color: colors.muted },
 });

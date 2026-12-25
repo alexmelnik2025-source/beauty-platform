@@ -30,6 +30,9 @@ const marketWords = {
     brand: 'Marka',
     salon: 'Salon',
     price: 'Cena',
+    sort: 'Sortowanie',
+    defaultOrder: 'Domyślnie',
+    findBrand: 'Szukaj marki',
     low: 'Cena rosnąco',
     high: 'Cena malejąco',
     at: 'Odbiór w {salon}',
@@ -66,6 +69,9 @@ const marketWords = {
     brand: 'Brand',
     salon: 'Salon',
     price: 'Price',
+    sort: 'Sort',
+    defaultOrder: 'Default',
+    findBrand: 'Search brands',
     low: 'Lowest price first',
     high: 'Highest price first',
     at: 'Pickup at {salon}',
@@ -102,6 +108,9 @@ const marketWords = {
     brand: 'Бренд',
     salon: 'Салон',
     price: 'Ціна',
+    sort: 'Сортування',
+    defaultOrder: 'За замовчуванням',
+    findBrand: 'Знайти бренд',
     low: 'Спочатку дешевші',
     high: 'Спочатку дорожчі',
     at: 'Самовивіз із {salon}',
@@ -138,6 +147,9 @@ const marketWords = {
     brand: 'Бренд',
     salon: 'Салон',
     price: 'Цена',
+    sort: 'Сортировка',
+    defaultOrder: 'По умолчанию',
+    findBrand: 'Найти бренд',
     low: 'Сначала дешевле',
     high: 'Сначала дороже',
     at: 'Самовывоз из {salon}',
@@ -174,6 +186,9 @@ const marketWords = {
     brand: 'Marka',
     salon: 'Salon',
     price: 'Fiyat',
+    sort: 'Sıralama',
+    defaultOrder: 'Varsayılan',
+    findBrand: 'Marka ara',
     low: 'Artan fiyat',
     high: 'Azalan fiyat',
     at: '{salon} salonundan teslim',
@@ -210,6 +225,9 @@ const marketWords = {
     brand: 'Marka',
     salon: 'Salloni',
     price: 'Çmimi',
+    sort: 'Renditja',
+    defaultOrder: 'E parazgjedhur',
+    findBrand: 'Kërko markë',
     low: 'Çmimi në rritje',
     high: 'Çmimi në zbritje',
     at: 'Tërheqje te {salon}',
@@ -248,6 +266,9 @@ const marketWords = {
     | 'brand'
     | 'salon'
     | 'price'
+    | 'sort'
+    | 'defaultOrder'
+    | 'findBrand'
     | 'low'
     | 'high'
     | 'at'

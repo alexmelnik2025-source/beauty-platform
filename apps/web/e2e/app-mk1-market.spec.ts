@@ -102,6 +102,7 @@ for (const width of [320, 390]) {
       await expect(card).toBeVisible();
       await expect(page.getByRole('button', { name: /^Olejek,/ })).toHaveCount(0);
       await button('Ulubione produkty').click();
+      await button('Wszystko').click();
       await button('Salon').click();
       await button('Salon, Studio Jasna').click();
       await card.click();

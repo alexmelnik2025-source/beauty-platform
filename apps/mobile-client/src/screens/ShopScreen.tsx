@@ -35,7 +35,7 @@ import {
 import { ProductActionButton, reserveOne, useProductLock } from './VisitProductsCard';
 import { Button, Card, Chip, colors, ErrorText, Heading } from '../ui';
 
-import { MarketTabs, MarketOrders, OrderTicket, useMarketOrders } from './MarketOrders';
+import { OrdersRow, MarketOrders, OrderTicket, useMarketOrders } from './MarketOrders';
 import { visitCopy } from '../locales/visitCopy';
 import { CartPickup, sharedOffer } from './CartPickup';
 import { noticeText } from './market/BasketParts';
@@ -69,6 +69,8 @@ type ShopProps = {
   t: Dictionary;
   locale: Locale;
   onBack: () => void;
+  /** Whether the Market tab is the one on the screen. */
+  active: boolean;
   signedIn: boolean;
   /** The signed-in client: their Market basket is kept on the server. */
   personId?: string;
@@ -193,6 +195,17 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
     catalog.savedOnly ? saved.ids : undefined,
     refreshFrom,
   );
+  // The Market root has no back arrow that starts it anew. Without products, read them again when
+  // the client returns: they may have just visited their first salon.
+  const { active } = props;
+  const wasActive = useRef(active);
+  const reopened = useEffectEvent(() => {
+    if (!stock.busy && !stock.rows.length) stock.retry();
+  });
+  useEffect(() => {
+    if (active && !wasActive.current) reopened();
+    wasActive.current = active;
+  }, [active]);
   const [soldOut, setSoldOut] = useState(new Set<string>());
   const items = useMemo(
     () => stock.rows.map((row) => (soldOut.has(row.id) ? markOfferSoldOut(row, row.id) : row)),
@@ -362,7 +375,12 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
             style={{ flex: 1, display: open && !pending && !blocked ? 'none' : 'flex' }}
           >
             <MarketCatalog
-              tabs={<MarketTabs {...tabs} />}
+              // A failed read must stay reachable: its message and retry are on the orders screen.
+              orders={
+                (orders.rows.length > 0 || !!orders.failure) && (
+                  <OrdersRow locale={locale} count={orders.count} onPress={tabs.onOrders} />
+                )
+              }
               t={t}
               locale={locale}
               channel={channel}
@@ -391,8 +409,8 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
                 void change(id, items, offer && inBasket(chosen, offer) ? 0 : 1);
               }}
               onCart={() => setSheet({})}
-              // While the modal is open the catalogue must not enable the root tab swipe.
-              onBack={sheet ? closeSheet : props.onBack}
+              // Under the basket or a product the catalogue must not enable the root tab swipe.
+              onBack={sheet ? closeSheet : open ? () => setOpen(null) : props.onBack}
               onRetry={stock.retry}
             />
           </View>

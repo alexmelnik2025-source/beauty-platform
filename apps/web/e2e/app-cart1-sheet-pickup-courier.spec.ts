@@ -98,7 +98,7 @@ for (const width of [320, 390]) {
         await page.getByRole('tab', { name: 'Market', exact: true }).click();
         await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }), width);
         await expect(page.getByRole('heading', { name: pl.shop.more })).toHaveCount(0);
-        await button(pl.shop.more).click();
+        await button(pl.shop.all).click();
         const search = page.getByLabel(pl.shop.search, { exact: true });
         await search.fill('Serum');
         for (const n of [0, 1]) await button('Dodaj do koszyka: Serum ' + n + ', Studio').click();

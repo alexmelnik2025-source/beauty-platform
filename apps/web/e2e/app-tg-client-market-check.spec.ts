@@ -99,12 +99,13 @@ for (const locale of ['ru', 'pl', 'uk', 'en'] as const) {
         const press = (name: string) => button(page, name);
         const choose = press(words.choose + ': Mask');
         await expect(page.getByText(marketSummary(locale, 2), { exact: true })).toBeVisible();
+        await press(t.shop.all).click();
         for (const control of [
           page.getByRole('searchbox', { name: t.shop.search }),
           press(words.saved),
           press(words.save + ': Oil'),
           press(labels.add + ': Oil, Studio Jasna'),
-          press(words.price),
+          press(words.sort),
           press(words.brand),
           press(words.salon),
           press(words.filters),

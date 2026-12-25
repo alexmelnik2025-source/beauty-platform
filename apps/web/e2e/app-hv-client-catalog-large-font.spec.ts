@@ -137,7 +137,7 @@ test('salon address and specialty filters fit at 200%', async ({ page }) => {
   await tap(button(page, t.specialty.brows_lashes + ' ×'));
   await fits(button(page, t.catalog.open + ', ' + salon.name));
 });
-test('selected market brand leaves room for the label at 200%', async ({ page }) => {
+test('a long market brand fits its button and can be cleared at 200%', async ({ page }) => {
   const w = marketWords.pl;
   const brand = 'Laboratorium Kosmetyków Naturalnych';
   await recentMarketSalons(page, { slug: 'iris', name: salon.name });
@@ -153,6 +153,15 @@ test('selected market brand leaves room for the label at 200%', async ({ page })
           category: 'beard',
           priceGrosze: 2000,
         },
+        {
+          id: 'gel',
+          catalogProductId: 'gel',
+          name: 'Żel',
+          brand: 'Forma',
+          available: true,
+          category: 'styling',
+          priceGrosze: 3000,
+        },
       ]),
     }),
   );
@@ -160,18 +169,13 @@ test('selected market brand leaves room for the label at 200%', async ({ page })
   await openClientTab(page, 'market');
   await doubleText(page.getByRole('heading', { name: 'Market', exact: true }));
   await expect(page.getByText('Olejek', { exact: true })).toHaveCSS('-webkit-line-clamp', 'none');
-  await tap(button(page, w.filters));
+  await tap(button(page, t.shop.all));
   await tap(button(page, w.brand));
   const selected = button(page, w.brand + ', ' + brand);
   await tap(selected);
-  const label = selected.getByText(w.brand, { exact: true });
-  await fits(label);
-  expect(
-    await label.evaluate((el) => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      return range.getClientRects().length;
-    }),
-  ).toBe(1);
+  await expect(button(page, w.save + ': Żel')).toHaveCount(0);
+  await fits(selected.getByText(brand));
   await tap(selected);
+  await tap(button(page, w.brand + ', ' + t.shop.all));
+  await expect(button(page, w.save + ': Żel')).toBeVisible();
 });

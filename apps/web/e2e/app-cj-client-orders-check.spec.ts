@@ -192,8 +192,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await signIn(page);
         let current = { ...ticket };
         let empty = true;
+        let offline = true;
         await page.route('**/v1/client/shop/orders', (r) =>
-          r.fulfill({ json: { orders: empty ? [] : [current] } }),
+          offline ? r.abort('failed') : r.fulfill({ json: { orders: empty ? [] : [current] } }),
         );
         await page.route(base + '/shop/pickups', (r) => r.fulfill({ json: schedule([next]) }));
         const edits: unknown[] = [];
@@ -205,7 +206,11 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           return r.fulfill({ json: current });
         });
         const button = await open(page);
-        await tap(page.getByRole('tab', { name: orders + ' (0)', exact: true }));
+        // A failed read keeps the way to the orders and to its retry.
+        const entry = button(orders + ' (0)');
+        await expect(entry).toBeVisible();
+        offline = false;
+        await tap(entry);
         await expect(page.getByText(w.empty)).toBeVisible();
         empty = false;
         await tap(button(t.visits.refresh));

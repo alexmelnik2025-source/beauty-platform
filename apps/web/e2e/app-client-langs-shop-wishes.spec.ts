@@ -251,7 +251,7 @@ for (const { code, tag, t, name } of locales) {
       await expect(status).toHaveText(t.shop.empty);
       await enlargeText(page);
       await expectReadable(status);
-      await page.getByRole('button', { name: t.salon.back }).click();
+      await openClientTab(page, 'home');
       stock = true;
       await entry.click();
       const marketPrice = new Intl.NumberFormat(tag).format(product.priceGrosze / 100) + ' zł';
@@ -266,7 +266,10 @@ for (const { code, tag, t, name } of locales) {
       const title = page.getByRole('heading', { name: product.name });
       await expect(title).toHaveCSS('font-size', '33.8px');
       await expectReadable(title);
-      await expectReadable(page.getByText(marketPrice, { exact: true }).locator('..'));
+      // The list stays mounted, hidden, under the product.
+      await expectReadable(
+        page.getByText(marketPrice, { exact: true }).filter({ visible: true }).locator('..'),
+      );
       await expectReadable(page.getByRole('button', { name: cartText[code].pickup }));
       await page.getByRole('button', { name: t.shop.backToShop }).click();
       await page.getByLabel(t.shop.search).fill('missing');

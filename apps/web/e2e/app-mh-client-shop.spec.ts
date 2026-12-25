@@ -111,7 +111,7 @@ for (const width of [320, 1280]) {
     expect(reads).toBe(3);
     await openClientTab(page, 'market');
     await expect(page.getByRole('status')).toHaveText(t.shop.empty);
-    await button(page, t.salon.back).click();
+    await openClientTab(page, 'home');
     await openClientTab(page, 'market');
     const field = page.getByLabel(t.shop.search, { exact: true });
     await field.fill('serum');

@@ -1,22 +1,23 @@
 import { useLargeText } from '../useLargeText';
 import { useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
+import type { Locale } from '../../api';
 import { emptyMarketSelection } from '../../shop';
 import { fill, type Dictionary } from '../../i18n';
 import { Button, colors, Heading, switchTouchTarget } from '../../ui';
-import { MarketFilters, type FilterProps } from '../MarketFilters';
 import { marketWords, productCount } from '../marketWords';
 import { priceSelection, type priceRange, type Filters } from './catalog';
 import { PriceRange } from './PriceRange';
 
-export function FilterScreen(
-  props: FilterProps & {
-    t: Dictionary;
-    range: ReturnType<typeof priceRange>;
-    count: (filters: Filters) => number;
-    onBack: () => void;
-  },
-) {
+export function FilterScreen(props: {
+  locale: Locale;
+  selection: Filters;
+  onChange: (filters: Filters) => void;
+  t: Dictionary;
+  range: ReturnType<typeof priceRange>;
+  count: (filters: Filters) => number;
+  onBack: () => void;
+}) {
   const large = useLargeText();
   const { t, locale, range } = props;
   const words = marketWords[locale];
@@ -62,9 +63,11 @@ export function FilterScreen(
           />
         </View>
         {range && (
-          <PriceRange range={range} locale={locale} selection={draft} onChange={setDraft} />
+          <View style={{ gap: 6 }}>
+            <Text style={{ fontSize: 16 }}>{words.price}</Text>
+            <PriceRange range={range} locale={locale} selection={draft} onChange={setDraft} />
+          </View>
         )}
-        <MarketFilters {...props} list selection={draft} onChange={setDraft} />
       </ScrollView>
       <Button
         label={count ? fill(words.show, { count: productCount(locale, count) }) : words.apply}
