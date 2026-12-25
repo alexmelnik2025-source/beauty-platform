@@ -34,6 +34,8 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
     'invalid' | 'duplicate' | 'badPercent' | 'badAmount' | 'badDate'
   >();
   const [busy, setBusy] = useState(false);
+  // Browser text autosizing can enlarge labels independently of the system font scale.
+  const [largeText, setLargeText] = useState(false);
   const saving = useRef(false);
   useEffect(() => {
     const controller = screenRead(() => retry((n) => n + 1));
@@ -158,13 +160,19 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
             <>
               <Card>
                 <View style={{ gap: 8 }}>
-                  <Text style={s.muted}>{w.code}</Text>
+                  <Text
+                    style={s.muted}
+                    onLayout={(e) => setLargeText(e.nativeEvent.layout.height > 24)}
+                  >
+                    {w.code}
+                  </Text>
                   <FormField
                     style={[s.input, { fontWeight: '700' }]}
                     accessibilityLabel={w.code}
                     autoCapitalize="characters"
                     autoCorrect={false}
                     multiline
+                    numberOfLines={largeText ? 4 : undefined}
                     editable={!busy}
                     maxLength={100}
                     value={draft.code}
@@ -176,7 +184,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                   <Text style={s.muted}>{w.discount}</Text>
                   <View style={s.row}>
                     <FormField
-                      containerStyle={{ flexBasis: 120, flexGrow: 1 }}
+                      containerStyle={{ flexBasis: largeText ? '100%' : 120, flexGrow: 1 }}
                       accessibilityLabel={w.discount}
                       style={s.input}
                       editable={!busy}
@@ -187,7 +195,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                         problem === 'badAmount' || problem === 'badPercent' ? w[problem] : undefined
                       }
                     />
-                    <View style={s.segment}>
+                    <View style={[s.segment, largeText && { minHeight: 54 }]}>
                       {[true, false].map((percent) => {
                         const active = draft.percent === percent;
                         return (

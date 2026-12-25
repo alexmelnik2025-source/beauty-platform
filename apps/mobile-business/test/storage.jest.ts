@@ -1,0 +1,98 @@
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+
+const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+afterEach(() => {
+  if (original) Object.defineProperty(globalThis, 'localStorage', original);
+  else Reflect.deleteProperty(globalThis, 'localStorage');
+});
+
+function setup(os: string) {
+  const data = new Map<string, string>();
+  const browser = {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      data.set(key, value);
+    },
+    removeItem: (key: string) => {
+      data.delete(key);
+    },
+  };
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: os === 'web' ? browser : undefined,
+  });
+  const secure = {
+    getItemAsync: jest.fn(async (key: string) => browser.getItem(key)),
+    setItemAsync: jest.fn(async (key: string, value: string) => browser.setItem(key, value)),
+    deleteItemAsync: jest.fn(async (key: string) => browser.removeItem(key)),
+  };
+  jest.resetModules();
+  jest.doMock('react-native', () => ({ Platform: { OS: os } }));
+  jest.doMock('expo-secure-store', () => secure);
+  const storage = jest.requireActual<typeof import('../src/storage')>('../src/storage');
+  return { ...storage, data, secure };
+}
+
+describe.each(['web', 'ios', 'android'])('%s storage', (os) => {
+  it('keeps the locale when signing out and rejects damaged tokens', async () => {
+    const { tokenStore, readLocale, saveLocale, data, secure } = setup(os);
+    expect(await tokenStore.get()).toBeNull();
+    await tokenStore.set('Az9_-');
+    expect(data.get('beauty.business.refreshToken')).toBe('Az9_-');
+    for (const locale of ['en', 'ru', 'uk', 'pl'] as const) {
+      await saveLocale(locale);
+      expect(data.get('beauty.business.locale')).toBe(locale);
+      expect(await readLocale()).toBe(locale);
+    }
+    expect(await tokenStore.get()).toBe('Az9_-');
+    await tokenStore.set(null);
+    expect(data.has('beauty.business.refreshToken')).toBe(false);
+    expect(data.get('beauty.business.locale')).toBe('pl');
+    for (const value of ['', ' ', 'abc=', 'a/b', 'abc\n']) {
+      data.set('beauty.business.refreshToken', value);
+      expect(await tokenStore.get()).toBeNull();
+    }
+    if (os === 'web') expect(secure.getItemAsync).not.toHaveBeenCalled();
+  });
+  it('defaults to Polish for missing, empty and unknown settings', async () => {
+    const { data, readLocale } = setup(os);
+    expect(await readLocale()).toBe('pl');
+    for (const value of ['', 'xx']) {
+      data.set('beauty.business.locale', value);
+      expect(await readLocale()).toBe('pl');
+    }
+  });
+});
+
+it('tolerates blocked browser storage', async () => {
+  const { tokenStore, readLocale, saveLocale } = setup('web');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() {
+      throw new Error('blocked');
+    },
+  });
+  await tokenStore.set('abc');
+  await tokenStore.set(null);
+  expect(await tokenStore.get()).toBeNull();
+  await saveLocale('en');
+  expect(await readLocale()).toBe('pl');
+});
+
+it('queues native locale changes and recovers after a failed write', async () => {
+  const { secure, saveLocale, readLocale } = setup('ios');
+  let rejectWrite!: (error: Error) => void;
+  const pending = new Promise<void>((_, reject) => {
+    rejectWrite = reject;
+  });
+  secure.setItemAsync.mockReturnValueOnce(pending);
+  const first = saveLocale('ru');
+  const last = saveLocale('uk');
+  await Promise.resolve();
+  expect(secure.setItemAsync).toHaveBeenCalledTimes(1);
+  rejectWrite(new Error('busy'));
+  await Promise.all([first, last]);
+  expect(await readLocale()).toBe('uk');
+  secure.getItemAsync.mockRejectedValueOnce(new Error('unavailable'));
+  expect(await readLocale()).toBe('pl');
+});

@@ -93,6 +93,7 @@ export function ShippingOrderRow({
   onBusyChange,
   disabled,
   onVerify,
+  largeText,
 }: {
   api: BusinessApi;
   salon: SalonChoice;
@@ -101,6 +102,7 @@ export function ShippingOrderRow({
   order: ShippingOrder;
   disabled: boolean;
   onVerify: () => void;
+  largeText?: boolean;
   onBusyChange: (busy: boolean) => void;
   onChanged: (updated: ShippingOrder) => void;
 }) {
@@ -182,7 +184,9 @@ export function ShippingOrderRow({
         <Text>{s[order.status]}</Text>
         {order.trackingNumber && (
           <Text>
-            {carriers[order.carrier as Carrier] ?? order.carrier} · {order.trackingNumber}
+            {carriers[order.carrier as Carrier] ?? order.carrier}
+            {largeText ? '\n' : ' · '}
+            {order.trackingNumber}
           </Text>
         )}
         {!form && !shippingDone(order) && (
@@ -227,12 +231,14 @@ export function ShippingOrderRow({
             </FieldGroup>
             <Text>{s.tracking}</Text>
             <TrackingField
+              multiline={largeText}
+              numberOfLines={largeText ? 3 : undefined}
               accessibilityLabel={s.tracking}
               value={tracking}
               editable={!busy}
               maxLength={100}
               onChangeText={(value) => {
-                setTracking(value);
+                setTracking(value.replace(/[\r\n]/g, ''));
                 if (error?.field !== 'carrier') setError(null);
               }}
               error={error?.field === 'trackingNumber' ? error.text : undefined}

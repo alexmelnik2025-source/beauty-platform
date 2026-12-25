@@ -113,7 +113,7 @@ export const LocationPill = memo(function LocationPill(props: Props) {
           role="button"
           accessibilityLabel={`${words.location}: ${name}, ${words.change}`}
           accessibilityState={{ expanded: open }}
-          style={styles.target}
+          style={[styles.target, large && { maxWidth: '100%' }]}
           onPress={() =>
             anchor.current?.measureInWindow((_, y, __, h) => {
               setTop(y + h);
@@ -157,10 +157,10 @@ export const LocationPill = memo(function LocationPill(props: Props) {
                   role="button"
                   accessibilityState={{ selected: !!gps && !manual }}
                   onPress={nearby}
-                  style={styles.near}
+                  style={[styles.near, large && { flexDirection: 'column' }]}
                 >
                   <Text aria-hidden>➤</Text>
-                  <View style={styles.flex}>
+                  <View style={large ? { width: '100%' } : styles.flex}>
                     <Text style={styles.text}>{words.near}</Text>
                     {!!gps && <Text style={styles.hint}>{gps} · GPS</Text>}
                   </View>
@@ -172,7 +172,7 @@ export const LocationPill = memo(function LocationPill(props: Props) {
                   placeholder={large ? undefined : words.search}
                   placeholderTextColor={colors.muted}
                   maxLength={100}
-                  style={styles.search}
+                  style={[styles.search, large && { width: '100%' }]}
                   value={query}
                   onChangeText={(value) => {
                     if (value.trim() !== term) {
