@@ -96,3 +96,31 @@ it('queues native locale changes and recovers after a failed write', async () =>
   secure.getItemAsync.mockRejectedValueOnce(new Error('unavailable'));
   expect(await readLocale()).toBe('pl');
 });
+
+it('works without browser storage and never falls back to native storage', async () => {
+  const { tokenStore, readLocale, saveLocale, secure } = setup('web');
+  Reflect.deleteProperty(globalThis, 'localStorage');
+  await tokenStore.set('abc');
+  await saveLocale('uk');
+  expect(await tokenStore.get()).toBeNull();
+  expect(await readLocale()).toBe('pl');
+  await tokenStore.set(null);
+  expect(secure.getItemAsync).not.toHaveBeenCalled();
+  expect(secure.setItemAsync).not.toHaveBeenCalled();
+  expect(secure.deleteItemAsync).not.toHaveBeenCalled();
+});
+
+it('reports native token failures and preserves the last saved value until deletion succeeds', async () => {
+  const { tokenStore, secure } = setup('android');
+  await tokenStore.set('original');
+  const error = new Error('locked');
+  secure.getItemAsync.mockRejectedValueOnce(error);
+  await expect(tokenStore.get()).rejects.toBe(error);
+  secure.setItemAsync.mockRejectedValueOnce(error);
+  await expect(tokenStore.set('replacement')).rejects.toBe(error);
+  secure.deleteItemAsync.mockRejectedValueOnce(error);
+  await expect(tokenStore.set(null)).rejects.toBe(error);
+  expect(await tokenStore.get()).toBe('original');
+  await tokenStore.set(null);
+  expect(await tokenStore.get()).toBeNull();
+});
