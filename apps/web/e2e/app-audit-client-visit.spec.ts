@@ -87,6 +87,7 @@ async function prepare(
   locale: (typeof auditLocales)[number],
   item = visit,
   mockProducts = true,
+  doubleText = false,
 ) {
   await page.clock.setFixedTime(new Date('2026-11-26T11:40:00Z'));
   await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'audit-test'));
@@ -110,7 +111,13 @@ async function prepare(
   await openClientTab(page, 'visits');
   const t = DICTIONARIES[locale];
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
-  await enlargeText(page.getByRole('heading', { name: t.visits.title, exact: true }));
+  const title = page.getByRole('heading', { name: t.visits.title, exact: true });
+  if (doubleText) {
+    const size = () => title.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    const normal = await size();
+    await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+    await expect.poll(size).toBeCloseTo(normal * 2, 1);
+  } else await enlargeText(title);
   if (past) await page.getByRole('tab', { name: visitCopy[locale].pastTab, exact: true }).click();
   return page.getByRole('button', {
     name: item.time + ' ' + item.service.name + ', ' + item.salon.name,
@@ -125,6 +132,30 @@ for (const locale of auditLocales) {
     const words = visitCardWords[locale];
     const button = (panel: Page | Locator, name: string) =>
       panel.getByRole('button', { name, exact: true });
+
+    test('leaving with unsaved wishes asks, and saving keeps them at 200% text', async ({
+      page,
+    }) => {
+      const open = await prepare(page, locale, visit, true, true);
+      await open.click();
+      await openVisitWishes(page);
+      const note = page.getByRole('textbox', { name: t.wishStep.noteQ });
+      await button(page, '🤫 ' + t.wishStep.mood.quiet).click();
+      await note.fill('No perfume');
+      await button(page, t.visit.back).click();
+      const question = page.getByRole('alertdialog', { name: words.unsaved });
+      const save = button(question, words.save);
+      await expectFits(save);
+      const wishes = { ...visit.wishes, mood: 'quiet', note: 'No perfume' };
+      await reply(page, base + '/wishes', { ...visit, wishes });
+      await save.click();
+      await expect(page.getByRole('status')).toContainText(t.wishStep.saved);
+      await button(page, t.visit.back).click();
+      await reply(page, base, { ...visit, wishes: { ...wishes, note: 'Updated elsewhere' } });
+      await open.click();
+      await openVisitWishes(page);
+      await expect(note).toHaveValue('Updated elsewhere');
+    });
 
     test('late visit details update untouched wishes and preserve typing', async ({ page }) => {
       const open = await prepare(page, locale);
@@ -159,6 +190,9 @@ for (const locale of auditLocales) {
       expect(writes[1]!.request().postDataJSON()).toEqual(wishes);
       await writes[1]!.fulfill({ json: { ...visit, wishes } });
       await expect(page.getByRole('status')).toContainText(t.wishStep.saved);
+      await openVisitWishes(page);
+      await button(page, t.visit.back).click();
+      await expect(page.getByText(t.wishStep.saved, { exact: true })).toHaveCount(0);
     });
 
     test('calendar, move and cancellation keep a single pending action', async ({ page }) => {

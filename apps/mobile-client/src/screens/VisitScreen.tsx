@@ -87,7 +87,7 @@ export function visitDrink(visit: ClientAppointment, t: Dictionary) {
  * One visit. Still ahead: when and where with the two changes, the payment with its switches,
  * the wishes and the products. Past or cancelled: what it was, and booking again.
  */
-export function VisitScreen(props: {
+type VisitScreenProps = {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
@@ -100,7 +100,13 @@ export function VisitScreen(props: {
   /** Reload the list on return after a change or an uncertain write. */
   onChanged: (updated?: ClientAppointment) => void;
   onSessionEnded: () => void;
-}) {
+};
+
+export function VisitScreen(props: VisitScreenProps) {
+  return <VisitDetails key={JSON.stringify([props.api.sessionId, props.visit.id])} {...props} />;
+}
+
+function VisitDetails(props: VisitScreenProps) {
   const large = useLargeText();
   const mutedStyle = [styles.muted, large && { lineHeight: undefined }];
   const { api, t, locale, onBack, onSessionEnded } = props;
