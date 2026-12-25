@@ -112,6 +112,8 @@ function Checkout({ signedIn }: { signedIn: boolean }) {
     locale: 'pl',
     signedIn,
     onDone,
+    confirm: async () => true,
+    soldOut: false,
     lock: useProductLock(),
   });
 }

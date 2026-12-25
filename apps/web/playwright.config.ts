@@ -341,6 +341,7 @@ const mockedApps = [
   'tq-client-long-screens-speed',
   'tu-client-imported-catalog',
   'tv-business-product-list',
+  'vf9-now-line',
   'visit-network',
   'visit-sections-speed',
   'week-visit-block-a11y',

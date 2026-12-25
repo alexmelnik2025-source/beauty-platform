@@ -12,6 +12,7 @@ const products: Product[] = Array.from({ length: 600 }, (_, i) => ({
   priceGrosze: 2500,
   stockQuantity: i % 5,
   lowStockAt: 1,
+  effectiveLowStockAt: 1,
   lowStock: i % 5 === 1,
   purchasePriceGrosze: null,
   supplier: null,

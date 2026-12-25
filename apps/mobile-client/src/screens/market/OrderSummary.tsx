@@ -2,7 +2,7 @@ import { useMarketPrice } from '../../clientMarket';
 import { Text, View, StyleSheet } from 'react-native';
 import type { Locale, ShippingOrder } from '../../api';
 import { cartText, type SellerOrder } from '../../shop';
-import { colors, Pressable } from '../../ui';
+import { colors, ErrorText, Pressable } from '../../ui';
 import type { useProductLock } from '../VisitProductsCard';
 
 export type CartCheckout = {
@@ -10,6 +10,11 @@ export type CartCheckout = {
   lock: ReturnType<typeof useProductLock>;
   onDone: (order: ShippingOrder) => void;
   onSoldOut?: () => void;
+  /** Reads current prices and stock; false when the client must look at the basket again. */
+  confirm: (delivery: boolean, repeated?: boolean) => Promise<boolean>;
+  /** A product of this order is sold out, so it cannot be placed. */
+  soldOut: boolean;
+  notice?: string;
 };
 
 export function OrderSummary({
@@ -19,6 +24,7 @@ export function OrderSummary({
   label,
   disabled,
   submit,
+  notice,
 }: {
   order: SellerOrder;
   locale: Locale;
@@ -26,6 +32,7 @@ export function OrderSummary({
   label: string;
   disabled: boolean;
   submit: () => void;
+  notice?: string;
 }) {
   const marketPrice = useMarketPrice();
   const words = cartText[locale];
@@ -33,6 +40,7 @@ export function OrderSummary({
   const fee = delivery ? order.fee : 0;
   return (
     <View style={{ gap: 8 }}>
+      {!!notice && <ErrorText>{notice}</ErrorText>}
       <View style={styles.row}>
         <Text>{words.products}</Text>
         <Text>{price(order.subtotal)}</Text>

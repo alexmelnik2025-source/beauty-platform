@@ -7,6 +7,7 @@ import {
   stocktakeCount,
   toOrderNames,
 } from '../src/stock';
+import { orderQuantity as webOrderQuantity } from '../../web/lib/to-order';
 
 describe('parseStock (task 431)', () => {
   it('empty means the pieces are not counted', () => {
@@ -85,15 +86,26 @@ describe('toOrderNames (task 465)', () => {
 
 describe('orderQuantity (task 473)', () => {
   it('orders enough for 30 days at the last pace', () => {
-    expect(orderQuantity({ stockQuantity: 0, lowStockAt: null }, 2)).toBe(2);
-    expect(orderQuantity({ stockQuantity: 1, lowStockAt: 1 }, 10)).toBe(9);
+    expect(orderQuantity({ stockQuantity: 0, effectiveLowStockAt: null }, 2)).toBe(2);
+    expect(orderQuantity({ stockQuantity: 1, effectiveLowStockAt: 1 }, 10)).toBe(9);
   });
 
   it('gets above "Kończy się przy" when little is sold, never less than one', () => {
-    expect(orderQuantity({ stockQuantity: 3, lowStockAt: 3 }, 0)).toBe(1);
-    expect(orderQuantity({ stockQuantity: 0, lowStockAt: 5 }, 0)).toBe(6);
-    expect(orderQuantity({ stockQuantity: 0, lowStockAt: null }, 0)).toBe(1);
-    expect(orderQuantity({ stockQuantity: 8, lowStockAt: 2 }, 3)).toBe(1);
+    expect(orderQuantity({ stockQuantity: 3, effectiveLowStockAt: 3 }, 0)).toBe(1);
+    expect(orderQuantity({ stockQuantity: 0, effectiveLowStockAt: 5 }, 0)).toBe(6);
+    expect(orderQuantity({ stockQuantity: 0, effectiveLowStockAt: null }, 0)).toBe(1);
+    expect(orderQuantity({ stockQuantity: 8, effectiveLowStockAt: 2 }, 3)).toBe(1);
+  });
+
+  it('uses the level of the salon, and the own level of the product before it', () => {
+    // As the API returns them with the salon's level at 5.
+    const bySalon = { stockQuantity: 0, lowStockAt: null, effectiveLowStockAt: 5 };
+    const ownZero = { stockQuantity: 0, lowStockAt: 0, effectiveLowStockAt: 0 };
+    for (const quantity of [orderQuantity, webOrderQuantity]) {
+      expect(quantity(bySalon, 0)).toBe(6);
+      expect(quantity(ownZero, 0)).toBe(1);
+      expect(quantity(bySalon, 10)).toBe(10);
+    }
   });
 });
 
@@ -110,7 +122,7 @@ describe('orderText (task 473)', () => {
     name,
     supplier,
     stockQuantity: stock,
-    lowStockAt: low,
+    effectiveLowStockAt: low,
   });
 
   it('without suppliers is one list', () => {
