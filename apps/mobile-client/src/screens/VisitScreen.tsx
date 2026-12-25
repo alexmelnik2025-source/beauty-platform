@@ -115,6 +115,7 @@ export function VisitScreen(props: {
   onSessionEnded: () => void;
 }) {
   const large = useLargeText();
+  const mutedStyle = [styles.muted, large && { lineHeight: undefined }];
   const { api, t, locale, onBack, onSessionEnded } = props;
   const [details, setVisit] = useState<ClientAppointment | null>(null);
   const visit = details ?? props.visit;
@@ -522,7 +523,7 @@ export function VisitScreen(props: {
           })
         }
       />
-      <Text style={styles.small}>{v.bookAgainHint}</Text>
+      <Text style={[styles.small, large && { lineHeight: undefined }]}>{v.bookAgainHint}</Text>
     </>
   ) : null;
 
@@ -569,7 +570,7 @@ export function VisitScreen(props: {
 
         <Text style={styles.salon}>{visit.salon.name}</Text>
         <Row label={v.staff} value={visit.staff.displayName} />
-        {address ? <Text style={styles.muted}>{address}</Text> : null}
+        {address ? <Text style={mutedStyle}>{address}</Text> : null}
         {drink ? <Text style={styles.value}>{drink}</Text> : null}
       </Card>
       {/* Task Q3 (screen C): what the specialist used — put aside for the next visit. */}
@@ -596,7 +597,7 @@ export function VisitScreen(props: {
       {props.initialAction === 'review' && review}
 
       {actions.cancel ? (
-        <Text style={styles.muted}>
+        <Text style={mutedStyle}>
           {fill(v.changeUntil, {
             when: formatMoment(visit.changeableUntil, visit.timezone, locale),
           })}
@@ -613,7 +614,7 @@ export function VisitScreen(props: {
           <ErrorText>{v.tooLate}</ErrorText>
         </View>
       ) : actions.tooLate ? (
-        <Text style={styles.muted}>{v.tooLateHint}</Text>
+        <Text style={mutedStyle}>{v.tooLateHint}</Text>
       ) : null}
 
       {actions.move && !moving && !asking ? (
@@ -624,16 +625,16 @@ export function VisitScreen(props: {
           <Text role="heading" aria-level={2} style={styles.moveTitle}>
             {v.moveTitle}
           </Text>
-          <Text style={styles.muted}>{fill(v.moveLead, { staff: visit.staff.displayName })}</Text>
+          <Text style={mutedStyle}>{fill(v.moveLead, { staff: visit.staff.displayName })}</Text>
           {moveError ? <ErrorText>{moveError}</ErrorText> : null}
           {slots === null ? (
-            <Text role="status" style={styles.muted}>
+            <Text role="status" style={mutedStyle}>
               {v.loadingSlots}
             </Text>
           ) : slotFailure ? (
             <FormFeedback failure={slotFailure} retryLabel={t.retry} />
           ) : days.length === 0 ? (
-            <Text style={styles.muted}>{v.noSlots}</Text>
+            <Text style={mutedStyle}>{v.noSlots}</Text>
           ) : (
             <>
               <ScrollView
@@ -671,7 +672,7 @@ export function VisitScreen(props: {
                 busy={busy}
               />
               <View style={styles.askButtons}>
-                <View style={styles.askButton}>
+                <View style={large ? { width: '100%' } : styles.askButton}>
                   <Button
                     kind="secondary"
                     label={v.moveNo}
@@ -679,7 +680,7 @@ export function VisitScreen(props: {
                     onPress={() => setPending(null)}
                   />
                 </View>
-                <View style={styles.askButton}>
+                <View style={large ? { width: '100%' } : styles.askButton}>
                   <Button label={v.moveYes} busy={busy} onPress={() => void move(pending)} />
                 </View>
               </View>
@@ -716,7 +717,7 @@ export function VisitScreen(props: {
             busy={busy}
           />
           <View style={styles.askButtons}>
-            <View style={styles.askButton}>
+            <View style={large ? { width: '100%' } : styles.askButton}>
               <Button
                 kind="secondary"
                 label={v.cancelNo}
@@ -724,7 +725,7 @@ export function VisitScreen(props: {
                 onPress={() => setAsking(false)}
               />
             </View>
-            <View style={styles.askButton}>
+            <View style={large ? { width: '100%' } : styles.askButton}>
               <Button label={v.cancelYes} busy={busy} onPress={() => void cancel()} />
             </View>
           </View>
@@ -763,7 +764,13 @@ export function VisitScreen(props: {
           />
         ) : null}
         {(visit.status === 'confirmed' || visit.status === 'completed') && (
-          <VisitPointsHint key={visit.salon.slug} api={api} slug={visit.salon.slug} t={t} />
+          <VisitPointsHint
+            large={large}
+            key={visit.salon.slug}
+            api={api}
+            slug={visit.salon.slug}
+            t={t}
+          />
         )}
       </Card>
 
@@ -844,7 +851,7 @@ export function VisitScreen(props: {
             />
           ) : null}
           {coupons?.applied.map((c) => (
-            <View key={c.id} style={styles.couponRow}>
+            <View key={c.id} style={[styles.couponRow, large && styles.stacked]}>
               <Text style={styles.couponName}>✓ {c.name}</Text>
               <Button
                 kind="link"
@@ -854,14 +861,12 @@ export function VisitScreen(props: {
               />
             </View>
           ))}
-          {coupons?.available.length ? <Text style={styles.muted}>{v.couponsHint}</Text> : null}
+          {coupons?.available.length ? <Text style={mutedStyle}>{v.couponsHint}</Text> : null}
           {coupons?.available.map((c) => (
-            <View key={c.id} style={styles.couponRow}>
+            <View key={c.id} style={[styles.couponRow, large && styles.stacked]}>
               <Text style={styles.couponName}>
                 {c.name}
-                {c.problem ? (
-                  <Text style={styles.muted}> · {v.couponProblem[c.problem]}</Text>
-                ) : null}
+                {c.problem ? <Text style={mutedStyle}> · {v.couponProblem[c.problem]}</Text> : null}
               </Text>
               {c.problem ? null : (
                 <Button
@@ -926,7 +931,7 @@ export function VisitScreen(props: {
         />
       ) : null}
       {shareInfo ? (
-        <Text role="status" style={styles.muted}>
+        <Text role="status" style={mutedStyle}>
           {shareInfo}
         </Text>
       ) : null}
@@ -986,7 +991,17 @@ const MoveTime = memo(function MoveTime({
   return <Chip label={slot.time} pressed={pressed} disabled={busy} onPress={() => select(slot)} />;
 });
 
-export function VisitPointsHint({ api, slug, t }: { api: ClientApi; slug: string; t: Dictionary }) {
+export function VisitPointsHint({
+  api,
+  slug,
+  t,
+  large,
+}: {
+  api: ClientApi;
+  slug: string;
+  t: Dictionary;
+  large?: boolean;
+}) {
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
     let live = true;
@@ -1002,13 +1017,18 @@ export function VisitPointsHint({ api, slug, t }: { api: ClientApi; slug: string
       live = false;
     };
   }, [api, slug]);
-  return enabled ? <Text style={styles.muted}>{t.bonuses.appOnly}</Text> : null;
+  return enabled ? (
+    <Text style={[styles.muted, large && { lineHeight: undefined }]}>{t.bonuses.appOnly}</Text>
+  ) : null;
 }
 
 function Row({ label, value }: { label: string; value: string }) {
+  const large = useLargeText();
   return (
-    <View style={styles.row}>
-      <Text style={[styles.muted, { maxWidth: '100%' }]}>{label}</Text>
+    <View style={[styles.row, large && styles.stacked]}>
+      <Text style={[styles.muted, large && { lineHeight: undefined }, { maxWidth: '100%' }]}>
+        {label}
+      </Text>
       <Text style={styles.value}>{value}</Text>
     </View>
   );
@@ -1060,6 +1080,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   moveTitle: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
   couponRow: {
     flexDirection: 'row',
     alignItems: 'center',
