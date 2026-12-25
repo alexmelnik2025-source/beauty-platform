@@ -232,6 +232,9 @@ export const en: Dict = {
     NO_NEXT_VISIT:
       'You have no next visit in this salon — book one and we will put the product aside.',
     REVIEW_NOT_POSSIBLE: 'This visit can no longer be reviewed.',
+    missingHour: 'This time does not exist due to the clock change. Choose another time.',
+    checkCalendar:
+      'Your changes were not saved. Check the calendar to see if the previous save succeeded.',
     IN_THE_PAST: 'This time has already passed.',
     HAS_PRODUCT_SALES:
       'Products were sold at this visit — remove them from “Products” first, then change the status.',

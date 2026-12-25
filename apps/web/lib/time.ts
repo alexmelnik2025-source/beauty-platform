@@ -197,3 +197,11 @@ export function formatServicePrice(
     ...(whole ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
   }).format(hundredths / 100);
 }
+
+/** A missing spring hour is normalized by zonedToInstant for day arithmetic.
+ * Forms must reject it instead of saving a different wall time. */
+export function isLocalTime(instant: number, date: string, minute: number, zone: string): boolean {
+  if (!Number.isFinite(instant)) return false;
+  const local = toLocal(instant, zone);
+  return local.date === date && local.minute === minute;
+}
