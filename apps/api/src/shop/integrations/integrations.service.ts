@@ -92,9 +92,12 @@ const toRun = (r: ShopSyncRun): BaseSyncRunResponse => ({
 /** Where a product came from in Base: one catalogue, one product id. */
 const baseRef = (inventoryId: string, productId: string) => `base:${inventoryId}:${productId}`;
 
-/** Prices in Base are in units of the currency (49.99); the platform counts hundredths. */
+/**
+ * Prices in Base are in units of the currency (49.99); the platform counts hundredths. A price of
+ * 0 is no price (owner, 25.12.2026).
+ */
 const toGrosze = (price: number | undefined): number | null =>
-  price === undefined || price < 0 || price > MAX_PRICE ? null : Math.round(price * 100);
+  price === undefined || price < 0 || price > MAX_PRICE ? null : Math.round(price * 100) || null;
 
 /** Stock in the chosen warehouse; null = the product is not kept there (the salon does not count). */
 const toStock = (stock: Record<string, number>, warehouseId: string): number | null => {

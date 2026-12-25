@@ -27,8 +27,23 @@ describe('Reading odd files', () => {
     ['1,5', 1],
     ['-3', 0],
     ['-0,5', 0],
+    ['1.200,00', 1200],
+    ['1,200.00', 1200],
+    ['1.200.000,00 szt.', 100_000],
+    // Text that is no number: nothing to sell, not "sell without counting" (owner, 25.12).
+    ['10+', 0],
+    ['>10', 0],
+    ['brak', 0],
+    ['12 34', 0],
+    // Nothing said: not counted.
+    ['', null],
+    [' ', null],
   ])('reads the stock %s', (text, stock) => {
     expect(stockOf(text)).toBe(stock);
+  });
+
+  it('does not count the pieces when the file has no stock column', () => {
+    expect(parseFeed('SKU;Nazwa;Cena\nA;Wosk;5').rows[0]?.stock).toBeNull();
   });
 
   it('keeps an absurd stock within what a product can have', () => {
@@ -285,6 +300,41 @@ describe('Importing', () => {
     expect((await importFile(file)).result).toMatchObject({ created: 0, updated: 3 });
     expect(await ctx.prisma.catalogProduct.count()).toBe(3);
     expect(await ctx.prisma.stockMovement.count()).toBe(3);
+  });
+
+  it('renews a product that was not counted to 0 when its stock cannot be read', async () => {
+    await importFile('SKU;Nazwa;Cena;Stan\nA;Wosk;5;\nB;Szampon;6;');
+    const stock = async () =>
+      (await ctx.prisma.product.findMany({ orderBy: { priceGrosze: 'asc' } })).map(
+        (p) => p.stockQuantity,
+      );
+    expect(await stock()).toEqual([null, null]);
+    await importFile('SKU;Nazwa;Cena;Stan\nA;Wosk;5;brak\nB;Szampon;6;');
+    expect(await stock()).toEqual([0, null]);
+  });
+
+  it('skips a price of 0 as no price, and keeps the price of a product already there', async () => {
+    await importFile('SKU;Nazwa;Cena;Stan\nA;Wosk;5;1');
+    const { preview, result } = await importFile(
+      'SKU;Nazwa;Cena;Stan\nA;Wosk;0,00 zł;2\nB;Szampon;0;3\nC;Olejek;0.001;3\nD;Pasta;0 EUR;3\nE;Krem;7;3',
+    );
+    expect(preview.products.map((p: { priceGrosze: number }) => p.priceGrosze)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      700,
+    ]);
+    expect(result).toMatchObject({
+      created: 1,
+      skipped: ['A', 'B', 'C', 'D'].map((key) => ({ key, reason: 'NO_PRICE' })),
+    });
+    expect(
+      await ctx.prisma.product.findMany({
+        select: { priceGrosze: true },
+        orderBy: { priceGrosze: 'asc' },
+      }),
+    ).toEqual([{ priceGrosze: 500 }, { priceGrosze: 700 }]);
   });
 
   it('imports a row with a long name, emoji and a NUL, and the rows after it', async () => {

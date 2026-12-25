@@ -184,17 +184,18 @@ const priced = ({ price, currency, unclear }: Price) => ({
 const saleOr = (sale: Price, regular: Price) =>
   sale.price !== null || sale.unclear ? sale : regular;
 
-/** "3", "1 200", "10 szt.", "1,5" (whole pieces only) → pieces; null = not said or not a number. */
+/**
+ * "3", "1 200", "1.200,00", "10 szt.", "1,5" (whole pieces only) → pieces. null = nothing said:
+ * the salon does not count them. Text that is no clear number ("10+", "brak") is 0 (owner,
+ * 25.12.2026): better not for sale than sold without counting.
+ */
 const int = (value: string | null): number | null => {
-  if (value === null) return null;
-  const n = Number(
-    value
-      .trim()
-      .replace(/(?<=\d)\s(?=\d{3}(?!\d))/g, '')
-      .replace(/(?<=\d)\s*\p{L}+\.?$/u, '')
-      .replace(',', '.'),
-  );
-  return Number.isFinite(n) ? Math.min(MAX_STOCK, Math.max(0, Math.floor(n))) : null;
+  const text = value?.trim();
+  if (!text) return null;
+  const amount = text.replace(/(?<=\d)\s(?=\d{3}(?!\d))/g, '').replace(/(?<=\d)\s*\p{L}+\.?$/u, '');
+  const simple = Number(amount.replace(',', '.'));
+  const n = Number.isFinite(simple) ? simple : Number(plainNumber(amount) ?? 0);
+  return Math.min(MAX_STOCK, Math.max(0, Math.floor(n)));
 };
 
 const clean = (value: string | null | undefined): string | null => {

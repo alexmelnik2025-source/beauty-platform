@@ -87,10 +87,11 @@ async function readFeedBody(req: Request): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/** null = no price; 0 is none too: nothing is imported as free (owner, 25.12.2026). */
+const hundredths = (row: FeedRow): number | null => Math.round((row.price ?? 0) * 100) || null;
+
 const toGrosze = (row: FeedRow, salonCurrency: string): number | null =>
-  row.price === null || (row.currency !== null && row.currency !== salonCurrency.toUpperCase())
-    ? null
-    : Math.round(row.price * 100);
+  row.currency !== null && row.currency !== salonCurrency.toUpperCase() ? null : hundredths(row);
 
 /**
  * Task Q4 (part 3): "Integracje" → "Importuj z pliku" for sellers without Base: the seller sends
@@ -199,7 +200,7 @@ export class ShopFeedService {
           key: item.key,
           reason: row.priceUnclear
             ? 'PRICE_UNCLEAR'
-            : row.price === null
+            : hundredths(row) === null
               ? 'NO_PRICE'
               : 'OTHER_CURRENCY',
         });
