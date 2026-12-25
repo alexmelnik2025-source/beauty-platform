@@ -34,7 +34,12 @@ export function ResizableItem({
   const [preview, setPreview] = useState<number | null>(null);
   const [error, setError] = useState('');
   const pending = useRef(false);
-  const press = useRef<{ id: number; y: number; end: number } | null>(null);
+  const press = useRef<{
+    id: number;
+    y: number;
+    end: number;
+    commit: (minute: number) => Promise<void>;
+  } | null>(null);
   const shown = preview ?? end;
   const height = ((shown - start) * hourPx) / 60;
   const snap = (minute: number) =>
@@ -69,15 +74,16 @@ export function ResizableItem({
           aria-label={t.reservation.resize + ' · ' + name}
           aria-orientation="vertical"
           aria-valuemin={minEnd}
-          aria-valuemax={maxEnd}
+          aria-valuemax={Math.max(end, maxEnd)}
           aria-valuenow={shown}
-          aria-valuetext={minutesToClock(shown)}
+          aria-valuetext={minutesToClock(shown > 1440 ? shown % 1440 : shown)}
           className={styles.handle}
           style={{ top: top + height }}
           onPointerDown={(e) => {
             if (e.button !== 0 || !e.isPrimary || pending.current) return;
             e.currentTarget.setPointerCapture(e.pointerId);
-            press.current = { id: e.pointerId, y: e.clientY, end };
+            // Keep the version seen at pointer-down even if polling updates the visit.
+            press.current = { id: e.pointerId, y: e.clientY, end, commit };
             setError('');
           }}
           onPointerMove={(e) => {
@@ -88,7 +94,7 @@ export function ResizableItem({
             const p = press.current;
             if (p?.id !== e.pointerId) return;
             press.current = null;
-            void commit(
+            void p.commit(
               e.clientY === p.y ? p.end : snap(p.end + ((e.clientY - p.y) * 60) / hourPx),
             );
           }}
@@ -108,7 +114,7 @@ export function ResizableItem({
       )}
       {preview !== null && (
         <output className={styles.feedback} style={{ top: top + height }}>
-          {minutesToClock(start)}–{minutesToClock(shown)}
+          {minutesToClock(start)}–{minutesToClock(shown > 1440 ? shown % 1440 : shown)}
         </output>
       )}
       {error && (
