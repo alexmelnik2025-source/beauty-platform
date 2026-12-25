@@ -4217,7 +4217,7 @@ export interface paths {
         put?: never;
         /**
          * Step 3: import the ticked products (up to 200 at once)
-         * @description Each becomes the salon’s product on its booking page ("Produkty salonu"); `online: true` also shows it in "Sklep". Joined to the platform card with the same EAN, or a new card is made. Importing again renews the price, stock and code. Nothing else is published.
+         * @description Each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace. Joined to the platform card with the same EAN, or a new card is made. Importing again renews the price, stock and code. Nothing else is published.
          */
         post: operations["ShopIntegrationsController_import"];
         delete?: never;
@@ -4337,7 +4337,7 @@ export interface paths {
         put?: never;
         /**
          * Import the ticked rows of a sent file (up to 500 at once)
-         * @description Like the Base import: each becomes the salon’s product ("Produkty salonu"); `online: true` also shows it in "Sklep"; joined to the card with the same EAN or a new card is made; importing again renews price, stock and code. A file older than a day → 404.
+         * @description Like the Base import: each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; joined to the card with the same EAN or a new card is made; importing again renews price, stock and code. A file older than a day → 404.
          */
         post: operations["ShopFeedController_import"];
         delete?: never;
@@ -18537,6 +18537,8 @@ export interface operations {
                 "application/json": {
                     items: {
                         externalId: string;
+                        /** @default true */
+                        inSalonShop?: boolean;
                         /** @default false */
                         online?: boolean;
                     }[];
@@ -18695,6 +18697,8 @@ export interface operations {
                     items: {
                         /** @description The row’s id in the file */
                         key: string;
+                        /** @default true */
+                        inSalonShop?: boolean;
                         /** @default false */
                         online?: boolean;
                     }[];

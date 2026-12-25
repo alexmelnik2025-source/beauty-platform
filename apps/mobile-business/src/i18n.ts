@@ -1,3 +1,4 @@
+import { importWords } from './screens/importWords';
 import type { Locale } from './api';
 import { calendarLoadWords } from './locales/calendarLoadWords';
 import { en } from './locales/en';
@@ -5,15 +6,19 @@ import { pl, type Dictionary } from './locales/pl';
 import { ru } from './locales/ru';
 import { uk } from './locales/uk';
 
-function withCalendarLoad(locale: Locale, words: Dictionary): Dictionary {
-  return { ...words, week: { ...words.week, open: calendarLoadWords[locale].title } };
+function withScreenWords(locale: Locale, words: Dictionary): Dictionary {
+  return {
+    ...words,
+    shop: { ...words.shop, base: { ...words.shop.base, off: importWords[locale].off } },
+    week: { ...words.week, open: calendarLoadWords[locale].title },
+  };
 }
 
 export const DICTIONARIES: Record<Locale, Dictionary> = {
-  pl: withCalendarLoad('pl', pl),
-  uk: withCalendarLoad('uk', uk),
-  ru: withCalendarLoad('ru', ru),
-  en: withCalendarLoad('en', en),
+  pl: withScreenWords('pl', pl),
+  uk: withScreenWords('uk', uk),
+  ru: withScreenWords('ru', ru),
+  en: withScreenWords('en', en),
 };
 export const LOCALES: Locale[] = ['pl', 'uk', 'ru', 'en'];
 /** Each language is named in itself on the switcher. */

@@ -192,6 +192,7 @@ export class ShopFeedService {
         description: plainText(row.description, 2000),
         priceGrosze,
         stockQuantity: row.stock === null ? null : Math.min(100_000, row.stock),
+        inSalonShop: item.inSalonShop,
         online: item.online,
         source: 'Plik',
       });

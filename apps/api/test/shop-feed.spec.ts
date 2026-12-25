@@ -226,6 +226,24 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
     ).toMatchObject({ name: card.name, description: card.description });
   });
 
+  it('can keep a product off the salon page independently of the marketplace', async () => {
+    const res = await send(CSV).expect(201);
+    for (const online of [true, false]) {
+      await ctx
+        .http()
+        .post(`${feedBase}/${res.body.feedId}/import`)
+        .set(owner.auth)
+        .send({ items: [{ key: 'GR-1', inSalonShop: false, online }] })
+        .expect(200);
+      expect(
+        await ctx.prisma.product.findMany({
+          where: { locationId },
+          select: { inSalonShop: true, inMarketplace: true },
+        }),
+      ).toEqual([{ inSalonShop: false, inMarketplace: online }]);
+    }
+  });
+
   it('shows what was read, imports the ticked rows and renews them from a newer file', async () => {
     const card = await ctx.prisma.catalogProduct.create({
       data: { name: 'Olejek', ean: '5901234123457' },

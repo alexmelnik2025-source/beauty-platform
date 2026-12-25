@@ -445,6 +445,7 @@ export class ShopIntegrationsService {
           toStock(product.stock, integration.warehouseId),
           inOrders.get(externalRef),
         ),
+        inSalonShop: item.inSalonShop,
         online: item.online,
         source: 'Base',
       });
