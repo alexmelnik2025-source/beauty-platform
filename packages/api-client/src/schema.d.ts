@@ -9827,6 +9827,9 @@ export interface components {
             /** @enum {string} */
             status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
             createdAt: string;
+            deliveredAt?: string | null;
+            /** @description null also for an order cancelled before this time was kept */
+            cancelledAt?: string | null;
             name: string;
             email: string | null;
             phone: string | null;
@@ -9854,6 +9857,8 @@ export interface components {
                 unitPriceGrosze: number;
                 currency?: string;
                 quantity: number;
+                /** @description /v1/public/photos/<id>; null = none */
+                photoId?: string | null;
             }[];
         };
         ShippingOrders: {
@@ -9865,6 +9870,9 @@ export interface components {
                 /** @enum {string} */
                 status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
                 createdAt: string;
+                deliveredAt?: string | null;
+                /** @description null also for an order cancelled before this time was kept */
+                cancelledAt?: string | null;
                 name: string;
                 email: string | null;
                 phone: string | null;
@@ -9892,6 +9900,8 @@ export interface components {
                     unitPriceGrosze: number;
                     currency?: string;
                     quantity: number;
+                    /** @description /v1/public/photos/<id>; null = none */
+                    photoId?: string | null;
                 }[];
             }[];
         };
@@ -9963,6 +9973,11 @@ export interface components {
                 clientName: string | null;
                 /** @description Only with the "viewClientContacts" permission; null otherwise */
                 clientPhone: string | null;
+                /**
+                 * Format: uuid
+                 * @description The specialist of the visit
+                 */
+                staffId: string;
                 staffName: string;
                 productId: string | null;
                 /** @description The name at the time it was put aside */

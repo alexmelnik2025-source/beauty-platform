@@ -313,14 +313,16 @@ async function performVisit(page: Page, outcome: Outcome) {
     await button(page, 'Klient jest').click();
     await expect(page.getByText('Odbyła się', { exact: true })).toBeVisible();
     const sales = page.getByTestId('visit-products');
-    await expectAuditTextFits(button(page, 'Wydaj i dolicz — ' + balm));
+    await expectAuditTextFits(button(page, 'Wydaj — ' + balm));
     if (outcome !== 'not collected') {
-      await button(page, 'Wydaj i dolicz — ' + serum).click();
+      await button(page, 'Wydaj — ' + serum).click();
+      await button(page, 'Gotowe, wydano').click();
       await expect(sales.getByText(serum, { exact: true })).toBeVisible();
       await expect(pickup.getByText(/Razem: 45,00\s*zł/)).toBeVisible();
     }
     if (outcome === 'all') {
-      await button(page, 'Wydaj i dolicz — ' + balm).click();
+      await button(page, 'Wydaj — ' + balm).click();
+      await button(page, 'Gotowe, wydano').click();
       await expect(sales.getByText(balm + ' × 3', { exact: true })).toBeVisible();
       await expect(pickup.getByText('✓ Wydano', { exact: true })).toHaveCount(2);
       await expect(button(page, 'Dodaj produkt — ' + balm)).toBeDisabled();

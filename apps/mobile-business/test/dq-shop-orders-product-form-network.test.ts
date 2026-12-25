@@ -11,7 +11,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { BusinessApi } from '../src/api';
 import { BusinessNetwork } from '../src/network';
 import { pl } from '../src/locales/pl';
-import { pickupWords } from '../src/pickupWords';
 import { ShopOrdersScreen } from '../src/screens/ShopOrdersScreen';
 import { ShippingOrderRow } from '../src/screens/ShippingOrderRow';
 import { ProductForm } from '../src/screens/ProductForm';
@@ -37,6 +36,8 @@ afterEach(() => {
 });
 
 type Control = {
+  action?: string;
+  onHand?: () => void;
   label?: string;
   accessibilityLabel?: string;
   children?: ReactNode;
@@ -189,7 +190,7 @@ it('retries only reservations and ignores an old tab even if its fetch resolves 
   requests[3]!.reply(empty);
   requests[2]!.reply({ ...empty, orders: [item] });
   await flush();
-  expect(orders().find(o.handOver)).toBeUndefined();
+  expect(orders().items.find((c) => c.action === o.handOver)).toBeUndefined();
   expect(orders().items.some((c) => c.children === o.emptyDone)).toBe(true);
 });
 it('checks the exact reservation after two taps and a lost sale response', async () => {
@@ -198,7 +199,9 @@ it('checks the exact reservation after two taps and a lost sale response', async
   requests[0]!.reply({ ...empty, orders: [item] });
   requests[1]!.reply(empty);
   await flush();
-  const hand = orders().find(o.handOver)!.onPress!;
+  orders().items.find((c) => c.action === o.handOver)!.onPress!();
+  expect(requests).toHaveLength(2);
+  const hand = orders().items.find((c) => c.onHand)!.onHand!;
   hand();
   hand();
   requests[2]!.lose();
@@ -206,10 +209,9 @@ it('checks the exact reservation after two taps and a lost sale response', async
   expect(requests[3]!.url).toMatch(/visit\/reservations$/);
   requests[3]!.reply({ reservations: [{ ...item, status: 'handed' }] });
   await flush();
-  orders();
-  requests[4]!.reply(empty);
-  await flush();
-  expect(orders().find(o.handOver)).toBeUndefined();
+  expect(orders().items.some((c) => c.children === o.emptyOpen)).toBe(true);
+  expect(requests).toHaveLength(4);
+  expect(orders().items.find((c) => c.action === o.handOver)).toBeUndefined();
   expect(requests.filter((r) => r.url.endsWith('hand-over'))).toHaveLength(1);
 });
 
@@ -229,11 +231,16 @@ it.each(['pickup', 'delivery'])('blocks %s until the verification read succeeds'
   requests[0]!.reply(empty);
   requests[1]!.reply({ orders: [order] });
   await flush();
+  const card = () =>
+    orders().items.find((c) => c.action === (pickup ? o.handOver : pl.shipping.deliver));
+  card()!.onPress!();
+  expect(requests).toHaveLength(2);
   let rowProps: Parameters<typeof ShippingOrderRow>[0];
   const row = mount(() => ShippingOrderRow(rowProps));
   function action() {
     const screen = orders();
-    if (pickup) return screen.find(pickupWords.pl.hand);
+    if (pickup)
+      return { onPress: screen.items.find((c) => c.onHand)?.onHand, disabled: card()?.disabled };
     rowProps = screen.items.find((c) => 'order' in c) as typeof rowProps;
     return row().find(pl.shipping.deliver);
   }

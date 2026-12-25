@@ -284,9 +284,15 @@ for (const [locale, t] of [
         await expect(hand.getByText(`${product} × 3`, { exact: true })).toBeVisible();
         await expect(hand.getByText(p.toHandTotal.replace('{amount}', money(price)))).toBeVisible();
         await button(p.toHandGiveFor.replace('{name}', product)).click();
+        await button(t.businessMenu.orders.confirmHand).click();
         await expect(hand.getByRole('alert')).toHaveText(`! ${t.error.generic}`);
         await expectLayout(hand);
-        await button(p.toHandCancelFor.replace('{name}', product)).click();
+        await button(p.toHandGiveFor.replace('{name}', product)).click();
+        await button(t.businessMenu.orders.cancel).click();
+        await expect(page.getByTestId('order-sheet').getByRole('alert')).toHaveText(
+          t.shipping.confirm,
+        );
+        await button(t.businessMenu.orders.cancel).click();
         await expect(hand).toHaveCount(0);
 
         const vouchers = page.getByTestId('visit-vouchers');

@@ -39243,6 +39243,15 @@
           "createdAt": {
             "type": "string"
           },
+          "deliveredAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cancelledAt": {
+            "description": "null also for an order cancelled before this time was kept",
+            "nullable": true,
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -39342,6 +39351,11 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "photoId": {
+                  "description": "/v1/public/photos/<id>; null = none",
+                  "nullable": true,
+                  "type": "string"
                 }
               },
               "required": [
@@ -39405,6 +39419,15 @@
                   ]
                 },
                 "createdAt": {
+                  "type": "string"
+                },
+                "deliveredAt": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "cancelledAt": {
+                  "description": "null also for an order cancelled before this time was kept",
+                  "nullable": true,
                   "type": "string"
                 },
                 "name": {
@@ -39506,6 +39529,11 @@
                         "type": "integer",
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991
+                      },
+                      "photoId": {
+                        "description": "/v1/public/photos/<id>; null = none",
+                        "nullable": true,
+                        "type": "string"
                       }
                     },
                     "required": [
@@ -39790,6 +39818,12 @@
                   "description": "Only with the \"viewClientContacts\" permission; null otherwise",
                   "type": "string"
                 },
+                "staffId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "description": "The specialist of the visit"
+                },
                 "staffName": {
                   "type": "string"
                 },
@@ -39861,6 +39895,7 @@
                 "visitStatus",
                 "clientName",
                 "clientPhone",
+                "staffId",
                 "staffName",
                 "productId",
                 "name",

@@ -287,7 +287,8 @@ test('a lost hand-over response refreshes the sale after the server confirms han
   await scaleAuditText(page, section.getByRole('heading'));
   const give = button(page, fill(pl.products.toHandGiveFor, { name }));
   await expectAuditTextFits(give);
-  await give.evaluate((el: HTMLElement) => {
+  await give.click();
+  await button(page, pl.businessMenu.orders.confirmHand).evaluate((el: HTMLElement) => {
     el.click();
     el.click();
   });

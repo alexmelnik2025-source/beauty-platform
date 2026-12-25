@@ -314,8 +314,8 @@ test('"Do wydania klientowi": the owner hands over a product put aside for the v
           name: `${name}, Cena produktu (PLN). Coś poszło nie tak. Spróbuj ponownie.`,
         }),
       ).toHaveText('! Coś poszło nie tak. Spróbuj ponownie.');
-      await expect(row.getByRole('button', { name: `Wydaj i dolicz — ${name}` })).toBeDisabled();
-      await expect(row.getByRole('button', { name: `Anuluj rezerwację — ${name}` })).toBeEnabled();
+      await expect(row.getByRole('button', { name: `Wydaj — ${name}` })).toBeDisabled();
+      await expect(row.getByRole('button', { name: `Anuluj zamówienie — ${name}` })).toBeEnabled();
     }
 
     // Expo web uses pixel font sizes. Scale the rendered text without changing the viewport.
@@ -327,13 +327,18 @@ test('"Do wydania klientowi": the owner hands over a product put aside for the v
     const shampooRow = rows.filter({ hasText: shampooName });
     await expect(shampooRow.getByText(shampooName)).toHaveCSS('font-size', '20.8px');
     await expect(shampooRow.getByText(/98\s*765,43\s*zł/)).toBeVisible();
-    const give = shampooRow.getByRole('button', { name: `Wydaj i dolicz — ${shampooName}` });
-    const cancel = shampooRow.getByRole('button', { name: `Anuluj rezerwację — ${shampooName}` });
-    for (const action of [give, cancel]) {
+    const give = shampooRow.getByRole('button', { name: `Wydaj — ${shampooName}` });
+    const sheet = phone.getByTestId('order-sheet');
+    await give.click();
+    const cancel = sheet.getByRole('button', { name: 'Anuluj zamówienie' });
+    const confirm = sheet.getByRole('button', { name: 'Gotowe, wydano' });
+    await expect(cancel).toBeVisible();
+    for (const action of [give, cancel, confirm]) {
       const box = await action.boundingBox();
       expect(box!.width).toBeGreaterThanOrEqual(44);
       expect(box!.height).toBeGreaterThanOrEqual(44);
     }
+    await sheet.getByRole('button', { name: 'Wróć' }).click();
     // Every line of text fits both its own box and the narrow viewport.
     expect(
       await appToHand.locator('[dir="auto"]').evaluateAll((elements) =>
@@ -360,13 +365,15 @@ test('"Do wydania klientowi": the owner hands over a product put aside for the v
       { times: 1 },
     );
     await give.click();
+    await confirm.click();
     await expect(
       shampooRow.getByRole('alert', {
-        name: `Wydaj i dolicz — ${shampooName}. Za dużo prób. Odczekaj chwilę.`,
+        name: `Wydaj — ${shampooName}. Za dużo prób. Odczekaj chwilę.`,
       }),
     ).toHaveText('! Za dużo prób. Odczekaj chwilę.');
     await expect(appToHand.getByText(/Razem: 98\s*765,43\s*zł/)).toBeVisible();
     await give.click();
+    await confirm.click();
     await expect(appToHand.getByText('✓ Wydano')).toHaveCount(2);
     await expect(appToHand.getByText(/Razem:/)).toHaveCount(0);
     await expect(

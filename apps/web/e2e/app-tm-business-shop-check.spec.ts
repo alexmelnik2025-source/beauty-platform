@@ -216,13 +216,18 @@ for (const locale of LOCALES)
             await expectAuditTextFits(pickup);
             expect(products).toBe(2);
             await pickup.click();
-            const order = page.getByRole('group', { name: 'Anna · ' + t.shipping.title });
+            await page
+              .getByRole('group', { name: 'Anna · ' + t.shipping.title })
+              .getByRole('button')
+              .click();
+            const order = page.getByTestId('order-sheet');
             await order.getByRole('button', { name: t.shipping.ship, exact: true }).click();
             await order.getByRole('button', { name: t.shipping.ship, exact: true }).click();
             await expect(
               order.getByRole('textbox', { name: t.shipping.tracking }),
             ).toHaveAccessibleDescription('! ' + t.shipping.missingTracking);
             await layout(page);
+            await order.getByRole('button', { name: t.shipping.back }).first().click();
             await button(t.shop.back).click();
             await button(name).click();
             await expect(pickup).toHaveCount(0);

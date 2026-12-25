@@ -82,8 +82,10 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await page.goto(url());
         await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
         await button(page, o.title).click();
-        const row = page.getByRole('group', { name: 'Anna · ' + t.shipping.title });
+        const card = page.getByRole('group', { name: 'Anna · ' + t.shipping.title });
+        const row = page.getByTestId('order-sheet');
         await enlargeText(page.getByRole('heading', { name: o.title, exact: true }), width);
+        await card.getByRole('button', { name: t.shipping.ship }).click();
         await button(row, t.shipping.ship).click();
         const field = row.getByLabel(t.shipping.tracking, { exact: true });
         await button(row, t.shipping.ship).click();
@@ -100,6 +102,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         }
         await expect(row).toContainText('ABC123');
         expect(writes).toBe(1);
+        await button(row, t.shipping.back).click();
         await button(page, o.tabDone).click();
         await expect(page.getByText(o.emptyDone, { exact: true })).toBeVisible();
       });
@@ -157,7 +160,8 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         const section = page.getByTestId('visit-to-hand');
         await enlargeText(section.getByRole('heading'), width);
         await layout(section);
-        await twice(button(section, fill(t.products.toHandGiveFor, { name: product.name })));
+        await button(section, fill(t.products.toHandGiveFor, { name: product.name })).click();
+        await twice(button(page, t.businessMenu.orders.confirmHand));
         await expect(section.getByText(t.products.toHandHanded, { exact: true })).toBeVisible();
         await expect(section.getByRole('button')).toHaveCount(0);
         await expect(section).not.toContainText(t.products.toHandTotal.split('{amount}')[0]!);

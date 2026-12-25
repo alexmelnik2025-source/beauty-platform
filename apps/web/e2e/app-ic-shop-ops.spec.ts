@@ -263,12 +263,16 @@ test('a visit distinguishes a sold-out scan from a refused handover and removes 
   await expect(code).toHaveAccessibleDescription('! ' + p.outOfStock);
   await expect(code).toHaveValue(' ic-002 ');
   await expectAuditTextFits(sales.getByRole('alert'));
-  await pressTwice(button(hand, named(p.toHandGiveFor)));
+  await button(hand, named(p.toHandGiveFor)).click();
+  await pressTwice(button(page, pl.businessMenu.orders.confirmHand));
   await expect(hand.getByRole('alert')).toHaveAccessibleName(
     named(p.toHandGiveFor) + '. ' + p.outOfStock,
   );
   await expectAuditTextFits(hand.getByRole('alert'));
-  await button(hand, named(p.toHandCancelFor)).click();
+  await button(hand, named(p.toHandGiveFor)).click();
+  await button(page, pl.businessMenu.orders.cancel).click();
+  await expect(page.getByTestId('order-sheet').getByRole('alert')).toHaveText(pl.shipping.confirm);
+  await button(page, pl.businessMenu.orders.cancel).click();
   await expect(hand).toHaveCount(0);
   expect(actions).toEqual(['hand-over', 'cancel']);
   expect(saleWrites).toEqual([]);

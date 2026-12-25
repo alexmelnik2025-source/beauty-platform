@@ -244,6 +244,7 @@ for (const locale of locales) {
         await expect(saleControl).toContainText(held);
         await checkpoint(8, 2, price);
         await button(named(p.toHandGiveFor)).click();
+        await button(o.confirmHand).click();
         await expect(hand).toContainText(p.toHandHanded);
         await total(3 * price);
         await expect(button(named(p.addSaleFor))).toContainText(fill(p.stockLeft, { n: '6' }));
@@ -255,8 +256,10 @@ for (const locale of locales) {
         await button(o.title).click();
         const order = page.getByRole('group', { name: /Pomada JJ · Ewa JJ/ });
         await expect(order).toContainText(money(3 * price));
-        await order.getByRole('button', { name: t.navigation.more, exact: true }).click();
-        await expect(order).toContainText(o.reserved);
+        await expect(order).toContainText(o.afterVisit);
+        await order.getByRole('button').click();
+        await expect(page.getByTestId('order-sheet')).toContainText(p.toHandAfterCame);
+        await expect(button(o.confirmHand)).toHaveCount(0);
         await checkpoint(6, 3, 3 * price);
         const clientRows = async (id: string) =>
           json<{
@@ -277,9 +280,11 @@ for (const locale of locales) {
         expect(orders.orders).toMatchObject([
           { id: waiting.reservations[0]!.id, totalGrosze: 3 * price },
         ]);
-        await order.getByRole('button', { name: o.cancel }).click();
-        await expect(order.getByRole('alert')).toHaveText(t.shipping.confirm);
-        await order.getByRole('button', { name: o.cancel }).click();
+        await button(o.cancel).click();
+        await expect(page.getByTestId('order-sheet').getByRole('alert')).toHaveText(
+          t.shipping.confirm,
+        );
+        await button(o.cancel).click();
         await expect(page.getByText(o.emptyOpen)).toBeVisible();
         expect(await clientRows(salon.next)).toMatchObject({
           reservations: [],

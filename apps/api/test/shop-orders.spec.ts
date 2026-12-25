@@ -284,6 +284,7 @@ describe('"Zamówienia": products put aside for visits, in one list (fix 3)', ()
       visitStatus: 'confirmed',
       clientName: 'Anna Kowalska',
       clientPhone: '+48600100200',
+      staffId: olaId,
       staffName: 'Ola',
       productId: pomade.id,
       quantity: 2,

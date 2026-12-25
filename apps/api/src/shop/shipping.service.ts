@@ -58,6 +58,8 @@ const view = (o: Order, contacts = true) => ({
   locationId: o.locationId,
   status: o.status,
   createdAt: o.createdAt.toISOString(),
+  deliveredAt: o.deliveredAt?.toISOString() ?? null,
+  cancelledAt: o.cancelledAt?.toISOString() ?? null,
   name: o.name,
   email: contacts ? o.email : null,
   phone: contacts ? o.phone : null,
@@ -81,12 +83,13 @@ const view = (o: Order, contacts = true) => ({
   totalGrosze: o.totalGrosze,
   carrier: o.carrier,
   trackingNumber: o.trackingNumber,
-  items: o.items.map(({ productId, name, unitPriceGrosze, currency, quantity }) => ({
+  items: o.items.map(({ productId, name, unitPriceGrosze, currency, quantity, product }) => ({
     productId,
     name,
     unitPriceGrosze,
     currency: currency ?? o.currency,
     quantity,
+    photoId: product?.variantPhotoId ?? product?.catalogProduct?.photo?.id ?? null,
   })),
 });
 
@@ -116,14 +119,10 @@ function ticket(order: Order) {
     salonName: name,
     salonSlug: slug,
     salonAddress: [addressLine, postalCode, city].filter(Boolean).join(', '),
-    items: receipt.items.map((row, index) => {
-      const p = order.items[index]?.product;
-      return {
-        ...row,
-        brand: p?.catalogProduct?.brand ?? null,
-        photoId: p?.variantPhotoId ?? p?.catalogProduct?.photo?.id ?? null,
-      };
-    }),
+    items: receipt.items.map((row, index) => ({
+      ...row,
+      brand: order.items[index]?.product?.catalogProduct?.brand ?? null,
+    })),
   };
 }
 
@@ -389,7 +388,11 @@ export class ShippingService {
           throw notFound('Shop');
         await pickupTimes(tx, location, new Date(edit.pickupAt));
       }
-      const updated = await tx.shopOrder.update({ where: { id }, data: edit, include });
+      const updated = await tx.shopOrder.update({
+        where: { id },
+        data: { ...edit, ...('status' in edit ? { cancelledAt: new Date() } : {}) },
+        include,
+      });
       if ('status' in edit) await queueOrderMail(tx, updated, location, this.url(id));
       return ticket(updated);
     });
@@ -438,7 +441,11 @@ export class ShippingService {
       // A failed sale rolls back the status and restores all holds with it.
       const changed = await tx.shopOrder.update({
         where: { id },
-        data: { ...action, ...(action.status === 'delivered' ? { deliveredAt: new Date() } : {}) },
+        data: {
+          ...action,
+          ...(action.status === 'delivered' ? { deliveredAt: new Date() } : {}),
+          ...(action.status === 'cancelled' ? { cancelledAt: new Date() } : {}),
+        },
         include,
       });
       const market =

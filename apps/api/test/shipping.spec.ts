@@ -832,6 +832,65 @@ describe('pickup without an appointment', () => {
     await create(instant(600), 2).expect(201);
   });
 
+  it('returns the finish time of an order for every way it ends, and the picture of its product', async () => {
+    const photoId = crypto.randomUUID();
+    await ctx.prisma.product.update({
+      where: { id: productId },
+      data: { variantPhotoId: photoId, stockQuantity: 10 },
+    });
+    const list = async () =>
+      (
+        await ctx
+          .http()
+          .get(base + '/shop/orders')
+          .set(owner.auth)
+          .expect(200)
+      ).body.orders as { id: string }[];
+    const saved = async (id: string) => (await list()).find((o) => o.id === id);
+    const items = [expect.objectContaining({ productId, photoId })];
+
+    const handed = (await create().expect(201)).body.id;
+    expect(await saved(handed)).toMatchObject({ deliveredAt: null, cancelledAt: null, items });
+    const start = Date.now();
+    const delivered = (await change(handed, { status: 'delivered' }).expect(200)).body;
+    expect(Date.parse(delivered.deliveredAt)).toBeGreaterThanOrEqual(start);
+    expect(delivered).toMatchObject({ cancelledAt: null, items });
+    expect(await saved(handed)).toEqual(delivered);
+
+    const bySalon = (await create().expect(201)).body.id;
+    const cancelled = (await change(bySalon, { status: 'cancelled' }).expect(200)).body;
+    expect(Date.parse(cancelled.cancelledAt)).toBeGreaterThanOrEqual(start);
+    expect(cancelled.deliveredAt).toBeNull();
+    expect(await saved(bySalon)).toEqual(cancelled);
+
+    const byClient = (await create().expect(201)).body.id;
+    const edit = (body: object) =>
+      ctx
+        .http()
+        .patch('/v1/client/shop/pickups/' + byClient)
+        .set(buyer)
+        .send(body)
+        .expect(200);
+    expect((await edit({ pickupAt: instant(615) })).body.cancelledAt).toBeNull();
+    const own = (await edit({ status: 'cancelled' })).body;
+    expect(Date.parse(own.cancelledAt)).toBeGreaterThanOrEqual(start);
+    expect(await saved(byClient)).toMatchObject({ cancelledAt: own.cancelledAt });
+
+    const overdue = (await create().expect(201)).body.id;
+    const later = new Date(Date.parse(instant(600)) + 15 * 86400000);
+    expect(await ctx.app.get(ReservationsService).expireOverdue(later)).toBe(1);
+    expect(await saved(overdue)).toMatchObject({
+      status: 'cancelled',
+      cancelledAt: later.toISOString(),
+    });
+    // Automatic expiry leaves the time of an earlier cancellation alone.
+    expect(await saved(bySalon)).toEqual(cancelled);
+
+    // Orders cancelled before the time was kept have none.
+    await ctx.prisma.shopOrder.update({ where: { id: overdue }, data: { cancelledAt: null } });
+    expect(await saved(overdue)).toMatchObject({ status: 'cancelled', cancelledAt: null });
+  });
+
   it('keeps guest editing credentials separate from the visible order code', async () => {
     const { code, items } = await guest();
     const order = (
