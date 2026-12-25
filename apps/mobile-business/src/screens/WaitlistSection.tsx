@@ -371,12 +371,12 @@ const WaitlistDetails = memo(function WaitlistDetails({
 });
 
 const styles = StyleSheet.create({
-  wrap: { gap: 10, marginTop: 8 },
+  wrap: { minWidth: 0, maxWidth: '100%', gap: 10, marginTop: 8 },
   section: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
-  row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
+  row: { maxWidth: '100%', flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   muted: { color: colors.muted, fontSize: 15 },
   readError: { color: colors.danger, fontSize: 15 },
   small: { color: colors.muted, fontSize: 13 },
-  name: { maxWidth: '100%', flexShrink: 1, fontSize: 17, fontWeight: '600', color: colors.ink },
+  name: { maxWidth: '100%', fontSize: 17, fontWeight: '600', color: colors.ink },
   info: { color: colors.success, fontSize: 15 },
 });

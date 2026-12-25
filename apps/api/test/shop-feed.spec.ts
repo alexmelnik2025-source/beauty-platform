@@ -460,6 +460,42 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
     expect(await ctx.prisma.catalogProduct.count()).toBe(1);
   });
 
+  it('skips a product saved for another country or currency, and imports the rest', async () => {
+    const card = await ctx.prisma.catalogProduct.create({ data: { name: 'Comb' } });
+    const foreign = await ctx.prisma.product.create({
+      data: {
+        locationId,
+        name: 'Comb',
+        priceGrosze: 900,
+        stockQuantity: 1,
+        externalRef: 'feed:GR-1',
+        catalogProductId: card.id,
+        country: 'PL',
+        currency: 'EUR',
+      },
+    });
+    const { body } = await send(CSV).expect(201);
+    const load = () =>
+      ctx
+        .http()
+        .post(`${feedBase}/${body.feedId}/import`)
+        .set(owner.auth)
+        .send({ items: [{ key: 'GR-1' }, { key: 'OIL-1' }] });
+    const skipped = [{ key: 'GR-1', reason: 'OTHER_MARKET' }];
+    const first = await load().expect(200);
+    shape('ShopFeedImportResult', first.body);
+    expect(first.body).toMatchObject({ created: 1, updated: 0, skipped });
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: foreign.id } })).toEqual(
+      foreign,
+    );
+    expect(await ctx.prisma.stockMovement.count({ where: { productId: foreign.id } })).toBe(0);
+
+    // The whole salon has no usable market: that is no fault of one product, so the import stops.
+    await ctx.prisma.location.update({ where: { id: locationId }, data: { currency: 'EUR' } });
+    const denied = await load().expect(409);
+    expect(denied.body.error.code).toBe('MARKET_UNAVAILABLE');
+  });
+
   it('shows what was read, imports the ticked rows and renews them from a newer file', async () => {
     const card = await ctx.prisma.catalogProduct.create({
       data: { name: 'Olejek', ean: '5901234123457' },

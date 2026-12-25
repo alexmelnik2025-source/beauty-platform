@@ -1,6 +1,14 @@
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Platform,
+  type LayoutChangeEvent,
+  useWindowDimensions,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { ApiError, type BusinessApi, type Product, type Stocktake } from '../api';
 import { errorText } from '../errors';
 import { invalidateSaleStock } from './ProductSalesSection';
@@ -60,6 +68,8 @@ const StocktakeRow = memo(function StocktakeRow({
   count,
   saveError,
   p,
+  stack,
+  measure,
   onChange,
 }: {
   product: Product;
@@ -68,6 +78,8 @@ const StocktakeRow = memo(function StocktakeRow({
   count: number | null | undefined;
   saveError: string | undefined;
   p: Dictionary['products'];
+  stack: boolean;
+  measure: ((event: LayoutChangeEvent) => void) | undefined;
   onChange: (id: string, value: string) => void;
 }) {
   const { id, name, stockQuantity } = product;
@@ -77,8 +89,8 @@ const StocktakeRow = memo(function StocktakeRow({
   const errorId = `stocktake-error-${id}`;
   return (
     <View style={styles.product} testID="stocktake-row">
-      <View style={styles.row}>
-        <View style={styles.details}>
+      <View style={[styles.row, stack && styles.stacked]}>
+        <View style={stack ? undefined : styles.details}>
           <Text style={styles.name}>{name}</Text>
           <Text style={styles.muted}>
             {stockQuantity === null
@@ -89,8 +101,9 @@ const StocktakeRow = memo(function StocktakeRow({
               : ''}
           </Text>
         </View>
-        <FormGroup style={styles.field}>
+        <FormGroup style={[styles.field, stack && styles.fullWidth]}>
           <TextInput
+            onLayout={measure}
             accessibilityLabel={fill(p.stocktakeCount, { name })}
             accessibilityHint={fieldError}
             aria-invalid={Boolean(fieldError)}
@@ -128,6 +141,17 @@ export function StocktakeCard(props: {
   onSaved: (result: Stocktake) => void;
 }) {
   const { api, t, salon, products } = props;
+  const { fontScale } = useWindowDimensions();
+  // Browser text adjustment changes the input height without changing fontScale.
+  const [largeInput, setLargeInput] = useState(false);
+  const stack = fontScale >= 1.5 || largeInput;
+  const measureInput = useCallback(
+    ({ nativeEvent }: LayoutChangeEvent) => {
+      const large = nativeEvent.layout.height > 50;
+      if (large !== largeInput) setLargeInput(large);
+    },
+    [largeInput],
+  );
   const p = t.products;
   const [drafts, setDrafts] = useFormDraft(
     `stocktake.${salon.orgId}.${salon.locationId}.counts`,
@@ -196,7 +220,7 @@ export function StocktakeCard(props: {
 
   const changes: { productId: string; quantity: number }[] = [];
   let invalid = false;
-  const rows = products.map((product) => {
+  const rows = products.map((product, index) => {
     const draft = drafts[product.id];
     const count = stocktakeCount(draft, product.stockQuantity);
     if (count === undefined) invalid = true;
@@ -205,6 +229,8 @@ export function StocktakeCard(props: {
     }
     return (
       <StocktakeRow
+        stack={stack}
+        measure={Platform.OS === 'web' && index === 0 ? measureInput : undefined}
         key={product.id}
         product={product}
         draft={draft}
@@ -311,6 +337,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '700', color: colors.ink },
   product: { marginTop: 8 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
+  fullWidth: { width: '100%' },
   details: { flex: 1, minWidth: 0 },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
@@ -318,6 +346,7 @@ const styles = StyleSheet.create({
   invalidInput: { borderColor: colors.danger },
   field: { width: 116, maxWidth: '100%' },
   input: {
+    minWidth: 0,
     minHeight: 44,
     backgroundColor: colors.card,
     borderWidth: 1,

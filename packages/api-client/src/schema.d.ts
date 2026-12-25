@@ -2649,6 +2649,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/market/basket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Market basket, calculated now: a part per salon and the total
+         * @description Nothing is reserved. `calculation` gets a new version when a price, stock, permission, address or pickup time changes, or after 15 minutes; the client then has to confirm again.
+         */
+        get: operations["ClientBasketController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/basket/items/{marketOfferId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set how many pieces of an offer I want; 0 removes it
+         * @description 404: not offered in the Polish Market now. 409 with the fresh `basket`: BASKET_CHANGED (another device changed it), OUT_OF_STOCK, BASKET_FULL (over 50 offers). Repeating a request is fine.
+         */
+        put: operations["ClientBasketController_item"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/basket/pickups/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose when I collect the part of one salon
+         * @description Times: GET /v1/public/locations/{slug}/shop/pickups. 404: nothing of this salon in the basket. 409 INVALID_PICKUP_TIME, or BASKET_CHANGED with the fresh `basket`.
+         */
+        put: operations["ClientBasketController_pickup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/basket/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * I agree to this calculation; valid for 15 minutes unless something changes
+         * @description Places no order. 409 with the fresh `basket`: BASKET_CHANGED (this version is outdated or expired), PICKUP_TIME_REQUIRED, BASKET_EMPTY, ORDER_TOO_LARGE.
+         */
+        post: operations["ClientBasketController_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/basket/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take over the basket I filled as a guest, after signing in
+         * @description Each offer once, with the larger quantity. `skipped` lists what could not be taken over. The same `mergeId` again changes nothing; with other items → 422 IDEMPOTENCY_KEY_REUSED.
+         */
+        post: operations["ClientBasketController_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/market/countries": {
         parameters: {
             query?: never;
@@ -3319,6 +3419,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/appointments/{id}/products/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientShopController_picks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/appointments/{id}/products": {
         parameters: {
             query?: never;
@@ -3742,6 +3858,22 @@ export interface paths {
          */
         put: operations["PublicReviewsController_write"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MasterPicksController_options"];
+        put?: never;
+        post: operations["MasterPicksController_share"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5696,10 +5828,10 @@ export interface components {
             skipped: {
                 externalId: string;
                 /**
-                 * @description Not in the chosen catalogue, no price in the group, no name, the salon unlinked the product from its card, or its EAN went to a catalogue review
+                 * @description Not in the chosen catalogue, no price in the group, no name, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s
                  * @enum {string}
                  */
-                reason: "NOT_IN_BASE" | "NO_PRICE" | "NO_NAME" | "CARD_UNLINKED" | "CATALOG_REVIEW";
+                reason: "NOT_IN_BASE" | "NO_PRICE" | "NO_NAME" | "CARD_UNLINKED" | "CATALOG_REVIEW" | "OTHER_MARKET";
             }[];
         };
         BaseIntegration: {
@@ -6514,6 +6646,16 @@ export interface components {
             favorites: {
                 salon: string;
                 since: string;
+            }[];
+            /** @description Task A19L: the client’s Market basket, with the prices last shown */
+            basket: {
+                product: string;
+                salon: string;
+                quantity: number;
+                priceGrosze: number;
+                currency: string;
+                addedAt: string;
+                pickupAt: string | null;
             }[];
             /** @description Task 617: where the client is signed in right now (no tokens) */
             sessions: {
@@ -7954,6 +8096,177 @@ export interface components {
             note: string | null;
             createdAt: string;
         }[];
+        MarketBasket: {
+            /** @description Send it with the next change */
+            revision: number;
+            country: string;
+            /** @description null while the Market is unavailable */
+            currency: string | null;
+            /** @description One part per salon, only with what can be ordered now */
+            parts: {
+                salon: {
+                    slug: string;
+                    name: string;
+                    addressLine: string;
+                    postalCode: string;
+                    city: string;
+                };
+                pickup: {
+                    /** @description null = the client still has to choose a time */
+                    at: string | null;
+                    timezone: string;
+                    /** @description The time chosen earlier is no longer possible */
+                    lapsed: boolean;
+                };
+                items: {
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    /** Format: uuid */
+                    catalogProductId: string | null;
+                    name: string;
+                    variantLabel: string | null;
+                    brand: string | null;
+                    /** @description /v1/public/photos/<id>; null = none */
+                    photoId: string | null;
+                    seller: string;
+                    quantity: number;
+                    priceGrosze: number;
+                    /** @description The price before the salon changed it; null = unchanged since added or confirmed */
+                    previousPriceGrosze: number | null;
+                    totalGrosze: number;
+                }[];
+                /** @description To pay at this salon */
+                subtotalGrosze: number;
+            }[];
+            /** @description Kept in the basket, but not in any total */
+            unavailable: {
+                /** Format: uuid */
+                marketOfferId: string;
+                name: string;
+                salon: string;
+                quantity: number;
+                /** @enum {string} */
+                reason: "market_unavailable" | "seller_unavailable" | "not_offered" | "sold_out" | "not_enough_stock";
+            }[];
+            totalGrosze: number;
+            /** @description null = the basket is empty */
+            calculation: {
+                /** Format: uuid */
+                version: string;
+                expiresAt: string;
+                /** @description false = the client has to agree to this calculation (again) */
+                confirmed: boolean;
+            } | null;
+        };
+        MarketBasketConflict: {
+            error: {
+                code: string;
+                message: string;
+                requestId?: string;
+            };
+            /** @description The fresh calculation; absent with INVALID_PICKUP_TIME */
+            basket?: {
+                /** @description Send it with the next change */
+                revision: number;
+                country: string;
+                /** @description null while the Market is unavailable */
+                currency: string | null;
+                /** @description One part per salon, only with what can be ordered now */
+                parts: {
+                    salon: {
+                        slug: string;
+                        name: string;
+                        addressLine: string;
+                        postalCode: string;
+                        city: string;
+                    };
+                    pickup: {
+                        /** @description null = the client still has to choose a time */
+                        at: string | null;
+                        timezone: string;
+                        /** @description The time chosen earlier is no longer possible */
+                        lapsed: boolean;
+                    };
+                    items: {
+                        /** Format: uuid */
+                        marketOfferId: string;
+                        /** Format: uuid */
+                        catalogProductId: string | null;
+                        name: string;
+                        variantLabel: string | null;
+                        brand: string | null;
+                        /** @description /v1/public/photos/<id>; null = none */
+                        photoId: string | null;
+                        seller: string;
+                        quantity: number;
+                        priceGrosze: number;
+                        /** @description The price before the salon changed it; null = unchanged since added or confirmed */
+                        previousPriceGrosze: number | null;
+                        totalGrosze: number;
+                    }[];
+                    /** @description To pay at this salon */
+                    subtotalGrosze: number;
+                }[];
+                /** @description Kept in the basket, but not in any total */
+                unavailable: {
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    name: string;
+                    salon: string;
+                    quantity: number;
+                    /** @enum {string} */
+                    reason: "market_unavailable" | "seller_unavailable" | "not_offered" | "sold_out" | "not_enough_stock";
+                }[];
+                totalGrosze: number;
+                /** @description null = the basket is empty */
+                calculation: {
+                    /** Format: uuid */
+                    version: string;
+                    expiresAt: string;
+                    /** @description false = the client has to agree to this calculation (again) */
+                    confirmed: boolean;
+                } | null;
+            };
+        };
+        MasterPickOptions: {
+            shared: boolean;
+            items: {
+                seller: string;
+                salon: string;
+                city: string | null;
+                priceGrosze: number;
+                /** Format: uuid */
+                marketOfferId: string;
+                name: string;
+                variantLabel: string | null;
+            }[];
+        };
+        MasterPicks: {
+            selection: {
+                /** Format: uuid */
+                id: string;
+                staff: string;
+                slug: string;
+                country: string;
+                currency: string;
+                items: {
+                    seller: string;
+                    salon: string;
+                    city: string | null;
+                    priceGrosze: number;
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    name: string;
+                    variantLabel: string | null;
+                    comparisons: {
+                        seller: string;
+                        salon: string;
+                        city: string | null;
+                        priceGrosze: number;
+                    }[];
+                }[];
+            } | null;
+        };
         Me: {
             user: {
                 id: string;
@@ -8090,6 +8403,77 @@ export interface components {
             };
             version: number;
         }[];
+        MergedMarketBasket: {
+            basket: {
+                /** @description Send it with the next change */
+                revision: number;
+                country: string;
+                /** @description null while the Market is unavailable */
+                currency: string | null;
+                /** @description One part per salon, only with what can be ordered now */
+                parts: {
+                    salon: {
+                        slug: string;
+                        name: string;
+                        addressLine: string;
+                        postalCode: string;
+                        city: string;
+                    };
+                    pickup: {
+                        /** @description null = the client still has to choose a time */
+                        at: string | null;
+                        timezone: string;
+                        /** @description The time chosen earlier is no longer possible */
+                        lapsed: boolean;
+                    };
+                    items: {
+                        /** Format: uuid */
+                        marketOfferId: string;
+                        /** Format: uuid */
+                        catalogProductId: string | null;
+                        name: string;
+                        variantLabel: string | null;
+                        brand: string | null;
+                        /** @description /v1/public/photos/<id>; null = none */
+                        photoId: string | null;
+                        seller: string;
+                        quantity: number;
+                        priceGrosze: number;
+                        /** @description The price before the salon changed it; null = unchanged since added or confirmed */
+                        previousPriceGrosze: number | null;
+                        totalGrosze: number;
+                    }[];
+                    /** @description To pay at this salon */
+                    subtotalGrosze: number;
+                }[];
+                /** @description Kept in the basket, but not in any total */
+                unavailable: {
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    name: string;
+                    salon: string;
+                    quantity: number;
+                    /** @enum {string} */
+                    reason: "market_unavailable" | "seller_unavailable" | "not_offered" | "sold_out" | "not_enough_stock";
+                }[];
+                totalGrosze: number;
+                /** @description null = the basket is empty */
+                calculation: {
+                    /** Format: uuid */
+                    version: string;
+                    expiresAt: string;
+                    /** @description false = the client has to agree to this calculation (again) */
+                    confirmed: boolean;
+                } | null;
+            };
+            /** @description Offers of the guest basket that were not taken over */
+            skipped: {
+                /** Format: uuid */
+                marketOfferId: string;
+                /** @enum {string} */
+                reason: "not_offered" | "basket_full";
+            }[];
+        };
         Message: {
             /** @description For people; do not parse it */
             message: string;
@@ -10072,10 +10456,10 @@ export interface components {
             skipped: {
                 key: string;
                 /**
-                 * @description Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, the salon unlinked the product from its card, or its EAN went to a catalogue review
+                 * @description Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s
                  * @enum {string}
                  */
-                reason: "NOT_IN_FEED" | "NO_PRICE" | "PRICE_UNCLEAR" | "OTHER_CURRENCY" | "CARD_UNLINKED" | "CATALOG_REVIEW";
+                reason: "NOT_IN_FEED" | "NO_PRICE" | "PRICE_UNCLEAR" | "OTHER_CURRENCY" | "CARD_UNLINKED" | "CATALOG_REVIEW" | "OTHER_MARKET";
             }[];
         };
         ShopFeedPreview: {
@@ -15991,6 +16375,172 @@ export interface operations {
             };
         };
     };
+    ClientBasketController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasket"];
+                };
+            };
+        };
+    };
+    ClientBasketController_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                marketOfferId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The new quantity; 0 removes the offer */
+                    quantity: number;
+                    /** @description The revision of the basket last read */
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasket"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasketConflict"];
+                };
+            };
+        };
+    };
+    ClientBasketController_pickup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    pickupAt: string;
+                    /** @description The revision of the basket last read */
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasket"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasketConflict"];
+                };
+            };
+        };
+    };
+    ClientBasketController_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description `calculation.version` the client agrees to
+                     */
+                    version: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasket"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasketConflict"];
+                };
+            };
+        };
+    };
+    ClientBasketController_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description Made by the device once for this guest basket and sent again with every retry
+                     */
+                    mergeId: string;
+                    items: {
+                        /** Format: uuid */
+                        marketOfferId: string;
+                        quantity: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergedMarketBasket"];
+                };
+            };
+        };
+    };
     ClientMarketController_options: {
         parameters: {
             query?: never;
@@ -16109,6 +16659,9 @@ export interface operations {
                         productId: string;
                         quantity: number;
                         currency?: string;
+                        /** Format: uuid */
+                        recommendationId?: string;
+                        expectedPriceGrosze?: number;
                     }[];
                     /** Format: date-time */
                     pickupAt: string;
@@ -17049,6 +17602,27 @@ export interface operations {
             };
         };
     };
+    ClientShopController_picks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterPicks"];
+                };
+            };
+        };
+    };
     ClientShopController_list: {
         parameters: {
             query?: never;
@@ -17721,6 +18295,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisitReview"];
+                };
+            };
+        };
+    };
+    MasterPicksController_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterPickOptions"];
+                };
+            };
+        };
+    };
+    MasterPicksController_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    marketOfferIds: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterPickOptions"];
                 };
             };
         };

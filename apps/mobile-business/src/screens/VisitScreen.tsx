@@ -37,6 +37,7 @@ import {
   presetFromVisit,
 } from '../newVisit';
 import { wishLines } from '../wishes';
+import { promoLine } from '../promoCodes';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { ClientScreen } from './ClientScreen';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
@@ -471,6 +472,9 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         timeZone={props.timeZone}
         locale={props.locale}
       />
+      {visit.promoCode ? (
+        <Text style={styles.promo}>{promoLine(visit.promoCode, props.locale)}</Text>
+      ) : null}
 
       {detailError}
       {visit.autoCompletedAt ? (
@@ -1183,6 +1187,7 @@ const styles = StyleSheet.create({
   value: { fontSize: 17, color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
   notice: { color: colors.ink, fontSize: 15, fontWeight: '600' },
+  promo: { color: colors.ink, fontSize: 16, fontWeight: '600' },
   dayName: { maxWidth: '100%', fontSize: 16, fontWeight: '600', color: colors.ink, flexShrink: 1 },
   times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   time: {

@@ -1,8 +1,10 @@
-import { FormScrollView as ScrollView } from '../FormScrollView';
+import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   BackHandler,
   FlatList,
+  KeyboardAvoidingView,
+  useWindowDimensions,
   Modal,
   Platform,
   StyleSheet,
@@ -192,6 +194,7 @@ type ChoiceKey = 'timezone' | 'country' | 'company';
 
 function NewSalonFormScreen(props: NewSalonProps) {
   const { t, locale, onBack } = props;
+  const { fontScale } = useWindowDimensions();
   const n = t.newSalon;
   const [initial] = useState(() => ({
     ...emptyNewSalon(),
@@ -389,7 +392,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
     const fieldId = `new-salon-${key}`;
     const hintId = options.hint ? `${fieldId}-hint` : undefined;
     return (
-      <View style={styles.field}>
+      <FormGroup style={styles.field}>
         <View style={styles.row}>
           <Text nativeID={`${fieldId}-label`} style={styles.label}>
             {label}
@@ -446,7 +449,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
             {options.hint}
           </Text>
         ) : null}
-      </View>
+      </FormGroup>
     );
   };
 
@@ -472,7 +475,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
             }}
             style={[
               styles.choice,
-              key !== 'timezone' && styles.countryChoice,
+              (key !== 'timezone' || fontScale >= 1.5) && styles.countryChoice,
               invalid && styles.invalid,
             ]}
           >
@@ -567,7 +570,10 @@ function NewSalonFormScreen(props: NewSalonProps) {
           accessibilityLabel={pickerLabel}
           onRequestClose={() => setPicker(null)}
         >
-          <View style={[styles.screen, styles.picker]}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={[styles.screen, styles.picker]}
+          >
             <Heading>{pickerLabel}</Heading>
             <Button
               kind="link"
@@ -622,7 +628,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
                 </Pressable>
               )}
             />
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
       )}
       <Text style={styles.small}>{n.after}</Text>

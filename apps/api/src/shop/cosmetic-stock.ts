@@ -20,6 +20,7 @@ async function planLots(
   quantity: number,
   market: CountrySettings,
   allocation?: Allocation,
+  lock = true,
 ): Promise<Plan | null | undefined> {
   const assigned = allocation
     ? await tx.lotAllocation.findMany({ where: { orderItemId: allocation.orderItemId } })
@@ -51,7 +52,8 @@ async function planLots(
   )
     return null;
 
-  await tx.$queryRaw`SELECT l.id FROM stock_balance b JOIN lot l ON l.id=b.lot_id
+  if (lock)
+    await tx.$queryRaw`SELECT l.id FROM stock_balance b JOIN lot l ON l.id=b.lot_id
     WHERE b.product_id=${productId}::uuid ORDER BY l.id FOR SHARE OF l`;
   const balances = await offerBalances(tx, productId, offer.locationId, offer);
   const held = await tx.$queryRaw<{ lot_id: string; held: bigint }[]>`
@@ -97,6 +99,16 @@ async function planLots(
       });
   }
   return needed ? null : plan;
+}
+
+/** The same answer as `requireLots` gives a new order, for display only: locks nothing. */
+export async function hasLots(
+  tx: Tx,
+  productId: string,
+  quantity: number,
+  market: CountrySettings,
+) {
+  return (await planLots(tx, productId, quantity, market, undefined, false)) !== null;
 }
 
 export async function requireLots(

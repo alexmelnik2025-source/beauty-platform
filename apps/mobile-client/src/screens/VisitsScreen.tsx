@@ -1,3 +1,4 @@
+import { wrapText } from './profile/text';
 import { useLargeText } from './useLargeText';
 import { visitRows } from './visitRows';
 import { visitCopy } from '../locales/visitCopy';
@@ -184,6 +185,7 @@ export function WaitlistLeaveAction({
   onDismiss: () => void;
   onConfirm: () => void;
 }) {
+  const large = useLargeText();
   const returning = useRef(false);
   const restoreTrigger = useCallback((control: ComponentRef<typeof View> | null) => {
     if (control && returning.current) {
@@ -205,7 +207,7 @@ export function WaitlistLeaveAction({
         accessibilityLabel={t.waitlist.leaveAsk}
         tabIndex={-1}
       >
-        <Text style={styles.service}>{t.waitlist.leaveAsk}</Text>
+        <Text style={[styles.service, large && wrapText]}>{t.waitlist.leaveAsk}</Text>
       </View>
       <View style={styles.waitActions}>
         <Button
@@ -490,7 +492,13 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         ) : null}
       </View>
       <View
-        style={profile ? (large ? styles.stack : styles.tiles) : styles.tabs}
+        style={
+          profile
+            ? large
+              ? styles.stack
+              : styles.tiles
+            : [styles.tabs, large && { flexDirection: 'column' }]
+        }
         accessibilityRole="tablist"
       >
         {tabs.map((s) => {
@@ -525,7 +533,9 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                   <Text style={styles.subtitle}>{profileWords[locale][s]}</Text>
                 </>
               ) : (
-                <Text style={[styles.tabText, selected && styles.tabTextActive]}>{label}</Text>
+                <Text style={[styles.tabText, large && wrapText, selected && styles.tabTextActive]}>
+                  {label}
+                </Text>
               )}
             </Pressable>
           );
@@ -581,9 +591,19 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                   setVisitLimit(visitsPerPage);
                 }
               }}
-              style={[styles.salonChip, selectedSalon === s.slug && { borderColor: colors.ink }]}
+              style={[
+                styles.salonChip,
+                large && { minHeight: 44, borderRadius: 16 },
+                selectedSalon === s.slug && { borderColor: colors.ink },
+              ]}
             >
-              <Text style={[styles.tabText, selectedSalon === s.slug && styles.tabTextActive]}>
+              <Text
+                style={[
+                  styles.tabText,
+                  large && wrapText,
+                  selectedSalon === s.slug && styles.tabTextActive,
+                ]}
+              >
                 {s.name}
               </Text>
             </Pressable>
@@ -592,7 +612,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       ) : null}
       {panel?.tab === 'upcoming' && panel.waitlist.length > 0 ? (
         <>
-          <Text role="heading" aria-level={2} style={styles.day}>
+          <Text role="heading" aria-level={2} style={[styles.day, large && wrapText]}>
             {t.waitlist.title}
           </Text>
           {panel.waitlist.map((entry) => {
@@ -619,13 +639,18 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                 }
               >
                 <Card>
-                  <Text style={styles.service}>{entry.serviceName}</Text>
-                  <Text style={styles.muted}>
+                  <Text style={[styles.service, large && wrapText]}>{entry.serviceName}</Text>
+                  <Text style={[styles.muted, large && styles.largeDetail]}>
                     {day} · {windowLabel(entry, locale)} · {entry.staffName ?? t.waitlist.any}
                   </Text>
-                  <Text style={styles.salon}>{entry.salon.name}</Text>
+                  <Text style={[styles.salon, large && wrapText]}>{entry.salon.name}</Text>
                   {entry.status !== 'offered' && (
-                    <Text style={entry.status === 'notified' ? styles.notified : styles.muted}>
+                    <Text
+                      style={[
+                        entry.status === 'notified' ? styles.notified : styles.muted,
+                        large && styles.largeDetail,
+                      ]}
+                    >
                       {entry.status === 'notified' ? t.waitlist.notified : t.waitlist.waiting}
                     </Text>
                   )}
@@ -657,7 +682,9 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                     />
                   )}
                   {entry.autoBook ? (
-                    <Text style={styles.muted}>{t.waitlist.autoStatus}</Text>
+                    <Text style={[styles.muted, large && styles.largeDetail]}>
+                      {t.waitlist.autoStatus}
+                    </Text>
                   ) : null}
                   <View style={styles.waitActions}>
                     {entry.status === 'notified' ? (
@@ -706,7 +733,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       ) : null}
       {panel?.tab === 'upcoming' && panel.mine.length > 0 ? (
         <View role="region" aria-label={visitLabels[locale].again} style={{ gap: 8 }}>
-          <Text role="heading" aria-level={2} style={styles.service}>
+          <Text role="heading" aria-level={2} style={[styles.service, large && wrapText]}>
             {visitLabels[locale].again}
           </Text>
           <ScrollView horizontal contentContainerStyle={{ gap: 10 }}>
@@ -728,8 +755,8 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                 <View style={styles.circle}>
                   <Text style={styles.time}>{Array.from(f.staffName.trim())[0]}</Text>
                 </View>
-                <Text style={styles.name}>{f.staffName}</Text>
-                {f.showSalon && <Text style={styles.name}>{f.salonName}</Text>}
+                <Text style={[styles.name, large && wrapText]}>{f.staffName}</Text>
+                {f.showSalon && <Text style={[styles.name, large && wrapText]}>{f.salonName}</Text>}
               </Pressable>
             ))}
           </ScrollView>
@@ -857,6 +884,7 @@ const OrderCard = memo(function OrderCard({
   t: Dictionary;
   locale: Locale;
 }) {
+  const large = useLargeText();
   const tracking = trackingLink(order.carrier, order.trackingNumber);
   const carrier =
     order.carrier === 'other'
@@ -868,7 +896,7 @@ const OrderCard = memo(function OrderCard({
           : order.carrier?.toUpperCase();
   return (
     <Card>
-      <Text style={styles.service}>
+      <Text style={[styles.service, large && wrapText]}>
         {order.items.map((item) => item.name + ' × ' + item.quantity).join(', ')}
       </Text>
       <Text>
@@ -943,15 +971,18 @@ function SummaryCard({
   t: Dictionary;
   locale: Locale;
 }) {
+  const large = useLargeText();
   const lines = visitSummaryLines(summary, t.visits, locale);
   return (
     <View role="region" aria-label={t.visits.summaryTitle}>
       <Card>
-        <Text role="heading" aria-level={2} style={styles.service}>
+        <Text role="heading" aria-level={2} style={[styles.service, large && wrapText]}>
           {t.visits.summaryTitle}
         </Text>
-        <Text style={styles.muted}>{lines.visits}</Text>
-        {lines.spent ? <Text style={styles.muted}>{lines.spent}</Text> : null}
+        <Text style={[styles.muted, large && styles.largeDetail]}>{lines.visits}</Text>
+        {lines.spent ? (
+          <Text style={[styles.muted, large && styles.largeDetail]}>{lines.spent}</Text>
+        ) : null}
       </Card>
     </View>
   );
@@ -1001,18 +1032,21 @@ export const VisitCard = memo(function VisitCard({
           .filter(Boolean)
           .join('. ')}
         onPress={() => onOpen(visit)}
-        style={({ pressed }) => [styles.row, !large && { flex: 1 }, pressed && { opacity: 0.7 }]}
+        style={({ pressed }) => [
+          large ? styles.largeRow : [styles.row, { flex: 1 }],
+          pressed && { opacity: 0.7 },
+        ]}
       >
-        <View style={{ alignItems: 'center', maxWidth: '30%' }}>
+        <View style={large ? styles.largeDate : { alignItems: 'center', maxWidth: '30%' }}>
           <Text style={styles.time}>{month ? date.getUTCDate() : '—'}</Text>
-          <Text style={styles.name}>{month}</Text>
+          <Text style={[styles.name, large && wrapText]}>{month}</Text>
         </View>
-        <View style={{ flex: 1, gap: 3, alignItems: 'flex-start' }}>
-          <Text style={styles.lineTitle}>
+        <View style={[{ gap: 3, alignItems: 'flex-start' }, !large && { flex: 1 }]}>
+          <Text style={[styles.lineTitle, large && wrapText]}>
             {!past && visit.time + ' · '}
             {visit.service.name}
           </Text>
-          <Text style={styles.lineDetail}>
+          <Text style={[styles.lineDetail, large && wrapText]}>
             {visit.staff.displayName} · {visit.salon.name}
           </Text>
           {status && (
@@ -1020,6 +1054,7 @@ export const VisitCard = memo(function VisitCard({
               nativeID={statusId}
               style={[
                 styles.badge,
+                large && { borderRadius: 12, overflow: 'visible', ...wrapText },
                 (visit.status === 'cancelled' || visit.status === 'no_show') && styles.badgeOff,
               ]}
             >
@@ -1028,7 +1063,7 @@ export const VisitCard = memo(function VisitCard({
           )}
         </View>
         {!again && (
-          <Text aria-hidden style={styles.muted}>
+          <Text aria-hidden style={large ? styles.largeArrow : styles.muted}>
             ›
           </Text>
         )}
@@ -1046,7 +1081,7 @@ export const VisitCard = memo(function VisitCard({
             })
           }
         >
-          <Text style={styles.repeatLabel}>{t.visits.repeat}</Text>
+          <Text style={[styles.repeatLabel, large && wrapText]}>{t.visits.repeat}</Text>
         </Pressable>
       )}
     </View>
@@ -1093,6 +1128,8 @@ const styles = StyleSheet.create({
   screen: { padding: 20, gap: 16 },
   stack: { gap: 16 },
   header: { gap: 4 },
+  largeDetail: { ...wrapText, lineHeight: 26 },
+  largeArrow: { position: 'absolute', right: 0, top: 4, color: colors.muted },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   tabs: {
     flexWrap: 'wrap',
@@ -1162,6 +1199,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     gap: 8,
   },
+  largeRow: { gap: 6, minHeight: 44 },
+  largeDate: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   row: { flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 44 },
   lineTitle: { fontSize: 15, fontWeight: '700', color: colors.ink, maxWidth: '100%' },
   lineDetail: { fontSize: 13, color: colors.muted, maxWidth: '100%' },

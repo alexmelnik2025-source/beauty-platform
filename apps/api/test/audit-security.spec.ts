@@ -274,6 +274,8 @@ describe('one client cannot reach another client’s visit (SEC-CLI-01)', () => 
           .post(`/v1/client/appointments/${visit.id}/products`)
           .set(ewa)
           .send({ productId: pomade.id }),
+      'GET /v1/client/appointments/:id/products/picks': () =>
+        ctx.http().get(`/v1/client/appointments/${visit.id}/products/picks`).set(ewa),
       'GET /v1/client/appointments/:id/products/used': () =>
         ctx.http().get(`/v1/client/appointments/${visit.id}/products/used`).set(ewa),
       'POST /v1/client/appointments/:id/products/pickup': () =>
@@ -361,6 +363,16 @@ describe('the wrong kind of session (SEC-AUTH-01)', () => {
     await ctx.http().get('/v1/organizations').set(anna).expect(401);
     const forged = { Authorization: `${anna.Authorization.slice(0, -4)}AAAA` };
     await ctx.http().get('/v1/client/appointments').set(forged).expect(401);
+    // Task A19L: every Market basket route, with no client, a salon or a forged session.
+    const offer = '00000000-0000-7000-8000-000000000000';
+    const basket = '/v1/client/market/basket';
+    for (const session of [{}, owner.auth, forged]) {
+      await ctx.http().get(basket).set(session).expect(401);
+      await ctx.http().put(`${basket}/items/${offer}`).set(session).send({}).expect(401);
+      await ctx.http().put(`${basket}/pickups/${slug}`).set(session).send({}).expect(401);
+      await ctx.http().post(`${basket}/confirm`).set(session).send({}).expect(401);
+      await ctx.http().post(`${basket}/merge`).set(session).send({}).expect(401);
+    }
   });
 });
 

@@ -5,9 +5,10 @@ import { stockWords } from '../../../shared/shopStockWords';
 import type { BusinessApi, Locale } from '../api';
 import { formatPrice } from '../day';
 import { errorText } from '../errors';
+import { FormCard, FormButton } from '../FormScrollView';
 import { FormField } from '../formFields';
 import type { Dictionary } from '../i18n';
-import { Button, Card, colors, ErrorText } from '../ui';
+import { Button, colors, ErrorText } from '../ui';
 import { withNetworkTimeout } from './HistoryScreen';
 import { invalidateSaleStock } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
@@ -62,7 +63,7 @@ export function ShopStockPanel({
         onPress={panel.toggle}
       />
       {panel.open && (
-        <Card>
+        <FormCard>
           {state.error && (
             <>
               <ErrorText>{state.error}</ErrorText>
@@ -109,7 +110,7 @@ export function ShopStockPanel({
                   />
                 </View>
               ))}
-              <Button label={t.products.save} busy={state.busy} onPress={panel.save} />
+              <FormButton label={t.products.save} busy={state.busy} onPress={panel.save} />
               <Button
                 kind="link"
                 label={t.products.cancel}
@@ -118,7 +119,7 @@ export function ShopStockPanel({
               />
             </>
           )}
-        </Card>
+        </FormCard>
       )}
     </View>
   );

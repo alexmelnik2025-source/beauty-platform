@@ -1,3 +1,4 @@
+import { ClientBasketController } from './client-basket.controller';
 import { ClientMarketController } from './client-market.controller';
 import { ClientShippingController } from './client-shipping.controller';
 import { Module } from '@nestjs/common';
@@ -23,6 +24,7 @@ import { ClientService } from './client.service';
 @Module({
   imports: [BookingModule, LoyaltyModule, WaitlistModule, ReviewsModule, ShopModule],
   controllers: [
+    ClientBasketController,
     ClientMarketController,
     ClientShippingController,
     ClientController,

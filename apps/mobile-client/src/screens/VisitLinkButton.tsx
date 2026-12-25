@@ -1,3 +1,5 @@
+import { useLargeText } from './useLargeText';
+import { wrapText } from './profile/text';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 import { Button, colors, ErrorText } from '../ui';
@@ -12,6 +14,7 @@ export function VisitLinkButton(props: {
   getUrl: () => string | Promise<string>;
   requestError?: (cause: unknown) => string;
 }) {
+  const large = useLargeText();
   const opening = useRef(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<'success' | { error: string } | null>(null);
@@ -62,17 +65,25 @@ export function VisitLinkButton(props: {
   }
 
   return (
-    <View style={{ gap: 6 }}>
+    <View style={[{ gap: 6 }, large && { minWidth: 0, maxWidth: '100%', alignSelf: 'stretch' }]}>
       <Button
         kind="secondary"
-        label={feedback && feedback !== 'success' ? `${props.label} · ${props.retry}` : props.label}
+        label={
+          feedback && feedback !== 'success'
+            ? `${props.label}${large ? '\n' : ' · '}${props.retry}`
+            : props.label
+        }
         a11yLabel={props.label}
         busy={busy}
         disabled={props.disabled}
         onPress={() => void open()}
       />
       {feedback === 'success' ? (
-        <Text role="status" accessibilityLiveRegion="polite" style={{ color: colors.muted }}>
+        <Text
+          role="status"
+          accessibilityLiveRegion="polite"
+          style={[{ color: colors.muted }, large && wrapText]}
+        >
           {props.success}
         </Text>
       ) : feedback ? (
