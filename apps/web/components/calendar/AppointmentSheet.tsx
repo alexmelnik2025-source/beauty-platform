@@ -19,6 +19,7 @@ import { RebookOffer } from './RebookOffer';
 import { ProductSales } from '../products/ProductSales';
 import { TipField } from './TipField';
 import { VisitVouchers } from '../vouchers/VisitVouchers';
+import { ShareMasterPicks } from '../shop/MasterPicks';
 import { VisitToHand } from '../shop/VisitToHand';
 
 type Mode = 'view' | 'move' | 'cancel';
@@ -502,6 +503,17 @@ export function AppointmentSheet({
             setSalesKey((k) => k + 1);
             void load();
           }}
+        />
+      ) : null}
+      {mode === 'view' &&
+      !checkout &&
+      a.status === 'completed' &&
+      canChange &&
+      a.staff.id === ownStaffId ? (
+        <ShareMasterPicks
+          key={a.id}
+          url={base + '/appointments/' + a.id + '/picks'}
+          currency={session.location.currency}
         />
       ) : null}
       {mode === 'view' && (a.status === 'completed' || (canChange && a.status === 'confirmed')) ? (

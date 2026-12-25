@@ -3319,6 +3319,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/appointments/{id}/products/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientShopController_picks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/appointments/{id}/products": {
         parameters: {
             query?: never;
@@ -3742,6 +3758,22 @@ export interface paths {
          */
         put: operations["PublicReviewsController_write"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MasterPicksController_options"];
+        put?: never;
+        post: operations["MasterPicksController_share"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7954,6 +7986,45 @@ export interface components {
             note: string | null;
             createdAt: string;
         }[];
+        MasterPickOptions: {
+            shared: boolean;
+            items: {
+                seller: string;
+                salon: string;
+                city: string | null;
+                priceGrosze: number;
+                /** Format: uuid */
+                marketOfferId: string;
+                name: string;
+                variantLabel: string | null;
+            }[];
+        };
+        MasterPicks: {
+            selection: {
+                /** Format: uuid */
+                id: string;
+                staff: string;
+                slug: string;
+                country: string;
+                currency: string;
+                items: {
+                    seller: string;
+                    salon: string;
+                    city: string | null;
+                    priceGrosze: number;
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    name: string;
+                    variantLabel: string | null;
+                    comparisons: {
+                        seller: string;
+                        salon: string;
+                        city: string | null;
+                        priceGrosze: number;
+                    }[];
+                }[];
+            } | null;
+        };
         Me: {
             user: {
                 id: string;
@@ -16109,6 +16180,9 @@ export interface operations {
                         productId: string;
                         quantity: number;
                         currency?: string;
+                        /** Format: uuid */
+                        recommendationId?: string;
+                        expectedPriceGrosze?: number;
                     }[];
                     /** Format: date-time */
                     pickupAt: string;
@@ -17049,6 +17123,27 @@ export interface operations {
             };
         };
     };
+    ClientShopController_picks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterPicks"];
+                };
+            };
+        };
+    };
     ClientShopController_list: {
         parameters: {
             query?: never;
@@ -17721,6 +17816,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisitReview"];
+                };
+            };
+        };
+    };
+    MasterPicksController_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterPickOptions"];
+                };
+            };
+        };
+    };
+    MasterPicksController_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    marketOfferIds: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterPickOptions"];
                 };
             };
         };

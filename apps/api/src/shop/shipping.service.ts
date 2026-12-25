@@ -1,3 +1,4 @@
+import { checkPicks } from './master-picks';
 import { requireLots, restoreRemainingLots } from './cosmetic-stock';
 import { Inject, Injectable } from '@nestjs/common';
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
@@ -217,6 +218,14 @@ export class ShippingService {
       // changed markets between that read and the purchase settings lookup.
       if (!matchesMarket(location, market))
         throw new AppException(409, 'MARKET_UNAVAILABLE', 'Shop market changed');
+      // Removing a recommendation from the request must not bypass the buyer's saved market.
+      if (pickupAt && 'personId' in identity) {
+        const saved = await tx.clientMarket.findUnique({
+          where: { personId: identity.personId },
+          select: { country: true },
+        });
+        if (saved && saved.country !== market.countryCode) throw notFound('Product');
+      }
       checkExpectation('country', input.country, market.countryCode);
       checkExpectation('originCountry', input.originCountry, location.country);
       checkExpectation('destinationCountry', input.destinationCountry, market.countryCode);
@@ -244,6 +253,7 @@ export class ShippingService {
           id: { in: productIds },
           locationId: location.id,
         },
+        include: { sellerOffer: { select: { sellerId: true, variantId: true } } },
       });
       const byId = new Map(
         products.map((product) => [
@@ -251,6 +261,25 @@ export class ShippingService {
           product,
         ]),
       );
+      if ('pickupAt' in input) {
+        const picks = new Map<string, typeof products>();
+        for (const line of input.items) {
+          const product = byId.get(line.productId);
+          if (!product) throw notFound('Product');
+          if (
+            line.expectedPriceGrosze !== undefined &&
+            line.expectedPriceGrosze !== product.priceGrosze
+          )
+            throw new AppException(409, 'PRICE_CHANGED', 'Product price changed');
+          if (!line.recommendationId) continue;
+          if (source !== 'market' || !('personId' in identity)) throw notFound('Recommendation');
+          const group = picks.get(line.recommendationId) ?? [];
+          group.push(product);
+          picks.set(line.recommendationId, group);
+        }
+        for (const [id, group] of picks)
+          await checkPicks(tx, location.id, identity.email, id, group);
+      }
       const held = await heldQuantities(tx, productIds);
       const items = [];
       for (const [index, row] of input.items.entries()) {
@@ -268,6 +297,8 @@ export class ShippingService {
             ? await requireLots(tx, product.id, row.quantity, market)
             : undefined;
         items.push({
+          recommendationId: 'pickupAt' in input ? input.items[index]?.recommendationId : undefined,
+          sellerId: product.sellerOffer?.sellerId,
           lotAllocations: plan ? { create: plan.parts } : undefined,
           productId: product.id,
           quantity: row.quantity,

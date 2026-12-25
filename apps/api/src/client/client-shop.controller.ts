@@ -1,3 +1,6 @@
+import { PrismaService } from '../prisma/prisma.service';
+import { clientPicks } from '../shop/master-picks';
+import { myPicks } from '../shop/master-picks.schemas';
 import {
   Body,
   Controller,
@@ -43,9 +46,17 @@ const productPipe = new ParseUUIDPipe({ exceptionFactory: () => notFound('Produc
 @ApiBearerAuth()
 export class ClientShopController {
   constructor(
+    private readonly db: PrismaService,
     private readonly clients: ClientService,
     private readonly reservations: ReservationsService,
   ) {}
+
+  @Get('picks')
+  @ApiZodResponse(myPicks)
+  async picks(@CurrentClient() client: ClientAuth, @Param('id', idPipe) id: string) {
+    await this.clients.myVisit(client, id);
+    return clientPicks(this.db, id, client.email);
+  }
 
   @Get()
   @ApiOperation({
