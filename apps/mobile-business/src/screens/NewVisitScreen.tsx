@@ -285,11 +285,11 @@ export function NewVisitScreen(props: {
   // Android "back" closes the form instead of the app.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!busy) onBack();
+      if (!saving.current) onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, busy]);
+  }, [onBack]);
 
   const who = useMemo(
     () => (serviceId ? staffForService(staff, serviceId, me, mineId) : []),
@@ -500,7 +500,7 @@ export function NewVisitScreen(props: {
       }
       // Reconcile an uncertain save first: the client may now be booked by that request.
       if (preset?.waitlistId) {
-        const list = await api.waitlist(salon.orgId, salon.locationId, preset.date);
+        const list = await visitRequest(api.waitlist(salon.orgId, salon.locationId, preset.date));
         const entry = list.items.find(
           (item) => item.id === preset.waitlistId && item.date === preset.date,
         );
@@ -626,6 +626,7 @@ export function NewVisitScreen(props: {
       {heading}
       <ChoiceGroup label={n.service} error={serviceError}>
         <Chosen
+          disabled={busy}
           label={`${service.name} · ${service.durationMinutes} ${t.visit.minutes}`}
           change={n.change}
           field={n.service}
@@ -679,6 +680,7 @@ export function NewVisitScreen(props: {
       {header}
       {specialist ? (
         <Chosen
+          disabled={busy}
           label={specialist.displayName}
           field={n.staff}
           change={who.length > 1 ? n.change : null}
@@ -716,6 +718,7 @@ export function NewVisitScreen(props: {
                   {walkInDays(props.today).map((d, i) => (
                     <Button
                       key={d}
+                      disabled={busy}
                       selected={walkInDay === d}
                       kind={walkInDay === d ? 'primary' : 'secondary'}
                       label={i === 0 ? n.today : n.yesterday}
@@ -729,6 +732,7 @@ export function NewVisitScreen(props: {
                 </View>
                 <Text style={styles.label}>{n.startTime}</Text>
                 <FormField
+                  editable={!busy}
                   submitAttempt={attempt}
                   error={problem === 'time' ? n.badTime : timeError || undefined}
                   accessibilityLabel={n.startTime}
@@ -766,7 +770,7 @@ export function NewVisitScreen(props: {
                     kind="secondary"
                     label="‹"
                     a11yLabel={n.previousDay}
-                    disabled={date <= props.today}
+                    disabled={busy || date <= props.today}
                     onPress={() => {
                       setTimeError('');
                       setDate(addDays(date, -1));
@@ -778,6 +782,7 @@ export function NewVisitScreen(props: {
                     kind="secondary"
                     label="›"
                     a11yLabel={n.nextDay}
+                    disabled={busy}
                     onPress={() => {
                       setTimeError('');
                       setDate(addDays(date, 1));
@@ -811,6 +816,7 @@ export function NewVisitScreen(props: {
                         <Pressable
                           accessibilityLabel={s.label ?? s.time}
                           key={s.start}
+                          disabled={busy}
                           accessibilityRole="button"
                           aria-pressed={start === s.start}
                           accessibilityState={{ selected: start === s.start }}
@@ -848,6 +854,7 @@ export function NewVisitScreen(props: {
                           <Button
                             kind="secondary"
                             selected={outsideTime === outside.before}
+                            disabled={busy}
                             label={n.beforeWork}
                             onPress={() => chooseOutside(outside.before!)}
                           />
@@ -856,6 +863,7 @@ export function NewVisitScreen(props: {
                           <Button
                             kind="secondary"
                             selected={outsideTime === outside.after}
+                            disabled={busy}
                             label={n.afterWork}
                             onPress={() => chooseOutside(outside.after!)}
                           />
@@ -867,6 +875,7 @@ export function NewVisitScreen(props: {
                       </Text>
                       <Text style={styles.label}>{n.startTime}</Text>
                       <FormField
+                        editable={!busy}
                         submitAttempt={attempt}
                         error={outsideTime ? slotError : undefined}
                         accessibilityLabel={n.outsideWork}
@@ -888,6 +897,7 @@ export function NewVisitScreen(props: {
             <Text style={styles.section}>{n.client}</Text>
             {client ? (
               <Chosen
+                disabled={busy}
                 label={client.phone ? `${client.name} · ${client.phone}` : client.name}
                 change={n.changeClient}
                 onChange={() => setClientId(null)}
@@ -915,6 +925,7 @@ export function NewVisitScreen(props: {
                   <>
                     <Text style={styles.label}>{n.search}</Text>
                     <FormField
+                      editable={!busy}
                       error={searchError || undefined}
                       accessibilityLabel={n.search}
                       value={search}
@@ -935,6 +946,7 @@ export function NewVisitScreen(props: {
                     {found?.map((c) => (
                       <Option
                         key={c.id}
+                        disabled={busy}
                         label={c.name}
                         detail={c.phone ?? c.email ?? undefined}
                         onPress={() => {
@@ -951,6 +963,7 @@ export function NewVisitScreen(props: {
                   <Text style={styles.label}>{n.newClient}</Text>
                   {largeText && <Text style={styles.label}>{n.name}</Text>}
                   <FormField
+                    editable={!busy}
                     submitAttempt={attempt}
                     error={
                       clientIssue?.problem === 'name'
@@ -971,6 +984,7 @@ export function NewVisitScreen(props: {
                   />
                   {largeText && <Text style={styles.label}>{phoneLabel}</Text>}
                   <FormField
+                    editable={!busy}
                     submitAttempt={attempt}
                     error={
                       clientIssue?.field === 'phone'
@@ -992,6 +1006,7 @@ export function NewVisitScreen(props: {
                   {phoneFeedback?.matches.map((match) => (
                     <Option
                       key={match.id}
+                      disabled={busy}
                       label={match.name}
                       detail={match.phone ?? undefined}
                       onPress={() => {
@@ -1004,6 +1019,7 @@ export function NewVisitScreen(props: {
                   ))}
                   <Text style={styles.label}>{n.email}</Text>
                   <FormField
+                    editable={!busy}
                     submitAttempt={attempt}
                     error={clientIssue?.field === 'email' ? contactError || n.badEmail : undefined}
                     accessibilityLabel={n.email}
@@ -1023,6 +1039,7 @@ export function NewVisitScreen(props: {
           </View>
           {largeText && <Text style={styles.label}>{n.note}</Text>}
           <FormField
+            editable={!busy}
             accessibilityLabel={n.note}
             placeholder={largeText ? undefined : n.note}
             value={note}
@@ -1067,10 +1084,16 @@ function ChoiceGroup({
   );
 }
 
-function Option(props: { label: string; detail?: string; onPress: () => void }) {
+function Option(props: {
+  disabled?: boolean;
+  label: string;
+  detail?: string;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
+      disabled={props.disabled}
       accessibilityLabel={props.detail ? `${props.label} · ${props.detail}` : props.label}
       onPress={props.onPress}
       style={({ pressed }) => [styles.option, pressed && { opacity: 0.7 }]}
@@ -1085,6 +1108,7 @@ export function Chosen(props: {
   label: string;
   field?: string;
   change: string | null;
+  disabled?: boolean;
   onChange: () => void;
 }) {
   return (
@@ -1094,6 +1118,7 @@ export function Chosen(props: {
         <Button
           kind="link"
           label={props.change}
+          disabled={props.disabled}
           a11yLabel={props.field ? `${props.change}: ${props.field}` : undefined}
           onPress={props.onChange}
         />

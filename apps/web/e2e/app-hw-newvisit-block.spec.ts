@@ -182,6 +182,10 @@ test('a paid walk-in keeps the method and contacts when the specialist stops off
   await expect(save).toBeDisabled();
   await expect(card).toBeDisabled();
   await expect(paid).toBeDisabled();
+  await expect(field(page, n.phone)).not.toBeEditable();
+  await expect(field(page, n.startTime)).not.toBeEditable();
+  await expect(button(page, n.yesterday)).toBeDisabled();
+  await expect(button(page, n.change + ': ' + n.service)).toBeDisabled();
   const body = request.request().postDataJSON();
   expect(body).toMatchObject({
     staffId: staff.id,
