@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { PushToggle } from '@/components/PushToggle';
 import { useSession } from '@/components/Session';
 import { StaffAlertSettings } from '@/components/StaffAlertSettings';
@@ -12,6 +12,29 @@ import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import type { Dict } from '@/lib/i18n/pl';
 import { formatDay, formatPrice } from '@/lib/time';
 import type { Notification as Notice } from '@/lib/types';
+
+// Cabinet links resolve against the active salon, while the feed spans all memberships.
+function NoticeLink({
+  notice,
+  href,
+  children,
+  keepText,
+}: {
+  notice: Notice;
+  href: string;
+  children: ReactNode;
+  keepText?: boolean;
+}) {
+  const { orgId, location } = useSession();
+  if (notice.organizationId !== orgId || notice.data.locationId !== location.id) {
+    return keepText ? <span className="small">{children}</span> : null;
+  }
+  return (
+    <Link className="small" href={href}>
+      {children}
+    </Link>
+  );
+}
 
 /** "2026-11" → "11.2026". */
 const monthLabel = (month: string) => `${month.slice(5, 7)}.${month.slice(0, 4)}`;
@@ -58,9 +81,9 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
         {d.products?.length ? (
           <span className="small">{fill(w.prepare, { list: d.products.join(', ') })}</span>
         ) : null}
-        <Link className="small" href={calendar}>
+        <NoticeLink notice={n} href={calendar}>
           {w.open}
-        </Link>
+        </NoticeLink>
       </>
     );
   }
@@ -69,13 +92,14 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
       <>
         <span>{day}</span>
         {d.visits.map((v) => (
-          <Link
+          <NoticeLink
+            notice={n}
             key={v.appointmentId}
-            className="small"
+            keepText
             href={`${calendar}&visit=${v.appointmentId}`}
           >
             {v.time} · {v.customerName ?? ''} · {v.serviceName} · {v.staffName}
-          </Link>
+          </NoticeLink>
         ))}
         <span className="small muted">{w.unclosedHint}</span>
       </>
@@ -90,9 +114,9 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
             code: d.errorCode ?? '',
           })}
         </span>
-        <Link className="small" href={`/${locale}/app/shop/settings`}>
+        <NoticeLink notice={n} href={`/${locale}/app/shop/settings`}>
           {w.openShopSettings}
-        </Link>
+        </NoticeLink>
       </>
     );
   }
@@ -114,9 +138,9 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
             {m.payouts.map((p) => `${p.staffName} ${money(p.payoutGrosze)}`).join(', ')}
           </span>
         ) : null}
-        <Link className="small" href={`/${locale}/app/reports?${monthQuery(m.month)}`}>
+        <NoticeLink notice={n} href={`/${locale}/app/reports?${monthQuery(m.month)}`}>
           {w.monthly.openReports}
-        </Link>
+        </NoticeLink>
       </>
     );
   }
@@ -128,9 +152,9 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
           {w.monthly.visits}: {s.visits} · {w.monthly.payout}:{' '}
           {formatPrice(s.payoutGrosze, s.currency, tag)}
         </span>
-        <Link className="small" href={`/${locale}/app/statement?month=${s.month}`}>
+        <NoticeLink notice={n} href={`/${locale}/app/statement?month=${s.month}`}>
           {w.monthly.openStatement}
-        </Link>
+        </NoticeLink>
       </>
     );
   }
@@ -141,9 +165,9 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
           {d.productName} ·{' '}
           {fill(w.lowStock, { stock: String(d.stock ?? 0), threshold: String(d.threshold ?? 0) })}
         </span>
-        <Link className="small" href={`/${locale}/app/shop`}>
+        <NoticeLink notice={n} href={`/${locale}/app/shop`}>
           {w.openShop}
-        </Link>
+        </NoticeLink>
       </>
     );
   }
@@ -157,9 +181,9 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
             ? `${w.orderPickup}: ${formatDay(pickup.date, tag, { short: true })} ${pickup.time}`
             : w.orderShipping}
         </span>
-        <Link className="small" href={`/${locale}/app/shop/orders`}>
+        <NoticeLink notice={n} href={`/${locale}/app/shop/orders`}>
           {t.shopOrders.title}
-        </Link>
+        </NoticeLink>
       </>
     );
   }
@@ -171,12 +195,12 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
         {d.customerName ? ` · ${d.customerName}` : ''} ·{' '}
         {fill(w.waiting, { hours: String(d.waitingHours ?? 0) })}
       </span>
-      <Link
-        className="small"
+      <NoticeLink
+        notice={n}
         href={`${calendar}${n.appointmentId ? `&visit=${n.appointmentId}` : ''}`}
       >
         {w.openVisit}
-      </Link>
+      </NoticeLink>
     </>
   );
 }
@@ -207,16 +231,28 @@ export default function NotificationsPage() {
   const [marking, setMarking] = useState(false);
   const [markError, setMarkError] = useState('');
 
+  const revision = useRef(0);
   const load = useCallback(async () => {
+    const request = ++revision.current;
     try {
-      setItems(await api<Notice[]>('/v1/me/notifications', { query: { limit: 100 } }));
+      const result = await api<Notice[]>('/v1/me/notifications', { query: { limit: 100 } });
+      if (request !== revision.current) return;
+      setItems(result);
+      setError('');
     } catch (err) {
-      setError(errorText(t, err));
+      if (request === revision.current) setError(errorText(t, err));
     }
   }, [t]);
 
   useEffect(() => {
     void load();
+    function read() {
+      setItems((items) => items?.map((item) => ({ ...item, read: true })) ?? null);
+      setMarkError('');
+      void load();
+    }
+    window.addEventListener('notifications-refresh', read);
+    return () => window.removeEventListener('notifications-refresh', read);
   }, [load]);
 
   async function markAll() {
@@ -226,7 +262,6 @@ export default function NotificationsPage() {
     try {
       await api('/v1/me/notifications/read', { method: 'POST', body: { all: true } });
       window.dispatchEvent(new Event('notifications-read'));
-      await load();
     } catch (err) {
       setMarkError(errorText(t, err));
     } finally {
@@ -300,9 +335,9 @@ export default function NotificationsPage() {
                         {n.data.serviceName} · {n.data.staffName}
                         {n.data.customerName ? ` · ${n.data.customerName}` : ''}
                       </span>
-                      <Link className="small" href={`/${locale}/app/calendar?date=${n.data.date}`}>
+                      <NoticeLink notice={n} href={`/${locale}/app/calendar?date=${n.data.date}`}>
                         {t.notifications.open}
-                      </Link>
+                      </NoticeLink>
                     </>
                   )}
                 </span>
