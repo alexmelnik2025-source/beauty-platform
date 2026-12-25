@@ -65,8 +65,10 @@ export const ProfileSettings = memo(function ProfileSettings(props: SettingsProp
   // Task 97: "Download my data" (GDPR), as on the site.
   const [downloadError, setDownloadError] = useState<{ cause: unknown } | null>(null);
   const downloadData = useCallback(async () => {
+    const session = api.sessionId;
     try {
       const data = await withNetworkTimeout(api.exportData());
+      if (api.sessionId !== session || !api.signedIn) return;
       await saveMyData(
         JSON.stringify(data, null, 2),
         myDataFileName(data),
