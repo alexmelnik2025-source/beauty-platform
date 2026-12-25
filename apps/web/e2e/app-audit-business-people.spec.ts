@@ -273,7 +273,7 @@ for (const locale of LOCALES) {
           await page.route(path, (route) => route.fulfill({ json: detail }));
           await failFirst(page, path);
           await page.getByRole('button', { name: /Anna Kowalska · Broda · Jan/ }).click();
-          const card = button(page, t.clients.card);
+          const card = button(page, t.clients.card + ': ' + customer.name);
           await card.click();
           await expectReadError(page, t);
           await button(page, t.clients.back).click();

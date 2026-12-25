@@ -8,6 +8,7 @@ import { freshAddress } from './addresses';
 import { expectAuditTextFits, scaleAuditText } from './audit-business';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 async function bookVisit(request: APIRequestContext) {
   const credentials = {
@@ -130,7 +131,7 @@ for (const [index, locale] of locales.entries()) {
       await tab(t.navigation.calendar).click();
       await stepCalendarDay(page, -1);
       await openVisit();
-      await button(v.visitOpen).click();
+      await visitCheckout(page, locale).openVoucher();
       await field(v.code).fill(voucher.code);
       await field(v.payAmount).fill(locale === 'pl' ? '10,02' : '10.02');
       const redeem = '**' + collection + '/' + voucher.id + '/redeem';
@@ -167,18 +168,22 @@ for (const [index, locale] of locales.entries()) {
         await expect(
           page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }),
         ).toBeVisible();
+        await visitCheckout(page, locale).close.click();
         await button(t.visit.back).click();
         await openVisit();
+        await visitCheckout(page, locale).open.click();
+        await visitCheckout(page, locale).method('voucher').click();
       }
       await expect(page.getByTestId('visit-voucher-left')).toHaveText(
         fill(v.visitLeft, { amount: money(2249) }),
       );
-      await expect(button(v.visitOpen)).toBeVisible();
+      await expect(visitCheckout(page, locale).voucher).toBeVisible();
       expect(writes).toBe(1);
       const [paid, sold] = await Promise.all([ledger(), list()]);
       expect(paid.payments).toHaveLength(1);
       expect(sold.vouchers[0]?.balanceGrosze).toBe(999);
 
+      await visitCheckout(page, locale).close.click();
       await button(t.visit.back).click();
       await openVouchers();
       await button(v.show + ' ' + voucher.code).click();
@@ -205,7 +210,7 @@ for (const [index, locale] of locales.entries()) {
       await button(v.back).click();
       await tab(t.navigation.calendar).click();
       await openVisit();
-      await button(v.visitOpen).click();
+      await visitCheckout(page, locale).openVoucher();
       await expect(field(v.payAmount)).toHaveValue(locale === 'pl' ? '32,51' : '32.51');
       await expect(field(v.code)).toHaveValue('');
       const usedCode = 'USED1234';
@@ -217,6 +222,7 @@ for (const [index, locale] of locales.entries()) {
       await field(v.code).fill(usedCode);
       await button(v.pay).click();
       await expect(field(v.code)).toHaveAccessibleDescription('! ' + v.statusUsed);
+      await visitCheckout(page, locale).close.click();
       const offer = button(fill(c.useOne, { code: coupon.code }));
       await offer.click();
       await expect(offer.locator('../..').getByRole('alert')).toHaveText('! ' + c.error.notActive);

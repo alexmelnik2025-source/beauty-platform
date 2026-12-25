@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 import { pl } from '../../mobile-business/src/locales/pl';
+import { visitCheckout } from './visit-checkout';
 
 const preview = useAuditPreview();
 for (const width of [320, 390]) {
@@ -67,8 +68,8 @@ for (const width of [320, 390]) {
         return r.fulfill({ json: visit });
       });
       await page.route(path + '/payment', (r) => {
-        expect(r.request().postDataJSON()).toEqual({ paid: true, version: 2 });
-        Object.assign(visit, { paidAt: start, version: 3 });
+        expect(r.request().postDataJSON()).toEqual({ paid: true, version: 2, method: 'transfer' });
+        Object.assign(visit, { paidAt: start, version: 3, paymentMethod: 'transfer' });
         return r.fulfill({ json: visit });
       });
       const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -86,23 +87,27 @@ for (const width of [320, 390]) {
       await page.getByLabel(pl.newVisit.note, { exact: true }).scrollIntoViewIfNeeded();
       expect((await save.boundingBox())!.y).toBe(top);
       await save.click();
-      const arrival = button('Klient jest');
-      await expect(arrival).toBeInViewport({ ratio: 1 });
-      await expect(arrival).toBeDisabled();
+      await expect(button(pl.visit.move)).toBeInViewport({ ratio: 1 });
+      const settle = button('Rozlicz');
+      await expect(settle).toHaveCount(0);
       await page.clock.fastForward(61000);
       await expect(page.getByText(pl.visit.status.confirmed, { exact: true })).toHaveCSS(
         'background-color',
         'rgb(25, 25, 25)',
       );
-      await arrival.click();
-      const payment = button('Opłacono');
-      await expect(payment).toBeInViewport({ ratio: 1 });
-      await payment.click();
-      await expect(page.getByText('✓ Opłacono', { exact: true })).toBeVisible();
-      await expect(payment).toHaveCount(0);
+      await expect(settle).toBeInViewport({ ratio: 1 });
+      await button('Przyszedł').click();
+      await expect(page.getByText(pl.visit.status.completed, { exact: true })).toBeVisible();
+      await settle.click();
+      const { method, pay } = visitCheckout(page);
+      await method('transfer').click();
+      await expect(pay).toBeInViewport({ ratio: 1 });
+      await pay.click();
+      await expect(page.getByText('✓ Opłacono · przelew', { exact: true })).toBeVisible();
+      await expect(settle).toHaveCount(0);
       await expect(page.getByText(pl.visit.status.completed, { exact: true })).toHaveCSS(
         'background-color',
-        'rgb(236, 235, 231)',
+        'rgb(255, 255, 255)',
       );
     });
   });

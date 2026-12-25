@@ -374,6 +374,8 @@ test.describe('V15 sale attribution', () => {
     });
     await page.goto(appUrl());
     await page.getByRole('button', { name: /Ewa.*Strzyżenie/ }).click();
+    await page.getByRole('button', { name: t.checkout.settle, exact: true }).click();
+    await page.getByRole('button', { name: t.checkout.add, exact: true }).click();
     const sales = page.getByTestId('visit-products');
     await sales.getByRole('button', { name: o.sale + ' · ' + o.withoutStaff }).click();
     await page.getByRole('radio', { name: 'Nazar' }).click();

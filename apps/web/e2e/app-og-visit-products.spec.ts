@@ -13,7 +13,7 @@ for (const width of [320, 390]) {
     test.use({ viewport: { width, height: 844 }, isMobile: true, locale: 'pl-PL' });
     test('searches and saves several used products, then removes one', async ({ page }) => {
       const date = '2026-12-08';
-      await page.clock.setFixedTime(new Date(date + 'T09:00:00Z'));
+      await page.clock.setFixedTime(new Date(date + 'T11:10:00Z'));
       await installAuditSession(page, 'owner');
       const visit = {
         id: 'og',
@@ -86,8 +86,6 @@ for (const width of [320, 390]) {
       await page.getByRole('button', { name: /Ewa · Strzyżenie/ }).click();
       await (await coupons).finished();
       await expect(page.getByText('Aktywne kupony (0)')).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Klient jest', exact: true })).toBeDisabled();
-      await expect(page.getByRole('button', { name: 'Nie przyszedł', exact: true })).toBeDisabled();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       const section = page.getByTestId('visit-used-products');
       await expect(section.getByRole('heading', { name: 'Użyte produkty' })).toBeVisible();

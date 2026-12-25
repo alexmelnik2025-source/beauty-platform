@@ -8,6 +8,7 @@ import { DICTIONARIES, fill, LANGUAGE_NAMES, LOCALES } from '../../mobile-busine
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const salon = 'Studio Fryzjerskie i Pracownia Stylizacji Włosów przy Starym Rynku';
 const product = 'Profesjonalna odżywka odbudowująca do włosów farbowanych z olejem arganowym';
@@ -212,6 +213,9 @@ for (const locale of LOCALES) {
     await expect(button(t.visit.back)).toBeVisible();
 
     const sales = page.getByTestId('visit-products');
+    const checkout = visitCheckout(page, locale);
+    await fits(checkout.open);
+    await checkout.openProducts();
     const picker = saleSheet(page, locale);
     await fits(picker.open);
     await picker.open.click();
@@ -230,21 +234,16 @@ for (const locale of LOCALES) {
       fits(sales.getByText(product, { exact: true }), false),
     ]);
 
-    const methods = page.getByRole('radiogroup', { name: t.visit.paymentMethod, exact: true });
-    await expect(
-      methods.getByRole('radio', { name: t.visit.paymentMethods.bonusy, exact: true }),
-    ).toHaveCount(0);
-    await Promise.all(
-      PAYMENT_METHODS.map((method) =>
-        fits(methods.getByRole('radio', { name: t.visit.paymentMethods[method], exact: true })),
-      ),
-    );
-    const card = methods.getByRole('radio', { name: t.visit.paymentMethods.card, exact: true });
+    await expect(checkout.method('bonus')).toHaveCount(0);
+    await Promise.all(PAYMENT_METHODS.map((method) => fits(checkout.method(method))));
+    const card = checkout.method('card');
     await card.click();
-    await expect(card).toBeChecked();
-    await button(t.visit.markPaid).click();
+    await expect(card).toHaveAttribute('aria-pressed', 'true');
+    await checkout.pay.click();
     await expect(
-      page.getByText(`✓ ${t.visit.paid} · ${t.visit.paymentMethods.card}`, { exact: true }),
+      page.getByText(`✓ ${t.visit.paid} · ${t.visit.paymentMethods.card.toLowerCase()}`, {
+        exact: true,
+      }),
     ).toBeVisible();
 
     await button(t.visit.back).click();

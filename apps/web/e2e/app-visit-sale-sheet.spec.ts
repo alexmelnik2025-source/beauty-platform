@@ -8,6 +8,7 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { saleSheet } from './sale-sheet';
+import { visitCheckout } from './visit-checkout';
 
 const url = useAuditPreview();
 const date = '2026-12-15';
@@ -170,6 +171,7 @@ test.describe('Russian, 390 px', () => {
     const words = saleProductsWords.ru;
     const picker = saleSheet(page, 'ru');
     const section = page.getByTestId('visit-products');
+    await visitCheckout(page, 'ru').openProducts();
     await expect(section.getByText('Pasta matowa', { exact: true })).toBeVisible();
     // The long list and the separate barcode field are gone.
     await expect(section.getByRole('button', { name: /Olejek/ })).toHaveCount(0);
@@ -242,6 +244,7 @@ test.describe('Russian, 390 px', () => {
       { productId: 'wax', quantity: 29 },
     ]);
     const picker = saleSheet(page, 'ru');
+    await visitCheckout(page, 'ru').openProducts();
     await picker.open.click();
     const powder = picker.product('Puder do włosów');
     await expect(powder).toBeDisabled();
@@ -275,6 +278,7 @@ test.describe('Russian, 390 px', () => {
     }));
     const { cards } = await openVisit(page, [...shelf, ...many]);
     const picker = saleSheet(page, 'ru');
+    await visitCheckout(page, 'ru').openProducts();
     await picker.open.click();
     await expect(picker.product('Olejek do brody')).toBeVisible();
     await page.waitForTimeout(500);
@@ -293,6 +297,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       await openVisit(page, shelf, [{ productId: 'powder', quantity: 5 }]);
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
       const picker = saleSheet(page, locale);
+      await visitCheckout(page, locale).openProducts();
       await expectAuditTextFits(picker.open);
       await picker.open.click();
       await expect(picker.product('Grzebień kieszonkowy')).toBeVisible();

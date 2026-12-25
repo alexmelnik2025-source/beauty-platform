@@ -135,7 +135,7 @@ for (const locale of ['pl', 'ru'] as const) {
             ).toBeVisible();
             await expect(used.getByText(product.name, { exact: true })).toBeVisible();
             const action = page.getByRole('button', {
-              name: status === 'confirmed' ? t.visit.clientHere : t.visit.markPaid,
+              name: t.checkout.settle,
               exact: true,
             });
             await checkLayout(heading, action);

@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const zone = 'Europe/Warsaw';
 
@@ -184,25 +185,29 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     );
     await button(/^\d\d:\d\d Jan Nowak · Strzyżenie$/).click();
     await expect(page.getByText('Potwierdzona', { exact: true })).toBeVisible();
-    const priceError = page.getByText('Cena', { exact: true }).locator('..').getByRole('alert');
-    await expect(priceError).toContainText('! Cena to liczba');
-    await button('Klient jest').click();
+    const priceError = page.getByRole('alert').filter({ hasText: '! Cena to liczba' });
+    await expect(priceError).toBeVisible();
+    await button('Przyszedł').click();
     await expect(page.getByText('Odbyła się', { exact: true })).toBeVisible();
     await expect(priceError).toHaveCount(0);
-    const tipField = page.getByTestId('tip-field');
-    const tip = tipField.getByRole('textbox');
+    const checkout = visitCheckout(page);
+    await checkout.open.click();
+    await checkout.method('transfer').click();
+    await button('własny').click();
+    const tip = page.getByRole('textbox', { name: 'Napiwek (PLN)', exact: true });
     await tip.fill('-1');
-    await expect(tipField.getByRole('alert')).toContainText('! Wpisz kwotę');
-    await expect(button('Zapisz napiwek')).toBeDisabled();
+    await expect(tip.locator('..').getByRole('alert')).toHaveText('! Sprawdź kwotę');
+    await expect(checkout.pay).toBeDisabled();
     await tip.fill('12,50');
     await page.route('**/appointments/*/tip', (route) => route.abort(), { times: 1 });
-    await button('Zapisz napiwek').click();
+    await checkout.pay.click();
     await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
       'Brak połączenia z serwerem',
     );
     await expect(tip).toHaveValue('12,50');
-    await button('Zapisz napiwek').click();
-    await expect(button('Zapisz napiwek')).toBeDisabled();
+    await checkout.pay.click();
+    await expect(page.getByText('✓ Opłacono · przelew', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Napiwek: 12,50\s*zł$/)).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expectFitsPhone(page);
     await button('‹ Wróć').click();

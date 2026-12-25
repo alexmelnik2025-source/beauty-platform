@@ -4,6 +4,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { auditBase as base, installAuditSession, useAuditPreview } from './audit-business';
 import { enlargeText } from './app-audit-client-fixture';
+import { visitCheckout } from './visit-checkout';
 
 const url = useAuditPreview();
 const path = base + '/appointments/visit';
@@ -110,7 +111,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
               const req = route.request(),
                 key = new URL(req.url()).pathname;
               if (key === base + '/products') {
-                if ([1, 4].includes(++catalogues) || (puts.length === 3 && quantity === 3))
+                if ([1, 2, 5].includes(++catalogues) || (puts.length === 3 && quantity === 3))
                   return route.fulfill({ status: 503 });
                 return route.fulfill({ json: { products, sold30Days: [] } });
               }
@@ -164,6 +165,10 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             await page.getByRole('button', { name: /Ewa.*Cut/ }).click();
             await enlargeText(page.getByRole('heading', { name: '12:00–12:30' }), width);
             const button = (name: string) => page.getByRole('button', { name, exact: true });
+            const checkout = visitCheckout(page, locale);
+            await expect.poll(() => catalogues).toBe(1);
+            await tap(checkout.open);
+            await tap(checkout.add);
             const section = page.getByTestId('visit-products');
             const retry = button(t.retry + ': ' + p.sold);
             await expect(section.getByText('Krem', { exact: true })).toBeVisible();
@@ -179,9 +184,11 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             await expect(sell).toBeDisabled();
             if (role === 'staff' && width === 390) {
               await tap(picker.close);
+              await tap(checkout.close);
               await tap(button(t.visit.back));
               await page.getByRole('button', { name: /Ewa.*Cut/ }).click();
               await expect(page.getByRole('heading', { name: '12:00–12:30' })).toBeVisible();
+              await checkout.openProducts();
             }
             release();
             await expect(section.getByText('Krem × 2')).toBeVisible();
@@ -196,6 +203,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             expect(salesReads).toBe(2);
             expect(posts).toBe(2);
 
+            await tap(checkout.close);
             // The sale sheet has read the card for its picture. Marking reads it for the brand.
             failCard = true;
             await tap(button(usedProductsWords[locale].mark));
@@ -215,10 +223,13 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             ).toBeVisible();
             expect(puts).toEqual(['0', '1', '2']);
             await expect(button(t.retry + ': ' + usedProductsWords[locale].title)).toBeVisible();
-            await expect(picker.open).toBeDisabled();
+            await checkout.openProducts();
+            // The catalogue is still out of reach: nothing new to sell, but a sale can be taken off.
+            await expect(picker.open).toHaveCount(0);
             await tap(button(fill(p.removeSaleFor, { name: 'Krem' })));
             await expect(section.getByText('Krem × 2')).toBeVisible();
             await expect(picker.open).toBeEnabled();
+            await tap(checkout.close);
 
             const coupons = page.getByRole('heading', { name: c.title, exact: true }).locator('..');
             const field = coupons.getByRole('textbox', { name: c.code });
@@ -241,7 +252,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             expect(versions).toEqual([1, 2]);
 
             const vouchers = page.getByTestId('visit-vouchers');
-            await tap(button(v.visitOpen));
+            await tap(checkout.open);
+            await tap(checkout.method('voucher'));
+            await tap(checkout.voucher);
             const voucher = vouchers.getByLabel(v.code, { exact: true }),
               amount = vouchers.getByLabel(v.payAmount, { exact: true });
             await voucher.fill('ABCD-1234');
