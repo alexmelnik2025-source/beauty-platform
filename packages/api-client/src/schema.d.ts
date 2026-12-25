@@ -4740,7 +4740,7 @@ export interface paths {
         get?: never;
         /**
          * Set or remove (null) a specialist's commission in percent
-         * @description Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is.
+         * @description Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.
          */
         put: operations["ReportsController_setCommission"];
         post?: never;
@@ -8978,7 +8978,7 @@ export interface components {
                 cancelledByClient: number;
                 /** @description Task 219: visits the salon cancelled */
                 cancelledBySalon: number;
-                /** @description Task 373: the specialist's "Prowizja" (e.g. 45.5); null = not set */
+                /** @description Task 373: the specialist's "Prowizja" (e.g. 45.5); null = not set, or no single percent gives commissionGrosze (steps by monthly revenue) */
                 commissionPercent: number | null;
                 /** @description Task 373: revenue × commission, rounded to whole hundredths; tips not included, in hundredths of the salon currency */
                 commissionGrosze: number | null;
@@ -9493,7 +9493,7 @@ export interface components {
                 servicesCount: number;
                 /** @description What their paid visits brought (price minus discounts), in hundredths of the salon currency */
                 revenueGrosze: number;
-                /** @description null = commission not set */
+                /** @description null = not set, or no single percent gives commissionGrosze (steps by monthly revenue) */
                 commissionPercent: number | null;
                 /** @description revenue × commission, rounded once to whole hundredths for the period; 0 when not set, in hundredths of the salon currency */
                 commissionGrosze: number;

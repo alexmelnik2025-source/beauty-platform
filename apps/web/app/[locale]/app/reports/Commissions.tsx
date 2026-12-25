@@ -16,6 +16,11 @@ function parsePercent(text: string): number | null | undefined {
   return percent <= 100 ? percent : undefined;
 }
 
+/** V18: steps by monthly revenue are edited in the business app; here they are only shown. */
+type StaffRates = StaffCommissions['staff'][number] & {
+  ratePlan?: { steps: { percent: number }[] };
+};
+
 type Field = 'services' | 'products';
 type Draft = Record<Field, string>;
 
@@ -40,7 +45,7 @@ export function Commissions({
   const canView =
     report.scope === 'location' && (session.role === 'owner' || session.role === 'manager');
   const canSet = session.role === 'owner';
-  const [list, setList] = useState<StaffCommissions['staff'] | null>(null);
+  const [list, setList] = useState<StaffRates[] | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [saving, setSaving] = useState('');
   const [saved, setSaved] = useState('');
@@ -55,18 +60,21 @@ export function Commissions({
    * percents is said under that specialist's row. The box stays only for a list that failed to load.
    */
   const [rowError, setRowError] = useState<{ staffId: string; text: string } | null>(null);
-  const base = `/v1/organizations/${session.orgId}/locations/${session.location.id}/reports/commissions`;
+  const base = `/v1/organizations/${session.orgId}/locations/${session.location.id}/reports`;
 
   const typed = (percent: number) =>
     new Intl.NumberFormat(localeTag, { maximumFractionDigits: 1, useGrouping: false }).format(
       percent,
     );
 
-  function show(next: StaffCommissions) {
-    setList(next.staff);
+  const range = (steps: { percent: number }[]) =>
+    `${typed(steps[0]!.percent)}–${typed(steps[steps.length - 1]!.percent)}%`;
+
+  function show(staff: StaffRates[]) {
+    setList(staff);
     setDrafts(
       Object.fromEntries(
-        next.staff.map((s) => [
+        staff.map((s) => [
           s.staffId,
           {
             services: s.commissionPercent === null ? '' : typed(s.commissionPercent),
@@ -80,9 +88,9 @@ export function Commissions({
   useEffect(() => {
     if (!canView) return;
     let live = true;
-    api<StaffCommissions>(base)
+    api<{ staff: StaffRates[] }>(`${base}/rate-steps`)
       .then((next) => {
-        if (live) show(next);
+        if (live) show(next.staff);
       })
       .catch((err: unknown) => {
         if (live) setError(errorText(t, err));
@@ -98,35 +106,57 @@ export function Commissions({
   async function save(staffId: string) {
     if (!canSet) return;
     const draft = drafts[staffId] ?? { services: '', products: '' };
+    const stepped = !!list?.find((s) => s.staffId === staffId)?.ratePlan;
     const commissionPercent = parsePercent(draft.services);
     const productCommissionPercent = parsePercent(draft.products);
     setError('');
     setRowError(null);
     setSaved('');
-    if (commissionPercent === undefined) return setBad({ staffId, field: 'services' });
+    if (!stepped && commissionPercent === undefined) return setBad({ staffId, field: 'services' });
     if (productCommissionPercent === undefined) return setBad({ staffId, field: 'products' });
     setBad(null);
     setSaving(staffId);
     try {
-      show(
-        await api<StaffCommissions>(`${base}/${staffId}`, {
-          method: 'PUT',
+      const next = await api<StaffCommissions>(`${base}/commissions/${staffId}`, {
+        method: 'PUT',
+        body: {
+          ...(stepped ? {} : { commissionPercent }),
           // An empty products' field is 0 — no commission on products.
-          body: { commissionPercent, productCommissionPercent: productCommissionPercent ?? 0 },
-        }),
-      );
+          productCommissionPercent: productCommissionPercent ?? 0,
+        },
+      });
+      // The answer has no steps: keep the ones already read.
+      show(next.staff.map((s) => ({ ...list?.find((old) => old.staffId === s.staffId), ...s })));
       setSaved(staffId);
       onSaved();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'VALIDATION_ERROR') {
         setBad({ staffId, field: 'services' });
       } else setRowError({ staffId, text: errorText(t, err) });
+      if (err instanceof ApiError && err.code === 'COMMISSION_STEPS_SET') {
+        // The steps were set in the app after this page was opened: show them instead of the field.
+        const fresh = await api<{ staff: StaffRates[] }>(`${base}/rate-steps`).catch(() => null);
+        if (fresh) {
+          show(fresh.staff);
+          setDrafts((next) => ({
+            ...next,
+            [staffId]: { services: next[staffId]?.services ?? '', products: draft.products },
+          }));
+        }
+      }
     } finally {
       setSaving('');
     }
   }
 
-  function field(s: StaffCommissions['staff'][number], key: Field) {
+  function field(s: StaffRates, key: Field) {
+    if (key === 'services' && s.ratePlan) {
+      return (
+        <span>
+          {t.reports.commissionServices} {range(s.ratePlan.steps)}
+        </span>
+      );
+    }
     if (!canSet) {
       const percent = key === 'services' ? s.commissionPercent : s.productCommissionPercent;
       return (

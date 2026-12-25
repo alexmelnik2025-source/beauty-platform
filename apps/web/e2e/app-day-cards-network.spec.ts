@@ -159,7 +159,7 @@ test('a slow commissions request can be retried from the report', async ({ page 
   const section = page.getByTestId('report-commissions');
   const open = section.getByRole('button', { name: t.reports.commissionsSet });
   let reads = 0;
-  await page.route(`**${base}/reports/commissions`, async (route) => {
+  await page.route(`**${base}/reports/rate-steps`, async (route) => {
     if (++reads === 1) {
       await expect(open).toBeDisabled();
       await open.dispatchEvent('click');

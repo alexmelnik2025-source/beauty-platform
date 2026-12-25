@@ -1378,6 +1378,7 @@ export const en: Dictionary = {
     commissionsView: 'View commissions',
     commissionsSet: 'Set commissions',
     commissionsHide: 'Hide commissions',
+    commissionStepsSet: 'This specialist has a percentage by revenue. Change it in “Team & hours”.',
     commissionsSetHint:
       'From 0 to 100, e.g. 40 or 42.5. Empty — no commission. Only the owner and managers see this; a specialist who can see their own results sees only theirs.',
     commissionServices: 'Services',

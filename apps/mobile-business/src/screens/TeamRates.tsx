@@ -1,15 +1,21 @@
+import { readRates, saveRates, type TeamRatesData } from '../rateStepsApi';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, View } from 'react-native';
-import { ApiError, type BusinessApi, type Locale, type StaffCommissions } from '../api';
+import { ApiError, type BusinessApi, type Locale } from '../api';
 import { withNetworkTimeout } from './HistoryScreen';
 import {
   commissionChanges,
   parsePercent,
+  parseSteps,
+  serviceRateLabel,
+  type StepDraft,
   percentInput,
   percentText,
   rateFields,
   type RateDraft,
 } from '../commissions';
+import { RateProgress, RateSteps } from './RateSteps';
+import { rateStepWords } from './rateStepWords';
 import { errorText } from '../errors';
 import { FormField } from '../formFields';
 import { FormScrollView } from '../FormScrollView';
@@ -20,12 +26,13 @@ import type { SalonChoice } from './SalonsScreen';
 
 type Rate = keyof RateDraft;
 type Props = {
-  person: StaffCommissions['staff'][number];
+  hasPlans: boolean;
+  person: TeamRatesData['staff'][number];
   api: BusinessApi;
   salon: SalonChoice;
   t: Dictionary;
   locale: Locale;
-  onSaved: (result: StaffCommissions) => void;
+  onSaved: (result: TeamRatesData) => void;
 };
 
 export function TeamRates(props: Props) {
@@ -33,47 +40,56 @@ export function TeamRates(props: Props) {
   const [editing, edit] = useState<Rate | null>(null);
   if (salon.role === 'staff') return null;
   return (
-    <Card>
-      <Text role="heading" aria-level={2} style={styles.name}>
-        {t.team.earns}
-      </Text>
-      {rateFields.map((field) => {
-        const label = field === 'commissionPercent' ? t.team.services : t.team.products;
-        const percent = person[field];
-        const value = percent == null ? '—' : percentText(percent, locale);
-        const row = (
-          <>
-            <Text style={styles.label}>{label}</Text>
-            <Text style={styles.name}>{value}</Text>
-          </>
-        );
-        return salon.role === 'owner' ? (
-          <Pressable
-            key={field}
-            accessibilityRole="button"
-            accessibilityLabel={label + ' ' + value}
-            style={styles.row}
-            onPress={() => edit(field)}
-          >
-            {row}
-            <Text aria-hidden style={styles.arrow}>
-              ›
-            </Text>
-          </Pressable>
-        ) : (
-          <View key={field} style={styles.row}>
-            {row}
-          </View>
-        );
-      })}
-      {editing && salon.role === 'owner' && (
-        <RateSheet {...props} initial={editing} close={() => edit(null)} />
-      )}
-    </Card>
+    <>
+      <RateProgress person={person} locale={locale} currency={salon.currency} />
+      <Card>
+        <Text role="heading" aria-level={2} style={styles.name}>
+          {t.team.earns}
+        </Text>
+        {rateFields.map((field) => {
+          const label = field === 'commissionPercent' ? t.team.services : t.team.products;
+          const percent = person[field];
+          const value =
+            field === 'commissionPercent'
+              ? serviceRateLabel(person, locale)
+              : percent == null
+                ? '—'
+                : percentText(percent, locale);
+          const row = (
+            <>
+              <Text style={styles.label}>{label}</Text>
+              <Text style={styles.name}>{value}</Text>
+            </>
+          );
+          return salon.role === 'owner' ? (
+            <Pressable
+              key={field}
+              accessibilityRole="button"
+              accessibilityLabel={label + ' ' + value}
+              style={styles.row}
+              onPress={() => edit(field)}
+            >
+              {row}
+              <Text aria-hidden style={styles.arrow}>
+                ›
+              </Text>
+            </Pressable>
+          ) : (
+            <View key={field} style={styles.row}>
+              {row}
+            </View>
+          );
+        })}
+        {editing && salon.role === 'owner' && (
+          <RateSheet {...props} initial={editing} close={() => edit(null)} />
+        )}
+      </Card>
+    </>
   );
 }
 
 function RateSheet({
+  hasPlans,
   person,
   salon,
   api,
@@ -87,31 +103,71 @@ function RateSheet({
     commissionPercent: percentInput(person.commissionPercent, locale),
     productCommissionPercent: percentInput(person.productCommissionPercent ?? 0, locale),
   });
+  const w = rateStepWords[locale];
+  const services = initial === 'commissionPercent';
+  const [stepped, setStepped] = useState(!!person.ratePlan);
+  const [whole, choose] = useState(person.ratePlan?.wholeMonth ?? true);
+  const [rows, setRows] = useState<StepDraft[]>(
+    () =>
+      person.ratePlan?.steps.map((step) => ({
+        from: String(step.fromGrosze / 100).replace('.', locale === 'en' ? '.' : ','),
+        percent: percentInput(step.percent, locale),
+      })) ?? [
+        { from: '0', percent: draft.commissionPercent },
+        { from: '', percent: '' },
+      ],
+  );
+  const [attempted, attempt] = useState(false);
+  const parsed = parseSteps(rows);
+  const invalid = attempted && parsed.error;
   const [error, setError] = useState<{ field: Rate; message: string }>();
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
   const result = commissionChanges(person, draft);
+  const fields = services
+    ? (['commissionPercent'] as const)
+    : person.ratePlan
+      ? (['productCommissionPercent'] as const)
+      : rateFields;
+  const change =
+    services && stepped
+      ? parsed.steps
+        ? { ratePlan: { steps: parsed.steps, wholeMonth: whole } }
+        : undefined
+      : services && person.ratePlan
+        ? { commissionPercent: parsePercent(draft.commissionPercent) }
+        : result.change;
+  const unchanged =
+    change &&
+    ('ratePlan' in change
+      ? person.ratePlan?.wholeMonth === whole &&
+        person.ratePlan.steps.length === change.ratePlan.steps.length &&
+        change.ratePlan.steps.every((step, index) => {
+          const saved = person.ratePlan!.steps[index]!;
+          return step.percent === saved.percent && step.fromGrosze === saved.fromGrosze;
+        })
+      : !Object.keys(change).length);
   const dismiss = () => {
     if (!writing.current) close();
   };
   async function save() {
     if (writing.current || salon.role !== 'owner') return;
-    if (result.invalid)
+    if (services && stepped && parsed.error) return attempt(true);
+    if (!(services && stepped) && result.invalid)
       return setError({ field: result.invalid, message: t.reports.commissionInvalid });
+    if (!change) return;
     writing.current = true;
     setBusy(true);
     setError(undefined);
     try {
-      let updated: StaffCommissions;
+      let updated: TeamRatesData;
       try {
-        updated = await withNetworkTimeout(
-          api.setCommission(salon.orgId, salon.locationId, person.staffId, result.change),
-        );
+        updated = await withNetworkTimeout(saveRates(api, salon, person.staffId, change, hasPlans));
       } catch (e) {
         if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) throw e;
         // A missing response does not tell us whether the server applied the change.
         commissionsCache.clear(salon);
-        updated = await withNetworkTimeout(api.commissions(salon.orgId, salon.locationId));
+        updated = await withNetworkTimeout(readRates(api, salon));
       }
       commissionsCache.set(salon, updated);
       onSaved(updated);
@@ -120,7 +176,7 @@ function RateSheet({
       commissionsCache.clear(salon);
       setError({
         field:
-          result.change.commissionPercent !== undefined
+          services || result.change?.commissionPercent !== undefined
             ? 'commissionPercent'
             : 'productCommissionPercent',
         message: errorText(e, t) || t.error.network,
@@ -165,42 +221,110 @@ function RateSheet({
           <FormScrollView contentContainerStyle={styles.content}>
             <View style={styles.handle} />
             <Text role="heading" style={styles.title}>
-              {t.team.earns} {person.displayName}
+              {services
+                ? fill(w.title, { name: person.displayName })
+                : t.team.earns + ' ' + person.displayName}
             </Text>
-            <View style={styles.fields}>
-              {rateFields.map((field) => {
-                const label = field === 'commissionPercent' ? t.team.services : t.team.products;
-                return (
-                  <View key={field} style={styles.field}>
-                    <Text style={styles.caption}>{label}</Text>
-                    <View>
-                      <FormField
-                        accessibilityLabel={label + ' %'}
-                        autoFocus={initial === field}
-                        selectTextOnFocus
-                        keyboardType="decimal-pad"
-                        value={draft[field]}
-                        editable={!busy}
-                        style={styles.input}
-                        error={error?.field === field ? error.message : undefined}
-                        onChangeText={(value) => {
-                          setDraft((current) => ({ ...current, [field]: value }));
-                          setError(undefined);
-                        }}
-                      />
-                      <Text pointerEvents="none" aria-hidden style={styles.suffix}>
-                        %
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-            <View style={styles.example}>{rateFields.map(example)}</View>
+            {services && (
+              <View style={styles.modes}>
+                {[false, true].map((on) => (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: stepped === on }}
+                    key={String(on)}
+                    disabled={busy}
+                    style={[styles.mode, stepped === on && { backgroundColor: colors.ink }]}
+                    onPress={() => {
+                      if (on && !stepped && !rows[0]!.percent)
+                        setRows([
+                          { from: '0', percent: draft.commissionPercent },
+                          ...rows.slice(1),
+                        ]);
+                      setStepped(on);
+                      setError(undefined);
+                      attempt(false);
+                    }}
+                  >
+                    <Text style={[styles.modeLabel, stepped === on && { color: colors.card }]}>
+                      {on ? w.stepped : w.fixed}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            {services && stepped ? (
+              <RateSteps
+                rows={rows}
+                update={(items) => {
+                  setRows(items);
+                  setError(undefined);
+                }}
+                choose={choose}
+                whole={whole}
+                steps={parsed.steps}
+                currency={salon.currency}
+                locale={locale}
+                busy={busy}
+                label={t.team.services}
+                error={
+                  invalid
+                    ? {
+                        index: invalid.index,
+                        field: invalid.field === 'from' ? 'from' : 'percent',
+                        message:
+                          invalid.field === 'from'
+                            ? w.invalid
+                            : invalid.field === 'higher'
+                              ? w.higher
+                              : t.reports.commissionInvalid,
+                      }
+                    : error
+                      ? { index: 0, field: 'percent', message: error.message }
+                      : undefined
+                }
+              />
+            ) : (
+              <>
+                <View style={styles.fields}>
+                  {fields.map((field) => {
+                    const label = field === 'commissionPercent' ? t.team.services : t.team.products;
+                    return (
+                      <View key={field} style={styles.field}>
+                        {!services && <Text style={styles.caption}>{label}</Text>}
+                        <View>
+                          <FormField
+                            accessibilityLabel={label + ' %'}
+                            autoFocus={initial === field}
+                            selectTextOnFocus
+                            keyboardType="decimal-pad"
+                            value={draft[field]}
+                            editable={!busy}
+                            style={styles.input}
+                            error={error?.field === field ? error.message : undefined}
+                            onChangeText={(value) => {
+                              setDraft((current) => ({ ...current, [field]: value }));
+                              setError(undefined);
+                            }}
+                          />
+                          <Text pointerEvents="none" aria-hidden style={styles.suffix}>
+                            %
+                          </Text>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+                {services ? (
+                  <Text style={styles.hint}>{w.hint}</Text>
+                ) : (
+                  <View style={styles.example}>{fields.map(example)}</View>
+                )}
+              </>
+            )}
             <Button
               label={t.reports.commissionSave}
               busy={busy}
-              disabled={!!result.change && !Object.keys(result.change).length}
+              disabled={unchanged}
               onPress={() => void save()}
             />
           </FormScrollView>
@@ -211,6 +335,16 @@ function RateSheet({
 }
 
 const styles = StyleSheet.create({
+  modes: { backgroundColor: colors.background, padding: 4, borderRadius: 16, flexDirection: 'row' },
+  mode: {
+    flex: 1,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  modeLabel: { color: colors.ink, fontWeight: '700', fontSize: 16, textAlign: 'center' },
+  hint: { fontSize: 15, color: colors.muted },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

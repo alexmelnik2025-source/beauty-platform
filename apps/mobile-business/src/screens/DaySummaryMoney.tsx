@@ -1,3 +1,4 @@
+import { rateStepWords } from './rateStepWords';
 import { useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -78,6 +79,7 @@ export function DaySummaryMoney({
         a.servicePay,
         person ? percentText(person.commissionPercent ?? 0, locale) : visitCount(a.visits, locale),
       )}
+      {a.monthTopUp > 0 && row(rateStepWords[locale].topUp, a.monthTopUp)}
       {row(
         w.fromProducts,
         a.productPay,

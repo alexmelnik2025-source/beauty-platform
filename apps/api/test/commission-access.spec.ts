@@ -48,6 +48,21 @@ it('only the owner can change either commission, even with report and team permi
     }
     for (const body of [{ commissionPercent: null }, { productCommissionPercent: 90 }])
       await ctx.http().put(url).set(user.auth).send(body).expect(403);
+    for (const body of [
+      { commissionPercent: null },
+      { productCommissionPercent: 90 },
+      {
+        ratePlan: {
+          wholeMonth: true,
+          steps: [
+            { fromGrosze: 0, percent: 45 },
+            { fromGrosze: 10000, percent: 50 },
+          ],
+        },
+      },
+    ]) {
+      await ctx.http().patch(url).set(user.auth).send(body).expect(403);
+    }
   }
   const after = await ctx.http().get(list).set(owner.auth).expect(200);
   expect(after.body).toEqual(saved.body);

@@ -17,10 +17,11 @@ import {
 import type { Location, PaymentMethod, Prisma } from '../generated/prisma/client';
 import type { InstantRange, LocalInterval } from '../scheduling/slots';
 import { commissionGrosze, permilleToPercent } from './commissions.service';
+import { periodRates } from './rate-steps';
 import { occupancy, occupancyPercent } from './occupancy';
 import { ownerEarnings, payouts, servicesRanking, timeSeries } from './earnings';
 import { visitTender } from './visit-tender';
-import type { DaySummary, SalonReport } from './reports.responses';
+import type { DaySummary, DayMoneyResponse, SalonReport } from './reports.responses';
 import type { ReportQuery } from './reports.schemas';
 import { payoutCsv } from './payout-csv';
 import { productsCsv } from './products-csv';
@@ -267,6 +268,7 @@ export class ReportsService {
       clients: 0,
       newClients: 0,
     };
+    const serviceMonths = new Map<string, Map<string, number>>();
     const staff = new Map<string, Counts & { id: string; displayName: string; name: string }>();
     const services = new Map<string, Counts & { id: string; name: string }>();
     // Task 256: the same by price-list category; '' = services without a category.
@@ -388,6 +390,10 @@ export class ReportsService {
         }
         if (a.paidAt) {
           const paid = a.priceGrosze - a.discountGrosze;
+          const month = localDate.slice(0, 7);
+          const amounts = serviceMonths.get(a.staff.id) ?? new Map<string, number>();
+          amounts.set(month, (amounts.get(month) ?? 0) + paid);
+          serviceMonths.set(a.staff.id, amounts);
           if (client) client.revenueGrosze += paid;
           for (const t of targets) {
             t.paid++;
@@ -449,15 +455,27 @@ export class ReportsService {
       ).map((s) => [s.id, s]),
     );
 
-    const staffRows = [...staff.values()].sort(byRevenue);
-    // RP (08.12): what each specialist is paid out and what stays with the owner; owner
-    // 08.12.2026: with commission on the products credited to them.
-    const payoutRows = payouts(
-      staffRows.map((s) => ({
+    const rateFor = await periodRates(
+      this.prisma,
+      locationId,
+      [...staff.keys()],
+      tz,
+      query.from,
+      query.to,
+    );
+    const staffRows = [...staff.values()].sort(byRevenue).map((s) => {
+      const rates = commissions.get(s.id);
+      const fixed = rates?.commissionPermille ?? null;
+      const pay = rateFor.period(s.id, fixed, serviceMonths.get(s.id) ?? new Map());
+      return {
         ...s,
-        commissionPermille: commissions.get(s.id)?.commissionPermille ?? null,
-        productCommissionPermille: commissions.get(s.id)?.productCommissionPermille ?? 0,
-      })),
+        commissionPermille: pay ? pay.permille : fixed,
+        commissionGrosze: pay ? pay.commission : commissionGrosze(s.revenueGrosze, fixed),
+        productCommissionPermille: rates?.productCommissionPermille ?? 0,
+      };
+    });
+    const payoutRows = payouts(
+      staffRows,
       unpaidTips,
       new Map(products.staff.map((s) => [s.id, s.totalGrosze])),
     );
@@ -479,6 +497,8 @@ export class ReportsService {
           paid,
           cancelledByClient,
           cancelledBySalon,
+          commissionPermille,
+          commissionGrosze,
         }) => ({
           id,
           displayName,
@@ -488,11 +508,8 @@ export class ReportsService {
           paid,
           cancelledByClient,
           cancelledBySalon,
-          commissionPercent: permilleToPercent(commissions.get(id)?.commissionPermille ?? null),
-          commissionGrosze: commissionGrosze(
-            revenueGrosze,
-            commissions.get(id)?.commissionPermille ?? null,
-          ),
+          commissionPercent: permilleToPercent(commissionPermille),
+          commissionGrosze,
         }),
       ),
       services: [...services.values()]
@@ -1511,7 +1528,7 @@ export class ReportsService {
         cancelledBy: true,
         cancelledAt: true,
         customer: { select: { name: true } },
-        staff: { select: { displayName: true, commissionPermille: true } },
+        staff: { select: { id: true, displayName: true, commissionPermille: true } },
         service: { select: { name: true, category: { select: { name: true } } } },
         productSales: {
           where: staffIds ? ownSales(staffIds) : undefined,
@@ -1521,9 +1538,28 @@ export class ReportsService {
       },
       orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
     });
+    const rates = await periodRates(
+      this.prisma,
+      locationId,
+      [...new Set(rows.map((a) => a.staff.id))],
+      location.timezone,
+      query.from,
+      query.to,
+    );
+    const running = new Map<string, number>();
     const csv = visitsCsv(
       rows.map((a) => {
         const local = instantToLocal(a.startAt.getTime(), location.timezone);
+        const paid = a.priceGrosze - a.discountGrosze;
+        let commission = a.paidAt ? commissionGrosze(paid, a.staff.commissionPermille) : null;
+        if (a.paidAt && a.status === 'completed') {
+          const month = local.date.slice(0, 7);
+          const key = a.staff.id + month;
+          const before = running.get(key) ?? 0;
+          const pay = rates.calculate(a.staff.id, month, paid, before);
+          if (pay) commission = pay.commission;
+          running.set(key, before + paid);
+        }
         const cancelled =
           a.status === 'cancelled' && a.cancelledAt
             ? instantToLocal(a.cancelledAt.getTime(), location.timezone)
@@ -1547,10 +1583,7 @@ export class ReportsService {
           tierDiscountGrosze: a.tierDiscountGrosze,
           happyHourGrosze:
             a.listPriceGrosze === null ? 0 : Math.max(0, a.listPriceGrosze - a.priceGrosze),
-          commissionGrosze:
-            a.paidAt === null
-              ? null
-              : commissionGrosze(a.priceGrosze - a.discountGrosze, a.staff.commissionPermille),
+          commissionGrosze: commission,
           productsGrosze: a.productSales.reduce(
             (sum, p) => sum + p.quantity * p.unitPriceGrosze,
             0,
@@ -2035,7 +2068,8 @@ export class ReportsService {
     userId: string,
     locationId: string,
     date: string,
-  ): Promise<DaySummary> {
+    withSteps = false,
+  ): Promise<DayMoneyResponse> {
     const location = await this.access.readable(m, locationId);
     const own = m.role === 'staff';
     if (own && !m.permissions.viewOwnEarnings) throw forbidden();
@@ -2155,16 +2189,28 @@ export class ReportsService {
     }
     // RP (08.12): the commission of the day's services after discounts (as in the report), the
     // payout with the tips, and what stays in the salon (services + products − commissions).
+    const rateFor = await periodRates(
+      this.prisma,
+      locationId,
+      [...staff.keys()],
+      location.timezone,
+      date,
+      date,
+    );
     const rows = [...staff.values()]
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((row) => {
         const services = row.services.reduce((sum, item) => sum + item.amountGrosze, 0);
         const rates = permille.get(row.id);
-        const commission = commissionGrosze(services, rates?.commissionPermille ?? null) ?? 0;
+        const fixed = rates?.commissionPermille ?? null;
+        const pay = rateFor.calculate(row.id, date.slice(0, 7), services);
+        const commission = pay ? (pay.commission ?? 0) : (commissionGrosze(services, fixed) ?? 0);
         const productCommission =
           commissionGrosze(row.productsGrosze, rates?.productCommissionPermille ?? 0) ?? 0;
         return {
           ...row,
+          commissionPercent: permilleToPercent(pay ? pay.permille : fixed),
+          ...(withSteps && pay?.topUp ? { monthTopUpGrosze: pay.topUp } : {}),
           commissionGrosze: commission,
           productCommissionGrosze: productCommission,
           payoutGrosze: commission + productCommission + (unpaidTips.get(row.id) ?? 0),

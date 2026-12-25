@@ -88,10 +88,13 @@ export const ReportTeam = memo(function ReportTeam({ report, r, locale, money }:
                       {fill(r.payoutDetail, {
                         count: String(payout.servicesCount),
                         revenue: money(payout.revenueGrosze),
+                        // No percent beside an amount that steps by monthly revenue gave.
                         percent:
-                          payout.commissionPercent === null
-                            ? r.commissionNone
-                            : `${percentText(payout.commissionPercent, locale)} = ${money(payout.commissionGrosze)}`,
+                          payout.commissionPercent !== null
+                            ? `${percentText(payout.commissionPercent, locale)} = ${money(payout.commissionGrosze)}`
+                            : payout.commissionGrosze
+                              ? money(payout.commissionGrosze)
+                              : r.commissionNone,
                         payout: money(payout.payoutGrosze),
                         tips: money(payout.tipsGrosze),
                       })}

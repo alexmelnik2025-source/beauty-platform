@@ -1339,6 +1339,246 @@ describe('salon report', () => {
     await ctx.http().get(commissions).set(other.auth).expect(404);
   });
 
+  it('uses only paid services for monthly steps, protects history and reconciles daily payouts', async () => {
+    const url = base + '/reports/commissions';
+    const set = (body: object) =>
+      ctx
+        .http()
+        .patch(url + '/' + kasiaId)
+        .set(owner.auth)
+        .send(body);
+    const day = (date: string, auth = owner.auth) =>
+      ctx
+        .http()
+        .get(base + '/reports/day-summary')
+        .set(auth)
+        .query({ date, withSteps: 1 })
+        .expect(200);
+    const first = today.slice(0, 7) + '-01';
+    const previous = addDays(first, -1);
+    const second = addDays(first, 1);
+    const third = addDays(second, 1);
+    await set({ commissionPercent: 40, productCommissionPercent: 10 }).expect(200);
+    await visit({ date: previous, status: 'completed', paid: true });
+    const sale = await visit({
+      date: first,
+      status: 'completed',
+      paid: true,
+      discountGrosze: 1000,
+      tipGrosze: 500,
+    });
+    await ctx.prisma.productSale.create({
+      data: { locationId, appointmentId: sale, name: 'Pomada', quantity: 1, unitPriceGrosze: 5000 },
+    });
+    await visit({ date: first, status: 'completed' });
+    await visit({ date: second, status: 'completed', paid: true });
+    await visit({ date: third, status: 'completed', paid: true });
+    const steps = [
+      { fromGrosze: 0, percent: 45 },
+      { fromGrosze: 10000, percent: 50 },
+      { fromGrosze: 15000, percent: 55 },
+    ];
+    const ratePlan = { wholeMonth: true, steps };
+    for (const invalid of [
+      steps.slice(1),
+      steps.slice(0, 1),
+      [steps[0], steps[0]],
+      [steps[0], { fromGrosze: 100, percent: 44 }],
+    ]) {
+      await set({ ratePlan: { wholeMonth: true, steps: invalid } }).expect(400);
+    }
+    await set({ ratePlan, commissionPercent: 30 }).expect(400);
+    await ctx
+      .http()
+      .patch(url + '/' + kasiaId)
+      .set(kasiaUser.auth)
+      .send({ ratePlan })
+      .expect(403);
+    const saved = await set({ ratePlan }).expect(200);
+    expect(saved.body.staff[0]).toMatchObject({ ratePlan, productCommissionPercent: 10 });
+    expect(saved.body.staff[1]).not.toHaveProperty('ratePlan');
+    const standard = await ctx.http().get(url).set(owner.auth).expect(200);
+    expect(registeredResponseSchema('StaffCommissions').safeParse(standard.body).success).toBe(
+      true,
+    );
+    const ordinary = await ctx
+      .http()
+      .get(base + '/reports/day-summary')
+      .set(owner.auth)
+      .query({ date: second })
+      .expect(200);
+    expect(registeredResponseSchema('DaySummary').safeParse(ordinary.body).success).toBe(true);
+    expect(ordinary.body.staff[0].commissionGrosze).toBe(5100);
+    expect((await day(previous)).body.staff[0]).toMatchObject({
+      commissionPercent: 40,
+      commissionGrosze: 3200,
+    });
+    const a = (await day(first)).body.staff[0];
+    const b = (await day(second)).body.staff[0];
+    const c = (await day(third)).body.staff[0];
+    expect(a).toMatchObject({
+      commissionPercent: 45,
+      commissionGrosze: 3150,
+      productCommissionGrosze: 500,
+    });
+    expect(b).toMatchObject({
+      commissionPercent: 55,
+      commissionGrosze: 5100,
+      monthTopUpGrosze: 700,
+      payoutGrosze: 5100,
+    });
+    expect(c).not.toHaveProperty('monthTopUpGrosze');
+    const month = await report(owner.auth, { from: first, to: third }).expect(200);
+    expect(month.body.payouts[0].commissionGrosze).toBe(12650);
+    expect(month.body.payouts[0].payoutGrosze).toBe(
+      a.payoutGrosze + b.payoutGrosze + c.payoutGrosze,
+    );
+    expect(
+      (await report(owner.auth, { from: second, to: second }).expect(200)).body.staff[0]
+        .commissionGrosze,
+    ).toBe(5100);
+    await ctx
+      .http()
+      .get(base + '/reports/rate-steps')
+      .set(kasiaUser.auth)
+      .expect(403);
+    await ctx.prisma.membership.update({
+      where: { id: kasiaMembershipId },
+      data: { permissionOverrides: { viewOwnEarnings: true } },
+    });
+    const mine = await ctx
+      .http()
+      .get(base + '/reports/rate-steps')
+      .set(kasiaUser.auth)
+      .expect(200);
+    expect(mine.body.staff).toEqual([
+      expect.objectContaining({
+        staffId: kasiaId,
+        ratePlan,
+        monthServicesGrosze: today === first ? 7000 : today === second ? 15000 : 23000,
+      }),
+    ]);
+    expect((await day(second, kasiaUser.auth)).body.staff[0].monthTopUpGrosze).toBe(700);
+    await set({ ratePlan: { steps, wholeMonth: false } }).expect(200);
+    const marginal = (await day(second)).body.staff[0];
+    expect(marginal).toMatchObject({ commissionPercent: 55, commissionGrosze: 3850 });
+    expect(marginal).not.toHaveProperty('monthTopUpGrosze');
+    expect(
+      (await report(owner.auth, { from: first, to: third }).expect(200)).body.payouts[0]
+        .commissionGrosze,
+    ).toBe(11400);
+    await set({ commissionPercent: 45 }).expect(200);
+    expect((await day(second)).body.staff[0].commissionGrosze).toBe(3600);
+    expect((await day(previous)).body.staff[0].commissionGrosze).toBe(3200);
+  });
+
+  it('the fixed commission route never removes a step plan; the steps route still can', async () => {
+    const url = base + '/reports/commissions';
+    const put = (body: object, staffId = kasiaId) =>
+      ctx
+        .http()
+        .put(url + '/' + staffId)
+        .set(owner.auth)
+        .send(body);
+    const patch = (body: object) =>
+      ctx
+        .http()
+        .patch(url + '/' + kasiaId)
+        .set(owner.auth)
+        .send(body);
+    const kasia = async () =>
+      (
+        await ctx
+          .http()
+          .get(base + '/reports/rate-steps')
+          .set(owner.auth)
+          .expect(200)
+      ).body.staff[0];
+    const ratePlan = {
+      wholeMonth: false,
+      steps: [
+        { fromGrosze: 0, percent: 45 },
+        { fromGrosze: 10000, percent: 55 },
+      ],
+    };
+    await patch({ ratePlan }).expect(200);
+
+    // An old form always sends the first step's percent along with the products' one.
+    const saved = await put({ commissionPercent: 45, productCommissionPercent: 12 }).expect(200);
+    expect(registeredResponseSchema('StaffCommissions').safeParse(saved.body).success).toBe(true);
+    expect(await kasia()).toMatchObject({ ratePlan, productCommissionPercent: 12 });
+    const audit = await ctx.prisma.auditLog.findFirst({
+      where: { action: 'staff.commission_set' },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(audit?.metadata).toEqual({ fields: ['productCommissionPercent'] });
+
+    // Another flat percent (or none) is refused as a whole: the products' percent stays too.
+    for (const commissionPercent of [50, null]) {
+      const refused = await put({ commissionPercent, productCommissionPercent: 20 }).expect(409);
+      expect(refused.body.error.code).toBe('COMMISSION_STEPS_SET');
+      expect(await kasia()).toMatchObject({ ratePlan, productCommissionPercent: 12 });
+    }
+    await put({ commissionPercent: 30 }, olaId).expect(200);
+
+    // The steps' own screen switches back to one percent; the old form then works as before.
+    await patch({ commissionPercent: 45 }).expect(200);
+    expect(await kasia()).not.toHaveProperty('ratePlan');
+    await put({ commissionPercent: 50 }).expect(200);
+    expect(await kasia()).toMatchObject({ commissionPercent: 50, productCommissionPercent: 12 });
+  });
+
+  it('shows a percent next to the commission only when that percent gives the amount', async () => {
+    const rate = (body: object) =>
+      ctx
+        .http()
+        .patch(base + '/reports/commissions/' + kasiaId)
+        .set(owner.auth)
+        .send(body)
+        .expect(200);
+    const first = today.slice(0, 7) + '-01';
+    const previous = addDays(first, -1);
+    const second = addDays(first, 1);
+    const shown = async (from: string, to: string) => {
+      const { body } = await report(owner.auth, { from, to }).expect(200);
+      expect(registeredResponseSchema('SalonReport').safeParse(body).error).toBeUndefined();
+      const [staff] = body.staff;
+      const [payout] = body.payouts;
+      expect([payout.commissionPercent, payout.commissionGrosze]).toEqual([
+        staff.commissionPercent,
+        staff.commissionGrosze,
+      ]);
+      const csv = await ctx
+        .http()
+        .get(base + '/reports/payout-csv')
+        .query({ from, to, locale: 'en' })
+        .set(owner.auth)
+        .expect(200);
+      const cells = csv.text.split('\r\n')[1]!.split(';');
+      return [payout.commissionPercent, payout.commissionGrosze, cells[4], cells[5]];
+    };
+    await rate({ commissionPercent: 40 });
+    for (const date of [previous, first, second])
+      await visit({ date, status: 'completed', paid: true });
+    const steps = [
+      { fromGrosze: 0, percent: 45 },
+      { fromGrosze: 10000, percent: 55 },
+    ];
+
+    // 100 zł × 45% + 60 zł × 55%: neither percent gives 78 zł.
+    await rate({ ratePlan: { wholeMonth: false, steps } });
+    expect(await shown(first, second)).toEqual([null, 7800, '', '78.00']);
+    expect(await shown(first, first)).toEqual([45, 3600, '45', '36.00']);
+    // Two months with different rates.
+    expect(await shown(previous, first)).toEqual([null, 6800, '', '68.00']);
+    expect(await shown(previous, previous)).toEqual([40, 3200, '40', '32.00']);
+
+    // The whole month at 55%; the day that crosses the threshold also brings the top-up.
+    await rate({ ratePlan: { wholeMonth: true, steps } });
+    expect(await shown(first, second)).toEqual([55, 8800, '55', '88.00']);
+    expect(await shown(second, second)).toEqual([null, 5200, '', '52.00']);
+  });
+
   it('"CSV wypłat": commission, tips and the total by specialist, owners only (task 391)', async () => {
     await ctx.prisma.staffMember.update({
       where: { id: kasiaId },

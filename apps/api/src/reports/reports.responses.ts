@@ -60,7 +60,9 @@ export const salonReportSchema = responseSchema(
           commissionPercent: z
             .number()
             .nullable()
-            .describe('Task 373: the specialist\'s "Prowizja" (e.g. 45.5); null = not set'),
+            .describe(
+              'Task 373: the specialist\'s "Prowizja" (e.g. 45.5); null = not set, or no single percent gives commissionGrosze (steps by monthly revenue)',
+            ),
           commissionGrosze: money(
             'Task 373: revenue × commission, rounded to whole hundredths; tips not included',
           ).nullable(),
@@ -722,7 +724,12 @@ export const salonReportSchema = responseSchema(
           name: z.string(),
           servicesCount: z.number().int().describe('Visits that took place'),
           revenueGrosze: money('What their paid visits brought (price minus discounts)'),
-          commissionPercent: z.number().nullable().describe('null = commission not set'),
+          commissionPercent: z
+            .number()
+            .nullable()
+            .describe(
+              'null = not set, or no single percent gives commissionGrosze (steps by monthly revenue)',
+            ),
           commissionGrosze: money(
             'revenue × commission, rounded once to whole hundredths for the period; 0 when not set',
           ),
@@ -948,3 +955,14 @@ export const daySummarySchema = responseSchema(
   }),
 );
 export type DaySummary = z.infer<typeof daySummarySchema>;
+
+// Internal salon views opt in to the additional compensation details.
+export type TeamRatesResponse = {
+  staff: (StaffCommissionsResponse['staff'][number] & {
+    ratePlan?: import('./reports.schemas').RateChange['ratePlan'];
+    monthServicesGrosze?: number;
+  })[];
+};
+export type DayMoneyResponse = Omit<DaySummary, 'staff'> & {
+  staff: (DaySummary['staff'][number] & { monthTopUpGrosze?: number })[];
+};

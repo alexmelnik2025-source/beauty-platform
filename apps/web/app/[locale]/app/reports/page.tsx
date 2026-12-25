@@ -593,9 +593,12 @@ export default function ReportsPage() {
                           n: String(p.servicesCount),
                           revenue: money(p.revenueGrosze),
                           commission:
-                            p.commissionPercent === null
-                              ? t.reports.commissionNone
-                              : `${percentText(p.commissionPercent)} = ${money(p.commissionGrosze)}`,
+                            // No percent beside an amount that steps by monthly revenue gave.
+                            p.commissionPercent !== null
+                              ? `${percentText(p.commissionPercent)} = ${money(p.commissionGrosze)}`
+                              : p.commissionGrosze
+                                ? money(p.commissionGrosze)
+                                : t.reports.commissionNone,
                           tips: money(p.tipsGrosze),
                         })}
                         {/* Owner 08.12.2026: the commission on the products sold at the visits. */}

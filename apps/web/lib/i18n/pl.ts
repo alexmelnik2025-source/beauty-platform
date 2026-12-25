@@ -236,6 +236,8 @@ export const pl = {
       'Klient ma zaplanowane wizyty — najpierw je odwołaj, potem usuń dane.',
     CUSTOMER_ANONYMIZED: 'Dane tego klienta zostały już usunięte.',
     CUSTOMER_EMAIL_EXISTS: 'Klient z tym e-mailem już istnieje.',
+    COMMISSION_STEPS_SET:
+      'Ten specjalista ma procent według obrotu. Zmienisz go w aplikacji salonu: „Zespół i grafik”.',
     CATEGORY_NAME_TAKEN: 'Taka nazwa już istnieje.',
     INVITATION_EXPIRED: 'To zaproszenie jest nieaktualne.',
     EMAIL_MISMATCH: 'Zaloguj się na adres, na który przyszło zaproszenie.',

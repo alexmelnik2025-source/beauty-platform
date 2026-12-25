@@ -1,6 +1,8 @@
+import { readRates, type TeamRatesData } from '../rateStepsApi';
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { ActionError } from './BookingLinkScreen';
+import { RateProgress } from './RateSteps';
 import { Portfolio } from './ProfilePhotos';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
@@ -35,6 +37,7 @@ type ProfileProps = {
   t: Dictionary;
   salon: SalonChoice;
   staffId: string;
+  canViewEarnings?: boolean;
   onBack: () => void;
 };
 export function ProfileScreen(props: ProfileProps) {
@@ -55,6 +58,21 @@ function StaffProfile(props: ProfileProps) {
   const { api, t, salon, staffId, onBack } = props;
   const p = t.profile;
   const cacheKey = JSON.stringify([salonSelectionKey(salon), staffId]);
+  const [rate, setRate] = useState<TeamRatesData['staff'][number]>();
+  useEffect(() => {
+    if (!props.canViewEarnings || salon.role !== 'staff') return;
+    let active = true;
+    readRates(api, salon)
+      .then((data) => {
+        if (active) setRate(data.staff.find((s) => s.staffId === staffId));
+      })
+      .catch(() => {
+        if (active) setRate(undefined);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, salon, staffId, props.canViewEarnings]);
   const [me, setMe] = useState<StaffList[number] | null>(null);
   const [edits, setEdits, clearSubmittedEdits] = useFormDraft<LanguageEdits>(
     `profile.${salon.orgId}.${salon.locationId}.${staffId}.languages`,
@@ -159,6 +177,9 @@ function StaffProfile(props: ProfileProps) {
             )}
             <Text style={styles.muted}>{salonChoiceName(salon)}</Text>
           </Card>
+          {props.canViewEarnings && rate && (
+            <RateProgress person={rate} locale={props.locale} currency={salon.currency} />
+          )}
           <Text nativeID="profile-languages-label" style={styles.section}>
             {p.languages}
           </Text>
