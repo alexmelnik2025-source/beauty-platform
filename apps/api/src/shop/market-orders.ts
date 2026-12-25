@@ -4,7 +4,6 @@ import { AppException, notFound } from '../common/app-exception';
 import { sameEmail } from '../common/same-email';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { requireLots } from './cosmetic-stock';
 import { changed, current, lock, settleBasket, touch } from './market-basket';
 import type {
   BasketOrderInput,
@@ -144,21 +143,15 @@ export class MarketOrdersService {
         const { offer, pickupAt } = group[0]!;
         const { location } = offer;
         const { sellerId } = offer.sellerOffer!;
-        const items = [];
-        for (const { item, offer } of group) {
-          const plan = market.requireMarketCosmetics
-            ? await requireLots(tx, offer.id, item.quantity, market)
-            : undefined;
-          items.push({
-            productId: offer.id,
-            sellerId,
-            name: offer.name,
-            quantity: item.quantity,
-            unitPriceGrosze: offer.priceGrosze,
-            currency: market.currency,
-            lotAllocations: plan ? { create: plan.parts } : undefined,
-          });
-        }
+        const items = group.map(({ item, offer }) => ({
+          id: randomUUID(),
+          productId: offer.id,
+          sellerId,
+          name: offer.name,
+          quantity: item.quantity,
+          unitPriceGrosze: offer.priceGrosze,
+          currency: market.currency,
+        }));
         const { id } = await this.shipping.insert(tx, location, {
           id: randomUUID(),
           clientOrderId,
@@ -173,7 +166,13 @@ export class MarketOrdersService {
           currency: market.currency,
           shippingGrosze: 0,
           totalGrosze: items.reduce((sum, i) => sum + i.quantity * i.unitPriceGrosze, 0),
-          items: { create: items },
+          items: { createMany: { data: items } },
+        });
+        // Planned under the locks above.
+        await tx.lotAllocation.createMany({
+          data: group.flatMap(({ lots }, index) =>
+            (lots?.parts ?? []).map((part) => ({ ...part, orderItemId: items[index]!.id })),
+          ),
         });
         parts.push({ id, salon: location, statusUrl: this.shipping.url(id) });
       }
