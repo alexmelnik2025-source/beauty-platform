@@ -232,10 +232,19 @@ export async function forgetOrders(tx: Tx, email: string, organizationId: string
         city: null,
       },
     });
+  const clientOrderIds = rows.flatMap((o) => o.clientOrderId ?? []);
   await tx.shopOrderMail.deleteMany({
     where: {
-      orderId: { in: rows.map((o) => o.id) },
       recipient: sameText(email),
+      OR: [
+        { orderId: { in: rows.map((o) => o.id) } },
+        // The confirmation is queued on just one part, but links to every part.
+        // Match two status links (SQL LIKE) to keep single-part updates from other salons.
+        {
+          order: { clientOrderId: { in: clientOrderIds } },
+          text: { contains: '/public/shop/orders/%/public/shop/orders/' },
+        },
+      ],
     },
   });
   // A code asked for and never used.
@@ -245,7 +254,7 @@ export async function forgetOrders(tx: Tx, email: string, organizationId: string
   // The order itself forgets the client with the last part that knew them.
   await tx.clientOrder.updateMany({
     where: {
-      id: { in: rows.flatMap((o) => o.clientOrderId ?? []) },
+      id: { in: clientOrderIds },
       parts: { none: { personId: { not: null } } },
     },
     data: { personId: null, idempotencyKey: null },
