@@ -7,6 +7,7 @@ import { LEGAL_KEYS, salonForm, type SalonForm, type LegalKey } from '../salon';
 
 type Values = SalonForm & { email: string };
 export type SalonEdits = Partial<Values>;
+export type StoredSalonEdits = SalonEdits & { reviewedTerms?: Pick<Values, LegalKey> };
 type TextKey =
   | 'name'
   | 'addressLine'
@@ -61,17 +62,28 @@ export class SalonDraft {
     return Object.fromEntries(Array.from(this.changed, (key) => [key, this.values[key]]));
   }
 
-  afterConflict(location: Location) {
+  get storedEdits(): StoredSalonEdits {
     const edits = this.edits;
-    // Enabling bookings must be confirmed again if the terms changed
-    // since the owner reviewed them. Keep all typed fields.
+    if (!edits.onlineBookingEnabled) return edits;
+    const { bookingTerms, privacyPolicy } = this.saved;
+    return { ...edits, reviewedTerms: { bookingTerms, privacyPolicy } };
+  }
+
+  static restore(location: Location, stored: StoredSalonEdits | null) {
+    const saved = settingsForm(location);
+    const { reviewedTerms, ...edits } = stored ?? {};
+    // Older drafts have no record of the terms the owner reviewed.
     if (
       edits.onlineBookingEnabled &&
-      LEGAL_KEYS.some((key) => this.saved[key] !== (location[key] ?? ''))
+      LEGAL_KEYS.some((key) => reviewedTerms?.[key] !== saved[key])
     ) {
       delete edits.onlineBookingEnabled;
     }
-    return new SalonDraft(settingsForm(location), edits);
+    return new SalonDraft(saved, edits);
+  }
+
+  afterConflict(location: Location) {
+    return SalonDraft.restore(location, this.storedEdits);
   }
 
   afterSave(submitted: Values, location: Location) {

@@ -73,7 +73,7 @@ import {
   matchesSettings,
   drinkPhotos,
   useSalonValue,
-  type SalonEdits,
+  type StoredSalonEdits,
 } from './SalonDraft';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { locationCache } from './MessagesScreen';
@@ -207,7 +207,7 @@ export function SalonScreen(props: {
   const [uploading, setUploading] = useState(false);
 
   const lifetime = useScreenLifetime(salon);
-  const [previousEdits, rememberEdits] = useFormDraft<SalonEdits | null>(
+  const [previousEdits, rememberEdits] = useFormDraft<StoredSalonEdits | null>(
     `salon.settings.${salon.locationId}`,
     null,
   );
@@ -258,7 +258,7 @@ export function SalonScreen(props: {
       );
       if (signal.aborted) return;
       setLocation(saved);
-      setDraft(new SalonDraft(settingsForm(saved), editsToRestore.current));
+      setDraft(SalonDraft.restore(saved, editsToRestore.current));
       if (editsToRestore.current) {
         editsToRestore.current = null;
         rememberEdits(null);
@@ -442,6 +442,19 @@ export function SalonScreen(props: {
 
   const showErrorBySave = dirty && section === 'details';
 
+  const leaveProfile = useCallback(
+    (open: () => void) => {
+      if (busy || photoWrite.current) return;
+      if (draft?.dirty) rememberEdits(draft.storedEdits);
+      open();
+    },
+    [busy, draft, rememberEdits],
+  );
+
+  function profileLink(open?: () => void) {
+    return open && (() => leaveProfile(open));
+  }
+
   const goBack = useCallback(() => {
     if (busy || photoWrite.current) return;
     if (section) {
@@ -449,10 +462,9 @@ export function SalonScreen(props: {
       setError('');
       setInfo('');
     } else {
-      if (draft?.dirty) rememberEdits(draft.edits);
-      onBack();
+      leaveProfile(onBack);
     }
-  }, [section, busy, draft, rememberEdits, onBack]);
+  }, [section, busy, leaveProfile, onBack]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -895,8 +907,7 @@ export function SalonScreen(props: {
         backLabel={t.navigation.settings}
         onBack={goBack}
         onTeam={() => {
-          if (draft?.dirty) rememberEdits(draft.edits);
-          props.openPercents?.();
+          if (props.openPercents) leaveProfile(props.openPercents);
         }}
       />
     );
@@ -935,15 +946,15 @@ export function SalonScreen(props: {
             {(showAllSteps ? stepKeys : [nextStep]).map((key) => {
               const open =
                 key === 'images' || key === 'services'
-                  ? props.openServices
+                  ? profileLink(props.openServices)
                   : key === 'hours' || key === 'portraits' || key === 'portfolio'
-                    ? props.openTeam
+                    ? profileLink(props.openTeam)
                     : () => setSection(key === 'cover' || key === 'salon' ? 'photos' : 'details');
               return (
                 <Button
                   key={key}
                   kind="link"
-                  disabled={!open}
+                  disabled={!open || busy}
                   label={(steps[key] ? '✓ ' : '○ ') + t.salonProfile[key]}
                   a11yLabel={
                     (steps[key] ? t.setup.doneLabel : t.setup.todoLabel) +
@@ -1118,6 +1129,12 @@ export function SalonScreen(props: {
                     onChange={(country) => {
                       const choice = countries.find((c) => c.country === country);
                       if (!choice) return;
+                      if (country !== form.country) {
+                        draft.change(
+                          'timezone',
+                          country === location?.country ? location.timezone : choice.timezone,
+                        );
+                      }
                       draft.change('country', country);
                       draft.change(
                         'currency',
