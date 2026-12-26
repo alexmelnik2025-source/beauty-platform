@@ -1,14 +1,29 @@
 'use client';
 
-import { createContext, useContext, type ReactNode } from 'react';
-import { DICTIONARIES, type Locale } from './locales';
+import { useSelectedLayoutSegment } from 'next/navigation';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { DASHBOARD_LOCALES, DICTIONARIES, type Locale } from './locales';
 import type { Dict } from './pl';
 
 export * from './locales';
 
 const I18nContext = createContext<{ locale: Locale; t: Dict } | null>(null);
 
-export function I18nProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
+export function I18nProvider({
+  locale: requested,
+  children,
+}: {
+  locale: Locale;
+  children: ReactNode;
+}) {
+  const dashboard = useSelectedLayoutSegment() === 'app';
+  const locale = dashboard && !DASHBOARD_LOCALES.includes(requested) ? 'en' : requested;
+
+  // The root layout sets lang from the URL, including client-only languages.
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
   return (
     <I18nContext.Provider value={{ locale, t: DICTIONARIES[locale] }}>
       {children}
