@@ -528,10 +528,11 @@ export class ShippingService {
           };
       if (!previous[action.status].includes(order.status))
         throw new AppException(409, 'INVALID_ORDER_STATUS', 'Invalid order transition');
-      // The expiry job may not have cancelled this pickup yet.
+      // The expiry job may not have cancelled this pickup yet: do not invite the client to a
+      // closed one. A client already at the counter can still be served.
       if (
         order.pickupAt &&
-        action.status !== 'cancelled' &&
+        action.status === 'accepted' &&
         expiresAt(order.pickupAt, location) <= Date.now()
       )
         throw new AppException(409, 'INVALID_ORDER_STATUS', 'Pickup is closed');

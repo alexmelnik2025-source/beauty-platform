@@ -1112,7 +1112,7 @@ describe('pickup without an appointment', () => {
     ['2024-03-30T10:00:00+01:00', '2024-03-31T10:00:00+02:00'],
     ['2024-10-26T10:00:00+02:00', '2024-10-27T10:00:00+01:00'],
   ])(
-    'closes salon pickup actions at the local deadline after %s before the expiry job runs',
+    'does not call a pickup ready past the local deadline after %s, but still hands it over',
     async (pickupAt, due) => {
       const ready = (await create().expect(201)).body.id;
       const waiting = (await create().expect(201)).body.id;
@@ -1133,11 +1133,11 @@ describe('pickup without an appointment', () => {
           change(ready, { status: 'delivered' }),
           change(waiting, { status: 'accepted' }),
         ]);
-        expect(results.map((r) => r.status)).toEqual([409, 409]);
+        expect(results.map((r) => r.status)).toEqual([200, 409]);
         expect(await ctx.prisma.shopOrderMail.count()).toBe(emails);
-        expect(await ctx.prisma.productSale.count()).toBe(0);
-        expect(await ctx.prisma.stockMovement.count({ where: { kind: 'sale' } })).toBe(0);
-        expect(await ctx.app.get(ReservationsService).expireOverdue(new Date(due))).toBe(2);
+        expect(await ctx.prisma.productSale.count()).toBe(1);
+        expect(await ctx.prisma.stockMovement.count({ where: { kind: 'sale' } })).toBe(1);
+        expect(await ctx.app.get(ReservationsService).expireOverdue(new Date(due))).toBe(1);
       } finally {
         clock.mockRestore();
       }
