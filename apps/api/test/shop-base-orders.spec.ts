@@ -1,4 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APP_CONFIG } from '../src/config/config';
+import { SecretBox } from '../src/shop/integrations/secret-box';
+import { BaseApi } from '../src/shop/integrations/base-api';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import { BaseOrdersService, MAX_ORDER_FAILS } from '../src/shop/integrations/base-orders.service';
@@ -532,6 +535,125 @@ describe('"Zamówienia do Base" (task Q4, part 5)', () => {
     expect(
       (await ctx.http().get(integrations).set(owner.auth).expect(200)).body.orders.failing,
     ).toBe(0);
+  });
+
+  it('finds the original order even after the customer changed email', async () => {
+    await turnOn({ enabled: true, newStatusId: '502' }).expect(200);
+    const visit = await book(10);
+    await putAside(visit.token);
+    loseAnswer = true;
+    expect(await push()).toBe(0);
+    loseAnswer = false;
+    await ctx.prisma.customer.updateMany({
+      where: { email: CLIENT.email },
+      data: { email: 'new@example.com' },
+    });
+    expect(await push()).toBe(1);
+    expect(ordersInBase).toHaveLength(1);
+    expect(await ctx.prisma.productReservation.findFirstOrThrow()).toMatchObject({
+      baseOrderId: '7001',
+    });
+  });
+
+  it.each(['truncated', 'malformed'])('never resends an order after a %s search', async (kind) => {
+    await turnOn({ enabled: true, newStatusId: '502' }).expect(200);
+    await putAside((await book(10)).token);
+    loseAnswer = true;
+    await push();
+    loseAnswer = false;
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const form = new URLSearchParams(String(init?.body));
+      if (form.get('method') !== 'getOrders') return answer(input, init);
+      const { id_from } = JSON.parse(form.get('parameters')!) as { id_from: number };
+      const orders =
+        kind === 'truncated'
+          ? Array.from({ length: 100 }, (_, i) => ({ order_id: id_from + i + 1 }))
+          : undefined;
+      return Response.json({ status: 'SUCCESS', orders });
+    });
+    await push();
+    expect(ordersInBase).toHaveLength(1);
+    expect(await ctx.prisma.productReservation.findFirstOrThrow()).toMatchObject({
+      baseOrderId: null,
+      baseOrderState: 'sending',
+      baseOrderFails: 2,
+    });
+    vi.mocked(fetch).mockImplementation(answer);
+    expect(await push()).toBe(1);
+    expect(ordersInBase).toHaveLength(1);
+  });
+
+  it('stops sending waiting orders when Base is disconnected during the first one', async () => {
+    await turnOn({ enabled: true, newStatusId: '502' }).expect(200);
+    await putAside((await book(10)).token);
+    await putAside((await book(11)).token);
+    const api = ctx.app.get(BaseApi);
+    const add = api.addOrder.bind(api);
+    vi.spyOn(api, 'addOrder').mockImplementationOnce(async (...args) => {
+      const id = await add(...args);
+      await ctx.http().delete(integrations).set(owner.auth).expect(200);
+      return id;
+    });
+    const result = await push();
+    expect(ordersInBase).toHaveLength(1);
+    expect(result).toBe(1);
+    expect(await ctx.prisma.shopSyncRun.count()).toBe(0);
+  });
+
+  it('does not send a second order while another worker is waiting for Base', async () => {
+    await turnOn({ enabled: true, newStatusId: '502' }).expect(200);
+    await putAside((await book(10)).token);
+    const api = ctx.app.get(BaseApi);
+    const other = new BaseOrdersService(
+      ctx.prisma,
+      api,
+      ctx.app.get(SecretBox),
+      ctx.app.get(APP_CONFIG),
+    );
+    const add = api.addOrder.bind(api);
+    vi.spyOn(api, 'addOrder').mockImplementationOnce(async (...args) => {
+      await other.pushDue();
+      return add(...args);
+    });
+    expect(await push()).toBe(1);
+    expect(ordersInBase).toHaveLength(1);
+    expect(methods().filter((m) => m === 'addOrder')).toHaveLength(1);
+  });
+
+  it('keeps a sale made while the warehouse count was on its way from Base', async () => {
+    const visit = await book(10);
+    const past = new Date(Date.now() - 2 * 60 * 60_000);
+    const end = new Date(past.getTime() + 30 * 60_000);
+    await ctx.prisma.appointment.update({
+      where: { id: visit.id },
+      data: { startAt: past, endAt: end, blockedUntil: end, status: 'completed' },
+    });
+    listed = { '9001': { id: 9001, prices: { '105': 65 }, stock: { bl_201: 5 } } };
+    const api = ctx.app.get(BaseApi);
+    const list = api.listProducts.bind(api);
+    vi.spyOn(api, 'listProducts').mockImplementationOnce(async (...args) => {
+      const products = await list(...args);
+      await ctx
+        .http()
+        .post(`${base}/appointments/${visit.id}/products`)
+        .set(owner.auth)
+        .set('Idempotency-Key', 'during-sync')
+        .send({ productId: pomadeId, quantity: 1 })
+        .expect(201);
+      return products;
+    });
+    const response = await ctx
+      .http()
+      .post(integrations + '/sync')
+      .set(owner.auth)
+      .expect(200);
+    expect(response.body.errorCode).toBeNull();
+    expect(await ctx.prisma.productSale.count({ where: { productId: pomadeId } })).toBe(1);
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: pomadeId } })).toMatchObject({
+      stockQuantity: 4,
+      priceGrosze: 6500,
+    });
   });
 
   it('an order whose answer from Base was lost is found there, not made a second time (task 606)', async () => {

@@ -135,12 +135,16 @@ const records = (value: unknown): Json[] =>
   Array.isArray(value) ? value.filter((v): v is Json => !!v && typeof v === 'object') : [];
 
 /** Base sends products as an object keyed by product id. */
-const productMap = (value: unknown): [string, Json][] =>
-  value && typeof value === 'object' && !Array.isArray(value)
-    ? Object.entries(value as Json).filter(
-        (entry): entry is [string, Json] => !!entry[1] && typeof entry[1] === 'object',
-      )
-    : [];
+const productMap = (value: unknown): [string, Json][] => {
+  if (Array.isArray(value) && value.length === 0) return [];
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw baseError('Invalid product list');
+  return Object.entries(value as Json).map(([id, row]) => {
+    if (!row || typeof row !== 'object' || Array.isArray(row))
+      throw baseError('Invalid product data');
+    return [id, row as Json];
+  });
+};
 
 /**
  * Task Q4: the Base (BaseLinker) API, called with the seller's own token. One address, the
@@ -325,16 +329,20 @@ export class BaseApi {
         ...(email ? { filter_email: email } : {}),
       });
       const orders = records(body.orders);
+      if (!Array.isArray(body.orders) || orders.length !== body.orders.length)
+        throw baseError('Invalid order list');
       for (const order of orders) {
         const id = str(order.order_id);
-        if (id && str(order.extra_field_1) === reference) return id;
+        if (!id || !/^\d+$/.test(id)) throw baseError('Invalid order id');
+        if (str(order.extra_field_1) === reference) return id;
       }
       if (orders.length < 100) return null;
       const last = Math.max(...orders.map((o) => num(o.order_id) ?? 0));
-      if (!(last > idFrom)) return null;
+      if (!(last > idFrom)) break;
       idFrom = last + 1;
     }
-    return null;
+    // A truncated search is not proof that addOrder failed. Leave it pending.
+    throw baseError('Incomplete order search');
   }
 
   /** Task Q4 (part 5): moves an order to another status (handed over, cancelled). */
@@ -363,11 +371,15 @@ export class BaseApi {
     } catch {
       throw baseUnreachable();
     }
-    if (body.status === 'SUCCESS') return body;
+    if (!body || typeof body !== 'object') throw baseUnreachable();
     const code = str(body.error_code) ?? '';
     if (TOKEN_ERRORS.has(code) || response.status === 401 || response.status === 403) {
       throw baseTokenInvalid();
     }
+    // Reject reflected credentials before any fields reach responses, logs or reservations.
+    if (JSON.stringify(body).includes(JSON.stringify(token).slice(1, -1)))
+      throw baseError('Unexpected API token in response');
+    if (response.ok && body.status === 'SUCCESS') return body;
     throw baseError(str(body.error_message) ?? (code || `HTTP ${response.status}`));
   }
 }

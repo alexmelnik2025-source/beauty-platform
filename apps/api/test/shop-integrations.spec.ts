@@ -1,5 +1,7 @@
 import dns from 'node:dns';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BaseOrdersService } from '../src/shop/integrations/base-orders.service';
+import { BaseApi } from '../src/shop/integrations/base-api';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { ShopIntegrationsService } from '../src/shop/integrations/integrations.service';
 import { isPublicAddress } from '../src/shop/integrations/product-photos';
@@ -796,7 +798,221 @@ describe('Renewing prices and stock from Base (part 2)', () => {
     list['9001'].prices = { '105': 59 };
     list['9001'].stock = { bl_201: 7 };
     delete list['9002'];
+    delete (fakeBase.getInventoryProductsData!.products as Record<string, unknown>)['9002'];
   };
+
+  const sync = () => ctx.http().post(`${base}/sync`).set(owner.auth);
+  const stock = () =>
+    ctx.prisma.product.findMany({
+      where: { locationId },
+      select: { stockQuantity: true },
+      orderBy: { externalRef: 'asc' },
+    });
+
+  it('refuses another salon’s location without touching its Base or stock', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const stranger = await signUp(ctx, 'foreign@example.com');
+    const salon = await createOrgWithLocation(ctx, stranger, 'Foreign');
+    const url = `/v1/organizations/${salon.orgId}/locations/${locationId}/shop/integrations/base`;
+    const before = await ctx.prisma.shopIntegration.findFirstOrThrow();
+    calls = [];
+    await fails(
+      ctx
+        .http()
+        .post(url + '/sync')
+        .set(stranger.auth),
+      404,
+      'NOT_FOUND',
+    );
+    await fails(ctx.http().delete(url).set(stranger.auth), 404, 'NOT_FOUND');
+    await fails(
+      ctx
+        .http()
+        .post(url + '/import')
+        .set(stranger.auth)
+        .send({ items: [{ externalId: '9001' }] }),
+      404,
+      'NOT_FOUND',
+    );
+    expect(calls).toEqual([]);
+    expect(await ctx.prisma.shopIntegration.findFirstOrThrow()).toEqual(before);
+    expect(await ctx.prisma.shopSyncRun.count()).toBe(1);
+    expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
+  });
+
+  it('keeps an echoed token out of errors, responses and the stored log', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    fakeBase.getInventoryProductsList = {
+      status: 'ERROR',
+      error_message: 'Rejected header ' + TOKEN,
+    };
+    const error = await ctx
+      .http()
+      .get(base + '/products')
+      .set(owner.auth)
+      .expect(502);
+    const run = await sync().expect(200);
+    const log = await ctx
+      .http()
+      .get(base + '/runs')
+      .set(owner.auth)
+      .expect(200);
+    expect(run.body.errorCode).toBe('BASE_ERROR');
+    for (const body of [error.body, run.body, log.body, await ctx.prisma.shopSyncRun.findMany()]) {
+      expect(JSON.stringify(body)).not.toContain(TOKEN);
+    }
+  });
+
+  it.each(['empty', 'partial', 'broken', 'error'])(
+    'keeps stock when the list is %s',
+    async (kind) => {
+      await connect();
+      await configure();
+      await importBoth();
+      const list = fakeBase.getInventoryProductsList!.products as Record<string, unknown>;
+      if (kind === 'partial') delete list['9002'];
+      if (kind === 'empty') fakeBase.getInventoryProductsList = { products: {} };
+      if (kind === 'broken') fakeBase.getInventoryProductsList = {};
+      if (kind === 'error') fakeBase.getInventoryProductsList = { status: 'ERROR' };
+      const run = await sync().expect(200);
+      expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
+      expect(run.body).toMatchObject({ missing: 0, changed: 0 });
+      expect(await ctx.prisma.stockMovement.count()).toBe(2);
+    },
+  );
+
+  it('does not clear the whole warehouse when even the batch lookup is empty', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    fakeBase.getInventoryProductsList = { products: {} };
+    fakeBase.getInventoryProductsData = { products: {} };
+    const run = await sync().expect(200);
+    expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
+    expect(run.body).toMatchObject({ missing: 0, changed: 0, errorCode: 'BASE_ERROR' });
+  });
+
+  it.each(['empty', 'error'])('does not lose later products on an %s second page', async (kind) => {
+    await connect();
+    await configure();
+    await importBoth();
+    const api = ctx.app.get(BaseApi);
+    const list = api.listProducts.bind(api);
+    const pages = vi.spyOn(api, 'listProducts').mockImplementationOnce(async (...args) => {
+      const [first] = await list(...args);
+      fakeBase.getInventoryProductsList = kind === 'empty' ? { products: {} } : { status: 'ERROR' };
+      return Array.from({ length: 1000 }, (_, i) => ({
+        ...first!,
+        id: i === 0 ? '9001' : String(i),
+      }));
+    });
+    const run = await sync().expect(200);
+    expect(pages).toHaveBeenCalledTimes(2);
+    expect(run.body.errorCode).toBe(kind === 'error' ? 'BASE_ERROR' : null);
+    expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
+    expect(await ctx.prisma.stockMovement.count()).toBe(2);
+  });
+
+  it('admits only one of two simultaneous scheduled renewals', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const service = ctx.app.get(ShopIntegrationsService);
+    const now = new Date();
+    expect((await Promise.all([service.syncDue(now), service.syncDue(now)])).sort()).toEqual([
+      0, 1,
+    ]);
+    expect(await ctx.prisma.shopSyncRun.count({ where: { trigger: 'schedule' } })).toBe(1);
+  });
+
+  it('keeps pieces sold or written off during a repeat import', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const api = ctx.app.get(BaseApi);
+    const read = api.productsData.bind(api);
+    const { id } = await ctx.prisma.product.findFirstOrThrow({
+      where: { externalRef: 'base:307:9001' },
+    });
+    vi.spyOn(api, 'productsData').mockImplementationOnce(async (...args) => {
+      const products = await read(...args);
+      await ctx
+        .http()
+        .post(base.split('/shop/')[0] + '/products/' + id + '/write-off')
+        .set(owner.auth)
+        .send({ quantity: 1 })
+        .expect(200);
+      return products;
+    });
+    await importBoth();
+    expect(await stock()).toEqual([{ stockQuantity: 11 }, { stockQuantity: 3 }]);
+    expect(await ctx.prisma.stockMovement.count({ where: { productId: id } })).toBe(2);
+  });
+
+  it('admits only one of two manual renewals even while orders are being retried', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    let otherStatus: number | undefined;
+    const orders = ctx.app.get(BaseOrdersService);
+    const retry = orders.retryFailed.bind(orders);
+    vi.spyOn(orders, 'retryFailed').mockImplementationOnce(async (id) => {
+      otherStatus = (await sync()).status;
+      await retry(id);
+    });
+    const first = await sync();
+    expect([first.status, otherStatus]).toEqual([200, 409]);
+    expect(await ctx.prisma.shopSyncRun.count({ where: { trigger: 'manual' } })).toBe(1);
+    expect(calls.filter(([method]) => method === 'getInventoryProductsList')).toHaveLength(1);
+  });
+
+  it.each(['sync', 'import'])(
+    'discards the pending %s response after disconnect',
+    async (operation) => {
+      await connect();
+      await configure();
+      await importBoth();
+      const api = ctx.app.get(BaseApi);
+      const disconnect = async () => {
+        await ctx.http().delete(base).set(owner.auth).expect(200);
+        calls = [];
+      };
+      if (operation === 'sync') {
+        changeBase();
+        const list = api.listProducts.bind(api);
+        vi.spyOn(api, 'listProducts').mockImplementationOnce(async (...args) => {
+          const products = await list(...args);
+          await disconnect();
+          return products;
+        });
+      } else {
+        const read = api.productsData.bind(api);
+        vi.spyOn(api, 'productsData').mockImplementationOnce(async (...args) => {
+          const products = await read(...args);
+          await disconnect();
+          return products.map((p) => ({ ...p, stock: { bl_201: 25 } }));
+        });
+      }
+      const response =
+        operation === 'sync'
+          ? await sync()
+          : await ctx
+              .http()
+              .post(base + '/import')
+              .set(owner.auth)
+              .send({ items: [{ externalId: '9001' }] });
+      expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
+      expect(await ctx.prisma.shopSyncRun.count()).toBe(0);
+      expect(await ctx.prisma.stockMovement.count()).toBe(2);
+      expect(response.status).toBe(409);
+      expectError(response.body, 'BASE_NOT_CONNECTED');
+      expect(calls.map(([method]) => method)).toEqual([]);
+    },
+  );
 
   it.each([false, true])(
     'keeps Base ownership across promotion edits (manual price: %s)',
