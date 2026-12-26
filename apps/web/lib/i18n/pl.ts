@@ -232,6 +232,9 @@ export const pl = {
     TOO_LATE_TO_CHANGE: 'Na zmiany online jest już za późno. Zadzwoń do salonu.',
     NO_NEXT_VISIT: 'Nie masz kolejnej wizyty w tym salonie — umów się, a produkt odłożymy.',
     REVIEW_NOT_POSSIBLE: 'Tej wizyty nie można już ocenić.',
+    missingHour: 'Ta godzina nie istnieje z powodu zmiany czasu. Wybierz inną.',
+    checkCalendar:
+      'Zmiany nie zostały zapisane. Sprawdź w kalendarzu, czy poprzedni zapis się udał.',
     IN_THE_PAST: 'Ten czas już minął.',
     HAS_PRODUCT_SALES:
       'Przy tej wizycie sprzedano produkty — najpierw usuń je z listy „Produkty”, potem zmień status.',
