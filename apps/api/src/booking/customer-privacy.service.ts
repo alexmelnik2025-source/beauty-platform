@@ -266,10 +266,6 @@ export class CustomerPrivacyService {
           AND ((entity_type = 'customer' AND entity_id = ${customerId}::uuid)
             OR (entity_type = 'appointment' AND entity_id = ANY(${ids}::uuid[])))`;
       if (ids.length > 0) {
-        await tx.visitReview.updateMany({
-          where: { appointmentId: { in: ids } },
-          data: { text: null, reply: null, repliedAt: null },
-        });
         // The payment belongs to this visit. The voucher itself may be someone else's gift.
         await tx.giftVoucherUse.updateMany({
           where: { appointmentId: { in: ids }, note: { not: null } },

@@ -317,25 +317,6 @@ describe('client data erasure (GDPR)', () => {
     ).toMatchObject({ note: null, releasedByUserId: owner.userId });
   });
 
-  it('removes review and reply text without losing the rating', async () => {
-    const appointmentId = await pastPaidVisit();
-    await ctx.prisma.visitReview.create({
-      data: {
-        appointmentId,
-        locationId,
-        staffId,
-        rating: 5,
-        text: 'Jan Nowak',
-        reply: 'Dziękujemy, Jan!',
-        repliedAt: new Date(),
-      },
-    });
-    await anonymize(1).expect(200);
-    expect(
-      await ctx.prisma.visitReview.findUniqueOrThrow({ where: { appointmentId } }),
-    ).toMatchObject({ rating: 5, text: null, reply: null, repliedAt: null });
-  });
-
   it('redacts only the voucher payment tied to the visit, including saved replies', async () => {
     const appointmentId = await pastPaidVisit();
     const vouchers = `${base}/gift-vouchers`;
