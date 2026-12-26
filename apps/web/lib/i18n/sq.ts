@@ -13,6 +13,7 @@ export const sq: Dict = {
     stockChanged: 'Stoku ka ndryshuar. Kontrolloni sasinë para se të ruani përsëri.',
     saleRefreshFailed: 'Shitja u përditësua. Stoku nuk u rifreskua.',
   },
+  weekdays: ['e hënë', 'e martë', 'e mërkurë', 'e enjte', 'e premte', 'e shtunë', 'e diel'],
   salonCountry: {
     location: 'Shteti i sallonit',
     company: 'Shteti i regjistrimit të kompanisë',

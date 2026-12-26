@@ -13,6 +13,7 @@ export const tr: Dict = {
     stockChanged: 'Stok değişti. Tekrar kaydetmeden önce miktarı kontrol edin.',
     saleRefreshFailed: 'Satış güncellendi. Stok yenilenemedi.',
   },
+  weekdays: ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'],
   salonCountry: {
     location: 'Salonun ülkesi',
     company: 'Şirketin kayıtlı olduğu ülke',
