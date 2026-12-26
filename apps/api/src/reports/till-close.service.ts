@@ -2,12 +2,11 @@ import { deliveredOrders } from './shop-orders';
 import { finishShift, readDay, settlementConflict, type Finish } from './settlement';
 import { changeReminder, ownerDay, shiftReminder, type ReminderAction } from './shift-reminders';
 import { visitTender } from './visit-tender';
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { REQUEST } from '@nestjs/core';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { IDEMPOTENCY_KEY } from '../common/idempotency.interceptor';
 import { AppException, forbidden, notFound } from '../common/app-exception';
-import type { AppRequest, MembershipContext } from '../common/request-context';
+import type { MembershipContext } from '../common/request-context';
 import { isWriteConflict, serializable } from '../common/serializable';
 import type { Location, PaymentMethod, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
@@ -128,7 +127,6 @@ export class TillCloseService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: LocationAccessService,
-    @Inject(REQUEST) private readonly request: AppRequest,
   ) {}
 
   // Re-read the entire snapshot on concurrent confirmations, never just retry the write.
@@ -225,12 +223,13 @@ export class TillCloseService {
     userId: string,
     locationId: string,
     input: TillMovementInput,
+    /** The Idempotency-Key header of the request, when the client sent one. */
+    key?: string,
   ): Promise<TillCloseResponse> {
     const location = await this.access.writable(m, locationId);
     if (input.date > localToday(Date.now(), location.timezone)) {
       throw dayNotStarted();
     }
-    const key = this.request.header('idempotency-key');
     if (key !== undefined && !IDEMPOTENCY_KEY.test(key)) {
       throw new AppException(
         HttpStatus.BAD_REQUEST,
