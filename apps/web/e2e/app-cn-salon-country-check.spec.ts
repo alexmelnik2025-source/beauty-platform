@@ -147,7 +147,13 @@ for (const locale of LOCALES)
         await button(t.salon.save).click();
         await expect(page.getByRole('alert')).toContainText(t.salonCountry.invalid);
         expect(writes).toEqual([
-          { version: 1, country: 'DE', currency: 'EUR', postalCode: '10115' },
+          {
+            version: 1,
+            country: 'DE',
+            currency: 'EUR',
+            postalCode: '10115',
+            timezone: 'Europe/Berlin',
+          },
         ]);
       });
     });

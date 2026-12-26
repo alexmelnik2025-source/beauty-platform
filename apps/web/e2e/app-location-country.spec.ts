@@ -13,7 +13,7 @@ for (const locale of LOCALES)
   for (const width of [320, 390]) {
     test.describe('Salon country ' + locale + ' ' + width, () => {
       test.use({ locale, isMobile: true, viewport: { width, height: 800 } });
-      test('only enabled choices, independent of the time zone, at 130% text', async ({ page }) => {
+      test('only enabled choices, each with its own time zone, at 130% text', async ({ page }) => {
         const t = DICTIONARIES[locale];
         await installAuditSession(page, 'owner');
         await page.route('**' + salonCountriesPath, (route) =>
@@ -67,7 +67,10 @@ for (const locale of LOCALES)
         await expect(page.getByLabel(t.salon.currency + ': EUR')).toBeVisible();
         await button(t.salon.save).click();
         await expect(page.getByRole('alert')).toContainText(t.salonCountry.invalid);
-        expect(writes).toEqual([{ version: 1, country: 'LV', currency: 'EUR' }]);
+        // Task C59: the country brings its time zone, so phone numbers get the right dial code.
+        expect(writes).toEqual([
+          { version: 1, country: 'LV', currency: 'EUR', timezone: 'Europe/Riga' },
+        ]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       });
     });
