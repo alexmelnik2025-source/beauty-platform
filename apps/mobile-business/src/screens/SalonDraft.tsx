@@ -7,7 +7,10 @@ import { LEGAL_KEYS, salonForm, type SalonForm, type LegalKey } from '../salon';
 
 type Values = SalonForm & { email: string };
 export type SalonEdits = Partial<Values>;
-export type StoredSalonEdits = SalonEdits & { reviewedTerms?: Pick<Values, LegalKey> };
+export type StoredSalonEdits = SalonEdits & {
+  originals?: SalonEdits;
+  reviewedTerms?: Pick<Values, LegalKey>;
+};
 type TextKey =
   | 'name'
   | 'addressLine'
@@ -47,10 +50,15 @@ export class SalonDraft {
   private listeners = new Set<() => void>();
   private changed = new Set<keyof Values>();
 
+  get hasConflict() {
+    return Array.from(this.changed).some((key) => !sameField(key, this.original, this.saved));
+  }
+
   public values: Values;
   constructor(
     private readonly saved: Values,
     edits?: SalonEdits | null,
+    private readonly original: Values = saved,
   ) {
     this.values = { ...saved, ...edits };
     if (edits) {
@@ -63,7 +71,12 @@ export class SalonDraft {
   }
 
   get storedEdits(): StoredSalonEdits {
-    const edits = this.edits;
+    // A reopened draft will use the latest server version. Remember the
+    // baseline only for edited fields so unrelated web edits stay mergeable.
+    const originals = Object.fromEntries(
+      Array.from(this.changed, (key) => [key, this.original[key]]),
+    );
+    const edits = { ...this.edits, originals };
     if (!edits.onlineBookingEnabled) return edits;
     const { bookingTerms, privacyPolicy } = this.saved;
     return { ...edits, reviewedTerms: { bookingTerms, privacyPolicy } };
@@ -71,7 +84,7 @@ export class SalonDraft {
 
   static restore(location: Location, stored: StoredSalonEdits | null) {
     const saved = settingsForm(location);
-    const { reviewedTerms, ...edits } = stored ?? {};
+    const { reviewedTerms, originals, ...edits } = stored ?? {};
     // Older drafts have no record of the terms the owner reviewed.
     if (
       edits.onlineBookingEnabled &&
@@ -79,11 +92,12 @@ export class SalonDraft {
     ) {
       delete edits.onlineBookingEnabled;
     }
-    return new SalonDraft(saved, edits);
+    return new SalonDraft(saved, edits, { ...saved, ...originals });
   }
 
   afterConflict(location: Location) {
-    return SalonDraft.restore(location, this.storedEdits);
+    // The caller already presents the version conflict.
+    return SalonDraft.restore(location, { ...this.storedEdits, originals: undefined });
   }
 
   afterSave(submitted: Values, location: Location) {

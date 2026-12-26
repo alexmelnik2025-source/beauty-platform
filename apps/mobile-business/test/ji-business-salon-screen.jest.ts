@@ -69,7 +69,12 @@ jest.mock('react-native', () => ({
   TextInput: MockText,
   ActivityIndicator: () => null,
 }));
-jest.mock('expo-image-picker', () => ({}));
+const pickPhotos = jest.fn<() => Promise<unknown>>();
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: () => pickPhotos() }));
+jest.mock('../src/screens/ProfilePhotos', () => ({
+  ...jest.requireActual<object>('../src/screens/ProfilePhotos'),
+  Thumbnail: MockText,
+}));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaProvider: MockView,
   SafeAreaView: MockView,
@@ -358,6 +363,8 @@ it('changes the time zone with the country before normalizing a local phone', as
   await press(t.salon.country);
   await press(t.salon.choiceChange + ': ' + t.salonCountry.location);
   await press(prague.name);
+  expect(control(t.salon.currency + ': CZK')).toBeDefined();
+  expect([...mounted].some((p) => p.children === t.salon.phone + ' · +420')).toBe(true);
   await press('‹ ' + t.navigation.settings);
   await press(t.navigation.salonDetails);
   edit(t.salon.phone, '601 123 456');
@@ -423,3 +430,121 @@ it.each(['services', 'hours'] as const)(
     expect(control(t.salon.city)).toMatchObject({ value: 'Łódź' });
   },
 );
+
+it('stops a restored draft before it overwrites the same field changed on the web', async () => {
+  const { api, t, open, salon } = setup();
+  await open();
+  await press(t.navigation.salonDetails);
+  edit(t.salon.name, 'Mobile');
+  await press('‹ ' + t.navigation.settings);
+  await press(t.salon.back);
+  act(() => root.render(null));
+  locationCache.clear(salon);
+  api.location.mockResolvedValueOnce({ ...location, name: 'Web', version: 4 });
+  await open();
+  await press(t.navigation.salonDetails);
+  await press(t.salon.save);
+  expect(api.updateLocation).not.toHaveBeenCalled();
+  expect(alerts()).toContain(t.salon.changedMeanwhile);
+  expect(control(t.salon.name)).toMatchObject({ value: 'Mobile' });
+  await press(t.navigation.discard);
+  expect(control(t.salon.name)).toMatchObject({ value: 'Web' });
+});
+
+it('keeps a reverted field when the lost response confirmed two changes', async () => {
+  const { api, t, open } = setup();
+  await open();
+  await press(t.navigation.salonDetails);
+  const city = 'Łódź';
+  const name = 'Studio Plus';
+  edit(t.salon.name, name);
+  edit(t.salon.city, city);
+  api.updateLocation.mockRejectedValueOnce(new TypeError('offline'));
+  const save = control(t.salon.save).onPress!;
+  await act(async () => {
+    save();
+    save();
+  });
+  expect(api.updateLocation).toHaveBeenCalledTimes(1);
+  edit(t.salon.name, location.name);
+  const saved = { ...location, name, city, version: 4 };
+  api.locations.mockResolvedValueOnce([saved]);
+  api.location.mockResolvedValueOnce(saved);
+  await press(t.salon.save);
+  expect(control(t.salon.name)).toMatchObject({ value: location.name });
+  expect(api.updateLocation).toHaveBeenCalledTimes(1);
+  api.updateLocation.mockResolvedValueOnce({ ...saved, name: location.name, version: 5 });
+  await press(t.salon.save);
+  expect(api.updateLocation).toHaveBeenLastCalledWith('org', 'loc', 4, { name: location.name });
+});
+
+it('rejects a 20 MB image and resumes a capped batch after the fifth upload fails', async () => {
+  const { api, t, open } = setup();
+  const photos: { id: string; url: string }[] = [];
+  const upload = jest.fn(async () => {
+    if (upload.mock.calls.length === 5) throw new TypeError('offline');
+    const id = String(photos.length);
+    photos.push({ id, url: '/' + id });
+    return photos[photos.length - 1]!;
+  });
+  Object.assign(api, {
+    salonPhotos: async () => [...photos],
+    addSalonPhoto: upload,
+    absoluteUrl: (url: string) => url,
+  });
+  const fetchImage = jest.spyOn(globalThis, 'fetch').mockImplementation(
+    async (uri) =>
+      ({
+        blob: async () => ({ type: 'image/jpeg', size: uri === 'large' ? 20 * 1024 * 1024 : 1024 }),
+      }) as Response,
+  );
+  try {
+    await open();
+    await press(t.salon.photos);
+    pickPhotos.mockResolvedValueOnce({ assets: [{ uri: 'large' }] });
+    await press(t.salon.photoAdd);
+    expect(alerts()).toContain(t.salon.photoTooLarge);
+    expect(upload).not.toHaveBeenCalled();
+    pickPhotos.mockResolvedValueOnce({
+      assets: Array.from({ length: 12 }, (_, i) => ({ uri: String(i) })),
+    });
+    await press(t.salon.photoAdd);
+    expect(photos).toHaveLength(4);
+    expect(alerts()).toContain(t.error.network);
+    await press(t.day.refresh);
+    expect(photos).toHaveLength(10);
+    expect(fetchImage.mock.calls.map(([uri]) => uri)).toEqual([
+      'large',
+      '0',
+      '1',
+      '2',
+      '3',
+      '4',
+      '4',
+      '5',
+      '6',
+      '7',
+      '8',
+      '9',
+    ]);
+  } finally {
+    fetchImage.mockRestore();
+  }
+});
+
+it('keeps the save action reachable for long input at 320 px and 200% text', async () => {
+  const { t, open } = setup('ru');
+  await open();
+  await press(t.navigation.salonDetails);
+  for (const [label, text, limit] of [
+    [t.salon.name, 'Я'.repeat(120), 100],
+    [t.salon.description, 'д'.repeat(5000), 1000],
+    [t.salon.address, 'Рынок 1\nКорпус 2\nЭтаж 3', 200],
+  ] as const) {
+    const input = control(label);
+    expect(input).toMatchObject({ maxLength: limit, multiline: true });
+    edit(label, text.slice(0, limit));
+    expect(control(label)).toMatchObject({ value: text.slice(0, limit) });
+  }
+  expect(control(t.salon.save)).toMatchObject({ disabled: false });
+});
