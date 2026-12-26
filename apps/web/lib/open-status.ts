@@ -4,7 +4,14 @@
  * days — from the weekly table. The same logic lives in apps/mobile-client/src/salon.ts.
  */
 import { fill } from './i18n/locales';
-import { toLocal } from './time';
+import {
+  addDays,
+  clockToMinutes as minutes,
+  isLocalTime,
+  minutesToClock,
+  toLocal,
+  zonedToInstant,
+} from './time';
 
 interface Interval {
   start: string;
@@ -17,10 +24,27 @@ export type OpenStatus =
   | { kind: 'opensLater'; inDays: number; weekday: number; at: string }
   | { kind: 'closed' };
 
-const minutes = (clock: string) => {
-  const [h, m] = clock.split(':').map(Number) as [number, number];
-  return h * 60 + m;
-};
+// A spring gap can swallow a whole interval. Clamp either boundary inside
+// the gap to the first real minute, matching the API's wall-clock comparison.
+function actualHours(intervals: Interval[], date: string, zone: string) {
+  const exists = (minute: number) =>
+    isLocalTime(zonedToInstant(date, minute, zone), date, minute, zone);
+  function boundary(clock: string) {
+    let low = minutes(clock);
+    let high = 1440;
+    if (low === high || exists(low)) return clock;
+    while (high - low > 1) {
+      const mid = Math.floor((low + high) / 2);
+      if (exists(mid)) high = mid;
+      else low = mid;
+    }
+    return minutesToClock(high);
+  }
+  return intervals
+    .map(({ start, end }) => ({ start: boundary(start), end: boundary(end) }))
+    .filter((i) => minutes(i.start) < minutes(i.end))
+    .sort((a, b) => minutes(a.start) - minutes(b.start));
+}
 
 /**
  * @param today today's real hours, or null when they are not known for `date` (then the weekly
@@ -30,13 +54,15 @@ const minutes = (clock: string) => {
 export function openStatus(
   today: { date: string; intervals: Interval[] } | null,
   weekly: { weekday: number; intervals: Interval[] }[],
-  now: { date: string; weekday: number; minute: number },
+  now: { date: string; weekday: number; minute: number; timeZone: string },
 ): OpenStatus {
   const weekdayHours = (weekday: number) =>
     weekly.find((d) => d.weekday === weekday)?.intervals ?? [];
-  const hours = [
-    ...(today && today.date === now.date ? today.intervals : weekdayHours(now.weekday)),
-  ].sort((a, b) => minutes(a.start) - minutes(b.start));
+  const hours = actualHours(
+    today?.date === now.date ? today.intervals : weekdayHours(now.weekday),
+    now.date,
+    now.timeZone,
+  );
   const current = hours.find((i) => minutes(i.start) <= now.minute && now.minute < minutes(i.end));
   if (current) {
     // Hours that continue without a break (one specialist until 14:00, the next from 14:00).
@@ -50,7 +76,7 @@ export function openStatus(
   if (later) return { kind: 'opensToday', at: later.start };
   for (let inDays = 1; inDays <= 7; inDays++) {
     const weekday = ((now.weekday - 1 + inDays) % 7) + 1;
-    const first = [...weekdayHours(weekday)].sort((a, b) => minutes(a.start) - minutes(b.start))[0];
+    const first = actualHours(weekdayHours(weekday), addDays(now.date, inDays), now.timeZone)[0];
     if (first) return { kind: 'opensLater', inDays, weekday, at: first.start };
   }
   return { kind: 'closed' };
@@ -61,7 +87,7 @@ export function salonNow(timeZone: string, instant = Date.now()) {
   const now = toLocal(instant, timeZone);
   const [y, m, d] = now.date.split('-').map(Number) as [number, number, number];
   const weekday = ((new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7) + 1;
-  return { date: now.date, weekday, minute: now.minute };
+  return { timeZone, date: now.date, weekday, minute: now.minute };
 }
 
 /** "Otwarte · do 20:00" and the like, in the reader's language. */
