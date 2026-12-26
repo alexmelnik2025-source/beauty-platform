@@ -16,7 +16,7 @@ export const profileWords: Record<
     favorites: 'salons and products',
     settings: 'Settings',
     summary: 'Visit summary by email',
-    consents: 'Consents',
+    consents: 'Consent',
   },
   uk: {
     bonuses: 'у ваших салонах',
