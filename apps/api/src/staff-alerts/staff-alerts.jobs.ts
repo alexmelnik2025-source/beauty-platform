@@ -1,12 +1,13 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { NotificationData } from '../common/system.responses';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import type { Prisma, StaffAlertSettings } from '../generated/prisma/client';
+import { Prisma, type StaffAlertSettings } from '../generated/prisma/client';
 import { HALF_HOUR, pendingShifts } from '../reports/shift-reminders';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
 import type { AlertType } from './alert-push';
 import {
+  alertMembership,
   dueMonth,
   MonthlyReports,
   statementOf,
@@ -224,7 +225,7 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
             userId: { not: null },
             user: {
               memberships: {
-                some: { organizationId: location.organizationId, status: 'active' },
+                some: alertMembership(location.organizationId, location.id),
               },
             },
           },
@@ -543,10 +544,15 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
    * tell about the same product.
    */
   async lowStock(locationIds: string[], now: Date): Promise<number> {
+    // The shop holds units for visits, pickups and deliveries. Use the same free
+    // quantity to arm, claim and display the alert, including after a hold is released.
+    const free = Prisma.sql`GREATEST(0, product.stock_quantity - COALESCE(
+      (SELECT SUM(h.quantity) FROM stock_hold h WHERE h.product_id = product.id), 0
+    ))::int`;
     await this.prisma.$executeRaw`
       UPDATE product SET low_stock_notified_at = NULL
       FROM location l WHERE product.location_id = l.id AND low_stock_notified_at IS NOT NULL
-        AND (COALESCE(low_stock_at, l.shop_low_stock_at) IS NULL OR stock_quantity IS NULL OR stock_quantity > COALESCE(low_stock_at, l.shop_low_stock_at))`;
+        AND (COALESCE(low_stock_at, l.shop_low_stock_at) IS NULL OR stock_quantity IS NULL OR ${free} > COALESCE(low_stock_at, l.shop_low_stock_at))`;
     if (locationIds.length === 0) return 0;
     const locations = await this.prisma.location.findMany({
       where: { id: { in: locationIds } },
@@ -561,8 +567,8 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
           UPDATE product SET low_stock_notified_at = ${now}
           FROM location l WHERE product.location_id = l.id AND l.id = ${location.id}::uuid
             AND product.active AND low_stock_notified_at IS NULL
-            AND stock_quantity <= COALESCE(low_stock_at, l.shop_low_stock_at)
-          RETURNING product.id, product.name, stock_quantity, COALESCE(low_stock_at, l.shop_low_stock_at) AS low_stock_at`;
+            AND stock_quantity IS NOT NULL AND ${free} <= COALESCE(low_stock_at, l.shop_low_stock_at)
+          RETURNING product.id, product.name, ${free} AS stock_quantity, COALESCE(low_stock_at, l.shop_low_stock_at) AS low_stock_at`;
         if (low.length === 0) return 0;
         const managers = await this.managers(location, tx);
         const local = instantToLocal(now.getTime(), location.timezone);
@@ -677,8 +683,7 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
     if (byUser.size === 0) return rows;
     const active = await this.prisma.membership.findMany({
       where: {
-        organizationId: location.organizationId,
-        status: 'active',
+        ...alertMembership(location.organizationId, location.id),
         userId: { in: [...byUser.keys()] },
       },
       select: { userId: true },
