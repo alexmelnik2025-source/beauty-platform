@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { OutboxService } from '../src/booking/outbox.service';
+import { unsubscribeToken } from '../src/booking/rebook-reminder';
+import { OutboxService, POINTS_EXPIRING } from '../src/booking/outbox.service';
 import { LoyaltyExpiryService } from '../src/loyalty/loyalty-expiry.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
@@ -333,5 +334,166 @@ describe('points past their date', () => {
     await add(ewa, 20);
     await saveProgram({ enabled: false });
     expect((await expiry.run(inDays(25))).warned).toBe(0);
+  });
+});
+
+describe('expiry warning retries', () => {
+  const now = new Date('2032-01-01T10:00:00Z');
+  const deadline = '2032-01-03T23:30:00.000Z';
+  const warnings = () =>
+    ctx.mail.allTo('jan@example.com').filter((m) => m.subject === 'Twoje bonusy wkrótce wygasną');
+
+  it.each(['pending', 'sent'] as const)(
+    'recognizes a %s UTC key without hiding the previous Warsaw day',
+    async (status) => {
+      const { id } = await datedBalance(await client(), [
+        ['2032-01-03T17:00:00Z', 1000],
+        [deadline, 2000],
+      ]);
+      await ctx.prisma.notificationOutbox.create({
+        data: {
+          type: POINTS_EXPIRING,
+          dedupeKey: `${POINTS_EXPIRING}:${id}:2032-01-03`,
+          payload: { accountId: id, points: 2000, expiresAt: deadline },
+          status,
+          sentAt: status === 'sent' ? now : null,
+        },
+      });
+      expect((await expiry.run(now)).warned).toBe(1);
+      await ctx.app.get(OutboxService).drain();
+      expect(warnings().map((m) => m.text)).toContainEqual(
+        expect.stringMatching(/10,00\s*zł.*3 stycznia 2032/),
+      );
+      expect(warnings()).toHaveLength(status === 'sent' ? 1 : 2);
+      expect((await expiry.run(now)).warned).toBe(0);
+    },
+  );
+
+  it('queues once on two servers and recognizes the same deadline after time zone changes', async () => {
+    await datedBalance(await client(), [[deadline, 2000]]);
+    const other = await createTestApp();
+    try {
+      const runs = await Promise.all([
+        expiry.run(now),
+        other.app.get(LoyaltyExpiryService).run(now),
+      ]);
+      expect(runs.map((r) => r.warned).sort()).toEqual([0, 1]);
+    } finally {
+      await other.app.close();
+    }
+    await ctx.prisma.location.updateMany({
+      where: { organizationId: orgId },
+      data: { timezone: 'America/New_York' },
+    });
+    expect((await expiry.run(now)).warned).toBe(0);
+    await ctx.app.get(OutboxService).drain();
+    expect(warnings()).toHaveLength(1);
+    expect(warnings()[0]?.text).toMatch(/20,00\s*zł.*3 stycznia 2032/);
+    await ctx.prisma.location.updateMany({
+      where: { organizationId: orgId },
+      data: { timezone: TZ },
+    });
+    expect((await expiry.run(now)).warned).toBe(0);
+  });
+
+  it('does not repeat part of a sent daily total when a time zone change splits the day', async () => {
+    await datedBalance(await client(), [
+      [deadline, 2000],
+      ['2032-01-04T20:00:00Z', 1000],
+    ]);
+    expect((await expiry.run(now)).warned).toBe(1);
+    await ctx.app.get(OutboxService).drain();
+    expect(warnings()[0]?.text).toMatch(/30,00\s*zł.*4 stycznia 2032/);
+    await ctx.prisma.location.updateMany({
+      where: { organizationId: orgId },
+      data: { timezone: 'America/New_York' },
+    });
+    expect((await expiry.run(now)).warned).toBe(0);
+    await ctx.app.get(OutboxService).drain();
+    expect(warnings()).toHaveLength(1);
+  });
+
+  it.each([5, 20])(
+    'refreshes the queued amount after spending %i even with later credit',
+    async (cost) => {
+      const jan = await client();
+      await datedBalance(jan, [
+        [deadline, 2000],
+        ['2032-02-01T12:00:00Z', 5000],
+      ]);
+      expect((await expiry.run(now)).warned).toBe(1);
+      await spend(jan, cost);
+      expect((await expiry.run(now)).warned).toBe(0);
+      await ctx.app.get(OutboxService).drain();
+      expect(warnings()).toHaveLength(cost === 20 ? 0 : 1);
+      if (cost === 5) expect(warnings()[0]?.text).toMatch(/15,00\s*zł.*4 stycznia 2032/);
+    },
+  );
+
+  it('can warn about returned credit if the original warning was skipped before delivery', async () => {
+    const jan = await client();
+    await datedBalance(jan, [[deadline, 2000]]);
+    expect((await expiry.run(now)).warned).toBe(1);
+    const coupon = await spend(jan, 20);
+    await expiry.run(now);
+    await ctx.app.get(OutboxService).drain();
+    expect(warnings()).toHaveLength(0);
+    await ctx
+      .http()
+      .post(`${loyalty()}/coupons/${coupon}/cancel`)
+      .set(owner.auth)
+      .send({ version: 1 })
+      .expect(200);
+    await expiry.run(now);
+    await ctx.app.get(OutboxService).drain();
+    expect(warnings()).toHaveLength(1);
+    expect(warnings()[0]?.text).toMatch(/20,00\s*zł.*4 stycznia 2032/);
+  });
+
+  it.each([true, false])('honours unsubscribe (already queued: %s)', async (queued) => {
+    const jan = await client();
+    await datedBalance(jan, [[deadline, 2000]]);
+    await ctx.prisma.consentRecord.create({
+      data: { customerId: jan, type: 'marketing', granted: true, version: 'v1' },
+    });
+    if (queued) expect((await expiry.run(now)).warned).toBe(1);
+    const token = unsubscribeToken(process.env.JWT_ACCESS_SECRET!, jan);
+    await ctx.http().post('/v1/public/unsubscribe').send({ token }).expect(200);
+    expect((await expiry.run(now)).warned).toBe(0);
+    await ctx.app.get(OutboxService).drain();
+    expect(warnings()).toHaveLength(0);
+  });
+
+  it('skips an erased client and rejects changes from another salon', async () => {
+    const jan = await ctx.prisma.customer.create({
+      data: { organizationId: orgId, name: 'Jan', phone: '+48600000002', email: 'jan@example.com' },
+    });
+    const row = await datedBalance(jan.id, [[deadline, 2000]]);
+    expect((await expiry.run(now)).warned).toBe(1);
+    const stranger = await signUp(ctx, 'stranger@example.com');
+    const other = await createOrgWithLocation(ctx, stranger, 'Other');
+    for (const salon of [other.orgId, orgId]) {
+      await ctx
+        .http()
+        .post(`/v1/organizations/${salon}/loyalty/accounts/${jan.id}/adjustments`)
+        .set(stranger.auth)
+        .send({ points: -10, reason: 'Wrong salon' })
+        .expect(404);
+    }
+    expect(await ctx.prisma.loyaltyAccount.findUnique({ where: { id: row.id } })).toEqual(row);
+    expect(
+      await ctx.prisma.notificationOutbox.count({
+        where: { type: POINTS_EXPIRING, status: 'pending' },
+      }),
+    ).toBe(1);
+    await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/customers/${jan.id}/anonymize`)
+      .set(owner.auth)
+      .send({ version: jan.version })
+      .expect(200);
+    expect((await expiry.run(now)).warned).toBe(0);
+    await ctx.app.get(OutboxService).drain();
+    expect(warnings()).toHaveLength(0);
   });
 });
