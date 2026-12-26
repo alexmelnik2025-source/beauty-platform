@@ -1,10 +1,10 @@
 'use client';
-import { use, useEffect, useState } from 'react';
+import { use, useEffect, useRef, useState } from 'react';
 import type { components } from '@beauty/api-client';
 import { directionsLink } from '@/components/booking/SalonProfile';
 import styles from '@/components/booking/VisitProducts.module.css';
 import { ErrorBox, LanguageSwitch, Spinner } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { encodeQr, qrSvg } from '@/lib/qr';
 import { formatDay, formatPrice, toLocal } from '@/lib/time';
@@ -31,18 +31,33 @@ export default function OrderPage({ params }: { params: Promise<{ token: string 
   const [order, setOrder] = useState<Order | null>(null);
   const [failure, setFailure] = useState('');
   const [attempt, retry] = useState(0);
+  // A quiet re-read on return to the page keeps the code on the screen: only a first read or the
+  // retry button may show the spinner, and only an answer that the order is gone may replace it.
+  const quiet = useRef(false);
   useEffect(() => {
-    const refresh = () => retry((n) => n + 1);
+    const refresh = () => {
+      quiet.current = true;
+      retry((n) => n + 1);
+    };
     window.addEventListener('focus', refresh);
     let live = true;
-    setOrder(null);
-    setFailure('');
+    const background = quiet.current;
+    quiet.current = false;
+    if (!background) {
+      setOrder(null);
+      setFailure('');
+    }
     api<Order>('/v1/public/shop/orders/' + encodeURIComponent(token), { auth: false })
       .then((result) => {
-        if (live) setOrder(result);
+        if (!live) return;
+        setOrder(result);
+        setFailure('');
       })
       .catch((e) => {
-        if (live) setFailure(errorText(t, e));
+        if (!live) return;
+        const gone = e instanceof ApiError && [403, 404, 410].includes(e.status);
+        if (background && !gone) return;
+        setFailure(errorText(t, e));
       });
     return () => {
       window.removeEventListener('focus', refresh);
