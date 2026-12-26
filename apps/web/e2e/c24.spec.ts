@@ -34,6 +34,7 @@ test.beforeEach(async ({ page }) => {
           date: day,
           time: '01:30',
           start: day + 'T00:30:00Z',
+          end: day + 'T01:30:00Z',
           blockedUntil: day + 'T01:30:00Z',
           durationMinutes: 60,
           status: 'confirmed',

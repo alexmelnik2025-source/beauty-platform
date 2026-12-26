@@ -13,6 +13,8 @@ export const weekStripId = 'calendar-week-strip';
 export const gridId = 'calendar-staff-grid';
 
 export function ownsHorizontalTouch(event: GestureResponderEvent) {
+  // Leave the leading edge to the iOS back gesture in both motion modes.
+  if (Platform.OS === 'ios' && event.nativeEvent.pageX <= 20) return true;
   for (let node = event.target; node && typeof node !== 'number' && node !== event.currentTarget;) {
     if (node.id === weekStripId || node.id === gridId) return true;
     if (/TextInput|INPUT|TEXTAREA/i.test(node.tagName)) return true;
@@ -56,7 +58,12 @@ export function usePagerDrag(
   }
   return {
     onLayout: (e: LayoutChangeEvent) => {
-      width.current = e.nativeEvent.layout.width;
+      const nextWidth = e.nativeEvent.layout.width;
+      if (drag.current && width.current !== nextWidth) {
+        drag.current = null;
+        translate?.(0, false);
+      }
+      width.current = nextWidth;
     },
     onStartShouldSetResponderCapture(e: GestureResponderEvent) {
       drag.current =

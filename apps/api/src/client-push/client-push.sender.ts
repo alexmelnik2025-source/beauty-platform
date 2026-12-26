@@ -8,7 +8,8 @@ export interface ClientPushMessage {
   body: string;
   /**
    * What the app opens on a tap: `{ type, appointmentId }`, or `{ type, waitlistEntryId }` for a
-   * waiting-list offer (owner 08.12.2026), or `{ type, organizationId }` for a birthday gift.
+   * waiting-list offer (owner 08.12.2026), or `{ type, organizationId }` for a birthday gift
+   * and a "Refer a friend" reward.
    */
   data: { type: string; appointmentId?: string; waitlistEntryId?: string; organizationId?: string };
 }

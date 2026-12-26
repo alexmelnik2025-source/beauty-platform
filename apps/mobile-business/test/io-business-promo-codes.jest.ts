@@ -59,7 +59,7 @@ const active: PromoCodeList[number] = {
 const stopped: PromoCodeList[number] = { ...active, status: 'stopped', version: 4 };
 let root: { render(node: ReactNode): void; unmount(): void };
 
-async function open(codes: PromoCodeList = []) {
+async function open(codes: PromoCodeList = [], locale: keyof typeof promoWords = 'pl') {
   Object.assign(globalThis, {
     window: { HTMLIFrameElement: class {} },
     IS_REACT_ACT_ENVIRONMENT: true,
@@ -80,8 +80,8 @@ async function open(codes: PromoCodeList = []) {
     root.render(
       createElement(PromoCodesScreen, {
         api,
-        t,
-        locale: 'pl',
+        t: DICTIONARIES[locale],
+        locale,
         salon,
         onBack: jest.fn(),
         services: new Map([
@@ -392,3 +392,42 @@ it('shows "used 12 of 50" in the list, opens the saved settings and clears the l
     limited,
   );
 });
+
+const discountHints = [
+  { locale: 'pl', integer: 'liczbę całkowitą', range: '0,01–100 000' },
+  { locale: 'en', integer: 'whole number', range: '0.01–100 000' },
+  { locale: 'uk', integer: 'ціле число', range: '0,01–100 000' },
+  { locale: 'ru', integer: 'целое число', range: '0,01–100 000' },
+] as const;
+
+it.each(discountHints)(
+  'explains why a fractional percentage is rejected in $locale',
+  async ({ locale, integer }) => {
+    const { save } = await open([], locale);
+    const words = promoWords[locale];
+    await press('+ ' + words.add);
+    await enter(words.code, 'LATO');
+    await enter(words.discount, locale === 'en' ? '12.5' : '12,5');
+    await press(DICTIONARIES[locale].happyHours.save);
+    expect(save).not.toHaveBeenCalled();
+    expect(field(words.discount).error).toContain(integer);
+  },
+);
+
+it.each(discountHints)(
+  'shows both amount limits above the maximum in $locale',
+  async ({ locale, range }) => {
+    const { save } = await open([], locale);
+    const words = promoWords[locale];
+    await press('+ ' + words.add);
+    await enter(words.code, 'LATO');
+    await press('zł');
+    await enter(words.discount, '100000.01');
+    await press(DICTIONARIES[locale].happyHours.save);
+    expect(save).not.toHaveBeenCalled();
+    expect(field(words.discount).error).toContain(range);
+    await enter(words.discount, range.split('–')[1]!);
+    await press(DICTIONARIES[locale].happyHours.save);
+    expect(save).toHaveBeenCalledTimes(1);
+  },
+);

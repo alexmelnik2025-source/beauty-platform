@@ -90,3 +90,60 @@ it.each(['release', 'terminate', 'second touch'])(
     expect(onTap).not.toHaveBeenCalled();
   },
 );
+
+it.each([false, true])(
+  'leaves the iOS back gesture at the left edge alone (reduced = %s)',
+  (reduced) => {
+    const onSelect = jest.fn();
+    const surface = probe(() =>
+      PagerSurface({
+        index: 1,
+        enabled: true,
+        reduced,
+        onSelect,
+        children: ['calendar', 'clients'].map((key) => createElement('div', { key })),
+      }),
+    ).props;
+    const pager = surface.children.props;
+    surface.onLayout?.({ nativeEvent: { layout: { width: 320 } } });
+    function swipe(pageX: number) {
+      surface.onStartShouldSetResponderCapture({
+        nativeEvent: { ...touch(50).nativeEvent, pageX },
+      });
+      if (reduced) {
+        if (surface.onMoveShouldSetResponderCapture(touch(50)))
+          surface.onResponderRelease(touch(50));
+      } else {
+        pager.onPageScrollStateChanged({ nativeEvent: { pageScrollState: 'dragging' } });
+        surface.onTouchEnd(touch(50, 0));
+        pager.onPageSelected({ nativeEvent: { position: 0 } });
+      }
+    }
+    swipe(4);
+    expect(onSelect).not.toHaveBeenCalled();
+    swipe(25);
+    expect(onSelect.mock.calls).toEqual([[0]]);
+  },
+);
+
+it.each([{ tagName: 'TextInput' }, { id: 'calendar-staff-grid' }])(
+  'keeps gestures inside %o with their owner',
+  (parentElement) => {
+    const onSelect = jest.fn();
+    const surface = probe(() =>
+      PagerSurface({
+        index: 0,
+        enabled: true,
+        reduced: false,
+        onSelect,
+        children: ['calendar', 'clients'].map((key) => createElement('div', { key })),
+      }),
+    ).props;
+    const pager = surface.children.props;
+    surface.onStartShouldSetResponderCapture({ ...touch(50), target: { parentElement } });
+    pager.onPageScrollStateChanged({ nativeEvent: { pageScrollState: 'dragging' } });
+    surface.onTouchEnd(touch(50, 0));
+    pager.onPageSelected({ nativeEvent: { position: 1 } });
+    expect(onSelect).not.toHaveBeenCalled();
+  },
+);

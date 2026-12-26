@@ -12,7 +12,17 @@ export const tr: Dict = {
     conflict:
       'Kampanyalar değiştirildi. Değişiklikleriniz kaydedilmedi. Güncel listeyi kontrol edin.',
   },
-  team: { ...en.team, hoursOverlap: 'Çalışma saatleri çakışıyor.' },
+  reviewsCabinet: {
+    ...en.reviewsCabinet,
+    replyConflict: 'Yorum veya yanıt değişti. Tekrar denemeden önce güncel sürümü kontrol edin.',
+  },
+  team: {
+    ...en.team,
+    hoursChanged:
+      'Çalışma saatleri veya profil değişti. Tekrar kaydetmeden önce değişiklikleri kontrol edin.',
+    absenceVisits: 'İzin süresindeki randevu sayısı: {count}',
+    hoursOverlap: 'Çalışma saatleri çakışıyor.',
+  },
   products: {
     ...en.products,
     stockChanged: 'Stok değişti. Tekrar kaydetmeden önce miktarı kontrol edin.',

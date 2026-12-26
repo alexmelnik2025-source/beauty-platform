@@ -1,10 +1,5 @@
 import { cartText } from '../../mobile-client/src/shop';
-import {
-  recentMarketSalons,
-  openSalonProductFromMarket,
-  mockMarketSalon,
-  salonStock,
-} from './market-fixture';
+import { recentMarketSalons, mockMarketSalon, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { openClientTab } from './client-tabs';
@@ -138,6 +133,29 @@ for (const locale of auditLocales) {
     const t = DICTIONARIES[locale];
     const b = t.book;
 
+    async function openSalonSerum(page: Page) {
+      await page.route(locationUrl + '/reviews*', (route) =>
+        route.fulfill({
+          json: {
+            enabled: true,
+            count: 0,
+            average: null,
+            items: [],
+            stars: [],
+            staff: [],
+            nextBefore: null,
+          },
+        }),
+      );
+      await page.getByRole('link', { name: salon.name, exact: true }).click();
+      // The reviews placeholder above the shop changes height when the response arrives.
+      await expect(
+        page.getByRole('region', { name: t.salonReviews.title }).getByRole('status'),
+      ).toHaveText(t.salonReviews.empty);
+      await page.getByRole('button', { name: t.shop.title, exact: true }).click();
+      await page.getByRole('button', { name: /^Serum,/ }).click();
+    }
+
     test('shop search recovers offline and one pickup follows one signed-in booking', async ({
       page,
     }) => {
@@ -217,7 +235,7 @@ for (const locale of auditLocales) {
       ).toBeVisible();
       await expect(button(t.shop.bookAndPickUp)).toHaveCount(0);
       await button(cartText[locale].close).click();
-      await openSalonProductFromMarket(page, salon.name, t.shop.title, /^Serum,/);
+      await openSalonSerum(page);
       await button(t.shop.bookAndPickUp + ': ' + salon.name).click();
       await expectFits(heading(b.pickService));
       await button(/^Laminacja,/).click();
@@ -310,7 +328,7 @@ for (const locale of auditLocales) {
         .filter({ hasText: t.shop.reserve.split('{when}')[0]!.trim() });
       try {
         await row.click();
-        await openSalonProductFromMarket(page, salon.name, t.shop.title, /^Serum,/);
+        await openSalonSerum(page);
         await enlargeText(page.getByRole('heading', { name: product.name, exact: true }));
         await expect.poll(() => attempts).toBe(1);
         await expect(bookNew).toHaveCount(0);

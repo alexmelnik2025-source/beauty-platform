@@ -510,7 +510,7 @@ test('the owner writes down a birthday and sees the birthdays of the week', asyn
     await shot(app, '248-a-business-app-newcomers');
     // Task 250: Jan's card says he usually comes back every 10 days.
     await cards.nth(0).click();
-    await expect(app.getByText('wraca zwykle co 10 dni')).toBeVisible();
+    await expect(app.getByText('Zwykły odstęp (dni): 10')).toBeVisible();
     await shot(app, '250-a-business-app-client-rhythm');
     await expect(app.getByText('najczęściej: Strzyżenie (3×)')).toBeVisible();
     await expect(app.getByText('najczęściej u: Kasia (3×)')).toBeVisible();

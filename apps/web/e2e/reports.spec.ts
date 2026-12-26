@@ -710,7 +710,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     // "Co ile dni wracają klienci" in the app too (task 247).
     await app.getByText('Co ile dni wracają klienci').scrollIntoViewIfNeeded();
     await expect(app.getByTestId('report-return-interval')).toContainText(
-      'zwykle co 39 dni · średnio 39 · powroty: 1',
+      'Zwykle (dni): 39 · średnia: 39 · powroty: 1',
     );
     await shot(app, '247-a-business-app-reports-return-interval');
     // "Najlepsi klienci" in the app too (task 215).
