@@ -252,7 +252,7 @@ export const en: Dictionary = {
     holdingTime: 'Reserving {time}…',
     doneTitleWaiting: 'Booking sent',
     doneLeadWaiting:
-      'The salon will confirm your visit — the time is already held for you. We will email you when the salon accepts it.',
+      'Waiting for the salon to confirm — the time is held for you. We’ll email you if the salon accepts your booking.',
     title: 'Book a visit',
     back: '‹ Back',
     otherService: 'Another service or specialist',
@@ -534,7 +534,7 @@ export const en: Dictionary = {
     signInFirst:
       "To join the waiting list in the app, sign in to “My visits” (or join on the salon's booking page).",
     noFullDays: 'There are free times in the coming days — pick one above.',
-    nameNeeded: 'Enter your name.',
+    nameNeeded: 'Enter your full name.',
     wait: 'Wait for a time',
     joined: "You are on the waiting list: {day}. We'll email you when a time frees up.",
     tooMany:
