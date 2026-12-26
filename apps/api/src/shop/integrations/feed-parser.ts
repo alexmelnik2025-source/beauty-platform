@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { AppException } from '../../common/app-exception';
 import { storable } from '../../common/same-text';
 import { cut } from './seller-products';
 
@@ -8,6 +9,18 @@ import { cut } from './seller-products';
  * is enough (no XML library): unknown fields are ignored, a row without a name or key is counted
  * as unreadable.
  */
+
+export const MAX_FEED_ROWS = 5000;
+
+function checkProductCount(count: number): void {
+  if (count > MAX_FEED_ROWS) {
+    throw new AppException(
+      413,
+      'FEED_TOO_LARGE',
+      `Send at most ${MAX_FEED_ROWS} product rows per file`,
+    );
+  }
+}
 
 export type FeedFormat = 'google' | 'ceneo' | 'csv';
 
@@ -74,7 +87,7 @@ function xmlText(raw: string): string {
 const escape = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Every `<tag …>inner</tag>` (and `<tag …/>`) at any depth: attributes and inner text. */
-function blocks(xml: string, tag: string): { attrs: string; inner: string }[] {
+function blocks(xml: string, tag: string, products = false): { attrs: string; inner: string }[] {
   const open = new RegExp(`<${escape(tag)}(\\s[^<>]*?)?(/?)>`, 'g');
   const close = new RegExp(`</${escape(tag)}\\s*>`, 'g');
   const found: { attrs: string; inner: string }[] = [];
@@ -82,6 +95,7 @@ function blocks(xml: string, tag: string): { attrs: string; inner: string }[] {
   let closed = true;
   for (let start = open.exec(xml); start; start = open.exec(xml)) {
     const [, attrs = '', empty] = start;
+    if (products) checkProductCount(found.length + 1);
     if (empty) {
       found.push({ attrs, inner: '' });
       continue;
@@ -201,8 +215,8 @@ const clean = (value: string | null | undefined): string | null => {
 };
 
 function googleRows(xml: string): RawRow[] {
-  const items = blocks(xml, 'item');
-  const list = items.length > 0 ? items : blocks(xml, 'entry');
+  const items = blocks(xml, 'item', true);
+  const list = items.length > 0 ? items : blocks(xml, 'entry', true);
   return list.map(({ inner }) => {
     const sale = parsePrice(field(inner, 'g:sale_price'));
     const regular = parsePrice(field(inner, 'g:price', 'price'));
@@ -223,7 +237,7 @@ function googleRows(xml: string): RawRow[] {
 }
 
 function ceneoRows(xml: string): RawRow[] {
-  return blocks(xml, 'o').map(({ attrs, inner }) => {
+  return blocks(xml, 'o', true).map(({ attrs, inner }) => {
     const attributes = new Map(
       blocks(inner, 'a').map((a) => [
         (attr(a.attrs, 'name') ?? '').toLowerCase(),
@@ -543,17 +557,20 @@ export function parseFeed(text: string): ParsedFeed {
   const format = detectFeed(body);
   const raw =
     format === 'csv' ? csvRows(body) : format === 'ceneo' ? ceneoRows(body) : googleRows(body);
+  let products = 0;
   const seen = new Set<string>();
   const rows: FeedRow[] = [];
   let unreadable = 0;
   for (const r of raw) {
     const key = r.key && cut(r.key, 64);
-    if (!key || !r.name.trim() || seen.has(key)) {
+    const name = r.name.trim();
+    if (key && name) checkProductCount(++products);
+    if (!key || !name || seen.has(key)) {
       unreadable += 1;
       continue;
     }
     seen.add(key);
-    rows.push({ ...r, key, name: r.name.trim() });
+    rows.push({ ...r, key, name });
   }
   return { format, rows, unreadable };
 }
