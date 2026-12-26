@@ -32,7 +32,7 @@ function quantity(sales: VisitProductSales, productId: string) {
 export const inventoryCache = new SalonReadCache<ProductList>();
 const catalogueCache = new SalonReadCache<VisitSaleProduct[]>();
 const salesCache = new SalonReadCache<VisitProductSales>();
-type PendingSale = { id: string; before: number; confirmed?: () => void };
+type PendingSale = { removedId: string } | { id: string; before: number; confirmed?: () => void };
 const pendingSales = new WeakMap<SalonChoice, Map<string, PendingSale>>();
 const salesWrites = new PendingVisitWrites();
 
@@ -138,7 +138,9 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
       );
       if (!active) return;
       const pending = pendingSales.get(salon)?.get(appointmentId);
-      if (pending && quantity(sold, pending.id) > pending.before) {
+      if (pending && 'removedId' in pending) {
+        if (!sold.sales.some((row) => row.id === pending.removedId)) setError('');
+      } else if (pending && quantity(sold, pending.id) > pending.before) {
         pending.confirmed?.();
         setError('');
       }
@@ -180,7 +182,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   const run = async (
     action: () => Promise<VisitProductSales>,
     onSold?: () => void,
-    kind: 'sale' | 'used' = 'sale',
+    kind: 'sale' | 'used' | 'remove' = 'sale',
     saleId?: string,
   ) => {
     const onFailure = kind === 'used' ? setUsedError : setError;
@@ -202,17 +204,23 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
         invalidateSaleStock(salon, true);
         const uncertain =
           !(e instanceof ApiError) || e.status < 400 || e.status === 408 || e.status >= 500;
-        if (uncertain && saleId && sales) {
+        const missing = kind === 'remove' && e instanceof ApiError && e.status === 404;
+        if ((uncertain || missing) && saleId && sales) {
           // A reopened card also has to reconcile the sale before enabling sales.
           const pending = pendingSales.get(salon) ?? new Map<string, PendingSale>();
-          pending.set(appointmentId, {
-            id: saleId,
-            before: quantity(sales, saleId),
-            confirmed: onSold,
-          });
+          pending.set(
+            appointmentId,
+            kind === 'remove'
+              ? { removedId: saleId }
+              : {
+                  id: saleId,
+                  before: quantity(sales, saleId),
+                  confirmed: onSold,
+                },
+          );
           pendingSales.set(salon, pending);
           if (!signal.aborted) {
-            setError(t.error.network);
+            setError(missing ? message || t.error.network : t.error.network);
             setChecking(true);
             setReadAttempt((n) => n + 1);
             setCatalogueAttempt((n) => n + 1);
@@ -220,7 +228,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
         } else if (!signal.aborted) {
           onFailure(message || t.error.network);
           // Somebody else took the last piece: show what is really left.
-          if (saleId) setCatalogueAttempt((n) => n + 1);
+          if (kind === 'sale' && saleId) setCatalogueAttempt((n) => n + 1);
         }
         return null;
       }
@@ -235,7 +243,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
           setRefreshingCatalogue(false);
           // Keep the list while it reloads, without the piece just sold. The server has the last
           // word: it refuses a piece that is gone or put aside for a client.
-          if (saleId)
+          if (kind === 'sale' && saleId)
             setProducts((list) =>
               list.map((x) =>
                 x.id === saleId && x.stockQuantity !== null
@@ -415,8 +423,12 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                     a11yLabel={fill(p.removeSaleFor, { name: s.name })}
                     disabled={writing || checking}
                     onPress={() =>
-                      void run(() =>
-                        api.removeProductSale(salon.orgId, salon.locationId, appointmentId, s.id),
+                      void run(
+                        () =>
+                          api.removeProductSale(salon.orgId, salon.locationId, appointmentId, s.id),
+                        undefined,
+                        'remove',
+                        s.id,
                       )
                     }
                   />
