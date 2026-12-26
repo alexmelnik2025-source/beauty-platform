@@ -1,4 +1,8 @@
-import { Logger } from '@nestjs/common';
+import { HttpStatus, Logger } from '@nestjs/common';
+import { AppException } from '../common/app-exception';
+
+// Leave time to roll back within Prisma's five-second transaction timeout.
+const LOGIN_SMS_TIMEOUT_MS = 3000;
 
 export interface SmsMessage {
   /** E.164, e.g. +48600100200. */
@@ -15,6 +19,32 @@ export abstract class SmsService {
   /** False when no gateway is connected: clients get the code by email only. */
   abstract readonly available: boolean;
   abstract send(message: SmsMessage): Promise<void>;
+
+  get loginAvailable(): boolean {
+    return this.available;
+  }
+
+  async sendLoginCode(to: string, text: string): Promise<void> {
+    const unavailable = new AppException(
+      HttpStatus.SERVICE_UNAVAILABLE,
+      'SMS_UNAVAILABLE',
+      'Could not send the SMS. Try again or choose email',
+    );
+    if (!this.loginAvailable) throw unavailable;
+
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(reject, LOGIN_SMS_TIMEOUT_MS);
+    });
+    try {
+      await Promise.race([this.send({ to, text }), timeout]);
+    } catch {
+      // A gateway error may contain the message body. Never pass it to the server log.
+      throw unavailable;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 }
 
 /** No gateway: SMS is not offered to clients. */
@@ -27,12 +57,16 @@ export class DisabledSmsService extends SmsService {
 }
 
 /**
- * Local development only (never allowed in production): the message, code included,
- * is written to the API log so a developer can read it.
+ * Local booking tests read booking codes from the development log.
+ * Sign-in messages must never expose the phone or code.
  */
 export class LogSmsService extends SmsService {
   readonly available = true;
   private readonly logger = new Logger('Sms');
+
+  override get loginAvailable(): boolean {
+    return false;
+  }
 
   async send(message: SmsMessage): Promise<void> {
     this.logger.log(`SMS to ${message.to}: ${message.text}`);
