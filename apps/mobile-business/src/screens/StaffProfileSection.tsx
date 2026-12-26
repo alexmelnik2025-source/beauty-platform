@@ -117,7 +117,6 @@ export function StaffProfileSection(props: {
   const nameError = form && form.displayName.trim().length > 80 ? `${p.name} (≤ 80)` : p.noName;
   const submitting = useRef(false);
   const verifyProfile = useRef(false);
-  const verifyServices = useRef(false);
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
   /** Task 339: "Usunąć zdjęcie?" is open. */
@@ -206,21 +205,21 @@ export function StaffProfileSection(props: {
         }
       }
       if (checked.serviceIds) {
-        // A lost PUT may already have replaced the list. Reapply only the edited choices.
-        if (verifyServices.current) {
+        // PUT replaces all assignments without checking a version. A successful PATCH
+        // already returned the latest list. For service-only saves (including retries),
+        // read it first and apply only the choices touched on this phone.
+        if (!checked.change) {
           const fresh = await profile.reload();
           if (!fresh) return;
           saved = fresh;
-          verifyServices.current = false;
+        }
+        if (saved.active !== form.active) {
+          setError(p.changedMeanwhile);
+          return;
         }
         const ids = editedChoices(saved.serviceIds, draft?.serviceIds);
         if (!sameSelection(ids, saved.serviceIds)) {
-          try {
-            saved = await api.setStaffServices(salon.orgId, salon.locationId, staffId, ids);
-          } catch (e) {
-            verifyServices.current = uncertainWrite(e);
-            throw e;
-          }
+          saved = await api.setStaffServices(salon.orgId, salon.locationId, staffId, ids);
         }
       }
       setStaff(saved);

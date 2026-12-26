@@ -92,7 +92,7 @@ async function mount(serviceIds: string[]) {
   };
   const api = {
     absoluteUrl: (url: string) => url,
-    staff: async () => [person],
+    staff: async () => [{ ...person }],
     portfolio: async () => [],
     services: async () =>
       ['Cut', 'Color', 'Old'].map((name) => ({
@@ -149,4 +149,23 @@ it('dismisses the old removal prompt when replacing the photo', async () => {
   await press(p.photoChange);
   expect(person().photoUrl).toBe('/new');
   expect([...controls].some((c) => c.label === p.photoYes)).toBe(false);
+});
+
+it('keeps a service added on another phone when saving only service edits', async () => {
+  const person = await mount([]);
+  await press(p.edit);
+  await press('Color');
+  person().serviceIds = ['Cut'];
+  await press(p.save);
+  expect(person().serviceIds).toEqual(['Cut', 'Color']);
+});
+
+it('stops for review when another phone disabled the specialist during service edits', async () => {
+  const person = await mount([]);
+  await press(p.edit);
+  await press('Color');
+  person().active = false;
+  await press(p.save);
+  expect(person().serviceIds).toEqual([]);
+  expect([...controls].some((c) => c.children === p.changedMeanwhile)).toBe(true);
 });
