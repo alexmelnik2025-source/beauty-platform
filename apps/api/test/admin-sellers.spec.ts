@@ -1,8 +1,11 @@
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { APP_CONFIG, type AppConfig } from '../src/config/config';
+import type { Prisma } from '../src/generated/prisma/client';
 import {
   createOrgWithLocation,
   createTestApp,
   LEGAL_TEXTS,
+  LOCATION,
   resetState,
   signUp,
   type SignedInUser,
@@ -73,10 +76,11 @@ it('restricts the list, decisions and reasons to platform admins even for the se
   ]);
 });
 
-it('rejects missing and blank reasons, invalid decisions and stale profile versions without an audit entry', async () => {
+it('rejects missing, blank and oversized reasons, invalid decisions and stale profile versions without an audit entry', async () => {
   for (const body of [
     { status: 'blocked' },
     { status: 'blocked', reason: '  ' },
+    { status: 'blocked', reason: 'x'.repeat(5000) },
     { status: 'pending' },
     { status: 'verified', actorUserId: owner.userId },
   ])
@@ -180,19 +184,24 @@ it('audits both decisions and changes Market visibility without closing the salo
   await check(true);
 });
 
+async function pauseApproval(tx: Prisma.TransactionClient, version: number) {
+  await tx.$executeRaw`LOCK TABLE seller_country IN SHARE MODE`;
+  const review = change({ status: 'verified', version }).then((r) => r);
+  await vi.waitFor(async () => {
+    expect(
+      await tx.$queryRaw`SELECT 1 FROM pg_locks WHERE NOT granted AND relation = 'seller_country'::regclass`,
+    ).toHaveLength(1);
+  });
+  return { review };
+}
+
 it('does not grant a country from a repeated approval when a new profile was submitted during review', async () => {
   await submit().expect(200);
   await change({ status: 'verified', version: 2 }).expect(200);
   await ctx.prisma.location.update({ where: { id: salon.locationId }, data: { country: 'DE' } });
   const { review } = await ctx.prisma.$transaction(async (tx) => {
     // Let the owner submit a new revision between the reviewer's read and country grant.
-    await tx.$executeRaw`LOCK TABLE seller_country IN SHARE MODE`;
-    const review = change({ status: 'verified', version: 3 }).then((r) => r);
-    await vi.waitFor(async () => {
-      expect(
-        await tx.$queryRaw`SELECT 1 FROM pg_locks WHERE NOT granted AND relation = 'seller_country'::regclass`,
-      ).toHaveLength(1);
-    });
+    const { review } = await pauseApproval(tx, 3);
     await ctx
       .http()
       .put('/v1/organizations/' + salon.orgId + '/sellers/' + id + '/profile')
@@ -226,4 +235,55 @@ it('requires sign-in for every seller decision and history request', async () =>
     .expect(401);
   expect(await ctx.prisma.sellerCountry.count()).toBe(0);
   expect((await history().expect(200)).body).toEqual([]);
+});
+
+it('grants only the remaining salon country when a salon is deleted during approval', async () => {
+  const other = await ctx.prisma.location.create({
+    data: {
+      organizationId: salon.orgId,
+      ...LOCATION,
+      name: 'Berlin',
+      slug: 'berlin',
+      country: 'DE',
+      currency: 'EUR',
+      city: 'Berlin',
+      postalCode: '10115',
+    },
+  });
+  await ctx.prisma.sellerLocation.create({
+    data: { organizationId: salon.orgId, sellerId: id, locationId: other.id },
+  });
+  await submit().expect(200);
+
+  const { review } = await ctx.prisma.$transaction(async (tx) => {
+    // Commit the deletion while the reviewer is waiting to write the grants.
+    const { review } = await pauseApproval(tx, 2);
+    await tx.location.delete({ where: { id: salon.locationId } });
+    return { review };
+  });
+
+  expect((await review).status).toBe(200);
+  expect(await ctx.prisma.sellerCountry.findMany({ where: { sellerId: id } })).toEqual([
+    { sellerId: id, countryCode: 'DE' },
+  ]);
+});
+
+it('records a single decision when two administrators approve the same submission', async () => {
+  const second = await signUp(ctx, 'second@example.com', 'Second Admin');
+  const config = ctx.app.get<AppConfig>(APP_CONFIG);
+  const original = config.PLATFORM_ADMIN_EMAILS;
+  config.PLATFORM_ADMIN_EMAILS = [...original, second.email];
+  onTestFinished(() => {
+    config.PLATFORM_ADMIN_EMAILS = original;
+  });
+  await submit().expect(200);
+  const approval = { status: 'verified', version: 2 };
+  const results = await Promise.all([change(approval), change(approval, second)]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect((await history().expect(200)).body).toMatchObject([
+    { status: 'verified', actor: results[0].status === 200 ? 'Platform Admin' : 'Second Admin' },
+  ]);
+  expect(await ctx.prisma.sellerCountry.findMany({ where: { sellerId: id } })).toEqual([
+    { sellerId: id, countryCode: 'PL' },
+  ]);
 });
