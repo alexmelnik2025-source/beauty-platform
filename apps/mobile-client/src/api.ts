@@ -10,7 +10,7 @@ import type {
   ClientFavorites,
   ClientLoyalty,
   ClientLoyaltyCard,
-  ClientPerson,
+  ClientPerson as ServerClientPerson,
   ClientSignIn,
   ClientVisitSummary,
   ClientWaitlist,
@@ -152,6 +152,12 @@ export function newRequestKey(): string {
   return `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
 }
 
+/**
+ * The signed-in client. `birthday` ("Mój dzień urodzin", "MM-DD") is absent in answers of a
+ * server older than the field.
+ */
+export type ClientPerson = Omit<ServerClientPerson, 'birthday'> & { birthday?: string | null };
+
 export type {
   ClientAppointment,
   ClientAppointmentList,
@@ -161,7 +167,6 @@ export type {
   ClientCodeSent,
   ClientLoyalty,
   ClientLoyaltyCard,
-  ClientPerson,
   ClientSignIn,
   ClientVisitSummary,
 };
@@ -327,6 +332,11 @@ export class ClientApi {
 
   setReceiveVisitSummary(receiveVisitSummary: boolean): Promise<ClientPerson> {
     return this.authed('PATCH', '/v1/client/me', { receiveVisitSummary });
+  }
+
+  /** "Mój dzień urodzin": "MM-DD" (no year), or null to remove it. */
+  setBirthday(birthday: string | null): Promise<ClientPerson> {
+    return this.authed<ClientPerson>('PATCH', '/v1/client/me', { birthday });
   }
 
   registerPushDevice(token: string, platform: 'ios' | 'android', locale: Locale): Promise<void> {

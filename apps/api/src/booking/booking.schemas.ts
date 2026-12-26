@@ -234,7 +234,7 @@ const tags = z
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /** Task 240: day and month only, "MM-DD" ("02-29" allowed); no year is stored. */
-const birthday = z
+export const birthday = z
   .string()
   .regex(/^\d{2}-\d{2}$/, 'Expected MM-DD')
   .refine((value) => {

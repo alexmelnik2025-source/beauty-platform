@@ -950,7 +950,15 @@ export function DayScreen(props: {
   }
 
   if (messagesOpen) {
-    return <MessagesScreen api={api} t={t} salon={salon} onBack={() => setMessagesOpen(false)} />;
+    return (
+      <MessagesScreen
+        api={api}
+        t={t}
+        locale={props.locale}
+        salon={salon}
+        onBack={() => setMessagesOpen(false)}
+      />
+    );
   }
 
   if (happyOpen) {

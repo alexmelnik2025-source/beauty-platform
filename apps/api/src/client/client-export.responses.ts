@@ -130,7 +130,7 @@ const exportSalonSchema = z.strictObject({
       birthday: z
         .string()
         .nullable()
-        .describe('"MM-DD", no year, if the salon wrote it down (task 240)'),
+        .describe('"MM-DD", no year, if the salon or the client wrote it down (task 240)'),
       createdAt: z.string(),
       wishes: z
         .strictObject({
@@ -159,6 +159,10 @@ export const clientExportSchema = responseSchema(
     person: z.strictObject({
       email: z.string(),
       locale: localeSchema,
+      birthday: z
+        .string()
+        .nullable()
+        .describe('"Mój dzień urodzin": "MM-DD" typed by the client in the app; null = none'),
       createdAt: z.string(),
     }),
     salons: z.array(exportSalonSchema),

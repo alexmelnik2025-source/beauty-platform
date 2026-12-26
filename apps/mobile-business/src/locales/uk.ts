@@ -2252,6 +2252,13 @@ export const uk: Dictionary = {
     dayForms: { one: 'день', endingOne: 'день', few: 'дні', many: 'днів' },
     everyone: 'усім одразу',
     birthdayExample: 'З днем народження! Даруємо знижку {percent}% на візит. Діє {days}.',
+    birthdaySendDaysBefore: 'Коли надіслати',
+    birthdaySendBefore: 'За 7 днів',
+    birthdaySendOnDay: 'У день народження',
+    birthdayExampleEarly:
+      'Скоро ваш день народження! Даруємо знижку {percent}% на візит. Код діє {days} від дня народження — до {date}.',
+    birthdayExampleNote: 'Приклад: день народження {birthday} — код надійде {sent}.',
+    previewMessage: 'Повідомлення клієнту',
     afterDays: 'через {days}',
     beforeDays: 'за {days}',
     validity: 'Скільки днів діє',

@@ -70,6 +70,7 @@ const FIELD_SECTION = {
   birthdayEnabled: 'rebook',
   birthdayDiscountPercent: 'rebook',
   birthdayValidityDays: 'rebook',
+  birthdaySendDaysBefore: 'rebook',
   winbackEnabled: 'rebook',
   winbackDays: 'rebook',
   winbackText: 'rebook',
@@ -184,6 +185,9 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   // Task 191: a salon without a place is only in the catalogue's list, not on its map.
   const loadedWithoutPlace = loc.latitude === null || loc.longitude === null;
   const link = `${window.location.origin}/${locale}/b/${loc.slug}`;
+  // Owner 26.12.2026: never chosen (null) — a salon that already sends the gift keeps "on the
+  // birthday"; one that switches it on for the first time is offered "7 days before".
+  const birthdaySendDays = form.birthdaySendDaysBefore ?? (loc.birthdayEnabled ? 0 : 7);
   /** Editing a field takes its error away. */
   const clear = (key: keyof LocationSettings) => {
     if (problem?.field === key) setProblem(null);
@@ -212,7 +216,12 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   function fieldText(field: SettingsField): string {
     const range = NUMBER_RANGE[field];
     if (range) return fill(t.guard.numberRange, { min: String(range[0]), max: String(range[1]) });
-    if (field === 'winbackText' || field === 'birthdayEnabled' || field === 'winbackEnabled')
+    if (
+      field === 'winbackText' ||
+      field === 'birthdayEnabled' ||
+      field === 'birthdaySendDaysBefore' ||
+      field === 'winbackEnabled'
+    )
       return t.delivery.invalid;
     if (field === 'phone') return t.booking.phoneInvalid;
     if (field === 'postalCode' && form?.postalCode.trim()) return t.settings.postalCodeInvalid;
@@ -226,7 +235,12 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
         f[field] === 0
       )
         continue;
-      if (field === 'birthdayEnabled' || field === 'winbackEnabled' || field === 'winbackText')
+      if (
+        field === 'birthdayEnabled' ||
+        field === 'birthdaySendDaysBefore' ||
+        field === 'winbackEnabled' ||
+        field === 'winbackText'
+      )
         continue;
       if (
         !f.birthdayEnabled &&
@@ -317,6 +331,11 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
           ...(form.birthdayEnabled && {
             birthdayDiscountPercent: form.birthdayDiscountPercent,
             birthdayValidityDays: form.birthdayValidityDays,
+            // Sent once it differs from what is saved — also "never chosen" (null), so a salon
+            // switching the gift on saves the choice it saw.
+            ...(birthdaySendDays !== (loc.birthdaySendDaysBefore ?? null) && {
+              birthdaySendDaysBefore: birthdaySendDays,
+            }),
           }),
           winbackEnabled: !!form.winbackEnabled,
           ...(form.winbackEnabled && {
@@ -910,6 +929,24 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                         <>
                           {campaignNumber('birthdayDiscountPercent')}
                           {campaignNumber('birthdayValidityDays')}
+                          <label className="field">
+                            <span>{t.reminders.birthdaySendDaysBefore}</span>
+                            <select
+                              value={birthdaySendDays}
+                              {...invalid('birthdaySendDaysBefore')}
+                              onChange={(e) => {
+                                setForm({
+                                  ...form,
+                                  birthdaySendDaysBefore: Number(e.target.value),
+                                });
+                                clear('birthdaySendDaysBefore');
+                              }}
+                            >
+                              <option value={7}>{t.reminders.birthdaySendBefore}</option>
+                              <option value={0}>{t.reminders.birthdaySendOnDay}</option>
+                            </select>
+                            {fieldError('birthdaySendDaysBefore')}
+                          </label>
                         </>
                       ) : (
                         <>

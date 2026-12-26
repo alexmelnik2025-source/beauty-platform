@@ -224,6 +224,7 @@ export class ClientExportService {
       person: {
         email: person.email,
         locale: person.locale,
+        birthday: person.birthday,
         createdAt: person.createdAt.toISOString(),
       },
       salons,

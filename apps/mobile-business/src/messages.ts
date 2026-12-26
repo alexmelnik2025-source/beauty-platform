@@ -11,6 +11,8 @@ import type { Location } from './api';
 export const REMINDER_HOURS = [0, 2, 3, 6, 12, 24, 48] as const;
 /** Minutes a freed time is held for the first person on the waiting list (0 = everyone at once). */
 export const HOLD_MINUTES = [0, 10, 15, 30, 60] as const;
+/** Owner 26.12.2026: the birthday gift goes 7 days before the birthday or on it (0). */
+export const BIRTHDAY_SEND_DAYS = [7, 0] as const;
 
 export interface MessagesForm {
   reminderDaysOn: boolean;
@@ -18,6 +20,8 @@ export interface MessagesForm {
   birthdayEnabled: boolean;
   birthdayDiscountPercent: string;
   birthdayValidityDays: string;
+  /** Set once the person chose in the sheet; until then `birthdaySendDays(location)`. */
+  birthdaySendDaysBefore?: number;
   winbackEnabled: boolean;
   winbackDays: string;
   winbackText: string;
@@ -34,6 +38,7 @@ export interface MessagesChanges {
   birthdayEnabled?: boolean;
   birthdayDiscountPercent?: number;
   birthdayValidityDays?: number;
+  birthdaySendDaysBefore?: number;
   winbackEnabled?: boolean;
   winbackDays?: number;
   winbackText?: string | null;
@@ -56,12 +61,22 @@ export function problemForPath(path: string): MessagesProblem | undefined {
     case 'birthdayEnabled':
     case 'birthdayDiscountPercent':
     case 'birthdayValidityDays':
+    case 'birthdaySendDaysBefore':
     case 'winbackEnabled':
     case 'winbackDays':
     case 'winbackText':
     case 'waitlistHoldMinutes':
       return path;
   }
+}
+
+/**
+ * When the birthday gift goes, as the sheet shows it. Never chosen (null): a salon that already
+ * sends the gift keeps "on the birthday"; one that switches it on for the first time is offered
+ * "7 days before".
+ */
+export function birthdaySendDays(location: Location): number {
+  return location.birthdaySendDaysBefore ?? (location.birthdayEnabled ? 0 : 7);
 }
 
 /** What the form starts with: the salon as the server has it. */
@@ -117,6 +132,19 @@ export function messagesChanges(
   for (const key of ['birthdayEnabled', 'winbackEnabled'] as const) {
     if (form[key] !== saved[key]) changes[key] = form[key];
   }
+  // Sent when the person changed it, and always with switching the gift on: the server must not
+  // be left with "never chosen" (= on the birthday) while the sheet showed "7 days before".
+  const shown = birthdaySendDays(location);
+  const send = form.birthdaySendDaysBefore ?? shown;
+  if (
+    form.birthdayEnabled &&
+    send !== (location.birthdaySendDaysBefore ?? null) &&
+    (send !== shown || !saved.birthdayEnabled)
+  ) {
+    if (!(BIRTHDAY_SEND_DAYS as readonly number[]).includes(send))
+      return { problem: 'birthdaySendDaysBefore' };
+    changes.birthdaySendDaysBefore = send;
+  }
   if (form.winbackEnabled) {
     const text = form.winbackText.trim();
     if (text.length > 500) return { problem: 'winbackText' };
@@ -145,4 +173,30 @@ export function submittedFieldsMatch<T extends object>(saved: T, patch: Partial<
   return (Object.keys(patch) as (keyof T)[]).every(
     (key) => (saved[key] ?? null) === (patch[key] ?? null),
   );
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The example under the birthday message (owner 26.12.2026): a client born on 10 January — the
+ * day the code comes and the last day it works. The validity counts from the birthday (which is
+ * its first day), also when the code comes a week earlier. Dates are UTC midnights of a year
+ * without 29 February; show the day and month only.
+ */
+export function birthdayExampleDates(
+  form: Pick<MessagesForm, 'birthdayValidityDays'>,
+  sendDaysBefore: number,
+): {
+  birthday: Date;
+  sent: Date;
+  validThrough: Date;
+} | null {
+  const days = Number(form.birthdayValidityDays);
+  if (!/^\d+$/.test(form.birthdayValidityDays.trim()) || days < 1 || days > 365) return null;
+  const birthday = Date.UTC(2027, 0, 10);
+  return {
+    birthday: new Date(birthday),
+    sent: new Date(birthday - sendDaysBefore * DAY_MS),
+    validThrough: new Date(birthday + (days - 1) * DAY_MS),
+  };
 }

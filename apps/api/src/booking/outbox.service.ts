@@ -4,7 +4,7 @@ import {
   BIRTHDAY,
   WINBACK,
   type BirthdayPayload,
-  birthdayMail,
+  birthdayMessages,
   winbackMail,
 } from './rebook-reminder-campaigns';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -654,8 +654,16 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         );
       return review;
     }
-    if (row.type === BIRTHDAY)
-      return birthdayMail(this.prisma, this.config, row.payload as unknown as BirthdayPayload);
+    if (row.type === BIRTHDAY) {
+      const gift = await birthdayMessages(
+        this.prisma,
+        this.config,
+        row.payload as unknown as BirthdayPayload,
+      );
+      if (!gift) return null;
+      slot.push = gift.push;
+      return gift.mail;
+    }
     if (row.type === WINBACK) return winbackMail(this.prisma, this.config, row.payload);
     if (row.type === REBOOK_REMINDER) {
       return rebookMail(
@@ -803,7 +811,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           : renderAppointmentEmail(kind, locale, details(locale, manageLink, calendarLink));
       // The same news on the client app's phones (when the client signed in there).
       const pushType = CLIENT_PUSH_TYPES.find(
-        (t) => t === row.type && t !== 'visit_summary' && t !== 'waitlist_offer',
+        (t) =>
+          t === row.type &&
+          t !== 'visit_summary' &&
+          t !== 'waitlist_offer' &&
+          t !== 'birthday_gift',
       );
       if (pushType)
         slot.push = {
@@ -813,7 +825,10 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           locale,
           text: (l) =>
             appointmentPushText(
-              pushType as Exclude<ClientPushType, 'visit_summary' | 'waitlist_offer'>,
+              pushType as Exclude<
+                ClientPushType,
+                'visit_summary' | 'waitlist_offer' | 'birthday_gift'
+              >,
               l,
               {
                 salonName: appointment.location.name,

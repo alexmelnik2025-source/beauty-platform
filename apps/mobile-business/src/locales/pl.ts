@@ -2250,6 +2250,13 @@ export const pl = {
     everyone: 'wszyscy od razu',
     birthdayExample:
       'Wszystkiego najlepszego! Dajemy {percent}% rabatu na wizytę. Ważność: {days}.',
+    birthdaySendDaysBefore: 'Kiedy wysłać',
+    birthdaySendBefore: '7 dni wcześniej',
+    birthdaySendOnDay: 'W dniu urodzin',
+    birthdayExampleEarly:
+      'Zbliżają się Twoje urodziny! Dajemy {percent}% rabatu na wizytę. Ważność: {days} od dnia urodzin — do {date}.',
+    birthdayExampleNote: 'Przykład: urodziny {birthday} — kod przyjdzie {sent}.',
+    previewMessage: 'Wiadomość do klienta',
     afterDays: 'po {days}',
     beforeDays: '{days} przed',
     validity: 'Liczba dni ważności',

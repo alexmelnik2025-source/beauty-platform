@@ -38,6 +38,8 @@ const mockedApps = [
   'bf-client-map-links-check',
   'bg-business-salons-signin-profile-check',
   'bh-client-profile-nearby-check',
+  'birthday-client-row',
+  'birthday-send-days',
   'bi-business-services-schedule-check',
   'bj-business-day-reports-till-check',
   'bk-client-salon-tabs-push-check',

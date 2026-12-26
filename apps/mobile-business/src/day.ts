@@ -45,7 +45,7 @@ export function isScheduleDate(date: string): boolean {
   );
 }
 
-const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
+export const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
 export type DayLocale = keyof typeof INTL_LOCALE;
 
 /** "wtorek, 3 listopada" — the heading of the day. */

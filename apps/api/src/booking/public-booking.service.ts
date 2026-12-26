@@ -866,6 +866,14 @@ export class PublicBookingService {
         'This email is already known to the salon. Confirm the booking with a code sent by email',
       );
     }
+    // "Mój dzień urodzin": a new card gets the birthday the client typed in the client app — only
+    // when the booking proved the email is theirs, so nobody learns it by typing an address.
+    const profile = emailConfirmed
+      ? await tx.person.findUnique({
+          where: { email: contact.email },
+          select: { birthday: true },
+        })
+      : null;
     const customer = await tx.customer.upsert({
       where: {
         organizationId_email: {
@@ -879,6 +887,7 @@ export class PublicBookingService {
         phone: contact.phone,
         email: contact.email,
         locale: contact.locale,
+        ...(profile?.birthday ? { birthday: profile.birthday } : {}),
         ...wishes,
       },
       // An email that was not confirmed must not rewrite the salon's card of that address.

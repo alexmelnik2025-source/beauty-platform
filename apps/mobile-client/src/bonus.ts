@@ -37,6 +37,15 @@ export function formatDate(iso: string, locale: Locale): string {
   });
 }
 
+/**
+ * The last day a coupon works. A coupon that ends at midnight (the birthday gift: "valid through
+ * 23 January" ends as 24 January begins) names the day before, as its email and push do.
+ */
+export function couponLastDay(expiresAt: string, locale: Locale): string {
+  const end = Date.parse(expiresAt);
+  return formatDate(Number.isFinite(end) ? new Date(end - 1).toISOString() : expiresAt, locale);
+}
+
 /** The client's tier at the salon (task 10e): its name and how far the next one is; null = no tiers. */
 export function tierText(
   t: Dictionary,

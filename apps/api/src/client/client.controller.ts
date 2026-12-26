@@ -204,9 +204,11 @@ export class ClientController {
   @UseGuards(ClientGuard)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Change the language of the client app and emails, and the visit summary setting',
+    summary:
+      'Change the language of the client app and emails, the visit summary setting, my birthday',
     description:
-      '`receiveVisitSummary: false` = no «Czym Cię stylizowaliśmy» (products used at a visit) by email or push.',
+      '`receiveVisitSummary: false` = no «Czym Cię stylizowaliśmy» (products used at a visit) by email or push. ' +
+      '`birthday` ("MM-DD", no year; null removes it) is also written to every salon card with the client’s email (not to erased ones) and to cards the client’s later bookings create; a salon may still change its own card afterwards — the latest change of a card wins.',
   })
   @ApiZodBody(updatePersonSchema)
   @ApiZodResponse(clientPersonSchema)
