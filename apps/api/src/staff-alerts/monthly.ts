@@ -4,6 +4,7 @@ import { AppException, forbidden, notFound } from '../common/app-exception';
 import { formatMoney } from '../common/currency';
 import type { MembershipContext } from '../common/request-context';
 import type { NotificationData } from '../common/system.responses';
+import type { Prisma } from '../generated/prisma/client';
 import type { MailMessage } from '../mail/mail.service';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -27,6 +28,18 @@ export interface MonthlyMailPayload {
   userId: string;
   locationId: string;
   data: NotificationData;
+}
+
+/** Same location scope as LocationAccessService.readable, including for queued mail. */
+export function alertMembership(
+  organizationId: string,
+  locationId: string,
+): Prisma.MembershipWhereInput {
+  return {
+    organizationId,
+    status: 'active',
+    OR: [{ role: 'owner' }, { locations: { some: { locationId } } }],
+  };
 }
 
 /** "2026-11" → its first and last day. */
@@ -175,8 +188,7 @@ export async function monthlyMail(
   const member = await prisma.membership.findFirst({
     where: {
       userId: payload.userId,
-      organizationId: location.organizationId,
-      status: 'active',
+      ...alertMembership(location.organizationId, payload.locationId),
       ...(summary ? { role: 'owner' as const } : {}),
     },
     select: { user: { select: { email: true, locale: true, name: true } } },

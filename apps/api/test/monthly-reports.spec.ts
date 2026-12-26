@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pushMessage } from '../src/push/push-texts';
 import { addDays } from '../src/scheduling/time';
-import { monthRange } from '../src/staff-alerts/monthly';
+import { dueMonth, monthRange } from '../src/staff-alerts/monthly';
 import { StaffAlertsJobs } from '../src/staff-alerts/staff-alerts.jobs';
 import { at, dayAhead, deliverPush, drainNow, setUpSalon, type Salon } from './audit-notif-helpers';
 import { createTestApp, resetState, type SignedInUser, type TestContext } from './helpers';
@@ -105,6 +105,7 @@ async function kasiaInLocation() {
 
 describe('AU-C4 «Podsumowanie miesiąca» and AU-C10 «Twoje rozliczenie»', () => {
   it('on the 1st at 09:00 of the salon clock, once; owners the salon, Kasia only her own', async () => {
+    await kasiaInLocation();
     hour = 9;
     await paidVisit(salon.staffId);
     await paidVisit(salon.otherStaffId);
@@ -186,6 +187,7 @@ describe('AU-C4 «Podsumowanie miesiąca» and AU-C10 «Twoje rozliczenie»', ()
   });
 
   it('the statement and the summary count the commission on products like «Wypłaty»', async () => {
+    await kasiaInLocation();
     hour = 9;
     // Owner 08.12.2026: Kasia also gets 10% of the products sold at her visits.
     const visit = await paidVisit(salon.staffId);
@@ -241,7 +243,6 @@ describe('AU-C4 «Podsumowanie miesiąca» and AU-C10 «Twoje rozliczenie»', ()
     const [kasia] = await feed(salon.kasia, 'statement.monthly');
     expect(kasia!.data.statement).toMatchObject(statement);
 
-    await kasiaInLocation();
     const page = await ctx
       .http()
       .get(`${salon.base}/my-statement?month=${month}`)
@@ -258,6 +259,7 @@ describe('AU-C4 «Podsumowanie miesiąca» and AU-C10 «Twoje rozliczenie»', ()
   it('each can be switched off; nothing for a month without visits', async () => {
     expect(await jobs().run(new Date(at(first, 9, 0)))).toBe(0);
 
+    await kasiaInLocation();
     hour = 9;
     await paidVisit(salon.staffId);
     await settings({ monthlySummary: false });
@@ -276,6 +278,7 @@ describe('AU-C4 «Podsumowanie miesiąca» and AU-C10 «Twoje rozliczenie»', ()
   });
 
   it('a specialist without visits that month gets no statement', async () => {
+    await kasiaInLocation();
     hour = 9;
     await paidVisit(salon.otherStaffId);
     expect(await jobs().run(new Date(at(first, 9, 0)))).toBe(1);
@@ -383,4 +386,32 @@ describe('monthly push texts', () => {
       '/pl/app/statement?month=2026-11',
     );
   });
+});
+
+it('uses local month boundaries, including the New York clock change', () => {
+  expect(dueMonth('America/New_York', new Date('2026-11-01T13:59Z'))).toBeNull();
+  expect(dueMonth('America/New_York', new Date('2026-11-01T14:00Z'))).toBe('2026-10');
+  expect(dueMonth('Pacific/Kiritimati', new Date('2026-12-31T19:00Z'))).toBe('2026-12');
+});
+
+it('does not publish a statement without access to this location', async () => {
+  hour = 9;
+  await paidVisit(salon.staffId);
+  await jobs().run(new Date(at(first, 9)));
+  expect(await feed(salon.kasia, 'statement.monthly')).toEqual([]);
+});
+
+it('checks location access again before mailing a queued statement', async () => {
+  hour = 9;
+  await kasiaInLocation();
+  await paidVisit(salon.staffId);
+  const now = new Date(at(first, 9));
+  const counts = await Promise.all([jobs().run(now), jobs().run(now)]);
+  expect(counts[0]! + counts[1]!).toBe(2);
+  await ctx.prisma.membershipLocation.deleteMany({
+    where: { locationId: salon.locationId, membership: { userId: salon.kasia.userId } },
+  });
+  await drainNow(ctx);
+  expect(monthlyMails('owner@example.com')).toHaveLength(1);
+  expect(monthlyMails('kasia@example.com')).toEqual([]);
 });

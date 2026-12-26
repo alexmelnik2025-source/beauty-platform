@@ -5,7 +5,13 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { at, dayAhead, drainNow, setUpSalon, type Salon } from './audit-notif-helpers';
-import { createTestApp, resetState, type SignedInUser, type TestContext } from './helpers';
+import {
+  createOrgWithLocation,
+  createTestApp,
+  resetState,
+  type SignedInUser,
+  type TestContext,
+} from './helpers';
 
 let ctx: TestContext;
 let salon: Salon;
@@ -119,4 +125,40 @@ describe('AU-C8 «Wyślij propozycję nowego terminu»', () => {
     await drainNow(ctx);
     expect(ctx.mail.sent.filter((m) => m.to === CLIENT.email)).toEqual([]);
   });
+});
+
+it('rejects a visit from another salon without queuing an offer', async () => {
+  await switchOn();
+  const id = await noShowVisit();
+  const other = await createOrgWithLocation(ctx, salon.manager, 'Other');
+  const url = `/v1/organizations/${other.orgId}/locations/${other.locationId}/appointments/${id}/rebook-offer`;
+  await ctx.http().post(url).set(salon.manager.auth).expect(404);
+  const state = await ctx.http().get(offer(salon.owner, id)).set(salon.owner.auth).expect(200);
+  expect(state.body.sentAt).toBeNull();
+});
+
+it('queues one transactional offer in the client language for two concurrent senders', async () => {
+  await switchOn();
+  const id = await noShowVisit();
+  await ctx.prisma.customer.updateMany({ where: { email: CLIENT.email }, data: { locale: 'en' } });
+  const results = await Promise.all(
+    [salon.owner, salon.manager].map((user) => ctx.http().post(offer(user, id)).set(user.auth)),
+  );
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  await drainNow(ctx);
+  expect(ctx.mail.sent.filter((m) => m.to === CLIENT.email)).toMatchObject([
+    { subject: 'Book a new time — Barber Centrum', lang: 'en' },
+  ]);
+});
+
+it('drops queued offers after erasure', async () => {
+  await switchOn();
+  const id = await noShowVisit();
+  await ctx.http().post(offer(salon.owner, id)).set(salon.owner.auth).expect(200);
+  await ctx.prisma.customer.updateMany({
+    where: { email: CLIENT.email },
+    data: { anonymizedAt: new Date() },
+  });
+  await drainNow(ctx);
+  expect(ctx.mail.sent.filter((m) => m.to === CLIENT.email)).toEqual([]);
 });
