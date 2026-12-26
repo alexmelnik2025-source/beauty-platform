@@ -1,12 +1,20 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import {
+  HttpStatus,
+  Inject,
+  Injectable,
+  Logger,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { AppException, notFound } from '../../common/app-exception';
 import type { MembershipContext } from '../../common/request-context';
+import { APP_CONFIG, type AppConfig } from '../../config/config';
 import { LocationAccessService } from '../../organizations/location-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { cardIdsByEan } from '../catalog-ean';
 import { productMarket } from '../country-settings';
-import { MAX_STOCK, parseFeed, type FeedRow } from './feed-parser';
+import { detectFeed, MAX_FEED_ROWS, MAX_STOCK, parseFeed, type FeedRow } from './feed-parser';
 import type {
   FeedImportResultResponse,
   FeedPreviewResponse,
@@ -18,8 +26,7 @@ import { cut, normalEan, plainText, productConflict, upsertSellerProduct } from 
 /** The largest file a seller may send. */
 export const MAX_FEED_BYTES = 10 * 1024 * 1024;
 
-/** The most products one file may hold (more → split it). */
-export const MAX_FEED_ROWS = 5000;
+export { MAX_FEED_ROWS } from './feed-parser';
 
 /** A sent file is kept this long for the seller to tick and import from it. */
 const KEEP_MS = 24 * 60 * 60_000;
@@ -73,6 +80,24 @@ export function decodeFeed(bytes: Buffer): string {
   }
 }
 
+function checkCsvSize(text: string): void {
+  // Bound work before building cells. Shopify picture rows and WooCommerce parents
+  // are not products, so allow extra source lines in these exports.
+  let lines = 0;
+  for (let start = 0; start < text.length;) {
+    const newline = text.indexOf('\n', start);
+    const end = newline < 0 ? text.length : newline;
+    const line = text.slice(start, end);
+    if (Buffer.byteLength(line) >= 1024 * 1024) {
+      throw new AppException(413, 'FEED_TOO_LARGE', 'Each CSV line must be smaller than 1 MB');
+    }
+    if (line.trim() && ++lines > 100_000) {
+      throw new AppException(413, 'FEED_TOO_LARGE', 'Split the CSV into smaller files');
+    }
+    start = end + 1;
+  }
+}
+
 async function readFeedBody(req: Request): Promise<Buffer> {
   if (!FEED_TYPES.test(req.headers['content-type'] ?? '')) throw unsupported();
   const declared = Number(req.headers['content-length']);
@@ -100,11 +125,36 @@ const toGrosze = (row: FeedRow, salonCurrency: string): number | null =>
  * by itself). The file is kept for a day. Owners and managers only.
  */
 @Injectable()
-export class ShopFeedService {
+export class ShopFeedService implements OnModuleInit, OnModuleDestroy {
+  private timer?: NodeJS.Timeout;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: LocationAccessService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
+
+  onModuleInit(): void {
+    if (this.config.OUTBOX_POLL_MS <= 0) return;
+    const sweep = () => {
+      void this.removeExpired().catch((error: unknown) =>
+        Logger.error(error, ShopFeedService.name),
+      );
+    };
+    sweep();
+    this.timer = setInterval(sweep, 60_000);
+    this.timer.unref();
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  async removeExpired(locationId?: string): Promise<void> {
+    await this.prisma.shopFeedUpload.deleteMany({
+      where: { locationId, createdAt: { lte: new Date(Date.now() - KEEP_MS) } },
+    });
+  }
 
   async upload(
     m: MembershipContext,
@@ -113,21 +163,36 @@ export class ShopFeedService {
     req: Request,
   ): Promise<FeedPreviewResponse> {
     const location = await this.access.writable(m, locationId);
-    const parsed = parseFeed(decodeFeed(await readFeedBody(req)));
+    const text = decodeFeed(await readFeedBody(req));
+    if (detectFeed(text) === 'csv') checkCsvSize(text.replace(/\r\n?/g, '\n'));
+    const parsed = parseFeed(text);
     if (parsed.rows.length === 0) throw empty();
-    if (parsed.rows.length > MAX_FEED_ROWS) throw tooLarge();
-    await this.prisma.shopFeedUpload.deleteMany({
-      where: { locationId, createdAt: { lt: new Date(Date.now() - KEEP_MS) } },
+    // Reading the request may take minutes. The guard saw membership at the start.
+    const upload = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.shopFeedUpload.create({
+        data: {
+          locationId,
+          format: parsed.format,
+          rows: parsed.rows as unknown as object[],
+          unreadable: parsed.unreadable,
+          createdByUserId: userId,
+        },
+        select: { id: true },
+      });
+      const active = await tx.membership.findFirst({
+        where: {
+          id: m.membershipId,
+          userId,
+          organizationId: m.organizationId,
+          status: 'active',
+          OR: [{ role: 'owner' }, { role: 'manager', locations: { some: { locationId } } }],
+        },
+        select: { id: true },
+      });
+      if (!active) throw notFound('Location');
+      return saved;
     });
-    const upload = await this.prisma.shopFeedUpload.create({
-      data: {
-        locationId,
-        format: parsed.format,
-        rows: parsed.rows as unknown as object[],
-        unreadable: parsed.unreadable,
-        createdByUserId: userId,
-      },
-    });
+    await this.removeExpired(locationId);
     const refs = parsed.rows.map((r) => `feed:${r.key}`);
     const [imported, cardOf] = await Promise.all([
       this.prisma.product.findMany({
@@ -173,9 +238,14 @@ export class ShopFeedService {
   ): Promise<FeedImportResultResponse> {
     const location = await this.access.writable(m, locationId);
     const upload = await this.prisma.shopFeedUpload.findFirst({
-      where: { id: feedId, locationId, createdAt: { gte: new Date(Date.now() - KEEP_MS) } },
+      where: { id: feedId, locationId, createdAt: { gt: new Date(Date.now() - KEEP_MS) } },
     });
-    if (!upload) throw notFound('Feed');
+    if (!upload) {
+      await this.prisma.shopFeedUpload.deleteMany({
+        where: { id: feedId, locationId, createdAt: { lte: new Date(Date.now() - KEEP_MS) } },
+      });
+      throw notFound('Feed');
+    }
     // No usable market in the whole salon: one error before anything is written.
     await productMarket(this.prisma, locationId, null, location.currency);
     const rows = new Map((upload.rows as unknown as FeedRow[]).map((r) => [r.key, r]));
