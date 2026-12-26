@@ -1,6 +1,6 @@
 import { SalonCurrencyContext } from './useSalonCountries';
 import { OfflineBanner } from './OfflineBanner';
-import { BusinessNetwork, OfflineError } from './network';
+import { BusinessNetwork, OfflineError, watchConnection } from './network';
 import { restoreSalonDrafts, FormDrafts } from './formDrafts';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -186,6 +186,15 @@ export default function App() {
     };
   }, [applyLocale, start]);
 
+  const startupOffline = stage.kind === 'failed' && stage.error instanceof OfflineError;
+  useEffect(() => {
+    if (!startupOffline && (!notice || notice.retrying)) return;
+    const reconnect = startupOffline ? start : network.reconnect;
+    if (Platform.OS !== 'web') return watchConnection(API_URL, reconnect);
+    window.addEventListener('online', reconnect);
+    return () => window.removeEventListener('online', reconnect);
+  }, [network, notice, startupOffline, start]);
+
   const signOut = useCallback(async () => {
     loggingOut.current = true;
     const results = await Promise.allSettled([
@@ -284,14 +293,7 @@ export default function App() {
           <SafeAreaView style={styles.root}>
             <StatusBar style="dark" />
             <View style={styles.content}>
-              <OfflineBanner
-                t={t}
-                notice={
-                  stage.kind === 'failed' && stage.error instanceof OfflineError
-                    ? { retry: start }
-                    : notice
-                }
-              />
+              <OfflineBanner t={t} notice={startupOffline ? { retry: start } : notice} />
               {stage.kind === 'loading' ? (
                 notice ? null : (
                   <ActivityIndicator
