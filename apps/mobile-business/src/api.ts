@@ -721,12 +721,17 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     body: { displayName: string; sortOrder: number; serviceIds: string[] },
+    idempotencyKey?: string,
   ): Promise<StaffList[number]> {
-    return this.authed<StaffList[number]>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/staff`,
-      body,
-    );
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/staff`,
+        init,
+        readJson<StaffList[number]>,
+      );
+    });
   }
 
   /** Task 329: owner or manager — every specialist once, first to last (as clients see them). */
@@ -1153,12 +1158,17 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     counts: { productId: string; quantity: number }[],
+    idempotencyKey?: string,
   ): Promise<Stocktake> {
-    return this.authed<Stocktake>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/stocktake`,
-      { counts },
-    );
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { counts }, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/stocktake`,
+        init,
+        readJson<Stocktake>,
+      );
+    });
   }
 
   /** Task 477: "Przyjmij dostawę" — the pieces of the whole order added at once. */
@@ -1166,12 +1176,17 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     items: { productId: string; quantity: number }[],
+    idempotencyKey?: string,
   ): Promise<StockDelivery> {
-    return this.authed<StockDelivery>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/delivery`,
-      { items },
-    );
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { items }, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/delivery`,
+        init,
+        readJson<StockDelivery>,
+      );
+    });
   }
 
   stockHistory(orgId: string, locationId: string, productId: string): Promise<StockHistory> {
@@ -1373,8 +1388,13 @@ export class BusinessApi {
       /** Task 547: how the client paid for it; cash goes into the till of the day. */
       paymentMethod?: NonNullable<GiftVoucher['paymentMethod']>;
     },
+    idempotencyKey?: string,
   ): Promise<GiftVoucher> {
-    return this.authed<GiftVoucher>('POST', voucherPath(orgId, locationId), body);
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(voucherPath(orgId, locationId), init, readJson<GiftVoucher>);
+    });
   }
 
   /** Task 492: "Sprawdź bon" — everyone in the salon, by the code the client shows. */
@@ -1416,16 +1436,25 @@ export class BusinessApi {
     note: string,
     /** Task 542: the visit it pays for ("Zapłać bonem" in the visit card). */
     appointmentId?: string,
+    idempotencyKey?: string,
   ): Promise<GiftVoucherDetails> {
-    return this.authed<GiftVoucherDetails>(
-      'POST',
-      `${voucherPath(orgId, locationId)}/${enc(voucherId)}/redeem`,
-      {
-        amountGrosze,
-        ...(note.trim() ? { note: note.trim().slice(0, 120) } : {}),
-        ...(appointmentId ? { appointmentId } : {}),
-      },
-    );
+    return this.withSession(() => {
+      const init = this.requestInit(
+        'POST',
+        {
+          amountGrosze,
+          ...(note.trim() ? { note: note.trim().slice(0, 120) } : {}),
+          ...(appointmentId ? { appointmentId } : {}),
+        },
+        true,
+      );
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${voucherPath(orgId, locationId)}/${enc(voucherId)}/redeem`,
+        init,
+        readJson<GiftVoucherDetails>,
+      );
+    });
   }
 
   /** Task 542: what was paid with gift vouchers for the visit (whoever sees it). */
@@ -1568,18 +1597,36 @@ export class BusinessApi {
   }
 
   /** New, moved and cancelled visits for this person, newest first (every salon they belong to). */
-  notifications(limit = 50, signal?: AbortSignal): Promise<NotificationList> {
+  notifications(
+    limit = 50,
+    signal?: AbortSignal,
+    filter?: { organizationId?: string; locationId?: string },
+  ): Promise<NotificationList> {
+    const query = new URLSearchParams();
+    if (filter?.organizationId !== undefined) query.set('organizationId', filter.organizationId);
+    if (filter?.locationId !== undefined) query.set('locationId', filter.locationId);
+    const suffix = query.toString();
     return this.authed<NotificationList>(
       'GET',
-      `/v1/me/notifications?limit=${limit}`,
+      `/v1/me/notifications?limit=${limit}${suffix ? '&' + suffix : ''}`,
       undefined,
       signal,
     );
   }
 
   /** The number on the bell. */
-  unreadNotifications(): Promise<{ unread: number }> {
-    return this.authed<{ unread: number }>('GET', '/v1/me/notifications/unread-count');
+  unreadNotifications(filter?: {
+    organizationId?: string;
+    locationId?: string;
+  }): Promise<{ unread: number }> {
+    const query = new URLSearchParams();
+    if (filter?.organizationId !== undefined) query.set('organizationId', filter.organizationId);
+    if (filter?.locationId !== undefined) query.set('locationId', filter.locationId);
+    const suffix = query.toString();
+    return this.authed<{ unread: number }>(
+      'GET',
+      `/v1/me/notifications/unread-count${suffix ? '?' + suffix : ''}`,
+    );
   }
 
   /** Mark some notifications, or all of them, as read. */
@@ -1601,8 +1648,13 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     body: { staffId: string | null; start: string; end: string; reason?: string },
+    idempotencyKey?: string,
   ): Promise<TimeBlock> {
-    return this.authed<TimeBlock>('POST', blocksPath(orgId, locationId), body);
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(blocksPath(orgId, locationId), init, readJson<TimeBlock>);
+    });
   }
 
   /**
@@ -1613,8 +1665,17 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     body: { staffId: string | null; start: string; end: string; reason?: string; weeks: number },
+    idempotencyKey?: string,
   ): Promise<TimeBlockSeries> {
-    return this.authed<TimeBlockSeries>('POST', `${blocksPath(orgId, locationId)}/series`, body);
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${blocksPath(orgId, locationId)}/series`,
+        init,
+        readJson<TimeBlockSeries>,
+      );
+    });
   }
 
   /** Task 342: "Usuń całą serię" — every block made together as "every week". */
@@ -1702,11 +1763,16 @@ export class BusinessApi {
     locationId: string,
     reviewId: string,
     text: string,
+    version?: { expectedRepliedAt?: string | null; expectedUpdatedAt?: string },
   ): Promise<SalonReviews['items'][number]> {
     return this.authed<SalonReviews['items'][number]>(
       'PUT',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reviews/${enc(reviewId)}/reply`,
-      { text },
+      {
+        text,
+        expectedRepliedAt: version?.expectedRepliedAt,
+        expectedUpdatedAt: version?.expectedUpdatedAt,
+      },
     );
   }
 
@@ -1714,10 +1780,15 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     reviewId: string,
+    version?: { expectedRepliedAt?: string; expectedUpdatedAt?: string },
   ): Promise<SalonReviews['items'][number]> {
+    const query = new URLSearchParams();
+    if (version?.expectedRepliedAt) query.set('expectedRepliedAt', version.expectedRepliedAt);
+    if (version?.expectedUpdatedAt) query.set('expectedUpdatedAt', version.expectedUpdatedAt);
+    const suffix = query.toString();
     return this.authed<SalonReviews['items'][number]>(
       'DELETE',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reviews/${enc(reviewId)}/reply`,
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reviews/${enc(reviewId)}/reply${suffix ? '?' + suffix : ''}`,
     );
   }
 
@@ -1882,8 +1953,20 @@ export class BusinessApi {
    * Task 332: owner or manager — a new client card. 409 CUSTOMER_PHONE_EXISTS (send
    * `allowDuplicatePhone` to add anyway) or CUSTOMER_EMAIL_EXISTS, with the existing card's id.
    */
-  createCustomer(orgId: string, body: NewCustomer): Promise<CustomerDetail> {
-    return this.authed<CustomerDetail>('POST', `/v1/organizations/${enc(orgId)}/customers`, body);
+  createCustomer(
+    orgId: string,
+    body: NewCustomer,
+    idempotencyKey?: string,
+  ): Promise<CustomerDetail> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/customers`,
+        init,
+        readJson<CustomerDetail>,
+      );
+    });
   }
 
   /** Task 333: owner or manager — the client's name, phone, email and language (only what changed). */
@@ -1946,12 +2029,21 @@ export class BusinessApi {
    * Task 340, owner or manager only (the server checks): exchanges the client's stamps or points
    * for a reward; returns the coupon. 409 LOYALTY_NOT_ENOUGH, 409 LOYALTY_DISABLED.
    */
-  redeemLoyaltyReward(orgId: string, customerId: string, rewardId: string): Promise<LoyaltyCoupon> {
-    return this.authed<LoyaltyCoupon>(
-      'POST',
-      `${loyaltyPath(orgId)}/accounts/${enc(customerId)}/redemptions`,
-      { rewardId },
-    );
+  redeemLoyaltyReward(
+    orgId: string,
+    customerId: string,
+    rewardId: string,
+    idempotencyKey?: string,
+  ): Promise<LoyaltyCoupon> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { rewardId }, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${loyaltyPath(orgId)}/accounts/${enc(customerId)}/redemptions`,
+        init,
+        readJson<LoyaltyCoupon>,
+      );
+    });
   }
 
   /** Task 340: a manual change (+ adds, − takes away) with a reason shown in the history. */
@@ -1960,12 +2052,17 @@ export class BusinessApi {
     customerId: string,
     points: number,
     reason: string,
+    idempotencyKey?: string,
   ): Promise<LoyaltyAccount> {
-    return this.authed<LoyaltyAccount>(
-      'POST',
-      `${loyaltyPath(orgId)}/accounts/${enc(customerId)}/adjustments`,
-      { points, reason },
-    );
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { points, reason }, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${loyaltyPath(orgId)}/accounts/${enc(customerId)}/adjustments`,
+        init,
+        readJson<LoyaltyAccount>,
+      );
+    });
   }
 
   /** Task 340: an unused coupon is withdrawn, its stamps or points go back. 409 COUPON_NOT_ACTIVE. */
@@ -2203,11 +2300,16 @@ export class BusinessApi {
   }
 
   /** Owner or manager only: replaces the whole list; visits already booked keep their price. */
-  saveHappyHours(orgId: string, locationId: string, rules: HappyHourRule[]): Promise<HappyHours> {
+  saveHappyHours(
+    orgId: string,
+    locationId: string,
+    rules: HappyHourRule[],
+    expectedRuleIds?: string[],
+  ): Promise<HappyHours> {
     return this.authed<HappyHours>(
       'PUT',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/happy-hours`,
-      { rules },
+      { rules, expectedRuleIds },
     );
   }
 
@@ -2240,12 +2342,21 @@ export class BusinessApi {
   }
 
   /** Task 310: owner or manager — a new service (a copy made with "Duplikuj"). */
-  createService(orgId: string, locationId: string, body: NewService): Promise<ServiceList[number]> {
-    return this.authed<ServiceList[number]>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/services`,
-      body,
-    );
+  createService(
+    orgId: string,
+    locationId: string,
+    body: NewService,
+    idempotencyKey?: string,
+  ): Promise<ServiceList[number]> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/services`,
+        init,
+        readJson<ServiceList[number]>,
+      );
+    });
   }
 
   /** Task 312: owner or manager — who performs the service (replaces the list). */
@@ -2267,12 +2378,17 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     name: string,
+    idempotencyKey?: string,
   ): Promise<ServiceCategoryList[number]> {
-    return this.authed<ServiceCategoryList[number]>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/service-categories`,
-      { name },
-    );
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { name }, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/service-categories`,
+        init,
+        readJson<ServiceCategoryList[number]>,
+      );
+    });
   }
 
   /**
@@ -2555,12 +2671,17 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     movement: { date: string; kind: 'in' | 'out'; amountGrosze: number; note: string },
+    idempotencyKey?: string,
   ): Promise<TillClose> {
-    return this.authed<TillClose>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/till-movements`,
-      movement,
-    );
+    return this.withSession(() => {
+      const init = this.requestInit('POST', movement, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/till-movements`,
+        init,
+        readJson<TillClose>,
+      );
+    });
   }
 
   /** Task 236: removes a cash movement noted by mistake; answers the till of its day. */
