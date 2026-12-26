@@ -272,7 +272,7 @@ export default function App() {
     setVisitsLogin(false);
     const pending = resumeVisit.current;
     resumeVisit.current = null;
-    if (pending?.personId === person.id) {
+    if (pending && pending.personId === person.id) {
       setBaseTab('visits');
       setFinderPath([{ kind: 'pushVisit', id: pending.id }]);
     }

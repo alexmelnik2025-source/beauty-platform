@@ -185,3 +185,10 @@ it('does not pass the previous account’s offer to the next client', async () =
   expect(account().person.id).toBe('second');
   expect(account().offerEntryId).toBeUndefined();
 });
+
+it('opens the tabs without a pending visit when the profile lacks an id', async () => {
+  request.mockResolvedValueOnce(Response.json({ locale: 'pl', email: 'client@example.test' }));
+  await mount();
+  expect(tab().selected).toBe('home');
+  expect(PushVisit).not.toHaveBeenCalled();
+});
