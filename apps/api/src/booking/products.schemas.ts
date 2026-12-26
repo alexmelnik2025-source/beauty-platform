@@ -96,6 +96,14 @@ export const stocktakeSchema = z.object({
       z.object({
         productId: z.uuid(),
         quantity: z.number().int().min(0).max(100_000),
+        expectedQuantity: z
+          .number()
+          .int()
+          .min(0)
+          .max(100_000)
+          .nullable()
+          .optional()
+          .describe('Stock when counting began. Null means untracked. Omit to skip this check.'),
       }),
     )
     .min(1)
@@ -326,6 +334,27 @@ export const stocktakeResultSchema = responseSchema(
         'Pieces more on the shelf than the salon had written (only products already counted)',
       ),
     products: z.array(product).describe('The salon’s products after the count, as in the list'),
+  }),
+);
+
+export const stocktakeConflictSchema = responseSchema(
+  'StocktakeConflict',
+  z.strictObject({
+    error: z.strictObject({
+      code: z.string(),
+      message: z.string(),
+      requestId: z.string().optional(),
+    }),
+    changedProducts: z
+      .array(
+        z.strictObject({
+          productId: z.uuid(),
+          expectedQuantity: z.number().int().nullable(),
+          currentQuantity: z.number().int().nullable(),
+        }),
+      )
+      .optional()
+      .describe('Present on STOCK_CHANGED, absent while a retry is in progress'),
   }),
 );
 

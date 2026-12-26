@@ -2196,7 +2196,7 @@ export interface paths {
         put?: never;
         /**
          * "Inwentaryzacja": write the pieces counted on the shelf, for many products at once
-         * @description Task 456. Owners and managers. Each counted number replaces what was in stock; a number that differs is written to "Historia magazynu" as stocktake. A product that did not count its pieces starts counting. A product of another salon or a missing one → 404, nothing is changed.
+         * @description Task 456. Owners and managers. Each counted number replaces what was in stock; a number that differs is written to "Historia magazynu" as stocktake. A product that did not count its pieces starts counting. If any expectedQuantity differs from stock, 409 STOCK_CHANGED lists all changedProducts and no counts are saved. A product of another salon or a missing one → 404, nothing is changed.
          */
         post: operations["ProductsController_stocktake"];
         delete?: never;
@@ -11440,6 +11440,20 @@ export interface components {
                 inMarketplace: boolean;
             }[];
         };
+        StocktakeConflict: {
+            error: {
+                code: string;
+                message: string;
+                requestId?: string;
+            };
+            /** @description Present on STOCK_CHANGED, absent while a retry is in progress */
+            changedProducts?: {
+                /** Format: uuid */
+                productId: string;
+                expectedQuantity: number | null;
+                currentQuantity: number | null;
+            }[];
+        };
         TillCheck: {
             date: string;
             currency: string;
@@ -16157,7 +16171,9 @@ export interface operations {
     ProductsController_stocktake: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 locationId: string;
             };
@@ -16170,6 +16186,8 @@ export interface operations {
                         /** Format: uuid */
                         productId: string;
                         quantity: number;
+                        /** @description Stock when counting began. Null means untracked. Omit to skip this check. */
+                        expectedQuantity?: number | null;
                     }[];
                 };
             };
@@ -16183,12 +16201,22 @@ export interface operations {
                     "application/json": components["schemas"]["Stocktake"];
                 };
             };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StocktakeConflict"];
+                };
+            };
         };
     };
     ProductsController_delivery: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 locationId: string;
             };
@@ -16219,7 +16247,9 @@ export interface operations {
     ProductsController_restock: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 locationId: string;
                 productId: string;
@@ -16247,7 +16277,9 @@ export interface operations {
     ProductsController_writeOff: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 locationId: string;
                 productId: string;
