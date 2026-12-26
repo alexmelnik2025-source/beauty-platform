@@ -8,6 +8,8 @@ import type { DrinkDraft } from '../salon';
 import { Button, colors, ErrorText } from '../ui';
 import type { SalonDraft } from './SalonDraft';
 
+// The section can unmount between edits. Each save supplies a new errors object.
+const correctedPhotos = new WeakMap<Record<string, string>, Set<string>>();
 let nextKey = 0;
 export function DrinkMenuEditor({
   draft,
@@ -33,6 +35,11 @@ export function DrinkMenuEditor({
   const [pickerError, setPickerError] = useState('');
   const s = t.salon;
   function update(key: string, change: Partial<DrinkDraft>) {
+    if (change.photo !== undefined && errors[key] === s.drinkPhotoFormat) {
+      const corrected = correctedPhotos.get(errors) ?? new Set<string>();
+      corrected.add(key);
+      correctedPhotos.set(errors, corrected);
+    }
     draft.change(
       'drinkMenu',
       draft.values.drinkMenu.map((row) => (row.key === key ? { ...row, ...change } : row)),
@@ -64,12 +71,13 @@ export function DrinkMenuEditor({
           row.photo === undefined ? row.photoUrl && api.absoluteUrl(row.photoUrl) : row.photo?.uri;
         const name = row.name.trim() || String(i + 1);
         const errorId = `drink-error-${row.key}`;
-        const photoOffline = errors[row.key] === t.error.network;
+        const error = correctedPhotos.get(errors)?.has(row.key) ? undefined : errors[row.key];
+        const photoOffline = error === t.error.network;
         const photoLabel = (photo ? s.changeDrinkPhoto : s.photoAdd) + ' · ' + name;
         const issue =
           validate && !row.name.trim()
             ? s.drinkNameError
-            : (!photoOffline && errors[row.key]) || (pickerError === row.key && s.photoNoAccess);
+            : (!photoOffline && error) || (pickerError === row.key && s.photoNoAccess);
         return (
           <View key={row.key} style={{ gap: 4 }}>
             {photo ? (
