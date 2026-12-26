@@ -3,7 +3,7 @@ import type { Locale } from '../generated/prisma/client';
 /**
  * Automation (owner 08.12.2026): the words of the salon's own alerts — the push title and the
  * short lines under it, in the language of the person's account. They show on a lock screen,
- * so they carry what the feed (🔔) shows and nothing more: no phone, no email.
+ * so they carry less than the feed (🔔): a client's first name only, no phone, no email.
  */
 export interface AlertWords {
   morningTitle: string;
@@ -21,6 +21,7 @@ export interface AlertWords {
   /** E-mail to the owner when Base fails (AU-C6). */
   syncMailSubject: string;
   syncMailText: string;
+  syncMailTimes?: Record<'one' | 'few' | 'many', string>;
 }
 
 export const ALERT_WORDS: Record<Locale, AlertWords> = {
@@ -32,7 +33,7 @@ export const ALERT_WORDS: Record<Locale, AlertWords> = {
     prepare: 'Przygotuj',
     unclosedTitle: 'Niezamknięte wizyty: {count}',
     syncFailedTitle: 'Base: synchronizacja nie działa',
-    syncFailedBody: '{failures} nieudane próby z rzędu · {code}',
+    syncFailedBody: 'Nieudane próby z rzędu: {failures} · {code}',
     lowStockTitle: 'Kończy się: {name}',
     lowStockBody: 'Zostało: {stock} szt. (próg {threshold})',
     approvalTitle: 'Rezerwacja czeka na akceptację',
@@ -66,14 +67,15 @@ export const ALERT_WORDS: Record<Locale, AlertWords> = {
     prepare: 'Підготувати',
     unclosedTitle: 'Незакриті візити: {count}',
     syncFailedTitle: 'Base: синхронізація не працює',
-    syncFailedBody: '{failures} невдалі спроби поспіль · {code}',
+    syncFailedBody: 'Невдалі спроби поспіль: {failures} · {code}',
     lowStockTitle: 'Закінчується: {name}',
     lowStockBody: 'Залишилось: {stock} шт. (поріг {threshold})',
     approvalTitle: 'Запис чекає на підтвердження',
     approvalBody: 'Чекає {hours} год.',
     syncMailSubject: 'Base: синхронізація товарів не працює — {salon}',
+    syncMailTimes: { one: 'раз', few: 'рази', many: 'разів' },
     syncMailText:
-      'Добрий день,\n\nоновлення цін і залишків з Base не вдалося {failures} рази поспіль (остання помилка: {code}). Ціни й залишки в застосунку можуть бути неактуальні.\n\nПеревірте підключення: {link}\n\nЦей лист приходить один раз на кожну серію помилок. Вимкнути можна в застосунку: Сповіщення → Налаштування сповіщень.',
+      'Добрий день,\n\nоновлення цін і залишків з Base не вдалося {failures} {times} поспіль (остання помилка: {code}). Ціни й залишки в застосунку можуть бути неактуальні.\n\nПеревірте підключення: {link}\n\nЦей лист приходить один раз на кожну серію помилок. Вимкнути можна в застосунку: Сповіщення → Налаштування сповіщень.',
   },
   ru: {
     morningTitle: 'План дня',
@@ -83,14 +85,15 @@ export const ALERT_WORDS: Record<Locale, AlertWords> = {
     prepare: 'Подготовить',
     unclosedTitle: 'Незакрытые визиты: {count}',
     syncFailedTitle: 'Base: синхронизация не работает',
-    syncFailedBody: '{failures} неудачные попытки подряд · {code}',
+    syncFailedBody: 'Неудачные попытки подряд: {failures} · {code}',
     lowStockTitle: 'Заканчивается: {name}',
     lowStockBody: 'Осталось: {stock} шт. (порог {threshold})',
     approvalTitle: 'Запись ждёт подтверждения',
     approvalBody: 'Ждёт {hours} ч.',
     syncMailSubject: 'Base: синхронизация товаров не работает — {salon}',
+    syncMailTimes: { one: 'раз', few: 'раза', many: 'раз' },
     syncMailText:
-      'Добрый день,\n\nобновление цен и остатков из Base не удалось {failures} раза подряд (последняя ошибка: {code}). Цены и остатки в приложении могут быть неактуальны.\n\nПроверьте подключение: {link}\n\nЭто письмо приходит один раз на каждую серию ошибок. Отключить можно в приложении: Уведомления → Настройки уведомлений.',
+      'Добрый день,\n\nобновление цен и остатков из Base не удалось {failures} {times} подряд (последняя ошибка: {code}). Цены и остатки в приложении могут быть неактуальны.\n\nПроверьте подключение: {link}\n\nЭто письмо приходит один раз на каждую серию ошибок. Отключить можно в приложении: Уведомления → Настройки уведомлений.',
   },
   tr: {
     morningTitle: 'Günün planı',

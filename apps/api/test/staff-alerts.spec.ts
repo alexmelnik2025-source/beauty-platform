@@ -5,9 +5,10 @@
  * switched off.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { APP_CONFIG } from '../src/config/config';
 import { pushMessage } from '../src/push/push-texts';
 import { StaffAlertsJobs } from '../src/staff-alerts/staff-alerts.jobs';
-import { STAFF_SYNC_FAILED } from '../src/staff-alerts/sync-failed-mail';
+import { STAFF_SYNC_FAILED, syncFailedMail } from '../src/staff-alerts/sync-failed-mail';
 import { at, dayAhead, deliverPush, drainNow, setUpSalon, type Salon } from './audit-notif-helpers';
 import { createTestApp, resetState, type SignedInUser, type TestContext } from './helpers';
 
@@ -126,6 +127,30 @@ describe('settings', () => {
 });
 
 describe('AU-C1 morning summary at 08:30', () => {
+  it.each([
+    ['Europe/Warsaw', '2027-03-28', '2027-03-28T06:30Z'],
+    ['America/New_York', '2027-11-07', '2027-11-07T13:30Z'],
+    ['Asia/Tokyo', '2027-03-28', '2027-03-27T23:30Z'],
+  ])(
+    'counts a new client once across two visits and concurrent runs in %s',
+    async (timezone, date, utc) => {
+      await grantLocationAccess();
+      await visit(date, 12);
+      await visit(date, 14);
+      await ctx.prisma.location.update({ where: { id: salon.locationId }, data: { timezone } });
+      const now = new Date(utc);
+      expect(await jobs().run(new Date(+now - 60_000))).toBe(0);
+      const counts = await Promise.all([jobs().run(now), jobs().run(now), jobs().run(now)]);
+      expect(counts.reduce((sum, count) => sum + count, 0)).toBe(3);
+      expect(await jobs().run(new Date(+now + 3_600_000))).toBe(0);
+      for (const user of [salon.owner, salon.manager, salon.kasia]) {
+        expect(await feed(user, 'summary.morning')).toMatchObject([
+          { data: { date, time: '08:30', summary: { visits: 2, newClients: 1 } } },
+        ]);
+      }
+    },
+  );
+
   it('owner and manager get the whole salon, a specialist their own day; once; with a push', async () => {
     await grantLocationAccess();
     const first = await visit(day, 10);
@@ -353,6 +378,49 @@ describe('AU-C9 online booking waiting for approval', () => {
 });
 
 describe('AU-C6 Base sync failure', () => {
+  it.each([
+    ['uk', ['2 рази', '11 разів', '21 раз', '22 рази'], 'поспіль'],
+    ['ru', ['2 раза', '11 раз', '21 раз', '22 раза'], 'подряд'],
+  ] as const)(
+    'uses the owner’s current language and count in %s mail',
+    async (locale, forms, suffix) => {
+      const userId = salon.owner.userId;
+      await ctx.prisma.user.update({ where: { id: userId }, data: { locale } });
+      for (const [index, failures] of [2, 11, 21, 22].entries()) {
+        const mail = await syncFailedMail(ctx.prisma, ctx.app.get(APP_CONFIG), {
+          userId,
+          locationId: salon.locationId,
+          failures,
+          errorCode: 'BASE_ERROR',
+        });
+        expect(mail?.[0]?.text).toContain(`${forms[index]} ${suffix}`);
+      }
+    },
+  );
+
+  it.each([
+    ['pl', 'Nieudane próby z rzędu: 5', '5 razy z rzędu'],
+    ['uk', 'Невдалі спроби поспіль: 5', '5 разів поспіль'],
+    ['ru', 'Неудачные попытки подряд: 5', '5 раз подряд'],
+  ] as const)(
+    'reports five consecutive failures in %s on the first check',
+    async (locale, push, email) => {
+      await ctx.prisma.user.update({ where: { id: salon.owner.userId }, data: { locale } });
+      const id = await integration();
+      for (let i = 0; i < 5; i++) await syncRun(id, 'BASE_ERROR');
+      expect(await jobs().run()).toBe(1);
+      const [row] = await feed(salon.owner, 'shop.sync_failed');
+      const message = pushMessage(locale, {
+        type: 'shop.sync_failed',
+        appointmentId: null,
+        data: row!.data,
+      });
+      await drainNow(ctx);
+      expect.soft(message.body).toBe(push + ' · BASE_ERROR');
+      expect.soft(ctx.mail.lastTo(salon.owner.email)?.text).toContain(email);
+    },
+  );
+
   async function integration(): Promise<string> {
     const row = await ctx.prisma.shopIntegration.create({
       data: {

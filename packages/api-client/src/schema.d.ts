@@ -2174,7 +2174,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a product; its past sales stay in the reports */
+        /**
+         * Remove a product; its past sales stay in the reports
+         * @description Reserved for a visit or in an open order → 409 PRODUCT_RESERVED.
+         */
         delete: operations["ProductsController_remove"];
         options?: never;
         head?: never;
@@ -2256,7 +2259,7 @@ export interface paths {
         put?: never;
         /**
          * "Odpis": take pieces used in the salon, damaged or lost from the stock
-         * @description Task 443. In one step, with an optional note shown in "Historia magazynu". More than in stock → 409 OUT_OF_STOCK; a product that does not count its pieces → 409 NOT_COUNTED.
+         * @description Task 443. In one step, with an optional note shown in "Historia magazynu". More than in stock → 409 OUT_OF_STOCK; pieces reserved for clients → 409 PRODUCT_RESERVED; a product that does not count its pieces → 409 NOT_COUNTED.
          */
         post: operations["ProductsController_writeOff"];
         delete?: never;
@@ -6681,6 +6684,8 @@ export interface components {
                     date: string;
                     /** @description Local wall-clock time at the salon, HH:MM */
                     time: string;
+                    /** @description IANA time zone of the visit location */
+                    timezone?: string;
                     /** @description Instant, ISO 8601 UTC */
                     start: string;
                     durationMinutes: number;
@@ -9458,6 +9463,8 @@ export interface components {
                 category: "hair_care" | "styling" | "beard" | "skin_care" | "tools" | "accessories" | "gifts" | "other";
                 /** Format: uuid */
                 draftId?: string;
+                /** Format: date-time */
+                draftVersion?: string;
                 /** @enum {string} */
                 status: "draft" | "active";
                 /** Format: uuid */
@@ -11117,7 +11124,7 @@ export interface components {
         };
         ShopOrders: {
             currency: string;
-            /** @description open: waiting on a confirmed or "came" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first (at most 200) */
+            /** @description open: waiting on a confirmed or "came" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first */
             orders: {
                 /** Format: uuid */
                 saleStaffId?: string | null;
@@ -19702,6 +19709,8 @@ export interface operations {
                     category?: "hair_care" | "styling" | "beard" | "skin_care" | "tools" | "accessories" | "gifts" | "other";
                     /** Format: uuid */
                     draftId?: string;
+                    /** Format: date-time */
+                    draftVersion?: string;
                     /** @enum {string} */
                     status: "draft" | "active";
                     catalogProductId?: string | null;

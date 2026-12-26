@@ -106,10 +106,18 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await toggle.click();
         await expect(field).toHaveValue('005');
         await expect(card).toContainText(fill(p.stocktakeWas, { n: '9' }));
+        await expect(field).toHaveAccessibleDescription('! ' + c.bonus.changed);
+        await expect(button(card, p.stocktakeSave)).toBeDisabled();
         await layout(card);
+        // The count was made against the old balance: it must be typed again.
+        await field.fill('');
+        await field.fill('005');
+        await expect(card.getByRole('alert')).toHaveCount(0);
         stock = 10;
         await button(card, p.stocktakeSave).click();
         await expect(card).toContainText(fill(p.stocktakeWas, { n: '10' }));
+        await expect(field).toHaveValue('005');
+        await expect(button(card, p.stocktakeSave)).toBeDisabled();
         expect(counts).toBe(1);
       });
       test('only new adjustments count and refreshing a cancelled coupon never cancels twice', async ({

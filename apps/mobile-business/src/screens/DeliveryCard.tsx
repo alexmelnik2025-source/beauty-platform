@@ -16,6 +16,9 @@ import { FieldError } from '../formFields';
 import { fill, type Dictionary } from '../i18n';
 import {
   checkDelivery,
+  stockSubmission,
+  stockRejected,
+  type StockDraft,
   type DeliveryLine,
   needsReorder,
   orderQuantity,
@@ -105,10 +108,11 @@ export function DeliveryCard(props: {
     `delivery.${salon.orgId}.${salon.locationId}`,
     EMPTY_DELIVERY,
   );
-  const [unconfirmed, setUnconfirmed] = useFormDraft<DeliveryLine[] | null>(
+  const [submission, setUnconfirmed] = useFormDraft<StockDraft>(
     `delivery.${salon.orgId}.${salon.locationId}.unconfirmed`,
     null,
   );
+  const unconfirmed = Array.isArray(submission) ? submission : submission?.lines;
   const [pending, setPending] = useState(() => pendingDeliveries.get(salon));
   const busy = Boolean(pending);
   const [error, setError] = useState('');
@@ -156,28 +160,32 @@ export function DeliveryCard(props: {
   const shown = active.filter(
     (x) => supplier === '' || x.supplier?.toLocaleLowerCase() === supplier.toLocaleLowerCase(),
   );
+  // Suggested amounts can change while the app is closed. Restore the actual submission.
+  // Products of another supplier were not on the list then, so they keep their suggestion.
+  const sentWith = Array.isArray(submission) ? undefined : submission?.supplier;
+  const sameList = Boolean(unconfirmed) && (sentWith === undefined || sentWith === supplier);
+  const submitted = new Map(unconfirmed?.map((x) => [x.productId, x.quantity]));
   const parsed = shown.map((product) => {
     const value =
       draft.pieces[product.id] ??
-      (needsReorder(product)
-        ? String(orderQuantity(product, props.sold30.get(product.id) ?? 0))
-        : '');
+      (submitted.has(product.id)
+        ? String(submitted.get(product.id))
+        : !sameList && needsReorder(product)
+          ? String(orderQuantity(product, props.sold30.get(product.id) ?? 0))
+          : '');
     return { product, value, n: parseDelivery(value) };
   });
   const wrong = parsed.some((r) => r.n === undefined);
-  const items = parsed.flatMap(({ product, n }) =>
-    typeof n === 'number' ? [{ productId: product.id, quantity: n }] : [],
+  const lines = parsed.flatMap(({ product, n }) =>
+    typeof n === 'number'
+      ? [{ productId: product.id, quantity: n, before: product.stockQuantity }]
+      : [],
   );
-  const total = items.reduce((sum, i) => sum + i.quantity, 0);
+  const total = lines.reduce((sum, i) => sum + i.quantity, 0);
 
   const save = (refreshOnly = false) => {
-    if (pendingDeliveries.has(salon) || (!refreshOnly && (wrong || !items.length))) return;
+    if (pendingDeliveries.has(salon) || (!refreshOnly && (wrong || !lines.length))) return;
     setError('');
-    const lines = parsed.flatMap(({ product, n }) =>
-      typeof n === 'number'
-        ? [{ productId: product.id, quantity: n, before: product.stockQuantity }]
-        : [],
-    );
     function complete(result: StockDelivery, received: DeliveryLine[]) {
       setUnconfirmed(null);
       setDraft((current) => remainingDelivery(current, received));
@@ -206,27 +214,25 @@ export function DeliveryCard(props: {
           return { message: t.clients.bonus.changed, needsRefresh: true };
         }
         checking = false;
-        setUnconfirmed(null);
-        const submitted = new Map(unconfirmed.map((x) => [x.productId, x.quantity]));
-        const current = new Map(products.map((x) => [x.id, x.stockQuantity]));
+        if (refreshOnly) return { message: '' };
         if (
-          refreshOnly ||
           lines.length !== submitted.size ||
-          lines.some(
-            (x) =>
-              submitted.get(x.productId) !== x.quantity || current.get(x.productId) !== x.before,
-          )
-        )
+          lines.some((x) => submitted.get(x.productId) !== x.quantity)
+        ) {
+          setUnconfirmed(null);
           return { message: '' };
+        }
       }
-      setUnconfirmed(lines);
+      // A receipt adds pieces. A different balance does not change the original request.
+      const attempt = { ...stockSubmission(submission, unconfirmed ?? lines), supplier };
+      setUnconfirmed(attempt);
+      const payload = attempt.lines.map(({ productId, quantity }) => ({ productId, quantity }));
       try {
         // Keep the lock until the write settles. A read during a pending write can still show old stock.
-        const result = await api.delivery(salon.orgId, salon.locationId, items);
+        const result = await api.delivery(salon.orgId, salon.locationId, payload, attempt.key);
         return complete(result, lines);
       } catch (e) {
-        if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408)
-          setUnconfirmed(null);
+        if (stockRejected(e)) setUnconfirmed(null);
         throw e;
       }
     }
@@ -310,7 +316,7 @@ export function DeliveryCard(props: {
           <FormButton
             label={fill(p.deliverySave, { n: String(total) })}
             busy={busy}
-            disabled={wrong || items.length === 0 || (Boolean(unconfirmed) && needsRefresh)}
+            disabled={wrong || lines.length === 0 || (Boolean(unconfirmed) && needsRefresh)}
             onPress={() => save()}
           />
           {draft !== EMPTY_DELIVERY || unconfirmed ? (

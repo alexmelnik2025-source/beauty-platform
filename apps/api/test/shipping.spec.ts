@@ -304,6 +304,72 @@ describe('courier delivery', () => {
     expect(await ctx.prisma.productSale.count()).toBe(0);
     await ctx.http().post(checkout).send(body).expect(400);
   });
+  it('rejects a foreign postcode, a long street or a local phone without consuming the code', async () => {
+    const body = await guest();
+    for (const invalid of [
+      { postalCode: 'LV-1001' },
+      { street: 'a'.repeat(500) },
+      { phone: '600100200' },
+    ]) {
+      await ctx
+        .http()
+        .post(checkout)
+        .send({ ...body, ...invalid })
+        .expect(400);
+    }
+    await ctx.http().post(checkout).send(body).expect(201);
+  });
+
+  it('ships free from zero and refuses a different address on the same checkout key', async () => {
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { freeShippingFromGrosze: 0 },
+    });
+    const body = await guest();
+    const key = crypto.randomUUID();
+    const submit = (street: string) =>
+      ctx
+        .http()
+        .post(checkout)
+        .set('idempotency-key', key)
+        .send({ ...body, street });
+    const order = await submit(body.street).expect(201);
+    expect(order.body).toMatchObject({ shippingGrosze: 0, totalGrosze: 3000 });
+    expect((await submit('Polna 3').expect(422)).body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    expect((await submit(body.street).expect(201)).body).toEqual(order.body);
+    expect(await ctx.prisma.shopOrder.findMany()).toMatchObject([{ street: body.street }]);
+  });
+
+  it('shows only the order number in place of an erased buyer and removes the delivery address', async () => {
+    const customer = await ctx.prisma.customer.create({
+      data: { organizationId: orgId, email, name: address.name, phone: address.phone },
+    });
+    const input = await guest();
+    const { body } = await ctx.http().post(checkout).send(input).expect(201);
+    await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/customers/${customer.id}/anonymize`)
+      .set(owner.auth)
+      .send({ version: customer.version })
+      .expect(200);
+    const list = await ctx
+      .http()
+      .get(base + '/shop/orders')
+      .set(owner.auth)
+      .expect(200);
+    expect(list.body.orders).toMatchObject([
+      {
+        id: body.id,
+        name: '#' + body.id.slice(0, 8).toUpperCase(),
+        email: '',
+        phone: null,
+        street: null,
+        postalCode: null,
+        city: null,
+      },
+    ]);
+  });
+
   it('snapshots prices, sends tracking, and books a single COD sale on delivery', async () => {
     const body = await guest(email, 2);
     const order = await ctx.http().post(checkout).send(body).expect(201);
@@ -320,7 +386,16 @@ describe('courier delivery', () => {
     expect(ctx.mail.lastTo('orders@example.org')?.text).toContain(order.body.id);
     const link = ctx.mail.lastTo(email)!.text.match(/http\S+/)![0];
     expect((await ctx.http().get(new URL(link).pathname).expect(200)).body.status).toBe('new');
-    await change(order.body.id, { status: 'accepted' }).expect(200);
+    const concurrentChange = async (status: 'accepted' | 'delivered') => {
+      const attempts = await Promise.all(
+        Array.from({ length: 5 }, () => change(order.body.id, { status })),
+      );
+      expect(attempts.map((r) => r.status).sort()).toEqual([200, 409, 409, 409, 409]);
+    };
+    await concurrentChange('accepted');
+    expect(
+      await ctx.prisma.shopOrderMail.count({ where: { orderId: order.body.id, recipient: email } }),
+    ).toBe(1);
     await change(order.body.id, {
       status: 'shipped',
       carrier: 'dpd',
@@ -330,11 +405,7 @@ describe('courier delivery', () => {
     expect(ctx.mail.lastTo(email)?.text).toContain(
       'https://tracktrace.dpd.com.pl/parcelDetails?p1=PL123',
     );
-    const attempts = await Promise.all([
-      change(order.body.id, { status: 'delivered' }),
-      change(order.body.id, { status: 'delivered' }),
-    ]);
-    expect(attempts.map((r) => r.status).sort()).toEqual([200, 409]);
+    await concurrentChange('delivered');
     expect(await ctx.prisma.productSale.findMany()).toMatchObject([
       { appointmentId: null, quantity: 2, name: 'Wosk', unitPriceGrosze: 3000 },
     ]);
@@ -351,6 +422,28 @@ describe('courier delivery', () => {
       expect.objectContaining({ method: 'other', cashOnDeliveryGrosze: 6000, totalGrosze: 6000 }),
     );
   });
+  it('keeps the product linked until the open order is cancelled', async () => {
+    const body = await guest(email, 2);
+    const order = await ctx.http().post(checkout).send(body).expect(201);
+    const url = base + '/products/' + productId.toUpperCase();
+    const remove = () => ctx.http().delete(url).set(owner.auth);
+    await remove().expect(409);
+    await ctx
+      .http()
+      .post(url + '/write-off')
+      .set(owner.auth)
+      .send({ quantity: 1 })
+      .expect(409);
+    expect(
+      await ctx.prisma.shopOrderItem.findMany({ where: { orderId: order.body.id } }),
+    ).toMatchObject([{ productId, quantity: 2 }]);
+    expect(await ctx.prisma.product.findUnique({ where: { id: productId } })).toMatchObject({
+      stockQuantity: 2,
+    });
+    await change(order.body.id, { status: 'cancelled' }).expect(200);
+    await remove().expect(204);
+  });
+
   it('grants the last piece to only one concurrent order', async () => {
     await ctx.prisma.product.update({ where: { id: productId }, data: { stockQuantity: 1 } });
     const bodies = [await guest(), await guest('other@example.org')];
@@ -1009,6 +1102,42 @@ describe('pickup without an appointment', () => {
         expect((await cancel().expect(409)).body.error.code).toBe('INVALID_ORDER_STATUS');
         clock.mockReturnValue(Date.parse(due) - 1);
         expect((await cancel().expect(200)).body.status).toBe('cancelled');
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
+
+  it.each([
+    ['2024-03-30T10:00:00+01:00', '2024-03-31T10:00:00+02:00'],
+    ['2024-10-26T10:00:00+02:00', '2024-10-27T10:00:00+01:00'],
+  ])(
+    'does not call a pickup ready past the local deadline after %s, but still hands it over',
+    async (pickupAt, due) => {
+      const ready = (await create().expect(201)).body.id;
+      const waiting = (await create().expect(201)).body.id;
+      await ctx.prisma.location.update({
+        where: { id: locationId },
+        data: { timezone: tz, shopReservationDays: 1 },
+      });
+      await ctx.prisma.shopOrder.updateMany({
+        where: { id: { in: [ready, waiting] } },
+        data: { pickupAt: new Date(pickupAt) },
+      });
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(due) - 1);
+      try {
+        await change(ready, { status: 'accepted' }).expect(200);
+        const emails = await ctx.prisma.shopOrderMail.count();
+        clock.mockReturnValue(Date.parse(due));
+        const results = await Promise.all([
+          change(ready, { status: 'delivered' }),
+          change(waiting, { status: 'accepted' }),
+        ]);
+        expect(results.map((r) => r.status)).toEqual([200, 409]);
+        expect(await ctx.prisma.shopOrderMail.count()).toBe(emails);
+        expect(await ctx.prisma.productSale.count()).toBe(1);
+        expect(await ctx.prisma.stockMovement.count({ where: { kind: 'sale' } })).toBe(1);
+        expect(await ctx.app.get(ReservationsService).expireOverdue(new Date(due))).toBe(1);
       } finally {
         clock.mockRestore();
       }

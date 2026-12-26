@@ -1180,6 +1180,7 @@ export const pl = {
       'Wszystkie produkty: cena, w magazynie, kończy się przy, co zamówić, cena zakupu i ile sprzedano w 30 dni — do zamówienia u dostawcy.',
     stockCsvFailed: 'Nie udało się zapisać pliku.',
     outOfStock: 'Za mało sztuk w magazynie — popraw stan produktu w „Usługi”.',
+    reserved: 'Klienci mają zarezerwowane sztuki. Najpierw anuluj rezerwacje tego produktu.',
     removeSaleFor: 'Usuń produkt — {name}',
     toHandTitle: 'Do wydania klientowi',
     toHandTotal: 'Razem: {amount} — płatność przy wizycie',

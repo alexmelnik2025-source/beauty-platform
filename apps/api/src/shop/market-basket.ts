@@ -351,6 +351,8 @@ export function setBasketItem(
     if (revision !== basket.revision) return reply(changed);
     const where = { personId_marketOfferId: { personId, marketOfferId } };
     if (quantity > before) {
+      // Sales and holds lock the product for update. Keep its stock stable through the edit.
+      await tx.$queryRaw`SELECT id FROM product WHERE market_offer_id = ${marketOfferId}::uuid FOR SHARE`;
       const { checked } = await checkOffers(tx, personId, [{ marketOfferId, quantity }]);
       const { offer, offered, reason } = checked.get(marketOfferId)!;
       // The same answer for an unknown offer and for a hidden one.

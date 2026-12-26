@@ -188,6 +188,8 @@ export const en: Dict = {
     NOT_COMPLETED: 'First mark that the client came.',
     BARCODE_TAKEN: 'Another product of the salon already has this barcode.',
     OUT_OF_STOCK: 'Not enough pieces in stock — correct the stock in “Produkty”.',
+    PRODUCT_RESERVED:
+      'Clients have pieces of this product reserved. Cancel its reservations first.',
     EAN_TAKEN: 'A card with this EAN is already in the catalogue — pick it from the list.',
     CARD_SHARED: 'Another salon sells this card too, so it cannot be changed here.',
     MARKETPLACE_NEEDS_CARD: 'To sell in the Shop, the product needs a catalogue card.',

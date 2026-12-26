@@ -141,7 +141,7 @@ test('a zero shelf count survives a failed save and has feedback at its field', 
   await expect(page.getByTestId('stocktake-done')).toHaveText(
     fill(p.stocktakeDone, { changed: '1', missing: '2', extra: '0' }),
   );
-  const payload = { counts: [{ productId: wax.id, quantity: 0 }] };
+  const payload = { counts: [{ productId: wax.id, quantity: 0, expectedQuantity: 2 }] };
   expect(writes).toEqual([payload, payload]);
 });
 

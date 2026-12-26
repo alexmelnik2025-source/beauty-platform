@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { occupancy } from '../src/reports/occupancy';
 import { cancelNotice, discounts, leadTime } from '../src/reports/reports.service';
@@ -8,6 +8,7 @@ import {
   createOrgWithLocation,
   createTestApp,
   expectError,
+  LOCATION,
   resetState,
   signUp,
   type SignedInUser,
@@ -139,6 +140,31 @@ async function visit(o: VisitOptions): Promise<string> {
     },
   });
   return booked.body.id;
+}
+
+function paidVisitData(
+  date: string,
+  locationId: string,
+  staffId: string,
+  serviceId: string,
+  priceGrosze: number,
+) {
+  const startAt = new Date(zonedToInstant(date, 9 * 60, TZ));
+  const endAt = new Date(startAt.getTime() + 30 * 60_000);
+  return {
+    locationId,
+    staffId,
+    serviceId,
+    priceGrosze,
+    startAt,
+    endAt,
+    blockedUntil: endAt,
+    durationMinutes: 30,
+    bufferMinutes: 0,
+    status: 'completed' as const,
+    source: 'manual' as const,
+    paidAt: endAt,
+  };
 }
 
 const datesInYear = (year: number) =>
@@ -1361,6 +1387,217 @@ describe('salon report', () => {
       member,
     );
     expect(await ctx.prisma.auditLog.count({ where: { action: 'staff.commission_set' } })).toBe(0);
+  });
+
+  it.each(['confirmed', 'no_show'] as const)(
+    'keeps the March rate when a %s visit in New York is closed after midnight in April',
+    async (status) => {
+      await ctx.prisma.location.update({
+        where: { id: locationId },
+        data: { timezone: 'America/New_York' },
+      });
+      await ctx.prisma.membership.update({
+        where: { id: kasiaMembershipId },
+        data: { permissionOverrides: { viewOwnEarnings: true } },
+      });
+      const id = await visit({ date: '2026-03-31', status });
+      // 23:30 on March 31 in New York, already April on the UTC server.
+      const endAt = new Date('2026-04-01T04:00:00Z');
+      await ctx.prisma.appointment.update({
+        where: { id },
+        data: { startAt: new Date('2026-04-01T03:30:00Z'), endAt, blockedUntil: endAt },
+      });
+      const set = (commissionPercent: number) =>
+        ctx
+          .http()
+          .put(base + '/reports/commissions/' + kasiaId)
+          .set(owner.auth)
+          .send({ commissionPercent })
+          .expect(200);
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date('2026-04-01T03:45:00Z'));
+        await set(40);
+        vi.setSystemTime(new Date('2026-04-01T04:05:00Z'));
+        await set(50);
+        vi.setSystemTime(new Date('2026-04-01T04:10:00Z'));
+        const url = base + '/appointments/' + id;
+        const closed = await ctx
+          .http()
+          .post(url + '/status')
+          .set(owner.auth)
+          .send({ version: 1, status: 'completed' })
+          .expect(200);
+        await ctx
+          .http()
+          .post(url + '/payment')
+          .set(owner.auth)
+          .send({ version: closed.body.version, paid: true, method: 'card' })
+          .expect(200);
+      } finally {
+        vi.useRealTimers();
+      }
+      const march = { from: '2026-03-01', to: '2026-03-31' };
+      for (const auth of [owner.auth, kasiaUser.auth]) {
+        const { body } = await report(auth, march).expect(200);
+        expect(body.payouts).toMatchObject([
+          { staffId: kasiaId, revenueGrosze: 8000, commissionPercent: 40, payoutGrosze: 3200 },
+        ]);
+      }
+      const csv = await ctx
+        .http()
+        .get(base + '/reports/payout-csv')
+        .set(owner.auth)
+        .query({ ...march, locale: 'en' })
+        .expect(200);
+      expect(csv.text).toContain('Kasia;1;1;80.00;40;32.00;0.00;0;0.00;0.00;32.00');
+      await visit({ date: '2026-04-01', status: 'completed', paid: true });
+      const april = await report(owner.auth, { from: '2026-04-01', to: '2026-04-01' }).expect(200);
+      expect(april.body.payouts).toMatchObject([
+        { staffId: kasiaId, revenueGrosze: 8000, commissionPercent: 50, payoutGrosze: 4000 },
+      ]);
+    },
+  );
+
+  it('keeps whole-month thresholds and manager access local to each branch', async () => {
+    const locations = '/v1/organizations/' + orgId + '/locations';
+    const branch = await ctx.http().post(locations).set(owner.auth).send(LOCATION).expect(201);
+    const other = locations + '/' + branch.body.id;
+    const member = await ctx.prisma.staffMember.create({
+      data: { locationId: branch.body.id, userId: kasiaUser.userId, displayName: 'Kasia' },
+    });
+    const service = await ctx.prisma.service.create({
+      data: { locationId: branch.body.id, name: 'Cut', priceGrosze: 10000, durationMinutes: 30 },
+    });
+    const first = today.slice(0, 7) + '-01';
+    await visit({ date: first, status: 'completed', paid: true });
+    await visit({ date: first, status: 'completed', paid: true, staffId: olaId });
+    await ctx.prisma.appointment.create({
+      data: paidVisitData(first, branch.body.id, member.id, service.id, service.priceGrosze),
+    });
+    const ratePlan = {
+      wholeMonth: true,
+      steps: [
+        { fromGrosze: 0, percent: 40 },
+        { fromGrosze: 10000, percent: 50 },
+      ],
+    };
+    const path = '/reports/commissions/';
+    for (const [url, id, revenue] of [
+      [base, kasiaId, 8000],
+      [other, member.id, 10000],
+    ] as const) {
+      const saved = await ctx
+        .http()
+        .patch(url + path + id)
+        .set(owner.auth)
+        .send({ ratePlan })
+        .expect(200);
+      expect(saved.body.staff).toContainEqual(
+        expect.objectContaining({ staffId: id, monthServicesGrosze: revenue }),
+      );
+    }
+    await ctx.prisma.membership.update({
+      where: { id: kasiaMembershipId },
+      data: {
+        permissionOverrides: { viewOwnEarnings: true },
+        locations: { create: { locationId: branch.body.id } },
+      },
+    });
+    const period = { from: first, to: first };
+    const otherReport = await ctx
+      .http()
+      .get(other + '/reports')
+      .set(kasiaUser.auth)
+      .query(period)
+      .expect(200);
+    expect(otherReport.body.payouts).toMatchObject([{ staffId: member.id, payoutGrosze: 5000 }]);
+    const mine = await report(kasiaUser.auth, { ...period, staffId: olaId }).expect(200);
+    expect(mine.body.payouts).toMatchObject([{ staffId: kasiaId, payoutGrosze: 3200 }]);
+    await ctx
+      .http()
+      .get(base + '/reports/payout-csv')
+      .set(kasiaUser.auth)
+      .query({ ...period, staffId: olaId })
+      .expect(403);
+
+    const managers: SignedInUser[] = [];
+    for (const email of ['a@example.com', 'b@example.com']) {
+      const manager = await signUp(ctx, email);
+      await ctx.prisma.membership.create({
+        data: {
+          organizationId: orgId,
+          userId: manager.userId,
+          role: 'manager',
+          locations: { create: { locationId } },
+        },
+      });
+      managers.push(manager);
+      await ctx
+        .http()
+        .get(other + '/reports/rate-steps')
+        .set(manager.auth)
+        .expect(404);
+      await ctx
+        .http()
+        .patch(other + path + member.id)
+        .set(manager.auth)
+        .send({ commissionPercent: 70 })
+        .expect(404);
+    }
+    await Promise.all(
+      managers.map((manager, i) =>
+        ctx
+          .http()
+          .patch(base + path + kasiaId)
+          .set(manager.auth)
+          .send({
+            ratePlan: {
+              wholeMonth: false,
+              steps: [
+                { fromGrosze: 0, percent: 30 + i },
+                { fromGrosze: 5000, percent: 60 },
+              ],
+            },
+          })
+          .expect(403),
+      ),
+    );
+    for (const [url, staffId] of [
+      [base, kasiaId],
+      [other, member.id],
+    ] as const) {
+      const after = await ctx
+        .http()
+        .get(url + '/reports/rate-steps')
+        .set(owner.auth)
+        .expect(200);
+      expect(after.body.staff).toContainEqual(expect.objectContaining({ staffId, ratePlan }));
+    }
+  });
+
+  it('exports all 300 HUF payouts in hundredths and keeps formula-like names as text', async () => {
+    await ctx.prisma.location.update({ where: { id: locationId }, data: { currency: 'HUF' } });
+    const team = await ctx.prisma.staffMember.createManyAndReturn({
+      data: Array.from({ length: 300 }, (_, i) => ({
+        locationId,
+        displayName: i ? 'Staff ' + i : '=1+2',
+        commissionPermille: 500,
+      })),
+    });
+    await ctx.prisma.appointment.createMany({
+      data: team.map(({ id }) => paidVisitData(today, locationId, id, haircutId, 10100)),
+    });
+    const csv = await ctx
+      .http()
+      .get(base + '/reports/payout-csv')
+      .set(owner.auth)
+      .query({ from: today, to: today, locale: 'en' })
+      .expect(200);
+    const rows = csv.text.trimEnd().split('\r\n');
+    expect(rows).toHaveLength(302);
+    expect(rows).toContain("'=1+2;1;1;101.00;50;50.50;0.00;0;0.00;0.00;50.50");
+    expect(rows.at(-1)).toBe('Total;300;300;30300.00;;15150.00;0.00;;0.00;0.00;15150.00');
   });
 
   it('preserves the previous month when a refunded payment is restored after a rate change', async () => {

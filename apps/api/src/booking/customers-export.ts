@@ -397,14 +397,16 @@ export class CustomersExportService {
           .join(';'),
       );
     }
-    // Who took the client list, and when (GDPR: the salon can show it).
+    // Who took the client list, and when (GDPR: the salon can show it). The searched text can
+    // be a client's name, phone or email, so only the use of the search is kept.
+    const kept = { ...filters, ...('search' in filters ? { search: true } : {}) };
     await this.audit.record({
       organizationId,
       actorUserId: userId,
       action: 'customers.exported',
       entityType: 'organization',
       entityId: organizationId,
-      metadata: { count: customers.length, ...(filtered ? { filters } : {}) },
+      metadata: { count: customers.length, ...(filtered ? { filters: kept } : {}) },
     });
     return `\uFEFF${lines.join('\r\n')}\r\n`;
   }

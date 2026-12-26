@@ -1,8 +1,9 @@
 import dns from 'node:dns';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
+import { LocationAccessService } from '../src/organizations/location-access.service';
 import { parseFeed, parsePrice } from '../src/shop/integrations/feed-parser';
-import { decodeFeed } from '../src/shop/integrations/feed.service';
+import { decodeFeed, ShopFeedService } from '../src/shop/integrations/feed.service';
 import {
   createOrgWithLocation,
   createTestApp,
@@ -606,6 +607,94 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
     expect(await ctx.prisma.product.count({ where: { locationId } })).toBe(2);
   });
 
+  it('rejects a one MiB CSV record before storing a preview', async () => {
+    const row = 'A;Oil;10;' + 'x'.repeat(1024 * 1024);
+    expectError(
+      (await send('SKU;Name;Price;Description\n' + row).expect(413)).body,
+      'FEED_TOO_LARGE',
+    );
+    expect(await ctx.prisma.shopFeedUpload.count()).toBe(0);
+  });
+
+  it.each([5001, 100_000])('limits input even when %i rows repeat the same SKU', async (count) => {
+    const csv = 'SKU;Name;Price\n' + 'A;Oil;10\n'.repeat(count);
+    expectError((await send(csv).expect(413)).body, 'FEED_TOO_LARGE');
+    expect(await ctx.prisma.shopFeedUpload.count()).toBe(0);
+  });
+
+  it('limits XML products before removing duplicates', async () => {
+    const xml = '<rss>' + '<item><id>A</id><title>Oil</title></item>'.repeat(5001) + '</rss>';
+    expectError((await send(xml, 'application/xml').expect(413)).body, 'FEED_TOO_LARGE');
+    expect(await ctx.prisma.shopFeedUpload.count()).toBe(0);
+  });
+
+  it('still accepts normal files after refusing a 50 MiB upload', async () => {
+    expectError((await send('x'.repeat(50 * 1024 * 1024)).expect(413)).body, 'FEED_TOO_LARGE');
+    await send(CSV).expect(201);
+  });
+
+  it('keeps concurrent BOM and Windows-1250 tab files separate', async () => {
+    const [a, b] = await Promise.all([
+      send('\ufeffSKU\tName\tPrice\nA\tŻel\t10', 'text/tab-separated-values').expect(201),
+      ctx
+        .http()
+        .post(feedBase)
+        .set(owner.auth)
+        .set('Content-Type', 'application/octet-stream')
+        .send(Buffer.from('SKU\tName\tPrice\nB\t\xafel\t20', 'latin1'))
+        .expect(201),
+    ]);
+    expect(a.body.feedId).not.toBe(b.body.feedId);
+    for (const [response, key] of [
+      [a, 'A'],
+      [b, 'B'],
+    ] as const) {
+      const file = await ctx.prisma.shopFeedUpload.findUniqueOrThrow({
+        where: { id: response.body.feedId },
+      });
+      expect(file.rows).toMatchObject([{ key, name: 'Żel' }]);
+    }
+  });
+
+  it('reads deeply wrapped XML without expanding external references', async () => {
+    const xml =
+      '<!DOCTYPE rss [<!ENTITY note SYSTEM "file:///example.txt">]><rss>' +
+      '<group>'.repeat(10000) +
+      '<item><id>A</id><title>Oil &note;</title></item>' +
+      '</group>'.repeat(10000) +
+      '</rss>';
+    const preview = await send(xml, 'application/xml').expect(201);
+    expect(preview.body.products).toMatchObject([{ key: 'A', name: 'Oil &note;' }]);
+  });
+
+  it('does not save a file when the manager was removed during upload', async () => {
+    const manager = await signUp(ctx, 'manager@example.com');
+    const { organizationId } = await ctx.prisma.location.findUniqueOrThrow({
+      where: { id: locationId },
+    });
+    const membership = await ctx.prisma.membership.create({
+      data: {
+        userId: manager.userId,
+        organizationId,
+        role: 'manager',
+        locations: { create: [{ locationId }] },
+      },
+    });
+    const access = ctx.app.get(LocationAccessService);
+    const writable = access.writable.bind(access);
+    vi.spyOn(access, 'writable').mockImplementationOnce(async (...args) => {
+      const location = await writable(...args);
+      await ctx
+        .http()
+        .delete(`/v1/organizations/${organizationId}/members/${membership.id}`)
+        .set(owner.auth)
+        .expect(204);
+      return location;
+    });
+    await send(CSV, 'text/csv', manager).expect(404);
+    expect(await ctx.prisma.shopFeedUpload.count()).toBe(0);
+  });
+
   it('accepts 5000 rows and rejects oversized XML', async () => {
     const rows = Array.from({ length: 5000 }, (_, i) => `S${i};Oil;12,50`);
     const preview = await send(['SKU;Name;Price', ...rows].join('\n')).expect(201);
@@ -663,6 +752,21 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
     expectError((await send(huge.join('\n')).expect(413)).body, 'FEED_TOO_LARGE');
   });
 
+  it('sweeps day-old previews even when the salon never uploads again', async () => {
+    const old = await send(CSV).expect(201);
+    const fresh = await send(CSV).expect(201);
+    const now = Date.now();
+    await ctx.prisma.shopFeedUpload.update({
+      where: { id: old.body.feedId },
+      data: { createdAt: new Date(now - 24 * 60 * 60_000) },
+    });
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    await ctx.app.get(ShopFeedService).removeExpired();
+    expect(await ctx.prisma.shopFeedUpload.findMany({ select: { id: true } })).toEqual([
+      { id: fresh.body.feedId },
+    ]);
+  });
+
   it('is for owners and managers of this salon only, and a file is kept for a day', async () => {
     const res = await send(CSV).expect(201);
     const staffUser = await signUp(ctx, 'kasia@example.com');
@@ -689,6 +793,8 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
       .send({ items: [{ key: 'GR-1' }] })
       .expect(404);
 
+    expect(await ctx.prisma.product.count()).toBe(0);
+    expect(await ctx.prisma.shopFeedUpload.count()).toBe(1);
     await ctx.prisma.shopFeedUpload.updateMany({
       data: { createdAt: new Date(Date.now() - 25 * 60 * 60_000) },
     });
@@ -698,5 +804,7 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
       .set(owner.auth)
       .send({ items: [{ key: 'GR-1' }] })
       .expect(404);
+    expect(await ctx.prisma.shopFeedUpload.count()).toBe(0);
+    expect(await ctx.prisma.product.count()).toBe(0);
   });
 });

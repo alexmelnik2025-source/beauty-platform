@@ -1,4 +1,4 @@
-import type { Locale } from '../generated/prisma/client';
+import type { Appointment, Locale } from '../generated/prisma/client';
 import type { MailMessage } from '../mail/mail.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
@@ -70,6 +70,34 @@ export function renderNoShowRebook(
   return { subject: fill(w.subject, values), text: fill(w.text, values), button: w.button };
 }
 
+/** Check again at delivery because the client can book while the offer is queued. */
+export async function canOfferRebooking(
+  prisma: PrismaService,
+  visit: Pick<Appointment, 'status' | 'locationId' | 'serviceId' | 'customerId' | 'startAt'> & {
+    customer: { email: string | null; anonymizedAt: Date | null } | null;
+  },
+): Promise<boolean> {
+  if (
+    visit.status !== 'no_show' ||
+    !visit.customerId ||
+    !visit.customer?.email ||
+    visit.customer.anonymizedAt
+  )
+    return false;
+  const replacement = await prisma.appointment.findFirst({
+    where: {
+      locationId: visit.locationId,
+      customerId: visit.customerId,
+      serviceId: visit.serviceId,
+      status: 'confirmed',
+      createdAt: { gte: visit.startAt },
+      startAt: { gt: new Date() },
+    },
+    select: { id: true },
+  });
+  return !replacement;
+}
+
 /**
  * Built when it is sent: nothing when the visit is no longer «Nie przyszedł» (corrected
  * meanwhile), the client has no e-mail or asked to remove their data.
@@ -87,9 +115,8 @@ export async function noShowRebookMail(
       location: { select: { name: true, slug: true, timezone: true, email: true } },
     },
   });
-  if (!visit || visit.status !== 'no_show') return null;
+  if (!visit?.customer?.email || !(await canOfferRebooking(prisma, visit))) return null;
   const customer = visit.customer;
-  if (!customer?.email || customer.anonymizedAt) return null;
   const locale = customer.locale;
   const local = instantToLocal(visit.startAt.getTime(), visit.location.timezone);
   const query = new URLSearchParams({ service: visit.serviceId, staff: visit.staffId });
@@ -104,7 +131,7 @@ export async function noShowRebookMail(
   });
   return [
     {
-      to: customer.email,
+      to: visit.customer.email,
       subject: mail.subject,
       text: mail.text,
       actions: [{ label: mail.button, url: link }],

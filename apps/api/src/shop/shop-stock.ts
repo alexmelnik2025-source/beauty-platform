@@ -3,6 +3,7 @@ import { createProductSchema } from '../booking/products.schemas';
 import { AppException, notFound } from '../common/app-exception';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import type { Lot, Prisma } from '../generated/prisma/client';
+import { heldByLot } from './cosmetic-stock';
 import { complianceStatus, offerDetails } from './cosmetics';
 import { productMarket, purchaseMarket } from './country-settings';
 import { heldQuantities } from './put-aside';
@@ -77,16 +78,6 @@ async function current(tx: Tx, locationId: string, productId: string) {
   return { product, version };
 }
 
-async function allocated(tx: Tx, productId: string) {
-  const rows = await tx.$queryRaw<{ lot_id: string; held: bigint }[]>`
-    SELECT c.lot_id, sum(a.quantity) AS held FROM stock_hold h
-    JOIN lot_allocation a ON (h.source='order' AND h.source_id=a.order_item_id)
-      OR (h.source='visit' AND h.source_id=a.reservation_id)
-    JOIN cosmetic_compliance c ON c.id=a.compliance_id
-    WHERE h.product_id=${productId}::uuid GROUP BY c.lot_id`;
-  return new Map(rows.map((row) => [row.lot_id, Number(row.held)]));
-}
-
 export async function shopStock(tx: Tx, locationId: string, productId: string) {
   const { product, version } = await current(tx, locationId, productId);
   const held = (await heldQuantities(tx, [productId])).get(productId) ?? 0;
@@ -98,7 +89,7 @@ export async function shopStock(tx: Tx, locationId: string, productId: string) {
       .filter((c) => c.countryCode === product.country && c.sellerId === offer.sellerId)
       .map((c) => [c.lotId, c]),
   );
-  const reserved = await allocated(tx, productId);
+  const reserved = await heldByLot(tx, [productId]);
   const now = new Date();
   const lots = balances.flatMap(({ lot, quantity }) => {
     if (!lot) return [];
@@ -109,7 +100,7 @@ export async function shopStock(tx: Tx, locationId: string, productId: string) {
         manufacturer: lot.manufacturer,
         code: lot.code,
         quantity,
-        held: reserved.get(lot.id) ?? 0,
+        held: reserved(product.id, lot.id),
         expiresOn: lot.expiresOn?.toISOString().slice(0, 10) ?? null,
         paoMonths: lot.paoMonths,
         status: lot.recalledAt
@@ -175,7 +166,6 @@ export async function changeShopStock(
     lot = await tx.lot.findUniqueOrThrow({ where: { variantId_manufacturer_code: key } });
     if (await tx.stockBalance.findFirst({ where: { productId, lotId: lot.id } }))
       throw new AppException(409, 'LOT_CONFLICT', 'Edit the existing LOT');
-    await reconcileLotInTransaction(tx, scope, lot.id, input.quantity);
   } else {
     const existing = await tx.lot.findFirst({
       where: {
@@ -185,13 +175,17 @@ export async function changeShopStock(
       },
     });
     if (!existing) throw notFound('LOT');
-    if (input.action === 'count') {
-      const reserved = (await allocated(tx, productId)).get(existing.id) ?? 0;
-      if (input.quantity < reserved)
-        throw new AppException(409, 'OUT_OF_STOCK', 'LOT already reserved');
-      return reconcileLotInTransaction(tx, scope, existing.id, input.quantity);
-    }
     lot = existing;
+  }
+
+  // A visit sale can clear the breakdown without releasing the order's LOTs.
+  // Re-adding such a LOT must respect the same holds as editing its count.
+  if (input.action !== 'label') {
+    const held = await heldByLot(tx, [productId]);
+    if (input.quantity < held(product.id, lot.id))
+      throw new AppException(409, 'OUT_OF_STOCK', 'LOT already reserved');
+    await reconcileLotInTransaction(tx, scope, lot.id, input.quantity);
+    if (input.action === 'count') return;
   }
 
   const lotId = lot.id;

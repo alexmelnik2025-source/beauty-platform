@@ -511,7 +511,9 @@ describe('«Czym Cię stylizowaliśmy» after the visit', () => {
     const toAnna = ctx.mail.sent.filter((m) => m.to === ANNA);
     expect(toAnna).toHaveLength(2);
     expect(toAnna.filter((m) => m.text.includes('Pomada'))).toHaveLength(1);
-    expect(toAnna.find((m) => /jak było/.test(m.subject))?.text).not.toContain('używał');
+    expect(toAnna.find((m) => /jak było/.test(m.subject))?.text).not.toMatch(
+      /używał|użyty produkt|użyte produkty/,
+    );
   });
 
   it('does not send a retried product list with an expired visit link', async () => {

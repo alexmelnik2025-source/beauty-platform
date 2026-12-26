@@ -1144,6 +1144,112 @@ describe('"Zapłać bonem" in the visit card (task 540)', () => {
     olaVisit = await book(olaId, 12);
   });
 
+  it('E031 declines a 99,999,999.99 bill above the voucher balance without losing the visit', async () => {
+    const where = { id: kasiaVisit };
+    await ctx.prisma.appointment.update({
+      where,
+      data: { status: 'completed', priceGrosze: 9_999_999 },
+    });
+    const path = locBase + '/appointments/' + kasiaVisit;
+    const product = await ctx
+      .http()
+      .post(locBase + '/products')
+      .set(owner.auth)
+      .send({ name: 'Set', priceGrosze: 10_000_000 })
+      .expect(201);
+    for (const quantity of [...Array<number>(10).fill(99), 9]) {
+      await ctx
+        .http()
+        .post(path + '/products')
+        .set(owner.auth)
+        .send({ productId: product.body.id, quantity })
+        .expect(201);
+    }
+    const { id, code } = (
+      await ctx.http().post(base).set(owner.auth).send({ amountGrosze: 10_000_000 }).expect(201)
+    ).body as Voucher;
+    const visit = await ctx.prisma.appointment.findUniqueOrThrow({ where });
+    const pay = (checkout: object) =>
+      ctx
+        .http()
+        .post(path + '/payment')
+        .set(owner.auth)
+        .send({
+          version: visit.version,
+          paid: true,
+          checkout: { tipGrosze: 0, totalGrosze: 9_999_999_999, ...checkout },
+        });
+    const refused = await pay({ method: 'voucher', voucherCode: code }).expect(409);
+    expectError(refused.body, 'VOUCHER_BALANCE');
+    expect(await ctx.prisma.appointment.findUniqueOrThrow({ where })).toEqual(visit);
+    expect(await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      balanceGrosze: 10_000_000,
+    });
+    expect(await ctx.prisma.giftVoucherUse.count({ where: { voucherId: id } })).toBe(0);
+    await pay({ method: 'mixed', cashGrosze: 1 }).expect(200);
+    const date = localToday(+visit.startAt, 'Europe/Warsaw');
+    const net = await ctx
+      .http()
+      .get(locBase + '/reports/day-net')
+      .set(owner.auth)
+      .query({ date })
+      .expect(200);
+    expect(net.body).toMatchObject({
+      revenueGrosze: 9_999_999_999,
+      payments: [
+        { method: 'card', amountGrosze: 9_999_999_998 },
+        { method: 'cash', amountGrosze: 1 },
+      ],
+    });
+  });
+
+  it.each([8001, 8002])(
+    'E031 uses exactly 8001 from a voucher worth %i, including the one-grosz tip',
+    async (amountGrosze) => {
+      const visit = await ctx.prisma.appointment.update({
+        where: { id: kasiaVisit },
+        data: { status: 'completed' },
+      });
+      const { id, code } = (
+        await ctx.http().post(base).set(owner.auth).send({ amountGrosze }).expect(201)
+      ).body as Voucher;
+      await ctx
+        .http()
+        .post(locBase + '/appointments/' + kasiaVisit + '/payment')
+        .set(owner.auth)
+        .send({
+          version: visit.version,
+          paid: true,
+          checkout: {
+            method: 'voucher',
+            voucherCode: code,
+            tipGrosze: 1,
+            payTipNow: false,
+            totalGrosze: 8001,
+          },
+        })
+        .expect(200);
+      expect(
+        await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id }, include: { uses: true } }),
+      ).toMatchObject({
+        balanceGrosze: amountGrosze - 8001,
+        uses: [{ appointmentId: kasiaVisit, amountGrosze: 8001 }],
+      });
+      const date = localToday(+visit.startAt, 'Europe/Warsaw');
+      const net = await ctx
+        .http()
+        .get(locBase + '/reports/day-net')
+        .set(owner.auth)
+        .query({ date })
+        .expect(200);
+      expect(net.body).toMatchObject({
+        revenueGrosze: 8000,
+        tipsGrosze: 1,
+        payments: [{ method: 'voucher', amountGrosze: 8000 }],
+      });
+    },
+  );
+
   it('C01 refuses another salon’s visit or voucher without charging either', async () => {
     const other = await signUp(ctx, 'other@example.com');
     const salon = await createOrgWithLocation(ctx, other, 'Other');

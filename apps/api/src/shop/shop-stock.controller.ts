@@ -1,8 +1,18 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  type CanActivate,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { CurrentAuth } from '../auth/decorators';
+import { notFound } from '../common/app-exception';
 import { Idempotent } from '../common/idempotency.interceptor';
-import type { AuthContext, MembershipContext } from '../common/request-context';
+import type { AppRequest, AuthContext, MembershipContext } from '../common/request-context';
 import { LocationAccessService } from '../organizations/location-access.service';
 import {
   CurrentMembership,
@@ -11,6 +21,21 @@ import {
 } from '../organizations/membership.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { changeShopStock, shopStock } from './shop-stock';
+
+// Replays return before the controller runs. Check today's branch assignment first.
+const stockLocationGuard: CanActivate = {
+  canActivate(context) {
+    const { membership, params } = context.switchToHttp().getRequest<AppRequest>();
+    const locationId = params.locationId;
+    if (
+      !membership ||
+      typeof locationId !== 'string' ||
+      (membership.role !== 'owner' && !membership.locationIds.includes(locationId.toLowerCase()))
+    )
+      throw notFound('Location');
+    return true;
+  },
+};
 
 // Private shop management, separate from the public catalogue and checkout.
 @ApiExcludeController()
@@ -36,6 +61,7 @@ export class ShopStockController {
   }
 
   @Patch()
+  @UseGuards(stockLocationGuard)
   @Idempotent()
   async update(
     @CurrentMembership() m: MembershipContext,

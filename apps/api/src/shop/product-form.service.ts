@@ -59,13 +59,17 @@ export class ProductFormService {
         ? []
         : await this.db.product.findMany({
             where: { locationId, status: 'draft' },
-            select: { id: true, draftData: true },
+            select: { id: true, draftData: true, updatedAt: true },
             orderBy: { updatedAt: 'desc' },
           });
     return {
       marketVerified: location.marketVerified,
       shipping: location.shopFulfillment.includes('shipping'),
-      drafts: rows.map((row) => ({ ...productFormSchema.parse(row.draftData), draftId: row.id })),
+      drafts: rows.map((row) => ({
+        ...productFormSchema.parse(row.draftData),
+        draftId: row.id,
+        draftVersion: row.updatedAt.toISOString(),
+      })),
     };
   }
 
@@ -112,12 +116,21 @@ export class ProductFormService {
     const { status, draftId, photoIds } = form;
     try {
       const saved = await this.db.$transaction(async (tx) => {
-        if (draftId)
-          await tx.$queryRaw`SELECT id FROM product WHERE id=${draftId}::uuid FOR UPDATE`;
         const previousDraft = draftId
           ? await tx.product.findFirst({ where: { id: draftId, locationId, status: 'draft' } })
           : null;
         if (draftId && !previousDraft) throw notFound('Draft');
+        if (previousDraft) {
+          // Older clients omit the version. Still detect edits committed while waiting for the lock.
+          const expected = form.draftVersion ?? previousDraft.updatedAt.toISOString();
+          const [locked] = await tx.$queryRaw<{ updated_at: Date }[]>`
+            SELECT updated_at FROM product
+            WHERE id=${previousDraft.id}::uuid AND location_id=${locationId}::uuid AND status='draft'
+            FOR UPDATE`;
+          if (!locked) throw notFound('Draft');
+          if (locked.updated_at.toISOString() !== expected)
+            throw new AppException(409, 'DRAFT_CHANGED', 'Reload the changed draft');
+        }
         const market = await productMarket(tx, locationId, previousDraft);
         const existing = form.catalogProductId
           ? await this.shop.get(m, locationId, form.catalogProductId, tx)
@@ -142,7 +155,10 @@ export class ProductFormService {
             active: false,
             name: form.name,
             priceGrosze: form.priceGrosze ?? 0,
-            draftData: form,
+            draftData: { ...form, draftVersion: undefined },
+            updatedAt: previousDraft
+              ? new Date(Math.max(Date.now(), previousDraft.updatedAt.getTime() + 1))
+              : undefined,
           };
           const draft = draftId
             ? await tx.product.update({ where: { id: draftId }, data })

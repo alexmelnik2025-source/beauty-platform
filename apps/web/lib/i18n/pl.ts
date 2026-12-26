@@ -187,6 +187,8 @@ export const pl = {
     NOT_COMPLETED: 'Najpierw oznacz, że klient przyszedł.',
     BARCODE_TAKEN: 'Ten kod kreskowy ma już inny produkt salonu.',
     OUT_OF_STOCK: 'Za mało sztuk w magazynie — popraw stan w „Produkty”.',
+    PRODUCT_RESERVED:
+      'Klienci mają zarezerwowane sztuki. Najpierw anuluj rezerwacje tego produktu.',
     EAN_TAKEN: 'Karta z tym kodem EAN już jest w katalogu — wybierz ją z listy.',
     CARD_SHARED: 'Tę kartę sprzedaje też inny salon, więc nie można jej tu zmienić.',
     MARKETPLACE_NEEDS_CARD: 'Żeby sprzedawać w Sklepie, produkt musi mieć kartę w katalogu.',

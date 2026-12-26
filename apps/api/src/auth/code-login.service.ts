@@ -112,6 +112,8 @@ export function loginCodeAttempt(stored: ClientLoginCode | null) {
  */
 @Injectable()
 export class CodeLoginService {
+  private readonly pendingSms = new Map<string, Promise<LoginCodeSentResponse>>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auth: AuthService,
@@ -127,8 +129,26 @@ export class CodeLoginService {
    * account: the channel depends only on whether an SMS gateway is connected.
    */
   async requestCode(input: RequestLoginCodeInput): Promise<LoginCodeSentResponse> {
+    const { phone } = input;
+    if (!phone || !this.sms.loginAvailable) return this.issueCode(input, false);
+
+    // Share only overlapping requests, so a deliberate resend still works immediately.
+    const pending = this.pendingSms.get(phone);
+    if (pending) return pending;
+    const delivery = this.issueCode(input, true);
+    this.pendingSms.set(phone, delivery);
+    try {
+      return await delivery;
+    } finally {
+      this.pendingSms.delete(phone);
+    }
+  }
+
+  private async issueCode(
+    input: RequestLoginCodeInput,
+    smsPossible: boolean,
+  ): Promise<LoginCodeSentResponse> {
     const expiresAt = new Date(Date.now() + LOGIN_CODE_MINUTES * MINUTE_MS);
-    const smsPossible = input.phone !== undefined && this.sms.available;
     const answer: LoginCodeSentResponse = {
       codeExpiresAt: expiresAt.toISOString(),
       channel: smsPossible ? 'sms' : 'email',
@@ -141,6 +161,7 @@ export class CodeLoginService {
     const phone = input.phone ?? null;
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const codeHash = this.codeHash(email, code);
+    const locale = user?.locale ?? input.locale;
     await this.prisma.$transaction(async (tx) => {
       // A number points at one pending code; a new code replaces the previous one.
       if (phone) await tx.staffLoginCode.deleteMany({ where: { phone, email: { not: email } } });
@@ -149,11 +170,12 @@ export class CodeLoginService {
         create: { email, phone, bySms, codeHash, expiresAt },
         update: { phone, bySms, codeHash, expiresAt, attempts: 0, createdAt: new Date() },
       });
+      // A rejected or timed-out SMS must not replace a usable code or reset its attempts.
+      if (bySms && phone) {
+        await this.sms.sendLoginCode(phone, SMS_TEXT[locale](code));
+      }
     });
-    const locale = user?.locale ?? input.locale;
-    if (bySms && phone) {
-      await this.sms.send({ to: phone, text: SMS_TEXT[locale](code) });
-    } else {
+    if (!bySms) {
       const words = WORDS[locale];
       await this.mail.send({
         to: email,

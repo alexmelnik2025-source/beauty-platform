@@ -161,7 +161,11 @@ it('links errors to the first invalid contact, clears them on edit and omits bla
   await press('English');
   await press(k.create);
   expect(createCustomer.mock.calls).toStrictEqual([
-    ['org', { name: 'Ada', phone: '+48600100200', locale: 'en' }],
+    [
+      'org',
+      { name: 'Ada', phone: '+48600100200', locale: 'en' },
+      expect.stringMatching(/^[A-Za-z0-9_-]{8,100}$/),
+    ],
   ]);
   expect([...controls]).toContainEqual(expect.objectContaining({ id: 'new', notice: k.created }));
 });
@@ -219,6 +223,30 @@ it('blocks double submission and recovers a created client after a lost reply', 
   expect(customers).toHaveBeenCalledWith('org', '+48600100200');
   expect(createCustomer).toHaveBeenCalledTimes(1);
   expect([...controls]).toContainEqual(expect.objectContaining({ id: 'found', notice: k.created }));
+});
+
+it('reuses the create key when a lost reply is followed by an empty search', async () => {
+  const { createCustomer } = await contacts();
+  change(k.name, 'Ada');
+  change(k.phone, '600100200');
+  createCustomer
+    .mockRejectedValueOnce(new ApiError(409, 'duplicate', 'CUSTOMER_PHONE_EXISTS'))
+    .mockRejectedValueOnce(new OfflineError())
+    .mockRejectedValueOnce(new ApiError(409, 'duplicate', 'CUSTOMER_PHONE_EXISTS'))
+    .mockRejectedValueOnce(new OfflineError());
+  await press(k.create);
+  await press(k.addAnyway);
+  // Both actions remain available after the connection drops.
+  await press(k.create);
+  await press(k.addAnyway);
+  change(k.name, 'Ada B');
+  await press(k.addAnyway);
+  const keys = createCustomer.mock.calls.map((args: unknown[]) => args[2]);
+  expect(keys).toHaveLength(5);
+  for (const key of keys) expect(key).toMatch(/^[A-Za-z0-9_-]{8,100}$/);
+  expect(keys[1]).toBe(keys[3]);
+  expect(keys[0]).toBe(keys[2]);
+  expect(new Set(keys).size).toBe(3);
 });
 
 const me = { id: 'mine', displayName: 'Ada', languages: ['pl'] };

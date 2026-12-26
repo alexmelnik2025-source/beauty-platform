@@ -232,7 +232,7 @@ export class ProductsController {
   @ApiOperation({
     summary: '"Odpis": take pieces used in the salon, damaged or lost from the stock',
     description:
-      'Task 443. In one step, with an optional note shown in "Historia magazynu". More than in stock → 409 OUT_OF_STOCK; a product that does not count its pieces → 409 NOT_COUNTED.',
+      'Task 443. In one step, with an optional note shown in "Historia magazynu". More than in stock → 409 OUT_OF_STOCK; pieces reserved for clients → 409 PRODUCT_RESERVED; a product that does not count its pieces → 409 NOT_COUNTED.',
   })
   @ApiZodBody(writeOffProductSchema)
   @ApiZodResponse(productSchema)
@@ -265,7 +265,10 @@ export class ProductsController {
   @Delete('products/:productId')
   @RequireSection('manageShop')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Remove a product; its past sales stay in the reports' })
+  @ApiOperation({
+    summary: 'Remove a product; its past sales stay in the reports',
+    description: 'Reserved for a visit or in an open order → 409 PRODUCT_RESERVED.',
+  })
   remove(
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', uuid('Location')) locationId: string,

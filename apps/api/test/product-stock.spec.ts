@@ -1,7 +1,7 @@
 import type { Response } from 'supertest';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
-import { at, dayAhead, setUpSalon, type Salon } from './audit-notif-helpers';
+import { at, bookOnline, dayAhead, setUpSalon, type Salon } from './audit-notif-helpers';
 import {
   createOrgWithLocation,
   createTestApp,
@@ -102,9 +102,7 @@ it('replays the original stocktake without undoing a later write-off', async () 
   expect(await ctx.prisma.stockMovement.count({ where: { productId, kind: 'stocktake' } })).toBe(1);
 });
 
-it('checks the locked stock after a concurrent sale and leaves the entire count untouched', async () => {
-  const productId = await product('Gel', 5);
-  const other = await product('Wax', 2);
+async function completedVisit() {
   const visit = await ctx
     .http()
     .post(`${salon.base}/appointments`)
@@ -117,9 +115,23 @@ it('checks the locked stock after a concurrent sale and leaves the entire count 
       customer: { name: 'Jan Nowak', phone: '+48600000002' },
     })
     .expect(201);
+  return visit.body as { id: string; version: number };
+}
+
+async function waitingForProductLocks(pattern: string) {
+  const rows = await ctx.prisma.$queryRaw<unknown[]>`
+    SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+      AND wait_event_type = 'Lock' AND query ILIKE ${pattern}`;
+  return rows.length;
+}
+
+it('checks the locked stock after a concurrent sale and leaves the entire count untouched', async () => {
+  const productId = await product('Gel', 5);
+  const other = await product('Wax', 2);
+  const visit = await completedVisit();
   const sell = ctx
     .http()
-    .post(`${salon.base}/appointments/${visit.body.id}/products`)
+    .post(`${salon.base}/appointments/${visit.id}/products`)
     .set(salon.owner.auth)
     .send({ productId, quantity: 1 });
   const count = post('stocktake', {
@@ -130,12 +142,7 @@ it('checks the locked stock after a concurrent sale and leaves the entire count 
   });
 
   // Queue both HTTP requests on the same row, with the sale first.
-  const waiting = async () => {
-    const rows = await ctx.prisma.$queryRaw<unknown[]>`
-      SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
-        AND wait_event_type = 'Lock' AND query ILIKE '%from product %for update%'`;
-    return rows.length;
-  };
+  const waiting = () => waitingForProductLocks('%from product %for update%');
   let sale!: Promise<Response>;
   let stocktake!: Promise<Response>;
   await ctx.prisma.$transaction(async (tx) => {
@@ -217,4 +224,127 @@ it('returns 404 before revealing conflicts or changing stock in either salon', a
   expect(await stock(own)).toBe(3);
   expect(await stock(id)).toBe(5);
   expect(await ctx.prisma.stockMovement.count()).toBe(before);
+});
+
+it('adds a delivery to existing stock even with uppercase product IDs', async () => {
+  const id = await product('Gel', 5);
+  await post('delivery', { items: [{ productId: id.toUpperCase(), quantity: 2 }] }).expect(200);
+  expect(await stock(id)).toBe(7);
+  expect(
+    await ctx.prisma.stockMovement.findMany({ where: { productId: id, kind: 'delivery' } }),
+  ).toMatchObject([{ change: 2, quantityAfter: 7 }]);
+});
+
+it('counts both concurrent restocks of a previously untracked product', async () => {
+  const id = await product('Gel', null);
+  const restock = (quantity: number) => post(`${id}/restock`, { quantity });
+  let requests!: Promise<Response[]>;
+  await ctx.prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM product WHERE id = ${id}::uuid FOR UPDATE`;
+    requests = Promise.all([restock(2), restock(3)]);
+    await expect.poll(() => waitingForProductLocks('%product%'), { timeout: 3000 }).toBe(2);
+  });
+  expect((await requests).map((res) => res.status)).toEqual([200, 200]);
+  expect(await stock(id)).toBe(5);
+  expect(await ctx.prisma.stockMovement.count({ where: { productId: id, kind: 'delivery' } })).toBe(
+    2,
+  );
+});
+
+it('lets only one of two write-offs take the last free piece beside a visit reservation', async () => {
+  const id = await product('Gel', 3);
+  const url = `${salon.base}/products/${id}`;
+  await ctx.http().patch(url).set(salon.owner.auth).send({ inSalonShop: true }).expect(200);
+  const { manageToken } = await bookOnline(ctx, salon, at(dayAhead(3), 12));
+  await ctx
+    .http()
+    .post(`/v1/public/appointments/${manageToken}/products`)
+    .send({ productId: id, quantity: 2 })
+    .expect(200);
+
+  const writeOff = () => post(`${id.toUpperCase()}/write-off`, { quantity: 1 });
+  const results = await Promise.all([writeOff(), writeOff()]);
+  expect(results.map((res) => res.status).sort()).toEqual([200, 409]);
+  expectError(results.find((res) => res.status === 409)!.body, 'PRODUCT_RESERVED');
+  expect(await stock(id)).toBe(2);
+  expectError((await post(`${id}/write-off`, { quantity: 3 }).expect(409)).body, 'OUT_OF_STOCK');
+  expect(
+    await ctx.prisma.stockMovement.count({ where: { productId: id, kind: 'write_off' } }),
+  ).toBe(1);
+  const denied = await ctx.http().delete(url).set(salon.owner.auth).expect(409);
+  expectError(denied.body, 'PRODUCT_RESERVED');
+  expect(await ctx.prisma.productReservation.findFirst()).toMatchObject({
+    productId: id,
+    status: 'reserved',
+    quantity: 2,
+  });
+});
+
+it('keeps the sale and stock intact when removing a product included in checkout', async () => {
+  const productId = await product('Gel', 3);
+  const visit = await completedVisit();
+  const url = `${salon.base}/appointments/${visit.id}`;
+  const sold = await ctx
+    .http()
+    .post(url + '/products')
+    .set(salon.owner.auth)
+    .send({ productId })
+    .expect(201);
+  await ctx
+    .http()
+    .post(url + '/payment')
+    .set(salon.owner.auth)
+    .send({
+      version: visit.version,
+      paid: true,
+      checkout: { method: 'card', tipGrosze: 0, totalGrosze: 10500 },
+    })
+    .expect(200);
+  const denied = await ctx
+    .http()
+    .delete(url + '/products/' + sold.body.sales[0].id)
+    .set(salon.owner.auth)
+    .expect(409);
+  expectError(denied.body, 'VISIT_ALREADY_PAID');
+  expect(await stock(productId)).toBe(2);
+  expect(await ctx.prisma.productSale.count({ where: { productId } })).toBe(1);
+});
+
+it('refuses another salon’s product, specialist or visit without recording a sale', async () => {
+  const productId = await product('Gel', 3);
+  const visit = await completedVisit();
+  const other = await signUp(ctx, 'other@example.com');
+  const { orgId, locationId } = await createOrgWithLocation(ctx, other, 'Other');
+  const base = `/v1/organizations/${orgId}/locations/${locationId}`;
+  const foreign = await ctx
+    .http()
+    .post(base + '/products')
+    .set(other.auth)
+    .send({ name: 'Oil', stockQuantity: 5, priceGrosze: 2500 })
+    .expect(201);
+  const staff = await ctx.prisma.staffMember.create({ data: { locationId, displayName: 'Anna' } });
+  const path = `/appointments/${visit.id}/products`;
+  const sell = (body: object) =>
+    ctx
+      .http()
+      .post(salon.base + path)
+      .set(salon.owner.auth)
+      .send(body);
+  await sell({ productId: foreign.body.id }).expect(404);
+  await sell({ productId, saleStaffId: staff.id }).expect(404);
+  await ctx
+    .http()
+    .post(base + path)
+    .set(other.auth)
+    .send({ productId: foreign.body.id })
+    .expect(404);
+  await ctx
+    .http()
+    .delete(`${salon.base}/products/${foreign.body.id}`)
+    .set(salon.owner.auth)
+    .expect(404);
+  expect(await stock(productId)).toBe(3);
+  expect(await stock(foreign.body.id)).toBe(5);
+  expect(await ctx.prisma.productSale.count()).toBe(0);
+  expect(await ctx.prisma.stockMovement.count({ where: { kind: 'sale' } })).toBe(0);
 });

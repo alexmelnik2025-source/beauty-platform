@@ -528,6 +528,14 @@ export class ShippingService {
           };
       if (!previous[action.status].includes(order.status))
         throw new AppException(409, 'INVALID_ORDER_STATUS', 'Invalid order transition');
+      // The expiry job may not have cancelled this pickup yet: do not invite the client to a
+      // closed one. A client already at the counter can still be served.
+      if (
+        order.pickupAt &&
+        action.status === 'accepted' &&
+        expiresAt(order.pickupAt, location) <= Date.now()
+      )
+        throw new AppException(409, 'INVALID_ORDER_STATUS', 'Pickup is closed');
       // As at the till, claim the reservation before counting other holds.
       // A failed sale rolls back the status and restores all holds with it.
       const changed = await tx.shopOrder.update({

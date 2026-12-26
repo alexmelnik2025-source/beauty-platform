@@ -42,6 +42,7 @@ export async function syncFailedMail(
   });
   if (!owner) return null;
   const words = ALERT_WORDS[owner.user.locale];
+  const form = new Intl.PluralRules(owner.user.locale).select(payload.failures);
   const link = `${config.APP_WEB_URL}/${owner.user.locale}/app/shop/settings`;
   return [
     {
@@ -49,6 +50,7 @@ export async function syncFailedMail(
       subject: fill(words.syncMailSubject, { salon: location.name }),
       text: fill(words.syncMailText, {
         failures: payload.failures,
+        times: words.syncMailTimes?.[form === 'one' || form === 'few' ? form : 'many'] ?? '',
         code: payload.errorCode,
         link,
       }),

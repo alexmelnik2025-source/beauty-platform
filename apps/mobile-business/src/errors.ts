@@ -25,6 +25,8 @@ export function errorText(error: unknown, t: Dictionary): string {
         return t.newVisit.problem.taken;
       case 'OUTSIDE_WORKING_HOURS':
         return t.newVisit.problem.outsideHours;
+      case 'PRODUCT_RESERVED':
+        return t.products.reserved;
       case 'VALIDATION_ERROR': {
         const path = error.details[0]?.path;
         if (path === 'email' || path === 'customer.email') return t.newVisit.badEmail;

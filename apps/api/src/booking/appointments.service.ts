@@ -201,8 +201,7 @@ export class AppointmentsService {
           { status: { in: ['confirmed', 'completed', 'no_show', 'cancelled'] } },
           { status: 'held', holdExpiresAt: { gt: new Date() } },
         ],
-        ...(query.staffId ? { staffId: query.staffId } : {}),
-        ...(ownStaffIds ? { staffId: { in: ownStaffIds } } : {}),
+        staffId: { equals: query.staffId, in: ownStaffIds ?? undefined },
       },
       include,
       orderBy: [{ startAt: 'asc' }, { staffId: 'asc' }],
@@ -355,7 +354,7 @@ export class AppointmentsService {
       // The exclusion constraint covers held and confirmed visits only. Check completed
       // visits under the same staff lock, even when working hours are overridden.
       await this.assertSlotFree(tx, staff.id, times);
-      const customer = await this.resolveCustomer(tx, location, input);
+      const customer = await this.resolveCustomer(tx, m, userId, input);
       const appointment = await tx.appointment.create({
         data: {
           locationId,
@@ -373,6 +372,10 @@ export class AppointmentsService {
           createdByUserId: userId,
         },
       });
+      // The insert now holds the FK lock. Erasure may have committed since the card was read.
+      if (input.customerId || input.customer?.email) {
+        await this.checkBookedCustomer(tx, location.organizationId, customer.id);
+      }
       if (input.alreadyHappened) {
         const now = new Date();
         const done = await tx.appointment.update({
@@ -473,6 +476,9 @@ export class AppointmentsService {
     };
     await this.writer.move(appointment, staffId, times, input.version, async (tx, version) => {
       // The move is still uncommitted and holds the destination staff lock.
+      if (appointment.customerId) {
+        await this.checkBookedCustomer(tx, m.organizationId, appointment.customerId);
+      }
       await this.assertSlotFree(tx, staffId, times, appointment.id);
       await recheckMovedPromo(tx, appointment, staffId, input.start, this.happyHours, this.ledger);
       await this.writer.event(tx, appointment.id, 'rescheduled', 'staff', userId, {
@@ -1201,15 +1207,44 @@ export class AppointmentsService {
     if (overlapping > 0) throw slotTaken();
   }
 
+  /** Keep the client active until commit. Erasure locks the card before updating visits.
+   * We already hold the visit, so never wait for that lock in the reverse order. */
+  private async checkBookedCustomer(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    customerId: string,
+  ): Promise<void> {
+    const [card] = await tx.$queryRaw<{ erased: boolean }[]>`
+      SELECT anonymized_at IS NOT NULL AS erased FROM customer
+      WHERE id = ${customerId}::uuid AND organization_id = ${organizationId}::uuid
+      FOR KEY SHARE SKIP LOCKED`;
+    if (!card) throw versionConflict();
+    if (card.erased) throw customerAnonymized();
+  }
+
   private async resolveCustomer(
     tx: Prisma.TransactionClient,
-    location: Location,
+    m: MembershipContext,
+    userId: string,
     input: CreateAppointmentInput,
   ): Promise<Customer> {
-    const { organizationId } = location;
+    const { organizationId } = m;
     if (input.customerId) {
+      // Match CustomersService.visibleTo before this booking itself makes the card visible.
       const existing = await tx.customer.findFirst({
-        where: { id: input.customerId, organizationId },
+        where: {
+          id: input.customerId,
+          organizationId,
+          appointments:
+            m.role === 'owner'
+              ? undefined
+              : {
+                  some: {
+                    locationId: { in: m.locationIds },
+                    staff: m.permissions.viewAllAppointments ? undefined : { userId },
+                  },
+                },
+        },
       });
       if (!existing) throw notFound('Customer');
       if (existing.anonymizedAt) throw customerAnonymized();

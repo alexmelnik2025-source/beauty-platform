@@ -20,27 +20,35 @@ const stocked = {
   cosmeticChecks: true,
 } satisfies Prisma.SellerOfferInclude;
 
-/** The offers with their LOTs and what other orders hold of each LOT, all products at once. */
+/** Only active holds count. When filling an order, exclude its own line. */
+export async function heldByLot(tx: Tx, productIds: string[], exceptOrderItemId?: string) {
+  const held = await tx.$queryRaw<{ product_id: string; lot_id: string; held: bigint }[]>`
+    SELECT h.product_id,c.lot_id,sum(a.quantity) AS held FROM stock_hold h
+    JOIN lot_allocation a ON
+      (h.source='order' AND h.source_id=a.order_item_id
+        AND a.order_item_id IS DISTINCT FROM ${exceptOrderItemId ?? null}::uuid)
+      OR (h.source='visit' AND h.source_id=a.reservation_id)
+    JOIN cosmetic_compliance c ON c.id=a.compliance_id
+    WHERE h.product_id=ANY(${productIds}::uuid[])
+    GROUP BY h.product_id,c.lot_id`;
+  const holds = new Map(held.map((row) => [row.product_id + row.lot_id, Number(row.held)]));
+  return (productId: string, lotId: string) => holds.get(productId + lotId) ?? 0;
+}
+
+/** The offers with their LOTs and what other orders and visits hold of each LOT, all products at once. */
 async function readOffers(tx: Tx, productIds: string[], exceptOrderItemId?: string) {
   const offers = await tx.sellerOffer.findMany({
     where: { legacyProductId: { in: productIds } },
     include: stocked,
   });
-  const held = await tx.$queryRaw<{ product_id: string; lot_id: string; held: bigint }[]>`
-    SELECT h.product_id,c.lot_id,sum(a.quantity) AS held FROM stock_hold h
-    JOIN lot_allocation a ON h.source='order' AND h.source_id=a.order_item_id
-    JOIN cosmetic_compliance c ON c.id=a.compliance_id
-    WHERE h.product_id=ANY(${productIds}::uuid[])
-      AND a.order_item_id IS DISTINCT FROM ${exceptOrderItemId ?? null}::uuid
-    GROUP BY h.product_id,c.lot_id`;
-  const holds = new Map(held.map((row) => [row.product_id + row.lot_id, Number(row.held)]));
+  const held = await heldByLot(tx, productIds, exceptOrderItemId);
   return new Map(
     offers.map((offer) => [
       offer.legacyProductId,
       {
         ...offer,
         balances: sortBalances(offer.product.stockBalances, offer),
-        heldOf: (lotId: string) => holds.get(offer.legacyProductId + lotId) ?? 0,
+        heldOf: (lotId: string) => held(offer.legacyProductId, lotId),
       },
     ]),
   );

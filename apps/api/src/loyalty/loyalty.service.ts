@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
+import { customerAnonymized } from '../booking/customers.service';
 import type { MembershipContext } from '../common/request-context';
 import type {
   LoyaltyCoupon,
@@ -75,11 +76,11 @@ const programConflict = (): AppException =>
   );
 
 type TransactionWithCustomer = LoyaltyTransaction & {
-  account: { customer: { id: string; name: string } };
+  account: { customer: { id: string; name: string; anonymizedAt: Date | null } };
 };
 
 const withCustomer = {
-  account: { select: { customer: { select: { id: true, name: true } } } },
+  account: { select: { customer: { select: { id: true, name: true, anonymizedAt: true } } } },
 } as const;
 
 /**
@@ -579,10 +580,12 @@ export class LoyaltyService {
   }
 
   private async findCustomer(m: MembershipContext, customerId: string): Promise<void> {
-    const found = await this.prisma.customer.count({
+    const found = await this.prisma.customer.findFirst({
       where: { id: customerId, organizationId: m.organizationId },
+      select: { anonymizedAt: true },
     });
     if (!found) throw notFound('Customer');
+    if (found.anonymizedAt) throw customerAnonymized();
   }
 
   private async findReward(m: MembershipContext, rewardId: string): Promise<LoyaltyReward> {
@@ -711,9 +714,10 @@ export class LoyaltyService {
 }
 
 function toTransactionResponse(t: TransactionWithCustomer): LoyaltyTransactionResponse {
+  const { anonymizedAt, ...customer } = t.account.customer;
   return {
     id: t.id,
-    customer: t.account.customer,
+    customer,
     type: t.type,
     points: t.points / 100,
     balanceAfter: t.balanceAfter / 100,
@@ -721,7 +725,8 @@ function toTransactionResponse(t: TransactionWithCustomer): LoyaltyTransactionRe
     reversesId: t.reversesId,
     expiresAt: t.expiresAt?.toISOString() ?? null,
     actorUserId: t.actorUserId,
-    note: t.note,
+    // The ledger is append-only: a reason typed before the erasure is still stored.
+    note: anonymizedAt ? null : t.note,
     createdAt: t.createdAt.toISOString(),
   };
 }

@@ -34,6 +34,9 @@ jest.mock('react', () => ({
 }));
 
 type Control = {
+  rows?: { from: string; percent: string }[];
+  choose?: (whole: boolean) => void;
+  whole?: boolean;
   children?: ReactNode;
   accessibilityLabel?: string;
   label?: string;
@@ -90,7 +93,7 @@ function mount(person: TeamRatesData['staff'][number] = anna) {
   }
   const get = (name: string) =>
     render().find((c) => c.accessibilityLabel === name || c.label === name)!;
-  return { get, salon, setCommission, authed, onSaved };
+  return { get, render, salon, setCommission, authed, onSaved };
 }
 
 function editProduct(value: string) {
@@ -212,4 +215,51 @@ it('ignores a second tap before the busy state renders', async () => {
   expect(setCommission).toHaveBeenCalledTimes(1);
   expect(onSaved).toHaveBeenCalledTimes(1);
   expect(get(save)).toBeUndefined();
+});
+
+it.each(['45.5', '45,5'])(
+  'keeps %s editable when the lost write left the old service rate',
+  async (value) => {
+    const { get, setCommission, authed, onSaved } = mount();
+    get(t.team.services + ' 40,5%').onPress!();
+    get(services).onChangeText!(value);
+    setCommission.mockRejectedValueOnce(new Error('offline'));
+    authed.mockResolvedValueOnce({ staff: [{ ...anna, productCommissionPercent: 20 }] });
+    get(save).onPress!();
+    await settle();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(get(services)).toMatchObject({ value, editable: true, error: t.error.network });
+    const updated = { staff: [{ ...anna, commissionPercent: 45.5, productCommissionPercent: 20 }] };
+    setCommission.mockResolvedValueOnce(updated);
+    get(save).onPress!();
+    await settle();
+    expect(setCommission).toHaveBeenLastCalledWith('org', 'loc', 'a', { commissionPercent: 45.5 });
+    expect(onSaved).toHaveBeenCalledWith(updated);
+  },
+);
+
+it('keeps the ten-step calculation draft only if the server still has the old plan', async () => {
+  const steps = Array.from({ length: 10 }, (_, i) => ({
+    fromGrosze: i * 100000,
+    percent: 40.5 + i,
+  }));
+  const person = { ...anna, ratePlan: { wholeMonth: true, steps } };
+  const { get, render, authed, onSaved } = mount(person);
+  get(t.team.services + ' 40,5–49,5%').onPress!();
+  const editor = () => render().find((c) => c.rows);
+  editor()!.choose!(false);
+  authed
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ staff: [structuredClone(person)] });
+  get(save).onPress!();
+  await settle();
+  expect(editor()?.whole).toBe(false);
+  expect(editor()?.rows).toHaveLength(10);
+  expect(onSaved).not.toHaveBeenCalled();
+  const actual = { staff: [{ ...person, ratePlan: { wholeMonth: false, steps } }] };
+  authed.mockRejectedValueOnce(new Error('lost response')).mockResolvedValueOnce(actual);
+  get(save).onPress!();
+  await settle();
+  expect(onSaved).toHaveBeenCalledWith(actual);
+  expect(editor()).toBeUndefined();
 });

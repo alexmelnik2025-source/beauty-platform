@@ -57,6 +57,7 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
     points: string;
     reason: string;
     check?: AdjustmentCheck;
+    retry?: { key: string; points: number; reason: string };
   } | null>(`clientBonus.${salon.orgId}.${customerId}.adjust`, null);
   const [adjustProblem, setAdjustProblem] = useState<'points' | 'reason' | 'balance' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -121,11 +122,7 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
         return;
       }
       setAdjust((current) =>
-        current !== draft
-          ? current
-          : status === 'applied'
-            ? null
-            : { points: draft.points, reason: draft.reason },
+        current !== draft ? current : status === 'applied' ? null : { ...draft, check: undefined },
       );
       if (status === 'applied') {
         setProblem(null);
@@ -167,8 +164,18 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
     setAdjustProblem(null);
     if (!checked.ok) return setAdjustProblem(checked.problem);
     void run(async () => {
+      // Compare parsed values so "-1,5" and "-1.50" retry the same write.
+      const retry =
+        adjust.retry?.points === checked.points && adjust.retry.reason === checked.reason
+          ? adjust.retry
+          : {
+              key: `bonus-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+              points: checked.points,
+              reason: checked.reason,
+            };
       const submitted = {
         ...adjust,
+        retry,
         check: {
           ids: account.transactions.map((entry) => entry.id),
           balance: account.balance,
@@ -184,6 +191,7 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
           customerId,
           checked.points,
           checked.reason,
+          retry.key,
         );
         setAdjust((current) => (current === submitted ? null : current));
         if (!alive.current) return;
@@ -195,9 +203,10 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
           cause instanceof ApiError &&
           cause.status >= 400 &&
           cause.status < 500 &&
-          cause.status !== 408
+          cause.status !== 408 &&
+          cause.code !== 'REQUEST_IN_PROGRESS'
         ) {
-          setAdjust(adjust);
+          setAdjust({ points: adjust.points, reason: adjust.reason });
           if (cause.code === 'LOYALTY_NOT_ENOUGH') setAdjustProblem('balance');
           else setProblem({ target: 'adjust', text: message(cause) });
           await reload();

@@ -153,6 +153,26 @@ describe('SettlementScreen', () => {
       root.render(createElement(SettlementScreen, { ...common, date, onBack: jest.fn() })),
     );
 
+  it('preserves hundredths in shift totals even when Intl defaults to whole units', async () => {
+    jest.spyOn(api, 'settlement').mockResolvedValue({
+      ...day,
+      staff: [{ ...shift, cashGrosze: 123456789, cardGrosze: 1, tipsOutGrosze: 0 }],
+    });
+    await act(async () =>
+      root.render(
+        createElement(SettlementScreen, {
+          ...common,
+          salon: { ...salon, currency: 'JPY' },
+          date,
+          onBack: jest.fn(),
+        }),
+      ),
+    );
+    expect(texts()).toEqual(
+      expect.arrayContaining([formatPrice(123456789, 'JPY', 'pl'), formatPrice(1, 'JPY', 'pl')]),
+    );
+  });
+
   it('retries a failed read and shows an empty day without a finish action', async () => {
     const read = jest
       .spyOn(api, 'settlement')
@@ -217,6 +237,8 @@ describe('SettlementScreen', () => {
       true,
     );
     await press(t.visit.paymentMethods.cash);
+    await input(t.checkout.noRevenue, '٢٫٥٠');
+    expect(button(t.checkout.settle + ' · ' + money(4250)).disabled).toBeFalsy();
     await input(t.checkout.noRevenue, '2,50');
     const label = t.checkout.settle + ' · ' + money(4250);
     await press(label, true);

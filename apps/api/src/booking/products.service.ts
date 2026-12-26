@@ -38,6 +38,36 @@ import type {
 /** The most pieces a product may have in stock (as in the product form). */
 const MAX_STOCK = 100_000;
 
+/** Serialize single-product changes with sales, orders and visit reservations. */
+async function lockStock(tx: Prisma.TransactionClient, locationId: string, productId: string) {
+  const [product] = await tx.$queryRaw<Pick<Product, 'id' | 'stockQuantity'>[]>`
+    SELECT id, stock_quantity AS "stockQuantity" FROM product
+    WHERE id = ${productId}::uuid AND location_id = ${locationId}::uuid AND status = 'active'
+    FOR UPDATE`;
+  if (!product) throw notFound('Product');
+  return product;
+}
+
+/** The pieces are there, but clients wait for them: the stock is right, the reservations must go. */
+const productReserved = () =>
+  new AppException(
+    HttpStatus.CONFLICT,
+    'PRODUCT_RESERVED',
+    'This product is still reserved for a visit or an open order',
+  );
+
+function afterDelivery(stock: number | null, quantity: number) {
+  const total = (stock ?? 0) + quantity;
+  if (total > MAX_STOCK) {
+    throw new AppException(
+      HttpStatus.CONFLICT,
+      'STOCK_LIMIT',
+      `At most ${MAX_STOCK} pieces in stock`,
+    );
+  }
+  return total;
+}
+
 /** Task 440: writes down one change of the pieces in stock. */
 function movement(
   tx: Prisma.TransactionClient,
@@ -410,32 +440,11 @@ export class ProductsService {
   ): Promise<ProductResponse> {
     const location = await this.access.writable(m, locationId, 'manageShop');
     const product = await this.prisma.$transaction(async (tx) => {
-      const added = await tx.product.updateMany({
-        where: {
-          id: productId,
-          locationId,
-          stockQuantity: { not: null, lte: MAX_STOCK - input.quantity },
-        },
-        data: { stockQuantity: { increment: input.quantity } },
+      const before = await lockStock(tx, locationId, productId);
+      const after = await tx.product.update({
+        where: { id: before.id },
+        data: { stockQuantity: afterDelivery(before.stockQuantity, input.quantity) },
       });
-      if (added.count !== 1) {
-        const started = await tx.product.updateMany({
-          where: { id: productId, locationId, status: 'active', stockQuantity: null },
-          data: { stockQuantity: input.quantity },
-        });
-        if (started.count !== 1) {
-          const found = await tx.product.findFirst({
-            where: { id: productId, locationId, status: 'active' },
-          });
-          if (!found) throw notFound('Product');
-          throw new AppException(
-            HttpStatus.CONFLICT,
-            'STOCK_LIMIT',
-            `At most ${MAX_STOCK} pieces in stock`,
-          );
-        }
-      }
-      const after = await tx.product.findUniqueOrThrow({ where: { id: productId } });
       await movement(tx, productId, 'delivery', input.quantity, after.stockQuantity, userId);
       return after;
     });
@@ -535,14 +544,7 @@ export class ProductsService {
       if (found.length !== ids.length) throw notFound('Product');
       const before = new Map(found.map((p) => [p.id, p.stockQuantity]));
       for (const { productId, quantity } of input.items) {
-        const after = (before.get(productId) ?? 0) + quantity;
-        if (after > MAX_STOCK) {
-          throw new AppException(
-            HttpStatus.CONFLICT,
-            'STOCK_LIMIT',
-            `At most ${MAX_STOCK} pieces in stock`,
-          );
-        }
+        const after = afterDelivery(before.get(productId.toLowerCase()) ?? null, quantity);
         await tx.product.update({ where: { id: productId }, data: { stockQuantity: after } });
         await movement(tx, productId, 'delivery', quantity, after, userId);
         pieces += quantity;
@@ -562,34 +564,27 @@ export class ProductsService {
   ): Promise<ProductResponse> {
     const location = await this.access.writable(m, locationId, 'manageShop');
     const product = await this.prisma.$transaction(async (tx) => {
-      const taken = await tx.product.updateMany({
-        where: {
-          id: productId,
-          locationId,
-          status: 'active',
-          stockQuantity: { gte: input.quantity },
-        },
-        data: { stockQuantity: { decrement: input.quantity } },
-      });
-      if (taken.count !== 1) {
-        const found = await tx.product.findFirst({
-          where: { id: productId, locationId, status: 'active' },
-        });
-        if (!found) throw notFound('Product');
-        if (found.stockQuantity === null) {
-          throw new AppException(
-            HttpStatus.CONFLICT,
-            'NOT_COUNTED',
-            'The salon does not count the pieces of this product',
-          );
-        }
+      const { id, stockQuantity } = await lockStock(tx, locationId, productId);
+      if (stockQuantity === null) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'NOT_COUNTED',
+          'The salon does not count the pieces of this product',
+        );
+      }
+      const held = await heldQuantities(tx, [id]);
+      if (stockQuantity < input.quantity) {
         throw new AppException(
           HttpStatus.CONFLICT,
           'OUT_OF_STOCK',
-          `Only ${found.stockQuantity} in stock`,
+          `Only ${stockQuantity} in stock`,
         );
       }
-      const after = await tx.product.findUniqueOrThrow({ where: { id: productId } });
+      if (stockQuantity - (held.get(id) ?? 0) < input.quantity) throw productReserved();
+      const after = await tx.product.update({
+        where: { id },
+        data: { stockQuantity: stockQuantity - input.quantity },
+      });
       await movement(
         tx,
         productId,
@@ -649,10 +644,12 @@ export class ProductsService {
   /** Removes a product from the list; its past sales keep their name and price. */
   async remove(m: MembershipContext, locationId: string, productId: string): Promise<void> {
     await this.access.writable(m, locationId, 'manageShop');
-    const result = await this.prisma.product.deleteMany({
-      where: { id: productId, locationId, status: 'active' },
+    await this.prisma.$transaction(async (tx) => {
+      const { id } = await lockStock(tx, locationId, productId);
+      const held = await heldQuantities(tx, [id]);
+      if (held.has(id)) throw productReserved();
+      await tx.product.delete({ where: { id } });
     });
-    if (result.count !== 1) throw notFound('Product');
   }
 
   async sales(

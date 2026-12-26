@@ -65,10 +65,17 @@ export class SellersService {
     return response(row);
   }
 
-  async profile(
+  profile(m: MembershipContext, id: string): Promise<SellerProfileResponse> {
+    // Prisma loads the legal details and country grants separately from the seller row.
+    return this.prisma.$transaction((tx) => this.readProfile(m, id, tx), {
+      isolationLevel: 'RepeatableRead',
+    });
+  }
+
+  private async readProfile(
     m: MembershipContext,
     id: string,
-    db: Prisma.TransactionClient = this.prisma,
+    db: Prisma.TransactionClient,
   ): Promise<SellerProfileResponse> {
     const row = await db.seller.findFirst({
       where: { ...visibleTo(m), id },
@@ -154,7 +161,7 @@ export class SellersService {
         },
         tx,
       );
-      return this.profile(m, id, tx);
+      return this.readProfile(m, id, tx);
     });
   }
 

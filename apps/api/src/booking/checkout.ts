@@ -117,20 +117,21 @@ export async function checkout(
   if (method === 'voucher' && input.totalGrosze) {
     if (!input.voucherCode) throw versionConflict();
     // Waiting for another payment can cross midnight on the voucher's last day.
-    const [voucher] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM gift_voucher
+    const [voucher] = await tx.$queryRaw<{ id: string; balance: number }[]>`
+      SELECT id, balance_grosze AS balance FROM gift_voucher
       WHERE location_id = ${visit.locationId}::uuid AND code = ${input.voucherCode}
       FOR UPDATE`;
     const today = new Date(localToday(Date.now(), visit.location.timezone));
     if (
       !voucher ||
+      // A bill with products can exceed the Int column. Compare under the lock before decrementing.
+      voucher.balance < input.totalGrosze ||
       !(
         await tx.giftVoucher.updateMany({
           where: {
             id: voucher.id,
             cancelledAt: null,
             OR: [{ validUntil: null }, { validUntil: { gte: today } }],
-            balanceGrosze: { gte: input.totalGrosze },
           },
           data: { balanceGrosze: { decrement: input.totalGrosze } },
         })

@@ -125,7 +125,7 @@ export class AuditLogService {
       ...new Set(rows.filter((r) => r.entityType === type && r.entityId).map((r) => r.entityId!)),
     ];
     const inOrg = { location: { organizationId } };
-    const [services, staff, customers, locations, rewards, serviceCats, staffCats, members, offs] =
+    const [services, staff, customers, locations, rewards, svcCats, staffCats, members, offs, org] =
       await Promise.all([
         this.prisma.service.findMany({ where: { id: { in: ids('service') }, ...inOrg } }),
         this.prisma.staffMember.findMany({ where: { id: { in: ids('staff_member') }, ...inOrg } }),
@@ -148,14 +148,21 @@ export class AuditLogService {
           where: { id: { in: ids('time_off') }, staff: inOrg },
           include: { staff: { select: { displayName: true } } },
         }),
+        ids('organization').length
+          ? this.prisma.organization.findUnique({
+              where: { id: organizationId },
+              select: { id: true, name: true },
+            })
+          : null,
       ]);
     const map = new Map<string, string>();
+    if (org) map.set(`organization:${org.id}`, org.name);
     for (const s of services) map.set(`service:${s.id}`, s.name);
     for (const s of staff) map.set(`staff_member:${s.id}`, s.displayName);
     for (const c of customers) map.set(`customer:${c.id}`, c.name);
     for (const l of locations) map.set(`location:${l.id}`, l.name);
     for (const r of rewards) map.set(`loyalty_reward:${r.id}`, r.name);
-    for (const c of serviceCats) map.set(`service_category:${c.id}`, c.name);
+    for (const c of svcCats) map.set(`service_category:${c.id}`, c.name);
     for (const c of staffCats) map.set(`staff_category:${c.id}`, c.name);
     for (const mm of members) map.set(`membership:${mm.id}`, mm.user.name);
     for (const t of offs) map.set(`time_off:${t.id}`, t.staff.displayName);

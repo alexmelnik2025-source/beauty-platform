@@ -400,3 +400,42 @@ describe('location drink menu', () => {
     });
   });
 });
+
+it('matches old app drink choices to the current names after a rename, swap or duplicate removal', async () => {
+  const saved = await settings({ askDrink: true, drinks: ['coffee', 'tea'] });
+  const [coffee, tea] = saved.body.drinkMenu;
+  const swapped = await settings({
+    drinkMenu: [{ id: coffee.id, name: 'Herbata' }, { id: tea.id, name: 'Kawa' }, { name: 'Kawa' }],
+  });
+  expect(swapped.status).toBe(200);
+  expect.soft(swapped.body.drinks).toEqual(['tea', 'coffee']);
+  const booked = await book(10, { drink: 'coffee' });
+  expect
+    .soft(booked.appointment.wishes)
+    .toMatchObject({ drink: 'coffee', drinkName: 'Kawa', drinkId: tea.id });
+  const duplicate = swapped.body.drinkMenu[2];
+  const changed = await settings({ drinkMenu: [{ id: coffee.id, name: 'Cola' }, duplicate] });
+  // Cola was "Herbata" until now: a rename keeps the choice of the old app.
+  expect(changed.body.drinks).toEqual(['tea', 'coffee']);
+  const next = await book(11, { drink: 'coffee' });
+  expect(next.appointment.wishes).toMatchObject({ drinkName: 'Kawa', drinkId: duplicate.id });
+});
+
+it('keeps the old app drink choice when a standard drink gets the salon its own name', async () => {
+  const saved = await settings({ askDrink: true, drinks: ['coffee', 'tea'] });
+  const [coffee, tea] = saved.body.drinkMenu;
+  // A second "Kawa" does not take the choice away from the renamed one.
+  const renamed = await settings({
+    drinkMenu: [{ id: coffee.id, name: 'Espresso' }, tea, { name: 'Kawa' }].map((d) => ({
+      id: 'id' in d ? d.id : undefined,
+      name: d.name,
+    })),
+  });
+  expect(renamed.status).toBe(200);
+  expect(renamed.body.drinks).toEqual(['coffee', 'tea']);
+  const booked = await book(10, { drink: 'coffee' });
+  expect(booked.appointment.wishes).toMatchObject({ drinkName: 'Espresso', drinkId: coffee.id });
+  // Taking the name of another standard drink is no longer that choice.
+  const taken = await settings({ drinkMenu: [{ id: coffee.id, name: 'Herbata' }] });
+  expect(taken.body.drinks).toEqual(['tea']);
+});

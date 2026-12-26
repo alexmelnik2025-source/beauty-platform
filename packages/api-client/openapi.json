@@ -9906,6 +9906,7 @@
         ]
       },
       "delete": {
+        "description": "Reserved for a visit or in an open order → 409 PRODUCT_RESERVED.",
         "operationId": "ProductsController_remove",
         "parameters": [
           {
@@ -10207,7 +10208,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/products/{productId}/write-off": {
       "post": {
-        "description": "Task 443. In one step, with an optional note shown in \"Historia magazynu\". More than in stock → 409 OUT_OF_STOCK; a product that does not count its pieces → 409 NOT_COUNTED.",
+        "description": "Task 443. In one step, with an optional note shown in \"Historia magazynu\". More than in stock → 409 OUT_OF_STOCK; pieces reserved for clients → 409 PRODUCT_RESERVED; a product that does not count its pieces → 409 NOT_COUNTED.",
         "operationId": "ProductsController_writeOff",
         "parameters": [
           {
@@ -17638,6 +17639,11 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "draftVersion": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                   },
                   "status": {
                     "type": "string",
@@ -27126,6 +27132,10 @@
                       "time": {
                         "type": "string",
                         "description": "Local wall-clock time at the salon, HH:MM"
+                      },
+                      "timezone": {
+                        "description": "IANA time zone of the visit location",
+                        "type": "string"
                       },
                       "start": {
                         "type": "string",
@@ -38190,6 +38200,11 @@
                   "format": "uuid",
                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                 },
+                "draftVersion": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
                 "status": {
                   "type": "string",
                   "enum": [
@@ -44865,7 +44880,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "open: waiting on a confirmed or \"came\" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first (at most 200)"
+            "description": "open: waiting on a confirmed or \"came\" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first"
           },
           "openCount": {
             "type": "integer",

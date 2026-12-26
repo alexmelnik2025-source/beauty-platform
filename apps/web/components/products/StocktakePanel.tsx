@@ -71,13 +71,30 @@ export function StocktakePanel({
   }));
   const changes = parsed.flatMap(({ product, count }) =>
     typeof count === 'number' && count !== product.stockQuantity
-      ? [{ productId: product.id, quantity: count }]
+      ? [{ productId: product.id, quantity: count, expectedQuantity: product.stockQuantity }]
       : [],
   );
 
   const sameId = same && changes.length === 0 ? parsed[0]?.product.id : undefined;
   const bad = (id: string, value: number | null | undefined) =>
     value === undefined || conflicts.includes(id) || serverWrong.includes(id) || id === sameId;
+
+  async function checkStock() {
+    const { products: latest } = await api<ProductList>(base + '/products');
+    const stock = new Map(latest.map((x) => [x.id, x.stockQuantity]));
+    const stale = changes.filter(
+      ({ productId }) => stock.get(productId) !== baseline.get(productId),
+    );
+    if (stale.length) {
+      const next = new Map(baseline);
+      for (const { productId } of stale) next.set(productId, stock.get(productId) ?? null);
+      setBaseline(next);
+      setConflicts(stale.map((x) => x.productId));
+      document.getElementById('stocktake-' + stale[0]!.productId)?.focus();
+      return true;
+    }
+    return false;
+  }
 
   async function save() {
     // Task 721 (owner's rule: errors at the field): the button is not silently off — a wrong number
@@ -94,19 +111,7 @@ export function StocktakePanel({
     setError('');
     setServerWrong([]);
     try {
-      const { products: latest } = await api<ProductList>(base + '/products');
-      const stock = new Map(latest.map((x) => [x.id, x.stockQuantity]));
-      const stale = changes.filter(
-        ({ productId }) => stock.get(productId) !== baseline.get(productId),
-      );
-      if (stale.length) {
-        const next = new Map(baseline);
-        for (const { productId } of stale) next.set(productId, stock.get(productId) ?? null);
-        setBaseline(next);
-        setConflicts(stale.map((x) => x.productId));
-        document.getElementById('stocktake-' + stale[0]!.productId)?.focus();
-        return;
-      }
+      if (await checkStock()) return;
       const signature = JSON.stringify([base, changes]);
       if (retry.current?.signature !== signature)
         retry.current = { signature, key: newIdempotencyKey() };
@@ -118,6 +123,11 @@ export function StocktakePanel({
         }),
       );
     } catch (err) {
+      // ApiError only exposes error.details. Refresh to identify rows changed during the POST.
+      if (err instanceof ApiError && err.status === 409 && err.code === 'STOCK_CHANGED') {
+        if (!(await checkStock().catch(() => false))) setError(p.stockChanged);
+        return;
+      }
       const ids = wrongProductsOf(
         err,
         changes.map((i) => i.productId),
