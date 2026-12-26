@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
 import { BackHandler, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, Locale, VatSettings } from '../api';
 import { parsePercent } from '../commissions';
@@ -25,6 +25,24 @@ import { inventoryCache } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
 
 const noEdits: VatEdits = {};
+
+// Compare numbers on reopen, but preserve intermediate input such as "8," while typing.
+export function remainingVatEdits(saved: VatSettings, edits: VatEdits, typingLocale?: Locale) {
+  const draft = { ...edits };
+  if (draft.vatPayer === saved.vatPayer) delete draft.vatPayer;
+  for (const key of vatBases) {
+    if (draft[key] === saved[key]) delete draft[key];
+  }
+  for (const key of vatRates) {
+    const text = draft[key];
+    if (text === undefined) continue;
+    const matches = typingLocale
+      ? text === vatRateText(saved, noEdits, key, typingLocale)
+      : parsePercent(text) === saved[key];
+    if (matches) delete draft[key];
+  }
+  return draft;
+}
 
 function Choice<T extends string | boolean>(props: {
   label: string;
@@ -81,11 +99,21 @@ export function VatSettingsScreen(props: {
     {},
   );
 
+  const acceptSettings = useEffectEvent((settings: VatSettings) => {
+    // A previous save may have reached the server even if its reply was lost.
+    const pending = remainingVatEdits(settings, edits);
+    if (Object.keys(pending).length < Object.keys(edits).length) {
+      if (Object.keys(pending).length) setEdits(pending);
+      else resetEdits();
+    }
+    setSaved(settings);
+  });
+
   useEffect(() => {
     let active = true;
     withNetworkTimeout(readVat(api, salon)).then(
       (settings) => {
-        if (active) setSaved(settings);
+        if (active) acceptSettings(settings);
       },
       (e) => {
         if (active) setError(errorText(e, t) || t.error.network);
@@ -109,18 +137,7 @@ export function VatSettingsScreen(props: {
 
   function edit(next: VatEdits) {
     if (!saved) return;
-    setEdits((current) => {
-      const draft = { ...current, ...next };
-      // Reverted fields must not mask newer settings when the form reopens.
-      if (draft.vatPayer === saved.vatPayer) delete draft.vatPayer;
-      for (const key of vatBases) {
-        if (draft[key] === saved[key]) delete draft[key];
-      }
-      for (const key of vatRates) {
-        if (draft[key] === vatRateText(saved, noEdits, key, locale)) delete draft[key];
-      }
-      return draft;
-    });
+    setEdits((current) => remainingVatEdits(saved, { ...current, ...next }, locale));
     setError('');
     setInfo('');
   }
