@@ -9857,13 +9857,21 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/products/stocktake": {
       "post": {
-        "description": "Task 456. Owners and managers. Each counted number replaces what was in stock; a number that differs is written to \"Historia magazynu\" as stocktake. A product that did not count its pieces starts counting. A product of another salon or a missing one → 404, nothing is changed.",
+        "description": "Task 456. Owners and managers. Each counted number replaces what was in stock; a number that differs is written to \"Historia magazynu\" as stocktake. A product that did not count its pieces starts counting. If any expectedQuantity differs from stock, 409 STOCK_CHANGED lists all changedProducts and no counts are saved. A product of another salon or a missing one → 404, nothing is changed.",
         "operationId": "ProductsController_stocktake",
         "parameters": [
           {
             "name": "locationId",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -9892,6 +9900,19 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 100000
+                        },
+                        "expectedQuantity": {
+                          "description": "Stock when counting began. Null means untracked. Omit to skip this check.",
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -9918,6 +9939,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StocktakeConflict"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -9940,6 +9971,14 @@
             "name": "locationId",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -10027,6 +10066,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -10089,6 +10136,14 @@
             "name": "productId",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -45508,6 +45563,66 @@
           "missingPieces",
           "extraPieces",
           "products"
+        ],
+        "additionalProperties": false
+      },
+      "StocktakeConflict": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          "changedProducts": {
+            "description": "Present on STOCK_CHANGED, absent while a retry is in progress",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "expectedQuantity": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currentQuantity": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "productId",
+                "expectedQuantity",
+                "currentQuantity"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "error"
         ],
         "additionalProperties": false
       },

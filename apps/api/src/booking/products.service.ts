@@ -472,11 +472,27 @@ export class ProductsService {
     });
     if (found.length !== ids.length) throw notFound('Product');
     const before = new Map(found.map((p) => [p.id, p.stockQuantity]));
+    const stockBefore = (id: string) => before.get(id.toLowerCase()) ?? null;
+    const changedProducts = input.counts.flatMap(({ productId, expectedQuantity }) => {
+      const currentQuantity = stockBefore(productId);
+      return expectedQuantity !== undefined && expectedQuantity !== currentQuantity
+        ? [{ productId, expectedQuantity, currentQuantity }]
+        : [];
+    });
+    if (changedProducts.length) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'STOCK_CHANGED',
+        'Stock changed while counting',
+        undefined,
+        { changedProducts },
+      );
+    }
     let changed = 0;
     let missingPieces = 0;
     let extraPieces = 0;
     for (const { productId, quantity } of input.counts) {
-      const was = before.get(productId) ?? null;
+      const was = stockBefore(productId);
       if (was === quantity) continue;
       await tx.product.update({ where: { id: productId }, data: { stockQuantity: quantity } });
       const change = quantity - (was ?? 0);
