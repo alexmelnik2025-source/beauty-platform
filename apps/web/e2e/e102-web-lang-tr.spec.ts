@@ -8,6 +8,8 @@ async function enlarge(page: Page) {
 }
 
 test('Turkish salon details and booking date', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
   const { path, slot, service, staff } = await mockBookingSteps(page);
   await page.route('**/studio-nz/products', (route) => route.fulfill({ json: { products: [] } }));
   await page.route(/\/v1\/client\/me(\/contact)?$/, (route) =>
@@ -37,7 +39,23 @@ test('Turkish salon details and booking date', async ({ page }) => {
   await page.locator('#booking-terms').check();
   await page.getByRole('button', { name: 'Kod gönder' }).click();
   await page.locator('#booking-code').fill('123456');
+  await page.route('**/appointments/test/products', (route) =>
+    route.fulfill({
+      json: {
+        currency: 'PLN',
+        canChange: true,
+        reservations: [],
+        available: [
+          { id: 'wax', name: 'Saç mumu', priceGrosze: 2500, available: true, photoId: null },
+        ],
+      },
+    }),
+  );
   await page.getByRole('button', { name: 'Randevuyu onayla' }).click();
+  await expect(page.getByTestId('booked-products')).toContainText(
+    'Ziyaretinize bir şey eklemek ister misiniz?',
+  );
+  expect(errors).toEqual([]);
   await expect(page.getByText('Görüşmek üzere!')).toBeVisible();
   await expect(page.locator('main')).toContainText('11:00 · 12 Oca');
 });
