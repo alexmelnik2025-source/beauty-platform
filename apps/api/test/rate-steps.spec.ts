@@ -22,3 +22,24 @@ it.each([true, false])(
     }
   },
 );
+
+it.each([true, false])(
+  'crosses two gross thresholds on one visit and starts the next month at zero (whole month: %s)',
+  (wholeMonth) => {
+    const steps = [
+      { fromGrosze: 0, permille: 400, wholeMonth },
+      { fromGrosze: 10000, permille: 500, wholeMonth },
+      { fromGrosze: 14000, permille: 600, wholeMonth },
+    ];
+    const earlier = [{ gross: 8000, base: 6400 }];
+    const visit = [{ gross: 8000, base: 6400 }];
+    // Marginal: 1600 × 40% + 3200 × 50% + 1600 × 60%.
+    // Whole month: 6400 × 60% plus the extra 20% on the earlier base.
+    expect(servicePay(steps, earlier, visit)).toEqual({
+      permille: 600,
+      commission: wholeMonth ? 5120 : 3200,
+      topUp: wholeMonth ? 1280 : 0,
+    });
+    expect(servicePay(steps, [], visit)).toEqual({ permille: 400, commission: 2560, topUp: 0 });
+  },
+);
