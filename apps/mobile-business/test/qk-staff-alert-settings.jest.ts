@@ -1,6 +1,6 @@
 import { expect, it, jest } from '@jest/globals';
 import React, { Children, createElement, isValidElement, type ReactNode } from 'react';
-import { BusinessApi, type StaffAlertSettings } from '../src/api';
+import { ApiError, BusinessApi, type StaffAlertSettings } from '../src/api';
 import { pl } from '../src/locales/pl';
 import { StaffAlertSettingsSection } from '../src/screens/StaffAlertSettingsSection';
 import { NotificationsScreen } from '../src/screens/NotificationsScreen';
@@ -116,6 +116,30 @@ it.each([
     await render().button(preset).onPress();
     await render().button(original).onPress();
     expect(render().button(original).selected).toBe(true);
+  } finally {
+    restore();
+  }
+});
+
+it('resubmits an explicit correction after server validation rejects a switch', async () => {
+  const api = new BusinessApi('', store);
+  jest.spyOn(api, 'getStaffAlertSettings').mockResolvedValue(server);
+  const save = jest
+    .spyOn(api, 'saveStaffAlertSettings')
+    .mockRejectedValueOnce(
+      new ApiError(400, 'invalid', 'VALIDATION_ERROR', [
+        { path: 'noShowRebookOffer', message: 'invalid' },
+      ]),
+    )
+    .mockResolvedValue(server);
+  const { render, restore } = mountSettings(api);
+  try {
+    await render().button(words.title).onPress();
+    render().toggle(words.noShowRebookOffer).onPress!({} as never);
+    await render().button(words.save).onPress();
+    render().toggle(words.noShowRebookOffer).onPress!({} as never);
+    await render().button(words.save).onPress();
+    expect(save).toHaveBeenLastCalledWith('org', 'loc', { version: 3, noShowRebookOffer: false });
   } finally {
     restore();
   }

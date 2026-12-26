@@ -20,10 +20,16 @@ const switches = [
   'noShowRebookOffer',
 ] as const;
 
-function pendingChanges(settings: StaffAlertSettings, draft: Partial<StaffAlertSettings>) {
+function pendingChanges(
+  settings: StaffAlertSettings,
+  draft: Partial<StaffAlertSettings>,
+  edited = draft,
+  invalid: string[] = [],
+) {
   const next = { ...draft };
-  for (const key of Object.keys(next) as (keyof StaffAlertSettings)[]) {
-    if (next[key] === settings[key]) delete next[key];
+  for (const key of Object.keys(edited) as (keyof StaffAlertSettings)[]) {
+    // Corrections to rejected fields must be sent back for validation.
+    if (!invalid.includes(key) && next[key] === settings[key]) delete next[key];
   }
   return next;
 }
@@ -87,7 +93,7 @@ export function StaffAlertSettingsSection({
       if (patch.awaitingApproval === false && invalid.includes('awaitingApprovalHours')) {
         delete next.awaitingApprovalHours;
       }
-      return settings ? pendingChanges(settings, next) : next;
+      return settings ? pendingChanges(settings, next, patch, invalid) : next;
     });
     setError('');
     setConflict(false);
