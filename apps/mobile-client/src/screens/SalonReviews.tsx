@@ -161,10 +161,26 @@ const ReviewRows = memo(function ReviewRows({
   ));
 });
 
+function sameStaff(a: PublicReviews['staff'], b: PublicReviews['staff']) {
+  return (
+    a.length === b.length &&
+    a.every((staff, index) => {
+      const other = b[index];
+      return (
+        other &&
+        staff.staffId === other.staffId &&
+        staff.displayName === other.displayName &&
+        staff.count === other.count &&
+        staff.average === other.average
+      );
+    })
+  );
+}
+
 function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
   const large = useLargeText();
   const r = t.salonReviews;
-  const [all, setAll] = useState<PublicReviews | null>(null);
+  const [all, setAll] = useState<(PublicReviews & { refreshSummary?: boolean }) | null>(null);
   const [staffId, setStaffId] = useState<string | null>(null);
   const [rating, setRating] = useState<number | null>(null);
   const [stars, setStars] = useState<number[]>([]);
@@ -220,8 +236,22 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
           page = await pending;
         }
         if (active.current !== current) return;
-        if (!page.enabled || first) setAll(page);
-        if (!page.enabled || (first && !page.items.length)) recent.delete(slug);
+        // Only staffId scopes the summary. Every response includes all specialists.
+        if (!page.enabled || !who) setAll(page);
+        else
+          setAll((previous) => {
+            if (!previous || sameStaff(previous.staff, page.staff)) return previous;
+            return { ...previous, staff: page.staff, average: null, refreshSummary: true };
+          });
+
+        // A newer summary makes the cached pages unsafe to replay on the next visit.
+        const outdated =
+          !first &&
+          fresh &&
+          !cached &&
+          ((!who && (page.count !== fresh.first.count || page.average !== fresh.first.average)) ||
+            !sameStaff(page.staff, fresh.first.staff));
+        if (!page.enabled || (first && !page.items.length) || outdated) recent.delete(slug);
         else if (!cached && first) {
           recent.delete(slug);
           if (recent.size >= 32) recent.delete(recent.keys().next().value!);
@@ -268,6 +298,25 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
     };
   }, [api, load]);
 
+  // A specialist response cannot supply the salon average. Refresh only the
+  // summary, without replacing the selected reviews or their pagination.
+  useEffect(() => {
+    const client = reader.current;
+    if (!client || !all?.refreshSummary) return;
+    let cancelled = false;
+    void withNetworkTimeout(client.salonReviews(slug)).then(
+      (summary) => {
+        if (!cancelled) setAll((current) => (current === all ? summary : current));
+      },
+      () => {
+        // Keep the filtered reviews usable without showing an outdated average.
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [all, slug]);
+
   if (all && !all.enabled) return null;
   function selectFilter(choice: Parameters<typeof changedReviewFilter>[1]) {
     const changed = changedReviewFilter({ staffId, rating }, choice);
@@ -308,7 +357,7 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
             {summary}
           </Text>
         ) : null}
-        {!emptySalon && all && all.staff.length > 1 ? (
+        {!emptySalon && all && (all.staff.length > 1 || staffId !== null) ? (
           <View
             style={large ? styles.staffList : styles.chips}
             role="radiogroup"
