@@ -20,7 +20,7 @@ export async function needsRateHistory(
     where: {
       staffId,
       status: 'completed',
-      paidAt: { not: null },
+      // A refunded visit may be paid again after the rate changes.
       startAt: { lt: new Date(zonedToInstant(month + '-01', 0, timezone)) },
     },
     select: { id: true },
@@ -66,6 +66,10 @@ function marginalPay(steps: Step[], before: number, { gross, base }: Paid) {
 }
 
 function monthlyPay(steps: Step[], paid: readonly Paid[]) {
+  if (steps.length === 1) {
+    const { permille } = steps[0]!;
+    return { permille, amount: Math.round((sumBase(paid) * (permille ?? 0)) / 1000) };
+  }
   let gross = 0;
   let weight = 0;
   for (const visit of paid) {
@@ -138,6 +142,8 @@ export async function rateHistory(
   staffIds: string[],
   to: string,
 ) {
+  // Treat a fixed rate as a single step before any dated plan. It needs the
+  // same month-to-date rounding, even for staff who never changed rates.
   const byStaff = new Map<string, Map<string, Step[]>>();
   if (staffIds.length) {
     const rows = await prisma.$queryRaw<StoredStep[]>`
@@ -145,7 +151,10 @@ export async function rateHistory(
              permille, whole_month AS "wholeMonth"
       FROM payroll.staff_rate_step
       WHERE staff_id = ANY(${staffIds}::uuid[]) AND from_month <= ${to.slice(0, 7)}
-      ORDER BY from_month DESC, from_grosze ASC`;
+      UNION ALL
+      SELECT id, '', 0, commission_permille, false FROM staff_member
+      WHERE id = ANY(${staffIds}::uuid[]) AND commission_permille IS NOT NULL
+      ORDER BY "fromMonth" DESC, "fromGrosze" ASC`;
     for (const row of rows) {
       const months = byStaff.get(row.staffId) ?? new Map<string, Step[]>();
       const steps = months.get(row.fromMonth) ?? [];
@@ -191,7 +200,9 @@ async function openingVisits(
   for (const row of rows) {
     const date = instantToLocal(row.startAt.getTime(), timezone).date;
     const paid = rules(date).service(row.priceGrosze - row.discountGrosze);
-    visits.set(row.staffId, [...(visits.get(row.staffId) ?? []), paid]);
+    const prior = visits.get(row.staffId) ?? [];
+    prior.push(paid);
+    visits.set(row.staffId, prior);
   }
   return visits;
 }
@@ -208,8 +219,8 @@ export async function periodRates(
   const history = await rateHistory(prisma, staffIds, to);
   const first = from.slice(0, 7);
   const last = to.slice(0, 7);
-  const stepped = staffIds.filter((id) => (history(id, first)?.length ?? 0) > 1);
-  const opening = await openingVisits(prisma, locationId, stepped, timezone, from, rules);
+  const earning = staffIds.filter((id) => history(id, first)?.[0]?.permille != null);
+  const opening = await openingVisits(prisma, locationId, earning, timezone, from, rules);
   const before = (id: string, month: string) => (month === first ? (opening.get(id) ?? []) : []);
   function calculate(id: string, month: string, revenue: Paid[], offset: Paid[] = []) {
     const steps = history(id, month);
@@ -228,21 +239,32 @@ export async function periodRates(
     const end = calculate(id, last, months.get(last) ?? []);
     if (!end) return end;
     let commission = end.commission;
+    const applied = new Set<number | null>();
     for (const [month, revenue] of months) {
-      if (month === last) continue;
-      const result = calculate(id, month, revenue);
-      const amount = result
-        ? result.commission
-        : original === null
-          ? null
-          : Math.round((sumBase(revenue) * original) / 1000);
-      if (amount !== null) commission = (commission ?? 0) + amount;
+      const result = month === last ? end : calculate(id, month, revenue);
+      if (month !== last) {
+        const amount = result
+          ? result.commission
+          : original === null
+            ? null
+            : Math.round((sumBase(revenue) * original) / 1000);
+        if (amount !== null) commission = (commission ?? 0) + amount;
+      }
+      // The day's closing step can differ from the rate on the last grosz.
+      // Use the actual brackets, since rounding can hide a split payment.
+      const gross = revenue.reduce((sum, visit) => sum + visit.gross, 0);
+      if (!gross) continue;
+      const steps = history(id, month);
+      if (!steps) applied.add(original);
+      else if (steps[0]!.wholeMonth) applied.add(result?.topUp ? null : result!.permille);
+      else {
+        const prior = before(id, month).reduce((sum, visit) => sum + visit.gross, 0);
+        applied.add(marginalPay(steps, prior, { gross, base: gross }).permille);
+      }
     }
-    // Every month is rounded on its own, so one percent may differ by a grosz a month.
-    const revenue = sumBase([...months.values()].flat());
-    const exact = (revenue * (end.permille ?? 0)) / 1000;
-    const single = Math.abs((commission ?? 0) - exact) <= Math.max(1, months.size);
-    return { ...end, permille: single ? end.permille : null, commission };
+    const permille =
+      applied.size === 0 ? end.permille : applied.size === 1 ? [...applied][0]! : null;
+    return { ...end, permille, commission };
   }
   return { calculate, period, shares };
 }
