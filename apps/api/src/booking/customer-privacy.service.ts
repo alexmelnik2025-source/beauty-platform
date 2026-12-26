@@ -179,7 +179,8 @@ export class CustomerPrivacyService {
           type: t.type,
           points: t.points,
           at: t.createdAt.toISOString(),
-          note: t.note,
+          // The append-only ledger still contains the original adjustment reason.
+          note: customer.anonymizedAt ? null : t.note,
         })),
         coupons: account.coupons.map((c) => ({
           code: c.code,
@@ -206,21 +207,25 @@ export class CustomerPrivacyService {
     customerId: string,
     input: AnonymizeCustomerInput,
   ): Promise<AnonymizedCustomerResponse> {
-    const customer = await this.ownersClient(m, customerId);
-    if (customer.anonymizedAt) throw customerAnonymized();
-    const upcoming = await this.prisma.appointment.count({
-      where: { customerId, status: { in: ['held', 'confirmed'] }, endAt: { gt: new Date() } },
-    });
-    if (upcoming > 0) {
-      throw new AppException(
-        HttpStatus.CONFLICT,
-        'CUSTOMER_HAS_UPCOMING_VISITS',
-        'The client has upcoming visits: cancel them before erasing the data',
-        [{ path: 'upcoming', message: String(upcoming) }],
-      );
-    }
-    const now = new Date();
-    const visitsKept = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
+      // Wait for bookings already referencing this card (FK key-share lock). Count in
+      // a separate statement so READ COMMITTED sees the visit that just committed.
+      await tx.$executeRaw`SELECT id FROM customer
+        WHERE id = ${customerId}::uuid AND organization_id = ${m.organizationId}::uuid FOR UPDATE`;
+      const customer = await this.ownersClient(m, customerId, tx);
+      if (customer.anonymizedAt) throw customerAnonymized();
+      const now = new Date();
+      const upcoming = await tx.appointment.count({
+        where: { customerId, status: { in: ['held', 'confirmed'] }, endAt: { gt: now } },
+      });
+      if (upcoming > 0) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'CUSTOMER_HAS_UPCOMING_VISITS',
+          'The client has upcoming visits: cancel them before erasing the data',
+          [{ path: 'upcoming', message: String(upcoming) }],
+        );
+      }
       const result = await tx.customer.updateMany({
         where: { id: customerId, organizationId: m.organizationId, version: input.version },
         data: {
@@ -246,12 +251,30 @@ export class CustomerPrivacyService {
           'The client was changed by someone else. Reload and try again',
         );
       }
+      await tx.cancellationGuardRelease.updateMany({
+        where: { customerId, location: { organizationId: m.organizationId } },
+        data: { note: null },
+      });
       const visits = await tx.appointment.findMany({
-        where: { customerId },
+        where: { customerId, location: { organizationId: m.organizationId } },
         select: { id: true },
       });
       const ids = visits.map((v) => v.id);
+      // Keep the audit trail and amounts, including old cancellations logged with free text.
+      await tx.$executeRaw`UPDATE audit_log SET metadata = metadata - 'reason'
+        WHERE organization_id = ${m.organizationId}::uuid AND metadata ? 'reason'
+          AND ((entity_type = 'customer' AND entity_id = ${customerId}::uuid)
+            OR (entity_type = 'appointment' AND entity_id = ANY(${ids}::uuid[])))`;
       if (ids.length > 0) {
+        await tx.visitReview.updateMany({
+          where: { appointmentId: { in: ids } },
+          data: { text: null, reply: null, repliedAt: null },
+        });
+        // The payment belongs to this visit. The voucher itself may be someone else's gift.
+        await tx.giftVoucherUse.updateMany({
+          where: { appointmentId: { in: ids }, note: { not: null } },
+          data: { note: null },
+        });
         await tx.appointment.updateMany({
           where: { id: { in: ids } },
           data: {
@@ -286,7 +309,9 @@ export class CustomerPrivacyService {
       // The answers kept for a day for repeated requests hold the contact too. The rows stay, so
       // a late repeat still does nothing twice; it gets an empty answer.
       await tx.$executeRaw`UPDATE idempotency_key SET response_body = 'null'::jsonb
-        WHERE response_body->>'id' = ANY(${kept}) OR response_body->'appointment'->>'id' = ANY(${kept})`;
+        WHERE response_body->>'id' = ANY(${kept})
+           OR response_body->'appointment'->>'id' = ANY(${kept})`;
+      await this.redactPaymentReplies(tx, customer.id, ids);
       // Task 616: the waiting list keeps the client by e-mail, not by card. Open entries are
       // closed (an offered time goes back), and the name, e-mail and phone leave every entry
       // in the organization's salons.
@@ -306,10 +331,20 @@ export class CustomerPrivacyService {
         const holds = offered.map((e) => e.offerAppointmentId!).filter(Boolean);
         if (holds.length > 0) {
           await tx.appointment.updateMany({
-            where: { id: { in: holds }, status: 'held' },
-            data: { status: 'expired' },
+            where: { id: { in: holds }, status: 'held', location: where.location },
+            data: { status: 'expired', holdContact: Prisma.DbNull },
           });
         }
+        // Unconfirmed bookings have no customerId. Expired holds can retain both the
+        // contact and a separate verification email, even after the contact ages out.
+        const expired = Prisma.sql`a.location_id = l.id AND l.organization_id = ${m.organizationId}::uuid
+          AND a.customer_id IS NULL
+          AND (a.status = 'expired' OR (a.status = 'held' AND a.hold_expires_at <= ${now}))`;
+        await tx.$executeRaw`DELETE FROM verification_code c USING appointment a, location l
+          WHERE c.appointment_id = a.id AND ${expired} AND lower(c.email) = lower(${customer.email})`;
+        // Literal equality: "_" and "%" in an email must never match another person's hold.
+        await tx.$executeRaw`UPDATE appointment a SET hold_contact = NULL FROM location l
+          WHERE ${expired} AND lower(a.hold_contact->>'email') = lower(${customer.email})`;
         await tx.waitlistEntry.updateMany({
           where,
           data: { name: ANONYMIZED_NAME, email: ANONYMIZED_EMAIL, phone: null },
@@ -325,13 +360,42 @@ export class CustomerPrivacyService {
         },
         tx,
       );
-      return ids.length;
+      return { id: customerId, anonymizedAt: now.toISOString(), visitsKept: ids.length };
     });
-    return { id: customerId, anonymizedAt: now.toISOString(), visitsKept };
   }
 
-  private async ownersClient(m: MembershipContext, customerId: string) {
-    const customer = await this.prisma.customer.findFirst({
+  // Adjustments and voucher payments return a history. Keep its amounts and order on
+  // retry, including other people's payments on the same voucher.
+  private async redactPaymentReplies(
+    tx: Prisma.TransactionClient,
+    customerId: string,
+    ids: string[],
+  ) {
+    const name = JSON.stringify(ANONYMIZED_NAME);
+    await tx.$executeRaw`
+      UPDATE idempotency_key SET response_body = jsonb_set(
+        jsonb_set(response_body, '{customer,name}', ${name}::jsonb), '{transactions}',
+        to_jsonb(ARRAY(SELECT jsonb_set(item, '{customer,name}', ${name}::jsonb) || '{"note": null}'
+          FROM jsonb_array_elements(response_body->'transactions') WITH ORDINALITY AS history(item, n) ORDER BY n)))
+      WHERE response_body->'customer'->>'id' = ${customerId}
+        AND jsonb_typeof(response_body->'transactions') = 'array'`;
+    if (!ids.length) return;
+    await tx.$executeRaw`
+      UPDATE idempotency_key SET response_body = jsonb_set(response_body, '{uses}',
+        to_jsonb(ARRAY(SELECT CASE WHEN payment->>'appointmentId' = ANY(${ids})
+          THEN payment || '{"note": null}' ELSE payment END
+          FROM jsonb_array_elements(response_body->'uses') WITH ORDINALITY AS payments(payment, n) ORDER BY n)))
+      WHERE response_body->'voucher'->>'id' IN (
+        SELECT voucher_id::text FROM gift_voucher_use WHERE appointment_id = ANY(${ids}::uuid[]))
+        AND jsonb_typeof(response_body->'uses') = 'array'`;
+  }
+
+  private async ownersClient(
+    m: MembershipContext,
+    customerId: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    const customer = await db.customer.findFirst({
       where: { id: customerId, organizationId: m.organizationId },
     });
     if (!customer) throw notFound('Customer');
