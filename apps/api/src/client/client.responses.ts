@@ -19,6 +19,12 @@ export const clientPersonSchema = responseSchema(
       .describe(
         '«Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push)',
       ),
+    birthday: z
+      .string()
+      .nullable()
+      .describe(
+        '"Mój dzień urodzin": the day and month the client typed ("MM-DD", no year); null = not given',
+      ),
   }),
 );
 export type PersonResponse = z.infer<typeof clientPersonSchema>;

@@ -134,6 +134,12 @@ export default function App() {
       setBaseTab('visits');
       setFinderPath([]);
     },
+    // The birthday gift: "Moje bonusy", where the salon's coupon is.
+    () => {
+      setBonusRequest((request) => request + 1);
+      setBaseTab('profile');
+      setFinderPath([]);
+    },
   );
   const [visitsLogin, setVisitsLogin] = useState(false);
   const [marketRoot, setMarketRoot] = useState(false);

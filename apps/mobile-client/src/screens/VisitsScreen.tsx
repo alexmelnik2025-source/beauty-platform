@@ -592,7 +592,13 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       ) : null}
       {!profileOverview && !error && !panel ? <LoadingCards label={t.loading} /> : null}
       {panel?.tab === 'bonuses' ? (
-        <BonusesView t={t} locale={locale} items={panel.items} onBook={props.onBook} />
+        <BonusesView
+          t={t}
+          locale={locale}
+          items={panel.items}
+          onBook={props.onBook}
+          birthday={{ api, initial: props.person.birthday }}
+        />
       ) : null}
       {panel?.tab === 'favorites' ? (
         <FavoritesView

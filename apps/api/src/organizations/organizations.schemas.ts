@@ -100,6 +100,8 @@ const locationFields = {
   birthdayEnabled: z.boolean(),
   birthdayDiscountPercent: z.number().int().min(1).max(100),
   birthdayValidityDays: z.number().int().min(1).max(365),
+  /** When the birthday gift goes: 7 days before the birthday, or on it (0). */
+  birthdaySendDaysBefore: z.union([z.literal(0), z.literal(7)]),
   winbackEnabled: z.boolean(),
   winbackDays: z.number().int().min(1).max(365),
   winbackText: z
@@ -165,6 +167,7 @@ export const createLocationSchema = z.object({
   birthdayEnabled: locationFields.birthdayEnabled.optional(),
   birthdayDiscountPercent: locationFields.birthdayDiscountPercent.optional(),
   birthdayValidityDays: locationFields.birthdayValidityDays.optional(),
+  birthdaySendDaysBefore: locationFields.birthdaySendDaysBefore.optional(),
   winbackEnabled: locationFields.winbackEnabled.optional(),
   winbackDays: locationFields.winbackDays.optional(),
   winbackText: locationFields.winbackText.optional(),

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LOCALES } from '../auth/auth.schemas';
+import { birthday } from '../booking/booking.schemas';
 
 const email = z
   .string()
@@ -32,10 +33,17 @@ export const updatePersonSchema = z
     locale: z.enum(LOCALES).optional(),
     /** «Czym Cię stylizowaliśmy»: false = no list of the products used at a visit (email, push). */
     receiveVisitSummary: z.boolean().optional(),
+    /**
+     * "Mój dzień urodzin" (owner 26.12.2026): day and month, "MM-DD" ("02-29" allowed), no year;
+     * null removes it. Written to all the client's salon cards too.
+     */
+    birthday: birthday.nullable().optional(),
   })
-  .refine((v) => v.locale !== undefined || v.receiveVisitSummary !== undefined, {
-    message: 'send locale or receiveVisitSummary',
-  });
+  .refine(
+    (v) =>
+      v.locale !== undefined || v.receiveVisitSummary !== undefined || v.birthday !== undefined,
+    { message: 'send locale, receiveVisitSummary or birthday' },
+  );
 
 export type RequestClientCodeInput = z.infer<typeof requestClientCodeSchema>;
 export type VerifyClientCodeInput = z.infer<typeof verifyClientCodeSchema>;

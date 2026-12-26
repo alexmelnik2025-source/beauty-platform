@@ -38,7 +38,15 @@ export function notificationPreview(
     Location,
     'name' | 'defaultLocale' | 'addressLine' | 'postalCode' | 'city' | 'timezone' | 'currency'
   > &
-    Partial<Pick<Location, 'birthdayDiscountPercent' | 'birthdayValidityDays' | 'winbackText'>>,
+    Partial<
+      Pick<
+        Location,
+        | 'birthdayDiscountPercent'
+        | 'birthdayValidityDays'
+        | 'birthdaySendDaysBefore'
+        | 'winbackText'
+      >
+    >,
   input: z.infer<typeof previewInput>,
 ) {
   const locale = location.defaultLocale;
@@ -67,10 +75,12 @@ export function notificationPreview(
         ? {
             percent: location.birthdayDiscountPercent ?? 10,
             code: 'DEMO-2026',
+            // The validity counts from the birthday, also when the gift goes a week earlier.
             validThrough: addDays(
               instantToLocal(Date.now(), location.timezone).date,
-              (location.birthdayValidityDays ?? 30) - 1,
+              (location.birthdaySendDaysBefore ?? 0) + (location.birthdayValidityDays ?? 30) - 1,
             ),
+            early: (location.birthdaySendDaysBefore ?? 0) > 0,
           }
         : (input.salonText ?? location.winbackText) || null;
     return marketingEmail(locale, location.name, link, link, offer);

@@ -38,7 +38,7 @@ const RECEIPT_AFTER_MS = 15 * 60_000;
 const RECEIPT_KEPT_MS = 24 * 3_600_000;
 const RECEIPTS_EVERY_MS = 15 * 60_000;
 
-/** One push about one visit, to every phone of the client with this email. */
+/** One push about one visit (or a gift), to every phone of the client with this email. */
 export interface ClientPushNotice {
   /** The client's email on the visit: the person signed in with it gets the push. */
   email: string;
@@ -47,6 +47,8 @@ export interface ClientPushNotice {
   appointmentId?: string;
   /** Owner 08.12.2026: the waiting-list entry with a held time to confirm. */
   waitlistEntryId?: string;
+  /** Owner 26.12.2026: the salon of a birthday gift; the app opens "Moje bonusy". */
+  organizationId?: string;
   /** Language of the email; a phone with its own app language uses that. */
   locale: Locale;
   text: (locale: Locale) => PushText;
@@ -170,6 +172,7 @@ export class ClientPushService implements OnModuleInit, OnModuleDestroy {
           type: notice.type,
           ...(notice.appointmentId ? { appointmentId: notice.appointmentId } : {}),
           ...(notice.waitlistEntryId ? { waitlistEntryId: notice.waitlistEntryId } : {}),
+          ...(notice.organizationId ? { organizationId: notice.organizationId } : {}),
         },
       };
     });

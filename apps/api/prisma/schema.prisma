@@ -661,6 +661,9 @@ model Location {
   birthdayEnabled             Boolean           @default(false) @map("birthday_enabled")
   birthdayDiscountPercent     Int               @default(10) @map("birthday_discount_percent")
   birthdayValidityDays        Int               @default(30) @map("birthday_validity_days")
+  /// Owner 26.12.2026: the gift goes this many days before the birthday (7) or on it (0).
+  /// Null = never chosen: sent on the birthday, and the salon app offers "7 days before" first.
+  birthdaySendDaysBefore      Int?              @map("birthday_send_days_before")
   winbackEnabled              Boolean           @default(false) @map("winback_enabled")
   winbackDays                 Int               @default(60) @map("winback_days")
   winbackText                 String?           @map("winback_text")
@@ -1358,6 +1361,9 @@ model Person {
   /// «Czym Cię stylizowaliśmy» (owner 08.12.2026): false = no list of the products used at a
   /// visit, neither by email nor by push ("Otrzymuj listę produktów użytych podczas wizyty").
   receiveVisitSummary Boolean  @default(true) @map("receive_visit_summary")
+  /// Owner 26.12.2026: "Mój dzień urodzin" typed by the client ("MM-DD", no year); copied to the
+  /// client's salon cards (Customer.birthday), where the salon may still change its own card.
+  birthday            String?  @db.Char(5)
 
   shopOrders  ShopOrder[]
   orders      ClientOrder[]

@@ -22,17 +22,31 @@ export function waitlistEntryFromPush(data: unknown): string | null {
   return typeof data.waitlistEntryId === 'string' ? data.waitlistEntryId.trim() || null : null;
 }
 
+/**
+ * The birthday gift (owner 26.12.2026): the push opens "Moje bonusy", where the coupon is.
+ * Returns the salon (organization) of the gift, or '' when the push does not name it.
+ */
+export function bonusesFromPush(data: unknown): string | null {
+  if (!data || typeof data !== 'object' || !('type' in data) || data.type !== 'birthday_gift')
+    return null;
+  return 'organizationId' in data && typeof data.organizationId === 'string'
+    ? data.organizationId.trim()
+    : '';
+}
+
 export function useClientPush(
   api: ClientApi,
   personId: string | null,
   locale: Locale,
   open: (id: string) => void,
   openOffer: (id: string) => void,
+  openBonuses: (organizationId: string) => void = () => undefined,
 ) {
   const [device, setDevice] = useState<{ personId: string; token: string } | null>(null);
   const writes = useRef(Promise.resolve());
   const openVisit = useEffectEvent(open);
   const showOffer = useEffectEvent(openOffer);
+  const showBonuses = useEffectEvent(openBonuses);
   const labels = useEffectEvent(() => DICTIONARIES[locale].visits);
 
   useEffect(() => {
@@ -61,7 +75,9 @@ export function useClientPush(
         const appointment = appointmentFromPush(request.content.data);
         notifications.clearLastNotificationResponse();
         const entry = waitlistEntryFromPush(request.content.data);
+        const gift = bonusesFromPush(request.content.data);
         if (entry) showOffer(entry);
+        else if (gift !== null) showBonuses(gift);
         else if (appointment) openVisit(appointment);
       }
       subscription = notifications.addNotificationResponseReceivedListener(tapped);

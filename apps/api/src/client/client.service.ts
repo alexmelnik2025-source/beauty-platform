@@ -207,17 +207,31 @@ export class ClientService {
   }
 
   async updateMe(auth: ClientAuth, input: UpdatePersonInput): Promise<PersonResponse> {
-    return this.toPerson(
-      await this.prisma.person.update({
+    const { birthday } = input;
+    const person = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.person.update({
         where: { id: auth.personId },
         data: {
           ...(input.locale ? { locale: input.locale } : {}),
           ...(input.receiveVisitSummary !== undefined
             ? { receiveVisitSummary: input.receiveVisitSummary }
             : {}),
+          ...(birthday !== undefined ? { birthday } : {}),
         },
-      }),
-    );
+      });
+      if (birthday !== undefined) {
+        // "Mój dzień urodzin": the salons keep the birthday on their own card of the client, so
+        // the client's date goes to every card with this email (erased cards stay empty). The
+        // version moves on, so a salon's form opened before this is asked to reload;
+        // `updated_at` stays: it tells which card's name and phone are the latest (`contact`).
+        await tx.$executeRaw`
+          UPDATE customer SET birthday = ${birthday}, version = version + 1
+          WHERE email = ${auth.email} AND anonymized_at IS NULL
+            AND birthday IS DISTINCT FROM ${birthday}`;
+      }
+      return saved;
+    });
+    return this.toPerson(person);
   }
 
   // ── Visits ────────────────────────────────────────────
@@ -498,6 +512,7 @@ export class ClientService {
       email: person.email,
       locale: person.locale,
       receiveVisitSummary: person.receiveVisitSummary,
+      birthday: person.birthday,
     };
   }
 

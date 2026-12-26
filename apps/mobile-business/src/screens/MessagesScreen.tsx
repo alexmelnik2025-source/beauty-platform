@@ -13,11 +13,15 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { ApiError, type BusinessApi, type Location } from '../api';
+import { ApiError, type BusinessApi, type Locale, type Location } from '../api';
+import { INTL_LOCALE } from '../day';
 import { errorText } from '../errors';
 
 import { fill, type Dictionary } from '../i18n';
 import {
+  BIRTHDAY_SEND_DAYS,
+  birthdayExampleDates,
+  birthdaySendDays,
   HOLD_MINUTES,
   messagesChanges,
   submittedFieldsMatch,
@@ -181,6 +185,8 @@ export function useLocationForm<T>(
 export function MessagesScreen(props: {
   api: BusinessApi;
   t: Dictionary;
+  /** The app's language: the dates of the birthday example. */
+  locale?: Locale;
   salon: SalonChoice;
   onBack: () => void;
 }) {
@@ -556,6 +562,24 @@ export function MessagesScreen(props: {
                     <>
                       {choices('birthdayDiscountPercent', m.discount, [5, 10, 15])}
                       {choices('birthdayValidityDays', m.validity, [7, 14, 30])}
+                      <Text style={styles.muted}>{m.birthdaySendDaysBefore}</Text>
+                      <View
+                        role="group"
+                        accessibilityLabel={m.birthdaySendDaysBefore}
+                        style={styles.row}
+                      >
+                        {BIRTHDAY_SEND_DAYS.map((n) => (
+                          <Chip
+                            key={n}
+                            label={n ? m.birthdaySendBefore : m.birthdaySendOnDay}
+                            on={(form.birthdaySendDaysBefore ?? birthdaySendDays(location!)) === n}
+                            onPress={() => {
+                              setFieldError(null);
+                              edit({ birthdaySendDaysBefore: n });
+                            }}
+                          />
+                        ))}
+                      </View>
                     </>
                   )}
                   {selected === 'winback' && (
@@ -614,6 +638,7 @@ export function MessagesScreen(props: {
                 {fieldError &&
                   [
                     'birthdayEnabled',
+                    'birthdaySendDaysBefore',
                     'winbackEnabled',
                     'reminderHoursBefore',
                     'waitlistHoldMinutes',
@@ -624,6 +649,8 @@ export function MessagesScreen(props: {
                     salon={salon}
                     t={t}
                     kind={selected}
+                    locale={props.locale ?? 'pl'}
+                    sendDaysBefore={form.birthdaySendDaysBefore ?? birthdaySendDays(location!)}
                     form={form}
                     custom={customTextEnabled}
                     paused={busy || !!error}
@@ -645,6 +672,8 @@ function Letter({
   salon,
   t,
   kind,
+  locale,
+  sendDaysBefore,
   form,
   custom,
   paused,
@@ -653,6 +682,9 @@ function Letter({
   salon: SalonChoice;
   t: Dictionary;
   kind: NotificationKind;
+  locale: Locale;
+  /** The birthday gift: 7 days before the birthday or on it (0). */
+  sendDaysBefore: number;
   form: MessagesForm;
   custom: boolean;
   paused: boolean;
@@ -693,16 +725,39 @@ function Letter({
     };
   }, [api, salon, kind, text, retry, t, paused]);
   if ((text && text.length > 500) || (paused && !letter && kind !== 'birthday')) return null;
+  const example = kind === 'birthday' ? birthdayExampleDates(form, sendDaysBefore) : null;
+  const dayMonth = (date: Date) =>
+    new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+      timeZone: 'UTC',
+      day: 'numeric',
+      month: 'long',
+    }).format(date);
   return (
     <View style={[styles.letter, kind !== 'birthday' && { minHeight: 156 }]}>
-      <Text style={styles.small}>{m.preview}</Text>
+      <Text style={styles.small}>{kind === 'birthday' ? m.previewMessage : m.preview}</Text>
       {kind === 'birthday' ? (
-        <Text>
-          {fill(m.birthdayExample, {
-            percent: form.birthdayDiscountPercent,
-            days: daysText(form.birthdayValidityDays, t),
-          })}
-        </Text>
+        <>
+          <Text style={styles.letterText}>
+            {sendDaysBefore > 0 && example
+              ? fill(m.birthdayExampleEarly, {
+                  percent: form.birthdayDiscountPercent,
+                  days: daysText(form.birthdayValidityDays, t),
+                  date: dayMonth(example.validThrough),
+                })
+              : fill(m.birthdayExample, {
+                  percent: form.birthdayDiscountPercent,
+                  days: daysText(form.birthdayValidityDays, t),
+                })}
+          </Text>
+          {example && (
+            <Text style={styles.small}>
+              {fill(m.birthdayExampleNote, {
+                birthday: dayMonth(example.birthday),
+                sent: dayMonth(example.sent),
+              })}
+            </Text>
+          )}
+        </>
       ) : letter ? (
         <>
           <Text role="heading" style={styles.title}>
@@ -755,6 +810,7 @@ const styles = StyleSheet.create({
   },
   content: { paddingHorizontal: 18, paddingBottom: 36, gap: 14 },
   letter: { padding: 14, backgroundColor: colors.background, borderRadius: 14, gap: 6 },
+  letterText: { color: colors.ink, fontSize: 15, lineHeight: 21 },
   group: { marginTop: 8, fontSize: 15, fontWeight: '700', color: colors.ink },
   card: {
     paddingHorizontal: 14,

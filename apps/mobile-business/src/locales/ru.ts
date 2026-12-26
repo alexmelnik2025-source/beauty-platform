@@ -2252,6 +2252,13 @@ export const ru: Dictionary = {
     dayForms: { one: 'день', endingOne: 'день', few: 'дня', many: 'дней' },
     everyone: 'всем сразу',
     birthdayExample: 'С днём рождения! Дарим скидку {percent}% на визит. Действует {days}.',
+    birthdaySendDaysBefore: 'Когда отправить',
+    birthdaySendBefore: 'За 7 дней',
+    birthdaySendOnDay: 'В день рождения',
+    birthdayExampleEarly:
+      'Скоро ваш день рождения! Дарим скидку {percent}% на визит. Код действует {days} со дня рождения — до {date}.',
+    birthdayExampleNote: 'Пример: день рождения {birthday} — код придёт {sent}.',
+    previewMessage: 'Сообщение клиенту',
     afterDays: 'через {days}',
     beforeDays: 'за {days}',
     validity: 'Сколько дней действует',

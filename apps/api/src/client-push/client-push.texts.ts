@@ -29,6 +29,8 @@ export function shortWhen(date: Date, timeZone: string, locale: Locale): string 
  * Push types the client app may receive (`data.type`); the app opens the visit `appointmentId`.
  * `waitlist_offer` (owner 08.12.2026) carries `waitlistEntryId` instead: the app opens the
  * waiting list in "Moje wizyty" with the held time to confirm or decline.
+ * `birthday_gift` (owner 26.12.2026) carries `organizationId`: the app opens "Moje bonusy",
+ * where the coupon of that salon is.
  */
 export const CLIENT_PUSH_TYPES = [
   'client_confirmation',
@@ -40,12 +42,13 @@ export const CLIENT_PUSH_TYPES = [
   'client_cancelled',
   'visit_summary',
   'waitlist_offer',
+  'birthday_gift',
 ] as const;
 export type ClientPushType = (typeof CLIENT_PUSH_TYPES)[number];
 
 /** The push sent with a client email about a visit, in the email's words (its subject is the title). */
 export function appointmentPushText(
-  type: Exclude<ClientPushType, 'visit_summary' | 'waitlist_offer'>,
+  type: Exclude<ClientPushType, 'visit_summary' | 'waitlist_offer' | 'birthday_gift'>,
   locale: Locale,
   visit: { salonName: string; serviceName: string; startAt: Date; timeZone: string },
 ): PushText {
@@ -190,5 +193,63 @@ export function waitlistOfferPushText(
   return {
     title: words.title,
     body: `${words.body(day, offer.time, offer.minutes)} · ${offer.serviceName} · ${offer.salonName}`,
+  };
+}
+
+/** Owner 26.12.2026: «Zbliżają się Twoje urodziny! Dajemy 15% zniżki na wizytę do 23 stycznia». */
+const BIRTHDAY_GIFT_WORDS: Record<
+  Locale,
+  { soon: string; today: string; gift: (percent: number, day: string) => string }
+> = {
+  pl: {
+    soon: 'Zbliżają się Twoje urodziny!',
+    today: 'Wszystkiego najlepszego!',
+    gift: (percent, day) => `Dajemy ${percent}% zniżki na wizytę do ${day}.`,
+  },
+  en: {
+    soon: 'Your birthday is coming up!',
+    today: 'Happy birthday!',
+    gift: (percent, day) => `Here is ${percent}% off a visit, valid through ${day}.`,
+  },
+  uk: {
+    soon: 'Скоро ваш день народження!',
+    today: 'З днем народження!',
+    gift: (percent, day) => `Даруємо знижку ${percent}% на візит до ${day}.`,
+  },
+  ru: {
+    soon: 'Скоро ваш день рождения!',
+    today: 'С днём рождения!',
+    gift: (percent, day) => `Дарим скидку ${percent}% на визит до ${day}.`,
+  },
+  tr: {
+    soon: 'Doğum gününüz yaklaşıyor!',
+    today: 'Doğum gününüz kutlu olsun!',
+    gift: (percent, day) => `Randevunuzda %${percent} indirim hediyemiz, ${day} tarihine kadar.`,
+  },
+  sq: {
+    soon: 'Ditëlindja juaj po afron!',
+    today: 'Gëzuar ditëlindjen!',
+    gift: (percent, day) => `Ju dhurojmë ${percent}% zbritje për një vizitë, deri më ${day}.`,
+  },
+};
+
+/**
+ * The push of the birthday gift: the salon is the title; the body greets (before the birthday —
+ * "is coming up"), names the discount and the last day the coupon works ("23 stycznia").
+ */
+export function birthdayGiftPushText(
+  locale: Locale,
+  gift: { salonName: string; percent: number; validThrough: string; early: boolean },
+): PushText {
+  const words = BIRTHDAY_GIFT_WORDS[locale] ?? BIRTHDAY_GIFT_WORDS.pl;
+  const [y, m, d] = gift.validThrough.split('-').map(Number) as [number, number, number];
+  const day = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+  return {
+    title: gift.salonName,
+    body: `${gift.early ? words.soon : words.today} ${words.gift(gift.percent, day)}`,
   };
 }
