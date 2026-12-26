@@ -319,18 +319,25 @@ export class ShopService {
     transaction?: Prisma.TransactionClient,
   ): Promise<PhotoResponse> {
     await this.access.writable(m, locationId, 'manageShop');
-    const card = await (transaction ?? this.prisma).catalogProduct.findUnique({
-      where: { id: cardId },
-      include: this.cardInclude(),
-    });
-    if (!card) throw notFound('CatalogProduct');
-    const offersHere = card.offers.some((o) => o.locationId === locationId);
-    if (!this.editable(card, locationId) && !(offersHere && !card.photo)) {
-      if (!offersHere && card.createdByLocationId !== locationId) throw notFound('CatalogProduct');
-      throw cardShared();
-    }
+    const checkAccess = async (tx: Prisma.TransactionClient) => {
+      const card = await tx.catalogProduct.findUnique({
+        where: { id: cardId },
+        include: this.cardInclude(),
+      });
+      if (!card) throw notFound('CatalogProduct');
+      const offersHere = card.offers.some((o) => o.locationId === locationId);
+      if (!this.editable(card, locationId) && !(offersHere && !card.photo)) {
+        if (!offersHere && card.createdByLocationId !== locationId)
+          throw notFound('CatalogProduct');
+        throw cardShared();
+      }
+    };
+    await checkAccess(transaction ?? this.prisma);
     const { bytes, type } = await load();
     const replace = async (tx: Prisma.TransactionClient) => {
+      // A shared card may have gained its first picture while the upload was in flight.
+      await tx.$queryRaw`SELECT id FROM catalog_product WHERE id=${cardId}::uuid FOR UPDATE`;
+      await checkAccess(tx);
       await tx.photo.deleteMany({ where: { catalogProductId: cardId } });
       return tx.photo.create({
         data: {

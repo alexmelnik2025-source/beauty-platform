@@ -1,3 +1,5 @@
+import type { Response } from 'supertest';
+import { waitForPhotoWrites } from './profile-image';
 import { verifiedSeller } from './seller-fixture';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createClientSession } from '../src/client/client-session';
@@ -198,7 +200,12 @@ describe('The catalogue as the salon sees it (…/shop/catalog)', () => {
       .get(`${base}/shop/catalog/${card.id}`)
       .set(owner.auth)
       .expect(200);
-    expect(seen.body).toMatchObject({ sellers: 1, editable: false, offeredHere: null });
+    expect(seen.body).toMatchObject({
+      name: POMADE.name,
+      sellers: 1,
+      editable: false,
+      offeredHere: null,
+    });
   });
 });
 
@@ -772,4 +779,61 @@ it('keeps paused offers visible in both shops and uses the salon threshold only 
   expect(await list()).toContainEqual(
     expect.objectContaining({ id: item.id, lowStock: false, effectiveLowStockAt: null }),
   );
+});
+
+it('accepts only one first photo when sellers upload to a shared card concurrently', async () => {
+  const card = await createCard(POMADE);
+  for (const [user, url] of [
+    [owner, base],
+    [other, otherBase],
+  ] as const) {
+    await createProduct(
+      { name: POMADE.name, priceGrosze: 2500, catalogProductId: card.id, inSalonShop: true },
+      user,
+      url,
+    );
+  }
+  const upload = (url: string, user: SignedInUser) =>
+    ctx
+      .http()
+      .put(`${url}/shop/catalog/${card.id}/photo`)
+      .set(user.auth)
+      .set('Content-Type', 'image/png')
+      .send(PNG);
+  let uploads!: Promise<Response[]>;
+  await ctx.prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM catalog_product WHERE id=${card.id}::uuid FOR UPDATE`;
+    uploads = Promise.all([upload(base, owner), upload(otherBase, other)]);
+    await waitForPhotoWrites(ctx, 2);
+  });
+  const results = await uploads;
+  expect(results.map((r) => r.status).sort()).toEqual([200, 403]);
+  expectError(results.find((r) => r.status === 403)!.body, 'CARD_SHARED');
+  expect(await ctx.prisma.photo.findUnique({ where: { catalogProductId: card.id } })).toMatchObject(
+    { id: results.find((r) => r.status === 200)!.body.id },
+  );
+});
+
+it('matches literal wildcards and Cyrillic and preserves the total beyond the last page', async () => {
+  await verifiedSeller(ctx, locationId, owner.userId);
+  for (const name of ['Маска 5%_А', 'Маска 50 БА']) {
+    const card = await createCard({ name });
+    await createProduct({
+      name,
+      priceGrosze: 2500,
+      catalogProductId: card.id,
+      inSalonShop: true,
+      inMarketplace: true,
+    });
+  }
+  for (const q of ['%', '_', 'маска 5%_а']) {
+    const result = await ctx.http().get('/v1/public/shop/products').query({ q }).expect(200);
+    expect(result.body).toMatchObject({ total: 1, products: [{ name: 'Маска 5%_А' }] });
+  }
+  const empty = await ctx
+    .http()
+    .get('/v1/public/shop/products')
+    .query({ q: 'маска', page: 3, pageSize: 1 })
+    .expect(200);
+  expect(empty.body).toMatchObject({ total: 2, products: [] });
 });

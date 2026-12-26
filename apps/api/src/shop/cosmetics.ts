@@ -25,6 +25,7 @@ export const offerDetails = {
   lotLabels: true,
   product: {
     select: {
+      location: { select: { timezone: true } },
       country: true,
       currency: true,
       barcode: true,
@@ -42,11 +43,10 @@ function languageError(dossier: Submission['dossier'], market: CountrySettings) 
   if (!dossier.packagingLanguages.includes(language)) return 'dossier.packagingLanguages';
 }
 
-function usable(lot: Lot, market: CountrySettings, now: Date) {
+function usable(lot: Lot, timezone: string, now: Date) {
   const expiry = date(lot.expiresOn);
   return (
-    !lot.recalledAt &&
-    (expiry ? expiry >= localToday(now.getTime(), market.timezone) : !!lot.paoMonths)
+    !lot.recalledAt && (expiry ? expiry >= localToday(now.getTime(), timezone) : !!lot.paoMonths)
   );
 }
 
@@ -75,7 +75,7 @@ export function complianceStatus(
     check.barcode !== product.barcode ||
     check.variantLabel !== product.variantLabel ||
     check.cardUpdatedAt.getTime() !== product.catalogProduct?.updatedAt.getTime() ||
-    !usable(lot, market, now) ||
+    !usable(lot, product.location.timezone, now) ||
     !dossier.success ||
     languageError(dossier.data, market)
   )
@@ -156,7 +156,7 @@ export async function submitCompliance(
   requireMatchingMarket(offer.product, market);
   if (
     market.countryCode !== countryCode ||
-    !usable(offerLot(lot, offerLabels(offer)), market, new Date())
+    !usable(offerLot(lot, offerLabels(offer)), offer.product.location.timezone, new Date())
   )
     throw complianceConflict();
   const path = languageError(dossier, market);
