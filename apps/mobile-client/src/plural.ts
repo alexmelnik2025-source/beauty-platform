@@ -3,9 +3,10 @@ import type { Locale } from './api';
 export type PluralForm = 'one' | 'few' | 'many' | 'other';
 
 // Hermes on the phone has no Intl.PluralRules, so the rules are written out here.
-// pl, uk, ru: one / few / many; en, tr, sq: one / other.
+// All six languages use 'other' for fractional counts.
 export function pluralForm(locale: Locale, count: number): PluralForm {
-  const n = Math.abs(Math.trunc(count));
+  if (!Number.isInteger(count)) return 'other';
+  const n = Math.abs(count);
   const last = n % 10;
   const lastTwo = n % 100;
   const few = last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14);
