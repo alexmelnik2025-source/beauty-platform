@@ -1020,3 +1020,259 @@ describe('availability (C25)', () => {
     );
   });
 });
+
+describe('schedule changes (E017)', () => {
+  const shift = (start: string) => [{ start, end: '18:00' }];
+  const week = (start: string) => [{ weekday: 1, intervals: shift(start) }];
+  const period = { start: MONDAY + 'T09:00', end: MONDAY + 'T14:00' };
+
+  async function managerAt(branchId: string, email = 'manager@example.com') {
+    const manager = await signUp(ctx, email);
+    await ctx.prisma.membership.create({
+      data: {
+        organizationId: orgId,
+        userId: manager.userId,
+        role: 'manager',
+        locations: { create: [{ locationId: branchId }] },
+      },
+    });
+    return manager;
+  }
+
+  function editor(staffId: string, kind: string) {
+    const hours = base + '/staff/' + staffId + '/working-hours';
+    const weekly = kind === 'weekly';
+    const url = weekly ? hours : hours + '/overrides/' + MONDAY;
+    const read = async (user: SignedInUser) => {
+      const { body } = await ctx.http().get(hours).set(user.auth).expect(200);
+      return weekly
+        ? body.weekly
+        : (body.overrides.find((day: { date: string }) => day.date === MONDAY)?.intervals ?? []);
+    };
+    const save = (user: SignedInUser, start: string, expectedHours?: unknown) =>
+      ctx
+        .http()
+        .put(url)
+        .set(user.auth)
+        .send(
+          weekly
+            ? { days: week(start), expectedHours }
+            : { intervals: shift(start), expectedHours },
+        );
+    return { read, save, template: weekly ? week : shift };
+  }
+
+  it.each(['weekly', 'override'])(
+    'keeps the first edit when a stale %s form is saved later',
+    async (kind) => {
+      const { staffId } = await setupStaff([]);
+      const first = await managerAt(locationId);
+      const second = await managerAt(locationId, 'second@example.com');
+      const { read, save, template } = editor(staffId, kind);
+      await save(owner, '08:00').expect(200);
+      const original = await read(first);
+      const stale = await read(second);
+      await save(first, '09:00', original).expect(200);
+      const conflict = await save(second, '10:00', stale).expect(409);
+      expectError(conflict.body, 'VERSION_CONFLICT');
+      expect(await read(second)).toEqual(template('09:00'));
+      await save(second, '11:00').expect(200);
+      expect(await read(owner)).toEqual(template('11:00'));
+    },
+  );
+
+  it.each(['weekly', 'override'])(
+    'accepts just one parallel edit of empty %s hours',
+    async (kind) => {
+      const { staffId } = await setupStaff([]);
+      const manager = await managerAt(locationId);
+      const { read, save, template } = editor(staffId, kind);
+      const results = await Promise.all([save(owner, '09:00', []), save(manager, '10:00', [])]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      expectError(results.find((r) => r.status === 409)!.body, 'VERSION_CONFLICT');
+      expect(await read(owner)).toEqual(template(results[0].status === 200 ? '09:00' : '10:00'));
+    },
+  );
+
+  it('compares only the edited date and normalizes order, breaks and days off', async () => {
+    const monday = [{ start: '08:00', end: '10:00' }, ...shift('12:00')];
+    const { staffId } = await setupStaff([{ weekday: 1, intervals: monday }]);
+    const hours = base + '/staff/' + staffId + '/working-hours';
+    const url = hours + '/overrides/' + MONDAY;
+    await ctx
+      .http()
+      .put(url)
+      .set(owner.auth)
+      .send({ intervals: monday, expectedHours: [] })
+      .expect(200);
+    await ctx
+      .http()
+      .put(hours)
+      .set(owner.auth)
+      .send({
+        days: week('09:00'),
+        expectedHours: [
+          { weekday: 3, intervals: [] },
+          { weekday: 1, intervals: [...monday].reverse() },
+        ],
+      })
+      .expect(200);
+    await ctx
+      .http()
+      .put(url)
+      .set(owner.auth)
+      .send({ intervals: shift('09:00'), expectedHours: [...monday].reverse() })
+      .expect(200);
+    await ctx.http().delete(url).set(owner.auth).expect(204);
+    await ctx
+      .http()
+      .put(url)
+      .set(owner.auth)
+      .send({ intervals: monday, expectedHours: shift('09:00') })
+      .expect(409);
+  });
+
+  it('warns about five overlapping visits before saving and never returns client details', async () => {
+    const { staffId, serviceId } = await setupStaff(week('08:00'));
+    const url = base + '/staff/' + staffId + '/time-off';
+    const book = async (hour: number) => {
+      const start = new Date(zonedToInstant(MONDAY, hour * 60, 'Europe/Warsaw')).toISOString();
+      const { body } = await ctx
+        .http()
+        .post(base + '/appointments')
+        .set(owner.auth)
+        .send({ staffId, serviceId, start, customer: { name: 'Jan', phone: '+48600000001' } })
+        .expect(201);
+      return body.id as string;
+    };
+    for (const hour of [14, 8, 13, 12, 11, 10, 9]) await book(hour);
+    const cancelled = await book(15);
+    await ctx.prisma.appointment.update({
+      where: { id: cancelled },
+      data: { status: 'cancelled' },
+    });
+    const before = await ctx.prisma.appointment.findMany({ orderBy: { startAt: 'asc' } });
+    const warning = await ctx
+      .http()
+      .post(url)
+      .set(owner.auth)
+      .send({ ...period, checkAppointments: true })
+      .expect(409);
+    expectError(warning.body, 'APPOINTMENTS_IN_THE_WAY');
+    expect(warning.body.affectedCount).toBe(5);
+    expect(warning.body.affectedVisits).toEqual(
+      before.slice(1, 6).map(({ startAt, endAt }) => ({
+        startAt: startAt.toISOString(),
+        endAt: endAt.toISOString(),
+      })),
+    );
+    const cleanup = await ctx
+      .http()
+      .post(url)
+      .set(owner.auth)
+      .send({
+        start: MONDAY + 'T09:50',
+        end: MONDAY + 'T10:00',
+        checkAppointments: true,
+      })
+      .expect(409);
+    expect(cleanup.body.affectedVisits).toEqual(warning.body.affectedVisits.slice(0, 1));
+    expect(await ctx.prisma.timeOff.count()).toBe(0);
+    await ctx.http().post(url).set(owner.auth).send(period).expect(201);
+    await ctx
+      .http()
+      .post(url)
+      .set(owner.auth)
+      .send({
+        start: MONDAY + 'T15:00',
+        end: MONDAY + 'T16:00',
+        checkAppointments: true,
+      })
+      .expect(201);
+    expect(await ctx.prisma.appointment.findMany({ orderBy: { startAt: 'asc' } })).toEqual(before);
+  });
+
+  it.each([
+    ['2027-10-30T09:00', '2028-10-30T09:00', 201],
+    ['2027-03-27T09:00', '2028-03-27T09:01', 400],
+  ] as const)('limits time off to 366 local days from %s', async (start, end, status) => {
+    const { staffId } = await setupStaff([]);
+    const res = await ctx
+      .http()
+      .post(base + '/staff/' + staffId + '/time-off')
+      .set(owner.auth)
+      .send({ start, end })
+      .expect(status);
+    if (status === 201) expect(res.body).toMatchObject({ start, end });
+    else expectError(res.body, 'VALIDATION_ERROR');
+  });
+
+  it('rejects foreign staff and managers of a different branch before checking or writing', async () => {
+    const { staffId } = await setupStaff(week('08:00'));
+    const other = await signUp(ctx, 'other@example.com');
+    const salon = await createOrgWithLocation(ctx, other, 'Other');
+    const branch = await ctx
+      .http()
+      .post('/v1/organizations/' + orgId + '/locations')
+      .set(owner.auth)
+      .send({ name: 'Wola', addressLine: 'ul. Wolska 1', city: 'Warszawa', postalCode: '01-001' })
+      .expect(201);
+    const manager = await managerAt(branch.body.id);
+    for (const [user, prefix] of [
+      [other, '/v1/organizations/' + salon.orgId + '/locations/' + salon.locationId],
+      [manager, base],
+    ] as const) {
+      const staff = prefix + '/staff/' + staffId;
+      await ctx
+        .http()
+        .put(staff + '/working-hours')
+        .set(user.auth)
+        .send({ days: [], expectedHours: [] })
+        .expect(404);
+      await ctx
+        .http()
+        .put(staff + '/working-hours/overrides/' + MONDAY)
+        .set(user.auth)
+        .send({ intervals: shift('09:00'), expectedHours: [] })
+        .expect(404);
+      await ctx
+        .http()
+        .post(staff + '/time-off')
+        .set(user.auth)
+        .send({ ...period, checkAppointments: true })
+        .expect(404);
+    }
+    const saved = await ctx
+      .http()
+      .get(base + '/staff/' + staffId + '/working-hours')
+      .set(owner.auth)
+      .expect(200);
+    expect(saved.body).toMatchObject({ weekly: week('08:00'), overrides: [] });
+    expect(await ctx.prisma.timeOff.count()).toBe(0);
+  });
+
+  it('managing the team alone does not grant access to another specialist’s visits', async () => {
+    const { staffId } = await setupStaff([]);
+    const pro = await signUp(ctx, 'pro@example.com');
+    await ctx.prisma.membership.create({
+      data: {
+        organizationId: orgId,
+        userId: pro.userId,
+        role: 'staff',
+        staffAccess: 'specialist_pro',
+        permissionOverrides: { manageTeam: true },
+        locations: { create: { locationId } },
+      },
+    });
+    const url = base + '/staff/' + staffId + '/time-off';
+    const res = await ctx
+      .http()
+      .post(url)
+      .set(pro.auth)
+      .send({ ...period, checkAppointments: true })
+      .expect(403);
+    expect(res.body.affectedVisits).toBeUndefined();
+    expect(await ctx.prisma.timeOff.count()).toBe(0);
+    await ctx.http().post(url).set(pro.auth).send(period).expect(201);
+  });
+});

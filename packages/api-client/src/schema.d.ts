@@ -13499,6 +13499,14 @@ export interface operations {
                             end: string;
                         }[];
                     }[];
+                    /** @description Original weekly array from GET working-hours. A mismatch returns 409 VERSION_CONFLICT. */
+                    expectedHours?: {
+                        weekday: number;
+                        intervals: {
+                            start: string;
+                            end: string;
+                        }[];
+                    }[];
                 };
             };
         };
@@ -13528,6 +13536,11 @@ export interface operations {
             content: {
                 "application/json": {
                     intervals: {
+                        start: string;
+                        end: string;
+                    }[];
+                    /** @description Original override intervals for this date, [] if absent. A mismatch returns 409 VERSION_CONFLICT. */
+                    expectedHours?: {
                         start: string;
                         end: string;
                     }[];
@@ -13604,6 +13617,8 @@ export interface operations {
                     start: string;
                     end: string;
                     note?: string;
+                    /** @description Save only if no visits overlap (including cleanup). Requires access to these visits. On overlap, 409 APPOINTMENTS_IN_THE_WAY returns affectedCount and affectedVisits (startAt, endAt in UTC) without saving. Omit to save anyway. */
+                    checkAppointments?: boolean;
                 };
             };
         };
