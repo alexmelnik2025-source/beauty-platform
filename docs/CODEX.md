@@ -2419,6 +2419,11 @@
     - L — клиент: настройки профиля (`screens/ProfileSettings.tsx`), ветка `codex/d285-l-profile-settings`.
     - M — клиент: бонусы клиента (`screens/BonusesView.tsx`), ветка `codex/d285-m-bonuses`.
     - N — клиент: карта салонов и выбор места (`src/SalonMap.tsx`, `screens/home/LocationPill.tsx`), ветка `codex/d285-n-map-location`.
+    - O — бизнес: отчёт по команде и выписка мастера (`apps/mobile-business/src/screens/ReportTeam.tsx`, `MyStatementSection.tsx`), ветка `codex/d285-o-team-statement` (добавлен в 04:35 UTC).
+    - P — бизнес: меню напитков салона (`screens/DrinkMenuEditor.tsx`), ветка `codex/d285-p-drinks`.
+    - Q — клиент: фото салона и карточка салона на главной (`apps/mobile-client/src/SalonPhotos.tsx`, `screens/home/HomeSalonCard.tsx`), ветка `codex/d285-q-salon-photos`.
+    - R — клиент: избранное (`screens/FavoritesView.tsx`), ветка `codex/d285-r-favorites`.
+    - S — бизнес: черновик салона и меню бизнеса (`apps/mobile-business/src/screens/SalonDraft.tsx`, `BusinessMenu.tsx`), ветка `codex/d285-s-salon-draft`.
 
 **Запуск 26.12 ~04:10 (Codex: загрузка, облако): влито 0 PR — открытые PR Codex: черновики C (899–936) вливает только Claude; 784 (GB) — сервер, миграции и `.github`, старше 24 часов; 818 (V19) — сервер, не трогать (оба не менялись с 25.12); 937 (ветка claude/*) меняет экраны приложений, а не только docs — не вливать, его файлы новым задачам не давать. Chrome доступен (среда beauty-platform, GPT-6.3 Astra). Новых задач не запущено: 21 отложенная задача C (C01, C02, C03, C06, C08, C10, C12, C13, C14, C15, C17, C20, C21, C27, C30, C33, C46, C50, C51, C52, C59) по-прежнему ждёт PR 784 и 818; B19 ждёт 818; задачи владельца V/VF все влиты или у Claude; дополнительную полировку не грузили (пометка владельца 25.12 «кодекс дополнительно не грузи», плюс файлы приложений заняты PR 937). **C07** — отказ Codex, нужна другая формулировка от Claude. В работе у Codex: 0. Недельный лимит: осталось 91 %.**
 
