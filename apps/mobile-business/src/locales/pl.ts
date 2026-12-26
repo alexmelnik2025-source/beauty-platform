@@ -2154,6 +2154,7 @@ export const pl = {
     replyRemove: 'Usuń odpowiedź',
     replyLabel: 'Odpowiedź salonu',
     replyRequired: 'Wpisz odpowiedź',
+    replyConflict: 'Opinia lub odpowiedź się zmieniła. Sprawdź aktualną treść przed ponowną próbą.',
     replyHint: 'Odpowiedź zobaczą wszyscy na stronie rezerwacji i klient przy swojej opinii.',
     replySave: 'Opublikuj odpowiedź',
     replyCancel: 'Anuluj',
