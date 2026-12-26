@@ -5,11 +5,13 @@ import { parseMailbox } from '../mail/compose';
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
 const postgresUrl = z.string().refine((value) => {
-  const url = parseUrl(value);
+  // "user:password@/db?host=/cloudsql/…": a socket or a host named only in the query.
+  const socket = /^postgres(?:ql)?:\/\/[^/?#]*@\//.test(value);
+  const url = parseUrl(socket ? value.replace('@/', '@host-in-query/') : value);
   return (
     /^postgres(?:ql)?:\/\//.test(value) &&
     !!url &&
-    (!!url.hostname || !!url.searchParams.get('host'))
+    ((!!url.hostname && !socket) || !!url.searchParams.get('host'))
   );
 }, 'must be a PostgreSQL connection URL with a host');
 
@@ -22,7 +24,11 @@ const secret = z
   );
 const optionalToken = z.string().regex(/^\S*$/, 'must not contain whitespace').optional();
 const nonNegativeSetting = (max: number) =>
-  z.string().trim().min(1).pipe(z.coerce.number<string>().int().min(0).max(max));
+  z
+    .string()
+    .trim()
+    .min(1, 'must not be empty: set 0 to switch it off')
+    .pipe(z.coerce.number<string>().int().min(0).max(max));
 const mailbox = z.email({ pattern: z.regexes.html5Email });
 const originUrl = webUrl
   .refine(
@@ -103,16 +109,20 @@ const configSchema = z
     VAPID_PUBLIC_KEY: vapidKey(65),
     VAPID_PRIVATE_KEY: vapidKey(32),
     /** Contact for push services: mailto: or https: address of the platform. */
-    VAPID_SUBJECT: z
-      .string()
-      .refine(
-        (value) =>
-          value.startsWith('mailto:')
-            ? mailbox.safeParse(value.slice(7)).success
-            : parseUrl(value)?.protocol === 'https:',
-        'must be a mailto: or https: address',
-      )
-      .default('mailto:admin@localhost'),
+    VAPID_SUBJECT: z.preprocess(
+      // "VAPID_SUBJECT=" left empty next to the empty keys: not set.
+      (value) => (value === '' ? undefined : value),
+      z
+        .string()
+        .refine(
+          (value) =>
+            value.startsWith('mailto:')
+              ? mailbox.safeParse(value.slice(7)).success
+              : parseUrl(value)?.protocol === 'https:',
+          'must be a mailto: or https: address',
+        )
+        .default('mailto:admin@localhost'),
+    ),
     /**
      * One-time codes by SMS. none = no SMS gateway, clients get codes by email only;
      * log = local development, the text goes to the API log; memory = tests.
