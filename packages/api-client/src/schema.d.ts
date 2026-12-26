@@ -6681,6 +6681,8 @@ export interface components {
                     date: string;
                     /** @description Local wall-clock time at the salon, HH:MM */
                     time: string;
+                    /** @description IANA time zone of the visit location */
+                    timezone?: string;
                     /** @description Instant, ISO 8601 UTC */
                     start: string;
                     durationMinutes: number;
