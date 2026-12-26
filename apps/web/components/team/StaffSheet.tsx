@@ -2,7 +2,7 @@
 import { PortfolioEditor } from '@/components/ProfileImages';
 
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, newIdempotencyKey } from '@/lib/api';
+import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { todayIn } from '@/lib/time';
 import { useSubmitLock } from '@/lib/submit-lock';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
@@ -81,6 +81,16 @@ export function StaffSheet({
     serviceIds: staff?.serviceIds ?? services.filter((s) => s.active).map((s) => s.id),
   });
   const [week, setWeek] = useState<Interval[][] | null>(staff ? null : defaultWeek());
+  const profileVersion = useRef(staff?.version);
+  const originalWeek = useRef<{ weekday: number; intervals: Interval[] }[]>([]);
+  const originalSpecial = useRef<Interval[]>([]);
+  const absenceLock = useSubmitLock();
+  const specialLock = useSubmitLock();
+  const [affectedCount, setAffectedCount] = useState<number | null>(null);
+  const scheduleError = (err: unknown) =>
+    err instanceof ApiError && err.code === 'VERSION_CONFLICT'
+      ? t.team.hoursChanged
+      : errorText(t, err);
   const weekEdited = useRef(false);
   const [timeOff, setTimeOff] = useState<TimeOff[]>([]);
   const [absence, setAbsence] = useState({ start: '', end: '', note: '' });
@@ -146,6 +156,7 @@ export function StaffSheet({
     ]);
     // Refreshing overrides or time off must not replace unsaved weekly edits.
     if (!weekEdited.current) {
+      originalWeek.current = hours.weekly;
       setWeek(
         Array.from(
           { length: 7 },
@@ -202,13 +213,14 @@ export function StaffSheet({
     setError('');
     setSaveError('');
     setMessage('');
+    const expectedHours = originalWeek.current;
     try {
       let id = staff?.id;
       if (staff) {
-        await api(`${base}/staff/${staff.id}`, {
+        const saved = await api<Staff>(`${base}/staff/${staff.id}`, {
           method: 'PATCH',
           body: {
-            version: staff.version,
+            version: profileVersion.current,
             displayName: profile.displayName,
             bio: profile.bio || null,
             languages: profile.languages,
@@ -217,6 +229,7 @@ export function StaffSheet({
             active: profile.active,
           },
         });
+        profileVersion.current = saved.version;
         await api(`${base}/staff/${staff.id}/services`, {
           method: 'PUT',
           body: { serviceIds: profile.serviceIds },
@@ -241,6 +254,7 @@ export function StaffSheet({
       await api(`${base}/staff/${id}/working-hours`, {
         method: 'PUT',
         body: {
+          ...(staff ? { expectedHours } : {}),
           days: week
             .map((intervals, i) => ({ weekday: i + 1, intervals }))
             .filter((d) => d.intervals.length > 0),
@@ -248,7 +262,7 @@ export function StaffSheet({
       });
       onSaved();
     } catch (err) {
-      setSaveError(errorText(t, err));
+      setSaveError(scheduleError(err));
       unlock();
     }
   }
@@ -261,11 +275,13 @@ export function StaffSheet({
     if (!absence.start) found.start = t.onboarding.fieldRequired;
     if (!absence.end) found.end = t.onboarding.fieldRequired;
     else if (absence.start && absence.end <= absence.start) found.end = t.team.specialBadTime;
-    if (showProblems(found, setAbsenceProblems, e)) return;
+    if (showProblems(found, setAbsenceProblems, e) || !absenceLock.lock()) return;
+    setAffectedCount(null);
     try {
       await api(`${base}/staff/${staff.id}/time-off`, {
         method: 'POST',
         body: {
+          ...(affectedCount === null ? { checkAppointments: true } : {}),
           start: absence.start,
           end: absence.end,
           ...(absence.note ? { note: absence.note } : {}),
@@ -274,7 +290,16 @@ export function StaffSheet({
       setAbsence({ start: '', end: '', note: '' });
       await loadSchedule();
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'APPOINTMENTS_IN_THE_WAY') {
+        const count = (err.details as { affectedCount?: number } | undefined)?.affectedCount;
+        if (count && Number.isSafeInteger(count) && count > 0) {
+          setAffectedCount(count);
+          return;
+        }
+      }
       setAbsenceError({ key: ADD, text: errorText(t, err) });
+    } finally {
+      absenceLock.unlock();
     }
   }
 
@@ -290,17 +315,22 @@ export function StaffSheet({
     if (!special.start) found.start = t.onboarding.fieldRequired;
     if (!special.end) found.end = t.onboarding.fieldRequired;
     else if (special.start && special.end <= special.start) found.end = t.team.specialBadTime;
-    if (showProblems(found, setSpecialProblems, e)) return;
+    if (showProblems(found, setSpecialProblems, e) || !specialLock.lock()) return;
     try {
       await api(`${base}/staff/${staff.id}/working-hours/overrides/${special.date}`, {
         method: 'PUT',
-        body: { intervals: [{ start: special.start, end: special.end }] },
+        body: {
+          expectedHours: originalSpecial.current,
+          intervals: [{ start: special.start, end: special.end }],
+        },
       });
       setSpecial({ date: '', start: '10:00', end: '14:00' });
       setSpecialNote(t.team.specialSaved);
       await loadSchedule();
     } catch (err) {
-      setSpecialError({ key: ADD, text: errorText(t, err) });
+      setSpecialError({ key: ADD, text: scheduleError(err) });
+    } finally {
+      specialLock.unlock();
     }
   }
 
@@ -664,9 +694,12 @@ export function StaffSheet({
                   required
                   min={todayIn(location.timezone)}
                   name="date"
+                  disabled={specialLock.busy || week === null}
                   value={special.date}
                   {...invalid(specialProblems, 'date', 'special')}
                   onChange={(e) => {
+                    originalSpecial.current =
+                      specials.find((d) => d.date === e.target.value)?.intervals ?? [];
                     setSpecial({ ...special, date: e.target.value });
                     setSpecialError(null);
                     setSpecialProblems({ ...specialProblems, date: undefined });
@@ -681,6 +714,7 @@ export function StaffSheet({
                   step={300}
                   required
                   name="start"
+                  disabled={specialLock.busy || week === null}
                   value={special.start}
                   {...invalid(specialProblems, 'start', 'special')}
                   onChange={(e) => {
@@ -698,6 +732,7 @@ export function StaffSheet({
                   step={300}
                   required
                   name="end"
+                  disabled={specialLock.busy || week === null}
                   value={special.end}
                   {...invalid(specialProblems, 'end', 'special')}
                   onChange={(e) => {
@@ -711,6 +746,7 @@ export function StaffSheet({
             </div>
             <button
               className="btn btn--quiet"
+              disabled={specialLock.busy || week === null}
               aria-describedby={specialError?.key === ADD ? 'special-add-error' : undefined}
             >
               {t.team.specialSave}
@@ -762,9 +798,11 @@ export function StaffSheet({
                   step={300}
                   required
                   name="start"
+                  disabled={absenceLock.busy || week === null}
                   value={absence.start}
                   {...invalid(absenceProblems, 'start', 'absence')}
                   onChange={(e) => {
+                    setAffectedCount(null);
                     setAbsence({ ...absence, start: e.target.value });
                     setAbsenceProblems(fixStart(absenceProblems));
                     setAbsenceError(null);
@@ -779,9 +817,11 @@ export function StaffSheet({
                   step={300}
                   required
                   name="end"
+                  disabled={absenceLock.busy || week === null}
                   value={absence.end}
                   {...invalid(absenceProblems, 'end', 'absence')}
                   onChange={(e) => {
+                    setAffectedCount(null);
                     setAbsence({ ...absence, end: e.target.value });
                     setAbsenceProblems({ ...absenceProblems, end: undefined });
                     setAbsenceError(null);
@@ -796,18 +836,26 @@ export function StaffSheet({
               </span>
               <input
                 maxLength={200}
+                disabled={absenceLock.busy || week === null}
                 value={absence.note}
                 onChange={(e) => {
+                  setAffectedCount(null);
                   setAbsence({ ...absence, note: e.target.value });
                   setAbsenceError(null);
                 }}
               />
             </label>
+            {affectedCount !== null ? (
+              <p role="alert" className="note">
+                {fill(t.team.absenceVisits, { count: String(affectedCount) })}
+              </p>
+            ) : null}
             <button
               className="btn btn--quiet"
+              disabled={absenceLock.busy || week === null}
               aria-describedby={absenceError?.key === ADD ? 'absence-add-error' : undefined}
             >
-              {t.team.addTimeOff}
+              {affectedCount !== null ? t.clients.addAnyway : t.team.addTimeOff}
             </button>
             <FieldError
               id="absence-add-error"
