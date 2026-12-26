@@ -7,7 +7,14 @@ import { createClientSession, type NewClientSession } from '../client/client-ses
 import { AppException, notFound } from '../common/app-exception';
 import { generateToken, hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
-import type { Appointment, Locale, Location, Prisma, Service } from '../generated/prisma/client';
+import type {
+  Appointment,
+  Locale,
+  Location,
+  Prisma,
+  Service,
+  VerificationCode,
+} from '../generated/prisma/client';
 import { CancellationGuardService } from '../cancellation-guard/cancellation-guard.service';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { VisitCoupons } from '../loyalty/visit-coupons';
@@ -69,6 +76,13 @@ const holdExpired = (): AppException =>
     'The 10 minutes to confirm have passed. Choose the time again',
   );
 
+const tooManyAttempts = (): AppException =>
+  new AppException(
+    HttpStatus.TOO_MANY_REQUESTS,
+    'TOO_MANY_ATTEMPTS',
+    'Too many wrong codes. Request a new one',
+  );
+
 export const tooLate = (): AppException =>
   new AppException(
     HttpStatus.CONFLICT,
@@ -107,23 +121,22 @@ export class PublicBookingService {
   // ── 1. Hold ───────────────────────────────────────────
 
   async createHold(slug: string, input: CreateHoldInput, ip: string): Promise<HoldResponse> {
-    // One active hold per browser: picking a new time releases the previous one.
-    let released = 0;
-    if (input.releaseHoldToken) {
-      released = (
-        await this.prisma.appointment.updateMany({
-          where: { holdTokenHash: hashToken(input.releaseHoldToken), status: 'held' },
-          data: { status: 'expired' },
-        })
-      ).count;
-    }
-    // Task 607: five new holds per address in 10 minutes; a client changing their mind (the
-    // previous hold is released at the same moment) takes no new slot and is not counted — only
-    // kept from hammering. Several people behind one address (a salon's Wi-Fi, a mobile network)
-    // still share the limit of new holds.
-    if (released === 0) this.limiter.hit(`hold:ip:${ip}`, 5, HOLD_MINUTES * MINUTE_MS);
-    else this.limiter.hit(`hold:repick:ip:${ip}`, 60, HOLD_MINUTES * MINUTE_MS);
     const location = await this.findBookable(slug);
+    // Keep the old slot until the replacement in the same salon is actually written.
+    const previous = input.releaseHoldToken
+      ? await this.prisma.appointment.findFirst({
+          where: {
+            locationId: location.id,
+            holdTokenHash: hashToken(input.releaseHoldToken),
+            status: 'held',
+            holdExpiresAt: { gt: new Date() },
+          },
+          select: { id: true },
+        })
+      : null;
+    // Task 607: a change of time takes no extra slot.
+    if (previous) this.limiter.hit(`hold:repick:ip:${ip}`, 60, HOLD_MINUTES * MINUTE_MS);
+    else this.limiter.hit(`hold:ip:${ip}`, 5, HOLD_MINUTES * MINUTE_MS);
 
     const service = await this.prisma.service.findFirst({
       where: { id: input.serviceId, locationId: location.id, active: true },
@@ -137,7 +150,7 @@ export class PublicBookingService {
       input.staffId,
       input.start,
       window,
-      { staffIds: input.staffIds },
+      { staffIds: input.staffIds, excludeAppointmentId: previous?.id },
     );
     if (free.length === 0) throw slotTaken();
 
@@ -161,6 +174,7 @@ export class PublicBookingService {
           staffId,
           input.start,
           {
+            previousId: previous?.id,
             expiresAt,
             holdTokenHash: hashToken(holdToken),
             staffChosenByClient: input.staffId !== undefined,
@@ -340,17 +354,6 @@ export class PublicBookingService {
     }
     // Every SMS costs money: at most 5 per phone number an hour.
     if (channel === 'sms') this.limiter.hit(`code:phone:${input.phone}`, 5, 60 * MINUTE_MS);
-    const existing = await this.prisma.verificationCode.findUnique({
-      where: { appointmentId: hold.id },
-    });
-    if (existing && existing.sendCount >= MAX_CODE_SENDS) {
-      throw new AppException(
-        HttpStatus.TOO_MANY_REQUESTS,
-        'TOO_MANY_CODES',
-        'The code was sent 3 times already. Choose the time again',
-      );
-    }
-
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     // A code never outlives its hold.
     const expiresAt = new Date(
@@ -366,16 +369,29 @@ export class PublicBookingService {
       codeChannel: channel,
     };
 
-    await this.prisma.$transaction([
-      this.prisma.appointment.update({
+    await this.prisma.$transaction(async (tx) => {
+      // Serialize resends on the hold, including the first send (no code row yet).
+      await this.lockHold(tx, hold.id);
+      const existing = await tx.verificationCode.findUnique({
+        where: { appointmentId: hold.id },
+      });
+      if (existing && existing.sendCount >= MAX_CODE_SENDS) {
+        throw new AppException(
+          HttpStatus.TOO_MANY_REQUESTS,
+          'TOO_MANY_CODES',
+          'The code was sent 3 times already. Choose the time again',
+        );
+      }
+
+      await tx.appointment.update({
         where: { id: hold.id },
         data: {
           holdContact: contact as unknown as Prisma.InputJsonValue,
           locale: input.locale,
         },
-      }),
+      });
       // A new code replaces the previous one.
-      this.prisma.verificationCode.upsert({
+      await tx.verificationCode.upsert({
         where: { appointmentId: hold.id },
         create: {
           appointmentId: hold.id,
@@ -390,8 +406,8 @@ export class PublicBookingService {
           attempts: 0,
           sendCount: { increment: 1 },
         },
-      }),
-    ]);
+      });
+    });
 
     if (channel === 'sms') {
       await this.sms.send({
@@ -424,33 +440,39 @@ export class PublicBookingService {
     clientSession: NewClientSession | null;
     products?: ChosenProductResult[];
   }> {
-    const hold = await this.activeHold(holdId, input.holdToken);
-    const code = await this.prisma.verificationCode.findUnique({
-      where: { appointmentId: hold.id },
+    const verified = await this.prisma.$transaction(async (tx) => {
+      // Serialize guesses before comparing the code. A resend writes the contact and code
+      // together, so it cannot commit a different contact while we hold the code row.
+      const [code] = await tx.$queryRaw<
+        Pick<VerificationCode, 'id' | 'codeHash' | 'expiresAt' | 'attempts' | 'sendCount'>[]
+      >`
+        SELECT c.id, c.code_hash AS "codeHash", c.expires_at AS "expiresAt",
+               c.attempts, c.send_count AS "sendCount"
+        FROM verification_code c JOIN appointment a ON a.id = c.appointment_id
+        WHERE a.id = ${holdId}::uuid AND a.hold_token_hash = ${hashToken(input.holdToken)}
+        FOR UPDATE OF c`;
+      const hold = await this.activeHold(holdId, input.holdToken, tx);
+      if (!code || !hold.holdContact) {
+        throw new AppException(HttpStatus.BAD_REQUEST, 'CODE_NOT_SENT', 'Request a code first');
+      }
+      if (code.expiresAt.getTime() <= Date.now()) {
+        throw new AppException(HttpStatus.GONE, 'CODE_EXPIRED', 'The code has expired');
+      }
+      if (code.attempts >= MAX_CODE_ATTEMPTS) throw tooManyAttempts();
+      if (code.codeHash !== this.codeHash(hold.id, input.code)) {
+        await tx.verificationCode.update({
+          where: { id: code.id },
+          data: { attempts: { increment: 1 } },
+        });
+        // Throw only after the transaction commits the failed attempt.
+        return new AppException(HttpStatus.BAD_REQUEST, 'INVALID_CODE', 'Wrong code', [
+          { path: 'code', message: `${MAX_CODE_ATTEMPTS - code.attempts - 1} attempts left` },
+        ]);
+      }
+      return { hold, code };
     });
-    if (!code || !hold.holdContact) {
-      throw new AppException(HttpStatus.BAD_REQUEST, 'CODE_NOT_SENT', 'Request a code first');
-    }
-    if (code.expiresAt.getTime() <= Date.now()) {
-      throw new AppException(HttpStatus.GONE, 'CODE_EXPIRED', 'The code has expired');
-    }
-    if (code.attempts >= MAX_CODE_ATTEMPTS) {
-      throw new AppException(
-        HttpStatus.TOO_MANY_REQUESTS,
-        'TOO_MANY_ATTEMPTS',
-        'Too many wrong codes. Request a new one',
-      );
-    }
-    if (code.codeHash !== this.codeHash(hold.id, input.code)) {
-      await this.prisma.verificationCode.update({
-        where: { id: code.id },
-        data: { attempts: { increment: 1 } },
-      });
-      throw new AppException(HttpStatus.BAD_REQUEST, 'INVALID_CODE', 'Wrong code', [
-        { path: 'code', message: `${MAX_CODE_ATTEMPTS - code.attempts - 1} attempts left` },
-      ]);
-    }
-
+    if (verified instanceof AppException) throw verified;
+    const { hold, code } = verified;
     const contact = hold.holdContact as unknown as HoldContact;
     // An SMS code confirms the phone, not the email address.
     const emailConfirmed = contact.codeChannel !== 'sms';
@@ -461,10 +483,10 @@ export class PublicBookingService {
       input.payNoticeAccepted,
     );
     const manageToken = generateToken();
-    // Task 80: only answers to questions this salon asks.
 
     const confirmed = await this.prisma.$transaction(async (tx) => {
       const appointment = await this.complete(tx, hold, contact, {
+        code,
         emailConfirmed,
         wishes: await this.currentWishes(tx, hold.location.id, input.wishes),
         manageToken,
@@ -473,7 +495,6 @@ export class PublicBookingService {
         products: input.products,
         promoCode: input.promoCode,
       });
-      await tx.verificationCode.delete({ where: { id: code.id } });
       // "My visits" is keyed by email: sign in only when the code went to that email.
       const clientSession =
         input.signIn && emailConfirmed
@@ -624,6 +645,11 @@ export class PublicBookingService {
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const wishes = await this.currentWishes(tx, appointment.location.id, input);
+      const [current] = await tx.$queryRaw<{ status: string; start_at: Date }[]>`
+        SELECT status, start_at FROM appointment WHERE id = ${appointment.id}::uuid FOR UPDATE`;
+      if (current?.status !== 'confirmed' || current.start_at.getTime() <= Date.now()) {
+        throw tooLate();
+      }
       const saved = await tx.appointment.update({
         where: { id: appointment.id },
         data: wishes,
@@ -782,6 +808,7 @@ export class PublicBookingService {
     hold: Appointment & { location: Location },
     contact: HoldContact,
     opts: {
+      code?: { id: string; sendCount: number };
       emailConfirmed: boolean;
       wishes: ReturnType<typeof acceptedWishes>;
       manageToken: string;
@@ -805,11 +832,30 @@ export class PublicBookingService {
       bookedInApp = false,
       products = [],
     } = opts;
-    // Compared with the database clock: a hold that expired a millisecond ago is gone.
+    await this.lockHold(tx, hold.id);
+    if (opts.code) {
+      // A resend or a fifth failed attempt may have won while the guard was checked.
+      const consumed = await tx.verificationCode.deleteMany({
+        where: {
+          id: opts.code.id,
+          sendCount: opts.code.sendCount,
+          attempts: { lt: MAX_CODE_ATTEMPTS },
+          expiresAt: { gt: new Date() },
+        },
+      });
+      if (!consumed.count) {
+        const current = await tx.verificationCode.findUnique({ where: { id: opts.code.id } });
+        if (!current || current.sendCount !== opts.code.sendCount) {
+          throw new AppException(HttpStatus.BAD_REQUEST, 'INVALID_CODE', 'Wrong code');
+        }
+        if (current.attempts >= MAX_CODE_ATTEMPTS) throw tooManyAttempts();
+        throw new AppException(HttpStatus.GONE, 'CODE_EXPIRED', 'The code has expired');
+      }
+    }
     const updated = await tx.$executeRaw`
       UPDATE appointment SET status = 'confirmed', hold_expires_at = NULL, hold_token_hash = NULL,
         hold_contact = NULL, updated_at = now()
-      WHERE id = ${hold.id}::uuid AND status = 'held' AND hold_expires_at > now()`;
+      WHERE id = ${hold.id}::uuid AND status = 'held' AND hold_expires_at > clock_timestamp()`;
     if (updated !== 1) throw holdExpired();
 
     if (!emailConfirmed && !(await this.phoneOwnsCard(hold.location.organizationId, contact, tx))) {
@@ -918,6 +964,7 @@ export class PublicBookingService {
     staffId: string,
     start: number,
     hold: {
+      previousId?: string;
       expiresAt: Date;
       holdTokenHash: string;
       staffChosenByClient: boolean;
@@ -940,8 +987,15 @@ export class PublicBookingService {
       listPriceGrosze: offer.priceGrosze,
       bookedOnlineAt: Date.now(),
     });
-    const created = await this.writer.write(staffId, times, (tx) =>
-      tx.appointment.create({
+    const created = await this.writer.write(staffId, times, async (tx) => {
+      if (hold.previousId) {
+        const released = await tx.appointment.updateMany({
+          where: { id: hold.previousId, locationId: location.id, status: 'held' },
+          data: { status: 'expired' },
+        });
+        if (!released.count) throw holdExpired();
+      }
+      return tx.appointment.create({
         data: {
           locationId: location.id,
           staffId,
@@ -963,8 +1017,8 @@ export class PublicBookingService {
           bufferMinutes: service.bufferMinutes,
         },
         include: { staff: true },
-      }),
-    );
+      });
+    });
     return { hold: created, times, price };
   }
 
@@ -996,7 +1050,7 @@ export class PublicBookingService {
    * the time is let go as before. A client the salon trusts (Q9) is never stopped.
    */
   private async checkGuard(
-    hold: { id: string; locationId: string; location: Location },
+    hold: Pick<Appointment, 'id' | 'locationId' | 'holdContact'> & { location: Location },
     contact: HoldContact,
     emailConfirmed: boolean,
     payNoticeAccepted: boolean | null,
@@ -1024,7 +1078,12 @@ export class PublicBookingService {
     if (mark.action === 'prepay' && payNoticeAccepted === false)
       throw payFirst(mark, hold, emailConfirmed);
     await this.prisma.appointment.updateMany({
-      where: { id: hold.id, status: 'held' },
+      where: {
+        id: hold.id,
+        status: 'held',
+        // A resend may already have replaced the contact that the salon rejected.
+        ...(hold.holdContact ? { holdContact: { equals: hold.holdContact } } : {}),
+      },
       data: { status: 'expired' },
     });
     if (mark.action === 'phone_only') {
@@ -1067,8 +1126,18 @@ export class PublicBookingService {
     };
   }
 
-  private async activeHold(holdId: string, holdToken: string) {
-    const hold = await this.prisma.appointment.findFirst({
+  private async lockHold(tx: Prisma.TransactionClient, id: string) {
+    const [hold] = await tx.$queryRaw<{ hold_expires_at: Date | null }[]>`
+      SELECT hold_expires_at FROM appointment WHERE id = ${id}::uuid AND status = 'held' FOR UPDATE`;
+    if (!hold?.hold_expires_at || hold.hold_expires_at.getTime() <= Date.now()) throw holdExpired();
+  }
+
+  private async activeHold(
+    holdId: string,
+    holdToken: string,
+    tx: Prisma.TransactionClient = this.prisma,
+  ) {
+    const hold = await tx.appointment.findFirst({
       where: { id: holdId, holdTokenHash: hashToken(holdToken) },
       include: { location: locationWithMenu },
     });

@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Response, Test } from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { timesFor } from '../src/booking/appointment-writer';
 import { OutboxService, SimulatedCrash } from '../src/booking/outbox.service';
 import { RateLimiterService } from '../src/common/rate-limiter.service';
@@ -273,6 +274,256 @@ describe('online booking: hold → code → confirm', () => {
       (await send({ ...body, start: at(day, 15) }).expect(422)).body,
       'IDEMPOTENCY_KEY_REUSED',
     );
+  });
+});
+
+// Queue competing HTTP requests in a known order, then let PostgreSQL release the writers.
+async function raceOnVisit(id: string, requests: Test[], expireBeforeRelease = false) {
+  const pending: Promise<Response>[] = [];
+  await ctx.prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM appointment WHERE id = ${id}::uuid FOR UPDATE`;
+    const waiting = async () => {
+      const rows = await ctx.prisma.$queryRaw<unknown[]>`
+        SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+          AND wait_event_type = 'Lock' AND query LIKE '%appointment%'`;
+      return rows.length;
+    };
+    for (const request of requests) {
+      pending.push(request.then((response) => response));
+      await expect.poll(waiting, { timeout: 3000 }).toBe(pending.length);
+    }
+    if (expireBeforeRelease) {
+      // Expire after the waiting transaction began, before it obtains the lock.
+      await tx.$executeRaw`UPDATE appointment SET hold_expires_at = clock_timestamp()
+        WHERE id = ${id}::uuid`;
+    }
+  });
+  return Promise.all(pending);
+}
+
+describe('public booking races and isolation (C03)', () => {
+  it('rejects a hold that expires while confirmation waits for the visit lock', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await sendCode(holdId, holdToken).expect(202);
+    const [result] = await raceOnVisit(holdId, [confirm(holdId, holdToken, lastCode())], true);
+    expect(result!.status).toBe(410);
+    expectError(result!.body, 'HOLD_EXPIRED');
+    expect(await ctx.prisma.customer.count()).toBe(0);
+  });
+
+  it('counts exactly five wrong guesses even when the requests arrive together', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await sendCode(holdId, holdToken).expect(202);
+    const right = lastCode();
+    const wrong = right === '000000' ? '111111' : '000000';
+    const results = await Promise.all(
+      Array.from({ length: 9 }, () => confirm(holdId, holdToken, wrong)),
+    );
+    const invalid = results.filter((r) => r.status === 400);
+    expect(invalid).toHaveLength(5);
+    expect(invalid.map((r) => r.body.error.details[0].message).sort()).toEqual(
+      [0, 1, 2, 3, 4].map((n) => `${n} attempts left`),
+    );
+    expect(
+      results.filter((r) => r.status === 429 && r.body.error.code === 'TOO_MANY_ATTEMPTS'),
+    ).toHaveLength(4);
+    expect(
+      await ctx.prisma.verificationCode.findUniqueOrThrow({ where: { appointmentId: holdId } }),
+    ).toMatchObject({ attempts: 5 });
+    await confirm(holdId, holdToken, right).expect(429);
+    await sendCode(holdId, holdToken).expect(202);
+    await confirm(holdId, holdToken, lastCode()).expect(200);
+  });
+
+  it('sends only one remaining code when two resends compete', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await sendCode(holdId, holdToken).expect(202);
+    await sendCode(holdId, holdToken).expect(202);
+    const results = await raceOnVisit(holdId, [
+      sendCode(holdId, holdToken),
+      sendCode(holdId, holdToken),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([202, 429]);
+    expectError(results.find((r) => r.status === 429)!.body, 'TOO_MANY_CODES');
+    expect(ctx.mail.allTo(CLIENT.email)).toHaveLength(3);
+    await confirm(holdId, holdToken, lastCode()).expect(200);
+  });
+
+  it('a code replaced during confirmation cannot book the previous contact', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await sendCode(holdId, holdToken).expect(202);
+    const first = lastCode();
+    const other = { ...CLIENT, email: 'corrected@example.com' };
+    const [sent, checked] = await raceOnVisit(holdId, [
+      sendCode(holdId, holdToken, other),
+      confirm(holdId, holdToken, first),
+    ]);
+    expect(sent!.status).toBe(202);
+    expect(checked!.status).toBe(400);
+    expectError(checked!.body, 'INVALID_CODE');
+    await confirm(holdId, holdToken, lastCode(other.email)).expect(200);
+    expect(await ctx.prisma.customer.findMany({ select: { email: true } })).toEqual([
+      { email: other.email },
+    ]);
+  });
+
+  it('a rejected old contact cannot release the hold after a corrected email gets a code', async () => {
+    await ctx.prisma.customer.create({
+      data: {
+        organizationId: orgId,
+        name: CLIENT.name,
+        phone: '+48600100200',
+        email: CLIENT.email,
+        guardRule: 'phone_only',
+      },
+    });
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await sendCode(holdId, holdToken).expect(202);
+    const corrected = { ...CLIENT, email: 'corrected@example.com' };
+    const [sent, rejected] = await raceOnVisit(holdId, [
+      sendCode(holdId, holdToken, corrected),
+      confirm(holdId, holdToken, lastCode()),
+    ]);
+    expect(sent!.status).toBe(202);
+    expectError(rejected!.body, 'BOOKING_PHONE_ONLY');
+    await confirm(holdId, holdToken, lastCode(corrected.email)).expect(200);
+  });
+
+  it('a pending resend cannot restore contacts or codes after confirmation', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await sendCode(holdId, holdToken).expect(202);
+    const [done, sent] = await raceOnVisit(holdId, [
+      confirm(holdId, holdToken, lastCode()),
+      sendCode(holdId, holdToken),
+    ]);
+    expect(done!.status).toBe(200);
+    expect([404, 410]).toContain(sent!.status);
+    expect(ctx.mail.allTo(CLIENT.email)).toHaveLength(1);
+    expect(
+      await ctx.prisma.appointment.findUniqueOrThrow({
+        where: { id: holdId },
+        include: { verificationCode: true },
+      }),
+    ).toMatchObject({ status: 'confirmed', holdContact: null, verificationCode: null });
+  });
+
+  it('a wish submitted during cancellation cannot overwrite the customer card', async () => {
+    const { holdId, manageToken } = await book(at(day, 10));
+    const url = `/v1/public/appointments/${manageToken}`;
+    const [cancelled, edited] = await raceOnVisit(holdId, [
+      ctx.http().post(`${url}/cancel`).send({}),
+      ctx.http().put(`${url}/wishes`).send({ note: 'Too late' }),
+    ]);
+    expect(cancelled!.status).toBe(200);
+    expect(edited!.status).toBe(409);
+    expectError(edited!.body, 'TOO_LATE_TO_CHANGE');
+    const visit = await ctx.prisma.appointment.findUniqueOrThrow({
+      where: { id: holdId },
+      include: { customer: true },
+    });
+    expect(visit).toMatchObject({
+      status: 'cancelled',
+      wishNote: null,
+      customer: { wishNote: null },
+    });
+  });
+
+  it('gives the last free specialist to one client and confirms the winning hold only once', async () => {
+    const start = at(day, 10);
+    await hold(start, staffIds[0]).expect(201);
+    await hold(start, staffIds[1]).expect(201);
+    const results = await Promise.all([hold(start), hold(start)]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    const { holdId, holdToken, staffId } = results.find((r) => r.status === 201)!.body;
+    expect(staffId).toBe(staffIds[2]);
+    await sendCode(holdId, holdToken).expect(202);
+    const submit = () => confirm(holdId, holdToken, lastCode());
+    const confirmations = await Promise.all([submit(), submit()]);
+    expect(confirmations.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(confirmations.filter((r) => [404, 410].includes(r.status))).toHaveLength(1);
+    expect(await ctx.prisma.appointmentAccessToken.count()).toBe(1);
+    expect(await ctx.prisma.consentRecord.count()).toBe(1);
+    expect(await ctx.prisma.appointmentEvent.count({ where: { type: 'confirmed' } })).toBe(1);
+  });
+
+  it('rejects a different hold token or a code issued for another hold', async () => {
+    const a = (await hold(at(day, 10)).expect(201)).body;
+    const b = (await hold(at(day, 11)).expect(201)).body;
+    await sendCode(a.holdId, a.holdToken).expect(202);
+    const first = lastCode();
+    await sendCode(b.holdId, b.holdToken).expect(202);
+    const second = lastCode();
+    await confirm(b.holdId, a.holdToken, second).expect(404);
+    // Two independently generated six-digit codes can coincide.
+    if (first !== second)
+      expectError((await confirm(b.holdId, b.holdToken, first).expect(400)).body, 'INVALID_CODE');
+    expect(await ctx.prisma.customer.count()).toBe(0);
+    await confirm(a.holdId, a.holdToken, first).expect(200);
+    await confirm(b.holdId, b.holdToken, second).expect(200);
+  });
+
+  it('refuses expired links and enforces the exact deadline across the Warsaw spring change', async () => {
+    const { holdId, manageToken } = await book(at(day, 10));
+    const url = `/v1/public/appointments/${manageToken}`;
+    const start = Date.parse('2030-03-31T03:30:00+02:00');
+    const deadline = Date.parse('2030-03-31T00:30:00+01:00');
+    await ctx.prisma.appointment.update({
+      where: { id: holdId },
+      data: timesFor(start, { durationMinutes: 45, bufferMinutes: 15 }),
+    });
+    await ctx.prisma.appointmentAccessToken.updateMany({
+      where: { appointmentId: holdId },
+      data: { expiresAt: new Date(start) },
+    });
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(deadline - 1);
+    try {
+      expect((await ctx.http().get(url).expect(200)).body).toMatchObject({
+        time: '03:30',
+        changeableUntil: new Date(deadline).toISOString(),
+        canChange: true,
+      });
+      for (const [now, status] of [
+        [deadline, 409],
+        [start, 404],
+      ] as const) {
+        clock.mockReturnValue(now);
+        await ctx.http().post(`${url}/cancel`).send({}).expect(status);
+        await ctx
+          .http()
+          .post(`${url}/reschedule`)
+          .send({ start: at('2030-04-01', 10) })
+          .expect(status);
+      }
+    } finally {
+      clock.mockRestore();
+    }
+    expect(await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: holdId } })).toMatchObject(
+      { status: 'confirmed', startAt: new Date(start) },
+    );
+  });
+
+  it('rejects another salon’s service and staff without releasing the previous slot', async () => {
+    const other = await createOrgWithLocation(ctx, await signUp(ctx, 'other@example.com'), 'Other');
+    const service = await ctx.prisma.service.create({
+      data: {
+        locationId: other.locationId,
+        name: 'Trim',
+        durationMinutes: 30,
+        priceGrosze: 5000,
+      },
+    });
+    const staff = await ctx.prisma.staffMember.create({
+      data: { locationId: other.locationId, displayName: 'Jan' },
+    });
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await hold(at(day, 11), undefined, {
+      serviceId: service.id,
+      releaseHoldToken: holdToken,
+    }).expect(404);
+    await hold(at(day, 11), staff.id, { releaseHoldToken: holdToken }).expect(400);
+    expect(await ctx.prisma.appointment.findMany({ select: { id: true, status: true } })).toEqual([
+      { id: holdId, status: 'held' },
+    ]);
   });
 });
 
