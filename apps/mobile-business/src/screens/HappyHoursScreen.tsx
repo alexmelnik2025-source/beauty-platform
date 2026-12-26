@@ -10,8 +10,8 @@ import { chipStyles } from './chipStyles';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { memo, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Locale, ServiceList, StaffList } from '../api';
+import { AppState, BackHandler, StyleSheet, Text, View } from 'react-native';
+import { ApiError, type BusinessApi, type Locale, type ServiceList, type StaffList } from '../api';
 import { errorText } from '../errors';
 import {
   canAddPromotion,
@@ -148,6 +148,13 @@ export function HappyHoursScreen(props: {
   }, [api, salon, selection, t, attempt]);
 
   useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && !saving.current) setAttempt((value) => value + 1);
+    });
+    return () => subscription?.remove();
+  }, []);
+
+  useEffect(() => {
     if (codes) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
@@ -182,7 +189,14 @@ export function HappyHoursScreen(props: {
         setError(t.error.generic);
         return;
       }
-      const saved = next ? await api.saveHappyHours(salon.orgId, salon.locationId, next) : fresh;
+      const saved = next
+        ? await api.saveHappyHours(
+            salon.orgId,
+            salon.locationId,
+            next,
+            fresh.rules.map((rule) => rule.id),
+          )
+        : fresh;
       promotionList.clear(salon);
       if (!active.current) return;
       revision.current++;
@@ -199,7 +213,24 @@ export function HappyHoursScreen(props: {
       setError('');
       onSuccess?.();
     } catch (e) {
-      setError(errorText(e, t) || t.error.network);
+      if (!active.current) return;
+      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
+        // Refresh without replaying the write or clearing the submitted draft.
+        promotionList.clear(salon);
+        try {
+          const latest = await api.happyHours(salon.orgId, salon.locationId);
+          if (!active.current) return;
+          revision.current++;
+          unconfirmed.current = null;
+          setRules(promotionRows(latest.rules));
+          setRemoveId(null);
+          setError(t.rights.changedMeanwhile);
+        } catch (readError) {
+          if (active.current) setLoadError(errorText(readError, t));
+        }
+      } else {
+        setError(errorText(e, t) || t.error.network);
+      }
     } finally {
       saving.current = false;
       setBusy(false);
