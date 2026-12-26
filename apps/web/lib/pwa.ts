@@ -103,9 +103,19 @@ function pushSupported(): boolean {
   );
 }
 
-async function currentSubscription(): Promise<PushSubscription | null> {
-  const registration = await navigator.serviceWorker.ready;
-  return registration.pushManager.getSubscription();
+// ServiceWorkerContainer.ready never rejects, even when registration failed.
+async function readyWorker(): Promise<ServiceWorkerRegistration | null> {
+  let timer: number | undefined;
+  try {
+    return await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<null>((resolve) => {
+        timer = window.setTimeout(() => resolve(null), 5000);
+      }),
+    ]);
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 /** Whether push is on for this device. */
@@ -116,7 +126,10 @@ export async function pushState(
   const { publicKey } = await api<PushPublicKey>('/v1/me/push-subscriptions/public-key');
   if (!publicKey) return 'server-off';
   if (Notification.permission === 'denied') return 'denied';
-  const subscription = await currentSubscription();
+  const registration = await readyWorker();
+  if (!registration?.pushManager) return 'unsupported';
+  if (Notification.permission !== 'granted') return 'off';
+  const subscription = await registration.pushManager.getSubscription();
   if (!subscription) return 'off';
   // Tell the server again: the device may now be signed in as someone else.
   await api('/v1/me/push-subscriptions', { method: 'POST', body: subscription.toJSON() });
@@ -132,7 +145,8 @@ export async function enablePush(
   if (!publicKey) return 'server-off';
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') return permission === 'denied' ? 'denied' : 'off';
-  const registration = await navigator.serviceWorker.ready;
+  const registration = await readyWorker();
+  if (!registration?.pushManager) return 'unsupported';
   const subscription =
     (await registration.pushManager.getSubscription()) ??
     (await registration.pushManager.subscribe({
@@ -147,7 +161,9 @@ export async function enablePush(
 export async function disablePush(
   api: <T>(path: string, options?: { method?: 'POST'; body?: unknown }) => Promise<T>,
 ): Promise<PushState> {
-  const subscription = pushSupported() ? await currentSubscription() : null;
+  const registration = pushSupported() ? await readyWorker() : null;
+  if (!registration?.pushManager) return 'unsupported';
+  const subscription = await registration.pushManager.getSubscription();
   if (subscription) {
     await api('/v1/me/push-subscriptions/remove', {
       method: 'POST',
