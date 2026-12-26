@@ -26,7 +26,7 @@ import {
 import type { BookingPreset } from './booking';
 import { API_URL } from './config';
 import { marketCardLink, parseDeepLink } from './deepLink';
-import { errorText } from './errors';
+import { errorText, isNetworkError } from './errors';
 import { appLocale, DICTIONARIES, pickLocale } from './i18n';
 import { useClientPush } from './push';
 import { PushVisit } from './screens/PushVisit';
@@ -135,6 +135,7 @@ export default function App() {
       setFinderPath([]);
     },
   );
+  const resumeVisit = useRef<{ personId: string; id: string } | null>(null);
   const [visitsLogin, setVisitsLogin] = useState(false);
   const [marketRoot, setMarketRoot] = useState(false);
   const reopenMarket = useRef(false);
@@ -152,6 +153,7 @@ export default function App() {
   );
   const selectTab = (next: ClientTab) => {
     if (next === selectedTab && !catalog) return;
+    if (next !== 'profile') resumeVisit.current = null;
     setVisitsLogin(false);
     if (selectedTab === 'market' && !marketRoot) reopenMarket.current = true;
     if (next === 'market') {
@@ -170,8 +172,10 @@ export default function App() {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (finder?.kind === 'shop') closeMarket();
       else if (finder) back();
-      else if (visitsLogin) setVisitsLogin(false);
-      else if (baseTab !== 'home') setBaseTab('home');
+      else if (visitsLogin) {
+        resumeVisit.current = null;
+        setVisitsLogin(false);
+      } else if (baseTab !== 'home') setBaseTab('home');
       else return false;
       return true;
     });
@@ -239,12 +243,14 @@ export default function App() {
   const openLink = useCallback((url: string | null | undefined) => {
     const cardId = marketCardLink(url);
     if (cardId) {
+      resumeVisit.current = null;
       setMarketKey((k) => k + 1);
       setFinderPath([{ kind: 'shop', cardId }]);
       return;
     }
     const link = parseDeepLink(url);
     if (!link) return;
+    resumeVisit.current = null;
     setFinderPath(
       link.preset
         ? [{ kind: 'open', slug: link.slug, name: '', preset: link.preset }]
@@ -264,45 +270,84 @@ export default function App() {
     setLocale(appLocale(person.locale));
     setBonusRequest(0);
     setVisitsLogin(false);
+    const pending = resumeVisit.current;
+    resumeVisit.current = null;
+    if (pending && pending.personId === person.id) {
+      setBaseTab('visits');
+      setFinderPath([{ kind: 'pushVisit', id: pending.id }]);
+    }
     setStage({ kind: 'visits', person });
   }, []);
 
   const restoring = useRef(false);
   const sessionVersion = useRef(0);
-  const start = useCallback(async () => {
-    if (restoring.current) return;
-    restoring.current = true;
-    const version = sessionVersion.current;
-    setStage((current) => (current.kind === 'loading' ? current : { kind: 'loading' }));
-    try {
-      const person = await withNetworkTimeout(api.restore());
-      if (version !== sessionVersion.current) return;
-      if (person) signedIn(person);
-      else if (api.signedIn) {
-        // A saved token survived, but the profile response body could not be read.
-        setStage({ kind: 'failed', error: new TypeError('Incomplete profile response') });
-      } else setStage({ kind: 'signIn' });
-    } catch (error) {
-      if (version === sessionVersion.current) setStage({ kind: 'failed', error });
-    } finally {
-      restoring.current = false;
-    }
-  }, [api, signedIn]);
+  const start = useCallback(
+    async (automatic = false) => {
+      if (restoring.current) return;
+      restoring.current = true;
+      const version = sessionVersion.current;
+      if (!automatic)
+        setStage((current) => (current.kind === 'loading' ? current : { kind: 'loading' }));
+      try {
+        const person = await withNetworkTimeout(api.restore());
+        if (version !== sessionVersion.current) return;
+        if (person) signedIn(person);
+        else if (api.signedIn) {
+          // A saved token survived, but the profile response body could not be read.
+          setStage({ kind: 'failed', error: new TypeError('Incomplete profile response') });
+        } else setStage({ kind: 'signIn' });
+      } catch (error) {
+        if (version === sessionVersion.current) setStage({ kind: 'failed', error });
+      } finally {
+        restoring.current = false;
+      }
+    },
+    [api, signedIn],
+  );
 
   useEffect(() => {
     void start();
   }, [start]);
 
+  // Native platforms have no browser online event. Retry while the app is in use.
+  useEffect(() => {
+    if (stage.kind !== 'failed' || !isNetworkError(stage.error)) return;
+    const retry = () => {
+      if (AppState.currentState !== 'background') void start(true);
+    };
+    const timer = setTimeout(retry, 5000);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void start(true);
+    });
+    if (Platform.OS === 'web') window.addEventListener('online', retry);
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+      if (Platform.OS === 'web') window.removeEventListener('online', retry);
+    };
+  }, [stage, start]);
+
   const signOut = useCallback(async () => {
     sessionVersion.current++;
     await api.signOut();
+    resumeVisit.current = null;
+    setVisitsPage({ key: 0 });
+    setFinderPath((path) => path.filter((screen) => screen.kind !== 'pushVisit'));
     setStage({ kind: 'signIn' });
   }, [api]);
 
+  const personId = stage.kind === 'visits' ? stage.person.id : undefined;
+  const pushId = finder?.kind === 'pushVisit' ? finder.id : undefined;
   const sessionEnded = useCallback(() => {
+    if (api.signedIn) return;
+    if (personId && pushId) {
+      resumeVisit.current = { personId, id: pushId };
+      setVisitsLogin(true);
+    }
+    setVisitsPage({ key: 0 });
     setFinderPath((path) => path.filter((screen) => screen.kind !== 'pushVisit'));
     setStage({ kind: 'signIn' });
-  }, []);
+  }, [api, personId, pushId]);
 
   // The tabs stay mounted in the background, including any private visit details.
   useEffect(() => {
@@ -379,7 +424,7 @@ export default function App() {
             ) : stage.kind === 'failed' ? (
               <View style={{ padding: 24, gap: 16 }}>
                 <ErrorText>{errorText(stage.error, t)}</ErrorText>
-                <Button label={t.retry} onPress={start} />
+                <Button label={t.retry} onPress={() => void start()} />
               </View>
             ) : (
               <ClientTabPager
