@@ -289,7 +289,13 @@ describe('push with the client emails', () => {
     });
     const after = visitState(visit);
     const before = { ...after, start: new Date(visit.startAt.getTime() - HOUR_MS).toISOString() };
+    // "Waiting for the salon" is delivered only while the salon has yet to accept the visit.
+    const approval = (approvalRequestedAt: Date | null) =>
+      ctx.prisma.appointment.update({ where: { id }, data: { approvalRequestedAt } });
+    await approval(new Date());
     await enqueue('client_awaiting_approval', id);
+    await drain();
+    await approval(null);
     await enqueue('client_reminder_days', id, { startAt: visit.startAt.getTime() });
     await enqueue('client_reminder', id, { startAt: visit.startAt.getTime() });
     await enqueue('client_rescheduled', id);
