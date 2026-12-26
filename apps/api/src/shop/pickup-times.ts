@@ -5,11 +5,10 @@ import {
   datesBetween,
   instantToLocal,
   isSupportedInstant,
+  isoWeekday,
   localToday,
-  parseClock,
   zonedToInstant,
 } from '../scheduling/time';
-import { hoursOn } from '../scheduling/today-hours';
 
 const lead = 30 * 60_000;
 const invalid = () => new AppException(409, 'INVALID_PICKUP_TIME', 'Choose another pickup time');
@@ -46,32 +45,39 @@ export async function pickupTimes(db: Prisma.TransactionClient, salon: Location,
       select: { startAt: true, endAt: true },
     }),
   ]);
-  const closed = blocks.map((b) => ({ start: +b.startAt, end: +b.endAt }));
   const days = datesBetween(first, last)
     .map((date) => {
-      const intervals = hoursOn(
-        date,
-        timezone,
-        staff.map((s) => ({
-          weekly: s.workingHours,
-          overrides: s.overrides.filter((o) => o.date.toISOString().slice(0, 10) === date),
-          off: s.timeOff.map((t) => ({ start: +t.startsAt, end: +t.endsAt })),
-        })),
-        closed,
-      );
+      const weekday = isoWeekday(date);
+      const shifts = staff
+        .map(({ workingHours, overrides, timeOff }) => {
+          const special = overrides.filter((o) => o.date.toISOString().slice(0, 10) === date);
+          const hours = special.length
+            ? special
+            : workingHours.filter((h) => h.weekday === weekday);
+          return { hours, timeOff };
+        })
+        .filter((s) => s.hours.length);
       const slots: { time: string; pickupAt: string }[] = [];
-      for (const interval of intervals) {
-        const end = parseClock(interval.end)!;
-        for (
-          let minute = Math.ceil(parseClock(interval.start)! / 15) * 15;
-          minute < end;
-          minute += 15
-        ) {
-          const instant = zonedToInstant(date, minute, timezone);
-          const local = instantToLocal(instant, timezone);
-          if (instant >= now + lead && local.minute === minute && local.date === date)
-            slots.push({ time: local.time, pickupAt: new Date(instant).toISOString() });
-        }
+      if (!shifts.length) return { date, slots };
+
+      // Work hours are local, but closures and leave are real instants. During the
+      // repeated hour only the first available occurrence of each label is offered.
+      const seen = new Set<number>();
+      const start = zonedToInstant(date, 0, timezone);
+      const end = zonedToInstant(addDays(date, 1), 0, timezone);
+      for (let instant = start; instant < end; instant += 15 * 60_000) {
+        if (instant < now + lead) continue;
+        const { minute, time } = instantToLocal(instant, timezone);
+        if (seen.has(minute) || blocks.some((b) => +b.startAt <= instant && instant < +b.endAt))
+          continue;
+        const open = shifts.some(
+          ({ hours, timeOff }) =>
+            hours.some((h) => h.startMinute <= minute && minute < h.endMinute) &&
+            !timeOff.some((t) => +t.startsAt <= instant && instant < +t.endsAt),
+        );
+        if (!open) continue;
+        seen.add(minute);
+        slots.push({ time, pickupAt: new Date(instant).toISOString() });
       }
       return { date, slots };
     })

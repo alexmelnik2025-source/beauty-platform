@@ -1016,3 +1016,94 @@ it('uses the salon calendar for the last usable day of a LOT', async () => {
   await place(await guest()).expect(409);
   await submit(lotId, 2).expect(409);
 });
+
+it('debits the LOT expiring today in the salon before a later LOT on delivery', async () => {
+  await enableChecks();
+  const today = localToday(Date.now(), 'Europe/Warsaw');
+  const later = await batch('Later', 2);
+  const first = await batch('Today', 2);
+  for (const [id, expiry] of [
+    [later, addDays(today, 30)],
+    [first, today],
+  ] as const) {
+    await ctx.prisma.lot.update({ where: { id }, data: { expiresOn: new Date(expiry) } });
+    await approve(id);
+  }
+  const order = (await place(await guest()).expect(201)).body;
+  await change(order.id, { status: 'accepted' }).expect(200);
+  await change(order.id, ship).expect(200);
+  await change(order.id, { status: 'delivered' }).expect(200);
+  const balances = await ctx.prisma.stockBalance.findMany({ where: { productId } });
+  expect(Object.fromEntries(balances.map((b) => [b.lotId, b.quantity]))).toEqual({
+    [first]: 1,
+    [later]: 2,
+    null: 1,
+  });
+});
+
+it('balances LOTs and pending stock after each of 50 seeded sales, returns and receipts', async () => {
+  const { visit, url } = await makeVisit();
+  await ctx.prisma.appointment.update({ where: { id: visit.id }, data: { status: 'completed' } });
+  const scope = { warehouseId: locationId, sellerId, productId };
+  const id = await batch('Received', 3);
+  const sales: string[] = [];
+  let expected = 5;
+  let seed = 44;
+  for (let i = 0; i < 50; i++) {
+    seed = (seed * 16807) % 2147483647;
+    const action = seed % 3;
+    if (action === 0 && sales.length) {
+      await ctx
+        .http()
+        .delete(url + '/products/' + sales.pop())
+        .set(owner.auth)
+        .expect(200);
+      expected++;
+    } else if (action === 1 && expected > 0) {
+      const { body } = await ctx
+        .http()
+        .post(url + '/products')
+        .set(owner.auth)
+        .send({ productId, quantity: 1 })
+        .expect(201);
+      const sale = body.sales.find((row: { id: string }) => !sales.includes(row.id));
+      sales.push(sale.id);
+      expected--;
+    } else {
+      await ctx
+        .http()
+        .post(base + '/products/' + productId + '/restock')
+        .set(owner.auth)
+        .send({ quantity: 2 })
+        .expect(200);
+      expected += 2;
+      await reconcileLot(ctx.prisma, scope, id, expected);
+    }
+    const row = await ctx.prisma.product.findUniqueOrThrow({
+      where: { id: productId },
+      include: { stockBalances: true },
+    });
+    expect(row.stockQuantity).toBe(expected);
+    expect(row.stockBalances.reduce((sum, b) => sum + b.quantity, 0)).toBe(expected);
+  }
+}, 30_000);
+
+it('assigns the full 100,000 pieces to a LOT and returns them all to review on a zero count', async () => {
+  await ctx
+    .http()
+    .post(base + '/products/' + productId + '/restock')
+    .set(owner.auth)
+    .send({ quantity: 99_995 })
+    .expect(200);
+  const id = await batch('Full', 100_000);
+  const balances = async () =>
+    Object.fromEntries(
+      (await ctx.prisma.stockBalance.findMany({ where: { productId } })).map((b) => [
+        b.lotId,
+        b.quantity,
+      ]),
+    );
+  expect(await balances()).toEqual({ [id]: 100_000, null: 0 });
+  await reconcileLot(ctx.prisma, { warehouseId: locationId, sellerId, productId }, id, 0);
+  expect(await balances()).toEqual({ null: 100_000 });
+});

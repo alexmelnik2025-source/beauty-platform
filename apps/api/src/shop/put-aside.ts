@@ -1,3 +1,4 @@
+import { AppException } from '../common/app-exception';
 import type { CountrySettings, Prisma, ProductReservation } from '../generated/prisma/client';
 import { matchesMarket, purchaseMarket } from './country-settings';
 
@@ -60,7 +61,7 @@ export async function putAside(
   if (!fresh || !matchesMarket(fresh, market)) return null;
   if (fresh.stockQuantity !== null) {
     const held = await heldQuantities(tx, [productId]);
-    const left = fresh.stockQuantity - (held.get(productId) ?? 0);
+    const left = fresh.stockQuantity - (held.get(productId.toLowerCase()) ?? 0);
     if (left < quantity) return { left: Math.max(0, left) };
   }
   // A deferred recommendation can also be consumed by choosing the same item while booking.
@@ -230,6 +231,13 @@ export async function putAsideChosen(
   visit: Visit,
   items: readonly { productId: string; quantity: number }[],
 ): Promise<ChosenProductResult[]> {
+  // PostgreSQL returns lowercase UUIDs, including the keys used by heldQuantities.
+  const productIds = items.map((item) => item.productId.toLowerCase());
+  if (new Set(productIds).size !== items.length) {
+    throw new AppException(400, 'VALIDATION_ERROR', 'Request validation failed', [
+      { path: 'products', message: 'Each product only once' },
+    ]);
+  }
   const market = await purchaseMarket(tx, visit.locationId);
   if (!market) {
     return items.map(({ productId, quantity }) => ({
@@ -238,20 +246,15 @@ export async function putAsideChosen(
       status: 'not_available',
     }));
   }
-  await lockForVisit(
-    tx,
-    visit,
-    items.map((i) => i.productId),
-  );
-  const results = new Map<string, ChosenProductResult>();
+  await lockForVisit(tx, visit, productIds);
+  const results: ChosenProductResult[] = [];
   for (const { productId, quantity } of items) {
     const outcome = await putAside(tx, visit, productId, quantity, market);
     if (!outcome) {
-      results.set(productId, { productId, quantity, status: 'not_available' });
+      results.push({ productId, quantity, status: 'not_available' });
       continue;
     }
-    results.set(
-      productId,
+    results.push(
       'reservation' in outcome
         ? {
             productId,
@@ -264,5 +267,5 @@ export async function putAsideChosen(
         : { productId, quantity, status: 'out_of_stock', left: outcome.left },
     );
   }
-  return items.map((item) => results.get(item.productId)!);
+  return results;
 }
