@@ -1,6 +1,6 @@
 import { expect, it, jest } from '@jest/globals';
 import React, { Children, createElement, isValidElement, type ReactNode } from 'react';
-import { BusinessApi, type StaffAlertSettings } from '../src/api';
+import { ApiError, BusinessApi, type StaffAlertSettings } from '../src/api';
 import { pl } from '../src/locales/pl';
 import { StaffAlertSettingsSection } from '../src/screens/StaffAlertSettingsSection';
 import { NotificationsScreen } from '../src/screens/NotificationsScreen';
@@ -68,19 +68,7 @@ function elements<P>(node: ReactNode, type: React.JSXElementConstructor<P>) {
   });
 }
 
-it('loads server values, saves the changed fields and rereads on a version conflict', async () => {
-  const latest = { ...server, version: 5, lowStock: false };
-  const request = jest
-    .fn(async (_url: string, _init?: RequestInit) => Response.json(server))
-    .mockResolvedValueOnce(Response.json({ accessToken: 'test' }))
-    .mockResolvedValueOnce(Response.json(server))
-    .mockResolvedValueOnce(
-      Response.json({ ...server, version: 4, tillDifferenceGrosze: 1000, noShowRebookOffer: true }),
-    )
-    .mockResolvedValueOnce(Response.json({}, { status: 409 }))
-    .mockResolvedValueOnce(Response.json(latest));
-  const api = new BusinessApi('https://api.test', store, request);
-  await api.verifyCode({ email: 'a@example.com' }, '123456', 'pl');
+function mountSettings(api: BusinessApi) {
   const lock = jest.spyOn(React, 'useRef').mockReturnValue({ current: false });
   const state: unknown[] = [];
   let cursor = 0;
@@ -104,6 +92,73 @@ it('loads server values, saves the changed fields and rereads on a version confl
       errors: elements(tree, ErrorText).map((e) => e.props.children),
     };
   }
+  return {
+    render,
+    restore() {
+      lock.mockRestore();
+      hook.mockRestore();
+    },
+  };
+}
+
+it.each([
+  ['12.5 zł', '20 zł'],
+  ['7 godz.', '4 godz.'],
+])('keeps the original custom value %s available while editing', async (original, preset) => {
+  const api = new BusinessApi('', store);
+  jest
+    .spyOn(api, 'getStaffAlertSettings')
+    .mockResolvedValue({ ...server, awaitingApprovalHours: 7, tillDifferenceGrosze: 1250 });
+  const { render, restore } = mountSettings(api);
+  try {
+    await render().button(words.title).onPress();
+    expect(render().button(original).selected).toBe(true);
+    await render().button(preset).onPress();
+    await render().button(original).onPress();
+    expect(render().button(original).selected).toBe(true);
+  } finally {
+    restore();
+  }
+});
+
+it('resubmits an explicit correction after server validation rejects a switch', async () => {
+  const api = new BusinessApi('', store);
+  jest.spyOn(api, 'getStaffAlertSettings').mockResolvedValue(server);
+  const save = jest
+    .spyOn(api, 'saveStaffAlertSettings')
+    .mockRejectedValueOnce(
+      new ApiError(400, 'invalid', 'VALIDATION_ERROR', [
+        { path: 'noShowRebookOffer', message: 'invalid' },
+      ]),
+    )
+    .mockResolvedValue(server);
+  const { render, restore } = mountSettings(api);
+  try {
+    await render().button(words.title).onPress();
+    render().toggle(words.noShowRebookOffer).onPress!({} as never);
+    await render().button(words.save).onPress();
+    render().toggle(words.noShowRebookOffer).onPress!({} as never);
+    await render().button(words.save).onPress();
+    expect(save).toHaveBeenLastCalledWith('org', 'loc', { version: 3, noShowRebookOffer: false });
+  } finally {
+    restore();
+  }
+});
+
+it('loads server values, saves the changed fields and rereads on a version conflict', async () => {
+  const latest = { ...server, version: 5, lowStock: false };
+  const request = jest
+    .fn(async (_url: string, _init?: RequestInit) => Response.json(server))
+    .mockResolvedValueOnce(Response.json({ accessToken: 'test' }))
+    .mockResolvedValueOnce(Response.json(server))
+    .mockResolvedValueOnce(
+      Response.json({ ...server, version: 4, tillDifferenceGrosze: 1000, noShowRebookOffer: true }),
+    )
+    .mockResolvedValueOnce(Response.json({}, { status: 409 }))
+    .mockResolvedValueOnce(Response.json(latest));
+  const api = new BusinessApi('https://api.test', store, request);
+  await api.verifyCode({ email: 'a@example.com' }, '123456', 'pl');
+  const { render, restore } = mountSettings(api);
   try {
     await render().button(words.title).onPress();
     expect(render().toggle(words.lowStock).accessibilityState?.checked).toBe(true);
@@ -119,6 +174,9 @@ it('loads server values, saves the changed fields and rereads on a version confl
       noShowRebookOffer: true,
       tillDifferenceGrosze: 1000,
     });
+    // Undo a toggle before saving another field. A colleague has since disabled low stock.
+    render().toggle(words.lowStock).onPress!({} as never);
+    render().toggle(words.lowStock).onPress!({} as never);
     render().toggle(words.morningSummary).onPress!({} as never);
     await render().button(words.save).onPress();
     expect(JSON.parse(String(request.mock.calls[3]![1]!.body))).toEqual({
@@ -136,7 +194,6 @@ it('loads server values, saves the changed fields and rereads on a version confl
       ]),
     );
   } finally {
-    lock.mockRestore();
-    hook.mockRestore();
+    restore();
   }
 });
