@@ -23,7 +23,7 @@ import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SmsService } from '../sms/sms.service';
 import { AvailabilityService } from '../scheduling/availability.service';
-import { instantToLocal } from '../scheduling/time';
+import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
 import { AppointmentWriter, slotTaken, timesFor } from './appointment-writer';
 import { renderCodeEmail, renderCodeSms } from './booking-templates';
 import type {
@@ -44,7 +44,6 @@ const CODE_MINUTES = 10;
 const MAX_CODE_SENDS = 3;
 const MAX_CODE_ATTEMPTS = 5;
 const MINUTE_MS = 60_000;
-const DAY_MS = 86_400_000;
 const MANAGE_LINK_DAYS_AFTER_VISIT = 7;
 /** Version of the booking terms text the client accepts. Change it when the text changes. */
 export const BOOKING_TERMS_VERSION = '2026-10-draft';
@@ -874,6 +873,8 @@ export class PublicBookingService {
           select: { birthday: true },
         })
       : null;
+    // Keep pasted names on the same line as the phone in salon notifications.
+    const name = contact.name.replace(/[\r\n\u2028\u2029]+/gu, ' ');
     const customer = await tx.customer.upsert({
       where: {
         organizationId_email: {
@@ -883,7 +884,7 @@ export class PublicBookingService {
       },
       create: {
         organizationId: hold.location.organizationId,
-        name: contact.name,
+        name,
         phone: contact.phone,
         email: contact.email,
         locale: contact.locale,
@@ -892,7 +893,7 @@ export class PublicBookingService {
       },
       // An email that was not confirmed must not rewrite the salon's card of that address.
       update: emailConfirmed
-        ? { name: contact.name, phone: contact.phone, locale: contact.locale, ...wishes }
+        ? { name, phone: contact.phone, locale: contact.locale, ...wishes }
         : {},
     });
     await tx.consentRecord.createMany({
@@ -931,11 +932,15 @@ export class PublicBookingService {
       },
       include: { location: locationWithMenu, service: true, staff: true },
     });
+    const { timezone } = appointment.location;
+    const { date, minute } = instantToLocal(appointment.startAt.getTime(), timezone);
     await tx.appointmentAccessToken.create({
       data: {
         appointmentId: appointment.id,
         tokenHash: hashToken(manageToken),
-        expiresAt: new Date(appointment.startAt.getTime() + MANAGE_LINK_DAYS_AFTER_VISIT * DAY_MS),
+        expiresAt: new Date(
+          zonedToInstant(addDays(date, MANAGE_LINK_DAYS_AFTER_VISIT), minute, timezone),
+        ),
       },
     });
     // "Dodaj produkt do wizyty": put aside before the salon is told (its notification lists them)
