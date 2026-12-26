@@ -753,6 +753,30 @@ describe('cancellation guard: online booking (161b)', () => {
     expect(JSON.stringify(mail)).not.toContain(note);
   });
 
+  it('drops both pending approval emails when the salon approves before delivery', async () => {
+    const outbox = ctx.app.get(OutboxService);
+    await setGuard({ maxNoShows: 1, action: 'approval' });
+    await noShow(ANNA.email, 5);
+    await outbox.drain();
+    ctx.mail.clear();
+    const { res, holdId } = await bookOnline();
+    expect(res.body.appointment.awaitingApproval).toBe(true);
+    const visit = await ctx
+      .http()
+      .get(`${base}/appointments/${holdId}`)
+      .set(owner.auth)
+      .expect(200);
+    await ctx
+      .http()
+      .post(`${base}/appointments/${holdId}/approve`)
+      .set(owner.auth)
+      .send({ version: visit.body.version })
+      .expect(200);
+    await outbox.drain();
+    expect.soft(subjects(ANNA.email)).toEqual(['Wizyta potwierdzona — Barber Centrum']);
+    expect(subjects(owner.email)).not.toContain('Rezerwacja do potwierdzenia — Barber Centrum');
+  });
+
   it('keeps the time of a client marked for approval until the salon accepts the visit', async () => {
     const outbox = ctx.app.get(OutboxService);
     await setGuard({ maxNoShows: 1, action: 'approval' });
