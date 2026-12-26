@@ -810,7 +810,7 @@ export const pl = {
     weeksCount: 'tygodnie: {count}',
     repeatHint: 'Ta sama godzina w każdym tygodniu. Dni, w których są już wizyty, zostaną wolne.',
     seriesAdded: 'Zablokowano {count} razy, co tydzień.',
-    seriesSkipped: 'Zablokowano {count} razy. Te dni zostały wolne, bo są w nich wizyty: {dates}.',
+    seriesSkipped: 'Dodane blokady: {count}. Pominięto z powodu wizyt: {dates}.',
     weekly: 'Co tydzień',
     removeSeries: 'Usuń całą serię',
     removeSeriesAsk: 'Odblokować ten czas we wszystkich tygodniach serii?',
@@ -1749,7 +1749,7 @@ export const pl = {
     ownHint: '{name}: własna cena i czas (puste = jak w usłudze)',
     performers: 'Kto wykonuje',
     inactive: 'nieaktywny',
-    units: { h: 'g', min: 'min' },
+    units: { h: 'godz.', min: 'min' },
     problem: {
       staffPrice: 'Cena — {name}: wpisz np. 90 lub 90,50.',
       staffDuration: 'Czas — {name}: w minutach, co 5 minut (5–480).',
