@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { VisitReservations } from '@/lib/types';
@@ -69,6 +69,11 @@ export function VisitToHand({
       if (action === 'hand-over') onHanded();
     } catch (err) {
       setError({ id: reservationId, text: errorText(t, err) });
+      // Reservations can still be marked reserved after the visit was cancelled.
+      if (action === 'hand-over' && err instanceof ApiError && err.code === 'NOT_COMPLETED') {
+        onHanded();
+        return;
+      }
       const latest = await load();
       if (latest?.reservations.some((r) => r.id === reservationId && r.status === 'handed')) {
         if (action === 'hand-over') setError(null);
