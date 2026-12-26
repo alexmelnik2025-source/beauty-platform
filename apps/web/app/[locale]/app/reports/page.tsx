@@ -1471,7 +1471,9 @@ function Reports() {
                         <table className="report-table">
                           <thead>
                             <tr>
-                              <th scope="col">{t.reports.colName}</th>
+                              <th scope="col" style={{ minWidth: '8em' }}>
+                                {t.reports.colName}
+                              </th>
                               <th scope="col">{t.reports.colCompleted}</th>
                               <th scope="col">{t.reports.colNoShow}</th>
                               <th scope="col">{t.reports.colCancelled}</th>
@@ -1527,7 +1529,9 @@ function Reports() {
                       <table className="report-table">
                         <thead>
                           <tr>
-                            <th scope="col">{t.reports.colClient}</th>
+                            <th scope="col" style={{ minWidth: '8em' }}>
+                              {t.reports.colClient}
+                            </th>
                             <th scope="col">{t.reports.colCompleted}</th>
                             <th scope="col">{t.reports.colRevenue}</th>
                           </tr>
