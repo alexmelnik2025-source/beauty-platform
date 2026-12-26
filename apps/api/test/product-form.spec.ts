@@ -13,7 +13,12 @@ import {
   type SignedInUser,
 } from './helpers';
 import { sampleImage } from './profile-image';
-let ctx: TestContext, owner: SignedInUser, base: string, locationId: string, slug: string;
+let ctx: TestContext,
+  owner: SignedInUser,
+  base: string,
+  orgId: string,
+  locationId: string,
+  slug: string;
 beforeAll(async () => {
   ctx = await createTestApp();
 });
@@ -24,7 +29,7 @@ beforeEach(async () => {
   await resetState(ctx);
   owner = await signUp(ctx, 'pf1@example.org');
   const salon = await createOrgWithLocation(ctx, owner, 'Test studio');
-  ({ locationId, slug } = salon);
+  ({ orgId, locationId, slug } = salon);
   base = '/v1/organizations/' + salon.orgId + '/locations/' + locationId;
   await ctx.prisma.location.update({
     where: { id: locationId },
@@ -253,4 +258,98 @@ it('applies the additive migration to an existing stock row without changing its
     ]);
     await tx.$executeRawUnsafe('DROP SCHEMA pf1_fixture CASCADE');
   });
+});
+
+async function member(role: 'manager' | 'staff') {
+  const user = await signUp(ctx, role + '@example.org');
+  await ctx.prisma.membership.create({
+    data: {
+      organizationId: orgId,
+      userId: user.userId,
+      role,
+      locations: { create: { locationId } },
+    },
+  });
+  return user;
+}
+
+it('keeps the first concurrent edit and rejects publication from the stale copy', async () => {
+  const manager = await member('manager');
+  const draft = await save({ name: 'Clay', status: 'draft', priceGrosze: 100 }).expect(201);
+  const draftId = draft.body.ids[0];
+  const read = async (user: SignedInUser) =>
+    (
+      await ctx
+        .http()
+        .get(base + '/shop/catalog/form')
+        .set(user.auth)
+        .expect(200)
+    ).body.drafts[0];
+  const users = [owner, manager];
+  const copies = await Promise.all(users.map(read));
+  const results = await Promise.all(
+    users.map((user, i) =>
+      ctx
+        .http()
+        .post(base + '/shop/catalog/form')
+        .set(user.auth)
+        .send({ ...copies[i], priceGrosze: 200 + i }),
+    ),
+  );
+  expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  const winner = results.findIndex((r) => r.status === 201);
+  await save({ ...copies[0], status: 'active' }).expect(409);
+  expect(await ctx.prisma.catalogProduct.count()).toBe(0);
+  const current = await read(owner);
+  expect(current).toMatchObject({ draftId, priceGrosze: 200 + winner });
+  await save({ ...current, status: 'active' }).expect(201);
+});
+
+it('denies staff and foreign draft IDs and scopes shared offers and barcodes to the salon', async () => {
+  const staff = await member('staff');
+  const item = { name: 'Clay', status: 'active', priceGrosze: 100, barcode: 'CL-01' };
+  await ctx
+    .http()
+    .post(base + '/shop/catalog/form')
+    .set(staff.auth)
+    .send(item)
+    .expect(403);
+  const other = await signUp(ctx, 'second@example.org');
+  const salon = await createOrgWithLocation(ctx, other, 'Other studio');
+  const path =
+    '/v1/organizations/' + salon.orgId + '/locations/' + salon.locationId + '/shop/catalog/form';
+  const saveOther = (body: object) => ctx.http().post(path).set(other.auth).send(body);
+  const draftId = (await saveOther({ ...item, status: 'draft' }).expect(201)).body.ids[0];
+  const before = await ctx.prisma.product.findUniqueOrThrow({ where: { id: draftId } });
+  await save({ ...item, draftId }).expect(404);
+  await save({ ...item, draftId, status: 'draft' }).expect(404);
+  expect(await ctx.prisma.product.findMany()).toEqual([before]);
+  expect(await ctx.prisma.catalogProduct.count()).toBe(0);
+  await saveOther({ ...item, draftId }).expect(201);
+  const original = await ctx.prisma.product.findUniqueOrThrow({ where: { id: draftId } });
+  const catalogProductId = original.catalogProductId!;
+  const card = await ctx.prisma.catalogProduct.findUniqueOrThrow({
+    where: { id: catalogProductId },
+  });
+  await save({ ...item, catalogProductId, name: 'Changed', priceGrosze: 250 }).expect(201);
+  await save({ ...item, name: 'Other', barcode: 'cl- 01' }).expect(409);
+  expect(await ctx.prisma.catalogProduct.findMany()).toEqual([card]);
+  expect(await ctx.prisma.product.findUnique({ where: { id: draftId } })).toEqual(original);
+  expect(await ctx.prisma.product.findMany({ where: { locationId } })).toMatchObject([
+    { catalogProductId, priceGrosze: 250, barcode: item.barcode, name: item.name },
+  ]);
+});
+
+it('validates names and whole minor units and preserves zero and below-cost prices', async () => {
+  const item = { name: '<b>Clay</b>', status: 'active', priceGrosze: 1, purchasePriceGrosze: 2 };
+  for (const name of [' ', 'x'.repeat(300)]) await save({ ...item, name }).expect(400);
+  for (const priceGrosze of [9999999999, 1.1]) await save({ ...item, priceGrosze }).expect(400);
+  for (const priceGrosze of [0, 1]) {
+    const id = (await save({ ...item, priceGrosze }).expect(201)).body.ids[0];
+    expect(await ctx.prisma.product.findUnique({ where: { id } })).toMatchObject({
+      name: item.name,
+      priceGrosze,
+      purchasePriceGrosze: 2,
+    });
+  }
 });

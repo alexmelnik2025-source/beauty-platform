@@ -9458,6 +9458,8 @@ export interface components {
                 category: "hair_care" | "styling" | "beard" | "skin_care" | "tools" | "accessories" | "gifts" | "other";
                 /** Format: uuid */
                 draftId?: string;
+                /** Format: date-time */
+                draftVersion?: string;
                 /** @enum {string} */
                 status: "draft" | "active";
                 /** Format: uuid */
@@ -19702,6 +19704,8 @@ export interface operations {
                     category?: "hair_care" | "styling" | "beard" | "skin_care" | "tools" | "accessories" | "gifts" | "other";
                     /** Format: uuid */
                     draftId?: string;
+                    /** Format: date-time */
+                    draftVersion?: string;
                     /** @enum {string} */
                     status: "draft" | "active";
                     catalogProductId?: string | null;
