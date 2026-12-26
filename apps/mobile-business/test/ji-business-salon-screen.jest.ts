@@ -12,7 +12,9 @@ import { ApiError, type BusinessApi, type Location } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
 import { maySeeSalon } from '../src/salon';
 import { SalonScreen } from '../src/screens/SalonScreen';
-import { warsaw } from './salonCountries';
+import { createDraftStore, FormDrafts } from '../src/formDrafts';
+import { locationCache } from '../src/screens/MessagesScreen';
+import { warsaw, prague } from './salonCountries';
 
 type Control = {
   children?: ReactNode;
@@ -51,6 +53,15 @@ jest.mock('react-native', () => ({
   ...jest.requireActual<object>('react-native-web'),
   BackHandler: { addEventListener: () => ({ remove: jest.fn() }) },
   useWindowDimensions: () => ({ width: 320, height: 640, scale: 1, fontScale: 2 }),
+  Modal: MockView,
+  Switch: MockText,
+  FlatList: ({
+    data,
+    renderItem,
+  }: {
+    data: unknown[];
+    renderItem: (row: { item: unknown }) => ReactNode;
+  }) => data.map((item) => renderItem({ item })),
   View: MockView,
   ScrollView: MockView,
   Pressable: MockView,
@@ -59,7 +70,10 @@ jest.mock('react-native', () => ({
   ActivityIndicator: () => null,
 }));
 jest.mock('expo-image-picker', () => ({}));
-jest.mock('react-native-safe-area-context', () => ({}));
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaProvider: MockView,
+  SafeAreaView: MockView,
+}));
 
 const { createRoot } = jest.requireActual<{
   createRoot(container: object): { render(node: ReactNode): void; unmount(): void };
@@ -150,8 +164,10 @@ function setup(locale: (typeof locales)[number] = 'pl', role: 'owner' | 'staff' 
   const api = {
     location: jest.fn(async () => location),
     locations: jest.fn(async () => [location]),
-    locationCountries: async () => [warsaw],
-    salonProfileSteps: async () => null,
+    locationCountries: async () => [warsaw, prague],
+    salonProfileSteps: jest
+      .fn<() => Promise<Partial<Record<'services' | 'hours', boolean>> | null>>()
+      .mockResolvedValue(null),
     updateLocation: jest.fn<BusinessApi['updateLocation']>(),
   };
   const onRenamed = jest.fn();
@@ -164,20 +180,27 @@ function setup(locale: (typeof locales)[number] = 'pl', role: 'owner' | 'staff' 
     city: location.city,
     currency: 'PLN',
   };
+  const store = createDraftStore();
+  const leave = jest.fn(() => root.render(null));
   const open = () =>
     act(async () =>
       root.render(
-        createElement(SalonScreen, {
-          api: api as unknown as BusinessApi,
-          locale,
-          t,
-          salon,
-          onRenamed,
-          onBack: jest.fn(),
+        createElement(FormDrafts, {
+          store,
+          children: createElement(SalonScreen, {
+            api: api as unknown as BusinessApi,
+            locale,
+            t,
+            salon,
+            onRenamed,
+            openTeam: leave,
+            openServices: leave,
+            onBack: jest.fn(),
+          }),
         }),
       ),
     );
-  return { api, t, open, onRenamed };
+  return { api, t, open, onRenamed, salon };
 }
 
 it.each(locales)(
@@ -328,3 +351,75 @@ it('checks the server version before retrying a lost save response and avoids a 
     expect.objectContaining({ role: 'status', children: t.salon.saved }),
   );
 });
+
+it('changes the time zone with the country before normalizing a local phone', async () => {
+  const { api, t, open } = setup('en');
+  await open();
+  await press(t.salon.country);
+  await press(t.salon.choiceChange + ': ' + t.salonCountry.location);
+  await press(prague.name);
+  await press('‹ ' + t.navigation.settings);
+  await press(t.navigation.salonDetails);
+  edit(t.salon.phone, '601 123 456');
+  api.updateLocation.mockResolvedValueOnce({
+    ...location,
+    ...prague,
+    name: location.name,
+    phone: '+420601123456',
+  });
+  await press(t.salon.save);
+  expect(api.updateLocation.mock.calls[0]?.[3]).toEqual({
+    country: 'CZ',
+    currency: 'CZK',
+    timezone: 'Europe/Prague',
+    phone: '+420601123456',
+  });
+});
+
+it.each([
+  { bookingTerms: 'Updated terms', privacyPolicy: null, enable: false },
+  { bookingTerms: null, privacyPolicy: 'Updated policy', enable: false },
+  { bookingTerms: null, privacyPolicy: null, enable: true },
+])(
+  'restores booking activation only for unchanged terms ($bookingTerms, $privacyPolicy)',
+  async ({ bookingTerms, privacyPolicy, enable }) => {
+    const { api, t, open, salon } = setup();
+    await open();
+    await press(t.navigation.salonDetails);
+    edit(t.salon.city, 'Łódź');
+    await press('‹ ' + t.navigation.settings);
+    await press(t.salon.online);
+    act(() =>
+      (control(t.salon.online) as { onValueChange: (value: boolean) => void }).onValueChange(true),
+    );
+    await press('‹ ' + t.navigation.settings);
+    await press(t.salon.back);
+    act(() => root.render(null));
+    locationCache.clear(salon);
+    const updated = { ...location, version: 4, bookingTerms, privacyPolicy };
+    api.location.mockResolvedValueOnce(updated);
+    await open();
+    api.updateLocation.mockResolvedValueOnce({ ...updated, city: 'Łódź' });
+    await press(t.salon.save);
+    expect(api.updateLocation.mock.calls[0]?.[3]).toEqual(
+      enable ? { city: 'Łódź', onlineBookingEnabled: true } : { city: 'Łódź' },
+    );
+  },
+);
+
+it.each(['services', 'hours'] as const)(
+  'keeps unsaved details after leaving via the %s setup step',
+  async (step) => {
+    const { api, t, open } = setup();
+    api.salonProfileSteps.mockResolvedValue({ [step]: false });
+    await open();
+    await press(t.navigation.salonDetails);
+    edit(t.salon.city, 'Łódź');
+    await press('‹ ' + t.navigation.settings);
+    await press(t.setup.todoLabel + ' · ' + t.salonProfile[step]);
+    expect(mounted.size).toBe(0);
+    await open();
+    await press(t.navigation.salonDetails);
+    expect(control(t.salon.city)).toMatchObject({ value: 'Łódź' });
+  },
+);
