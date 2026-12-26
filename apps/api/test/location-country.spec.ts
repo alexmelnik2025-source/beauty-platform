@@ -127,6 +127,7 @@ it('keeps mismatches through unrelated edits and lists them only for platform ad
     .expect(200);
   expect(saved.body).toMatchObject({ country: 'PL', currency: 'EUR' });
   const review = '/v1/admin/locations/currency-review';
+  await ctx.http().get(review).expect(401);
   await ctx.http().get(review).set(owner.auth).expect(404);
   expect((await ctx.http().get(review).set(admin.auth).expect(200)).body).toEqual([
     {

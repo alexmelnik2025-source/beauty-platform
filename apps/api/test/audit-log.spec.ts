@@ -129,7 +129,48 @@ describe('Dziennik zmian', () => {
       .send({ name: 'Cudza usługa', durationMinutes: 30, priceGrosze: 1000 })
       .expect(201);
     expect((await log({}, other.auth)).status).toBe(404);
+    const foreign = await ctx.prisma.auditLog.findFirstOrThrow({
+      where: { organizationId: otherOrg.orgId },
+    });
+    await log({ before: foreign.id }).expect(404);
     const mine = await log().expect(200);
     expect(JSON.stringify(mine.body)).not.toContain('Cudza');
   });
+});
+
+it('records a drink menu edit by field name without the supplied values', async () => {
+  await ctx
+    .http()
+    .patch(base)
+    .set(owner.auth)
+    .send({ version: 1, drinkMenu: [{ name: 'Private name' }] })
+    .expect(200);
+  const { body } = await log({ limit: 1 }).expect(200);
+  expect(body.items[0]).toMatchObject({ action: 'location.updated', fields: ['drinkMenu'] });
+  expect(JSON.stringify(body)).not.toContain('Private name');
+});
+
+it('pages by event time even when transactions write out of order or share a timestamp', async () => {
+  const data = {
+    organizationId: orgId,
+    action: 'location.updated',
+    entityType: 'location',
+    entityId: locationId,
+  };
+  const recent = new Date(Date.now() + 2000);
+  const older = new Date(+recent - 1000);
+  const rows = await ctx.prisma.auditLog.createManyAndReturn({
+    data: [recent, recent, older].map((createdAt, i) => ({
+      ...data,
+      createdAt,
+      id: `019bd100-0000-7000-8000-00000000000${i}`,
+    })),
+  });
+  const expected = rows.sort((a, b) => +b.createdAt - +a.createdAt || b.id.localeCompare(a.id));
+  let before: string | undefined;
+  for (const row of expected) {
+    const { body } = await log({ limit: 1, ...(before && { before }) }).expect(200);
+    expect(body.items[0].id).toBe(row.id);
+    before = body.next;
+  }
 });

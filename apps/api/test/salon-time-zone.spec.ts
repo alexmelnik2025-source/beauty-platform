@@ -164,3 +164,78 @@ describe('a salon in another time zone', () => {
     expect(confirmation!.text).not.toMatch(/\b0[789]:00\b/);
   });
 });
+
+it.each([{ country: 'PL', currency: 'PLN' }, { timezone: 'Europe/Warsaw' }])(
+  'preserves the agreed price unit and local time of a future booking on %j',
+  async (fields) => {
+    const start = new Date(zonedToInstant(day, 10 * 60, TZ)).toISOString();
+    const { body: hold } = await ctx
+      .http()
+      .post('/v1/public/locations/' + slug + '/holds')
+      .send({ serviceId, staffId, start })
+      .expect(201);
+    expect(hold).toMatchObject({ time: '10:00', currency: 'TRY' });
+    const path = '/v1/public/holds/' + hold.holdId;
+    await ctx
+      .http()
+      .post(path + '/code')
+      .send({ holdToken: hold.holdToken, ...CLIENT })
+      .expect(202);
+    const code = ctx.mail.lastTo(CLIENT.email)!.text.match(/\b(\d{6})\b/)![1];
+    await ctx
+      .http()
+      .post(path + '/confirm')
+      .send({ holdToken: hold.holdToken, code })
+      .expect(200);
+    const current = await ctx.http().get(base).set(owner.auth).expect(200);
+    const change = await ctx
+      .http()
+      .patch(base)
+      .set(owner.auth)
+      .send({ version: current.body.version, ...fields });
+    const { body: calendar } = await ctx
+      .http()
+      .get(base + '/calendar')
+      .query({ from: day, to: day })
+      .set(owner.auth)
+      .expect(200);
+    expect(calendar.location).toMatchObject({ timezone: TZ, currency: 'TRY' });
+    expect(change.status).toBe(409);
+    expect(change.body.error.code).toBe('FUTURE_APPOINTMENTS');
+    await ctx
+      .http()
+      .patch(base)
+      .set(owner.auth)
+      .send({
+        version: current.body.version,
+        timezone: TZ,
+        country: 'TR',
+        currency: 'TRY',
+        city: 'Istanbul',
+      })
+      .expect(200);
+  },
+);
+
+it('protects an active hold but permits the new market and time zone after expiry', async () => {
+  const start = new Date(zonedToInstant(day, 10 * 60, TZ)).toISOString();
+  const { body: hold } = await ctx
+    .http()
+    .post('/v1/public/locations/' + slug + '/holds')
+    .send({ serviceId, staffId, start })
+    .expect(201);
+  const { body: current } = await ctx.http().get(base).set(owner.auth).expect(200);
+  const change = () =>
+    ctx.http().patch(base).set(owner.auth).send({
+      version: current.version,
+      country: 'PL',
+      currency: 'PLN',
+      timezone: 'Europe/Warsaw',
+    });
+  await change().expect(409);
+  await ctx.prisma.appointment.update({
+    where: { id: hold.holdId },
+    data: { holdExpiresAt: new Date(Date.now() - 1000) },
+  });
+  await change().expect(200);
+});

@@ -213,8 +213,6 @@ export class OrganizationsService {
     for (const slug of candidates) {
       try {
         const location = await this.prisma.$transaction(async (tx) => {
-          // Task 625: a link another salon used before stays with it.
-          if (await tx.locationSlugHistory.findUnique({ where: { slug } })) throw slugTaken();
           const market = await locationMarket(tx, fields.country, fields.currency);
           const created = await tx.location.create({
             data: {
@@ -226,6 +224,9 @@ export class OrganizationsService {
               organizationId: membership.organizationId,
             },
           });
+          // The unique slug write waits for a concurrent rename to commit. Only then
+          // can we see its history entry and roll back a claim on the old link.
+          if (await tx.locationSlugHistory.findUnique({ where: { slug } })) throw slugTaken();
           await saveDrinkMenu(tx, created.id, undefined, fields.drinks);
           assertLegalTexts(null, created, fields);
           await this.audit.record(
@@ -294,6 +295,7 @@ export class OrganizationsService {
           select: {
             country: true,
             currency: true,
+            timezone: true,
             onlineBookingEnabled: true,
             slug: true,
             reminderDaysBefore: true,
@@ -309,17 +311,6 @@ export class OrganizationsService {
             fields.currency ?? before.currency,
           );
         }
-        // Task 625: the old link stays reserved for this salon; another salon's old link is taken.
-        if (before && fields.slug !== undefined && fields.slug !== before.slug) {
-          const old = await tx.locationSlugHistory.findUnique({ where: { slug: fields.slug } });
-          if (old && old.locationId !== locationId) throw slugTaken();
-          if (old) await tx.locationSlugHistory.delete({ where: { slug: fields.slug } });
-          await tx.locationSlugHistory.upsert({
-            where: { slug: before.slug },
-            create: { slug: before.slug, locationId },
-            update: {},
-          });
-        }
         const result = await tx.location.updateMany({
           where: { id: locationId, organizationId: membership.organizationId, version },
           data: { ...fields, version: { increment: 1 } },
@@ -331,6 +322,42 @@ export class OrganizationsService {
             'The location was changed by someone else. Reload and try again',
           );
         }
+        // A visit stores an instant and an amount, but reads its local time and
+        // currency from the location. Do not silently change a live booking.
+        const currencyChanged =
+          fields.currency !== undefined && fields.currency !== before?.currency;
+        if (
+          before &&
+          (currencyChanged ||
+            (fields.timezone !== undefined && fields.timezone !== before.timezone))
+        ) {
+          const zone = fields.timezone ?? before.timezone;
+          const [affected] = await tx.$queryRaw<{ id: string }[]>`
+            SELECT id FROM appointment
+            WHERE location_id = ${locationId}::uuid AND start_at > now()
+              AND (status = 'confirmed' OR (status = 'held' AND hold_expires_at > now()))
+              AND (${currencyChanged}
+                OR start_at AT TIME ZONE ${zone} <> start_at AT TIME ZONE ${before.timezone}
+                OR end_at AT TIME ZONE ${zone} <> end_at AT TIME ZONE ${before.timezone})
+            LIMIT 1`;
+          if (affected)
+            throw new AppException(
+              HttpStatus.CONFLICT,
+              'FUTURE_APPOINTMENTS',
+              'The change would alter the local time or currency of a future booking',
+            );
+        }
+        // Task 625: the old link stays reserved for this salon; another salon's old link is taken.
+        if (before && fields.slug !== undefined && fields.slug !== before.slug) {
+          const old = await tx.locationSlugHistory.findUnique({ where: { slug: fields.slug } });
+          if (old && old.locationId !== locationId) throw slugTaken();
+          if (old) await tx.locationSlugHistory.delete({ where: { slug: fields.slug } });
+          await tx.locationSlugHistory.upsert({
+            where: { slug: before.slug },
+            create: { slug: before.slug, locationId },
+            update: {},
+          });
+        }
         await this.audit.record(
           {
             organizationId: membership.organizationId,
@@ -338,7 +365,7 @@ export class OrganizationsService {
             action: 'location.updated',
             entityType: 'location',
             entityId: locationId,
-            metadata: { fields: Object.keys(fields) },
+            metadata: { fields: Object.keys(input).filter((key) => key !== 'version') },
           },
           tx,
         );
