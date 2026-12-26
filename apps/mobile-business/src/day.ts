@@ -58,6 +58,18 @@ export function dayTitle(date: string, locale: DayLocale): string {
   }).format(new Date(Date.UTC(y, m - 1, d, 12)));
 }
 
+/** "Wt., 15 grudnia" — a chosen day on one line. */
+export function dayLabel(date: string, locale: DayLocale): string {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const text = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date(Date.UTC(y, m - 1, d, 12)));
+  return text.charAt(0).toLocaleUpperCase(INTL_LOCALE[locale]) + text.slice(1);
+}
+
 /** A numeric date for the narrow calendar toolbar. */
 export function calendarDate(date: string, locale: DayLocale): string {
   return new Intl.DateTimeFormat(INTL_LOCALE[locale], {

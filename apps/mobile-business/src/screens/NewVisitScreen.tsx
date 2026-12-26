@@ -36,9 +36,10 @@ import type {
 } from '../api';
 import { ApiError } from '../api';
 import { localToIso } from '../blocks';
-import { addDays, dayTitle, formatPrice } from '../day';
+import { matching } from '../country';
+import { addDays, dayLabel, dayTitle, timeIn } from '../day';
 import { errorText } from '../errors';
-import type { Dictionary } from '../i18n';
+import { fill, type Dictionary } from '../i18n';
 import {
   activeServices,
   checkNewClient,
@@ -49,8 +50,13 @@ import {
   maySearchClients,
   newAppointmentBody,
   newClientErrorField,
+  newClientFrom,
   parseTime,
+  priceLocale,
+  shortPrice,
+  slotShortage,
   staffForService,
+  timesNear,
   walkInDays,
   type ClientProblem,
   type MyRights,
@@ -111,9 +117,13 @@ async function returnToLogin(api: BusinessApi) {
 
 type Client = { id: string; name: string; phone: string | null } | null;
 
+/** Services are searched once the list is longer than this (always, for a time from the calendar). */
+const SEARCH_FROM = 8;
+
 /**
- * "New visit" (task 17a): service → specialist → day and free time (or "the client has already
- * been": today or yesterday, any time) → client (found in the base, or new) → save.
+ * "New visit" (task 17a): service → specialist → day and free time → client → save. Every choice
+ * folds into one line. A time outside working hours and "the client has already been" (today or
+ * yesterday) are under "another time"; the email and the note open under one link.
  * A specialist books only for themselves; the server checks every right and time again.
  */
 export function NewVisitScreen(props: {
@@ -127,6 +137,8 @@ export function NewVisitScreen(props: {
   date: string;
   me: MyRights;
   mineId: string | null;
+  /** The specialist the calendar shows, chosen by itself when they do the service. */
+  staffId?: string | null;
   /**
    * Task 94: a client from the waiting list — service, specialist, day and contacts filled in.
    * Task 223: "Umów ponownie" — the same, with the client from the base and the visit's time.
@@ -154,7 +166,7 @@ export function NewVisitScreen(props: {
   // Rebooking has a customer ID. Waitlist presets only carry the entry's contact fields.
   const source = preset
     ? JSON.stringify([
-        preset.customer ? 'rebook' : 'waitlist',
+        preset.slot ? 'slot' : preset.customer ? 'rebook' : 'waitlist',
         preset.waitlistId,
         preset.serviceId,
         preset.staffId,
@@ -191,7 +203,10 @@ export function NewVisitScreen(props: {
     [availability, staffId, date],
   );
   const suggestedStart = preset?.time && times?.find((slot) => slot.time === preset.time)?.start;
-  const [start, setSlot] = useFormDraft(`${draftKey}start`, suggestedStart ?? '');
+  // null = untouched, so the suggested time still applies; '' = no time is chosen.
+  const [slot, setSlot] = useFormDraft<string | null>(`${draftKey}start`, null);
+  const suggesting = slot === null && !!preset?.time && date === preset.date;
+  const start = slot ?? (suggesting && suggestedStart ? suggestedStart : '');
   const [walkIn, setWalkIn] = useFormDraft(`${draftKey}walkIn`, false);
   const [walkInDay, setWalkInDay] = useFormDraft(`${draftKey}walkInDay`, props.today);
   const [walkInTime, setWalkInTime] = useFormDraft(`${draftKey}walkInTime`, '');
@@ -199,6 +214,11 @@ export function NewVisitScreen(props: {
   /** Task 227: how the walk-in paid (optional). */
   const [paidWith, setPaidWith] = useFormDraft<PaymentMethod | null>(`${draftKey}paidWith`, null);
   const [search, setSearch] = useFormDraft(`${draftKey}search`, '');
+  const [serviceSearch, setServiceSearch] = useState('');
+  /** The time list is open again although a time is chosen. */
+  const [editingTime, setEditingTime] = useState(false);
+  const [otherTime, setOtherTime] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [found, setFound] = useState<CustomerList | null>(null);
   const [searchError, setSearchError] = useState('');
   const [searchRevision, setSearchRevision] = useState(0);
@@ -219,6 +239,12 @@ export function NewVisitScreen(props: {
   const [phone, setPhone] = useFormDraft(`${draftKey}phone`, preset?.client.phone ?? '');
   const [email, setEmail] = useFormDraft(`${draftKey}email`, preset?.client.email ?? '');
   const [note, setNote] = useFormDraft(`${draftKey}note`, '');
+  const [typingClient, setTypingClient] = useFormDraft<boolean | null>(
+    `${draftKey}newClient`,
+    null,
+  );
+  const [focusClient, setFocusClient] = useState<'name' | 'phone' | null>(null);
+  const [details, setDetails] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const clientPanel = useRef<ComponentRef<typeof View>>(null);
   const reduced = useReducedMotion();
@@ -251,6 +277,8 @@ export function NewVisitScreen(props: {
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const searchable = maySearchClients(me);
+  // Contacts from the waiting list or an earlier draft are shown at once.
+  const addingClient = !searchable || (typingClient ?? !!(name || phone));
   const restoreClientId = searchable && !client ? clientId : null;
   const mayMark =
     me.role !== 'staff' ||
@@ -321,18 +349,28 @@ export function NewVisitScreen(props: {
   function setStart(value: string) {
     if (problem === 'time') setProblem(null);
     setOutsideTime('');
+    setEditingTime(false);
     setSlot(value);
+  }
+  /** Another service or person: the time held in the calendar is tried again. */
+  function resetStart() {
+    setStart('');
+    if (preset?.slot && date === preset.date) setSlot(null);
   }
   function chooseOutside(value: string) {
     setProblem(null);
     setTimeError('');
     setSlot('');
+    setOtherTime(true);
     setOutsideTime(value);
   }
+  // The calendar also explains why the held time is too short for the service.
+  const shortSlot = !!preset?.slot && suggesting && !walkIn && !!times && !suggestedStart;
+  const needsSchedule = permitted || shortSlot;
   useEffect(() => {
     setSchedule(null);
     setScheduleError('');
-    if (!permitted || !hasAssignment || walkIn) return;
+    if (!needsSchedule || !hasAssignment || walkIn) return;
     const controller = screenRead(() => setScheduleRevision((r) => r + 1));
     const { signal } = controller;
     void visitRead(
@@ -346,16 +384,32 @@ export function NewVisitScreen(props: {
     return () => {
       controller.abort();
     };
-  }, [api, salon, date, permitted, hasAssignment, walkIn, network, failure, scheduleRevision]);
+  }, [api, salon, date, needsSchedule, hasAssignment, walkIn, network, failure, scheduleRevision]);
 
-  const chooseService = (id: string) => {
+  function chooseService(id: string) {
     setTimeError('');
     setStaffChanged(false);
+    setServiceSearch('');
     setServiceId(id);
-    setStart('');
+    resetStart();
+    if (!id) return;
     const options = staffForService(staff, id, me, mineId);
-    setStaffId(options.length === 1 ? options[0]!.id : '');
-  };
+    const known = [staffId, preset?.staffId, props.staffId].find((person) =>
+      options.some((option) => option.id === person),
+    );
+    setStaffId(known ?? (options.length === 1 ? options[0]!.id : ''));
+  }
+
+  function addClient() {
+    const typed = newClientFrom(search);
+    if (typed.name) setName(typed.name);
+    if (typed.phone) setPhone(typed.phone);
+    if (typed.email) setEmail(typed.email);
+    setProblem(null);
+    setSearch('');
+    setFocusClient(typed.name ? 'phone' : 'name');
+    setTypingClient(true);
+  }
 
   function refreshMismatchedAssignment(error: unknown) {
     if (!(error instanceof ApiError) || error.code !== 'STAFF_SERVICE_MISMATCH') return false;
@@ -449,7 +503,7 @@ export function NewVisitScreen(props: {
     if (client) {
       customer = { id: client.id };
     } else {
-      if (!name.trim() && !phone.trim()) return setProblem('client');
+      if (!addingClient || (!name.trim() && !phone.trim())) return setProblem('client');
       const checked = checkNewClient({ name, phone, email }, dialForTimeZone(props.timeZone));
       if (!checked.ok) return setProblem(checked.problem);
       customer = checked.customer;
@@ -530,6 +584,8 @@ export function NewVisitScreen(props: {
         setError(kind === 'other' ? failure(e) : n.problem.forbidden);
       } else {
         setTimeError(n.problem[kind]);
+        // "The client has already been" is there.
+        if (kind === 'past') setOtherTime(true);
       }
       if (!walkIn && (kind === 'taken' || kind === 'outsideHours' || kind === 'past')) {
         setStart('');
@@ -562,23 +618,48 @@ export function NewVisitScreen(props: {
   // Browser text scaling can differ from the system font scale.
   const [largeText, setLargeText] = useState(false);
   const phoneLabel = `${n.phone} (+${dialForTimeZone(props.timeZone)})`;
+  // Held in the calendar: the person and the time are the title while the service is chosen.
+  const held =
+    !service && preset?.slot && (!staffId || staffId === preset.staffId) ? preset : undefined;
   const heading = (
     <>
+      <Text
+        aria-hidden
+        accessible={false}
+        style={styles.measure}
+        onLayout={({ nativeEvent }) => setLargeText(nativeEvent.layout.height > 32)}
+      >
+        M
+      </Text>
       <View style={styles.row}>
         <Button kind="link" label={n.back} disabled={busy} onPress={onBack} />
       </View>
-      <Heading>{n.title}</Heading>
-      <Text
-        style={styles.section}
-        onLayout={({ nativeEvent }) => setLargeText(nativeEvent.layout.height > 32)}
-      >
-        {n.service}
-      </Text>
+      {held ? (
+        <View>
+          <Heading>
+            {[staff.find((s) => s.id === held.staffId)?.displayName, held.time]
+              .filter(Boolean)
+              .join(' · ')}
+          </Heading>
+          <Text style={styles.muted}>{dayTitle(held.date, props.locale)}</Text>
+        </View>
+      ) : (
+        <Heading>{n.title}</Heading>
+      )}
     </>
   );
   const serviceError = staffChanged && services ? t.services.conflict : undefined;
   const serviceErrorId = useId();
   if (!service) {
+    const offered = held
+      ? services?.filter((s) => s.staffIds.includes(held.staffId!))
+      : (services ?? undefined);
+    const listed =
+      offered &&
+      matching(
+        offered.map((s) => ({ ...s, label: s.name })),
+        serviceSearch,
+      );
     return (
       <FlatList
         key="services"
@@ -588,7 +669,21 @@ export function NewVisitScreen(props: {
         aria-describedby={serviceError ? serviceErrorId : undefined}
         contentContainerStyle={styles.screen}
         keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={<View style={styles.choices}>{heading}</View>}
+        ListHeaderComponent={
+          <View style={styles.choices}>
+            {heading}
+            {held ? null : <Text style={styles.section}>{n.service}</Text>}
+            {offered && offered.length > (held ? 0 : SEARCH_FROM) ? (
+              <FormField
+                accessibilityLabel={n.findService}
+                placeholder={n.findService}
+                value={serviceSearch}
+                onChangeText={setServiceSearch}
+                style={styles.input}
+              />
+            ) : null}
+          </View>
+        }
         ListEmptyComponent={
           servicesError ? (
             <View style={styles.choices}>
@@ -600,7 +695,9 @@ export function NewVisitScreen(props: {
               />
             </View>
           ) : (
-            <Text style={styles.muted}>{services ? n.noServices : t.loading}</Text>
+            <Text style={styles.muted}>
+              {!offered ? t.loading : offered.length ? n.noServiceFound : n.noServices}
+            </Text>
           )
         }
         ListFooterComponent={
@@ -609,12 +706,13 @@ export function NewVisitScreen(props: {
         initialNumToRender={8}
         maxToRenderPerBatch={6}
         windowSize={3}
-        data={services ?? undefined}
+        data={listed}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <Option
             label={item.name}
-            detail={`${item.durationMinutes} ${t.visit.minutes} · ${formatPrice(item.priceGrosze, salon.currency, props.locale)}`}
+            detail={`${item.durationMinutes} ${t.visit.minutes}`}
+            price={shortPrice(item.priceGrosze, salon.currency, props.locale)}
             onPress={() => chooseService(item.id)}
           />
         )}
@@ -633,7 +731,6 @@ export function NewVisitScreen(props: {
           onChange={() => chooseService('')}
         />
       </ChoiceGroup>
-      <Text style={styles.section}>{n.staff}</Text>
     </>
   );
 
@@ -643,7 +740,12 @@ export function NewVisitScreen(props: {
         key="staff"
         contentContainerStyle={styles.screen}
         keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={<View style={styles.choices}>{header}</View>}
+        ListHeaderComponent={
+          <View style={styles.choices}>
+            {header}
+            <Text style={styles.section}>{n.staff}</Text>
+          </View>
+        }
         initialNumToRender={8}
         maxToRenderPerBatch={6}
         windowSize={2}
@@ -661,6 +763,494 @@ export function NewVisitScreen(props: {
       />
     );
   }
+
+  const chosenSlot = times?.find((s) => s.start === start);
+  // A saved time is shown at once and checked when the free times arrive.
+  const chosenTime = customStart
+    ? `${parseTime(outsideTime)} · ${n.outsideWork}`
+    : chosenSlot
+      ? (chosenSlot.label ?? chosenSlot.time)
+      : start && (!times || uncertain)
+        ? timeIn(start, props.timeZone)
+        : suggesting && !times && !outsideTime
+          ? preset.time
+          : null;
+  const timeOpen = !chosenTime || editingTime || !!slotError || !!availabilityError;
+  const otherOpen = otherTime || !!outsideTime;
+  const hasOther = mayMark || !!outside || (permitted && !!scheduleError);
+  const shortage =
+    shortSlot && !otherOpen && preset?.time && staffId === preset.staffId ? preset.time : null;
+  const near = shortage && times ? timesNear(times, shortage) : null;
+
+  function shortageText(time: string) {
+    if (!schedule && !scheduleError) return t.loading;
+    const short =
+      schedule && slotShortage(schedule, staffId, date, time, availability!.durationMinutes);
+    if (!short) return fill(n.slotBusy, { time });
+    return fill(short.endOfShift ? n.shortShift : n.shortGap, {
+      count: String(short.missing),
+      name: specialist!.displayName,
+      time: short.until,
+    });
+  }
+
+  function pickSlot(value: string) {
+    setTimeError('');
+    setStart(value);
+    requestAnimationFrame(() => revealPanel(clientPanel));
+  }
+
+  function changeDay(days: number) {
+    setTimeError('');
+    setDate(addDays(date, days));
+    setStart('');
+  }
+
+  const timeButtons = (list: NonNullable<typeof times>, wide = false) => (
+    <View style={styles.times}>
+      {list.map((s) => (
+        <View
+          key={s.start}
+          style={[styles.timeCell, (wide || largeText || s.label) && styles.wideCell]}
+        >
+          <Pressable
+            accessibilityLabel={s.label ?? s.time}
+            disabled={busy}
+            accessibilityRole="button"
+            aria-pressed={start === s.start}
+            accessibilityState={{ selected: start === s.start }}
+            onPress={() => pickSlot(s.start)}
+            style={[styles.time, start === s.start && styles.timeChosen]}
+          >
+            <Text style={[styles.timeText, start === s.start && { color: colors.card }]}>
+              {s.label ?? s.time}
+            </Text>
+          </Pressable>
+        </View>
+      ))}
+    </View>
+  );
+
+  const walkInCheck = mayMark ? (
+    <Check
+      largeText={largeText}
+      label={n.walkIn}
+      checked={walkIn}
+      disabled={busy}
+      onPress={() => {
+        setTimeError('');
+        setOtherTime(true);
+        setWalkIn(!walkIn);
+        setStart('');
+        setPaid(false);
+      }}
+    />
+  ) : null;
+
+  const walkInFields = (
+    <View style={styles.choices}>
+      {walkInCheck}
+      <Text style={styles.muted}>{n.walkInHint}</Text>
+      <View style={styles.row}>
+        {walkInDays(props.today).map((d, i) => (
+          <Button
+            key={d}
+            disabled={busy}
+            selected={walkInDay === d}
+            kind={walkInDay === d ? 'primary' : 'secondary'}
+            label={i === 0 ? n.today : n.yesterday}
+            onPress={() => {
+              setTimeError('');
+              if (problem === 'time') setProblem(null);
+              setWalkInDay(d);
+            }}
+          />
+        ))}
+      </View>
+      <Text style={styles.label}>{n.startTime}</Text>
+      <FormField
+        editable={!busy}
+        submitAttempt={attempt}
+        error={problem === 'time' ? n.badTime : timeError || undefined}
+        accessibilityLabel={n.startTime}
+        value={walkInTime}
+        inputMode="numeric"
+        maxLength={5}
+        onChangeText={(value) => {
+          setProblem(null);
+          setTimeError('');
+          setWalkInTime(value);
+        }}
+        style={styles.input}
+      />
+      <Check
+        largeText={largeText}
+        label={n.paid}
+        checked={paid}
+        disabled={busy}
+        onPress={() => setPaid(!paid)}
+      />
+      {paid ? (
+        <PaymentMethodPicker t={t} value={paidWith} disabled={busy} onChange={setPaidWith} />
+      ) : null}
+    </View>
+  );
+
+  /** Before or after work, a typed time and "the client has already been". */
+  const otherTimes = (
+    <View style={styles.choices}>
+      {permitted && scheduleError ? (
+        <>
+          <ErrorText>{scheduleError}</ErrorText>
+          <Button
+            kind="secondary"
+            label={t.day.refresh}
+            onPress={() => setScheduleRevision((r) => r + 1)}
+          />
+        </>
+      ) : null}
+      {outside ? (
+        <>
+          <View style={styles.row}>
+            {(
+              [
+                [outside.before, n.beforeWork],
+                [outside.after, n.afterWork],
+              ] as const
+            ).map(([time, label]) =>
+              time ? (
+                <Button
+                  key={label}
+                  kind="secondary"
+                  selected={outsideTime === time}
+                  disabled={busy}
+                  label={label}
+                  onPress={() => {
+                    chooseOutside(time);
+                    setEditingTime(false);
+                    requestAnimationFrame(() => revealPanel(clientPanel));
+                  }}
+                />
+              ) : null,
+            )}
+          </View>
+          <Text style={styles.muted}>
+            {customStart ? parseTime(outsideTime) + ' · ' : ''}
+            {n.outsideWork}
+          </Text>
+          <Text style={styles.label}>{n.startTime}</Text>
+          <FormField
+            editable={!busy}
+            submitAttempt={attempt}
+            error={outsideTime ? slotError : undefined}
+            accessibilityLabel={n.outsideWork}
+            value={outsideTime}
+            inputMode="numeric"
+            maxLength={5}
+            onChangeText={(value) => {
+              // Stay open while the time is being typed.
+              setEditingTime(true);
+              chooseOutside(value);
+            }}
+            onSubmitEditing={() => {
+              if (customStart) setEditingTime(false);
+            }}
+            style={styles.input}
+          />
+        </>
+      ) : null}
+      {walkInCheck}
+    </View>
+  );
+
+  const freeTimeList = (
+    <>
+      <View style={styles.days}>
+        <Button
+          kind="secondary"
+          label="‹"
+          a11yLabel={n.previousDay}
+          disabled={busy || date <= props.today}
+          onPress={() => changeDay(-1)}
+        />
+        <Text style={styles.dayName}>{dayTitle(date, props.locale)}</Text>
+        <Button
+          kind="secondary"
+          label="›"
+          a11yLabel={n.nextDay}
+          disabled={busy}
+          onPress={() => changeDay(1)}
+        />
+      </View>
+      {availabilityError ? (
+        <>
+          <ErrorText>{availabilityError}</ErrorText>
+          <Button
+            kind="secondary"
+            label={t.day.refresh}
+            a11yLabel={`${t.day.refresh}: ${n.time}`}
+            onPress={() => setTimesRevision((r) => r + 1)}
+          />
+        </>
+      ) : !times ? (
+        <Text style={styles.muted}>{t.loading}</Text>
+      ) : times.length === 0 ? (
+        <Text style={styles.muted}>{n.noTimes}</Text>
+      ) : (
+        timeButtons(times)
+      )}
+      {otherOpen ? (
+        otherTimes
+      ) : hasOther ? (
+        <View style={styles.centred}>
+          <Button
+            kind="link"
+            label={n.otherTime}
+            expanded={false}
+            disabled={busy}
+            onPress={() => setOtherTime(true)}
+          />
+        </View>
+      ) : null}
+    </>
+  );
+
+  const timeStep = walkIn ? (
+    walkInFields
+  ) : (
+    <ChoiceGroup
+      label={n.time}
+      error={outside && outsideTime ? undefined : slotError}
+      alertRef={slotAlert}
+    >
+      {!timeOpen ? (
+        <Chosen
+          disabled={busy}
+          label={`${dayLabel(date, props.locale)} · ${chosenTime}`}
+          field={n.time}
+          change={n.change}
+          onChange={() => setEditingTime(true)}
+        />
+      ) : shortage && near ? (
+        <>
+          <Text style={styles.reason}>
+            {shortageText(shortage)}
+            {near.times.length ? ` ${near.earlier ? n.freeEarlier : n.freeLater}` : ''}
+          </Text>
+          {near.times.length ? timeButtons(near.times, true) : null}
+          <View style={styles.centred}>
+            <Button
+              kind="link"
+              label={n.otherTime}
+              expanded={false}
+              disabled={busy}
+              onPress={() => setOtherTime(true)}
+            />
+          </View>
+        </>
+      ) : (
+        freeTimeList
+      )}
+    </ChoiceGroup>
+  );
+
+  const clientSearch = (
+    <>
+      <Text style={styles.fieldLabel}>{n.search}</Text>
+      <FormField
+        editable={!busy}
+        submitAttempt={attempt}
+        error={clientIssue?.problem === 'client' ? n.pickClient : searchError || undefined}
+        accessibilityLabel={n.search}
+        value={search}
+        onFocus={() => setSearchFocused(true)}
+        onBlur={() => setSearchFocused(false)}
+        onChangeText={(value) => {
+          setSearch(value);
+          if (problem === 'client') setProblem(null);
+        }}
+        style={[styles.input, searchFocused && styles.focused]}
+      />
+      {searchError ? (
+        <Button
+          kind="secondary"
+          label={t.day.refresh}
+          onPress={() => setSearchRevision((r) => r + 1)}
+        />
+      ) : null}
+      {query.length === 1 ? <Text style={styles.muted}>{n.searchHint}</Text> : null}
+      {found?.length === 0 ? <Text style={styles.muted}>{n.noResults}</Text> : null}
+      {found?.map((c) => (
+        <Option
+          key={c.id}
+          disabled={busy}
+          label={c.name}
+          detail={c.phone ?? c.email ?? undefined}
+          onPress={() => {
+            setProblem(null);
+            setChosenClient({ id: c.id, name: c.name, phone: c.phone });
+            setClientId(c.id);
+            setSearch('');
+          }}
+        />
+      ))}
+      {/* Also under the matches: another person can have the same name. */}
+      {found || searchError ? (
+        <Button kind="secondary" label={n.addClient} disabled={busy} onPress={addClient} />
+      ) : null}
+    </>
+  );
+
+  const newClientFields = (
+    <View style={styles.fields}>
+      <View style={[styles.row, styles.between]}>
+        <Text style={styles.fieldLabel}>{n.newClient}</Text>
+        {searchable ? (
+          <Button
+            kind="link"
+            label={n.changeClient}
+            disabled={busy}
+            onPress={() => {
+              setProblem(null);
+              setPhoneLookup(null);
+              setTypingClient(false);
+            }}
+          />
+        ) : null}
+      </View>
+      {largeText && <Text style={styles.label}>{n.name}</Text>}
+      <FormField
+        editable={!busy}
+        autoFocus={focusClient === 'name'}
+        submitAttempt={attempt}
+        error={
+          clientIssue?.problem === 'name'
+            ? contactError || n.badName
+            : clientIssue?.problem === 'client'
+              ? n.pickClient
+              : undefined
+        }
+        accessibilityLabel={n.name}
+        placeholder={largeText ? undefined : n.name}
+        value={name}
+        maxLength={100}
+        onChangeText={(value) => {
+          setName(value);
+          // Clearing the fields must not close them.
+          setTypingClient(true);
+          if (problem === 'name' || problem === 'client') setProblem(null);
+        }}
+        style={styles.input}
+      />
+      {largeText && <Text style={styles.label}>{phoneLabel}</Text>}
+      <FormField
+        editable={!busy}
+        autoFocus={focusClient === 'phone'}
+        submitAttempt={attempt}
+        error={clientIssue?.field === 'phone' ? contactError || n.badPhone : phoneFeedback?.error}
+        accessibilityLabel={n.phone}
+        placeholder={largeText ? undefined : phoneLabel}
+        value={phone}
+        inputMode="tel"
+        maxLength={20}
+        onChangeText={(value) => {
+          setPhone(value);
+          setTypingClient(true);
+          setPhoneLookup(null);
+          if (problem === 'phone' || problem === 'client') setProblem(null);
+        }}
+        style={styles.input}
+      />
+      {phoneFeedback?.matches.map((match) => (
+        <Option
+          key={match.id}
+          disabled={busy}
+          label={match.name}
+          detail={match.phone ?? undefined}
+          onPress={() => {
+            setProblem(null);
+            setChosenClient(match);
+            setClientId(match.id);
+            setPhoneLookup(null);
+          }}
+        />
+      ))}
+    </View>
+  );
+
+  const clientStep = client ? (
+    <Chosen
+      disabled={busy}
+      label={client.phone ? `${client.name} · ${client.phone}` : client.name}
+      change={n.changeClient}
+      onChange={() => setClientId(null)}
+    />
+  ) : restoreClientId ? (
+    <View>
+      {clientError ? (
+        <>
+          <ErrorText>{clientError}</ErrorText>
+          <Button
+            kind="secondary"
+            label={t.day.refresh}
+            a11yLabel={`${t.day.refresh}: ${n.client}`}
+            onPress={() => setClientRevision((r) => r + 1)}
+          />
+        </>
+      ) : (
+        <Text style={styles.muted}>{t.loading}</Text>
+      )}
+      <Button kind="link" label={n.changeClient} onPress={() => setClientId(null)} />
+    </View>
+  ) : addingClient ? (
+    newClientFields
+  ) : (
+    clientSearch
+  );
+
+  // An existing client keeps the email on their card.
+  const newContact = !client && !restoreClientId;
+  const detailsOpen = details || !!note || (newContact && !!email);
+  const detailFields = (
+    <View style={styles.fields}>
+      {newContact ? (
+        <>
+          <Text style={styles.label}>{n.email}</Text>
+          <FormField
+            editable={!busy}
+            submitAttempt={attempt}
+            error={clientIssue?.field === 'email' ? contactError || n.badEmail : undefined}
+            accessibilityLabel={n.email}
+            value={email}
+            inputMode="email"
+            autoCapitalize="none"
+            maxLength={254}
+            onChangeText={(value) => {
+              setDetails(true);
+              setEmail(value);
+              if (problem === 'email') setProblem(null);
+            }}
+            style={styles.input}
+          />
+        </>
+      ) : null}
+      {largeText && <Text style={styles.label}>{n.note}</Text>}
+      <FormField
+        editable={!busy}
+        accessibilityLabel={n.note}
+        placeholder={largeText ? undefined : n.note}
+        value={note}
+        maxLength={500}
+        multiline
+        onChangeText={(value) => {
+          setDetails(true);
+          setNote(value);
+        }}
+        style={[styles.input, { minHeight: 64 }]}
+      />
+    </View>
+  );
+
   return (
     <VisitActionLayout
       scrollRef={scroll}
@@ -668,7 +1258,12 @@ export function NewVisitScreen(props: {
       action={
         specialist ? (
           <Button
-            label={saveVisitLabel(n.save, service.priceGrosze, salon.currency, props.locale)}
+            label={saveVisitLabel(
+              n.save,
+              service.priceGrosze,
+              salon.currency,
+              priceLocale(salon.currency, props.locale),
+            )}
             busy={busy}
             disabled={!!restoreClientId || (!walkIn && !times)}
             onPress={() => void save()}
@@ -679,377 +1274,39 @@ export function NewVisitScreen(props: {
     >
       {header}
       {specialist ? (
-        <Chosen
-          disabled={busy}
-          label={specialist.displayName}
-          field={n.staff}
-          change={who.length > 1 ? n.change : null}
-          onChange={() => {
-            setTimeError('');
-            setStaffId('');
-            setStart('');
-          }}
-        />
+        <>
+          <Chosen
+            disabled={busy}
+            label={specialist.displayName}
+            field={n.staff}
+            change={who.length > 1 ? n.change : null}
+            onChange={() => {
+              setTimeError('');
+              setStaffId('');
+              resetStart();
+            }}
+          />
+          {timeStep}
+          <View ref={clientPanel} collapsable={false} style={styles.choices}>
+            {clientStep}
+          </View>
+          {detailsOpen ? (
+            detailFields
+          ) : (
+            <View style={styles.row}>
+              <Button
+                kind="link"
+                label={newContact ? n.more : n.moreNote}
+                expanded={false}
+                disabled={busy}
+                onPress={() => setDetails(true)}
+              />
+            </View>
+          )}
+        </>
       ) : (
         <Text style={styles.muted}>{n.noStaff}</Text>
       )}
-      {/* 3. Day and time */}
-      {specialist ? (
-        <>
-          <View style={styles.panel}>
-            {mayMark ? (
-              <Check
-                largeText={largeText}
-                label={n.walkIn}
-                checked={walkIn}
-                disabled={busy}
-                onPress={() => {
-                  setTimeError('');
-                  setWalkIn(!walkIn);
-                  setStart('');
-                  setPaid(false);
-                }}
-              />
-            ) : null}
-            {walkIn ? (
-              <View style={styles.choices}>
-                <Text style={styles.muted}>{n.walkInHint}</Text>
-                <View style={styles.row}>
-                  {walkInDays(props.today).map((d, i) => (
-                    <Button
-                      key={d}
-                      disabled={busy}
-                      selected={walkInDay === d}
-                      kind={walkInDay === d ? 'primary' : 'secondary'}
-                      label={i === 0 ? n.today : n.yesterday}
-                      onPress={() => {
-                        setTimeError('');
-                        if (problem === 'time') setProblem(null);
-                        setWalkInDay(d);
-                      }}
-                    />
-                  ))}
-                </View>
-                <Text style={styles.label}>{n.startTime}</Text>
-                <FormField
-                  editable={!busy}
-                  submitAttempt={attempt}
-                  error={problem === 'time' ? n.badTime : timeError || undefined}
-                  accessibilityLabel={n.startTime}
-                  value={walkInTime}
-                  inputMode="numeric"
-                  maxLength={5}
-                  onChangeText={(value) => {
-                    setProblem(null);
-                    setTimeError('');
-                    setWalkInTime(value);
-                  }}
-                  style={styles.input}
-                />
-                <Check
-                  largeText={largeText}
-                  label={n.paid}
-                  checked={paid}
-                  disabled={busy}
-                  onPress={() => setPaid(!paid)}
-                />
-                {paid ? (
-                  <PaymentMethodPicker
-                    t={t}
-                    value={paidWith}
-                    disabled={busy}
-                    onChange={setPaidWith}
-                  />
-                ) : null}
-              </View>
-            ) : (
-              <>
-                <Text style={styles.section}>{n.day}</Text>
-                <View style={styles.row}>
-                  <Button
-                    kind="secondary"
-                    label="‹"
-                    a11yLabel={n.previousDay}
-                    disabled={busy || date <= props.today}
-                    onPress={() => {
-                      setTimeError('');
-                      setDate(addDays(date, -1));
-                      setStart('');
-                    }}
-                  />
-                  <Text style={styles.dayName}>{dayTitle(date, props.locale)}</Text>
-                  <Button
-                    kind="secondary"
-                    label="›"
-                    a11yLabel={n.nextDay}
-                    disabled={busy}
-                    onPress={() => {
-                      setTimeError('');
-                      setDate(addDays(date, 1));
-                      setStart('');
-                    }}
-                  />
-                </View>
-                <Text style={styles.section}>{n.time}</Text>
-                <ChoiceGroup
-                  label={n.time}
-                  error={outside && outsideTime ? undefined : slotError}
-                  alertRef={slotAlert}
-                >
-                  {availabilityError ? (
-                    <>
-                      <ErrorText>{availabilityError}</ErrorText>
-                      <Button
-                        kind="secondary"
-                        label={t.day.refresh}
-                        a11yLabel={`${t.day.refresh}: ${n.time}`}
-                        onPress={() => setTimesRevision((r) => r + 1)}
-                      />
-                    </>
-                  ) : !times ? (
-                    <Text style={styles.muted}>{t.loading}</Text>
-                  ) : times.length === 0 ? (
-                    <Text style={styles.muted}>{n.noTimes}</Text>
-                  ) : (
-                    <View style={styles.times}>
-                      {times.map((s) => (
-                        <Pressable
-                          accessibilityLabel={s.label ?? s.time}
-                          key={s.start}
-                          disabled={busy}
-                          accessibilityRole="button"
-                          aria-pressed={start === s.start}
-                          accessibilityState={{ selected: start === s.start }}
-                          onPress={() => {
-                            setProblem(null);
-                            setTimeError('');
-                            setStart(s.start);
-                            requestAnimationFrame(() => revealPanel(clientPanel));
-                          }}
-                          style={[styles.time, start === s.start && styles.timeChosen]}
-                        >
-                          <Text
-                            style={[styles.timeText, start === s.start && { color: colors.card }]}
-                          >
-                            {s.label ?? s.time}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  )}
-                  {scheduleError ? (
-                    <>
-                      <ErrorText>{scheduleError}</ErrorText>
-                      <Button
-                        kind="secondary"
-                        label={t.day.refresh}
-                        onPress={() => setScheduleRevision((r) => r + 1)}
-                      />
-                    </>
-                  ) : null}
-                  {outside ? (
-                    <View style={styles.choices}>
-                      <View style={styles.row}>
-                        {outside.before ? (
-                          <Button
-                            kind="secondary"
-                            selected={outsideTime === outside.before}
-                            disabled={busy}
-                            label={n.beforeWork}
-                            onPress={() => chooseOutside(outside.before!)}
-                          />
-                        ) : null}
-                        {outside.after ? (
-                          <Button
-                            kind="secondary"
-                            selected={outsideTime === outside.after}
-                            disabled={busy}
-                            label={n.afterWork}
-                            onPress={() => chooseOutside(outside.after!)}
-                          />
-                        ) : null}
-                      </View>
-                      <Text style={styles.muted}>
-                        {customStart ? parseTime(outsideTime) + ' · ' : ''}
-                        {n.outsideWork}
-                      </Text>
-                      <Text style={styles.label}>{n.startTime}</Text>
-                      <FormField
-                        editable={!busy}
-                        submitAttempt={attempt}
-                        error={outsideTime ? slotError : undefined}
-                        accessibilityLabel={n.outsideWork}
-                        value={outsideTime}
-                        inputMode="numeric"
-                        maxLength={5}
-                        onChangeText={chooseOutside}
-                        style={styles.input}
-                      />
-                    </View>
-                  ) : null}
-                </ChoiceGroup>
-              </>
-            )}
-          </View>
-
-          {/* 4. Client */}
-          <View ref={clientPanel} collapsable={false} style={styles.panel}>
-            <Text style={styles.section}>{n.client}</Text>
-            {client ? (
-              <Chosen
-                disabled={busy}
-                label={client.phone ? `${client.name} · ${client.phone}` : client.name}
-                change={n.changeClient}
-                onChange={() => setClientId(null)}
-              />
-            ) : restoreClientId ? (
-              <View>
-                {clientError ? (
-                  <>
-                    <ErrorText>{clientError}</ErrorText>
-                    <Button
-                      kind="secondary"
-                      label={t.day.refresh}
-                      a11yLabel={`${t.day.refresh}: ${n.client}`}
-                      onPress={() => setClientRevision((r) => r + 1)}
-                    />
-                  </>
-                ) : (
-                  <Text style={styles.muted}>{t.loading}</Text>
-                )}
-                <Button kind="link" label={n.changeClient} onPress={() => setClientId(null)} />
-              </View>
-            ) : (
-              <>
-                {searchable ? (
-                  <>
-                    <Text style={styles.label}>{n.search}</Text>
-                    <FormField
-                      editable={!busy}
-                      error={searchError || undefined}
-                      accessibilityLabel={n.search}
-                      value={search}
-                      onChangeText={setSearch}
-                      style={styles.input}
-                    />
-                    {searchError ? (
-                      <Button
-                        kind="secondary"
-                        label={t.day.refresh}
-                        onPress={() => setSearchRevision((r) => r + 1)}
-                      />
-                    ) : null}
-                    {search.trim().length > 0 && search.trim().length < 2 ? (
-                      <Text style={styles.muted}>{n.searchHint}</Text>
-                    ) : null}
-                    {found?.length === 0 ? <Text style={styles.muted}>{n.noResults}</Text> : null}
-                    {found?.map((c) => (
-                      <Option
-                        key={c.id}
-                        disabled={busy}
-                        label={c.name}
-                        detail={c.phone ?? c.email ?? undefined}
-                        onPress={() => {
-                          setProblem(null);
-                          setChosenClient({ id: c.id, name: c.name, phone: c.phone });
-                          setClientId(c.id);
-                          setSearch('');
-                        }}
-                      />
-                    ))}
-                  </>
-                ) : null}
-                <View style={styles.clientFields}>
-                  <Text style={styles.label}>{n.newClient}</Text>
-                  {largeText && <Text style={styles.label}>{n.name}</Text>}
-                  <FormField
-                    editable={!busy}
-                    submitAttempt={attempt}
-                    error={
-                      clientIssue?.problem === 'name'
-                        ? contactError || n.badName
-                        : clientIssue?.problem === 'client'
-                          ? n.pickClient
-                          : undefined
-                    }
-                    accessibilityLabel={n.name}
-                    placeholder={largeText ? undefined : n.name}
-                    value={name}
-                    maxLength={100}
-                    onChangeText={(value) => {
-                      setName(value);
-                      if (problem === 'name' || problem === 'client') setProblem(null);
-                    }}
-                    style={styles.input}
-                  />
-                  {largeText && <Text style={styles.label}>{phoneLabel}</Text>}
-                  <FormField
-                    editable={!busy}
-                    submitAttempt={attempt}
-                    error={
-                      clientIssue?.field === 'phone'
-                        ? contactError || n.badPhone
-                        : phoneFeedback?.error
-                    }
-                    accessibilityLabel={n.phone}
-                    placeholder={largeText ? undefined : phoneLabel}
-                    value={phone}
-                    inputMode="tel"
-                    maxLength={20}
-                    onChangeText={(value) => {
-                      setPhone(value);
-                      setPhoneLookup(null);
-                      if (problem === 'phone' || problem === 'client') setProblem(null);
-                    }}
-                    style={styles.input}
-                  />
-                  {phoneFeedback?.matches.map((match) => (
-                    <Option
-                      key={match.id}
-                      disabled={busy}
-                      label={match.name}
-                      detail={match.phone ?? undefined}
-                      onPress={() => {
-                        setProblem(null);
-                        setChosenClient(match);
-                        setClientId(match.id);
-                        setPhoneLookup(null);
-                      }}
-                    />
-                  ))}
-                  <Text style={styles.label}>{n.email}</Text>
-                  <FormField
-                    editable={!busy}
-                    submitAttempt={attempt}
-                    error={clientIssue?.field === 'email' ? contactError || n.badEmail : undefined}
-                    accessibilityLabel={n.email}
-                    value={email}
-                    inputMode="email"
-                    autoCapitalize="none"
-                    maxLength={254}
-                    onChangeText={(value) => {
-                      setEmail(value);
-                      if (problem === 'email') setProblem(null);
-                    }}
-                    style={styles.input}
-                  />
-                </View>
-              </>
-            )}
-          </View>
-          {largeText && <Text style={styles.label}>{n.note}</Text>}
-          <FormField
-            editable={!busy}
-            accessibilityLabel={n.note}
-            placeholder={largeText ? undefined : n.note}
-            value={note}
-            maxLength={500}
-            multiline
-            onChangeText={setNote}
-            style={[styles.input, { minHeight: 64 }]}
-          />
-        </>
-      ) : null}
     </VisitActionLayout>
   );
 }
@@ -1088,18 +1345,22 @@ function Option(props: {
   disabled?: boolean;
   label: string;
   detail?: string;
+  price?: string;
   onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       disabled={props.disabled}
-      accessibilityLabel={props.detail ? `${props.label} · ${props.detail}` : props.label}
+      accessibilityLabel={[props.label, props.detail, props.price].filter(Boolean).join(' · ')}
       onPress={props.onPress}
       style={({ pressed }) => [styles.option, pressed && { opacity: 0.7 }]}
     >
-      <Text style={styles.optionText}>{props.label}</Text>
-      {props.detail ? <Text style={styles.muted}>{props.detail}</Text> : null}
+      <View style={styles.optionName}>
+        <Text style={styles.optionText}>{props.label}</Text>
+        {props.detail ? <Text style={styles.muted}>{props.detail}</Text> : null}
+      </View>
+      {props.price ? <Text style={styles.optionText}>{props.price}</Text> : null}
     </Pressable>
   );
 }
@@ -1113,15 +1374,18 @@ export function Chosen(props: {
 }) {
   return (
     <View style={[styles.option, styles.chosen]}>
-      <Text style={[styles.optionText, { flexShrink: 1 }]}>✓ {props.label}</Text>
+      <Text style={[styles.optionText, styles.chosenText]}>✓ {props.label}</Text>
       {props.change ? (
-        <Button
-          kind="link"
-          label={props.change}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={props.field ? `${props.change}: ${props.field}` : props.change}
+          accessibilityState={{ disabled: props.disabled }}
           disabled={props.disabled}
-          a11yLabel={props.field ? `${props.change}: ${props.field}` : undefined}
           onPress={props.onChange}
-        />
+          style={({ pressed }) => [styles.change, (props.disabled || pressed) && { opacity: 0.6 }]}
+        >
+          <Text style={styles.changeText}>{props.change}</Text>
+        </Pressable>
       ) : null}
     </View>
   );
@@ -1153,8 +1417,10 @@ function Check(props: {
 
 const styles = StyleSheet.create({
   screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 10 },
-  panel: { padding: 14, gap: 10, backgroundColor: colors.card, borderRadius: 16 },
-  clientFields: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line },
+  measure: { position: 'absolute', opacity: 0, fontSize: 18 },
+  fields: { gap: 8 },
+  centred: { alignItems: 'center' },
+  between: { flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   section: {
     marginTop: 4,
@@ -1164,7 +1430,10 @@ const styles = StyleSheet.create({
   },
   label: { fontSize: 13, fontWeight: '700', color: colors.muted },
   muted: { color: colors.muted, fontSize: 15 },
-  dayName: { fontSize: 16, fontWeight: '600', color: colors.ink, flexShrink: 1 },
+  fieldLabel: { marginTop: 4, fontSize: 16, fontWeight: '700', color: colors.ink },
+  reason: { fontSize: 16, color: colors.ink },
+  days: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dayName: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '600', color: colors.ink },
   option: {
     minHeight: 44,
     backgroundColor: colors.card,
@@ -1173,22 +1442,25 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     paddingVertical: 12,
     paddingHorizontal: 16,
-    gap: 2,
-  },
-  chosen: {
-    flexWrap: 'wrap',
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderColor: colors.accent,
+    columnGap: 8,
   },
+  optionName: { flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 0, gap: 2 },
+  chosen: { paddingVertical: 0 },
+  // Large text moves the action to its own line instead of squeezing the choice.
+  chosenText: { flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 0, paddingVertical: 8 },
+  change: { minWidth: 44, minHeight: 44, maxWidth: '100%', justifyContent: 'center' },
+  changeText: { fontSize: 15, fontWeight: '600', color: colors.muted },
   optionText: { fontSize: 16, fontWeight: '600', color: colors.ink },
   choices: { gap: 10 },
   invalidChoices: { borderWidth: 1, borderColor: colors.danger, borderRadius: 12, padding: 8 },
-  times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  times: { flexDirection: 'row', flexWrap: 'wrap', margin: -4 },
+  timeCell: { width: '25%', padding: 4 },
+  wideCell: { width: '50%' },
   time: {
-    maxWidth: '100%',
-    minWidth: 72,
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1229,4 +1501,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     color: colors.ink,
   },
+  focused: { borderColor: colors.ink, borderWidth: 2, padding: 11 },
 });

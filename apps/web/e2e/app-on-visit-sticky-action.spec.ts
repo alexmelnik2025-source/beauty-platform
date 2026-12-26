@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 import { pl } from '../../mobile-business/src/locales/pl';
+import { openDetails } from './new-visit';
 
 const preview = useAuditPreview();
 for (const width of [320, 390]) {
@@ -83,6 +84,7 @@ for (const width of [320, 390]) {
       await button('11:00').click();
       await page.getByLabel(pl.newVisit.search, { exact: true }).fill('Ewa');
       await button('Ewa').click();
+      await openDetails(page, pl.newVisit);
       await page.getByLabel(pl.newVisit.note, { exact: true }).scrollIntoViewIfNeeded();
       expect((await save.boundingBox())!.y).toBe(top);
       await save.click();

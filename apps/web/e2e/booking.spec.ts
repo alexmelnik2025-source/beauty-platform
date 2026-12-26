@@ -2052,7 +2052,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await kasiaApp.getByRole('button', { name: /^Strzyżenie męskie ·/ }).click();
     await expect(kasiaApp.getByText('✓ Kasia')).toBeVisible();
     await expect(kasiaApp.getByRole('button', { name: 'Ola', exact: true })).toHaveCount(0);
-    await expect(kasiaApp.getByLabel('Szukaj: imię, telefon lub e-mail')).toHaveCount(0);
+    await expect(kasiaApp.getByLabel('Klient: imię lub telefon')).toHaveCount(0);
     await expect(kasiaApp.getByLabel('Imię i nazwisko')).toBeVisible();
     await kasiaApp.getByRole('button', { name: '‹ Wróć' }).click();
     await expect(kasiaApp.getByTestId('calendar-date')).toBeVisible();
@@ -2187,8 +2187,9 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       await ownerApp.getByRole('button', { name: 'Następny dzień' }).click();
     }
     await ownerApp.getByRole('button', { name: '20:00', exact: true }).click();
-    await expect(ownerApp.getByLabel('Szukaj: imię, telefon lub e-mail')).toBeVisible();
-    await ownerApp.getByLabel('Imię i nazwisko').fill('Marek Nowicki');
+    await ownerApp.getByLabel('Klient: imię lub telefon').fill('Marek Nowicki');
+    await ownerApp.getByRole('button', { name: '+ Nowy klient', exact: true }).click();
+    await expect(ownerApp.getByLabel('Imię i nazwisko')).toHaveValue('Marek Nowicki');
     await ownerApp.getByLabel('Telefon', { exact: true }).fill('601 202 303');
     await shot(ownerApp, '74a-business-app-new-visit-form');
     await ownerApp.getByRole('button', { name: 'Zapisz wizytę' }).click();

@@ -7,6 +7,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { chosenTime, openOtherTime } from './new-visit';
 
 const url = useAuditPreview();
 const date = '2026-12-16';
@@ -133,6 +134,7 @@ for (const locale of ['pl', 'ru'] as const)
         await button(t.day.actions).click();
         await button(n.title).click();
         await button(/^Strzyżenie ·/).click();
+        await openOtherTime(page, n);
         const input = page.getByRole('textbox', { name: n.outsideWork });
         for (const [label, time] of [
           [n.beforeWork, '08:00'],
@@ -140,6 +142,8 @@ for (const locale of ['pl', 'ru'] as const)
         ] as const) {
           await expectAuditTextFits(button(label));
           await button(label).click();
+          await expect(chosenTime(page, n, time + ' · ' + n.outsideWork)).toBeVisible();
+          await button(n.change + ': ' + n.time).click();
           await expect(button(label)).toHaveAttribute('aria-pressed', 'true');
           await expect(input).toHaveValue(time);
         }

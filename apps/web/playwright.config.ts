@@ -269,6 +269,7 @@ const mockedApps = [
   'nb-business-waitlist-base',
   'nh-salon-services',
   'nk-booking',
+  'new-visit-short',
   'nl-client-visits',
   'nm-market',
   'np-client-salon-page',
