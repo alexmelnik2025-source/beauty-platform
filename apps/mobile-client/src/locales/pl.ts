@@ -252,7 +252,7 @@ export const pl = {
     holdingTime: 'Rezerwujemy godzinę {time}…',
     doneTitleWaiting: 'Rezerwacja wysłana',
     doneLeadWaiting:
-      'Salon potwierdzi wizytę — termin jest już dla Ciebie zarezerwowany. Napiszemy e-mailem, gdy salon ją przyjmie.',
+      'Czeka na potwierdzenie salonu — termin jest zarezerwowany dla Ciebie. Gdy salon potwierdzi wizytę, wyślemy Ci e-mail.',
     title: 'Umów wizytę',
     back: '‹ Wróć',
     otherService: 'Inna usługa lub specjalista',

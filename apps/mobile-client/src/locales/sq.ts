@@ -75,7 +75,7 @@ export const sq: Dictionary = {
   visit: {
     waitingLead: 'Pret konfirmimin e sallonit — ora është mbajtur për ju.',
     back: '‹ Kthehu',
-    coupons: 'Kuponat e mia',
+    coupons: 'Kuponët e mi',
     couponsHint: 'Zgjidhni një kupon për të përfituar ulje në këtë takim.',
     couponUse: 'Përdor',
     couponRemove: 'Mos e përdor',
@@ -240,7 +240,7 @@ export const sq: Dictionary = {
   book: {
     progress: 'Hapi {n} nga {total}',
     chooseMaster: 'Zgjidh specialistin',
-    anyMaster: 'Çdo specialist',
+    anyMaster: 'Cilido specialist',
     earliest: 'Orari më i afërt i lirë',
     yourVisit: 'Vizita jote',
     summary: 'Përmbledhje',
@@ -281,7 +281,7 @@ export const sq: Dictionary = {
     signInLead:
       'Hyni me një kod nga emaili për të parë të gjitha takimet tuaja dhe për t’i ndryshuar në aplikacion.',
     signInButton: 'Hyr te “Takimet e mia”',
-    anyStaff: 'Çdo specialist',
+    anyStaff: 'Cilido specialist',
     anyStaffHint: 'Ora e parë e lirë',
     priceFrom: 'nga {price}',
     allStaff: 'Të gjithë specialistët',
@@ -549,7 +549,7 @@ export const sq: Dictionary = {
       'Mund të hyni në listën e pritjes për deri në 3 data në këtë sallon. Për të zgjedhur një datë tjetër, hiqni njërën te “Takimet e mia”.',
     slotsAvailable: 'Kjo ditë ka tashmë orare të lira — rezervoni një prej tyre.',
     badDay: 'Salloni nuk pranon ende rezervime për këtë ditë.',
-    any: 'çdo specialist',
+    any: 'cilido specialist',
     waiting: 'Në pritje të një orari të lirë',
     notified: 'U lirua një orar — ju dërguam email',
     leave: 'Dil nga lista',
