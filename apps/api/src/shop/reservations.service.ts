@@ -17,7 +17,7 @@ import { AppointmentsService } from '../booking/appointments.service';
 import { NotificationsService } from '../booking/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BaseOrdersService } from './integrations/base-orders.service';
-import { instantToLocal } from '../scheduling/time';
+import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
 import { requirePurchaseMarket } from './country-settings';
 import { heldQuantities, LIVE_VISIT, putAside } from './put-aside';
 import type {
@@ -30,6 +30,19 @@ import type {
 } from './shop.schemas';
 
 export { holdingWhere } from './put-aside';
+
+/** Keep the salon's wall time across clock changes, including sub-minute order timestamps. */
+function expiresAt(
+  start: Date,
+  { timezone, shopReservationDays }: Pick<Location, 'timezone' | 'shopReservationDays'>,
+): number {
+  const { date, minute } = instantToLocal(start.getTime(), timezone);
+  return (
+    zonedToInstant(addDays(date, shopReservationDays), minute, timezone) +
+    start.getUTCSeconds() * 1000 +
+    start.getUTCMilliseconds()
+  );
+}
 
 const tooLate = (): AppException =>
   new AppException(
@@ -668,6 +681,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
    * free again. Run by the outbox timer (and by tests) — idempotent.
    */
   async expireOverdue(now = new Date()): Promise<number> {
+    const location = { select: { shopReservationDays: true, timezone: true } };
     const waiting = await this.prisma.productReservation.findMany({
       where: { status: 'reserved', appointment: { startAt: { lt: now } } },
       select: {
@@ -675,26 +689,22 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
         createdAt: true,
         afterVisitPickup: true,
         appointment: { select: { startAt: true, status: true } },
-        location: { select: { shopReservationDays: true } },
+        location,
       },
     });
-    const DAY = 24 * 60 * 60 * 1000;
     const overdue = waiting
       .filter(
         (r) =>
           r.appointment.status === 'no_show' ||
-          (r.afterVisitPickup ? r.createdAt : r.appointment.startAt).getTime() +
-            r.location.shopReservationDays * DAY <=
+          expiresAt(r.afterVisitPickup ? r.createdAt : r.appointment.startAt, r.location) <=
             now.getTime(),
       )
       .map((r) => r.id);
     const pickups = await this.prisma.shopOrder.findMany({
       where: { status: { in: ['new', 'accepted'] }, pickupAt: { lt: now } },
-      select: { id: true, pickupAt: true, location: { select: { shopReservationDays: true } } },
+      select: { id: true, pickupAt: true, location },
     });
-    const expired = pickups.filter(
-      (o) => o.pickupAt!.getTime() + o.location.shopReservationDays * DAY <= now.getTime(),
-    );
+    const expired = pickups.filter((o) => expiresAt(o.pickupAt!, o.location) <= now.getTime());
     const cancelled = expired.length
       ? (
           await this.prisma.shopOrder.updateMany({
