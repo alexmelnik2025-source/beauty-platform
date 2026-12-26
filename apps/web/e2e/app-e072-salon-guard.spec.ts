@@ -187,11 +187,13 @@ test('manager scrolls 300 marks and loses the list when the location refuses acc
             }
           }
         });
-        return last.count();
+        // More rows below the last one measured move the end further down: scroll until it shows.
+        const box = (await last.count()) ? await last.boundingBox() : null;
+        return box !== null && box.y >= 0 && box.y + box.height <= 740;
       },
       { timeout: 15000 },
     )
-    .toBe(1);
+    .toBe(true);
   await expect(last).toBeInViewport();
   const names = await page.getByText(/^E072 #\d+$/).allTextContents();
   expect(new Set(names).size).toBe(names.length);

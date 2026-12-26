@@ -153,7 +153,9 @@ test('business app: the owner sets the cancellation protection rules', async ({
     await expect(phone.getByText('Zasady ochrony zapisane.')).toBeVisible();
     await phone.getByRole('button', { name: 'Włącz ochronę' }).click();
     await expect(phone.getByText('Ochrona jest włączona.')).toBeVisible();
-    await expect(phone.getByText('• Odwołania lub przeniesienia: 3 w ciągu 14 dni')).toBeVisible();
+    await expect(
+      phone.getByText('• Odwołania lub przeniesienia: 3 · okres (dni): 14'),
+    ).toBeVisible();
     await expect(phone.getByText('• Nieobecności: 2')).toBeVisible();
     await expect(phone.getByText('Co wtedy: Tylko telefonicznie')).toBeVisible();
 

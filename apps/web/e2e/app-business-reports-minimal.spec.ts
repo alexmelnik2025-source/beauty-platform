@@ -288,7 +288,7 @@ for (const width of [320, 390]) {
       await expect(page.getByTestId('report-summary')).toContainText('Выручка от услуг');
       await expect(page.getByRole('img', { name: /1 дек ·/ }).first()).toBeVisible();
       await expect(page.getByTestId('report-open-team')).toContainText('4 мастера');
-      await expect(page.getByTestId('report-open-payments')).toContainText('40 оплат');
+      await expect(page.getByTestId('report-open-payments')).toContainText('40 оплаченных визитов');
       await expect(page.getByTestId('report-open-stock')).toContainText('излишек 42 шт.');
       await expect(page.locator('body')).not.toContainText('2026-12-01');
       for (const [index, title] of [
