@@ -1,6 +1,6 @@
 import { chipStyles } from './chipStyles';
 import { memo, useRef, useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
 import { LANGUAGE_NAMES, LOCALES, type Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
@@ -47,6 +47,7 @@ export const LanguagePicker = memo(function LanguagePicker({
               accessibilityRole="button"
               accessibilityLabel={`${codes[language]} · ${LANGUAGE_NAMES[language]}`}
               accessibilityLanguage={language}
+              {...(Platform.OS === 'web' ? { lang: language } : {})}
               disabled={disabled}
               accessibilityState={{ selected: language === locale, disabled }}
               aria-pressed={language === locale}
