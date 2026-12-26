@@ -220,6 +220,17 @@ describe('visit card', () => {
     expect(formatPrice(4500, 'PLN', 'pl').replace(/\s/g, ' ')).toBe('45,00 zł');
     expect(formatPrice(4500, 'EUR', 'en')).toContain('€45.00');
   });
+
+  it.each(['HUF', 'ALL'])('keeps the hundredths of %s, which Intl rounds to whole units', (c) => {
+    for (const locale of ['pl', 'en', 'uk', 'ru'] as const)
+      for (const amount of [1, 45000, 45050, 45099]) {
+        const price = formatPrice(amount, c, locale);
+        expect(price.match(/\d+/g), `${c} ${locale}: ${price}`).toEqual(
+          (amount / 100).toFixed(2).split('.'),
+        );
+      }
+    expect(formatPrice(45050, 'PLN', 'en').replace(/\s/g, ' ')).toBe('450,50 zł');
+  });
 });
 
 describe('my schedule', () => {

@@ -52,7 +52,9 @@ export function formatPrice(
     style: 'currency',
     currency,
     currencyDisplay: zloty ? 'symbol' : currencyDisplay,
-    ...(zloty && hundredths % 100 === 0 && { minimumFractionDigits: 0 }),
+    // Intl rounds HUF and ALL to whole units, but salon prices are always in hundredths.
+    minimumFractionDigits: zloty && hundredths % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
   });
   if (!Number.isSafeInteger(hundredths) || Math.abs(hundredths) <= 2 ** 32)
     return formatter.format(hundredths / 100);
