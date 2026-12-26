@@ -1,40 +1,20 @@
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { addDays, todayIn, type Locale, type MarketBasket } from '../../api';
+import type { Locale, MarketBasket } from '../../api';
 import { useMarketPrice } from '../../clientMarket';
-import { formatInstant } from '../../format';
 import { fill, type Dictionary } from '../../i18n';
-import { acceptedText, basketParts, totalLabel } from '../../locales/basketParts';
+import { acceptedText, basketParts } from '../../locales/basketParts';
 import { basketWords } from '../../locales/basketWords';
 import { baseName, cartText, marketText } from '../../shop';
 import { Button, colors, Pressable } from '../../ui';
 import { PickupPicker } from '../PickupTime';
 import { useLargeText } from '../useLargeText';
+import { pickupMoment, TimeRow } from './BasketFooter';
 import { ProductPhoto } from './ProductCard';
 import type { SharedBasketView } from './useSharedBasket';
 
 type Copy = { locale: Locale; t: Dictionary };
 type Reason = MarketBasket['unavailable'][number]['reason'];
-
-/** "сегодня, 16:30", on the salon's clock. */
-export function pickupMoment(at: string, timeZone: string, locale: Locale, now = new Date()) {
-  const time = formatInstant(at, locale, {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  });
-  const today = todayIn(timeZone, now);
-  const date = todayIn(timeZone, new Date(at));
-  const words = basketParts[locale];
-  const day =
-    date === today
-      ? words.today
-      : date === addDays(today, 1)
-        ? words.tomorrow
-        : formatInstant(at, locale, { timeZone, weekday: 'short', day: 'numeric', month: 'short' });
-  return day + ', ' + time;
-}
 
 function Salon({ name, address }: { name: string; address: ReactNode }) {
   return (
@@ -71,6 +51,7 @@ export type PartLine = {
   quantity: number;
   price: string;
   warning?: string;
+  sizes?: ReactNode;
   onOpen?: () => void;
   onChange: (next: (quantity: number) => number) => void;
 };
@@ -122,6 +103,7 @@ function Line({ line, salon, locale, busy }: PartLineProps) {
         </View>
       </View>
       {!!line.warning && <Text style={styles.warning}>{line.warning}</Text>}
+      {!!line.sizes && <View style={{ flexBasis: '100%' }}>{line.sizes}</View>}
     </View>
   );
 }
@@ -134,7 +116,8 @@ export function PartCard(props: {
   address: ReactNode;
   lines: PartLine[];
   busy: boolean;
-  due: string;
+  /** Left out where the bar with the button already names the sum. */
+  due?: string;
   children?: ReactNode;
 }) {
   const { locale, salon, lines, busy } = props;
@@ -145,21 +128,18 @@ export function PartCard(props: {
         <Line key={line.id} line={line} salon={salon} locale={locale} busy={busy} />
       ))}
       {props.children}
-      <Row label={basketParts[locale].due} value={props.due} />
+      {props.due !== undefined && <Row label={basketParts[locale].due} value={props.due} />}
     </View>
   );
 }
 
 function Pickup({ part, shared, locale, t }: PickupProps) {
-  const words = basketParts[locale];
   const { slug, name } = part.salon;
   const { at, timezone, lapsed } = part.pickup;
   const [picked, pick] = useState('');
   const refused = shared.badPickup?.slug === slug ? shared.badPickup.attempt : 0;
   // The new time is shown at once; the server's answer decides.
   const time = (shared.busy && picked) || at;
-  const label = time ? words.pickup : words.when;
-  const value = time ? pickupMoment(time, timezone, locale) : words.choose;
   return (
     <View style={{ gap: 8 }}>
       <PickupPicker
@@ -177,20 +157,14 @@ function Pickup({ part, shared, locale, t }: PickupProps) {
           void shared.actions.pickup(slug, next);
         }}
         row={({ expanded, onPress }) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={[label, value, name].join(', ')}
-            accessibilityState={{ expanded, disabled: shared.ordering }}
-            aria-expanded={expanded}
+          <TimeRow
+            locale={locale}
+            salon={name}
+            value={time ? pickupMoment(time, timezone, locale) : undefined}
+            expanded={expanded}
             disabled={shared.ordering}
             onPress={onPress}
-            style={styles.time}
-          >
-            <Text style={{ fontSize: 14.5, color: colors.ink }}>{label}</Text>
-            <Text aria-live="polite" style={[styles.price, { marginLeft: 'auto' }]}>
-              {value} ›
-            </Text>
-          </Pressable>
+          />
         )}
       />
     </View>
@@ -200,10 +174,16 @@ type PickupProps = Copy & { part: MarketBasket['parts'][number]; shared: SharedB
 
 export function SharedParts({
   shared,
+  single,
   onOpen,
   locale,
   t,
-}: Copy & { shared: SharedBasketView; onOpen: (cardId: string, marketOfferId: string) => void }) {
+}: Copy & {
+  shared: SharedBasketView;
+  /** The only salon of the basket: its sum is the total below. */
+  single: boolean;
+  onOpen: (cardId: string, marketOfferId: string) => void;
+}) {
   const marketPrice = useMarketPrice();
   const { basket, actions, ordering } = shared;
   if (!basket) return null;
@@ -217,7 +197,7 @@ export function SharedParts({
           salon={part.salon.name}
           address={[part.salon.addressLine, part.salon.city].filter(Boolean).join(', ')}
           busy={ordering}
-          due={price(part.subtotalGrosze)}
+          due={single ? undefined : price(part.subtotalGrosze)}
           lines={part.items.map((item) => ({
             id: item.marketOfferId,
             name: baseName(item.name, item.variantLabel ?? undefined),
@@ -285,45 +265,6 @@ export function noticeText(code: string, locale: Locale, t: Dictionary) {
   if (code === 'GONE') return words.gone;
   if (code === 'PICKUP_TIME_REQUIRED') return words.chooseTime;
   return code === 'ORDER_TOO_LARGE' ? t.error.generic : words.changed;
-}
-
-/** The bar under the basket: one total and one button for every salon. */
-export function BasketFooter(props: {
-  locale: Locale;
-  total?: { salons: number; amount: string };
-  hint?: string;
-  label: string;
-  disabled?: boolean;
-  busy?: boolean;
-  onPress: () => void;
-}) {
-  const { total, disabled = false, busy = false } = props;
-  return (
-    <View style={[styles.footer, !total && { paddingTop: 13 }]}>
-      {total && (
-        <View accessible style={styles.sum}>
-          <Text style={styles.label}>{totalLabel(props.locale, total.salons)}</Text>
-          <Text style={styles.total}>{total.amount}</Text>
-        </View>
-      )}
-      {!!props.hint && <Text style={styles.label}>{props.hint}</Text>}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={props.label}
-        accessibilityState={{ disabled, busy }}
-        aria-busy={busy}
-        disabled={disabled || busy}
-        onPress={props.onPress}
-        style={({ pressed }) => [
-          styles.go,
-          disabled && { backgroundColor: '#d9d9d6' },
-          (pressed || busy) && { opacity: 0.6 },
-        ]}
-      >
-        <Text style={[styles.goText, disabled && { color: colors.muted }]}>{props.label}</Text>
-      </Pressable>
-    </View>
-  );
 }
 
 /** What was ordered: a card per salon with its time and the sum paid there. */
@@ -422,17 +363,6 @@ const styles = StyleSheet.create({
   symbol: { width: 32, textAlign: 'center', fontSize: 19, color: colors.ink },
   quantity: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   warning: { flexBasis: '100%', fontSize: 13, color: colors.danger },
-  time: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    alignContent: 'center',
-    gap: 6,
-    backgroundColor: quiet,
-    borderRadius: 12,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-  },
   sum: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -443,24 +373,5 @@ const styles = StyleSheet.create({
   },
   label: { flexShrink: 1, fontSize: 15, color: colors.muted },
   value: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  total: { fontSize: 20, fontWeight: '700', color: colors.ink },
   divider: { borderTopWidth: 1, borderColor: colors.soft, marginTop: 12 },
-  footer: {
-    backgroundColor: colors.card,
-    borderTopWidth: 1,
-    borderColor: '#dddddd',
-    paddingHorizontal: 18,
-    paddingBottom: 24,
-    gap: 12,
-  },
-  go: {
-    minHeight: 52,
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  goText: { fontSize: 17, fontWeight: '700', textAlign: 'center', color: colors.card },
 });

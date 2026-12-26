@@ -313,7 +313,10 @@ test('quick taps on the counter all count, and zero removes the salon', async ({
     name: new RegExp('^(' + labels.decrease + '|' + marketText.ru.remove + '): Olejek'),
   });
   for (let i = 0; i < 3; i++) await less.click();
-  await expect(sheet(page).getByText('Всего · 1 салон')).toBeVisible();
+  // One salon: its sum is named once, in the bar with the button.
+  await expect(sheet(page).getByText(words.atSalon, { exact: true })).toBeVisible();
+  await expect(sheet(page).getByText(words.due, { exact: true })).toHaveCount(0);
+  await expect(sheet(page).getByText('270 zł', { exact: true })).toHaveCount(1);
   await expect(sheet(page).getByText(salons[1]!.name)).toHaveCount(0);
 });
 
@@ -421,7 +424,7 @@ test('a guest with one salon still orders with a code from an e-mail', async ({ 
   await button(page, marketWords.ru.allSalons).click();
   await button(page, marketText.ru.add + ': Olejek Przed Golenie, ' + salons[1]!.name).click();
   await button(page, marketText.ru.cart + ', 1').click();
-  await sheet(page).getByRole('button', { name: labels.when, exact: true }).click();
+  await pickupRow(page, 1).click();
   await sheet(page).getByRole('button', { name: /26/ }).click();
   await button(page, '12:00').click();
   await expect(sheet(page).getByRole('textbox', { name: t.signIn.email })).toBeVisible();

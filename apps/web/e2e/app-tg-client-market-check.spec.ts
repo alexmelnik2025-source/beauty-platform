@@ -1,4 +1,4 @@
-import { pickupWords } from '../../mobile-client/src/screens/pickupWords';
+import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import {
@@ -156,7 +156,7 @@ for (const locale of ['ru', 'pl', 'uk', 'en'] as const) {
         const add = page.getByRole('button', { name: words.add + ' · 35' });
         await checkTarget(add);
         await add.press('Enter');
-        await expect(press(labels.remove + ': Mask, Studio Polna')).toBeVisible();
+        await expect(press(labels.remove + ': Mask, B, Studio Polna')).toBeVisible();
       });
       if (locale === 'ru')
         test(
@@ -201,8 +201,8 @@ for (const locale of ['ru', 'pl', 'uk', 'en'] as const) {
             await press(t.retry).click();
             await press(labels.add + ': Oil, Studio Jasna').click();
             await press(labels.cart + ', 1').click();
-            await chooseCartSlot(page, cartText.ru.when);
-            await press(pickupWords.ru.submit).click();
+            await chooseCartSlot(page, 'ru');
+            await press(basketParts.ru.order).click();
             await expect(
               page.getByRole('dialog').getByText(t.shop.soldOut, { exact: true }),
             ).toBeVisible();

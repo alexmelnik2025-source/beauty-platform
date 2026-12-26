@@ -1,3 +1,4 @@
+import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
@@ -6,7 +7,7 @@ import { marketWords } from '../../mobile-client/src/screens/marketWords';
 import { orderWords } from '../../mobile-client/src/screens/orderWords';
 import { pickupWords } from '../../mobile-client/src/screens/pickupWords';
 import { enlargeText } from './app-audit-client-fixture';
-import { recentMarketSalons, cartSlot, salonStock } from './market-fixture';
+import { cartTime, recentMarketSalons, cartSlot, salonStock } from './market-fixture';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -59,6 +60,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         cart = cartText[locale],
         market = marketText[locale],
         pickup = pickupWords[locale],
+        words = basketParts[locale],
         w = orderWords[locale];
       const orders = visitCopy[locale].ordersTab;
       async function open(page: Page) {
@@ -126,22 +128,23 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
               sheet.getByRole('textbox', { name, exact: true }).fill(value);
             if (courier) {
               await tap(button(marketWords[locale].courier));
-              await tap(button(cart.address));
+              // The whole form is open, and the button says what is missing.
+              await expect(button(words.addAddress)).toBeDisabled();
               await fill(t.book.name, 'Jan Nowak');
               await fill(t.book.email, 'jan@example.test');
               await fill(t.shipping.street, 'Polna 1');
               await fill(t.shipping.city, 'Warszawa');
               await fill(t.shipping.postalCode, '00-001');
-              await tap(button(t.book.phone));
+              await expect(button(words.addDetails)).toBeDisabled();
               await fill(t.book.phone, '+48600100200');
             } else {
-              await tap(button(cart.when));
+              await tap(cartTime(page, locale));
               await tap(button(/12/));
               await tap(button(cartSlot.time));
               await fill(t.signIn.email, 'jan@example.test');
             }
             await tap(button(t.signIn.sendCode));
-            const submit = button(courier ? cart.ship : pickup.submit);
+            const submit = button(words.order);
             await fill(t.signIn.code, '111111');
             await tap(submit);
             await expect(sheet.getByRole('alert')).toContainText(t.signIn.badCode);
@@ -154,7 +157,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             await tap(submit);
             if (!courier) {
               await expect(sheet.getByRole('alert')).toContainText(pickup.expired);
-              await expect(submit).toBeDisabled();
+              await expect(button(words.chooseTime)).toBeDisabled();
               await tap(button(/12/));
               await tap(button(next.time));
               await expect(sheet.getByRole('textbox', { name: t.signIn.code })).toHaveValue(
@@ -255,26 +258,24 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await tap(button(market.add + ': Serum, Studio CJ'));
           await tap(button(market.cart + ', 1'));
           const sheet = page.getByRole('dialog');
+          await tap(cartTime(page));
           await expect(sheet.getByText(pickup.empty)).toBeVisible();
           available = true;
           await tap(button(t.retry));
-          await tap(button(cart.when));
           await tap(button(/12/));
           await tap(button(cartSlot.time));
           await tap(button(marketWords[locale].courier));
-          await tap(button(cart.address));
           await sheet.getByLabel(t.shipping.street, { exact: true }).fill('Polna 2');
           const postal = sheet.getByLabel(t.shipping.postalCode, { exact: true });
           await postal.fill('00001');
           await sheet.getByLabel(t.shipping.city, { exact: true }).fill('Warszawa');
-          await tap(button(cart.address));
-          await tap(button(cart.ship));
+          await tap(button(words.order));
           await expect(postal).toHaveAttribute('aria-invalid', 'true');
           await expect(postal).toBeFocused();
           expect(quantities).toEqual([]);
           await postal.fill('00-001');
           await tap(button(cart.increase + ': Serum, Studio CJ'));
-          await tap(button(cart.ship));
+          await tap(button(words.order));
           await expect(sheet.getByRole('alert')).toContainText(t.error.network);
           await tap(button(cart.decrease + ': Serum, Studio CJ'));
           await tap(button(t.retry));

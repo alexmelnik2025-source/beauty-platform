@@ -56,7 +56,9 @@ test('iPhone Intl: Market, product, basket and salon products open with prices',
   const title = page.getByRole('heading', { name: product.name, exact: true });
   await expect(title).toBeVisible();
   await button(cart.pickup).click();
-  await expect(page.getByRole('heading', { name: cart.seller + ' · ' + salon.name })).toBeVisible();
+  await expect(
+    page.getByRole('dialog').getByRole('heading', { name: salon.name, exact: true }),
+  ).toBeVisible();
   await button(cart.close).click();
   await page.getByRole('link', { name: salon.name, exact: true }).click();
   await button(t.shop.title).click();
@@ -209,7 +211,9 @@ for (const locale of auditLocales) {
       await button(/^Serum,/).click();
       await expectFits(heading(product.name));
       await button(cartText[locale].pickup).click();
-      await expect(heading(cartText[locale].seller + ' · ' + salon.name)).toBeVisible();
+      await expect(
+        page.getByRole('dialog').getByRole('heading', { name: salon.name, exact: true }),
+      ).toBeVisible();
       await expect(button(t.shop.bookAndPickUp)).toHaveCount(0);
       await button(cartText[locale].close).click();
       await openSalonProductFromMarket(page, salon.name, t.shop.title, /^Serum,/);

@@ -1,8 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { pl as t } from '../../mobile-client/src/locales/pl';
-import { cartText } from '../../mobile-client/src/shop';
-import { pickupWords } from '../../mobile-client/src/screens/pickupWords';
-import { cartSlot, chooseCartSlot, recentMarketSalons, salonStock } from './market-fixture';
+import { basketParts } from '../../mobile-client/src/locales/basketParts';
+import {
+  cartTime,
+  cartSlot,
+  chooseCartSlot,
+  recentMarketSalons,
+  salonStock,
+} from './market-fixture';
 import { serveApp } from './mobile-app';
 
 for (const width of [320, 390]) {
@@ -75,12 +80,12 @@ for (const width of [320, 390]) {
         await page.getByRole('tab', { name: t.navigation.market, exact: true }).click();
         await button('Dodaj do koszyka: Serum, Studio ED').click();
         await button('Koszyk, 1').click();
-        await chooseCartSlot(page, cartText.pl.when);
-        const submit = button(pickupWords.pl.submit);
+        await chooseCartSlot(page);
+        const submit = button(basketParts.pl.order);
         await submit.click();
         const alert = page.getByRole('dialog').getByRole('alert');
         await expect(alert).toContainText(t.error.network);
-        await button(cartText.pl.when).click();
+        await cartTime(page).click();
         await button(next.time).click();
         await submit.click();
         await expect(alert).toContainText(t.error.generic);
