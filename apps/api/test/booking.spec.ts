@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { timesFor } from '../src/booking/appointment-writer';
+import { AutoCompleteService } from '../src/booking/auto-complete.service';
 import { OutboxService, SimulatedCrash } from '../src/booking/outbox.service';
 import { RateLimiterService } from '../src/common/rate-limiter.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -721,6 +722,220 @@ describe('appointments in the salon', () => {
       (await manual({ start: at(day, 10, 30), allowOutsideHours: true }).expect(409)).body,
       'SLOT_TAKEN',
     );
+  });
+
+  it('reuses the salon client by email without editing the card', async () => {
+    const first = await manual({ customer: CLIENT }).expect(201);
+    const where = { id: first.body.customer.id };
+    const before = await ctx.prisma.customer.findUniqueOrThrow({ where });
+    const next = await manual({
+      start: at(day, 12),
+      customer: { name: 'Typo', phone: '+48600000003', email: CLIENT.email.toUpperCase() },
+    }).expect(201);
+    expect(next.body.customer).toEqual(first.body.customer);
+    expect(await ctx.prisma.customer.findUniqueOrThrow({ where })).toEqual(before);
+  });
+
+  it('concurrent bookings with the same new email share one unchanged client card', async () => {
+    const [first, second] = await Promise.all([
+      manual({ customer: CLIENT }).expect(201),
+      manual({
+        staffId: staffIds[1],
+        start: at(day, 12),
+        customer: { ...CLIENT, name: 'Ania', phone: '+48600000003' },
+      }).expect(201),
+    ]);
+    expect(first.body.customer).toEqual(second.body.customer);
+    expect(await ctx.prisma.customer.count({ where: { organizationId: orgId } })).toBe(1);
+  });
+
+  it('rejects a client selected before the owner erased their card', async () => {
+    const clients = `/v1/organizations/${orgId}/customers`;
+    const { body: card } = await ctx.http().post(clients).set(owner.auth).send(CLIENT).expect(201);
+    await ctx
+      .http()
+      .post(`${clients}/${card.id}/anonymize`)
+      .set(owner.auth)
+      .send({ version: card.version })
+      .expect(200);
+    const refused = await manual({ customer: undefined, customerId: card.id }).expect(409);
+    expectError(refused.body, 'CUSTOMER_ANONYMIZED');
+    expect(await ctx.prisma.appointment.count({ where: { customerId: card.id } })).toBe(0);
+  });
+
+  it('two phones booking one slot save only the winning client', async () => {
+    const responses = await Promise.all([
+      manual({ allowOutsideHours: true }),
+      manual({ allowOutsideHours: true, customer: CLIENT }),
+    ]);
+    expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
+    expectError(responses.find((r) => r.status === 409)!.body, 'SLOT_TAKEN');
+    const winner = responses.find((r) => r.status === 201)!.body;
+    expect(
+      await ctx.prisma.customer.findMany({
+        where: { organizationId: orgId },
+        select: { id: true },
+      }),
+    ).toEqual([{ id: winner.customer.id }]);
+  });
+
+  it('a move racing a new booking keeps exactly one visit at the target time', async () => {
+    const { body: original } = await manual().expect(201);
+    const target = { start: at(day, 12), allowOutsideHours: true };
+    const [move, book] = await Promise.all([
+      ctx
+        .http()
+        .post(`${base}/appointments/${original.id}/reschedule`)
+        .set(owner.auth)
+        .send({ ...target, version: original.version }),
+      manual({ ...target, customer: CLIENT }),
+    ]);
+    expect([
+      [200, 409],
+      [409, 201],
+    ]).toContainEqual([move.status, book.status]);
+    expectError((move.status === 409 ? move : book).body, 'SLOT_TAKEN');
+    expect(
+      await ctx.prisma.appointment.count({
+        where: { staffId: staffIds[0], startAt: new Date(target.start) },
+      }),
+    ).toBe(1);
+    const saved = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: original.id } });
+    expect(saved.startAt.toISOString()).toBe(move.status === 200 ? target.start : original.start);
+  });
+
+  it('reverses payment and checkout tips on no-show and refuses a stale tip', async () => {
+    const start = new Date(Math.floor(Date.now() / 300_000) * 300_000 - 3_600_000).toISOString();
+    const { body: visit } = await manual({ start, alreadyHappened: true }).expect(201);
+    const url = `${base}/appointments/${visit.id}`;
+    const { body: paid } = await ctx
+      .http()
+      .post(url + '/payment')
+      .set(owner.auth)
+      .send({
+        version: visit.version,
+        paid: true,
+        checkout: { method: 'cash', tipGrosze: 500, totalGrosze: 8500 },
+      })
+      .expect(200);
+    expect(paid.paidAt).not.toBeNull();
+    expect(paid.tipGrosze).toBe(500);
+    const stale = await ctx
+      .http()
+      .put(url + '/tip')
+      .set(owner.auth)
+      .send({ version: visit.version, tipGrosze: 1000 })
+      .expect(409);
+    expectError(stale.body, 'VERSION_CONFLICT');
+    const missed = await ctx
+      .http()
+      .post(url + '/status')
+      .set(owner.auth)
+      .send({ version: paid.version, status: 'no_show' })
+      .expect(200);
+    expect(missed.body).toMatchObject({
+      status: 'no_show',
+      paidAt: null,
+      paymentMethod: null,
+      tipGrosze: 0,
+    });
+  });
+
+  it('only cancels an automatically completed visit while unpaid', async () => {
+    const { body: visit } = await manual().expect(201);
+    expect(await ctx.app.get(AutoCompleteService).run(new Date(at(day, 13)))).toBe(1);
+    const url = `${base}/appointments/${visit.id}`;
+    const payment = (version: number, paid: boolean) =>
+      ctx
+        .http()
+        .post(url + '/payment')
+        .set(owner.auth)
+        .send({ version, paid })
+        .expect(200);
+    const cancel = (version: number) =>
+      ctx
+        .http()
+        .post(url + '/cancel')
+        .set(owner.auth)
+        .send({ version, reason: 'Correction' });
+    const paid = await payment(visit.version + 1, true);
+    expectError((await cancel(paid.body.version).expect(409)).body, 'VERSION_CONFLICT');
+    const refunded = await payment(paid.body.version, false);
+    expect((await cancel(refunded.body.version).expect(200)).body.status).toBe('cancelled');
+  });
+
+  it('rejects another salon’s location, staff, service, client and visit without writes', async () => {
+    const otherOwner = await signUp(ctx, 'other@example.com');
+    const other = await createOrgWithLocation(ctx, otherOwner, 'Other');
+    const otherBase = `/v1/organizations/${other.orgId}/locations/${other.locationId}`;
+    const post = (path: string, data: object) =>
+      ctx
+        .http()
+        .post(otherBase + path)
+        .set(otherOwner.auth)
+        .send(data)
+        .expect(201);
+    const service = await post('/services', {
+      name: 'Cut',
+      durationMinutes: 30,
+      priceGrosze: 5000,
+    });
+    const staff = await post('/staff', { displayName: 'Anna', serviceIds: [service.body.id] });
+    const { body: foreign } = await post('/appointments', {
+      serviceId: service.body.id,
+      staffId: staff.body.id,
+      customer: CLIENT,
+      start: at(day, 12),
+      allowOutsideHours: true,
+    });
+    const { body: own } = await manual().expect(201);
+    const snapshot = async () => ({
+      visits: await ctx.prisma.appointment.findMany({
+        orderBy: { id: 'asc' },
+        include: { events: true },
+      }),
+      clients: await ctx.prisma.customer.findMany({ orderBy: { id: 'asc' } }),
+    });
+    const before = await snapshot();
+    const start = at(day, 14);
+    await manual({ start, staffId: staff.body.id }).expect(404);
+    await manual({ start, serviceId: service.body.id }).expect(404);
+    await manual({ start, customer: undefined, customerId: foreign.customer.id }).expect(404);
+    await ctx
+      .http()
+      .post(`${base}/appointments/${own.id}/reschedule`)
+      .set(owner.auth)
+      .send({ version: own.version, start, staffId: staff.body.id })
+      .expect(400);
+    await ctx
+      .http()
+      .get(`/v1/organizations/${orgId}/locations/${other.locationId}/appointments/${foreign.id}`)
+      .set(owner.auth)
+      .expect(404);
+    const url = `${base}/appointments/${foreign.id}`;
+    await ctx.http().get(url).set(owner.auth).expect(404);
+    const { version } = foreign;
+    for (const [action, input] of Object.entries({
+      reschedule: { start },
+      cancel: { reason: 'Change' },
+      approve: {},
+      status: { status: 'no_show' },
+      payment: { paid: true },
+    })) {
+      await ctx
+        .http()
+        .post(`${url}/${action}`)
+        .set(owner.auth)
+        .send({ version, ...input })
+        .expect(404);
+    }
+    await ctx
+      .http()
+      .put(url + '/tip')
+      .set(owner.auth)
+      .send({ version, tipGrosze: 500 })
+      .expect(404);
+    expect(await snapshot()).toEqual(before);
   });
 
   it('stale version → 409; status only after the start', async () => {

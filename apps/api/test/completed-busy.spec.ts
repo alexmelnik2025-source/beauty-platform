@@ -104,6 +104,60 @@ async function cameJustNow(): Promise<{ id: string; start: number }> {
 }
 
 describe('a visit marked "came" keeps the chair until its planned end', () => {
+  it.each(['create', 'reschedule'])(
+    'outside-hours permission cannot override a busy chair on %s',
+    async (action) => {
+      const { start } = await cameJustNow();
+      const appointments = `${base}/appointments`;
+      const create = (time: number) =>
+        ctx
+          .http()
+          .post(appointments)
+          .set(owner.auth)
+          .send({
+            serviceId: shortServiceId,
+            staffId,
+            start: iso(time),
+            allowOutsideHours: true,
+            customer: { name: 'Jan', phone: '+48600000002' },
+          });
+      const inside = start + 60 * MINUTE;
+      if (action === 'create') {
+        expectError((await create(inside).expect(409)).body, 'SLOT_TAKEN');
+      } else {
+        const { body: visit } = await create(start + 180 * MINUTE).expect(201);
+        const refused = await ctx
+          .http()
+          .post(`${appointments}/${visit.id}/reschedule`)
+          .set(owner.auth)
+          .send({ version: visit.version, start: iso(inside), allowOutsideHours: true })
+          .expect(409);
+        expectError(refused.body, 'SLOT_TAKEN');
+        const saved = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } });
+        expect(saved.startAt.toISOString()).toBe(visit.start);
+      }
+    },
+  );
+
+  it('cannot restore a no-show over the walk-in who took the same time', async () => {
+    const { id } = await cameJustNow();
+    const status = (version: number, status: string) =>
+      ctx
+        .http()
+        .post(`${base}/appointments/${id}/status`)
+        .set(owner.auth)
+        .send({ version, status });
+    const visit = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
+    const missed = await status(visit.version, 'no_show').expect(200);
+    await cameJustNow();
+    const refused = await status(missed.body.version, 'completed').expect(409);
+    expectError(refused.body, 'SLOT_TAKEN');
+    expect(await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      status: 'no_show',
+      version: missed.body.version,
+    });
+  });
+
   it('the salon cannot book another client into the rest of it', async () => {
     const { start } = await cameJustNow();
     const res = await ctx
