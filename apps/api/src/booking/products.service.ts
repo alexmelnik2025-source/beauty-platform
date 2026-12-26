@@ -48,6 +48,14 @@ async function lockStock(tx: Prisma.TransactionClient, locationId: string, produ
   return product;
 }
 
+/** The pieces are there, but clients wait for them: the stock is right, the reservations must go. */
+const productReserved = () =>
+  new AppException(
+    HttpStatus.CONFLICT,
+    'PRODUCT_RESERVED',
+    'This product is still reserved for a visit or an open order',
+  );
+
 function afterDelivery(stock: number | null, quantity: number) {
   const total = (stock ?? 0) + quantity;
   if (total > MAX_STOCK) {
@@ -565,9 +573,14 @@ export class ProductsService {
         );
       }
       const held = await heldQuantities(tx, [id]);
-      if (stockQuantity - (held.get(id) ?? 0) < input.quantity) {
-        throw new AppException(HttpStatus.CONFLICT, 'OUT_OF_STOCK', 'Not enough available pieces');
+      if (stockQuantity < input.quantity) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'OUT_OF_STOCK',
+          `Only ${stockQuantity} in stock`,
+        );
       }
+      if (stockQuantity - (held.get(id) ?? 0) < input.quantity) throw productReserved();
       const after = await tx.product.update({
         where: { id },
         data: { stockQuantity: stockQuantity - input.quantity },
@@ -634,13 +647,7 @@ export class ProductsService {
     await this.prisma.$transaction(async (tx) => {
       const { id } = await lockStock(tx, locationId, productId);
       const held = await heldQuantities(tx, [id]);
-      if (held.has(id)) {
-        throw new AppException(
-          HttpStatus.CONFLICT,
-          'PRODUCT_RESERVED',
-          'This product is still reserved for a visit or an open order',
-        );
-      }
+      if (held.has(id)) throw productReserved();
       await tx.product.delete({ where: { id } });
     });
   }

@@ -1185,6 +1185,7 @@ export const en: Dictionary = {
       'All products: price, in stock, runs low at, what to order, the purchase price and how many were sold in 30 days — for ordering from the supplier.',
     stockCsvFailed: 'Could not save the file.',
     outOfStock: 'Not enough units in stock — update the stock level in “Services”.',
+    reserved: 'Clients have pieces of this product reserved. Cancel its reservations first.',
     removeSaleFor: 'Remove product — {name}',
     toHandTitle: 'To hand to the client',
     toHandTotal: 'Total: {amount} — paid at the visit',

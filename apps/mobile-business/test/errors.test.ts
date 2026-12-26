@@ -14,6 +14,12 @@ describe.each(LOCALES)('error messages in %s', (locale) => {
     expect(errorText(new ApiError(500, 'Internal message'), t)).toBe(t.error.generic);
   });
 
+  it('says that clients have the product reserved', () => {
+    expect(errorText(new ApiError(409, 'Internal message', 'PRODUCT_RESERVED'), t)).toBe(
+      t.products.reserved,
+    );
+  });
+
   it('explains a failed network request', () => {
     expect(errorText(new TypeError('Failed to fetch'), t)).toBe(t.error.network);
   });

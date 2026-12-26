@@ -265,8 +265,9 @@ it('lets only one of two write-offs take the last free piece beside a visit rese
   const writeOff = () => post(`${id.toUpperCase()}/write-off`, { quantity: 1 });
   const results = await Promise.all([writeOff(), writeOff()]);
   expect(results.map((res) => res.status).sort()).toEqual([200, 409]);
-  expectError(results.find((res) => res.status === 409)!.body, 'OUT_OF_STOCK');
+  expectError(results.find((res) => res.status === 409)!.body, 'PRODUCT_RESERVED');
   expect(await stock(id)).toBe(2);
+  expectError((await post(`${id}/write-off`, { quantity: 3 }).expect(409)).body, 'OUT_OF_STOCK');
   expect(
     await ctx.prisma.stockMovement.count({ where: { productId: id, kind: 'write_off' } }),
   ).toBe(1);
