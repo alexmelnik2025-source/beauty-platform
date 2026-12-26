@@ -335,6 +335,11 @@ for (const { code, tag, t, name } of locales) {
       );
       await page.goto(app.url + '/b/studio?service=' + id);
       await page.getByRole('button', { name: slot.time, exact: true }).click();
+      await page.getByLabel(t.book.name, { exact: true }).fill('Anna Nowak');
+      await page.getByLabel(t.book.phone, { exact: true }).fill('600100200');
+      await page.getByRole('button', { name: t.book.next, exact: true }).click();
+      // The salon asks nothing else, so the photos are on the summary.
+      await expect(page.getByRole('heading', { name: t.book.summary, exact: true })).toBeVisible();
       await page.getByRole('button', { name: t.wishStep.photosQ }).click();
       const photos = page.getByRole('region', { name: t.wishStep.photosQ });
       const add = photos.getByRole('button', { name: t.wishStep.photosAdd });

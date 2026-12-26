@@ -370,9 +370,9 @@ async function summary(
   if (scenario === 'other') {
     await button(page, 'Zmień').click();
     await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Jan Nowak');
+    await expect(page.getByText(title)).toHaveCount(0);
+    await button(page, 'Dalej').click();
   }
-  await expect(page.getByText(title)).toHaveCount(0);
-  await button(page, 'Dalej').click();
   await expect(button(page, 'Zarezerwuj')).toBeEnabled();
 }
 
@@ -546,7 +546,6 @@ for (const same of [true, false]) {
 for (const field of ['Imię i nazwisko', 'Telefon']) {
   test('VF4: keep available quantities after editing ' + field, async ({ page }) => {
     const orders = await selectPairs(page);
-    await button(page, '‹ Wróć').click();
     await button(page, 'Zmień').click();
     await page
       .getByLabel(field, { exact: true })
@@ -568,7 +567,6 @@ test('VF4: contact edit keeps both pairs through a catalog failure and retry wit
   page,
 }) => {
   const orders = await selectPairs(page);
-  await button(page, '‹ Wróć').click();
   await button(page, 'Zmień').click();
   await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Jan Kowalski');
   await page.route(shopUrl, (r) => r.abort('connectionreset'), { times: 1 });

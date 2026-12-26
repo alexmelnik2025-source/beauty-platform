@@ -79,7 +79,6 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           const edit = button(b.editContact);
           await target(edit);
           await expect(edit).toHaveText('');
-          await next.click();
           const reserve = button(b.reserve);
           await expect(page.getByText(b.whoIsComing, { exact: true })).toHaveCount(0);
           await expect(edit).toHaveText('');
@@ -147,9 +146,10 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             guest ? t.visit.slotTaken : b.HOLD_EXPIRED,
           );
           await button(slot.time).click();
-          await expect(field(b.name)).toHaveValue('Maria Kowalska');
-          await expect(phone).toHaveValue(guest ? '602303404' : '601202303');
-          await next.click();
+          await expect(page.getByText('Maria Kowalska', { exact: true })).toBeVisible();
+          await expect(
+            page.getByText(guest ? '602303404' : '601202303', { exact: true }),
+          ).toBeVisible();
           if (width === 320) {
             await page.route(
               confirm,

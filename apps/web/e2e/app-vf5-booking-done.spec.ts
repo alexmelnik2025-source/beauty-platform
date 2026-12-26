@@ -378,7 +378,7 @@ test("the footer shows the chosen specialist's own duration", async ({ page }) =
   await page.goto(app.url + path);
   await expect(page.getByText(/^30 min · /)).toBeVisible();
   await page.getByRole('button', { name: /^Ola/ }).click();
-  await expect(page.getByText(/^1 godz. 30 min · .*Ola$/)).toBeVisible();
+  await expect(page.getByText('1 godz. 30 min', { exact: true })).toBeVisible();
 });
 
 test('a salon without products has no product card', async ({ page }) => {

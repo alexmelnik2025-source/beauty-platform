@@ -135,7 +135,6 @@ test('leaving the booking during the first upload skips the remaining photo', as
   await expect(choice).toHaveAttribute('aria-pressed', 'true');
   await choice.press('Space');
   await expect(choice).toHaveAttribute('aria-pressed', 'false');
-  await button(pl.book.back).click();
   await button(pl.wishStep.photosQ).click();
 
   const chooser = page.waitForEvent('filechooser');
@@ -155,7 +154,7 @@ test('leaving the booking during the first upload skips the remaining photo', as
   try {
     await expect.poll(() => uploads).toBe(1);
     await page.getByRole('button', { name: pl.book.back, exact: true }).click();
-    await expect(page.getByRole('button', { name: slot.time, exact: true })).toBeVisible();
+    await expect(page.getByLabel(pl.book.phone, { exact: true })).toBeVisible();
   } finally {
     release();
   }

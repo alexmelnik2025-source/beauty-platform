@@ -203,7 +203,6 @@ export const en: Dictionary = {
   wishStep: {
     bookingMood: { chat: 'Chat', quiet: 'Stay quiet', relax: 'Relax' },
     skip: 'Skip',
-    bookingProgress: 'Step {n} of 5',
     badChoice: 'Choose one of the available answers.',
     badNote: 'Keep your note to 200 characters.',
     title: 'Your wishes',
@@ -233,7 +232,7 @@ export const en: Dictionary = {
     photosKeptUntil: 'We delete the photos on {date}.',
   },
   book: {
-    progress: 'Step {n} of 4',
+    progress: 'Step {n} of {total}',
     chooseMaster: 'Choose a specialist',
     anyMaster: 'Any specialist',
     earliest: 'Earliest available time',
@@ -316,9 +315,6 @@ export const en: Dictionary = {
     salonClosed: 'This salon is not taking online bookings right now.',
     changeTime: 'Change',
     stepService: 'Service',
-    stepStaff: 'Specialist',
-    stepTime: 'Time',
-    stepDetails: 'Details',
     otherServices: 'Other',
     HOLD_EXPIRED: 'Ten minutes have passed and the time was released. Choose a time again.',
     TOO_MANY_ATTEMPTS: 'Too many attempts. Choose a time again.',

@@ -177,6 +177,9 @@ test('checks the photo size locally and aborts the current upload on leaving', a
     };
   });
   await page.getByRole('button', { name: slot.time, exact: true }).click();
+  await page.getByLabel(pl.book.name, { exact: true }).fill('Anna Nowak');
+  await page.getByLabel(pl.book.phone, { exact: true }).fill('600100200');
+  await page.getByRole('button', { name: pl.book.next, exact: true }).click();
   await page.getByRole('button', { name: w.photosQ }).click();
   const photos = page.getByRole('region', { name: w.photosQ });
   await enlargeText(photos.getByRole('heading'));

@@ -70,11 +70,11 @@ function button(label: string) {
 }
 
 it.each(LOCALES)(
-  'marks the active step and labels both navigation actions in %s',
+  'shows only the step number and title and labels both navigation actions in %s',
   async (locale) => {
     const t = DICTIONARIES[locale].book;
     const close = visitProductsWords[locale].close;
-    const progress = fill(t.progress, { n: '2' });
+    const progress = fill(t.progress, { n: '2', total: '4' });
     const onBack = jest.fn(),
       onClose = jest.fn();
     const props = { title: t.title, back: t.back, close, onBack, onClose, busy: false };
@@ -82,10 +82,6 @@ it.each(LOCALES)(
       h(StepHeader, {
         ...props,
         progress,
-        steps: [
-          { label: t.chooseMaster, current: false },
-          { label: t.yourVisit, current: true },
-        ],
       }),
     );
     expect(texts()).toEqual(
@@ -97,19 +93,9 @@ it.each(LOCALES)(
           children: t.title,
         }),
         expect.objectContaining({ 'aria-live': 'polite', children: progress }),
-        expect.objectContaining({
-          children: t.chooseMaster,
-          'aria-current': undefined,
-          accessibilityState: { selected: false },
-        }),
-        expect.objectContaining({
-          children: t.yourVisit,
-          'aria-current': 'step',
-          accessibilityState: { selected: true },
-        }),
       ]),
     );
-    expect(labels()).toContain('×');
+    expect(labels()).toEqual([t.back, progress, '×', t.title]);
     expect(button(t.back).onPress).toBe(onBack);
     expect(button(close).onPress).toBe(onClose);
     await render(h(StepHeader, { ...props, busy: true }));
@@ -135,6 +121,9 @@ it.each(LOCALES)(
     await render(h(StepFooter, { ...props, service: 'Cut', disabled: true }));
     expect(labels()).toEqual([price, 'Cut', '45 min', t.next]);
     expect(button(t.next).disabled).toBe(true);
+    await render(h(StepFooter, { ...props, service: 'Cut', onNext: undefined }));
+    expect(labels()).toEqual([price, 'Cut', '45 min']);
+    expect(Pressable).not.toHaveBeenCalled();
     const priceLabel = oldPrice + ' → ' + price;
     await render(
       h(StepFooter, { ...props, paymentHint: t.salonPayment, oldPrice, priceLabel, busy: true }),

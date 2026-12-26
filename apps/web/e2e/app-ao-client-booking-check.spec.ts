@@ -75,11 +75,11 @@ for (const width of [320, 390]) {
       await page.getByRole('button', { name: t.retry }).click();
       await page.getByRole('button', { name: /^Dowolny mistrz,/ }).click();
       await fits(page.locator('[aria-live="polite"]').filter({ hasText: b.noSlotsAtAll }), width);
-      await expect(page.getByRole('button', { name: b.next, exact: true })).toBeDisabled();
+      await expect(page.getByRole('button', { name: b.next, exact: true })).toHaveCount(0);
       await expect(page.getByRole('alert')).toHaveCount(0);
     });
 
-    test('one current step and one confirmation for two rapid taps', async ({ page }) => {
+    test('numbered steps and one confirmation for two rapid taps', async ({ page }) => {
       const { path, slot, service, staff } = await mockBookingSteps(page, '11:00', {
         mood: false,
         note: false,
@@ -113,19 +113,21 @@ for (const width of [320, 390]) {
       await page.goto(app.url + path);
       const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
       const footer = page.getByTestId('booking-step-footer');
-      async function step(label: string, title: string) {
-        const current = page.locator('[aria-current="step"]');
-        await expect(current).toHaveText(label);
+      async function step(n: number, title: string) {
+        const current = page.getByText('Krok ' + n + ' z 4', { exact: true });
+        await expect(current).toBeVisible();
         await fits(current, width);
         await fits(page.getByRole('heading', { name: title, exact: true }), width);
         await fits(footer, width);
-        await expect(footer.getByRole('button')).toBeInViewport();
+        // The time is chosen only by the client: that step has no button.
+        if (n === 2) await expect(footer.getByRole('button')).toHaveCount(0);
+        else await expect(footer.getByRole('button')).toBeInViewport();
         await expect(button(t.salon.closePhoto)).toBeVisible();
       }
       await enlargeText(page.getByRole('heading', { name: b.chooseMaster }), width);
-      await step(b.stepStaff, b.chooseMaster);
+      await step(1, b.chooseMaster);
       await button(/^Ola,.*80\s*zł/).click();
-      await step(b.stepTime, b.pickTime);
+      await step(2, b.pickTime);
       await fits(button(slot.time), width);
       expect(
         await button(slot.time)
@@ -137,11 +139,11 @@ for (const width of [320, 390]) {
           }),
       ).toBe(1);
       await button(slot.time).click();
-      await step(b.stepDetails, b.yourVisit);
+      await step(3, b.yourVisit);
       await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Anna Nowak');
       await page.getByLabel('Telefon', { exact: true }).fill('600100200');
       await button(b.next).click();
-      await step(b.summary, b.summary);
+      await step(4, b.summary);
       const product = page.getByRole('group', { name: 'Wosk modelujący' });
       await fits(product, width);
       await fits(product.getByText(/^42\s*zł$/), width);

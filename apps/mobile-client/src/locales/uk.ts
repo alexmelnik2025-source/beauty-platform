@@ -211,7 +211,6 @@ export const uk: Dictionary = {
   wishStep: {
     bookingMood: { chat: 'Поспілкуватися', quiet: 'У тиші', relax: 'Відпочити' },
     skip: 'Пропустити',
-    bookingProgress: 'Крок {n} із 5',
     badChoice: 'Виберіть один із доступних варіантів.',
     badNote: 'Скоротіть нотатку до 200 символів.',
     title: 'Ваші побажання',
@@ -241,7 +240,7 @@ export const uk: Dictionary = {
     photosKeptUntil: 'Фото видалимо {date}.',
   },
   book: {
-    progress: 'Крок {n} із 4',
+    progress: 'Крок {n} із {total}',
     chooseMaster: 'Оберіть майстра',
     anyMaster: 'Будь-який майстер',
     earliest: 'Найближчий вільний час',
@@ -324,9 +323,6 @@ export const uk: Dictionary = {
     salonClosed: 'Цей салон зараз не приймає онлайн-записи.',
     changeTime: 'Змінити',
     stepService: 'Послуга',
-    stepStaff: 'Майстер',
-    stepTime: 'Час',
-    stepDetails: 'Дані',
     otherServices: 'Інше',
     HOLD_EXPIRED: 'Минуло 10 хвилин, і час звільнено. Оберіть годину ще раз.',
     TOO_MANY_ATTEMPTS: 'Забагато спроб. Оберіть час ще раз.',
