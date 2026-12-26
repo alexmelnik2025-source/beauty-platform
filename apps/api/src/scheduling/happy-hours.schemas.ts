@@ -4,6 +4,13 @@ import { parseClock } from './time';
 const clock = z.string().refine((v) => parseClock(v) !== null, 'use HH:mm (00:00–24:00)');
 
 export const replaceHappyHoursSchema = z.object({
+  expectedRuleIds: z
+    .array(z.uuid())
+    .max(20)
+    .optional()
+    .describe(
+      'Rule IDs in the order last read (empty for no rules). A stale list returns 409 VERSION_CONFLICT.',
+    ),
   rules: z
     .array(
       z

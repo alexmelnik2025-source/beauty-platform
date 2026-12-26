@@ -426,3 +426,26 @@ describe('Last Minute (task Q7)', () => {
     expect(await row(own.body.id)).toMatchObject({ priceGrosze: 8000, happyHourPercent: null });
   });
 });
+
+it('rejects a second replacement based on the same happy hours', async () => {
+  const saved = await put([kasiaMornings()]).expect(200);
+  const expectedRuleIds = [saved.body.rules[0].id];
+  const replace = (discountPercent: number) =>
+    ctx
+      .http()
+      .put(`${base}/happy-hours`)
+      .set(owner.auth)
+      .send({ expectedRuleIds, rules: [{ ...kasiaMornings(), discountPercent }] });
+  const results = await Promise.all([replace(10), replace(30)]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  expectError(results.find((r) => r.status === 409)!.body, 'VERSION_CONFLICT');
+  const current = await ctx.http().get(`${base}/happy-hours`).set(owner.auth).expect(200);
+  expect(current.body).toEqual(results.find((r) => r.status === 200)!.body);
+  expect(current.body.rules).toHaveLength(1);
+  await ctx
+    .http()
+    .put(`${base}/happy-hours`)
+    .set(owner.auth)
+    .send({ expectedRuleIds: [], rules: [] })
+    .expect(409);
+});
