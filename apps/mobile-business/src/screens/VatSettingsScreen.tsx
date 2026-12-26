@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { BackHandler, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, Locale, VatSettings } from '../api';
+import { parsePercent } from '../commissions';
 import {
   readVat,
   saveVat,
@@ -107,7 +108,19 @@ export function VatSettingsScreen(props: {
   const payer = edits.vatPayer ?? saved?.vatPayer ?? null;
 
   function edit(next: VatEdits) {
-    setEdits((current) => ({ ...current, ...next }));
+    if (!saved) return;
+    setEdits((current) => {
+      const draft = { ...current, ...next };
+      // Reverted fields must not mask newer settings when the form reopens.
+      if (draft.vatPayer === saved.vatPayer) delete draft.vatPayer;
+      for (const key of vatBases) {
+        if (draft[key] === saved[key]) delete draft[key];
+      }
+      for (const key of vatRates) {
+        if (draft[key] === vatRateText(saved, noEdits, key, locale)) delete draft[key];
+      }
+      return draft;
+    });
     setError('');
     setInfo('');
   }
@@ -167,10 +180,15 @@ export function VatSettingsScreen(props: {
               aria-describedby={invalid ? key : undefined}
               keyboardType="decimal-pad"
               selectTextOnFocus
-              maxLength={5}
               editable={!busy}
               value={vatRateText(saved!, edits, key, locale)}
               onChangeText={(text) => edit({ [key]: text })}
+              onBlur={() => {
+                const text = edits[key];
+                if (text !== undefined && parsePercent(text) === saved![key]) {
+                  edit({ [key]: vatRateText(saved!, noEdits, key, locale) });
+                }
+              }}
               style={s.input}
             />
             <Text aria-hidden style={s.bold}>
@@ -348,6 +366,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     marginLeft: 'auto',
     minWidth: 58,
+    maxWidth: '100%',
     paddingHorizontal: 14,
     borderWidth: 2,
     borderColor: colors.ink,
@@ -356,6 +375,7 @@ const s = StyleSheet.create({
   input: {
     minHeight: 40,
     minWidth: 12,
+    flexShrink: 1,
     padding: 0,
     fontSize: 16,
     fontWeight: '700',
