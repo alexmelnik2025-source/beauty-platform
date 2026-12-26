@@ -1475,6 +1475,7 @@ export const pl = {
     released: 'Zdjęto blokadę.',
   },
   happyHours: {
+    conflict: 'Ktoś zmienił promocje. Nie zapisano zmian. Sprawdź aktualną listę.',
     title: 'Promocje',
     add: 'Dodaj promocję',
     edit: 'Zmień',
