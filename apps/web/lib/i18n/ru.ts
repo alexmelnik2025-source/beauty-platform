@@ -265,6 +265,7 @@ export const ru: Dict = {
     SMS_UNAVAILABLE: 'Код по SMS сейчас недоступен. Выберите e-mail.',
   },
   auth: {
+    confirmEmail: 'Подтвердить адрес почты',
     loginTitle: 'Кабинет салона',
     loginLead: 'Календарь, клиенты и онлайн-запись в одном месте.',
     email: 'E-mail',

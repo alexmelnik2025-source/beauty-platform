@@ -266,6 +266,7 @@ export const en: Dict = {
     SMS_UNAVAILABLE: 'Codes by SMS are not available right now. Choose email.',
   },
   auth: {
+    confirmEmail: 'Confirm email address',
     loginTitle: 'Salon dashboard',
     loginLead: 'Calendar, clients and online booking in one place.',
     email: 'Email',
