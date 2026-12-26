@@ -25,6 +25,29 @@ function checkedWaitlist(list: SalonWaitlist) {
   return list;
 }
 
+// removeWaitingEntry treats both a 404 and an accepted offer as "gone".
+// Keep the distinction here because booked clients still belong on the salon list.
+async function removeEntry(api: BusinessApi, salon: SalonChoice, id: string) {
+  let booked = false;
+  const outcome = await removeWaitingEntry(
+    {
+      async removeFromWaitlist(...args) {
+        const result = await api.removeFromWaitlist(...args);
+        booked =
+          result !== null &&
+          typeof result === 'object' &&
+          'status' in result &&
+          result.status === 'booked';
+        return result;
+      },
+    },
+    salon.orgId,
+    salon.locationId,
+    id,
+  );
+  return booked ? 'booked' : outcome;
+}
+
 export interface DayWaitlistProps {
   renderSummary?: (count: number | null, details: ReactNode) => ReactNode;
   standalone?: boolean;
@@ -187,7 +210,7 @@ function DayWaitlist(props: DayWaitlistProps) {
       }
 
       const outcome = await withNetworkTimeout(
-        removeWaitingEntry(api, orgId, locationId, entry.id).then((result) => {
+        removeEntry(api, salon, entry.id).then((result) => {
           // A removal can finish after leaving this day or after the local timeout.
           waitlistCache.clear(salon);
           return result;
@@ -198,7 +221,12 @@ function DayWaitlist(props: DayWaitlistProps) {
       // A refresh started before this removal may still contain the entry.
       pending.current = null;
       setRetrying(false);
-      setEntries((list) => list?.filter((e) => e.id !== entry.id) ?? null);
+      setEntries((list) => {
+        if (!list) return null;
+        if (outcome === 'booked')
+          return list.map((e) => (e.id === entry.id ? { ...e, status: 'booked' } : e));
+        return list.filter((e) => e.id !== entry.id);
+      });
       setConfirm(null);
       setNotice(outcome === 'removed' ? { removed: entry.name } : 'changed');
     } catch (cause) {
