@@ -13,6 +13,7 @@ import { PasswordService } from './password.service';
 import type { PublicUser } from './auth.responses';
 
 export const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_ACTIVE_SESSIONS = 10;
 const VERIFY_EMAIL_TTL_MS = 24 * 60 * 60 * 1000;
 const RESET_PASSWORD_TTL_MS = 60 * 60 * 1000;
 
@@ -33,7 +34,7 @@ interface ClientInfo {
 const invalidCredentials = (): AppException =>
   new AppException(HttpStatus.UNAUTHORIZED, 'INVALID_CREDENTIALS', 'Invalid email or password');
 
-const invalidRefresh = (): AppException =>
+export const invalidRefresh = (): AppException =>
   new AppException(
     HttpStatus.UNAUTHORIZED,
     'INVALID_REFRESH_TOKEN',
@@ -142,15 +143,33 @@ export class AuthService {
   ): Promise<IssuedTokens> {
     const refreshToken = generateToken();
     const refreshExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
-    const session = await this.prisma.session.create({
-      data: {
-        userId: user.id,
-        clientType: device.clientType,
-        deviceName: device.deviceName,
-        userAgent: device.userAgent?.slice(0, 300),
-        refreshTokenHash: hashToken(refreshToken),
-        expiresAt: refreshExpiresAt,
-      },
+    const session = await this.prisma.$transaction(async (tx) => {
+      // Serialize sign-ins for this account, including sign-ins by email code.
+      await tx.$queryRaw`SELECT id FROM app_user WHERE id = ${user.id}::uuid FOR UPDATE`;
+      const now = new Date();
+      const active = { userId: user.id, revokedAt: null, expiresAt: { gt: now } };
+      const older = await tx.session.findMany({
+        where: active,
+        orderBy: [{ lastUsedAt: 'desc' }, { id: 'desc' }],
+        skip: MAX_ACTIVE_SESSIONS - 1,
+        select: { id: true },
+      });
+      if (older.length) {
+        await tx.session.updateMany({
+          where: { ...active, id: { in: older.map((s) => s.id) } },
+          data: { revokedAt: now },
+        });
+      }
+      return tx.session.create({
+        data: {
+          userId: user.id,
+          clientType: device.clientType,
+          deviceName: device.deviceName,
+          userAgent: device.userAgent && Array.from(device.userAgent).slice(0, 300).join(''),
+          refreshTokenHash: hashToken(refreshToken),
+          expiresAt: refreshExpiresAt,
+        },
+      });
     });
     await this.audit.record({
       actorUserId: user.id,
@@ -168,45 +187,47 @@ export class AuthService {
     };
   }
 
-  /**
-   * Rotates the refresh token. Presenting an already-rotated token means it was
-   * copied by someone else, so the whole session is revoked.
-   */
-  /** AU-B7: the session a current refresh token belongs to (for its rate limit); null if none. */
-  async sessionOfRefreshToken(refreshToken: string): Promise<string | null> {
-    const session = await this.prisma.session.findUnique({
-      where: { refreshTokenHash: hashToken(refreshToken) },
-      select: { id: true },
-    });
-    return session?.id ?? null;
-  }
-
-  async refresh(refreshToken: string): Promise<IssuedTokens> {
+  /** Check reuse at the first read, before a competing request can rotate a current token. */
+  async sessionOfRefreshToken(refreshToken: string): Promise<string> {
     const tokenHash = hashToken(refreshToken);
-    const now = new Date();
-
-    const reused = await this.prisma.session.findUnique({
-      where: { previousRefreshTokenHash: tokenHash },
+    const session = await this.prisma.session.findFirst({
+      where: {
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+        OR: [{ refreshTokenHash: tokenHash }, { previousRefreshTokenHash: tokenHash }],
+      },
+      select: { id: true, userId: true, previousRefreshTokenHash: true },
     });
-    if (reused) {
+    if (!session) throw invalidRefresh();
+    if (session.previousRefreshTokenHash === tokenHash) {
       await this.prisma.session.updateMany({
-        where: { id: reused.id, revokedAt: null },
-        data: { revokedAt: now },
+        where: { id: session.id, revokedAt: null },
+        data: { revokedAt: new Date() },
       });
       await this.audit.record({
-        actorUserId: reused.userId,
+        actorUserId: session.userId,
         action: 'session.refresh_token_reused',
         entityType: 'session',
-        entityId: reused.id,
+        entityId: session.id,
       });
       throw invalidRefresh();
     }
+    return session.id;
+  }
 
+  async refresh(refreshToken: string, sessionId: string): Promise<IssuedTokens> {
+    const tokenHash = hashToken(refreshToken);
+    const now = new Date();
     const newToken = generateToken();
     const refreshExpiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_MS);
     // Conditional update: of two concurrent refreshes with the same token, only one succeeds.
     const updated = await this.prisma.session.updateMany({
-      where: { refreshTokenHash: tokenHash, revokedAt: null, expiresAt: { gt: now } },
+      where: {
+        id: sessionId,
+        refreshTokenHash: tokenHash,
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
       data: {
         previousRefreshTokenHash: tokenHash,
         refreshTokenHash: hashToken(newToken),
