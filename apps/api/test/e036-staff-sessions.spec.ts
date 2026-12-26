@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { AuthService } from '../src/auth/auth.service';
-import type { SessionResponse } from '../src/auth/auth.responses';
-import { RateLimiterService } from '../src/common/rate-limiter.service';
 import {
   codeFromEmail,
   createOrgWithLocation,
@@ -71,32 +69,6 @@ it.each(['web', 'mobile'])(
     await refresh(next).expect(401);
   },
 );
-
-it('limits 30 device logins to the ten most recently used sessions of this account', async () => {
-  const other = await signUp(ctx, 'other@example.com');
-  await confirm();
-  const first = await login('Old phone');
-  for (let i = 1; i < 20; i++) {
-    if (i === 10) ctx.app.get(RateLimiterService).reset(); // next login window
-    await login('Phone ' + i);
-  }
-  ctx.app.get(RateLimiterService).reset();
-  const names = Array.from({ length: 10 }, (_, i) => 'Tablet ' + i);
-  const tablets = await Promise.all(names.map((name) => login(name)));
-  const list = await ctx
-    .http()
-    .get('/v1/me/sessions')
-    .set('Authorization', 'Bearer ' + tablets[0]!.body.accessToken)
-    .expect(200);
-  expect(list.body.map((s: SessionResponse) => s.deviceName).sort()).toEqual(names);
-  await ctx
-    .http()
-    .post('/v1/auth/refresh')
-    .send({ refreshToken: first.body.refreshToken })
-    .expect(401);
-  const untouched = await ctx.http().get('/v1/me/sessions').set(other.auth).expect(200);
-  expect(untouched.body).toHaveLength(1);
-}, 20000);
 
 it('keeps whole characters at the user agent and device name boundaries', async () => {
   const { userId } = await signUp(ctx, email);

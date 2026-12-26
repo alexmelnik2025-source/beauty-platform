@@ -13,7 +13,6 @@ import { PasswordService } from './password.service';
 import type { PublicUser } from './auth.responses';
 
 export const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const MAX_ACTIVE_SESSIONS = 10;
 const VERIFY_EMAIL_TTL_MS = 24 * 60 * 60 * 1000;
 const RESET_PASSWORD_TTL_MS = 60 * 60 * 1000;
 
@@ -143,33 +142,15 @@ export class AuthService {
   ): Promise<IssuedTokens> {
     const refreshToken = generateToken();
     const refreshExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
-    const session = await this.prisma.$transaction(async (tx) => {
-      // Serialize sign-ins for this account, including sign-ins by email code.
-      await tx.$queryRaw`SELECT id FROM app_user WHERE id = ${user.id}::uuid FOR UPDATE`;
-      const now = new Date();
-      const active = { userId: user.id, revokedAt: null, expiresAt: { gt: now } };
-      const older = await tx.session.findMany({
-        where: active,
-        orderBy: [{ lastUsedAt: 'desc' }, { id: 'desc' }],
-        skip: MAX_ACTIVE_SESSIONS - 1,
-        select: { id: true },
-      });
-      if (older.length) {
-        await tx.session.updateMany({
-          where: { ...active, id: { in: older.map((s) => s.id) } },
-          data: { revokedAt: now },
-        });
-      }
-      return tx.session.create({
-        data: {
-          userId: user.id,
-          clientType: device.clientType,
-          deviceName: device.deviceName,
-          userAgent: device.userAgent && Array.from(device.userAgent).slice(0, 300).join(''),
-          refreshTokenHash: hashToken(refreshToken),
-          expiresAt: refreshExpiresAt,
-        },
-      });
+    const session = await this.prisma.session.create({
+      data: {
+        userId: user.id,
+        clientType: device.clientType,
+        deviceName: device.deviceName,
+        userAgent: device.userAgent && Array.from(device.userAgent).slice(0, 300).join(''),
+        refreshTokenHash: hashToken(refreshToken),
+        expiresAt: refreshExpiresAt,
+      },
     });
     await this.audit.record({
       actorUserId: user.id,
