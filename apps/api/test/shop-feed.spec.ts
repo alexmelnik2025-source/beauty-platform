@@ -59,6 +59,22 @@ const CSV = [
 ].join('\r\n');
 
 describe('Reading product files', () => {
+  it('rejects shifted CSV columns without losing the next product', () => {
+    const feed = parseFeed('SKU,Name,Price,Stock\nA,Oil,49,99,3\nB,Oil 3","12,50",4');
+    expect(feed.unreadable).toBe(1);
+    expect(feed.rows).toMatchObject([{ key: 'B', name: 'Oil 3"', price: 12.5, stock: 4 }]);
+  });
+
+  it('ignores XML markup in comments and CDATA when reading offers', () => {
+    const xml = `<rss><!-- <item><id>old</id><title>Old</title></item> -->
+      <item><id>A</id><title>Oil</title>
+      <description><![CDATA[<g:sale_price>1</g:sale_price> &amp;]]></description>
+      <g:price>49 PLN</g:price></item></rss>`;
+    expect(parseFeed(xml).rows).toMatchObject([
+      { key: 'A', price: 49, description: '<g:sale_price>1</g:sale_price> &amp;' },
+    ]);
+  });
+
   it('reads Google Merchant XML: sale price first, out of stock as 0, entities and CDATA', () => {
     const feed = parseFeed(GOOGLE);
     expect(feed.format).toBe('google');
@@ -588,6 +604,37 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
       await ctx.prisma.product.findFirstOrThrow({ where: { externalRef: 'feed:GR-1' } }),
     ).toMatchObject({ priceGrosze: 1500, stockQuantity: 4 });
     expect(await ctx.prisma.product.count({ where: { locationId } })).toBe(2);
+  });
+
+  it('accepts 5000 rows and rejects oversized XML', async () => {
+    const rows = Array.from({ length: 5000 }, (_, i) => `S${i};Oil;12,50`);
+    const preview = await send(['SKU;Name;Price', ...rows].join('\n')).expect(201);
+    expect(preview.body.products).toHaveLength(5000);
+    const xml = '<rss>' + ' '.repeat(10 * 1024 * 1024) + '</rss>';
+    expectError((await send(xml, 'application/xml').expect(413)).body, 'FEED_TOO_LARGE');
+  });
+
+  it('leaves a different salon’s card unchanged and never fetches a private image', async () => {
+    const other = await signUp(ctx, 'other@example.com');
+    const second = await createOrgWithLocation(ctx, other, 'Inny');
+    const card = await ctx.prisma.catalogProduct.create({
+      data: { name: 'Original', ean: '0859104005020', createdByLocationId: second.locationId },
+    });
+    const csv =
+      'SKU;Name;EAN;Price;Image\nA;Oil;0859104005020;10;\nC;Oil;0859104005020;10;\nB;Comb;;20;https://127.0.0.1/p.jpg';
+    const preview = await send(csv).expect(201);
+    const url = `${feedBase}/${preview.body.feedId}/import`;
+    const items = [{ key: 'A' }, { key: 'C' }, { key: 'B' }];
+    await ctx.http().post(url).set(other.auth).send({ items }).expect(404);
+    expect(await ctx.prisma.product.count()).toBe(0);
+    const result = await ctx.http().post(url).set(owner.auth).send({ items }).expect(200);
+    expect(result.body).toMatchObject({ photosAdded: 0, skipped: [] });
+    const count = await ctx.prisma.product.count({ where: { locationId } });
+    const repeated = await ctx.http().post(url).set(owner.auth).send({ items }).expect(200);
+    expect(repeated.body).toMatchObject({ created: 0, photosAdded: 0, skipped: [] });
+    expect(await ctx.prisma.product.count({ where: { locationId } })).toBe(count);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(await ctx.prisma.catalogProduct.findUnique({ where: { id: card.id } })).toEqual(card);
   });
 
   it('takes XML feeds too, and refuses files it cannot read', async () => {
