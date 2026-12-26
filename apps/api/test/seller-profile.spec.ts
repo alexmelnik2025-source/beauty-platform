@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { sellerProfileSchema } from '../src/shop/sellers.schemas';
 import {
   createTestApp,
@@ -101,6 +101,60 @@ it('shows permission for the salon country after verification even when registra
     permittedCountries: ['DE'],
   });
 });
+
+it.each([
+  ['approval', 'seller_country'],
+  ['profile edit', 'seller_profile'],
+] as const)(
+  'reads status, legal details and country grants from one revision during %s',
+  async (action, table) => {
+    const admin = await signUp(ctx, 'admin@example.com', 'Platform Admin');
+    const approve = () =>
+      ctx
+        .http()
+        .patch('/v1/admin/sellers/' + sellerId + '/status')
+        .set(admin.auth)
+        .send({ status: 'verified', version: 2 });
+    const read = () => ctx.http().get(path).set(owner.auth);
+    await submit(submission).expect(200);
+    if (action === 'profile edit') await approve().expect(200);
+    const { body: before } = await read().expect(200);
+    const changes = { vatId: 'PL 525-000-10-09', legalAddress: 'Nowa 4, Warszawa' };
+    const { reading, writing, barrier } = await ctx.prisma.$transaction(async (tx) => {
+      const waiting = (relation: string, count: number) =>
+        vi.waitFor(async () => {
+          expect(
+            await tx.$queryRaw`SELECT 1 FROM pg_locks WHERE NOT granted AND relation = ${relation}::regclass`,
+          ).toHaveLength(count);
+        });
+      // Pause the write at its audit entry, with the new revision still uncommitted.
+      await tx.$executeRaw`LOCK TABLE audit_log IN SHARE MODE`;
+      const writing = (
+        action === 'approval' ? approve() : submit({ ...submission, ...changes, version: 3 })
+      ).then((r) => r);
+      await waiting('audit_log', 1);
+      // Let the GET read the seller row now, but queue its related data behind the write.
+      const barrier = ctx.prisma.$transaction(async (db) => {
+        if (table === 'seller_profile')
+          await db.$executeRaw`LOCK TABLE seller_profile IN ACCESS EXCLUSIVE MODE`;
+        else await db.$executeRaw`LOCK TABLE seller_country IN ACCESS EXCLUSIVE MODE`;
+      });
+      await waiting(table, 1);
+      const reading = read().then((res) => res);
+      await waiting(table, 2);
+      return { reading, writing, barrier };
+    });
+    const [written, snapshot] = await Promise.all([writing, reading, barrier]);
+    expect(written.status).toBe(200);
+    expect(snapshot.status).toBe(200);
+    expect(snapshot.body).toEqual(before);
+    expect((await read().expect(200)).body).toMatchObject(
+      action === 'approval'
+        ? { seller: { status: 'verified', version: 3 }, permittedCountries: ['PL'] }
+        : { seller: { status: 'pending', version: 4 }, profile: changes },
+    );
+  },
+);
 
 it('requires complete details, current consent and platform-controlled verification and permissions', async () => {
   for (const invalid of [
