@@ -2156,6 +2156,7 @@ export const en: Dictionary = {
     replyRemove: 'Remove reply',
     replyLabel: 'Reply from the salon',
     replyRequired: 'Enter a reply',
+    replyConflict: 'The review or reply changed. Check the latest text before trying again.',
     replyHint:
       'Everyone sees the reply on the booking page, and the client sees it under their review.',
     replySave: 'Publish reply',
