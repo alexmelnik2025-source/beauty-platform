@@ -2,11 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.use({ viewport: { width: 320, height: 800 }, timezoneId: 'Asia/Tokyo' });
 
-async function team(page: Page) {
-  const role = 'manager';
+async function team(page: Page, own?: boolean) {
+  // With `own` set: a specialist who runs the team but may not see other people's visits.
+  const role = own === undefined ? 'manager' : 'staff';
   await page.clock.setFixedTime(new Date('2026-12-24T22:30:00Z'));
   const staff = {
     id: 's',
+    userId: own ? 'u' : null,
     displayName: 'Kasia',
     active: true,
     serviceIds: [],
@@ -25,7 +27,7 @@ async function team(page: Page) {
       me: {
         role,
         access: role,
-        permissions: { manageTeam: true, viewAllAppointments: true },
+        permissions: { manageTeam: true, viewAllAppointments: own === undefined },
       },
       permissions: [],
     },
@@ -184,3 +186,121 @@ test('double submit saves a special day only once', async ({ page }) => {
   await expect(page.locator('#special-add-error')).toBeVisible();
   expect(calls).toBe(1);
 });
+
+for (const own of [false, true]) {
+  test(`absence without access to other visits, own profile = ${own}`, async ({ page }) => {
+    await team(page, own);
+    const form = page.locator('section[aria-labelledby=staff-time-off] form');
+    const start = '2027-03-27T18:00';
+    const end = '2027-03-29T08:00';
+    await form.locator('[name=start]').fill(start);
+    await form.locator('[name=end]').fill(end);
+    const calls: unknown[] = [];
+    await page.route('**/time-off', (route) => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: [] });
+      const body = route.request().postDataJSON();
+      calls.push(body);
+      // The server refuses to count visits this person may not see.
+      return body.checkAppointments && !own
+        ? route.fulfill({ status: 403, json: { error: { code: 'FORBIDDEN' } } })
+        : route.fulfill({ json: {} });
+    });
+    await form.getByText('Dodaj nieobecność').click();
+    await expect(form.locator('[name=start]')).toHaveValue('');
+    expect(calls).toEqual([{ start, end, ...(own ? { checkAppointments: true } : {}) }]);
+  });
+}
+
+const nine = [{ weekday: 1, intervals: [{ start: '09:00', end: '18:00' }] }];
+const typed = [{ weekday: 1, intervals: [{ start: '08:00', end: '18:00' }] }];
+
+test('after a conflict the typed week can be saved over the hours that were announced', async ({
+  page,
+}) => {
+  await team(page);
+  const colleague = [{ weekday: 2, intervals: [{ start: '10:00', end: '14:00' }] }];
+  const puts: unknown[] = [];
+  await page.route('**/working-hours', (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({ json: { weekly: colleague, overrides: [] } });
+    puts.push(route.request().postDataJSON());
+    return puts.length === 1
+      ? route.fulfill({ status: 409, json: { error: { code: 'VERSION_CONFLICT' } } })
+      : route.fulfill({ json: {} });
+  });
+  const start = page.locator('#hours-0-0-start');
+  await start.fill('08:00');
+  const save = page.getByRole('button', { name: 'Zapisz', exact: true });
+  await save.click();
+  await expect(page.locator('#staff-save-error')).toContainText('godziny pracy');
+  await expect(start).toHaveValue('08:00');
+  expect(puts).toHaveLength(1);
+  await save.click();
+  await expect(start).toHaveCount(0);
+  expect(puts).toEqual([
+    { expectedHours: nine, days: typed },
+    { expectedHours: colleague, days: typed },
+  ]);
+});
+
+for (const [name, weekly, expected] of [
+  ['saved on the server', typed, typed],
+  ['changed by a colleague', [], nine],
+] as const) {
+  test('retry after a lost weekly reply when the hours were ' + name, async ({ page }) => {
+    await team(page);
+    const puts: unknown[] = [];
+    await page.route('**/working-hours', (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ json: { weekly, overrides: [] } });
+      puts.push(route.request().postDataJSON());
+      return puts.length === 1 ? route.abort() : route.fulfill({ json: {} });
+    });
+    const start = page.locator('#hours-0-0-start');
+    await start.fill('08:00');
+    const save = page.getByRole('button', { name: 'Zapisz', exact: true });
+    await save.click();
+    await expect(page.locator('#staff-save-error')).toBeVisible();
+    await expect(start).toHaveValue('08:00');
+    await save.click();
+    await expect(start).toHaveCount(0);
+    // A colleague's change keeps the old starting point: the server warns about it first.
+    expect(puts).toEqual([
+      { expectedHours: nine, days: typed },
+      { expectedHours: expected, days: typed },
+    ]);
+  });
+}
+
+for (const lost of [false, true]) {
+  test('retry a special day after ' + (lost ? 'a lost reply' : 'a conflict'), async ({ page }) => {
+    await team(page);
+    const date = '2026-12-24';
+    const mine = [{ start: '10:00', end: '14:00' }];
+    const saved = lost ? mine : [{ start: '12:00', end: '16:00' }];
+    const puts: unknown[] = [];
+    await page.route('**/working-hours', (route) =>
+      route.fulfill({ json: { weekly: nine, overrides: [{ date, intervals: saved }] } }),
+    );
+    await page.route('**/overrides/*', (route) => {
+      puts.push(route.request().postDataJSON());
+      if (puts.length > 1) return route.fulfill({ json: {} });
+      return lost
+        ? route.abort()
+        : route.fulfill({ status: 409, json: { error: { code: 'VERSION_CONFLICT' } } });
+    });
+    const field = page.locator('input[name=date]');
+    await field.fill(date);
+    const save = page.getByText('Zapisz dzień specjalny', { exact: true });
+    await save.click();
+    await expect(page.locator('#special-add-error')).toBeVisible();
+    await expect(field).toHaveValue(date);
+    if (!lost) await expect(page.getByText(/12:00–16:00/)).toBeVisible();
+    await save.click();
+    await expect(field).toHaveValue('');
+    expect(puts).toEqual([
+      { expectedHours: [], intervals: mine },
+      { expectedHours: saved, intervals: mine },
+    ]);
+  });
+}

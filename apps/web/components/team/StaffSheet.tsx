@@ -2,6 +2,7 @@
 import { PortfolioEditor } from '@/components/ProfileImages';
 
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { can } from '@/lib/access';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { todayIn } from '@/lib/time';
 import { useSubmitLock } from '@/lib/submit-lock';
@@ -22,11 +23,42 @@ interface Interval {
 
 type TimeOff = TimeOffEntry;
 
+interface DayHours {
+  weekday: number;
+  intervals: Interval[];
+}
+
+interface WorkingHours {
+  weekly: DayHours[];
+  overrides: SpecialDay[];
+}
+
 /** Task 336: a date with its own hours instead of the weekly ones (location-local). */
 interface SpecialDay {
   date: string;
   intervals: Interval[];
 }
+
+/** The server returns intervals by start; the form keeps the order in which they were typed. */
+function sameIntervals(a: Interval[], b: Interval[]): boolean {
+  const key = (list: Interval[]) =>
+    list
+      .map((i) => `${i.start}-${i.end}`)
+      .sort()
+      .join();
+  return key(a) === key(b);
+}
+
+function sameWeek(a: DayHours[], b: DayHours[]): boolean {
+  const day = (days: DayHours[], weekday: number) =>
+    days.find((d) => d.weekday === weekday)?.intervals ?? [];
+  return [1, 2, 3, 4, 5, 6, 7].every((n) => sameIntervals(day(a, n), day(b, n)));
+}
+
+const isConflict = (err: unknown) => err instanceof ApiError && err.code === 'VERSION_CONFLICT';
+/** No answer or a server failure: the hours may have been saved all the same. */
+const isUnconfirmed = (err: unknown) =>
+  !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
 
 /**
  * One specialist: profile, services, weekly hours, special days (task 336) and time off.
@@ -69,7 +101,10 @@ export function StaffSheet({
       );
     }
   }, []);
-  const { location, role, me } = useSession();
+  const session = useSession();
+  const { location, role, me } = session;
+  // The server counts visits only for those who may see them (or for the person's own profile).
+  const mayCheckVisits = can(session, 'viewAllAppointments') || staff?.userId === me.user.id;
   const [profile, setProfile] = useState({
     displayName: staff?.displayName ?? '',
     bio: staff?.bio ?? '',
@@ -82,15 +117,16 @@ export function StaffSheet({
   });
   const [week, setWeek] = useState<Interval[][] | null>(staff ? null : defaultWeek());
   const profileVersion = useRef(staff?.version);
-  const originalWeek = useRef<{ weekday: number; intervals: Interval[] }[]>([]);
+  const originalWeek = useRef<DayHours[]>([]);
   const originalSpecial = useRef<Interval[]>([]);
+  // Hours sent without an answer. If the server has them, they are the new starting point.
+  const unconfirmedWeek = useRef<DayHours[] | null>(null);
+  const unconfirmedSpecial = useRef<{ date: string; intervals: Interval[] } | null>(null);
   const absenceLock = useSubmitLock();
   const specialLock = useSubmitLock();
   const [affectedCount, setAffectedCount] = useState<number | null>(null);
   const scheduleError = (err: unknown) =>
-    err instanceof ApiError && err.code === 'VERSION_CONFLICT'
-      ? t.team.hoursChanged
-      : errorText(t, err);
+    isConflict(err) ? t.team.hoursChanged : errorText(t, err);
   const weekEdited = useRef(false);
   const [timeOff, setTimeOff] = useState<TimeOff[]>([]);
   const [absence, setAbsence] = useState({ start: '', end: '', note: '' });
@@ -149,9 +185,7 @@ export function StaffSheet({
   const loadSchedule = useCallback(async () => {
     if (!staff) return;
     const [hours, off] = await Promise.all([
-      api<{ weekly: { weekday: number; intervals: Interval[] }[]; overrides: SpecialDay[] }>(
-        `${base}/staff/${staff.id}/working-hours`,
-      ),
+      api<WorkingHours>(`${base}/staff/${staff.id}/working-hours`),
       api<TimeOff[]>(`${base}/staff/${staff.id}/time-off`),
     ]);
     // Refreshing overrides or time off must not replace unsaved weekly edits.
@@ -213,7 +247,10 @@ export function StaffSheet({
     setError('');
     setSaveError('');
     setMessage('');
-    const expectedHours = originalWeek.current;
+    const days = week
+      .map((intervals, i) => ({ weekday: i + 1, intervals }))
+      .filter((d) => d.intervals.length > 0);
+    let hoursSent = false;
     try {
       let id = staff?.id;
       if (staff) {
@@ -251,17 +288,32 @@ export function StaffSheet({
         });
         id = created.id;
       }
-      await api(`${base}/staff/${id}/working-hours`, {
+      const hoursPath = `${base}/staff/${id}/working-hours`;
+      if (staff && unconfirmedWeek.current) {
+        const { weekly } = await api<WorkingHours>(hoursPath);
+        if (sameWeek(weekly, unconfirmedWeek.current)) originalWeek.current = weekly;
+        unconfirmedWeek.current = null;
+      }
+      hoursSent = true;
+      await api(hoursPath, {
         method: 'PUT',
-        body: {
-          ...(staff ? { expectedHours } : {}),
-          days: week
-            .map((intervals, i) => ({ weekday: i + 1, intervals }))
-            .filter((d) => d.intervals.length > 0),
-        },
+        body: { ...(staff ? { expectedHours: originalWeek.current } : {}), days },
       });
       onSaved();
     } catch (err) {
+      if (staff && hoursSent) {
+        if (isUnconfirmed(err)) unconfirmedWeek.current = days;
+        else if (isConflict(err)) {
+          // Warned about the other change, the person may save the typed hours again.
+          // If this read fails, the next attempt is refused and read again.
+          await api<WorkingHours>(`${base}/staff/${staff.id}/working-hours`).then(
+            ({ weekly }) => {
+              originalWeek.current = weekly;
+            },
+            () => undefined,
+          );
+        }
+      }
       setSaveError(scheduleError(err));
       unlock();
     }
@@ -281,7 +333,7 @@ export function StaffSheet({
       await api(`${base}/staff/${staff.id}/time-off`, {
         method: 'POST',
         body: {
-          ...(affectedCount === null ? { checkAppointments: true } : {}),
+          ...(mayCheckVisits && affectedCount === null ? { checkAppointments: true } : {}),
           start: absence.start,
           end: absence.end,
           ...(absence.note ? { note: absence.note } : {}),
@@ -316,18 +368,41 @@ export function StaffSheet({
     if (!special.end) found.end = t.onboarding.fieldRequired;
     else if (special.start && special.end <= special.start) found.end = t.team.specialBadTime;
     if (showProblems(found, setSpecialProblems, e) || !specialLock.lock()) return;
+    const { date } = special;
+    const intervals = [{ start: special.start, end: special.end }];
+    const hoursPath = `${base}/staff/${staff.id}/working-hours`;
+    const readSpecials = async () => {
+      const { overrides } = await api<WorkingHours>(hoursPath);
+      setSpecials(overrides);
+      return overrides.find((d) => d.date === date)?.intervals ?? [];
+    };
+    let sent = false;
     try {
-      await api(`${base}/staff/${staff.id}/working-hours/overrides/${special.date}`, {
+      const unconfirmed = unconfirmedSpecial.current;
+      if (unconfirmed?.date === date) {
+        const saved = await readSpecials();
+        if (sameIntervals(saved, unconfirmed.intervals)) originalSpecial.current = saved;
+        unconfirmedSpecial.current = null;
+      }
+      sent = true;
+      await api(`${hoursPath}/overrides/${date}`, {
         method: 'PUT',
-        body: {
-          expectedHours: originalSpecial.current,
-          intervals: [{ start: special.start, end: special.end }],
-        },
+        body: { expectedHours: originalSpecial.current, intervals },
       });
       setSpecial({ date: '', start: '10:00', end: '14:00' });
       setSpecialNote(t.team.specialSaved);
       await loadSchedule();
     } catch (err) {
+      if (sent && isUnconfirmed(err)) unconfirmedSpecial.current = { date, intervals };
+      else if (sent && isConflict(err)) {
+        // The other hours appear in the list above; the typed ones stay for another attempt.
+        await readSpecials().then(
+          (saved) => {
+            originalSpecial.current = saved;
+          },
+          () => undefined,
+        );
+      }
       setSpecialError({ key: ADD, text: scheduleError(err) });
     } finally {
       specialLock.unlock();
