@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { OutboxService } from '../src/booking/outbox.service';
+import { referralRewardPushText } from '../src/client-push/client-push.texts';
 import { RateLimiterService } from '../src/common/rate-limiter.service';
 import { referralCodeText } from '../src/loyalty/referral';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -1005,5 +1007,243 @@ describe('Privacy', () => {
       .set(salon.owner.auth)
       .send({ code, percent: 5, amountGrosze: null, serviceIds: [], validUntil: null })
       .expect(201);
+  });
+});
+
+/**
+ * Owner 26.12.2026: the client who invited gets a push when the reward is credited — "your friend
+ * came: +20 zł". Queued with the ledger entry, so once per credit; never names the friend.
+ */
+describe('The push about the reward', () => {
+  const PHONE = 'ExponentPushToken[AnnaPhone0000001]';
+  const drain = () => ctx.app.get(OutboxService).drain();
+  const pushes = () => ctx.clientPush.sent.filter((p) => p.data.type === 'referral_reward');
+  const queued = () =>
+    ctx.prisma.notificationOutbox.findMany({
+      where: { type: 'referral_reward' },
+      orderBy: { createdAt: 'asc' },
+    });
+  const amount = (text: string) => text.replace(/\u00a0/g, ' ');
+
+  async function phone(auth: Auth, locale: string, token = PHONE) {
+    await ctx
+      .http()
+      .post('/v1/client/push-devices')
+      .set(auth)
+      .send({ token, platform: 'ios', locale })
+      .expect(204);
+  }
+  /** Marta booked with Anna's code and came; the visit is not paid yet. */
+  async function friendCame(who: Client = MARTA, hh = 10) {
+    const booked = await book(who, hh, code);
+    expect(booked.status).toBe(200);
+    const id = booked.body.appointment.id as string;
+    return { id, version: await came(id) };
+  }
+  async function eraseAnna() {
+    const customer = await ctx.prisma.customer.findFirstOrThrow({ where: { email: ANNA.email } });
+    await ctx
+      .http()
+      .post(`/v1/organizations/${salon.orgId}/customers/${customer.id}/anonymize`)
+      .set(salon.owner.auth)
+      .send({ version: customer.version })
+      .expect(200);
+  }
+
+  beforeEach(async () => {
+    await phone(anna, 'pl');
+    // The emails and pushes of the bookings so far are out of the way.
+    await drain();
+    ctx.clientPush.clear();
+  });
+
+  it('goes once when the reward is credited: the salon, the amount, never the friend', async () => {
+    await phone(anna, 'ru', 'ExponentPushToken[AnnaTablet000001]');
+    const { id, version } = await friendCame();
+    await drain();
+    // Came, but not paid: no reward, so nothing to tell.
+    expect(await queued()).toEqual([]);
+    expect(pushes()).toEqual([]);
+
+    await pay(id, version).expect(200);
+    const [entry] = await rewards();
+    expect(await queued()).toMatchObject([
+      { status: 'pending', dedupeKey: `referral_reward:${entry!.id}`, pushedAt: null },
+    ]);
+    const mailsBefore = ctx.mail.allTo(ANNA.email).length;
+    await drain();
+    const sent = pushes();
+    expect(sent.map((p) => ({ ...p, body: amount(p.body) }))).toEqual([
+      {
+        to: PHONE,
+        title: 'Barber Centrum',
+        body: 'Twój znajomy przyszedł: +20,00 zł w bonusach.',
+        data: { type: 'referral_reward', organizationId: salon.orgId },
+      },
+      {
+        to: 'ExponentPushToken[AnnaTablet000001]',
+        title: 'Barber Centrum',
+        body: 'Ваш друг пришёл: +20,00 zł бонусами.',
+        data: { type: 'referral_reward', organizationId: salon.orgId },
+      },
+    ]);
+    // A lock screen shows it: nothing of the friend or of the visit.
+    const shown = JSON.stringify(sent);
+    for (const secret of ['Marta', 'Nowak', MARTA.email, MARTA.phone, id, 'Strzyżenie'])
+      expect(shown).not.toContain(secret);
+    // A push only: no email about it.
+    expect(ctx.mail.allTo(ANNA.email)).toHaveLength(mailsBefore);
+    const [row] = await queued();
+    expect(row).toMatchObject({ status: 'sent' });
+    expect(row!.pushedAt).not.toBeNull();
+
+    // Confirming the paid visit again credits nothing and tells nothing.
+    const visit = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
+    await pay(id, visit.version).expect(200);
+    await drain();
+    expect(await queued()).toHaveLength(1);
+    expect(pushes()).toHaveLength(2);
+  });
+
+  it('is a service message: it does not need the card’s marketing consent', async () => {
+    expect(
+      await ctx.prisma.consentRecord.count({
+        where: { type: 'marketing', customer: { email: ANNA.email } },
+      }),
+    ).toBe(0);
+    const { id, version } = await friendCame();
+    await pay(id, version).expect(200);
+    await drain();
+    expect(pushes()).toHaveLength(1);
+  });
+
+  it('several payments confirmed at once make one push', async () => {
+    const { id, version } = await friendCame();
+    await Promise.all([1, 2, 3, 4].map(() => pay(id, version)));
+    await drain();
+    expect(await rewards()).toHaveLength(1);
+    expect(await queued()).toHaveLength(1);
+    expect(pushes()).toHaveLength(1);
+  });
+
+  it('nothing goes when the payment is undone; paid again and credited again — one more', async () => {
+    const { id, version } = await friendCame();
+    const paid = await pay(id, version).expect(200);
+    await drain();
+    expect(pushes()).toHaveLength(1);
+
+    const undone = await pay(id, paid.body.version, false).expect(200);
+    await drain();
+    // Taking the reward back is silent.
+    expect(await queued()).toHaveLength(1);
+    expect(pushes()).toHaveLength(1);
+
+    // The ledger credits again (a new entry), so the client hears of it again: one per credit.
+    const again = await pay(id, undone.body.version).expect(200);
+    const entries = await rewards();
+    expect(entries).toHaveLength(2);
+    expect((await queued()).map((row) => row.dedupeKey)).toEqual(
+      entries.map((e) => `referral_reward:${e.id}`),
+    );
+    await drain();
+    await drain();
+    expect(pushes()).toHaveLength(2);
+
+    // "Did not come" after all: the reward goes back without a word.
+    await ctx
+      .http()
+      .post(`${salon.base}/appointments/${id}/status`)
+      .set(salon.owner.auth)
+      .send({ version: again.body.version, status: 'no_show' })
+      .expect(200);
+    await drain();
+    expect(await queued()).toHaveLength(2);
+    expect(pushes()).toHaveLength(2);
+  });
+
+  it('a reward taken back before the push went is not announced', async () => {
+    const { id, version } = await friendCame();
+    const paid = await pay(id, version).expect(200);
+    const undone = await pay(id, paid.body.version, false).expect(200);
+    await drain();
+    expect(await queued()).toMatchObject([{ status: 'skipped', pushedAt: null }]);
+    expect(pushes()).toEqual([]);
+    // Paid again: the one reward the client has is announced once.
+    await pay(id, undone.body.version).expect(200);
+    await drain();
+    expect((await queued()).map((row) => row.status)).toEqual(['skipped', 'sent']);
+    expect(pushes()).toHaveLength(1);
+  });
+
+  it('no reward — no push: salon bonuses off on the day of payment', async () => {
+    const { id, version } = await friendCame();
+    await saveProgram(false);
+    await pay(id, version).expect(200);
+    await drain();
+    expect(await rewards()).toHaveLength(0);
+    expect(await queued()).toEqual([]);
+    expect(pushes()).toEqual([]);
+  });
+
+  it('an erased client gets nothing: neither for a reward waiting in the queue nor later', async () => {
+    const first = await friendCame();
+    const second = await friendCame(OLEG, 11);
+    await pay(first.id, first.version).expect(200);
+    expect(await queued()).toHaveLength(1);
+    // The phone stays signed in with the old email; the card no longer has one.
+    await eraseAnna();
+    expect(await ctx.prisma.clientPushDevice.count()).toBe(1);
+    await drain();
+    expect(await queued()).toMatchObject([{ status: 'skipped', pushedAt: null }]);
+    // The code went with the card: the second friend's payment credits and queues nothing.
+    await pay(second.id, second.version).expect(200);
+    await drain();
+    expect(await queued()).toHaveLength(1);
+    expect(pushes()).toEqual([]);
+  });
+
+  it('without the app on a phone the reward is credited and the queue is not held up', async () => {
+    await ctx.prisma.clientPushDevice.deleteMany();
+    const { id, version } = await friendCame();
+    await pay(id, version).expect(200);
+    await drain();
+    expect((await card(anna))!.balance).toBe(20);
+    expect(await queued()).toMatchObject([{ status: 'sent', attempts: 1 }]);
+    expect(pushes()).toEqual([]);
+  });
+
+  it('a push that fails is not repeated and does not undo the reward', async () => {
+    const { id, version } = await friendCame();
+    await pay(id, version).expect(200);
+    ctx.clientPush.failing = true;
+    try {
+      await drain();
+    } finally {
+      ctx.clientPush.failing = false;
+    }
+    await drain();
+    expect(await queued()).toMatchObject([{ status: 'sent' }]);
+    expect(pushes()).toEqual([]);
+    expect((await card(anna))!.balance).toBe(20);
+  });
+
+  it('has its words in every client language, with the amount in złoty', () => {
+    const reward = { salonName: 'Barber Centrum', rewardGrosze: 2000, currency: 'PLN' };
+    const bodies = (['pl', 'uk', 'ru', 'en', 'tr', 'sq'] as const).map((locale) => {
+      const text = referralRewardPushText(locale, reward);
+      expect(text.title).toBe('Barber Centrum');
+      return amount(text.body);
+    });
+    expect(bodies).toEqual([
+      'Twój znajomy przyszedł: +20,00 zł w bonusach.',
+      'Ваш друг прийшов: +20,00 zł бонусами.',
+      'Ваш друг пришёл: +20,00 zł бонусами.',
+      'Your friend came: +20,00 zł in bonuses.',
+      'Arkadaşınız geldi: +20,00 zł bonus.',
+      'Miku juaj erdhi: +20,00 zł bonuse.',
+    ]);
+    expect(amount(referralRewardPushText('pl', { ...reward, rewardGrosze: 12550 }).body)).toBe(
+      'Twój znajomy przyszedł: +125,50 zł w bonusach.',
+    );
   });
 });

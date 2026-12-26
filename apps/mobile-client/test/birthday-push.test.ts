@@ -32,3 +32,15 @@ it('a birthday gift push is neither a visit nor a waiting-list offer', () => {
     'visit-1',
   );
 });
+
+/** Owner 26.12.2026: the push "your friend came" opens "Moje bonusy" too. */
+it('opens "My bonuses" for a "Refer a friend" reward push, with the salon when it names it', () => {
+  expect(bonusesFromPush({ type: 'referral_reward', organizationId: ' org-1 ' })).toBe('org-1');
+  expect(bonusesFromPush({ type: 'referral_reward' })).toBe('');
+  expect(bonusesFromPush({ type: 'referral_reward', organizationId: 7 })).toBe('');
+  for (const data of ['referral_reward', { type: 'referral' }, { type: 'referral_reward_x' }])
+    expect(bonusesFromPush(data)).toBeNull();
+  const reward = { type: 'referral_reward', organizationId: 'org-1' };
+  expect(appointmentFromPush(reward)).toBeNull();
+  expect(waitlistEntryFromPush(reward)).toBeNull();
+});

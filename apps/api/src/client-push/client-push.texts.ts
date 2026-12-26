@@ -30,7 +30,8 @@ export function shortWhen(date: Date, timeZone: string, locale: Locale): string 
  * `waitlist_offer` (owner 08.12.2026) carries `waitlistEntryId` instead: the app opens the
  * waiting list in "Moje wizyty" with the held time to confirm or decline.
  * `birthday_gift` (owner 26.12.2026) carries `organizationId`: the app opens "Moje bonusy",
- * where the coupon of that salon is.
+ * where the coupon of that salon is. `referral_reward` ("Refer a friend") carries the same and
+ * opens the same screen, where the bonuses are.
  */
 export const CLIENT_PUSH_TYPES = [
   'client_confirmation',
@@ -43,12 +44,16 @@ export const CLIENT_PUSH_TYPES = [
   'visit_summary',
   'waitlist_offer',
   'birthday_gift',
+  'referral_reward',
 ] as const;
 export type ClientPushType = (typeof CLIENT_PUSH_TYPES)[number];
+/** Push types that are not about a visit: each has its own text and what the app opens. */
+export type OwnTextPushType =
+  'visit_summary' | 'waitlist_offer' | 'birthday_gift' | 'referral_reward';
 
 /** The push sent with a client email about a visit, in the email's words (its subject is the title). */
 export function appointmentPushText(
-  type: Exclude<ClientPushType, 'visit_summary' | 'waitlist_offer' | 'birthday_gift'>,
+  type: Exclude<ClientPushType, OwnTextPushType>,
   locale: Locale,
   visit: { salonName: string; serviceName: string; startAt: Date; timeZone: string },
 ): PushText {
@@ -251,5 +256,30 @@ export function birthdayGiftPushText(
   return {
     title: gift.salonName,
     body: `${gift.early ? words.soon : words.today} ${words.gift(gift.percent, day)}`,
+  };
+}
+
+/** "Refer a friend": «Twój znajomy przyszedł: +20,00 zł w bonusach». */
+const REFERRAL_REWARD_WORDS: Record<Locale, (amount: string) => string> = {
+  pl: (amount) => `Twój znajomy przyszedł: +${amount} w bonusach.`,
+  en: (amount) => `Your friend came: +${amount} in bonuses.`,
+  uk: (amount) => `Ваш друг прийшов: +${amount} бонусами.`,
+  ru: (amount) => `Ваш друг пришёл: +${amount} бонусами.`,
+  tr: (amount) => `Arkadaşınız geldi: +${amount} bonus.`,
+  sq: (amount) => `Miku juaj erdhi: +${amount} bonuse.`,
+};
+
+/**
+ * The push of a "Refer a friend" reward: the salon is the title, the body says how much was
+ * credited. Never the friend's name: a push may show on a locked screen.
+ */
+export function referralRewardPushText(
+  locale: Locale,
+  reward: { salonName: string; rewardGrosze: number; currency: string },
+): PushText {
+  const words = REFERRAL_REWARD_WORDS[locale] ?? REFERRAL_REWARD_WORDS.pl;
+  return {
+    title: reward.salonName,
+    body: words(formatPrice(reward.rewardGrosze, reward.currency, locale)),
   };
 }

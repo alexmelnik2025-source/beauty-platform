@@ -20,7 +20,10 @@ import {
   CLIENT_PUSH_TYPES,
   waitlistOfferPushText,
   type ClientPushType,
+  type OwnTextPushType,
 } from '../client-push/client-push.texts';
+import { REFERRAL_REWARD, type ReferralRewardPayload } from '../loyalty/loyalty-ledger';
+import { referralRewardPush } from '../loyalty/referral';
 import { holdMinutesFor, timeOfDay } from '../waitlist/waitlist-rules';
 import {
   VISIT_SUMMARY,
@@ -664,6 +667,16 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       slot.push = gift.push;
       return gift.mail;
     }
+    if (row.type === REFERRAL_REWARD) {
+      // A push only: there is no email about a "Refer a friend" reward.
+      const push = await referralRewardPush(
+        this.prisma,
+        row.payload as unknown as ReferralRewardPayload,
+      );
+      if (!push) return null;
+      slot.push = push;
+      return [];
+    }
     if (row.type === WINBACK) return winbackMail(this.prisma, this.config, row.payload);
     if (row.type === REBOOK_REMINDER) {
       return rebookMail(
@@ -815,7 +828,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           t === row.type &&
           t !== 'visit_summary' &&
           t !== 'waitlist_offer' &&
-          t !== 'birthday_gift',
+          t !== 'birthday_gift' &&
+          t !== 'referral_reward',
       );
       if (pushType)
         slot.push = {
@@ -824,19 +838,12 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           appointmentId: appointment.id,
           locale,
           text: (l) =>
-            appointmentPushText(
-              pushType as Exclude<
-                ClientPushType,
-                'visit_summary' | 'waitlist_offer' | 'birthday_gift'
-              >,
-              l,
-              {
-                salonName: appointment.location.name,
-                serviceName: appointment.service.name,
-                startAt: appointment.startAt,
-                timeZone: appointment.location.timezone,
-              },
-            ),
+            appointmentPushText(pushType as Exclude<ClientPushType, OwnTextPushType>, l, {
+              salonName: appointment.location.name,
+              serviceName: appointment.service.name,
+              startAt: appointment.startAt,
+              timeZone: appointment.location.timezone,
+            }),
         };
       // From the salon's name; a reply reaches the salon, not the platform (launch task L2).
       return [

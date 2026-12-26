@@ -47,7 +47,7 @@ export interface ClientPushNotice {
   appointmentId?: string;
   /** Owner 08.12.2026: the waiting-list entry with a held time to confirm. */
   waitlistEntryId?: string;
-  /** Owner 26.12.2026: the salon of a birthday gift; the app opens "Moje bonusy". */
+  /** The salon of a birthday gift or a "Refer a friend" reward; the app opens "Moje bonusy". */
   organizationId?: string;
   /** Language of the email; a phone with its own app language uses that. */
   locale: Locale;
