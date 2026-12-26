@@ -92,11 +92,25 @@ it.each(LOCALES)('explains every refusal in %s', (locale) => {
   expect(words.discount).toContain('{amount}');
   expect(words.percentDiscount).toMatch(/\{percent\}.*\{amount\}/);
   expect(words.newPrice).toMatch(/\{price\}.*\{button\}/);
-  const texts = ['NOT_FOUND', 'EXPIRED', 'USED', 'NOT_FOR_SERVICE', 'BETTER_DISCOUNT'].map(
-    (reason) => promoProblem(new ApiError(409, 'x', 'PROMO_' + reason), t, locale),
-  );
-  expect(new Set(texts).size).toBe(5);
+  const texts = [
+    'NOT_FOUND',
+    'EXPIRED',
+    'USED',
+    'USED_UP',
+    'FIRST_VISIT_ONLY',
+    'NOT_FOR_SERVICE',
+    'BETTER_DISCOUNT',
+  ].map((reason) => promoProblem(new ApiError(409, 'x', 'PROMO_' + reason), t, locale));
+  expect(new Set(texts).size).toBe(7);
   expect(texts).not.toContain(t.error.generic);
   expect(promoProblem(new ApiError(429, 'x', 'RATE_LIMITED'), t, locale)).toBe(t.error.tooMany);
   expect(promoProblem(new TypeError('x'), t, locale)).toBe(t.error.network);
+});
+
+it('says in Polish why a first-visit code or a used-up code was refused', () => {
+  const refusal = (code: string) =>
+    promoProblem(new ApiError(409, 'x', code), DICTIONARIES.pl, 'pl');
+  expect(refusal('PROMO_FIRST_VISIT_ONLY')).toBe('Ten kod jest tylko na pierwszą wizytę.');
+  expect(refusal('PROMO_USED_UP')).toBe('Limit użyć tego kodu został wyczerpany.');
+  expect(refusal('PROMO_USED')).toBe('Ten kod został już przez Ciebie użyty.');
 });

@@ -9483,9 +9483,13 @@ export interface components {
             serviceIds: string[];
             /** Format: date */
             validUntil: string | null;
+            firstVisitOnly: boolean;
+            oncePerClient: boolean;
+            maxUses: number | null;
             version: number;
             /** Format: uuid */
             id: string;
+            /** @description Visits carrying the code that are not cancelled */
             uses: number;
             /** @enum {string} */
             status: "active" | "stopped" | "expired";
@@ -14282,6 +14286,12 @@ export interface operations {
                     amountGrosze: number | null;
                     serviceIds: string[];
                     validUntil: string | null;
+                    /** @description Only for a client with no other visit in this company that is not cancelled */
+                    firstVisitOnly?: boolean;
+                    /** @description A client may use the code on one visit only; a cancelled visit gives the use back */
+                    oncePerClient?: boolean;
+                    /** @description At most this many visits may carry the code (cancelled ones do not count) */
+                    maxUses?: number | null;
                 };
             };
         };
@@ -14314,6 +14324,12 @@ export interface operations {
                     amountGrosze: number | null;
                     serviceIds: string[];
                     validUntil: string | null;
+                    /** @description Only for a client with no other visit in this company that is not cancelled */
+                    firstVisitOnly?: boolean;
+                    /** @description A client may use the code on one visit only; a cancelled visit gives the use back */
+                    oncePerClient?: boolean;
+                    /** @description At most this many visits may carry the code (cancelled ones do not count) */
+                    maxUses?: number | null;
                     version: number;
                 };
             };

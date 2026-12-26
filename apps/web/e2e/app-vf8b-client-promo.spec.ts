@@ -250,6 +250,8 @@ test('a refused code says why at the field and never stops the booking', async (
   const promo = promoServerFor(page, {
     STARY: { error: 'PROMO_EXPIRED' },
     UZYTY: { error: 'PROMO_USED' },
+    LIMIT: { error: 'PROMO_USED_UP' },
+    NOWY: { error: 'PROMO_FIRST_VISIT_ONLY' },
     BRODA: { error: 'PROMO_NOT_FOR_SERVICE' },
   });
   await bookVisit(page, app.url, {
@@ -259,6 +261,8 @@ test('a refused code says why at the field and never stops the booking', async (
         ['NIEMA', words.notFound],
         ['STARY', words.expired],
         ['UZYTY', words.used],
+        ['LIMIT', words.usedUp],
+        ['NOWY', words.firstVisitOnly],
         ['BRODA', words.notForService],
       ] as const) {
         await applyCode(page, code);

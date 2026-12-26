@@ -12,6 +12,7 @@ import { FormField } from '../src/formFields';
 import { DICTIONARIES } from '../src/i18n';
 import { OfflineError } from '../src/network';
 import { promoWords } from '../src/promoWords';
+import { Toggle } from '../src/screens/ProductPurchase';
 import { PromoCodesScreen } from '../src/screens/PromoCodesScreen';
 import type { VisitActionLayout } from '../src/screens/VisitActionLayout';
 import { Button, Pressable } from '../src/ui';
@@ -51,6 +52,9 @@ const active: PromoCodeList[number] = {
   validUntil: null,
   uses: 2,
   status: 'active',
+  firstVisitOnly: false,
+  oncePerClient: true,
+  maxUses: null,
 };
 const stopped: PromoCodeList[number] = { ...active, status: 'stopped', version: 4 };
 let root: { render(node: ReactNode): void; unmount(): void };
@@ -237,6 +241,9 @@ it('saves zł in grosze with only the checked services and a valid end date', as
       amountGrosze: 1250,
       serviceIds: ['cut', 'wash'],
       validUntil: '2032-02-29',
+      firstVisitOnly: false,
+      oncePerClient: true,
+      maxUses: null,
     },
     undefined,
   );
@@ -261,6 +268,9 @@ it('clears an existing deadline with Bez terminu and saves a percentage', async 
       amountGrosze: null,
       serviceIds: [],
       validUntil: null,
+      firstVisitOnly: false,
+      oncePerClient: true,
+      maxUses: null,
     },
     dated,
   );
@@ -316,4 +326,69 @@ it('keeps an impossible deadline visible instead of rolling it into March when c
   await press(saveLabel);
   expect(field(w.until).error).toBe(w.badDate);
   expect(save).not.toHaveBeenCalled();
+});
+
+function toggle(label: string) {
+  const found = controls().find(
+    (node) => node.type === Toggle && (node.props as { label?: string }).label === label,
+  );
+  if (!found) throw new Error('Missing switch: ' + label);
+  return found.props as unknown as { value: boolean; onChange: (value: boolean) => void };
+}
+
+it('saves the first-visit and once-per-client switches and the total limit, with its error at the field', async () => {
+  const { save } = await open();
+  await press(add);
+  // A new code starts as codes always worked: once per client, nothing else.
+  expect(toggle(w.firstVisitOnly).value).toBe(false);
+  expect(toggle(w.oncePerClient).value).toBe(true);
+  expect(field(w.maxUses).value).toBe('');
+  await enter(w.code, 'START');
+  await enter(w.discount, '10');
+  await act(async () => toggle(w.firstVisitOnly).onChange(true));
+  await act(async () => toggle(w.oncePerClient).onChange(false));
+  await enter(w.maxUses, '0');
+  await press(saveLabel);
+  expect(field(w.maxUses).error).toBe(w.badLimit);
+  expect(field(w.code).error).toBeUndefined();
+  expect(save).not.toHaveBeenCalled();
+  await enter(w.maxUses, '50');
+  expect(field(w.maxUses).error).toBeUndefined();
+  await press(saveLabel);
+  expect(save).toHaveBeenCalledWith(
+    'org',
+    'loc',
+    {
+      code: 'START',
+      percent: 10,
+      amountGrosze: null,
+      serviceIds: [],
+      validUntil: null,
+      firstVisitOnly: true,
+      oncePerClient: false,
+      maxUses: 50,
+    },
+    undefined,
+  );
+});
+
+it('shows "used 12 of 50" in the list, opens the saved settings and clears the limit', async () => {
+  const limited = { ...active, uses: 12, maxUses: 50, firstVisitOnly: true, oncePerClient: false };
+  const { save } = await open([limited]);
+  expect(button('LATO').accessibilityLabel).toBe(
+    'LATO, −15 % na wszystkie usługi, Bez terminu · Użycia: 12 z 50',
+  );
+  await press('LATO');
+  expect(toggle(w.firstVisitOnly).value).toBe(true);
+  expect(toggle(w.oncePerClient).value).toBe(false);
+  expect(field(w.maxUses).value).toBe('50');
+  await enter(w.maxUses, '');
+  await act(async () => toggle(w.oncePerClient).onChange(true));
+  await press(saveLabel);
+  expect(save).toHaveBeenCalledWith(
+    'org',
+    'loc',
+    expect.objectContaining({ firstVisitOnly: true, oncePerClient: true, maxUses: null }),
+    limited,
+  );
 });

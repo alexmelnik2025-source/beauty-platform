@@ -49,6 +49,32 @@ export function promoAmount(p: PromoCode, visit: Visit) {
   };
 }
 
+/**
+ * "Only for the first visit": the client has another visit in this company (any location) that is
+ * not cancelled, past or upcoming. The client is the card the booking attaches the visit to (found
+ * by email) and any other card of the company with the same phone number, as the salon may have
+ * booked the earlier visits itself by phone.
+ */
+async function hasOtherVisit(db: Tx, visit: Visit) {
+  const card = await db.customer.findUnique({
+    where: { id: visit.customerId! },
+    select: { organizationId: true, phone: true },
+  });
+  if (!card) return false;
+  const other = await db.appointment.findFirst({
+    where: {
+      id: { not: visit.id },
+      status: { in: ['confirmed', 'completed', 'no_show'] },
+      customer: {
+        organizationId: card.organizationId,
+        OR: [{ id: visit.customerId! }, ...(card.phone ? [{ phone: card.phone }] : [])],
+      },
+    },
+    select: { id: true },
+  });
+  return other !== null;
+}
+
 async function resolvePromo(db: Tx, visit: Visit, input: PromoRequest, lock: boolean) {
   const locationId = visit.locationId;
   const code = normalizePromoCode(input.code);
@@ -58,19 +84,25 @@ async function resolvePromo(db: Tx, visit: Visit, input: PromoRequest, lock: boo
   const promo = await db.promoCode.findUnique({ where: { locationId_code: { locationId, code } } });
   if (!promo) throw promoError('NOT_FOUND');
   const quote = promoAmount(promo, visit);
+  // A use is a visit that carries the code and is not cancelled: cancelling gives the use back.
+  const uses = {
+    promoCodeId: promo.id,
+    status: { not: 'cancelled' },
+    id: { not: visit.id },
+  } as const;
   if (
+    promo.oncePerClient &&
     visit.customerId &&
     (await db.appointment.findFirst({
-      where: {
-        promoCodeId: promo.id,
-        customerId: visit.customerId,
-        status: { not: 'cancelled' },
-        id: { not: visit.id },
-      },
+      where: { ...uses, customerId: visit.customerId },
       select: { id: true },
     }))
   )
     throw promoError('USED');
+  if (promo.firstVisitOnly && visit.customerId && (await hasOtherVisit(db, visit)))
+    throw promoError('FIRST_VISIT_ONLY');
+  if (promo.maxUses !== null && (await db.appointment.count({ where: uses })) >= promo.maxUses)
+    throw promoError('USED_UP');
   if (quote.totalGrosze >= visit.priceGrosze - visit.discountGrosze)
     throw promoError('BETTER_DISCOUNT');
   if (input.expectedTotalGrosze !== undefined && input.expectedTotalGrosze !== quote.totalGrosze)

@@ -217,6 +217,8 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('BookingDone in %s', (locale) =
   it.each([
     ['PROMO_NOT_FOUND', words.notFound],
     ['PROMO_EXPIRED', words.expired],
+    ['PROMO_USED_UP', words.usedUp],
+    ['PROMO_FIRST_VISIT_ONLY', words.firstVisitOnly],
   ])('links %s to the field until cleared', async (code, message) => {
     const { apply, changed, read } = await open();
     apply.mockRejectedValueOnce(new ApiError(409, 'rejected', code));
