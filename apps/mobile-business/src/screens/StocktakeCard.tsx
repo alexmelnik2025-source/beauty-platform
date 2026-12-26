@@ -15,7 +15,13 @@ import { invalidateSaleStock } from './ProductSalesSection';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { screenRead } from '../network';
-import { stocktakeCount, type DeliveryLine } from '../stock';
+import {
+  stockSubmission,
+  stockRejected,
+  type StockDraft,
+  stocktakeCount,
+  type DeliveryLine,
+} from '../stock';
 import { Button, colors, ErrorText } from '../ui';
 import { useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
@@ -59,7 +65,8 @@ export function loadStocktake(
   return { controller, request };
 }
 
-const EMPTY_COUNTS: Record<string, string> = {};
+// Plain strings are drafts from older versions.
+const EMPTY_COUNTS: Record<string, string | { value: string; before: number | null }> = {};
 
 const StocktakeRow = memo(function StocktakeRow({
   product,
@@ -80,7 +87,7 @@ const StocktakeRow = memo(function StocktakeRow({
   p: Dictionary['products'];
   stack: boolean;
   measure: ((event: LayoutChangeEvent) => void) | undefined;
-  onChange: (id: string, value: string) => void;
+  onChange: (id: string, value: string, before: number | null) => void;
 }) {
   const { id, name, stockQuantity } = product;
   const diff = typeof count === 'number' && stockQuantity !== null ? count - stockQuantity : 0;
@@ -113,7 +120,7 @@ const StocktakeRow = memo(function StocktakeRow({
             keyboardType="number-pad"
             editable={!busy}
             value={draft ?? String(stockQuantity ?? '')}
-            onChangeText={(value) => onChange(id, value)}
+            onChangeText={(value) => onChange(id, value, stockQuantity)}
             style={[styles.input, Boolean(fieldError) && styles.invalidInput]}
           />
           {fieldError ? (
@@ -157,10 +164,11 @@ export function StocktakeCard(props: {
     `stocktake.${salon.orgId}.${salon.locationId}.counts`,
     EMPTY_COUNTS,
   );
-  const [unconfirmed, setUnconfirmed] = useFormDraft<DeliveryLine[] | null>(
+  const [submission, setUnconfirmed] = useFormDraft<StockDraft>(
     `stocktake.${salon.orgId}.${salon.locationId}.unconfirmed`,
     null,
   );
+  const unconfirmed = Array.isArray(submission) ? submission : (submission?.lines ?? null);
   const lifetime = useScreenLifetime(salon);
   const saving = useRef(false);
   const [restored] = useState(() => Object.keys(drafts).length > 0);
@@ -210,22 +218,25 @@ export function StocktakeCard(props: {
   }, [restored, api, salon, attempt, retry, t]);
 
   const changeCount = useCallback(
-    (id: string, value: string) => {
+    (id: string, value: string, before: number | null) => {
       setUnconfirmed(null);
-      setDrafts((previous) => ({ ...previous, [id]: value }));
+      setDrafts((previous) => ({ ...previous, [id]: { value, before } }));
       setError((previous) => (previous?.productId && previous.productId !== id ? previous : null));
     },
     [setDrafts, setUnconfirmed],
   );
 
-  const changes: { productId: string; quantity: number }[] = [];
+  const changes: DeliveryLine[] = [];
   let invalid = false;
   const rows = products.map((product, index) => {
-    const draft = drafts[product.id];
+    const entry = drafts[product.id];
+    const draft = typeof entry === 'string' ? entry : entry?.value;
+    const stale = typeof entry === 'object' && entry.before !== product.stockQuantity;
+    if (stale) invalid = true;
     const count = stocktakeCount(draft, product.stockQuantity);
     if (count === undefined) invalid = true;
     else if (typeof count === 'number' && count !== product.stockQuantity) {
-      changes.push({ productId: product.id, quantity: count });
+      changes.push({ productId: product.id, quantity: count, before: product.stockQuantity });
     }
     return (
       <StocktakeRow
@@ -236,7 +247,13 @@ export function StocktakeCard(props: {
         draft={draft}
         busy={busy}
         count={count}
-        saveError={error?.productId === product.id ? error.message : undefined}
+        saveError={
+          stale
+            ? t.clients.bonus.changed
+            : error?.productId === product.id
+              ? error.message
+              : undefined
+        }
         p={p}
         onChange={changeCount}
       />
@@ -258,7 +275,6 @@ export function StocktakeCard(props: {
       if (signal.aborted) return;
       const saved = confirmedStocktake(unconfirmed, fresh.products);
       if (saved) return complete(saved, signal);
-      setUnconfirmed(null);
       const previous = new Map(products.map((x) => [x.id, x.stockQuantity]));
       if (
         fresh.products.length !== products.length ||
@@ -269,20 +285,32 @@ export function StocktakeCard(props: {
         return;
       }
       if (!changes.length) return;
-      setUnconfirmed(changes.map((x) => ({ ...x, before: previous.get(x.productId) ?? null })));
+      const attempt = stockSubmission(submission, changes);
+      setUnconfirmed(attempt);
+      const counts = attempt.lines.map(({ productId, quantity, before }) => ({
+        productId,
+        quantity,
+        expectedQuantity: before,
+      }));
       try {
         const result = await withNetworkTimeout(
-          api.stocktake(salon.orgId, salon.locationId, changes),
+          api.stocktake(salon.orgId, salon.locationId, counts, attempt.key),
         );
         complete(result, signal);
       } catch (cause) {
-        if (
-          cause instanceof ApiError &&
-          cause.status >= 400 &&
-          cause.status < 500 &&
-          cause.status !== 408
-        )
-          setUnconfirmed(null);
+        if (stockRejected(cause)) setUnconfirmed(null);
+        if (cause instanceof ApiError && cause.code === 'STOCK_CHANGED' && !signal.aborted) {
+          // ApiError does not expose changedProducts. Read current quantities for all rows.
+          const latest = await withNetworkTimeout(
+            api.products(salon.orgId, salon.locationId, signal),
+            signal,
+          );
+          if (!signal.aborted) {
+            props.onRefresh(latest.products);
+            setError({ message: t.clients.bonus.changed });
+          }
+          return;
+        }
         throw cause;
       }
     } catch (e) {
