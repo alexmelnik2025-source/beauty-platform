@@ -3,6 +3,8 @@ import { finishShift, readDay, settlementConflict, type Finish } from './settlem
 import { changeReminder, ownerDay, shiftReminder, type ReminderAction } from './shift-reminders';
 import { visitTender } from './visit-tender';
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { IDEMPOTENCY_KEY } from '../common/idempotency.interceptor';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import { isWriteConflict, serializable } from '../common/serializable';
@@ -221,22 +223,60 @@ export class TillCloseService {
     userId: string,
     locationId: string,
     input: TillMovementInput,
+    /** The Idempotency-Key header of the request, when the client sent one. */
+    key?: string,
   ): Promise<TillCloseResponse> {
     const location = await this.access.writable(m, locationId);
     if (input.date > localToday(Date.now(), location.timezone)) {
       throw dayNotStarted();
     }
-    await this.prisma.tillMovement.create({
-      data: {
-        locationId,
-        date: new Date(`${input.date}T00:00:00Z`),
-        kind: input.kind,
-        amountGrosze: input.amountGrosze,
-        note: input.note,
-        createdByUserId: userId,
-        createdByName: await this.userName(userId),
-      },
-    });
+    if (key !== undefined && !IDEMPOTENCY_KEY.test(key)) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'VALIDATION_ERROR',
+        'Idempotency-Key must be 8–100 letters, digits, - or _',
+      );
+    }
+    const data = {
+      ...input,
+      locationId,
+      date: new Date(input.date),
+      createdByUserId: userId,
+      createdByName: await this.userName(userId),
+    };
+    if (!key) {
+      await this.prisma.tillMovement.create({ data });
+    } else {
+      // Commit the key and movement together. A replay reads the current state of the drawer,
+      // even if the original movement has since been removed.
+      const scope = `till-movement:${location.id}:${userId}`;
+      const requestHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+      await this.settle(async (tx) => {
+        const previous = await tx.idempotencyKey.findUnique({
+          where: { scope_key: { scope, key } },
+        });
+        if (previous && previous.expiresAt.getTime() > Date.now()) {
+          if (previous.requestHash !== requestHash)
+            throw new AppException(
+              HttpStatus.UNPROCESSABLE_ENTITY,
+              'IDEMPOTENCY_KEY_REUSED',
+              'This Idempotency-Key was used for a different request',
+            );
+          return;
+        }
+        if (previous) await tx.idempotencyKey.deleteMany({ where: { id: previous.id } });
+        await tx.idempotencyKey.create({
+          data: {
+            scope,
+            key,
+            requestHash,
+            completed: true,
+            expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
+          },
+        });
+        await tx.tillMovement.create({ data });
+      });
+    }
     return this.view(location, input.date);
   }
 
@@ -247,11 +287,10 @@ export class TillCloseService {
     movementId: string,
   ): Promise<TillCloseResponse> {
     const location = await this.access.writable(m, locationId);
-    const row = await this.prisma.tillMovement.findFirst({
-      where: { id: movementId, locationId, tipAppointmentId: null },
-    });
-    if (!row) throw notFound('Till movement');
-    await this.prisma.tillMovement.delete({ where: { id: row.id } });
+    const where = { id: movementId, locationId, tipAppointmentId: null };
+    const row = await this.prisma.tillMovement.findFirst({ where, select: { date: true } });
+    if (!row || !(await this.prisma.tillMovement.deleteMany({ where })).count)
+      throw notFound('Till movement');
     return this.view(location, row.date.toISOString().slice(0, 10));
   }
 

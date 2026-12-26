@@ -2,7 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
-import type { CancellationGuard, CustomerGuardRule } from '../generated/prisma/client';
+import type { CancellationGuard, CustomerGuardRule, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type {
@@ -205,8 +205,7 @@ export class CancellationGuardService {
     // Task Q9: clients with their own rule are listed even while the salon's guard is off.
     const customers = await this.prisma.customer.findMany({
       where: {
-        organizationId: m.organizationId,
-        anonymizedAt: null,
+        ...visibleCustomers(m),
         OR: [
           { id: { in: [...marked.keys()] }, guardRule: 'salon' },
           { guardRule: { in: [...OWN_ACTIONS] } },
@@ -390,7 +389,7 @@ export class CancellationGuardService {
     customerId: string,
   ): Promise<{ guardRule: CustomerGuardRule }> {
     const customer = await this.prisma.customer.findFirst({
-      where: { id: customerId, organizationId: m.organizationId },
+      where: { id: customerId, ...visibleCustomers(m) },
       select: { guardRule: true },
     });
     if (!customer) throw notFound('Customer');
@@ -422,6 +421,7 @@ export class CancellationGuardService {
         },
         select: {
           type: true,
+          data: customerId !== null,
           createdAt: true,
           appointmentId: true,
           appointment: { select: { customerId: true, startAt: true } },
@@ -467,7 +467,10 @@ export class CancellationGuardService {
       add(e.appointment.customerId, {
         type: e.type === 'cancelled' ? 'cancelled' : 'rescheduled',
         at: e.createdAt,
-        visitStart: e.appointment.startAt,
+        visitStart:
+          e.type === 'rescheduled'
+            ? (rescheduleTarget(e.data) ?? e.appointment.startAt)
+            : e.appointment.startAt,
         appointmentId: e.appointmentId,
         amountGrosze: 0,
       });
@@ -484,6 +487,25 @@ export class CancellationGuardService {
     }
     return { incidents, releases, all };
   }
+}
+
+// A personal rule spans the organization, but does not grant access to the customer's card.
+function visibleCustomers(m: MembershipContext): Prisma.CustomerWhereInput {
+  return {
+    organizationId: m.organizationId,
+    anonymizedAt: null,
+    ...(m.role === 'owner'
+      ? {}
+      : { appointments: { some: { locationId: { in: m.locationIds } } } }),
+  };
+}
+
+// A later move overwrites appointment.startAt. Older events may lack a destination.
+function rescheduleTarget(data: Prisma.JsonValue): Date | null {
+  if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.to !== 'string')
+    return null;
+  const target = new Date(data.to);
+  return Number.isNaN(target.getTime()) ? null : target;
 }
 
 function toResponse(row: CancellationGuard | null): CancellationGuardResponse {

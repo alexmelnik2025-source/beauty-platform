@@ -1,3 +1,4 @@
+import { checkScanRetry } from './stock-retries';
 import { saleSheet } from './sale-sheet';
 import { visitCheckout } from './visit-checkout';
 import { stepCalendarDay } from './calendar-day-navigation';
@@ -479,6 +480,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   await codeSold.scrollIntoViewIfNeeded();
   await shot(page, '524-owner-sale-by-code');
   await shot(page, '673-visit-product-code-error');
+  await checkScanRetry(page);
   await page.keyboard.press('Escape');
   await page.goto('/pl/app/shop');
   await openRow('Pomada matowa');

@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -408,8 +409,9 @@ export class ReportsController {
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', locationIdPipe) locationId: string,
     @Body(new ZodValidationPipe(tillMovementSchema)) body: TillMovementInput,
+    @Headers('idempotency-key') key?: string,
   ): Promise<TillCloseResponse> {
-    return this.till.addMovement(m, auth.userId, locationId, body);
+    return this.till.addMovement(m, auth.userId, locationId, body, key);
   }
 
   @Delete('till-movements/:movementId')

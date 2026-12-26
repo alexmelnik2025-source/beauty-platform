@@ -12,7 +12,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { api, apiResponse, newIdempotencyKey } from '@/lib/api';
+import { api, ApiError, apiResponse, newIdempotencyKey } from '@/lib/api';
 import { calendarErrorText, errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import {
   addDays,
@@ -97,7 +97,10 @@ export function Calendar() {
         : new URLSearchParams(window.location.search).get('date');
     return wanted && /^\d{4}-\d{2}-\d{2}$/.test(wanted) ? wanted : todayIn(tz);
   });
-  const [data, setData] = useState<CalendarData | null>(null);
+  const [latestData, setData] = useState<CalendarData | null>(null);
+  // Keep the captured button mounted even when a poll moves it to another column.
+  const [dragData, setDragData] = useState<CalendarData | null>(null);
+  const data = dragData ?? latestData;
   const [error, setError] = useState('');
   const [services, setServices] = useState<Service[]>([]);
   const [staffList, setStaffList] = useState<Staff[]>([]);
@@ -147,8 +150,40 @@ export function Calendar() {
   const scroller = useRef<HTMLDivElement>(null);
   const scrolledFor = useRef<string | null>(null);
 
+  const latestRequest = useRef(0);
+  const retries = useRef(new Map<string, { payload: string; key: string }>());
+  async function reschedule(id: string, body: object) {
+    const path = `${base}/appointments/${id}/reschedule`;
+    const payload = JSON.stringify(body);
+    const previous = retries.current.get(path);
+    const attempt =
+      previous?.payload === payload ? previous : { payload, key: newIdempotencyKey() };
+    retries.current.set(path, attempt);
+    try {
+      const result = await api<AppointmentDetail>(path, {
+        method: 'POST',
+        idempotencyKey: attempt.key,
+        body,
+      });
+      if (retries.current.get(path) === attempt) retries.current.delete(path);
+      return result;
+    } catch (err) {
+      // Only a definitive rejection rules out a lost success response.
+      if (
+        err instanceof ApiError &&
+        err.status >= 400 &&
+        err.status < 500 &&
+        retries.current.get(path) === attempt
+      ) {
+        retries.current.delete(path);
+      }
+      throw err;
+    }
+  }
+
   const load = useCallback(
     async (fresh = false) => {
+      const request = ++latestRequest.current;
       if (fresh) etag.current = null;
       try {
         const res = await apiResponse(`${base}/calendar`, {
@@ -157,17 +192,26 @@ export function Calendar() {
           headers: etag.current ? { 'If-None-Match': etag.current } : {},
         });
         if (res.status === 304) return;
+        const next = (await res.json()) as CalendarData;
+        if (request !== latestRequest.current) return;
         etag.current = res.headers.get('ETag');
-        setData((await res.json()) as CalendarData);
+        setData(next);
         setError('');
       } catch (err) {
-        setError(errorText(t, err));
+        if (request === latestRequest.current) setError(errorText(t, err));
       }
     },
     [base, date, mode, monday, t],
   );
 
+  // A mutation can finish after navigation. Refresh the currently visible range.
+  const currentLoad = useRef(load);
   useEffect(() => {
+    currentLoad.current = load;
+    dragRef.current = null;
+    setDrag(null);
+    setDragData(null);
+    setError('');
     setData(null);
     void load(true);
   }, [load]);
@@ -309,6 +353,7 @@ export function Calendar() {
     }
     const rect = e.currentTarget.getBoundingClientRect();
     e.currentTarget.setPointerCapture(e.pointerId);
+    setDragData(data);
     dragRef.current = {
       appointment: a,
       grabMinutes: ((e.clientY - rect.top) / HOUR_PX) * 60,
@@ -356,6 +401,7 @@ export function Calendar() {
 
   function endDrag(cancelled: boolean) {
     const d = dragRef.current;
+    setDragData(null);
     dragRef.current = null;
     setDrag(null);
     if (!d?.moved) return;
@@ -381,19 +427,21 @@ export function Calendar() {
     const a = target.appointment;
     setMoved(null);
     try {
-      const saved = await api<AppointmentDetail>(`${base}/appointments/${a.id}/reschedule`, {
-        method: 'POST',
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          version: a.version,
-          start: new Date(zonedToInstant(target.date, target.minute, tz)).toISOString(),
-          staffId: target.staffId,
-          allowOutsideHours: false,
-        },
+      const instant = undo ? Date.parse(a.start) : zonedToInstant(target.date, target.minute, tz);
+      const local = toLocal(instant, tz);
+      if (local.date !== target.date || local.minute !== target.minute) {
+        setMoved({ text: minutesToClock(target.minute) + ' · ' + t.visitProducts.moveBook });
+        return;
+      }
+      const saved = await reschedule(a.id, {
+        version: a.version,
+        start: new Date(instant).toISOString(),
+        staffId: target.staffId,
+        allowOutsideHours: false,
       });
-      await load(true);
+      await currentLoad.current(true);
       const staff = staffList.find((s) => s.id === target.staffId)?.displayName ?? '';
-      const time = `${minutesToClock(target.minute)}–${minutesToClock(target.minute + a.durationMinutes)}`;
+      const time = `${minutesToClock(target.minute)}–${minutesToClock((target.minute + a.durationMinutes) % (24 * 60))}`;
       setMoved({
         text: fill(undo ? t.calendar.dropUndone : t.calendar.dropMoved, { time, staff }),
         undo: undo
@@ -406,7 +454,13 @@ export function Calendar() {
             },
       });
     } catch (err) {
-      if (undo) setMoved({ text: calendarErrorText(t, err) });
+      if (
+        err instanceof ApiError &&
+        (err.code === 'VERSION_CONFLICT' || err.status === 0 || err.status >= 500)
+      ) {
+        setMoved({ text: calendarErrorText(t, err) });
+        await currentLoad.current(true);
+      } else if (undo) setMoved({ text: calendarErrorText(t, err) });
       else setMoveTarget(target);
     } finally {
       setDropped(null);
@@ -762,7 +816,7 @@ export function Calendar() {
                               },
                             });
                           }}
-                          refresh={() => load(true)}
+                          refresh={() => currentLoad.current(true)}
                         >
                           {(_, height) => (
                             <button
@@ -799,17 +853,13 @@ export function Calendar() {
                           }
                           name={a.customer?.name || a.service.name}
                           save={async (minute) => {
-                            await api(`${base}/appointments/${a.id}/reschedule`, {
-                              method: 'POST',
-                              idempotencyKey: newIdempotencyKey(),
-                              body: {
-                                version: a.version,
-                                start: a.start,
-                                durationMinutes: minute - start,
-                              },
+                            await reschedule(a.id, {
+                              version: a.version,
+                              start: a.start,
+                              durationMinutes: minute - start,
                             });
                           }}
-                          refresh={() => load(true)}
+                          refresh={() => currentLoad.current(true)}
                         >
                           {(end, height) => (
                             <AppointmentBlock
@@ -1052,7 +1102,7 @@ function AppointmentBlock({
   onPointerCancel: () => void;
 }) {
   const { t } = useI18n();
-  const end = minutesToClock(endMinute);
+  const end = minutesToClock(endMinute % (24 * 60));
   const classes = ['event'];
   if (a.status === 'held' || a.awaitingApproval) classes.push('is-held');
   if (a.status === 'completed') classes.push('is-done');

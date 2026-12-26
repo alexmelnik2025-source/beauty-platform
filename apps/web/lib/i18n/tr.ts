@@ -7,6 +7,13 @@ import type { Dict } from './pl';
  */
 export const tr: Dict = {
   ...en,
+  team: { ...en.team, hoursOverlap: 'Çalışma saatleri çakışıyor.' },
+  products: {
+    ...en.products,
+    stockChanged: 'Stok değişti. Tekrar kaydetmeden önce miktarı kontrol edin.',
+    saleRefreshFailed: 'Satış güncellendi. Stok yenilenemedi.',
+  },
+  weekdays: ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'],
   salonCountry: {
     location: 'Salonun ülkesi',
     company: 'Şirketin kayıtlı olduğu ülke',
@@ -137,6 +144,9 @@ export const tr: Dict = {
     TOO_MANY_CODES: 'Zaten üç kod gönderildi. Yeniden bir saat seçin.',
     TOO_LATE_TO_CHANGE: 'Bunu internetten değiştirmek için artık çok geç. Salonu arayın.',
     REVIEW_NOT_POSSIBLE: 'Bu ziyaret artık değerlendirilemez.',
+    missingHour: 'Saat değişikliği nedeniyle bu saat mevcut değil. Başka bir saat seçin.',
+    checkCalendar:
+      'Değişiklikler kaydedilmedi. Önceki kaydın başarılı olup olmadığını takvimden kontrol edin.',
     IN_THE_PAST: 'Bu saat geçti.',
     FORBIDDEN: 'Bunu yapma izniniz yok.',
     NOT_FOUND: 'Bulunamadı.',

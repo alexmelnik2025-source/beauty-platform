@@ -274,6 +274,82 @@ describe('cash put into or taken out of the till (task 236)', () => {
   const move = (body: Record<string, unknown>, auth = owner.auth) =>
     ctx.http().post(`${base}/reports/till-movements`).set(auth).send(body);
 
+  it.each(['in', 'out'])('records a retried %s movement once, even in parallel', async (kind) => {
+    const body = { date: DAY, kind, amountGrosze: 2501, note: 'Reszta' };
+    const key = 'movement-123';
+    const submit = () => move(body).set('Idempotency-Key', key).expect(201);
+    const [first, retry] = await Promise.all([submit(), submit()]);
+    expect(await ctx.prisma.tillMovement.count({ where: { locationId } })).toBe(1);
+    expect(first.body.movements).toEqual(retry.body.movements);
+    expect(retry.body.expectedCashGrosze).toBe(kind === 'in' ? 2501 : -2501);
+
+    await move(body, kasia.auth).set('Idempotency-Key', key).expect(403);
+    await move(body).set('Idempotency-Key', 'bad').expect(400);
+    const conflict = await move({ ...body, amountGrosze: 1 })
+      .set('Idempotency-Key', key)
+      .expect(422);
+    expectError(conflict.body, 'IDEMPOTENCY_KEY_REUSED');
+    await ctx
+      .http()
+      .delete(`${base}/reports/till-movements/${first.body.movements[0].id}`)
+      .set(owner.auth)
+      .expect(200);
+    expect((await submit()).body.movements).toEqual([]);
+    await move(body).set('Idempotency-Key', 'another-action').expect(201);
+    await move(body).expect(201);
+    expect(await ctx.prisma.tillMovement.count({ where: { locationId } })).toBe(2);
+  });
+
+  it('keeps retry keys separate across salons and accepts a new action after expiry', async () => {
+    const other = await createOrgWithLocation(ctx, owner, 'Second');
+    const key = 'day-start-01';
+    const body = { date: DAY, kind: 'in', amountGrosze: 2500, note: 'Reszta' };
+    await move(body).set('Idempotency-Key', key).expect(201);
+    const second = await ctx
+      .http()
+      .post(`/v1/organizations/${other.orgId}/locations/${other.locationId}/reports/till-movements`)
+      .set(owner.auth)
+      .set('Idempotency-Key', key)
+      .send(body)
+      .expect(201);
+    expect(second.body.expectedCashGrosze).toBe(2500);
+    await ctx.prisma.idempotencyKey.updateMany({
+      where: { key },
+      data: { expiresAt: new Date(0) },
+    });
+    const next = await move({ ...body, amountGrosze: 300 })
+      .set('Idempotency-Key', key)
+      .expect(201);
+    expect(next.body.expectedCashGrosze).toBe(2800);
+  });
+
+  it('reports an already removed movement when two phones delete it together', async () => {
+    const result = await move({ date: DAY, kind: 'in', amountGrosze: 2000, note: 'Reszta' }).expect(
+      201,
+    );
+    const id = result.body.movements[0].id;
+    const remove = () => ctx.http().delete(`${base}/reports/till-movements/${id}`).set(owner.auth);
+    let requests!: Promise<{ status: number }[]>;
+    await ctx.prisma.$transaction(async (tx) => {
+      // Hold both deletes until both requests have read the movement.
+      await tx.$queryRaw`SELECT id FROM till_movement WHERE id = ${id}::uuid FOR UPDATE`;
+      requests = Promise.all([remove(), remove()]);
+      await expect
+        .poll(
+          async () =>
+            (
+              await ctx.prisma.$queryRaw<unknown[]>`
+                SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+                  AND wait_event_type = 'Lock' AND query ILIKE '%till_movement%'`
+            ).length,
+          { timeout: 3000 },
+        )
+        .toBe(2);
+    });
+    expect((await requests).map((r) => r.status).sort()).toEqual([200, 404]);
+    expect((await till().expect(200)).body.expectedCashGrosze).toBe(0);
+  });
+
   it('the till should hold the cash visits plus what was put in minus what was taken out', async () => {
     await walkIn(at(10), { paid: true, paymentMethod: 'cash' }).expect(201); // 80,00
 
@@ -504,6 +580,64 @@ describe('gift vouchers in the till (tasks 546–547)', () => {
   const vouchers = () => `${base}/gift-vouchers`;
   const sell = (body: Record<string, unknown>, auth = owner.auth) =>
     ctx.http().post(vouchers()).set(auth).send(body);
+
+  it('separates mixed tender, a voucher, a card tip and a direct cash tip', async () => {
+    const visit = (await walkIn(at(10)).expect(201)).body;
+    const voucher = (await sell({ amountGrosze: 5000 }).expect(201)).body;
+    await ctx
+      .http()
+      .post(`${vouchers()}/${voucher.id}/redeem`)
+      .set(owner.auth)
+      .send({ amountGrosze: 5000, appointmentId: visit.id })
+      .expect(200);
+    await ctx
+      .http()
+      .post(`${base}/appointments/${visit.id}/payment`)
+      .set(owner.auth)
+      .send({
+        version: visit.version,
+        paid: true,
+        checkout: {
+          method: 'mixed',
+          cashGrosze: 2000,
+          tipGrosze: 101,
+          payTipNow: false,
+          totalGrosze: 3101,
+        },
+      })
+      .expect(200);
+    const cash = (await walkIn(at(11)).expect(201)).body;
+    await ctx
+      .http()
+      .post(`${base}/appointments/${cash.id}/payment`)
+      .set(owner.auth)
+      .send({
+        version: cash.version,
+        paid: true,
+        checkout: { method: 'cash', tipGrosze: 207, totalGrosze: 8207 },
+      })
+      .expect(200);
+    expect((await till().expect(200)).body).toMatchObject({
+      expectedCashGrosze: 10000,
+      visitsProductsGrosze: 0,
+      visitsVoucherGrosze: 5000,
+      otherPayments: [{ method: 'card', totalGrosze: 1101, productsGrosze: 0 }],
+    });
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { controlledAccounting: true },
+    });
+    const day = await ctx
+      .http()
+      .get(`${base}/reports/settlement`)
+      .query({ date: DAY })
+      .set(owner.auth)
+      .expect(200);
+    expect(day.body).toMatchObject({
+      servicesGrosze: 11000,
+      staff: [{ cashGrosze: 10000, cardGrosze: 1000, tipsOutGrosze: 0 }],
+    });
+  });
 
   it('a cash visit paid partly with a voucher expects only the rest in the till', async () => {
     const visit = (await walkIn(at(10), { paid: true, paymentMethod: 'cash' }).expect(201)).body;

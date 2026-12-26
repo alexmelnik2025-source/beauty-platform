@@ -232,6 +232,9 @@ export const pl = {
     TOO_LATE_TO_CHANGE: 'Na zmiany online jest już za późno. Zadzwoń do salonu.',
     NO_NEXT_VISIT: 'Nie masz kolejnej wizyty w tym salonie — umów się, a produkt odłożymy.',
     REVIEW_NOT_POSSIBLE: 'Tej wizyty nie można już ocenić.',
+    missingHour: 'Ta godzina nie istnieje z powodu zmiany czasu. Wybierz inną.',
+    checkCalendar:
+      'Zmiany nie zostały zapisane. Sprawdź w kalendarzu, czy poprzedni zapis się udał.',
     IN_THE_PAST: 'Ten czas już minął.',
     HAS_PRODUCT_SALES:
       'Przy tej wizycie sprzedano produkty — najpierw usuń je z listy „Produkty”, potem zmień status.',
@@ -1593,6 +1596,7 @@ export const pl = {
     specialSave: 'Zapisz dzień specjalny',
     specialSaved: 'Dzień specjalny zapisany.',
     specialRemoved: 'Przywrócono zwykłe godziny tego dnia.',
+    hoursOverlap: 'Godziny pracy nakładają się.',
     specialBadTime: 'Godzina „Do” musi być późniejsza niż „Od”.',
     account: 'Konto',
     linked: 'Ma konto: {email}',
@@ -2276,6 +2280,8 @@ export const pl = {
     stocktakeMissing: 'brakuje {n} szt.',
     stocktakeExtra: 'nadwyżka {n} szt.',
     stocktakeSave: 'Zapisz inwentaryzację',
+    stockChanged: 'Stan magazynowy się zmienił. Sprawdź ilość przed ponownym zapisem.',
+    saleRefreshFailed: 'Sprzedaż zaktualizowana. Nie udało się odświeżyć stanu magazynowego.',
     stocktakeSame: 'Nic się nie zmieniło — wpisz, ile sztuk jest na półce.',
     stocktakeDone:
       'Inwentaryzacja zapisana: zmienione produkty: {changed}, brakuje {missing} szt., nadwyżka {extra} szt.',

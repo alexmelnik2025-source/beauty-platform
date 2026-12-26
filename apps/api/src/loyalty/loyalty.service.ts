@@ -12,6 +12,7 @@ import type {
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { cashbackDefaults } from './salon-bonuses';
+import { availableBalance } from './loyalty-expiry.service';
 import { LoyaltyLedger } from './loyalty-ledger';
 import type {
   LoyaltyAccountResponse,
@@ -237,7 +238,7 @@ export class LoyaltyService {
     return {
       customer,
       mode: program?.mode ?? DEFAULTS.mode,
-      balance: account ? (account.balance - account.reservedGrosze) / 100 : 0,
+      balance: (await availableBalance(this.prisma, this.ledger, account)) / 100,
       lifetimeEarned: (account?.lifetimeEarned ?? 0) / 100,
       transactions: (account?.transactions ?? []).map(toTransactionResponse),
       coupons: (account?.coupons ?? []).map(toCouponResponse),
@@ -250,8 +251,18 @@ export class LoyaltyService {
   // ── Tiers (10e) ────────────────────────────────────────
 
   async getTiers(m: MembershipContext): Promise<LoyaltyTiersResponse> {
-    const program = await this.prisma.loyaltyProgram.findUnique({
-      where: { organizationId: m.organizationId },
+    // Prisma reads the program and its tiers separately. Both must see the same replacement.
+    return this.prisma.$transaction((tx) => this.readTiers(tx, m.organizationId), {
+      isolationLevel: 'RepeatableRead',
+    });
+  }
+
+  private async readTiers(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+  ): Promise<LoyaltyTiersResponse> {
+    const program = await tx.loyaltyProgram.findUnique({
+      where: { organizationId },
       include: { tiers: { orderBy: { threshold: 'asc' } } },
     });
     return {
@@ -272,7 +283,7 @@ export class LoyaltyService {
     userId: string,
     input: ReplaceLoyaltyTiersInput,
   ): Promise<LoyaltyTiersResponse> {
-    await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       const program = await tx.loyaltyProgram.upsert({
         where: { organizationId: m.organizationId },
         create: {
@@ -297,8 +308,8 @@ export class LoyaltyService {
         },
         tx,
       );
+      return this.readTiers(tx, m.organizationId);
     });
-    return this.getTiers(m);
   }
 
   // ── Bonus rules by specialist and weekday (19) ─────────
@@ -536,6 +547,14 @@ export class LoyaltyService {
         create: { organizationId: m.organizationId },
         update: {},
       });
+      // A debit must not consume expired credit in place of a real correction.
+      if (input.points < 0) {
+        const account = await tx.loyaltyAccount.findUnique({
+          where: { programId_customerId: { programId: program.id, customerId } },
+          select: { id: true },
+        });
+        if (account) await this.ledger.expireDue(tx, account.id);
+      }
       await this.ledger.adjust(
         tx,
         program,

@@ -166,6 +166,69 @@ describe('sign-in by phone with an SMS gateway', () => {
     await verify({ phone: PHONE, code: smsCode() }).expect(200);
   });
 
+  it('an SMS does not accept a second salon’s invitation to an unverified email alone', async () => {
+    await inviteKasia();
+    const other = await signUp(ctx, 'owner2@example.com');
+    const salon = await createOrgWithLocation(ctx, other, 'Salon Mokotów');
+    const email = 'kasia@example.com';
+    const sent = await ctx
+      .http()
+      .post(`/v1/organizations/${salon.orgId}/invitations`)
+      .set(other.auth)
+      .send({ email, role: 'manager', locationIds: [salon.locationId] })
+      .expect(201);
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await requestCode({ phone: PHONE }).expect(202);
+      const res = await verify({ phone: PHONE, code: smsCode() }).expect(200);
+      expect(res.body.user.emailVerified).toBe(false);
+      expect((await me(res.body.accessToken)).body.organizations).toEqual([
+        { id: orgId, name: 'Barber', role: 'staff' },
+      ]);
+    }
+    const invitation = await ctx.prisma.invitation.findUniqueOrThrow({
+      where: { id: sent.body.id },
+    });
+    expect(invitation.acceptedAt).toBeNull();
+
+    await requestCode({ email }).expect(202);
+    const verified = await verify({ email, code: codeFromEmail(ctx, email) }).expect(200);
+    expect((await me(verified.body.accessToken)).body.organizations).toContainEqual({
+      id: salon.orgId,
+      name: 'Salon Mokotów',
+      role: 'manager',
+    });
+  });
+
+  it('an older invitation for the same phone cannot restore access after removal', async () => {
+    await invite({
+      email: 'old@example.com',
+      phone: PHONE,
+      role: 'manager',
+      locationIds: [locationId],
+    }).expect(201);
+    await inviteKasia();
+    await requestCode({ phone: PHONE }).expect(202);
+    const res = await verify({ phone: PHONE, code: smsCode() }).expect(200);
+    const member = await ctx.prisma.membership.findFirstOrThrow({
+      where: { userId: res.body.user.id, organizationId: orgId },
+    });
+    expect(member.role).toBe('staff');
+    await ctx
+      .http()
+      .delete(`/v1/organizations/${orgId}/members/${member.id}`)
+      .set(owner.auth)
+      .expect(204);
+    await ctx
+      .http()
+      .get(`/v1/organizations/${orgId}/permissions`)
+      .set({ Authorization: `Bearer ${res.body.accessToken}` })
+      .expect(404);
+    await requestCode({ phone: PHONE }).expect(202);
+    const again = await verify({ phone: PHONE, code: smsCode() }).expect(200);
+    expect((await me(again.body.accessToken)).body.organizations).toEqual([]);
+  });
+
   it('an SMS code also accepts invitations sent to the number under another email', async () => {
     const kasia = await signUp(ctx, 'kasia@example.com', 'Kasia K.');
     const other = await signUp(ctx, 'owner2@example.com');

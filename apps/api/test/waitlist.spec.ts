@@ -159,6 +159,144 @@ function leaveToken(email: string): string {
 }
 
 describe('waiting list', () => {
+  it('leaving the list preserves a visit booked independently on the same day', async () => {
+    const day = dayAhead(2);
+    const visit = await fillDay(day);
+    await join(day).expect(201);
+    await outbox.drain();
+    const token = leaveToken(ANNA);
+    await cancelVisit(visit);
+    const { body: hold } = await ctx
+      .http()
+      .post(`/v1/public/locations/${slug}/holds`)
+      .send({ serviceId, staffId, start: new Date(zonedToInstant(day, 540, TZ)).toISOString() })
+      .expect(201);
+    const path = `/v1/public/holds/${hold.holdId}`;
+    await ctx
+      .http()
+      .post(`${path}/code`)
+      .send({
+        holdToken: hold.holdToken,
+        name: 'Anna Kowalska',
+        phone: '+48600111222',
+        email: ANNA,
+        locale: 'pl',
+        acceptTerms: true,
+      })
+      .expect(202);
+    const code = ctx.mail.lastTo(ANNA)?.text.match(/\b(\d{6})\b/)?.[1];
+    await ctx.http().post(`${path}/confirm`).send({ holdToken: hold.holdToken, code }).expect(200);
+    expect(await waitlist.sweep()).toBe(0);
+    await ctx.http().post(`/v1/public/waitlist/${token}/cancel`).expect(200);
+    expect(
+      await ctx.prisma.appointment.count({ where: { id: hold.holdId, status: 'confirmed' } }),
+    ).toBe(1);
+  });
+
+  it('parallel joins for the same day create one entry and one email', async () => {
+    const day = dayAhead(2);
+    await fillDay(day);
+    const responses = await Promise.all([
+      join(day).expect(201),
+      join(day, ANNA.toUpperCase()).expect(201),
+    ]);
+    expect(responses.map((r) => r.body.alreadyWaiting).sort()).toEqual([false, true]);
+    expect(await ctx.prisma.waitlistEntry.count()).toBe(1);
+    await outbox.drain();
+    expect(ctx.mail.allTo(ANNA)).toHaveLength(1);
+  });
+
+  it('parallel joins for different days cannot both take the last place', async () => {
+    for (const n of [2, 3, 4, 5]) await fillDay(dayAhead(n));
+    await join(dayAhead(2)).expect(201);
+    await join(dayAhead(3)).expect(201);
+    const results = await Promise.all([join(dayAhead(4)), join(dayAhead(5))]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    expectError(results.find((r) => r.status === 409)!.body, 'WAITLIST_LIMIT');
+    expect(await ctx.prisma.waitlistEntry.count()).toBe(3);
+  });
+
+  async function openOffer() {
+    const day = dayAhead(2);
+    const visit = await fillDay(day);
+    await join(day, ANNA, { phone: '+48600111222' }).expect(201);
+    await outbox.drain();
+    await cancelVisit(visit);
+    expect(await waitlist.sweep()).toBe(1);
+    await outbox.drain();
+    const entry = await ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { status: 'offered' } });
+    return { day, entry, url: `/v1/public/waitlist-offers/${offerTokenOf(ANNA)}` };
+  }
+
+  it('an open offer keeps its place when the client joins again', async () => {
+    const { day, entry } = await openOffer();
+    expect(
+      (await join(day, ANNA, { windowFrom: '12:00', windowTo: '14:00' }).expect(201)).body
+        .alreadyWaiting,
+    ).toBe(true);
+    expect(await ctx.prisma.waitlistEntry.findMany()).toEqual([entry]);
+  });
+
+  it('an open offer counts towards the limit', async () => {
+    await openOffer();
+    for (const n of [3, 4, 5]) await fillDay(dayAhead(n));
+    await join(dayAhead(3)).expect(201);
+    await join(dayAhead(4)).expect(201);
+    expectError((await join(dayAhead(5)).expect(409)).body, 'WAITLIST_LIMIT');
+  });
+
+  it('the link shows the actual deadline of the held visit', async () => {
+    const { entry, url } = await openOffer();
+    const visit = await ctx.prisma.appointment.findUniqueOrThrow({
+      where: { id: entry.offerAppointmentId! },
+    });
+    expect((await ctx.http().get(url).expect(200)).body.expiresAt).toBe(
+      visit.holdExpiresAt!.toISOString(),
+    );
+  });
+
+  it('an expired offer cannot be accepted by email even if the hold still exists', async () => {
+    const { entry, url } = await openOffer();
+    await ctx.prisma.waitlistEntry.update({
+      where: { id: entry.id },
+      data: { offerExpiresAt: new Date() },
+    });
+    expectError(
+      (
+        await ctx
+          .http()
+          .post(url + '/accept')
+          .send({})
+          .expect(410)
+      ).body,
+      'OFFER_GONE',
+    );
+    expect(await ctx.prisma.appointment.count({ where: { status: 'confirmed' } })).toBe(0);
+  });
+
+  it('parallel confirmations book once', async () => {
+    const { url } = await openOffer();
+    const accept = () =>
+      ctx
+        .http()
+        .post(url + '/accept')
+        .send({});
+    const results = await Promise.all([accept(), accept()]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 200]);
+    expect(await ctx.prisma.appointment.count({ where: { status: 'confirmed' } })).toBe(1);
+  });
+
+  it('salon removal releases the time and invalidates the offer', async () => {
+    const { entry, url } = await openOffer();
+    await ctx.http().post(`${base}/waitlist/${entry.id}/remove`).set(owner.auth).expect(200);
+    await ctx
+      .http()
+      .post(url + '/accept')
+      .send({})
+      .expect(410);
+    expect(await ctx.prisma.appointment.count({ where: { status: 'held' } })).toBe(0);
+  });
+
   it('a full day: the client waits and hears once when a time becomes free', async () => {
     // Task 50: a salon that holds nothing (0); the client is not signed in and has no window.
     await holdMinutes(0);

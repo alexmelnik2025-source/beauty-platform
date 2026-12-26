@@ -43,6 +43,8 @@ export interface ComputeOptions {
   staffIds?: string[];
   /** Task Q7: a client books online — "Last Minute" discounts count (by `now`). */
   online?: boolean;
+  /** Internal checks need every specialist, even at the second occurrence of a local time. */
+  keepRepeatedTimes?: boolean;
 }
 
 const MINUTE_MS = 60_000;
@@ -87,7 +89,7 @@ export class AvailabilityService {
    * zone, minimum lead time). A specialist counts when the shortest of their services fits.
    *
    * Task 609: the booking page asks this on every visit, so the specialists are grouped by
-   * their shortest service (their own duration counts, task 70) and each group is one
+   * their shortest service (including individual duration and cleanup) and each group is one
    * calculation ("any of these"), all groups at once — instead of one calculation per
    * specialist, one after another.
    */
@@ -105,7 +107,7 @@ export class AvailabilityService {
           select: {
             serviceId: true,
             durationMinutes: true,
-            service: { select: { durationMinutes: true } },
+            service: { select: { durationMinutes: true, bufferMinutes: true } },
           },
         },
       },
@@ -114,7 +116,10 @@ export class AvailabilityService {
     const byShortestService = new Map<string, string[]>();
     for (const member of staff) {
       const shortest = member.services
-        .map((x) => ({ id: x.serviceId, minutes: x.durationMinutes ?? x.service.durationMinutes }))
+        .map((x) => ({
+          id: x.serviceId,
+          minutes: (x.durationMinutes ?? x.service.durationMinutes) + x.service.bufferMinutes,
+        }))
         .sort((a, b) => a.minutes - b.minutes)[0];
       if (!shortest) continue;
       byShortestService.set(shortest.id, [
@@ -124,7 +129,11 @@ export class AvailabilityService {
     }
     const results = await Promise.all(
       [...byShortestService.entries()].map(([serviceId, staffIds]) =>
-        this.forPublic(location, { serviceId, staffIds, from: date, to: date }, { now }),
+        this.forPublic(
+          location,
+          { serviceId, staffIds, from: date, to: date },
+          { now, keepRepeatedTimes: true },
+        ),
       ),
     );
     const free = new Set(results.flatMap((r) => r.slots.flatMap((slot) => slot.staffIds)));
@@ -169,7 +178,7 @@ export class AvailabilityService {
         to: date,
       },
       window,
-      options,
+      { ...options, keepRepeatedTimes: true },
     );
     return result.slots.find((slot) => Date.parse(slot.start) === start)?.staffIds ?? [];
   }
@@ -323,12 +332,23 @@ export class AvailabilityService {
       staffIds,
     );
 
+    // Different specialists can be free in different occurrences of the autumn hour.
+    // Keep the first available instant per label, never combine staff across instants.
+    const labels = new Set<string>();
+    const visible = options.keepRepeatedTimes
+      ? slots
+      : slots.filter((slot) => {
+          const label = slot.date + 'T' + slot.time;
+          if (labels.has(label)) return false;
+          labels.add(label);
+          return true;
+        });
     return {
       timezone: location.timezone,
       serviceId: service.id,
       durationMinutes:
         (query.staffId ? durationOf.get(query.staffId) : undefined) ?? service.durationMinutes,
-      slots: slots.map((slot) => ({
+      slots: visible.map((slot) => ({
         ...slot,
         discountPercent: slotDiscount(rules, service.id, slot, options.online ? now : undefined),
       })),

@@ -5375,6 +5375,16 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "expectedRuleIds": {
+                    "description": "Rule IDs in the order last read (empty for no rules). A stale list returns 409 VERSION_CONFLICT.",
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
                   "rules": {
                     "maxItems": 20,
                     "type": "array",
@@ -15609,7 +15619,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/reviews/{reviewId}/reply": {
       "put": {
-        "description": "Task 211. Shown under the review on the salon page and to the client. Owners and managers only.",
+        "description": "Task 211. Shown under the review on the salon page and to the client. Owners and managers only. Stale expectedRepliedAt or expectedUpdatedAt returns 409 VERSION_CONFLICT.",
         "operationId": "ReviewsController_reply",
         "parameters": [
           {
@@ -15636,6 +15646,25 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "expectedRepliedAt": {
+                    "description": "Last seen repliedAt, null for the first answer",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "expectedUpdatedAt": {
+                    "description": "Last seen updatedAt of the client review",
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
                   "text": {
                     "type": "string",
                     "minLength": 1,
@@ -15691,6 +15720,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expectedRepliedAt",
+            "required": false,
+            "in": "query",
+            "description": "Last seen repliedAt. A stale value returns 409 VERSION_CONFLICT.",
+            "schema": {}
           }
         ],
         "responses": {
@@ -20611,6 +20647,14 @@
             "name": "locationId",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
             "schema": {
               "type": "string"
             }

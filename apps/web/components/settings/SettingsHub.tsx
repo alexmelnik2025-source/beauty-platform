@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSession } from '@/components/Session';
 import { LanguagePicker } from '@/components/Languages';
 import { SalonPhotos } from '@/components/SalonPhotos';
-import { ShareBooking } from '@/components/ShareBooking';
+import { CopyField, ShareBooking } from '@/components/ShareBooking';
 import { ErrorBox, FieldError, Sheet, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { formatCoordinates, parseCoordinates } from '@/lib/coordinates';
@@ -120,7 +120,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   const [preview, setPreview] = useState<{ subject: string; text: string } | null>(null);
   const [previewError, setPreviewError] = useState<{ kind: string; text: string } | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const templateRequests = useRef<Record<LegalKey, number>>({ bookingTerms: 0, privacyPolicy: 0 });
   const [coordinates, setCoordinates] = useState('');
   const [templateNote, setTemplateNote] = useState(false);
   /**
@@ -194,6 +194,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
     clear(key);
   };
   const text = (key: keyof LocationSettings) => (e: { target: { value: string } }) => {
+    if (key === 'bookingTerms' || key === 'privacyPolicy') templateRequests.current[key]++;
     setForm({ ...form, [key]: e.target.value });
     clear(key);
   };
@@ -258,7 +259,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (!form || !loc) return;
+    if (!form || !loc || busy) return;
     const point = parseCoordinates(coordinates);
     if (point === 'invalid') {
       // The error stays at its field (task Q6), so its card opens.
@@ -357,8 +358,17 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
         drinkMenu: updatedMenu.map(({ id, name, photoUrl }) => ({ id: id!, name, photoUrl })),
       };
       setLoc(withPhotos);
-      setForm(withPhotos);
-      setCoordinates(formatCoordinates(saved.latitude, saved.longitude));
+      // Merge edits made while the PATCH or drink photos were in flight onto the new version.
+      setForm((current) => {
+        if (!current || current === form) return withPhotos;
+        const edits = Object.entries(current).filter(
+          ([key, value]) => !Object.is(value, form[key as keyof LocationSettings]),
+        );
+        return { ...withPhotos, ...Object.fromEntries(edits) };
+      });
+      setCoordinates((current) =>
+        current === coordinates ? formatCoordinates(saved.latitude, saved.longitude) : current,
+      );
       setTemplateNote(false);
       if (updatedMenu.some((row) => row.error)) setSection('wishes');
       else setMessage(t.actions.saved);
@@ -385,12 +395,15 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   async function insertTemplate(key: LegalKey) {
     if (!form) return;
     if (form[key]?.trim() && !window.confirm(t.legal.replaceAsk)) return;
+    const request = ++templateRequests.current[key];
     setTemplateError(null);
     try {
       const templates = await api<LegalTemplates>(`${url}/legal-templates`);
-      setForm({ ...form, [key]: templates[key] });
+      if (request !== templateRequests.current[key]) return;
+      setForm((current) => current && { ...current, [key]: templates[key] });
       setTemplateNote(true);
     } catch (err) {
+      if (request !== templateRequests.current[key]) return;
       setTemplateError({ key, text: errorText(t, err) });
     }
   }
@@ -469,6 +482,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   function discard() {
     if (!loc) return;
     setCountryError(false);
+    for (const key of LEGAL_KEYS) templateRequests.current[key]++;
     setMenu((loc.drinkMenu ?? []).map((d) => ({ ...d, key: d.id })));
     setForm(loc);
     setCoordinates(formatCoordinates(loc.latitude, loc.longitude));
@@ -540,7 +554,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
             ‹ {hubTitle}
           </button>
           {dirty ? null : <ErrorBox>{error}</ErrorBox>}
-          {message ? (
+          {message && !dirty ? (
             <p className="note" role="status">
               {message}
             </p>
@@ -557,20 +571,8 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                 <span>{t.settings.enabled}</span>
               </label>
               <div className="field">
-                <span>{t.settings.link}</span>
-                <div className="copy-field">
-                  <input className="input" readOnly value={link} aria-label={t.settings.link} />
-                  <button
-                    type="button"
-                    className="btn btn--quiet"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(link);
-                      setCopied(true);
-                    }}
-                  >
-                    {copied ? t.actions.copied : t.actions.copy}
-                  </button>
-                </div>
+                <span id="settings-booking-link">{t.settings.link}</span>
+                <CopyField value={link} labelledBy="settings-booking-link" />
               </div>
               <div className="row">
                 <label className="field">
@@ -714,6 +716,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                     setForm({
                       ...form,
                       country: c.country,
+                      timezone: c.country === loc.country ? loc.timezone : c.timezone,
                       currency: c.country === loc.country ? loc.currency : c.currency,
                     });
                     setCountryError(false);

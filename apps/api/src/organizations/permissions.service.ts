@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditService } from '../common/audit.service';
-import { AppException, notFound } from '../common/app-exception';
+import { AppException, forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import type { Membership, Prisma, StaffCategory, User } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -207,12 +207,11 @@ export class PermissionsService {
       include: { locations: { select: { locationId: true } } },
     });
     if (!member) throw notFound('Member');
-    // A manager sets the levels of the people of their own locations (as in the member list).
-    if (
-      m.role === 'manager' &&
-      !member.locations.some((l) => m.locationIds.includes(l.locationId))
-    ) {
-      throw notFound('Member');
+    if (m.role === 'manager') {
+      // A shared member is visible, but a change would affect every assigned location.
+      const own = member.locations.filter((l) => m.locationIds.includes(l.locationId));
+      if (!own.length) throw notFound('Member');
+      if (own.length !== member.locations.length) throw forbidden();
     }
     if (member.role !== 'staff') {
       throw new AppException(

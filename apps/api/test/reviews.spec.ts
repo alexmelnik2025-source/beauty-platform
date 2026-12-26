@@ -216,6 +216,14 @@ describe('review settings', () => {
 });
 
 describe('writing a review', () => {
+  it('keeps a single review when the client sends it twice in parallel', async () => {
+    await switchOn();
+    const visit = await book(10);
+    await tookPlace(visit.id, 1);
+    await Promise.all([review(visit.token, { rating: 5 }), review(visit.token, { rating: 5 })]);
+    expect(await ctx.prisma.visitReview.count({ where: { appointmentId: visit.id } })).toBe(1);
+  });
+
   it('only after the visit took place, while the salon collects reviews, for 30 days', async () => {
     const visit = await book(10);
     // Before the visit.
@@ -420,6 +428,55 @@ describe('writing a review', () => {
 });
 
 describe('showing reviews', () => {
+  it('C48: exports every matching review beyond 10,000 and logs the full count', async () => {
+    const visits = await ctx.prisma.appointment.createManyAndReturn({
+      select: { id: true },
+      data: Array.from({ length: 10001 }, (_, i) => {
+        const endAt = new Date(Date.now() - (i + 1) * 3600000);
+        return {
+          locationId,
+          staffId: kasiaId,
+          serviceId,
+          status: 'completed' as const,
+          source: 'manual' as const,
+          startAt: new Date(endAt.getTime() - 1800000),
+          endAt,
+          blockedUntil: endAt,
+          priceGrosze: 8000,
+          durationMinutes: 30,
+          bufferMinutes: 0,
+        };
+      }),
+    });
+    await ctx.prisma.visitReview.createMany({
+      data: visits.map(({ id }, i) => ({
+        appointmentId: id,
+        locationId,
+        staffId: kasiaId,
+        rating: 5,
+        text: 'review-' + i,
+      })),
+    });
+    const csv = await ctx
+      .http()
+      .get(`${base}/reviews/export.csv`)
+      .set(owner.auth)
+      .query({ rating: 5 })
+      .buffer(true)
+      .parse((res, done) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => (text += chunk));
+        res.on('end', () => done(null, text));
+      })
+      .expect(200);
+    expect(new Set((csv.body as string).match(/review-\d+/g)).size).toBe(10001);
+    const log = await ctx.prisma.auditLog.findFirstOrThrow({
+      where: { action: 'reviews.exported' },
+    });
+    expect(log.metadata).toMatchObject({ count: 10001 });
+  }, 30000);
+
   it('the salon page: averages per specialist, no client data, nothing while off', async () => {
     await switchOn();
     const a = await book(10, kasiaId);
@@ -918,6 +975,70 @@ describe('the salon answers a review (task 211)', () => {
     const list = await ctx.http().get(`${base}/reviews`).set(owner.auth).expect(200);
     return { visit, reviewId: list.body.items[0].id as string };
   }
+  it('C48: two managers cannot replace the same answer or delete a newer one', async () => {
+    const { reviewId, visit } = await reviewed();
+    const url = `${base}/reviews/${reviewId}/reply`;
+    const managers = await Promise.all(
+      ['one', 'two'].map(async (name) => {
+        const manager = await signUp(ctx, name + '@example.com');
+        await ctx.prisma.membership.create({
+          data: {
+            userId: manager.userId,
+            organizationId: orgId,
+            role: 'manager',
+            locations: { create: [{ locationId }] },
+          },
+        });
+        return manager;
+      }),
+    );
+    const first = await ctx.http().put(url).set(owner.auth).send({ text: 'First' }).expect(200);
+    const expectedRepliedAt = first.body.repliedAt;
+    const results = await Promise.all(
+      managers.map((manager, i) =>
+        ctx
+          .http()
+          .put(url)
+          .set(manager.auth)
+          .send({ text: 'Answer ' + i, expectedRepliedAt }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expectError(results.find((r) => r.status === 409)!.body, 'VERSION_CONFLICT');
+    const saved = results.find((r) => r.status === 200)!.body;
+    await ctx.http().delete(url).set(owner.auth).query({ expectedRepliedAt }).expect(409);
+    await review(visit.token, { rating: 3, text: 'Changed' });
+    await ctx
+      .http()
+      .put(url)
+      .set(owner.auth)
+      .send({
+        text: 'Stale',
+        expectedUpdatedAt: saved.updatedAt,
+        expectedRepliedAt: saved.repliedAt,
+      })
+      .expect(409);
+    expect(
+      await ctx.prisma.visitReview.findUniqueOrThrow({ where: { id: reviewId } }),
+    ).toMatchObject({ reply: saved.reply, text: 'Changed' });
+    await ctx
+      .http()
+      .delete(url)
+      .set(owner.auth)
+      .query({ expectedRepliedAt: saved.repliedAt })
+      .expect(200);
+  });
+
+  it('C48: two first answers cannot both win', async () => {
+    const { reviewId } = await reviewed();
+    const url = `${base}/reviews/${reviewId}/reply`;
+    const results = await Promise.all(
+      ['One', 'Two'].map((text) =>
+        ctx.http().put(url).set(owner.auth).send({ text, expectedRepliedAt: null }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
 
   it('the answer is shown on the salon page and to the client; changed or removed; logged', async () => {
     const { visit, reviewId } = await reviewed();

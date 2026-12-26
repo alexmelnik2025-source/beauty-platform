@@ -292,37 +292,44 @@ export class ReviewsService {
     query: ExportReviewsQuery,
   ): Promise<string> {
     const location = await this.access.readable(m, locationId);
-    const rows = await this.prisma.visitReview.findMany({
-      where: {
-        locationId,
-        ...(query.staffId ? { staffId: query.staffId } : {}),
-        ...(query.serviceId ? { appointment: { serviceId: query.serviceId } } : {}),
-        ...(query.rating ? { rating: query.rating } : {}),
-        ...(query.unanswered ? { reply: null } : {}),
-      },
-      include: salonReviewInclude,
-      orderBy: { id: 'desc' },
-      take: 10_000,
-    });
     const day = (d: Date | null) => (d ? instantToLocal(d.getTime(), location.timezone).date : '');
     const lines = [REVIEW_CSV_COLUMNS[query.lang].map(csvCell).join(';')];
-    for (const r of rows) {
-      const customer = r.appointment.customer;
-      lines.push(
-        [
-          day(r.createdAt),
-          String(r.rating),
-          r.staff.displayName,
-          r.appointment.service.name,
-          day(r.appointment.startAt),
-          customer && !customer.anonymizedAt ? customer.name : '',
-          r.text ?? '',
-          r.reply ?? '',
-          day(r.repliedAt),
-        ]
-          .map(csvCell)
-          .join(';'),
-      );
+    const batchSize = 1000;
+    let before: string | undefined;
+    while (true) {
+      const rows = await this.prisma.visitReview.findMany({
+        where: {
+          locationId,
+          ...(before ? { id: { lt: before } } : {}),
+          ...(query.staffId ? { staffId: query.staffId } : {}),
+          ...(query.serviceId ? { appointment: { serviceId: query.serviceId } } : {}),
+          ...(query.rating ? { rating: query.rating } : {}),
+          ...(query.unanswered ? { reply: null } : {}),
+        },
+        include: salonReviewInclude,
+        orderBy: { id: 'desc' },
+        take: batchSize,
+      });
+      for (const r of rows) {
+        const customer = r.appointment.customer;
+        lines.push(
+          [
+            day(r.createdAt),
+            String(r.rating),
+            r.staff.displayName,
+            r.appointment.service.name,
+            day(r.appointment.startAt),
+            customer && !customer.anonymizedAt ? customer.name : '',
+            r.text ?? '',
+            r.reply ?? '',
+            day(r.repliedAt),
+          ]
+            .map(csvCell)
+            .join(';'),
+        );
+      }
+      if (rows.length < batchSize) break;
+      before = rows[rows.length - 1]!.id;
     }
     await this.audit.record({
       organizationId: m.organizationId,
@@ -330,7 +337,7 @@ export class ReviewsService {
       action: 'reviews.exported',
       entityType: 'location',
       entityId: locationId,
-      metadata: { count: rows.length },
+      metadata: { count: lines.length - 1 },
     });
     return `\uFEFF${lines.join('\r\n')}\r\n`;
   }
@@ -347,7 +354,7 @@ export class ReviewsService {
     reviewId: string,
     input: ReplyReviewInput,
   ): Promise<SalonReviewResponse> {
-    return this.setReply(m, actorUserId, locationId, reviewId, input.text);
+    return this.setReply(m, actorUserId, locationId, reviewId, input.text, input);
   }
 
   async removeReply(
@@ -355,8 +362,9 @@ export class ReviewsService {
     actorUserId: string,
     locationId: string,
     reviewId: string,
+    expectedRepliedAt?: string,
   ): Promise<SalonReviewResponse> {
-    return this.setReply(m, actorUserId, locationId, reviewId, null);
+    return this.setReply(m, actorUserId, locationId, reviewId, null, { expectedRepliedAt });
   }
 
   private async setReply(
@@ -365,19 +373,42 @@ export class ReviewsService {
     locationId: string,
     reviewId: string,
     text: string | null,
+    expected: Omit<ReplyReviewInput, 'text'>,
   ): Promise<SalonReviewResponse> {
     await this.access.writable(m, locationId);
     const saved = await this.prisma.$transaction(async (tx) => {
       const current = await tx.visitReview.findFirst({ where: { id: reviewId, locationId } });
       if (!current) throw notFound('Review');
-      const row = await tx.visitReview.update({
-        where: { id: reviewId },
+      // Older clients omit the timestamps. Still guard against changes during this transaction.
+      const result = await tx.visitReview.updateMany({
+        where: {
+          id: reviewId,
+          locationId,
+          repliedAt:
+            expected.expectedRepliedAt === undefined
+              ? current.repliedAt
+              : expected.expectedRepliedAt,
+          updatedAt: expected.expectedUpdatedAt ?? current.updatedAt,
+        },
         data: {
           reply: text,
-          repliedAt: text === null ? null : new Date(),
+          repliedAt:
+            text === null
+              ? null
+              : new Date(Math.max(Date.now(), (current.repliedAt?.getTime() ?? 0) + 1)),
           // The review's "changed" time is the client's, not the salon's answer.
           updatedAt: current.updatedAt,
         },
+      });
+      if (result.count !== 1) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'VERSION_CONFLICT',
+          'The review or answer changed. Reload and try again',
+        );
+      }
+      const row = await tx.visitReview.findUniqueOrThrow({
+        where: { id: reviewId },
         include: salonReviewInclude,
       });
       await this.audit.record(

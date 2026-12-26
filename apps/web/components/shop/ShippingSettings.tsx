@@ -8,6 +8,13 @@ import type { Location } from '@/lib/types';
 import { useSession } from '../Session';
 import { FieldError } from '../ui';
 
+function amountInGrosze(input: string) {
+  const value = input.trim();
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(value)) return null;
+  const amount = Number(value.replace(',', '.'));
+  return amount <= 100000 ? Math.round(amount * 100) : null;
+}
+
 export function ShippingSettings({
   base,
   loc,
@@ -29,11 +36,23 @@ export function ShippingSettings({
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const shippingPriceGrosze = amountInGrosze(price);
+  const freeShippingFromGrosze = amountInGrosze(threshold);
+  const invalidPrice = shippingPriceGrosze === null;
+  const invalidThreshold = threshold !== '' && freeShippingFromGrosze === null;
   const lock = useRef(false);
 
-  async function save(e: FormEvent) {
+  async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (lock.current || !editable) return;
+    setSubmitted(true);
+    if (enabled && (invalidPrice || invalidThreshold)) {
+      e.currentTarget
+        .querySelector<HTMLInputElement>(invalidPrice ? '#shipping-price' : '#shipping-threshold')
+        ?.focus();
+      return;
+    }
     lock.current = true;
     setBusy(true);
     setSaved(false);
@@ -45,8 +64,8 @@ export function ShippingSettings({
           version: loc.version,
           shopFulfillment: enabled ? ['pickup_at_salon', 'shipping'] : ['pickup_at_salon'],
           ...(enabled && {
-            shippingPriceGrosze: Math.round(Number(price) * 100),
-            freeShippingFromGrosze: threshold === '' ? null : Math.round(Number(threshold) * 100),
+            shippingPriceGrosze,
+            freeShippingFromGrosze,
             shippingNote: note.trim() || null,
           }),
         },
@@ -64,6 +83,7 @@ export function ShippingSettings({
     <form
       className="card stack"
       aria-labelledby="shipping-title"
+      noValidate
       onSubmit={save}
       onChange={() => {
         setSaved(false);
@@ -87,26 +107,36 @@ export function ShippingSettings({
           <label className="field">
             {s.price} ({loc.currency})
             <input
-              type="number"
-              step="0.01"
-              min="0"
-              max="100000"
+              id="shipping-price"
+              inputMode="decimal"
+              aria-invalid={(submitted && invalidPrice) || undefined}
+              aria-describedby={submitted && invalidPrice ? 'shipping-price-error' : undefined}
               required
               disabled={!editable || busy}
               value={price}
               onChange={(e) => setPrice(e.target.value)}
             />
+            <FieldError
+              id="shipping-price-error"
+              text={submitted && invalidPrice ? t.services.priceInvalid : undefined}
+            />
           </label>
           <label className="field">
             {s.threshold} ({loc.currency})
             <input
-              type="number"
-              step="0.01"
-              min="0"
-              max="100000"
+              id="shipping-threshold"
+              inputMode="decimal"
+              aria-invalid={(submitted && invalidThreshold) || undefined}
+              aria-describedby={
+                submitted && invalidThreshold ? 'shipping-threshold-error' : undefined
+              }
               disabled={!editable || busy}
               value={threshold}
               onChange={(e) => setThreshold(e.target.value)}
+            />
+            <FieldError
+              id="shipping-threshold-error"
+              text={submitted && invalidThreshold ? t.services.priceInvalid : undefined}
             />
           </label>
           <label className="field">

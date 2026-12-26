@@ -135,6 +135,8 @@ export async function visitSummaryMessages(
   // Time is checked when queued; a retried email still goes.
   const visit = await visitSummaryCandidate(db, payload.appointmentId, now, { checkTime: false });
   if (!visit?.customer?.email) return null;
+  const expiresAt = new Date(visit.endAt.getTime() + LINK_DAYS * DAY_MS);
+  if (expiresAt <= now) return null;
   const locale = visit.locale;
   const w = VISIT_SUMMARY_WORDS[locale] ?? VISIT_SUMMARY_WORDS.pl;
   const products = [...visit.usedProducts]
@@ -146,7 +148,7 @@ export async function visitSummaryMessages(
     data: {
       appointmentId: visit.id,
       tokenHash: hashToken(token),
-      expiresAt: new Date(visit.endAt.getTime() + LINK_DAYS * DAY_MS),
+      expiresAt,
     },
   });
   const link = `${config.APP_WEB_URL}/${locale}/m/${token}#used-products-title`;

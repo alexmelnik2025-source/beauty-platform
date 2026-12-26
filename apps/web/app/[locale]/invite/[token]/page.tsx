@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { AuthPage } from '@/components/AuthPage';
 import { FieldError, Spinner } from '@/components/ui';
-import { api, ApiError, refreshSession, setAccessToken } from '@/lib/api';
+import { api, ApiError, restoreSession, setAccessToken } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import type { InvitationPreview as Preview, Me } from '@/lib/types';
 
@@ -17,7 +17,9 @@ export default function InvitePage() {
   const { token } = useParams<{ token: string }>();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [me, setMe] = useState<Me | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'invalid' | 'joined'>('loading');
+  const [state, setState] = useState<'loading' | 'ready' | 'invalid' | 'joined' | 'failed'>(
+    'loading',
+  );
   /**
    * Task 774 (owner's rule: errors where the action is): a refusal that is not about the code (no
    * connection, too many tries, …) is said under the button that was pressed — "Wyślij kod",
@@ -33,18 +35,33 @@ export default function InvitePage() {
   /** Task 658: a wrong or expired code, under the code field; typing takes it away. */
   const [codeError, setCodeError] = useState('');
 
+  const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState<unknown>();
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       const p = await api<Preview>(`/v1/invitations/${token}`, { auth: false });
+      if (cancelled) return;
       setPreview(p);
       if (p.status !== 'pending') {
         setState('invalid');
         return;
       }
-      if (await refreshSession()) setMe(await api<Me>('/v1/me'));
+      const user = (await restoreSession()) ? await api<Me>('/v1/me') : null;
+      if (cancelled) return;
+      setMe(user);
       setState('ready');
-    })().catch(() => setState('invalid'));
-  }, [token]);
+    })().catch((err: unknown) => {
+      if (cancelled) return;
+      setLoadError(err);
+      setState(
+        err instanceof ApiError && [400, 404, 410].includes(err.status) ? 'invalid' : 'failed',
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, attempt]);
 
   async function accept() {
     setBusy(true);
@@ -113,7 +130,21 @@ export default function InvitePage() {
     <AuthPage>
       {state === 'loading' ? <Spinner /> : null}
       {state === 'invalid' ? <p className="note">{t.invite.invalid}</p> : null}
-      {preview && state !== 'invalid' && state !== 'loading' ? (
+      {state === 'failed' ? (
+        <>
+          <p role="alert">{errorText(t, loadError)}</p>
+          <button
+            className="btn btn--block"
+            onClick={() => {
+              setState('loading');
+              setAttempt((n) => n + 1);
+            }}
+          >
+            {t.common.retry}
+          </button>
+        </>
+      ) : null}
+      {preview && (state === 'ready' || state === 'joined') ? (
         <>
           <div className="stack">
             <h1>{t.invite.title}</h1>

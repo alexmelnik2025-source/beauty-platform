@@ -232,8 +232,18 @@ test('"Do wydania klientowi": the owner hands over a product put aside for the v
   await expect(toHand.getByText(/Razem: 98\s*824,43\s*zł/)).toBeVisible();
 
   // The pomade is handed over: it is the visit's usual sale now.
-  await toHand.getByRole('button', { name: 'Wydaj i dolicz — Pomada Reuzel różowa' }).click();
+  // The server hands it over but the response is lost. A fresh read must also refresh sales.
+  let attempts = 0;
+  await page.route('**/reservations/*/hand-over', async (route) => {
+    attempts++;
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.abort();
+  });
+  await toHand.getByRole('button', { name: 'Wydaj i dolicz — Pomada Reuzel różowa' }).dblclick();
   await expect(toHand.getByText('✓ Wydano')).toBeVisible();
+  expect(attempts).toBe(1);
+  await page.unroute('**/reservations/*/hand-over');
   await expect(toHand.getByText(/Razem: 98\s*765,43\s*zł/)).toBeVisible();
   const sold = card.getByTestId('visit-products');
   await expect(sold.getByText('Pomada Reuzel różowa', { exact: true })).toBeVisible();
