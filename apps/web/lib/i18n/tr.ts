@@ -7,6 +7,10 @@ import type { Dict } from './pl';
  */
 export const tr: Dict = {
   ...en,
+  reviewsCabinet: {
+    ...en.reviewsCabinet,
+    replyConflict: 'Yorum veya yanıt değişti. Tekrar denemeden önce güncel sürümü kontrol edin.',
+  },
   team: { ...en.team, hoursOverlap: 'Çalışma saatleri çakışıyor.' },
   products: {
     ...en.products,

@@ -871,6 +871,7 @@ export const en: Dict = {
     replyLabel: 'Reply from the salon',
     replyHint:
       'Everyone sees the reply on the booking page, and the client sees it under their review.',
+    replyConflict: 'The review or reply changed. Check the latest version before trying again.',
     replySave: 'Publish reply',
     replyCancel: 'Cancel',
     replyOnlyManagers: 'The owner or a manager replies to reviews.',
