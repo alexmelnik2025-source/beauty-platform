@@ -2277,6 +2277,8 @@ export const uk: Dict = {
     stocktakeMissing: 'бракує {n} шт.',
     stocktakeExtra: 'надлишок {n} шт.',
     stocktakeSave: 'Зберегти інвентаризацію',
+    stockChanged: 'Залишок змінився. Перевірте кількість перед повторним збереженням.',
+    saleRefreshFailed: 'Продаж оновлено. Не вдалося завантажити залишки.',
     stocktakeSame: 'Нічого не змінилося — введіть, скільки штук на полиці.',
     stocktakeDone:
       'Інвентаризацію збережено: змінено товарів: {changed}, бракує {missing} шт., надлишок {extra} шт.',
