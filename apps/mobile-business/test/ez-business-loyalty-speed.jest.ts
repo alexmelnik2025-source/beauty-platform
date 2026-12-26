@@ -110,3 +110,37 @@ it('checks transactions on return after activation even if the old history finis
   for (const read of Object.values(api))
     expect(read).toHaveBeenCalledTimes(read === api.loyaltyTransactions ? 3 : 1);
 });
+
+it.each(['read', 'save'])(
+  'keeps the higher program version when the %s finishes first',
+  async (first) => {
+    const { api, sections } = setup();
+    const { program } = sections();
+    const saved = { version: 2, enabled: true, cashbackPercent: 5 } as LoyaltyProgram;
+    const newer = { ...saved, version: 3, cashbackPercent: 9 };
+    let finishSave!: (value: LoyaltyProgram) => void;
+    let finishRead!: (value: LoyaltyProgram) => void;
+    const save = program.save(
+      new Promise((resolve) => {
+        finishSave = resolve;
+      }),
+    );
+    api.loyaltyProgram.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRead = resolve;
+      }),
+    );
+    const read = program.read(new AbortController().signal);
+    if (first === 'read') {
+      finishRead(newer);
+      await read;
+      finishSave(saved);
+    } else {
+      finishSave(saved);
+      await save;
+      finishRead(newer);
+    }
+    await Promise.all([save, read]);
+    expect(program.fresh()).toEqual(newer);
+  },
+);
