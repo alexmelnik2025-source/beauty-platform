@@ -2,6 +2,7 @@ import { expectAuditTextFits } from './audit-business';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const v = pl.visit;
 const date = '2026-11-24';
@@ -181,12 +182,12 @@ test('attendance, payment and tip survive a dropped request and can be retried o
   const app = await serveApp('mobile-business');
   await page.clock.setFixedTime(new Date(date + 'T14:00:00Z'));
   const completed = { ...visit, awaitingApproval: false, status: 'completed', version: 2 };
-  const paid = { ...completed, paidAt: date + 'T14:00:00Z', paymentMethod: 'card', version: 3 };
+  const paid = { ...completed, paidAt: date + 'T14:00:00Z', paymentMethod: 'transfer', version: 3 };
   try {
     await openVisit(page, app.url);
     const retryStatus = await doubleTapWithDisconnect(
       page,
-      button(page, v.clientHere),
+      button(page, v.markCame),
       'status',
       completed,
       { version: 1, status: 'completed' },
@@ -194,17 +195,19 @@ test('attendance, payment and tip survive a dropped request and can be retried o
     await retryStatus();
     await expect(page.getByText(v.status.completed)).toBeVisible();
 
-    const card = page.getByRole('radio', { name: v.paymentMethods.card });
-    await card.click();
-    const retryPay = await doubleTapWithDisconnect(
-      page,
-      button(page, v.markPaid),
-      'payment',
-      paid,
-      { version: 2, paid: true, method: 'card' },
-    );
-    await expect(card).toBeChecked();
+    await page.route('**' + path, (route) => route.fulfill({ json: completed }));
+    const { open, method, pay } = visitCheckout(page);
+    await open.click();
+    const transfer = method('transfer');
+    await transfer.click();
+    const retryPay = await doubleTapWithDisconnect(page, pay, 'payment', paid, {
+      version: 2,
+      paid: true,
+      method: 'transfer',
+    });
+    await expect(transfer).toHaveAttribute('aria-pressed', 'true');
     await retryPay();
+    await button(page, v.edit).click();
     await expect(button(page, v.unmarkPaid)).toBeVisible();
 
     const tip = page.getByTestId('tip-field').getByRole('textbox');
@@ -261,7 +264,9 @@ test('photo retry and failed conflict refresh preserve the open visit', async ({
     await button(page, v.approve).click();
     await expect(networkError(page)).toBeVisible();
     await expect(header).toBeVisible();
-    await expect(page.getByText(visit.staff.displayName, { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(`30 min · ${visit.staff.displayName}`, { exact: true }),
+    ).toBeVisible();
     await button(page, pl.offline.retry).click();
     await expect(button(page, v.approve)).toHaveCount(0);
     await expect(networkError(page)).toHaveCount(0);
@@ -305,15 +310,17 @@ for (const endpoint of ['status', 'payment'] as const) {
     try {
       await openVisit(page, app.url);
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+      await button(page, v.edit).click();
       const action = button(page, missed ? v.markNoShow : v.unmarkPaid);
       await action.click();
       const warning = page.getByText(/opłat.*napiw.*bonus/i);
       await expectAuditTextFits(warning);
-      await expectAuditTextFits(button(page, v.no));
-      await button(page, v.no).click();
+      const keep = button(page, v.keepPayment);
+      await expectAuditTextFits(keep);
+      await keep.click();
       await expect(warning).toHaveCount(0);
       await action.click();
-      const yes = button(page, v.yes);
+      const yes = button(page, missed ? v.missedYes : v.unpayYes);
       await expectAuditTextFits(yes);
       expect(requests).toEqual([]);
       await yes.evaluate((el: HTMLElement) => {
@@ -351,14 +358,18 @@ test('payment on another phone refreshes the visit without repeating the charge'
   });
   try {
     await openVisit(page, app.url);
-    await button(page, v.markPaid).click();
+    const { open, method, pay } = visitCheckout(page);
+    await open.click();
+    await method('transfer').click();
+    await pay.click();
     await expect(page.getByText(v.conflict)).toBeVisible();
-    await expect(button(page, v.markPaid)).toHaveCount(0);
+    await expect(open).toHaveCount(0);
+    await button(page, v.edit).click();
     await expect(page.getByRole('radio', { name: v.paymentMethods.card })).toBeChecked();
     await button(page, v.unmarkPaid).click();
     await expect(page.getByText(v.unpayAsk, { exact: false })).toBeVisible();
-    await button(page, v.no).click();
-    expect(requests).toEqual([{ version: 1, paid: true }]);
+    await button(page, v.keepPayment).click();
+    expect(requests).toEqual([{ version: 1, paid: true, method: 'transfer' }]);
   } finally {
     app.server.close();
   }

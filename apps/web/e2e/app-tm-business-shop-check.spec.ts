@@ -8,6 +8,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { visitCheckout } from './visit-checkout';
 
 const url = useAuditPreview();
 const base = '**' + auditBase;
@@ -66,8 +67,9 @@ for (const locale of LOCALES)
         await reply(path, visit);
         await reply(path + '/reservations', { reservations: [], toHandGrosze: 0 });
         await reply(path + '/products', { sales: [], totalGrosze: 0 });
+        // The visit reads the sales first, then the checkout does.
         await page.route(path + '/products', (r) => r.fulfill({ status: 503, json: {} }), {
-          times: 1,
+          times: 2,
         });
         await reply(base + '/products', {
           products: [
@@ -85,6 +87,7 @@ for (const locale of LOCALES)
         await page.goto(url());
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
         await page.getByRole('button', { name: /Ewa · Cut/ }).click();
+        await visitCheckout(page, locale).openProducts();
         const sales = page.getByTestId('visit-products');
         await expect(sales.getByRole('alert')).toHaveText(t.error.generic);
         await doublePress(sales.getByRole('button', { name: t.retry + ': ' + t.products.sold }));

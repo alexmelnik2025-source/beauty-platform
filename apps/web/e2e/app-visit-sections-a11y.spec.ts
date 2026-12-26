@@ -5,6 +5,7 @@ import { pl } from '../../mobile-business/src/locales/pl';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const customer = 'Katarzyna Kowalska';
 const service = 'Strzyżenie';
@@ -263,7 +264,7 @@ test('visit section labels, errors and touch targets at 320 px with 130% text', 
     const vouchers = page.getByTestId('visit-vouchers');
     await expect(vouchers.getByText('WMWM-MWMW', { exact: false })).toBeVisible();
     await expect(vouchers.getByText(money(paid), { exact: true })).toBeVisible();
-    await button(vouchers, v.visitOpen).click();
+    await visitCheckout(page).openVoucher();
     const voucherCode = vouchers.getByRole('textbox', { name: v.code, exact: true });
     const amount = vouchers.getByRole('textbox', { name: v.payAmount, exact: true });
     await button(vouchers, v.pay).click();
@@ -278,7 +279,7 @@ test('visit section labels, errors and touch targets at 320 px with 130% text', 
     await expectLayout(vouchers);
     await expect(amount).toHaveAccessibleDescription('');
     await button(vouchers, pl.clients.cancel).click();
-    await expect(button(vouchers, v.visitOpen)).toBeVisible();
+    await expect(visitCheckout(page).voucher).toBeVisible();
   } finally {
     app.server.close();
   }

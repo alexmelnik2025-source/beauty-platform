@@ -208,6 +208,7 @@ for (const lang of LOCALES) {
 
       await button(`09:00 ${t.day.walkIn} · ${service}`).click();
       await fits(page.getByText(v.status.completed, { exact: true }).locator('..'));
+      await button(v.edit).click();
       const tip = field(fill(v.tip, { currency: 'PLN' }));
       await tip.fill('-1');
       await expect(tip).toHaveAccessibleDescription('! ' + v.tipInvalid);

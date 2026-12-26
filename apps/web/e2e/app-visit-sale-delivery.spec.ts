@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const PASSWORD = randomUUID();
 const ADDRESS = freshAddress();
@@ -129,6 +130,8 @@ test('business app records a visit sale, payment and stock delivery at 320 px', 
 
     const products = page.getByTestId('visit-products');
     const picker = saleSheet(page);
+    const checkout = visitCheckout(page);
+    await checkout.openProducts();
     await fitsOnPhone(picker.open);
     await picker.open.click();
     const code = picker.search;
@@ -156,17 +159,16 @@ test('business app records a visit sale, payment and stock delivery at 320 px', 
     await expect(code).toHaveValue(barcode);
     await picker.close.click();
 
-    const methods = page.getByRole('radiogroup', { name: 'Sposób płatności' });
-    const card = methods.getByRole('radio', { name: 'Karta' });
+    const card = checkout.method('card');
     await fitsOnPhone(card);
-    const cash = methods.getByRole('radio', { name: 'Gotówka' });
+    const cash = checkout.method('cash');
     await cash.click();
-    await expect(cash).toBeChecked();
+    await expect(cash).toHaveAttribute('aria-pressed', 'true');
     await card.click();
-    await expect(cash).not.toBeChecked();
-    await expect(card).toBeChecked();
-    await page.getByRole('button', { name: 'Opłacono', exact: true }).click();
-    await expect(page.getByText('✓ Opłacono · Karta', { exact: true })).toBeVisible();
+    await expect(cash).not.toHaveAttribute('aria-pressed', 'true');
+    await expect(card).toHaveAttribute('aria-pressed', 'true');
+    await checkout.pay.click();
+    await expect(page.getByText('✓ Opłacono · karta', { exact: true })).toBeVisible();
     const savedVisit = await json<{ paymentMethod: string }>(
       await request.get(`${base}/appointments/${visit.id}`, { headers: owner }),
     );

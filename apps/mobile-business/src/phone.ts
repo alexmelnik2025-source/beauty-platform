@@ -77,3 +77,10 @@ export function normalizePhone(value: string, dial = '48'): string {
   // The national 0 is dropped (Ukraine, Turkey, the UK…), except in Italy where it is part of the number.
   return `+${dial}${dial === '39' ? compact : compact.replace(/^0/, '')}`;
 }
+
+/** "+48600100200" → "+48 600 100 200"; a number of another shape is shown as saved. */
+export function displayPhone(phone: string): string {
+  return /^\+48\d{9}$/.test(phone)
+    ? phone.replace(/^(\+48)(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3 $4')
+    : phone;
+}

@@ -13,6 +13,7 @@ import { ru } from '../../mobile-business/src/locales/ru';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const ownerName = 'Alexandra Konstantynopolitańczykowianeczka-Wojciechowska';
 const customerWithoutCoupons = 'Anna Nowak';
@@ -296,7 +297,7 @@ for (const [locale, t] of [
         await expect(hand).toHaveCount(0);
 
         const vouchers = page.getByTestId('visit-vouchers');
-        await button(v.visitOpen).click();
+        await visitCheckout(page, locale.split('-')[0] as 'en' | 'uk' | 'ru').openVoucher();
         await expect(vouchers.getByText(v.noUses)).toBeVisible();
         const voucherCode = vouchers.getByRole('textbox', { name: v.code });
         const amount = vouchers.getByRole('textbox', { name: v.payAmount });

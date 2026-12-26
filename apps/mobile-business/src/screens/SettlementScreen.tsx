@@ -160,7 +160,9 @@ function VisitPayment({
       {!v.completed ? (
         <Text style={s.muted}>{t.accounting.unfinished}</Text>
       ) : v.method === 'mixed' ? (
-        <Text>{t.checkout.mixed}</Text>
+        <Text>
+          {t.checkout.mixed} ({t.checkout.mixedHint})
+        </Text>
       ) : v.method === 'transfer' || v.method === 'other' ? (
         <Text>{labels[v.method]}</Text>
       ) : (

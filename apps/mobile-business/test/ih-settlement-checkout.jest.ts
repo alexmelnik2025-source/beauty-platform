@@ -1,13 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, createElement, Fragment, type ReactNode, useLayoutEffect } from 'react';
-import {
-  BusinessApi,
-  type AppointmentDetail,
-  type DaySettlement,
-  type Shift,
-  type Checkout,
-} from '../src/api';
+import { BusinessApi, type AppointmentDetail, type DaySettlement, type Shift } from '../src/api';
 import { formatPrice } from '../src/day';
+import type { Settlement } from '../src/checkout';
 import { DICTIONARIES } from '../src/i18n';
 import { SettlementScreen } from '../src/screens/SettlementScreen';
 import { VisitCheckout } from '../src/screens/VisitCheckout';
@@ -64,6 +59,11 @@ jest.mock('../src/screens/VisitActionLayout', () => ({
   }) => createElement(Fragment, null, children, error, action),
 }));
 jest.mock('../src/screens/ProductSalesSection', () => ({ ProductSalesSection: () => null }));
+jest.mock('../src/screens/VisitVoucherSection', () => ({ VisitVoucherSection: () => null }));
+jest.mock('../src/screens/PaymentMethodPicker', () => ({
+  PaymentMethodPicker: ({ onChange }: { onChange: (method: string) => void }) =>
+    createElement(MockControl, { label: 'rest in cash', onPress: () => onChange('cash') }),
+}));
 jest.mock('../src/screens/DaySummaryScreen', () => ({}));
 
 function button(label: string) {
@@ -245,32 +245,57 @@ describe('VisitCheckout', () => {
     priceGrosze: null,
     discountGrosze: null,
   } as AppointmentDetail;
-  const onPay = jest.fn<(input: Checkout) => void>();
+  const onPay = jest.fn<(settlement: Settlement) => void>();
+  const onCame = jest.fn();
+  const mixedLabel = `${w.mixed} (${w.mixedHint})`;
   beforeEach(() => {
     onPay.mockClear();
+    onCame.mockClear();
   });
-  function render(data: AppointmentDetail, busy = false, error?: string) {
+  function render(data: AppointmentDetail, busy = false, error?: string, mayTip = true) {
     return act(async () =>
       root.render(
         createElement(VisitCheckout, {
           ...common,
           visit: data,
           onPay,
+          onCame,
           busy,
           error,
+          mayTip,
           onClose: jest.fn(),
         }),
       ),
     );
   }
+  const payLabel = (grosze: number) => money(grosze) + ' · ' + w.settle;
 
   it('defaults missing prices and extras to zero and requires a payment method', async () => {
     await render(visit);
-    await press(money(0) + ' · ' + w.next);
-    const action = button(money(0) + ' · ' + w.settle);
+    const action = button(payLabel(0));
     expect(action.disabled).toBe(true);
     await act(async () => action.onPress!());
     expect(onPay).not.toHaveBeenCalled();
+  });
+
+  it('takes a visit without a tip in two taps on one screen', async () => {
+    await render({ ...visit, priceGrosze: 20000, discountGrosze: 4000 });
+    await press(w.terminal);
+    await press(payLabel(16000));
+    expect(onPay.mock.calls).toEqual([
+      [
+        {
+          dueGrosze: 16000,
+          checkout: {
+            method: 'card',
+            serviceIds: [],
+            discountGrosze: 0,
+            tipGrosze: 0,
+            totalGrosze: 16000,
+          },
+        },
+      ],
+    ]);
   });
 
   it('tips only the discounted services and splits the remaining balance including products', async () => {
@@ -288,9 +313,8 @@ describe('VisitCheckout', () => {
     await press(w.discount);
     await input(w.discount + ' (PLN)', '10,00');
     await press('10%');
-    await press(money(10700) + ' · ' + w.next);
-    await press(w.mixed);
-    const label = money(10700) + ' · ' + w.settle;
+    await press(mixedLabel);
+    const label = payLabel(10700);
     await input(t.visit.paymentMethods.cash, '97');
     await press(w.now);
     expect(button(label).disabled).toBe(true);
@@ -298,22 +322,24 @@ describe('VisitCheckout', () => {
     expect(texts()).toContain(money(7650));
     await press(label);
     expect(onPay).toHaveBeenCalledWith({
-      method: 'mixed',
-      serviceIds: ['extra'],
-      discountGrosze: 1000,
-      tipGrosze: 1000,
-      totalGrosze: 10700,
-      cashGrosze: 3050,
-      payTipNow: true,
+      dueGrosze: 9200,
+      checkout: {
+        method: 'mixed',
+        serviceIds: ['extra'],
+        discountGrosze: 1000,
+        tipGrosze: 1000,
+        totalGrosze: 10700,
+        cashGrosze: 3050,
+        payTipNow: true,
+      },
     });
   });
 
   it('ignores a second tap while busy and preserves the voucher for a manual retry', async () => {
     const data = { ...visit, priceGrosze: 4321 };
     await render(data);
-    await press(money(4321) + ' · ' + w.next);
     await press(w.voucher);
-    const label = money(4321) + ' · ' + w.settle;
+    const label = payLabel(4321);
     await input(w.code, '   ');
     expect(button(label).disabled).toBe(true);
     await input(w.code, ' ABCD1234 ');
@@ -328,12 +354,71 @@ describe('VisitCheckout', () => {
     await press(label);
     expect(onPay).toHaveBeenCalledTimes(2);
     expect(onPay).toHaveBeenLastCalledWith({
-      method: 'voucher',
-      serviceIds: [],
-      discountGrosze: 0,
-      tipGrosze: 0,
-      totalGrosze: 4321,
-      voucherCode: 'ABCD1234',
+      dueGrosze: 4321,
+      checkout: {
+        method: 'voucher',
+        serviceIds: [],
+        discountGrosze: 0,
+        tipGrosze: 0,
+        totalGrosze: 4321,
+        voucherCode: 'ABCD1234',
+      },
     });
+  });
+
+  it('pays a part with bonuses and asks how the rest was paid', async () => {
+    await render({ ...visit, priceGrosze: 10000, availableBonusGrosze: 3001 });
+    await press('5%');
+    await press(t.visit.paymentMethods.bonusy);
+    const label = payLabel(7499);
+    expect(button(label).disabled).toBe(true);
+    await press('rest in cash');
+    await press(label);
+    expect(onPay).toHaveBeenCalledWith({
+      dueGrosze: 10000,
+      method: 'cash',
+      tipGrosze: 500,
+      bonusGrosze: 3001,
+    });
+  });
+
+  it('refuses additions that a transfer cannot carry instead of losing them', async () => {
+    await render({
+      ...visit,
+      priceGrosze: 10000,
+      serviceOptions: [{ id: 'extra', name: 'Extra', priceGrosze: 1500 }],
+    });
+    await press(w.add);
+    await press('Extra · ' + money(1500));
+    await press(t.visit.paymentMethods.transfer);
+    expect(button(payLabel(11500)).disabled).toBe(true);
+    await press('Extra · ' + money(1500));
+    await press(payLabel(10000));
+    expect(onPay).toHaveBeenCalledWith({ dueGrosze: 10000, method: 'transfer', tipGrosze: 0 });
+  });
+
+  it('refuses a separate tip where the server would', async () => {
+    await render({ ...visit, priceGrosze: 10000 }, false, undefined, false);
+    await press(t.visit.paymentMethods.other);
+    await press('10%');
+    expect(button(payLabel(11000)).disabled).toBe(true);
+    await press(w.terminal);
+    await press(w.later);
+    await press(payLabel(11000));
+    expect(onPay).toHaveBeenCalledTimes(1);
+  });
+
+  it('needs an explicit "came" for products and bonuses of a visit in progress', async () => {
+    await render({
+      ...visit,
+      status: 'confirmed',
+      priceGrosze: 10000,
+      customer: { id: 'c', name: 'Ewa' } as AppointmentDetail['customer'],
+    });
+    await press(t.visit.paymentMethods.bonusy);
+    expect(button(payLabel(10000)).disabled).toBe(true);
+    await press(t.visit.markCame);
+    expect(onCame).toHaveBeenCalledTimes(1);
+    expect(onPay).not.toHaveBeenCalled();
   });
 });

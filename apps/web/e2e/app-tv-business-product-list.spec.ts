@@ -107,7 +107,7 @@ for (const width of [320, 390]) {
     });
     test('visit picker keeps selection across EAN, empty and name searches', async ({ page }) => {
       const date = '2026-12-08';
-      await page.clock.setFixedTime(new Date(date + 'T09:00:00Z'));
+      await page.clock.setFixedTime(new Date(date + 'T11:10:00Z'));
       const visit = {
         id: 'tv',
         date,

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+import { visitCheckout } from './visit-checkout';
 
 const preview = useAuditPreview();
 const date = '2026-12-08';
@@ -30,6 +31,7 @@ async function openVisit(
     priceGrosze: 2500,
     tipGrosze: 0,
     paidAt: null as string | null,
+    paymentMethod: null as string | null,
   };
   await page.route(path + '/calendar?**', (r) =>
     r.fulfill({
@@ -47,8 +49,9 @@ async function openVisit(
     r.fulfill({ json: { payments: [], totalGrosze: 0 } }),
   );
   await page.route(detail + '/payment', (r) => {
-    expect(r.request().postDataJSON()).toEqual({ paid: true, version: 1 });
+    expect(r.request().postDataJSON()).toEqual({ paid: true, version: 1, method: 'transfer' });
     visit.paidAt = visit.end;
+    visit.paymentMethod = 'transfer';
     visit.version++;
     return r.fulfill({ json: visit });
   });
@@ -94,8 +97,8 @@ for (const width of [320, 390]) {
     });
     test('staff can take payment for their own completed visit', async ({ page }) => {
       await openVisit(page, 'staff', 'completed');
-      await expect(page.getByText(/^25,00\s*zł$/)).toBeVisible();
-      await page.getByRole('button', { name: pl.vouchers.visitOpen, exact: true }).click();
+      await expect(page.getByText(/^25\s*zł$/)).toBeVisible();
+      await visitCheckout(page).openVoucher();
       const voucher = {
         id: 'gift',
         code: 'ABCD1234',
@@ -117,15 +120,14 @@ for (const width of [320, 390]) {
       await vouchers.getByLabel(pl.vouchers.code, { exact: true }).fill(voucher.code);
       await vouchers.getByRole('button', { name: pl.vouchers.pay, exact: true }).click();
       await expect(vouchers.getByRole('status')).toContainText(/25,00/);
-      await page.getByRole('button', { name: pl.visit.markPaid, exact: true }).click();
-      await expect(page.getByText('✓ Opłacono', { exact: true })).toBeVisible();
+      await visitCheckout(page).method('transfer').click();
+      await visitCheckout(page).pay.click();
+      await expect(page.getByText('✓ Opłacono · przelew', { exact: true })).toBeVisible();
     });
     test('a read-only visit has no payment actions', async ({ page }) => {
       await openVisit(page, 'staff', 'completed', false);
-      await expect(page.getByTestId('visit-vouchers')).toHaveCount(0);
-      await expect(page.getByRole('button', { name: pl.visit.markPaid, exact: true })).toHaveCount(
-        0,
-      );
+      await expect(page.getByText(pl.visit.status.completed, { exact: true })).toBeVisible();
+      await expect(visitCheckout(page).open).toHaveCount(0);
     });
   });
 }

@@ -39,6 +39,12 @@ interface Props {
   /** The visit price after discounts; null when the price is hidden. */
   toPayGrosze: number | null;
   serviceName: string;
+  /** The button that opens the form (default: "does the client pay with a voucher?"). */
+  openLabel?: string;
+  /** What vouchers have already paid for this visit. */
+  onTotal?: (grosze: number) => void;
+  /** Whether the form is open. */
+  onOpen?: (open: boolean) => void;
 }
 
 /**
@@ -69,7 +75,13 @@ function VoucherPayments(props: Props) {
   const { api, t, salon, appointmentId } = props;
   const v = t.vouchers;
   const [payments, setPayments] = useState<VisitVoucherPayments | null>(null);
+  const { onTotal } = props;
+  useEffect(() => {
+    if (payments) onTotal?.(payments.totalGrosze);
+  }, [payments, onTotal]);
   const [open, setOpen] = useState(false);
+  const { onOpen } = props;
+  useEffect(() => onOpen?.(open), [open, onOpen]);
   const [draft, setDraft, clearSubmittedDraft] = useFormDraft(
     `visitVoucher.${appointmentId}.payment`,
     emptyDraft,
@@ -328,7 +340,7 @@ function VoucherPayments(props: Props) {
       ) : (
         <Button
           kind="link"
-          label={v.visitOpen}
+          label={props.openLabel ?? v.visitOpen}
           expanded={false}
           disabled={busy}
           onPress={() => {
