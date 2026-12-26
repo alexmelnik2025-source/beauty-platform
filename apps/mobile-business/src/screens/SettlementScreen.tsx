@@ -3,12 +3,12 @@ import { moneyLocale } from '../money';
 import { BackHandler, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { BusinessApi, Checkout, DaySettlement, Locale, Shift, TillClose } from '../api';
 import { screenRead } from '../network';
-import { amountDigits } from '../day';
-import { reportMoney } from '../reports';
+import { amountDigits, formatPrice } from '../day';
+import { normalizeAmount, parseTillAmount } from '../tillCheck';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { fiscalReport, quantity, settlementFailure, shiftLabel } from '../settlement';
-import { cashInput, parseCash, signed } from '../tillClose';
+import { cashInput, signed } from '../tillClose';
 import { parseTip, tipInput } from '../tip';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
@@ -144,7 +144,7 @@ function VisitPayment({
   const [tip, setTip] = useState(tipInput(v.tipGrosze));
   const [code, setCode] = useState('');
   const [payout, setPayout] = useState<boolean>();
-  const tipGrosze = parseTip(tip);
+  const tipGrosze = parseTip(normalizeAmount(tip));
   const ask = !v.paid && !!tipGrosze && method !== 'cash';
   const labels = { ...t.visit.paymentMethods, voucher: t.checkout.voucher };
   const canPay = v.completed && !v.marked;
@@ -382,7 +382,10 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
   const beginTill = useDayRead();
   const [revision, retry] = useState(0);
   const loaded = useRef(false);
-  const money = useMemo(() => reportMoney(salon.currency, locale), [salon.currency, locale]);
+  const money = useMemo(
+    () => (amount: number) => formatPrice(amount, salon.currency, locale),
+    [salon.currency, locale],
+  );
   const refresh = useCallback(
     async (initial = false) => {
       // Each request needs its own timeout/retry registration in BusinessNetwork.
@@ -491,7 +494,7 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
     (id: string) => run(() => api.changeReminder(orgId, locationId, date, id, 'unlock')),
     [run, api, orgId, locationId, date],
   );
-  const cash = parseCash(counted);
+  const cash = parseTillAmount(counted);
   const fiscal = fiscalReport(total, split, services, products);
   const finish = () => {
     if (row) void run(() => api.settlement(orgId, locationId, date, row), { finish: true });
@@ -522,7 +525,7 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
       { close: true },
     );
   function comparison(label: string, text: string, set: (v: string) => void, expected: number) {
-    const value = parseCash(text);
+    const value = parseTillAmount(text);
     return (
       <>
         <Field
@@ -654,9 +657,9 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
                   <>
                     {comparison(w.services, services, setServices, day.servicesGrosze)}
                     {comparison(w.products, products, setProducts, day.productsGrosze)}
-                    {parseCash(total) !== null &&
-                      parseCash(services) !== null &&
-                      parseCash(products) !== null &&
+                    {parseTillAmount(total) !== null &&
+                      parseTillAmount(services) !== null &&
+                      parseTillAmount(products) !== null &&
                       !fiscal && <ErrorText>{w.mismatch}</ErrorText>}
                   </>
                 )}
