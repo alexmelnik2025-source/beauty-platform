@@ -1,7 +1,9 @@
 import { publishMarket } from './country-fixture';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { formatPrice } from '../src/booking/booking-templates';
 import { OutboxService } from '../src/booking/outbox.service';
-import { currencySign, formatMoney } from '../src/common/currency';
+import { CURRENCIES, currencySign, formatMoney } from '../src/common/currency';
+import { localeSchema } from '../src/common/enums.schemas';
 import { bonusReceipt } from '../src/loyalty/bonus-mail';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
@@ -115,12 +117,28 @@ describe('currency of a location', () => {
   });
 
   it('accepts only supported ISO codes', async () => {
-    for (const wrong of ['XYZ', 'eur', 'EURO', '']) {
+    for (const wrong of ['XYZ', 'eur', 'EURO', '', 'JPY', 'KWD']) {
       const res = await setCurrency(wrong, 400);
       expectError(res.body, 'VALIDATION_ERROR');
     }
     const loc = await ctx.http().get(base).set(owner.auth).expect(200);
     expect(loc.body.currency).toBe('PLN');
+  });
+
+  it('refuses a currency change for another salon and leaves its settings intact', async () => {
+    const otherOwner = await signUp(ctx, 'other@example.com');
+    const other = await createOrgWithLocation(ctx, otherOwner, 'Other');
+    await publishMarket(ctx, 'HU', 'HUF', 'Europe/Budapest');
+    const path = `/v1/organizations/${other.orgId}/locations/${other.locationId}`;
+    const before = await ctx.http().get(path).set(otherOwner.auth).expect(200);
+    await ctx
+      .http()
+      .patch(`/v1/organizations/${orgId}/locations/${other.locationId}`)
+      .set(owner.auth)
+      .send({ version: before.body.version, country: 'HU', currency: 'HUF' })
+      .expect(404);
+    const after = await ctx.http().get(path).set(otherOwner.auth).expect(200);
+    expect(after.body).toEqual(before.body);
   });
 
   it('is shown with the prices on the booking page, in the booking steps, calendar and emails', async () => {
@@ -172,6 +190,19 @@ describe('currency of a location', () => {
     expect(email, 'confirmation with the price in euro').toBeDefined();
     expect(email!.text).toContain('€450.50');
     expect(email!.text).not.toContain('zł');
+  });
+
+  it('keeps every hundredth in booking email prices for all currencies and languages', () => {
+    for (const currency of CURRENCIES) {
+      for (const locale of localeSchema.options) {
+        for (const amount of [1, 45000, 45001, 45050, 45099]) {
+          const price = formatPrice(amount, currency, locale);
+          // Ignore the localized symbol and decimal separator, but require both fractional digits.
+          const expected = (amount / 100).toFixed(2).split('.');
+          expect.soft(price.match(/\d+/g), `${currency} ${locale}: ${price}`).toEqual(expected);
+        }
+      }
+    }
   });
 
   it('formats amounts in hundredths of any supported currency', () => {
