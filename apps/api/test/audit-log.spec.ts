@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { AuditLogResponse } from '../src/audit-log/audit-log.service';
 import { registeredResponseSchema } from '../src/common/openapi';
 import {
   createOrgWithLocation,
@@ -120,6 +121,20 @@ describe('Dziennik zmian', () => {
     });
     expect((await log({}, manager.auth)).status).toBe(403);
 
+    const staff = await signUp(ctx, 'staff@example.com');
+    const member = await ctx.prisma.membership.create({
+      data: {
+        organizationId: orgId,
+        userId: staff.userId,
+        role: 'staff',
+        locations: { create: [{ locationId }] },
+      },
+    });
+    for (const staffAccess of ['specialist', 'reception', 'specialist_pro'] as const) {
+      await ctx.prisma.membership.update({ where: { id: member.id }, data: { staffAccess } });
+      await log({}, staff.auth).expect(403);
+    }
+
     const other = await signUp(ctx, 'other@example.com');
     const otherOrg = await createOrgWithLocation(ctx, other, 'Inny');
     await ctx
@@ -128,11 +143,18 @@ describe('Dziennik zmian', () => {
       .set(other.auth)
       .send({ name: 'Cudza usługa', durationMinutes: 30, priceGrosze: 1000 })
       .expect(201);
+    const snapshot = () =>
+      ctx.prisma.auditLog.findMany({
+        where: { organizationId: { in: [orgId, otherOrg.orgId] } },
+        orderBy: { id: 'asc' },
+      });
+    const prior = await snapshot();
     expect((await log({}, other.auth)).status).toBe(404);
     const foreign = await ctx.prisma.auditLog.findFirstOrThrow({
       where: { organizationId: otherOrg.orgId },
     });
     await log({ before: foreign.id }).expect(404);
+    expect(await snapshot()).toEqual(prior);
     const mine = await log().expect(200);
     expect(JSON.stringify(mine.body)).not.toContain('Cudza');
   });
@@ -174,3 +196,168 @@ it('pages by event time even when transactions write out of order or share a tim
     before = body.next;
   }
 });
+
+it('identifies the organization in the export history by its current name without the search text', async () => {
+  const org = `/v1/organizations/${orgId}`;
+  const contact = { name: 'Jan Nowak', phone: '+48600000002', email: 'jan@example.com' };
+  const { body: card } = await ctx
+    .http()
+    .post(`${org}/customers`)
+    .set(owner.auth)
+    .send(contact)
+    .expect(201);
+  await ctx
+    .http()
+    .get(`${org}/customers/export.csv`)
+    .query({ search: contact.email })
+    .set(owner.auth)
+    .expect(200);
+  await ctx
+    .http()
+    .post(`${org}/customers/${card.id}/anonymize`)
+    .set(owner.auth)
+    .send({ version: card.version })
+    .expect(200);
+  await ctx.http().patch(org).set(owner.auth).send({ name: 'Barber Warszawa' }).expect(200);
+
+  const { body } = await log().expect(200);
+  for (const value of Object.values(contact)) expect(JSON.stringify(body)).not.toContain(value);
+  const items = body.items as Entry[];
+  for (const action of ['customers.exported', 'organization.created', 'organization.updated']) {
+    expect(items.find((entry) => entry.action === action)).toMatchObject({
+      action,
+      entityName: 'Barber Warszawa',
+      actor: { name: 'Aleksander Owner' },
+    });
+  }
+});
+
+it('retains the actor after removal and erases customer details from the entire response', async () => {
+  const org = `/v1/organizations/${orgId}`;
+  const user = await signUp(ctx, 'staff@example.com', 'Kasia Kowalska');
+  const member = await ctx.prisma.membership.create({
+    data: {
+      organizationId: orgId,
+      userId: user.userId,
+      role: 'manager',
+      locations: { create: [{ locationId }] },
+    },
+  });
+  const contact = { name: 'Jan Nowak', phone: '+48600000002', email: 'jan@example.com' };
+  const { body: card } = await ctx
+    .http()
+    .post(`${org}/customers`)
+    .set(user.auth)
+    .send(contact)
+    .expect(201);
+  const path = `${org}/customers/${card.id}`;
+  const { body: changed } = await ctx
+    .http()
+    .patch(path)
+    .set(owner.auth)
+    .send({ ...contact, version: card.version, note: Object.values(contact).join(' ') })
+    .expect(200);
+  await ctx.http().delete(`${org}/members/${member.id}`).set(owner.auth).expect(204);
+  const created = {
+    action: 'customer.created',
+    actor: { id: user.userId, name: 'Kasia Kowalska' },
+  };
+  expect((await log().expect(200)).body.items).toContainEqual(
+    expect.objectContaining({ ...created, entityName: contact.name }),
+  );
+  await ctx
+    .http()
+    .post(`${path}/anonymize`)
+    .set(owner.auth)
+    .send({ version: changed.version })
+    .expect(200);
+  const { body } = await log().expect(200);
+  expect(body.items).toContainEqual(expect.objectContaining(created));
+  for (const value of Object.values(contact)) expect(JSON.stringify(body)).not.toContain(value);
+});
+
+it('keeps Warsaw schedule days and exact instants through both clock changes', async () => {
+  const { body: staff } = await ctx
+    .http()
+    .post(`${base}/staff`)
+    .set(owner.auth)
+    .send({ displayName: 'Ola', serviceIds: [] })
+    .expect(201);
+  const days = ['2027-03-28', '2027-10-31'];
+  for (const day of days) {
+    await ctx
+      .http()
+      .put(`${base}/staff/${staff.id}/working-hours/overrides/${day}`)
+      .set(owner.auth)
+      .send({ intervals: [{ start: '10:00', end: '16:00' }] })
+      .expect(200);
+  }
+  const instants = [
+    '2027-03-28T00:59:59.999Z',
+    '2027-03-28T01:00:00.000Z',
+    '2027-10-31T00:30:00.000Z',
+    '2027-10-31T01:30:00.000Z',
+  ];
+  await ctx.prisma.auditLog.createMany({
+    data: instants.map((at) => ({
+      organizationId: orgId,
+      createdAt: new Date(at),
+      entityType: 'location',
+      entityId: locationId,
+      action: 'location.updated',
+    })),
+  });
+  const page: AuditLogResponse = (await log().expect(200)).body;
+  expect(page.items.filter((e) => e.action === 'staff.override_set').map((e) => e.date)).toEqual(
+    days.reverse(),
+  );
+  const at = page.items
+    .filter((e) => e.action === 'location.updated')
+    .map((e) => e.at)
+    .reverse();
+  expect(at).toEqual(instants);
+  const fmt = new Intl.DateTimeFormat('pl-PL', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/Warsaw',
+  });
+  expect(at.map((t) => fmt.format(new Date(t)))).toEqual(['01:59', '03:00', '02:30', '02:30']);
+});
+
+it('walks 50,000 entries including timestamp ties while services are being created', async () => {
+  const count = await ctx.prisma.auditLog.count({ where: { organizationId: orgId } });
+  // Groups of 137 force ties across 100-row page boundaries.
+  await ctx.prisma.$executeRaw`
+    INSERT INTO audit_log (id, organization_id, actor_user_id, action, entity_type, entity_id, created_at)
+    SELECT gen_random_uuid(), ${orgId}::uuid, ${owner.userId}::uuid, 'location.updated', 'location', ${locationId}::uuid,
+           now() - (1 + n/137) * interval '1 second'
+    FROM generate_series(1, ${50_000 - count}::int) n
+  `;
+  const original = await ctx.prisma.auditLog.findMany({
+    where: { organizationId: orgId },
+    select: { id: true },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  });
+  expect(original).toHaveLength(50_000);
+  let before: string | undefined;
+  for (let i = 0; i < original.length; i += 100) {
+    const [res] = await Promise.all([
+      log({ limit: 100, ...(before && { before }) }).expect(200),
+      i % 5_000 === 100
+        ? ctx
+            .http()
+            .post(`${base}/services`)
+            .set(owner.auth)
+            .send({ name: 'Cut ' + i, durationMinutes: 30, priceGrosze: 1000 })
+            .expect(201)
+        : null,
+    ]);
+    const page: AuditLogResponse = res.body;
+    expect(page.items.map((row) => row.id)).toEqual(
+      original.slice(i, i + 100).map((row) => row.id),
+    );
+    expect(page.next).toBe(i + 100 < original.length ? original[i + 99]!.id : null);
+    before = page.next ?? undefined;
+  }
+  expect(await ctx.prisma.auditLog.count({ where: { organizationId: orgId } })).toBe(50_010);
+}, 120_000);
