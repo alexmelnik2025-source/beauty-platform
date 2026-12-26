@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { parseTip as parseAmount } from '@/components/calendar/TipField';
+import { useVoucherPost } from '@/components/vouchers/VisitVouchers';
 import { useSession } from '@/components/Session';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api, ApiError, apiResponse } from '@/lib/api';
@@ -400,6 +401,7 @@ function VoucherDetails({
     }
   }
 
+  const post = useVoucherPost();
   async function pay(e: FormEvent) {
     e.preventDefault();
     setPayError('');
@@ -410,9 +412,9 @@ function VoucherDetails({
     if (!grosze) return setAmountError(t.vouchers.wrongAmount);
     if (!lock()) return;
     try {
-      const next = await api<GiftVoucherDetails>(`${base}/${voucher.id}/redeem`, {
-        method: 'POST',
-        body: { amountGrosze: grosze, ...(note.trim() ? { note: note.trim() } : {}) },
+      const next = await post<GiftVoucherDetails>(`${base}/${voucher.id}/redeem`, {
+        amountGrosze: grosze,
+        ...(note.trim() ? { note: note.trim() } : {}),
       });
       onChange(next);
       setAmount('');
@@ -570,9 +572,13 @@ function VoucherDetails({
 /** Task 491: "Sprawdź bon" — everyone in the salon, by the code the client shows. */
 function CheckVoucher({
   found,
+  beginLookup,
+  onChange,
   onFound,
 }: {
   found: GiftVoucherDetails | null;
+  beginLookup: () => () => boolean;
+  onChange: (details: GiftVoucherDetails) => void;
   onFound: (details: GiftVoucherDetails | null) => void;
 }) {
   const { t } = useI18n();
@@ -596,10 +602,13 @@ function CheckVoucher({
     if (!lock()) return;
     setError('');
     setCodeError('');
+    const current = beginLookup();
     onFound(null);
     try {
-      onFound(await api<GiftVoucherDetails>(`${base}/code/${encodeURIComponent(typed)}`));
+      const result = await api<GiftVoucherDetails>(`${base}/code/${encodeURIComponent(typed)}`);
+      if (current()) onFound(result);
     } catch (err) {
+      if (!current()) return;
       const missing =
         err instanceof ApiError && (err.code === 'NOT_FOUND' || err.code === 'VALIDATION_ERROR');
       if (missing) setCodeError(t.vouchers.notFound);
@@ -643,7 +652,7 @@ function CheckVoucher({
           about the code (no connection, too many tries) is said there too, with its "!". */}
       <FieldError id="voucher-check-code-error" text={codeError} />
       <FieldError id="voucher-check-error" text={error} />
-      {found ? <VoucherDetails details={found} onChange={onFound} /> : null}
+      {found ? <VoucherDetails key={found.voucher.id} details={found} onChange={onChange} /> : null}
     </section>
   );
 }
@@ -665,6 +674,7 @@ function NewVoucher({ onSold }: { onSold: (voucher: GiftVoucher) => void }) {
   const [sold, setSold] = useState<GiftVoucher | null>(null);
   const { busy, lock, unlock } = useSubmitLock();
 
+  const post = useVoucherPost();
   async function sell(e: FormEvent) {
     e.preventDefault();
     setError('');
@@ -684,15 +694,12 @@ function NewVoucher({ onSold }: { onSold: (voucher: GiftVoucher) => void }) {
     }
     if (!lock()) return;
     try {
-      const voucher = await api<GiftVoucher>(base, {
-        method: 'POST',
-        body: {
-          amountGrosze: grosze,
-          validUntil: validUntil || null,
-          recipient: recipient.trim() || null,
-          note: note.trim() || null,
-          ...(payment ? { paymentMethod: payment } : {}),
-        },
+      const voucher = await post<GiftVoucher>(base, {
+        amountGrosze: grosze,
+        validUntil: validUntil || null,
+        recipient: recipient.trim() || null,
+        note: note.trim() || null,
+        ...(payment ? { paymentMethod: payment } : {}),
       });
       setSold(voucher);
       setAmount('');
@@ -855,19 +862,33 @@ export default function VouchersPage() {
     }
   }
 
-  /** A payment changes what is left: the list shows it too. */
   function onFound(details: GiftVoucherDetails | null) {
     setFound(details);
     if (details) void load();
   }
 
+  // A payment may finish after the operator has selected another voucher.
+  function updateSelected(details: GiftVoucherDetails) {
+    setFound((previous) => (previous?.voucher.id === details.voucher.id ? details : previous));
+  }
+
+  // Code checks and list selections share one result panel.
+  const lookup = useRef(0);
+  function beginLookup() {
+    const id = ++lookup.current;
+    return () => lookup.current === id;
+  }
+
   async function show(voucher: GiftVoucher) {
+    const current = beginLookup();
     setActionError(null);
     try {
-      setFound(await api<GiftVoucherDetails>(`${base}/${voucher.id}`));
+      const result = await api<GiftVoucherDetails>(`${base}/${voucher.id}`);
+      if (!current()) return;
+      setFound(result);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setActionError({ at: voucher.id, text: errorText(t, err) });
+      if (current()) setActionError({ at: voucher.id, text: errorText(t, err) });
     }
   }
 
@@ -879,7 +900,7 @@ export default function VouchersPage() {
       await api<GiftVoucher>(`${base}/${voucher.id}/cancel`, { method: 'POST' });
       setInfo(fill(t.vouchers.cancelled, { code: voucher.code }));
       if (found?.voucher.id === voucher.id) {
-        setFound(await api<GiftVoucherDetails>(`${base}/${voucher.id}`));
+        updateSelected(await api<GiftVoucherDetails>(`${base}/${voucher.id}`));
       }
       await load();
     } catch (err) {
@@ -895,11 +916,19 @@ export default function VouchersPage() {
   return (
     <>
       <div className="page-head">
-        <h1>{t.vouchers.title}</h1>
+        <h1 style={{ overflowWrap: 'anywhere' }}>{t.vouchers.title}</h1>
       </div>
       <div className="page">
         <p className="small muted">{t.vouchers.hint}</p>
-        <CheckVoucher found={found} onFound={onFound} />
+        <CheckVoucher
+          beginLookup={beginLookup}
+          found={found}
+          onFound={onFound}
+          onChange={(details) => {
+            updateSelected(details);
+            void load();
+          }}
+        />
         {manager ? (
           <>
             <NewVoucher onSold={() => void load()} />
