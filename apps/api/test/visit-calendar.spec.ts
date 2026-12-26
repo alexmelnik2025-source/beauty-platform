@@ -418,12 +418,9 @@ describe('"Add to calendar" in the client app (task 22)', () => {
     expect(await tokens()).toBe(before);
   });
 
-  it.each([
-    ['03', 11],
-    ['10', 9],
-  ] as const)(
-    'keeps the same 168-hour lifetime as email links across the clock change in month %s',
-    async (month, expiryHour) => {
+  it.each(['03', '10'])(
+    'ends together with the link in the email, at the local time of the visit a week later, across the clock change in month %s',
+    async (month) => {
       const { id } = await book(at(day, 10));
       // Warsaw changes clocks on the last Sunday, between the 25th and 31st.
       const year = new Date().getUTCFullYear() + 1;
@@ -440,10 +437,16 @@ describe('"Add to calendar" in the client app (task 22)', () => {
         .set(anna)
         .expect(200);
       const token = new URL(res.body.url).pathname.split('/').at(-2)!;
-      const link = await ctx.prisma.appointmentAccessToken.findUniqueOrThrow({
-        where: { tokenHash: hashToken(token) },
-      });
-      expect(link.expiresAt.toISOString()).toBe(at(`${year}-${month}-31`, expiryHour));
+      ctx.mail.clear();
+      await makeQueueDue();
+      await outbox.drain();
+      const mailed = /\/pl\/m\/(\S+)/.exec(ctx.mail.lastTo(CLIENT.email)?.text ?? '')?.[1] ?? '';
+      for (const value of [token, mailed]) {
+        const link = await ctx.prisma.appointmentAccessToken.findUniqueOrThrow({
+          where: { tokenHash: hashToken(value) },
+        });
+        expect(link.expiresAt.toISOString()).toBe(at(`${year}-${month}-31`, 10));
+      }
     },
   );
 

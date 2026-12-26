@@ -23,8 +23,9 @@ import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SmsService } from '../sms/sms.service';
 import { AvailabilityService } from '../scheduling/availability.service';
-import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
+import { instantToLocal } from '../scheduling/time';
 import { AppointmentWriter, slotTaken, timesFor } from './appointment-writer';
+import { manageLinkExpiry } from './manage-link';
 import { renderCodeEmail, renderCodeSms } from './booking-templates';
 import type {
   ClientRescheduleInput,
@@ -44,7 +45,6 @@ const CODE_MINUTES = 10;
 const MAX_CODE_SENDS = 3;
 const MAX_CODE_ATTEMPTS = 5;
 const MINUTE_MS = 60_000;
-const MANAGE_LINK_DAYS_AFTER_VISIT = 7;
 /** Version of the booking terms text the client accepts. Change it when the text changes. */
 export const BOOKING_TERMS_VERSION = '2026-10-draft';
 
@@ -932,15 +932,11 @@ export class PublicBookingService {
       },
       include: { location: locationWithMenu, service: true, staff: true },
     });
-    const { timezone } = appointment.location;
-    const { date, minute } = instantToLocal(appointment.startAt.getTime(), timezone);
     await tx.appointmentAccessToken.create({
       data: {
         appointmentId: appointment.id,
         tokenHash: hashToken(manageToken),
-        expiresAt: new Date(
-          zonedToInstant(addDays(date, MANAGE_LINK_DAYS_AFTER_VISIT), minute, timezone),
-        ),
+        expiresAt: manageLinkExpiry(appointment.startAt, appointment.location.timezone),
       },
     });
     // "Dodaj produkt do wizyty": put aside before the salon is told (its notification lists them)

@@ -54,6 +54,7 @@ import {
   reviewRequestMail,
   type ReviewRequestNotification,
 } from '../reviews/review-request';
+import { manageLinkExpiry } from './manage-link';
 import { REBOOK_REMINDER, rebookMail, type RebookReminderNotification } from './rebook-reminder';
 import {
   monthlyMail,
@@ -98,8 +99,6 @@ const KEEP_FAILED_DAYS = 90;
 const CLEANUP_EVERY_MS = 60 * 60_000;
 const ALERT_CHECK_EVERY_MS = 5 * 60_000;
 const ALERT_REPEAT_MS = 60 * 60_000;
-const MANAGE_LINK_DAYS_AFTER_VISIT = 7;
-const DAY_MS = 86_400_000;
 
 export type { FailedEmail, OutboxStats } from '../common/system.responses';
 
@@ -789,9 +788,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           data: {
             appointmentId: appointment.id,
             tokenHash: hashToken(token),
-            expiresAt: new Date(
-              appointment.startAt.getTime() + MANAGE_LINK_DAYS_AFTER_VISIT * DAY_MS,
-            ),
+            expiresAt: manageLinkExpiry(appointment.startAt, appointment.location.timezone),
           },
         });
         manageLink = `${this.config.APP_WEB_URL}/${locale}/m/${token}`;
