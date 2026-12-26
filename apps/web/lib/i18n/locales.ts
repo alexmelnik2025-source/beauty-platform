@@ -44,10 +44,11 @@ export function pickLocale(header: string | null): Locale {
     .split(',')
     .map((part, index) => {
       const [tag = '', ...rest] = part.trim().split(';');
+      const [lang = ''] = tag.trim().toLowerCase().split('-');
       const q = rest.map((r) => r.trim()).find((r) => r.startsWith('q='));
       const quality = q ? Number(q.slice(2)) : 1;
       return {
-        lang: tag.slice(0, 2).toLowerCase(),
+        lang,
         quality: Number.isFinite(quality) ? quality : 0,
         index,
       };
