@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError } from '../src/api';
+import { ApiError, type GiftVoucherDetails, type GiftVoucherList } from '../src/api';
 import { pl } from '../src/locales/pl';
 import {
   endsSoon,
+  newestSale,
+  paymentListed,
+  saleListed,
+  uncertainVoucherWrite,
   parseValidUntil,
   printedCode,
   visitVoucherAmount,
@@ -169,5 +173,41 @@ describe('"Zapłać bonem" in the visit card (task 542)', () => {
 
   it('writes the code as printed on the voucher', () => {
     expect(printedCode('ABCDEFGH')).toBe('ABCD-EFGH');
+  });
+});
+
+describe('an unfinished sale or payment', () => {
+  const list = (...rows: [id: string, amountGrosze: number][]) =>
+    ({ vouchers: rows.map(([id, amountGrosze]) => ({ id, amountGrosze })) }) as GiftVoucherList;
+  const attempt = { request: '', key: 'k', amountGrosze: 20000 };
+
+  it('is found in the list by a newer voucher of the same amount', () => {
+    const before = list(['other', 5000], ['old', 20000]);
+    const lost = { ...attempt, priorSale: newestSale(before, 20000) };
+    expect(saleListed(before, lost)).toBe(false);
+    expect(saleListed(list(['cheap', 100], ['other', 5000], ['old', 20000]), lost)).toBe(false);
+    expect(saleListed(list(['new', 20000], ['other', 5000], ['old', 20000]), lost)).toBe(true);
+    const first = { ...attempt, priorSale: newestSale(list(), 20000) };
+    expect(saleListed(list(), first)).toBe(false);
+    expect(saleListed(list(['new', 20000]), first)).toBe(true);
+    // The list was not loaded before the sale: only the person can tell.
+    const unknown = { ...attempt, priorSale: newestSale(null, 20000) };
+    expect(saleListed(list(['new', 20000]), unknown)).toBe(false);
+  });
+
+  it('is found in the history even when the payment was undone, but not a payment of a visit', () => {
+    const lost = { ...attempt, amountGrosze: 5000, priorIds: ['old'] };
+    const use = (over: object) => [{ amountGrosze: 5000, ...over }] as GiftVoucherDetails['uses'];
+    expect(paymentListed(use({ id: 'old' }), lost)).toBe(false);
+    expect(paymentListed(use({ id: 'new', appointmentId: 'visit' }), lost)).toBe(false);
+    expect(paymentListed(use({ id: 'new', amountGrosze: 4000 }), lost)).toBe(false);
+    expect(paymentListed(use({ id: 'new' }), lost)).toBe(true);
+    expect(paymentListed(use({ id: 'new', undoneDate: '2026-12-01' }), lost)).toBe(true);
+  });
+
+  it('is not refused by an answer about its own key', () => {
+    for (const code of ['REQUEST_IN_PROGRESS', 'CONFLICT'])
+      expect(uncertainVoucherWrite(new ApiError(409, '', code))).toBe(true);
+    expect(uncertainVoucherWrite(new ApiError(409, '', 'VOUCHER_BALANCE'))).toBe(false);
   });
 });
