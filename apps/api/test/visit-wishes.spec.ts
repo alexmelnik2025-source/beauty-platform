@@ -400,3 +400,22 @@ describe('location drink menu', () => {
     });
   });
 });
+
+it('matches old app drink choices to the current names after a rename, swap or duplicate removal', async () => {
+  const saved = await settings({ askDrink: true, drinks: ['coffee', 'tea'] });
+  const [coffee, tea] = saved.body.drinkMenu;
+  const swapped = await settings({
+    drinkMenu: [{ id: coffee.id, name: 'Herbata' }, { id: tea.id, name: 'Kawa' }, { name: 'Kawa' }],
+  });
+  expect(swapped.status).toBe(200);
+  expect.soft(swapped.body.drinks).toEqual(['tea', 'coffee']);
+  const booked = await book(10, { drink: 'coffee' });
+  expect
+    .soft(booked.appointment.wishes)
+    .toMatchObject({ drink: 'coffee', drinkName: 'Kawa', drinkId: tea.id });
+  const duplicate = swapped.body.drinkMenu[2];
+  const changed = await settings({ drinkMenu: [{ id: coffee.id, name: 'Cola' }, duplicate] });
+  expect(changed.body.drinks).toEqual(['coffee']);
+  const next = await book(11, { drink: 'coffee' });
+  expect(next.appointment.wishes).toMatchObject({ drinkName: 'Kawa', drinkId: duplicate.id });
+});

@@ -1,5 +1,12 @@
 import { locationCountries, locationMarket, registrationCountry } from '../shop/country-settings';
 import { menuItem, menuQuery, saveDrinkMenu, type MenuRow } from './location-drinks';
+import {
+  blockedAt,
+  isOverlapViolation,
+  lockLocation,
+  slotTaken,
+} from '../booking/appointment-writer';
+import { instantToLocal, zonedToInstant } from '../scheduling/time';
 import { wishQuestions } from '../booking/visit-wishes';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
@@ -7,7 +14,7 @@ import { AppException } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import type { Location, MembershipRole, Organization } from '../generated/prisma/client';
+import type { Location, MembershipRole, Organization, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type {
   CreateLocationInput,
@@ -17,6 +24,7 @@ import type {
 } from './organizations.schemas';
 import { BOOKING_TERMS_TEMPLATE_PL, PRIVACY_POLICY_TEMPLATE_PL } from './legal-templates';
 import { LocationAccessService } from './location-access.service';
+import { membershipPermissions } from './permissions';
 import { slugify } from './slug';
 import type {
   LegalTemplatesResponse,
@@ -90,25 +98,88 @@ function fillPlaceholders(text: string, values: Record<string, string | null>): 
   return text.replace(/\{([A-Z_]+)\}/g, (match, key: string) => values[key] ?? match);
 }
 
-function toOrganization(org: Organization, role: MembershipRole): OrganizationResponse {
+function toOrganization(
+  org: Organization,
+  role: MembershipRole,
+  canManageSettings: boolean,
+): OrganizationResponse {
   return {
     id: org.id,
     name: org.name,
-    nip: org.nip,
+    nip: canManageSettings ? org.nip : null,
     country: org.country,
     role,
     createdAt: org.createdAt.toISOString(),
   };
 }
 
-function toLocation(location: Location & { drinkMenu?: MenuRow[] }): LocationResponse {
+function toLocation(
+  location: Location & { drinkMenu?: MenuRow[] },
+  membership: MembershipContext,
+): LocationResponse {
   return {
     ...location,
+    // Legal drafts can contain company details and are not yet on the booking page.
+    ...(!membership.permissions.manageSettings && !location.onlineBookingEnabled
+      ? { bookingTerms: null, privacyPolicy: null }
+      : {}),
     drinkMenu: location.drinkMenu?.map(menuItem),
     drinks: wishQuestions({ ...location, askDrink: true }).drinks,
     createdAt: location.createdAt.toISOString(),
     updatedAt: location.updatedAt.toISOString(),
   };
+}
+
+/** The salon's clock stays the same. Apply the offset for each date, including DST. */
+async function keepLocalVisitTimes(
+  tx: Prisma.TransactionClient,
+  locationId: string,
+  from: string,
+  to: string,
+) {
+  const now = new Date();
+  const visits = await tx.appointment.findMany({
+    where: {
+      locationId,
+      startAt: { gt: now },
+      OR: [{ status: 'confirmed' }, { status: 'held', holdExpiresAt: { gt: now } }],
+    },
+    select: {
+      id: true,
+      staffId: true,
+      startAt: true,
+      endAt: true,
+      blockedUntil: true,
+      version: true,
+      status: true,
+    },
+    orderBy: { startAt: 'asc' },
+  });
+  const moves = visits.map((visit) => {
+    const { date, minute } = instantToLocal(+visit.startAt, from);
+    const start = zonedToInstant(date, minute, to) + (+visit.startAt % 60_000);
+    const local = instantToLocal(start, to);
+    // A missing wall-clock time or a move into the past cannot preserve the booking.
+    if (start <= +now || local.date !== date || local.minute !== minute) throw slotTaken();
+    return { visit, delta: start - +visit.startAt };
+  });
+  // PostgreSQL checks overlap on every row. Free the earliest slots first when
+  // moving back, and the latest first when moving forward.
+  const earlier = moves.filter((m) => m.delta < 0);
+  const later = moves.filter((m) => m.delta > 0).reverse();
+  for (const { visit, delta } of [...earlier, ...later]) {
+    const times = {
+      startAt: new Date(+visit.startAt + delta),
+      endAt: new Date(+visit.endAt + delta),
+      blockedUntil: new Date(+visit.blockedUntil + delta),
+    };
+    if (await blockedAt(tx, visit.staffId, times)) throw slotTaken();
+    const result = await tx.appointment.updateMany({
+      where: { id: visit.id, locationId, version: visit.version, status: visit.status },
+      data: { ...times, version: { increment: 1 } },
+    });
+    if (result.count !== 1) throw slotTaken();
+  }
 }
 
 @Injectable()
@@ -147,23 +218,25 @@ export class OrganizationsService {
       );
       return org;
     });
-    return toOrganization(organization, 'owner');
+    return toOrganization(organization, 'owner', true);
   }
 
   async listOrganizations(userId: string): Promise<OrganizationResponse[]> {
     const memberships = await this.prisma.membership.findMany({
       where: { userId, status: 'active' },
-      include: { organization: true },
+      include: { organization: true, staffCategory: { select: { permissions: true } } },
       orderBy: { createdAt: 'asc' },
     });
-    return memberships.map((m) => toOrganization(m.organization, m.role));
+    return memberships.map((m) =>
+      toOrganization(m.organization, m.role, membershipPermissions(m).manageSettings),
+    );
   }
 
   async getOrganization(membership: MembershipContext): Promise<OrganizationResponse> {
     const org = await this.prisma.organization.findUniqueOrThrow({
       where: { id: membership.organizationId },
     });
-    return toOrganization(org, membership.role);
+    return toOrganization(org, membership.role, membership.permissions.manageSettings);
   }
 
   async updateOrganization(
@@ -190,7 +263,7 @@ export class OrganizationsService {
       );
       return updated;
     });
-    return toOrganization(org, membership.role);
+    return toOrganization(org, membership.role, membership.permissions.manageSettings);
   }
 
   async createLocation(
@@ -200,17 +273,18 @@ export class OrganizationsService {
   ): Promise<LocationResponse> {
     assertCoordinatePair(input);
     const { slug: requestedSlug, ...fields } = input;
+    const base = requestedSlug ?? slugify(input.name);
     const candidates = requestedSlug
       ? [requestedSlug]
       : [
-          ...Array.from({ length: 20 }, (_, i) =>
-            i === 0 ? slugify(input.name) : `${slugify(input.name)}-${i + 1}`,
-          ),
+          ...Array.from({ length: 20 }, (_, i) => (i === 0 ? base : `${base}-${i + 1}`)),
           // Task 258: a common name ("Barber") taken 20 times still gets a link — a random ending.
-          ...Array.from({ length: 5 }, () => `${slugify(input.name)}-${randomSuffix()}`),
+          ...Array.from({ length: 5 }, () => `${base}-${randomSuffix()}`),
         ];
 
+    let takenSlugs: Set<string> | undefined;
     for (const slug of candidates) {
+      if (takenSlugs?.has(slug)) continue;
       try {
         const location = await this.prisma.$transaction(async (tx) => {
           const market = await locationMarket(tx, fields.country, fields.currency);
@@ -241,12 +315,22 @@ export class OrganizationsService {
           );
           return created;
         });
-        return toLocation(location);
+        return toLocation(location, membership);
       } catch (error) {
         const taken =
           isUniqueViolation(error) ||
           (error instanceof AppException && error.code === 'SLUG_TAKEN');
         if (!taken) throw error;
+        // A common name should not cost one failed transaction per existing salon.
+        // This only skips known conflicts. Concurrent claims still go through the checks above.
+        if (!requestedSlug && !takenSlugs) {
+          const query = { where: { slug: { in: candidates } }, select: { slug: true } } as const;
+          const [current, history] = await Promise.all([
+            this.prisma.location.findMany(query),
+            this.prisma.locationSlugHistory.findMany(query),
+          ]);
+          takenSlugs = new Set([...current, ...history].map((row) => row.slug));
+        }
       }
     }
     throw slugTaken();
@@ -261,7 +345,7 @@ export class OrganizationsService {
       },
       orderBy: { createdAt: 'asc' },
     });
-    return locations.map(toLocation);
+    return locations.map((location) => toLocation(location, membership));
   }
 
   async getLocation(membership: MembershipContext, locationId: string): Promise<LocationResponse> {
@@ -270,7 +354,7 @@ export class OrganizationsService {
       where: { locationId },
       ...menuQuery,
     });
-    return toLocation({ ...location, drinkMenu });
+    return toLocation({ ...location, drinkMenu }, membership);
   }
 
   /** Owners, and managers of this location. Rejects stale versions instead of overwriting. */
@@ -290,9 +374,11 @@ export class OrganizationsService {
     assertCoordinatePair(fields);
     try {
       const location = await this.prisma.$transaction(async (tx) => {
+        if (fields.timezone !== undefined) await lockLocation(tx, locationId);
         const before = await tx.location.findUnique({
           where: { id: locationId },
           select: {
+            timezone: true,
             country: true,
             currency: true,
             onlineBookingEnabled: true,
@@ -349,11 +435,14 @@ export class OrganizationsService {
           include: { drinkMenu: menuQuery },
         });
         assertLegalTexts(before, after, fields);
+        if (before && before.timezone !== after.timezone) {
+          await keepLocalVisitTimes(tx, locationId, before.timezone, after.timezone);
+        }
         for (const [field, stage] of [
           ['reminderDaysBefore', 'client_reminder_days'],
           ['reminderHoursBefore', 'client_reminder'],
         ] as const) {
-          if (before && before[field] !== after[field]) {
+          if (before && (before[field] !== after[field] || before.timezone !== after.timezone)) {
             await tx.$executeRaw`UPDATE notification_outbox q SET status = 'skipped'
               FROM appointment a WHERE a.location_id = ${locationId}::uuid AND a.start_at > now()
                 AND q.payload->>'appointmentId' = a.id::text AND q.type = ${stage}
@@ -363,8 +452,9 @@ export class OrganizationsService {
         }
         return after;
       });
-      return toLocation(location);
+      return toLocation(location, membership);
     } catch (error) {
+      if (isOverlapViolation(error)) throw slotTaken();
       if (isUniqueViolation(error)) throw slugTaken();
       throw error;
     }

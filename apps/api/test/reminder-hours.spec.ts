@@ -338,3 +338,72 @@ describe('the two service reminders', () => {
     ).toHaveLength(2);
   });
 });
+
+it('keeps future visits at the same local time and refreshes both reminders when the salon changes zone', async () => {
+  const first = await book();
+  const second = await book();
+  const day = localToday(first.start, TZ);
+  const timezone = 'Europe/London';
+  const save = (version: number, zone: string) =>
+    ctx.http().patch(location).set(owner.auth).send({ version, timezone: zone }).expect(200);
+  await save(1, timezone);
+  for (const [visit, hour] of [
+    [first, 9],
+    [second, 10],
+  ] as const) {
+    const start = zonedToInstant(day, hour * 60, timezone);
+    const row = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } });
+    expect(row).toMatchObject({
+      startAt: new Date(start),
+      endAt: new Date(start + 30 * 60_000),
+      blockedUntil: new Date(start + 30 * 60_000),
+    });
+    const reminders = await ctx.prisma.notificationOutbox.findMany({
+      where: {
+        status: 'pending',
+        type: { in: ['client_reminder', 'client_reminder_days'] },
+        payload: { path: ['appointmentId'], equals: visit.id },
+      },
+      orderBy: { nextAttemptAt: 'asc' },
+    });
+    expect(reminders.map((r) => r.nextAttemptAt)).toEqual([
+      new Date(zonedToInstant(addDays(day, -3), hour * 60, timezone)),
+      new Date(start - 3 * 3_600_000),
+    ]);
+  }
+  await save(2, TZ);
+  expect(
+    (await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: first.id } })).startAt.getTime(),
+  ).toBe(first.start);
+});
+
+it('rolls back the zone and all visits if the new local time is blocked', async () => {
+  const first = await book();
+  const second = await book();
+  const { locationId } = await ctx.prisma.appointment.findUniqueOrThrow({
+    where: { id: first.id },
+  });
+  // Moving west shifts both instants later. The second visit moves first.
+  const day = localToday(first.start, TZ);
+  const timezone = 'America/New_York';
+  const start = zonedToInstant(day, 9 * 60, timezone);
+  await ctx.prisma.timeBlock.create({
+    data: { locationId, staffId, startAt: new Date(start), endAt: new Date(start + 30 * 60_000) },
+  });
+  const result = await ctx
+    .http()
+    .patch(location)
+    .set(owner.auth)
+    .send({ version: 1, timezone })
+    .expect(409);
+  expect(result.body.error.code).toBe('SLOT_TAKEN');
+  expect((await ctx.http().get(location).set(owner.auth).expect(200)).body).toMatchObject({
+    version: 1,
+    timezone: TZ,
+  });
+  for (const visit of [first, second]) {
+    expect(
+      await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } }),
+    ).toMatchObject({ startAt: new Date(visit.start), version: 1 });
+  }
+});

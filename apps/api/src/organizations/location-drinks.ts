@@ -59,30 +59,36 @@ export async function saveDrinkMenu(
     throw invalid();
   await tx.locationDrink.deleteMany({ where: { locationId, id: { notIn: ids } } });
   const projection: VisitDrink[] = [];
-  const reserved = new Set(before.filter((row) => ids.includes(row.id)).map((row) => row.legacy));
-  function legacyForName(name: string) {
-    for (const [key, label] of Object.entries(legacyNames)) {
+  // Legacy clients choose by drink type. Keep a matching id even when duplicate
+  // names are reordered, but free obsolete associations before swapping names.
+  const byPosition = new Map<number, VisitDrink>();
+  if (menu) {
+    for (const [key, name] of Object.entries(legacyNames)) {
       const legacy = key as keyof typeof legacyNames;
-      if (label === name && !reserved.has(legacy)) {
-        reserved.add(legacy);
-        return legacy;
-      }
+      const previous = before.find((row) => row.legacy === legacy);
+      const matching = menu.findIndex((row) => row.name === name && row.id === previous?.id);
+      const position = matching >= 0 ? matching : menu.findIndex((row) => row.name === name);
+      if (position >= 0) byPosition.set(position, legacy);
     }
-    return null;
+    await tx.locationDrink.updateMany({
+      where: { locationId, legacy: { not: null } },
+      data: { legacy: null },
+    });
   }
   for (const [position, row] of rows.entries()) {
+    const legacy = 'legacy' in row ? row.legacy : (byPosition.get(position) ?? null);
     const saved =
       'id' in row && row.id
         ? await tx.locationDrink.update({
             where: { id: row.id, locationId },
-            data: { name: row.name, position },
+            data: { name: row.name, position, legacy },
           })
         : await tx.locationDrink.create({
             data: {
               locationId,
               name: row.name,
               position,
-              legacy: 'legacy' in row ? row.legacy : legacyForName(row.name),
+              legacy,
             },
           });
     if (saved.legacy) projection.push(saved.legacy);
