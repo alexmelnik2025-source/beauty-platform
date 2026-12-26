@@ -52,6 +52,17 @@ export const REFERRAL_KEY = 'referral:';
 export const referralKey = (appointmentId: string): string => `${REFERRAL_KEY}${appointmentId}:`;
 /** The note of a reward entry, so that the salon's history says what the bonuses were for. */
 export const REFERRAL_NOTE = 'Refer a friend';
+/**
+ * The outbox row of the push "your friend came" (owner 26.12.2026), written with the reward
+ * itself: key "referral_reward:<the reward's ledger entry>", so one push per credit.
+ */
+export const REFERRAL_REWARD = 'referral_reward';
+export type ReferralRewardPayload = {
+  /** The reward's entry in the ledger. */
+  transactionId: string;
+  /** Where the friend's visit was: the salon's name in the push. */
+  locationId: string;
+};
 
 export const notEnough = (): AppException =>
   new AppException(
@@ -416,6 +427,7 @@ export class LoyaltyLedger {
         paidAt: true,
         referralRewardGrosze: true,
         referralCode: { select: { customerId: true, organizationId: true } },
+        locationId: true,
         location: { select: { currency: true } },
       },
     });
@@ -441,7 +453,7 @@ export class LoyaltyLedger {
       where: { id: account.id },
       data: { balance: { increment: points } },
     });
-    await tx.loyaltyTransaction.create({
+    const reward = await tx.loyaltyTransaction.create({
       data: {
         accountId: account.id,
         type: 'earn',
@@ -452,6 +464,14 @@ export class LoyaltyLedger {
         actorUserId,
         note: REFERRAL_NOTE,
       },
+    });
+    // The push to the client's phone is queued with the credit: both are saved or neither is.
+    const payload: ReferralRewardPayload = {
+      transactionId: reward.id,
+      locationId: visit.locationId,
+    };
+    await tx.notificationOutbox.create({
+      data: { type: REFERRAL_REWARD, dedupeKey: `${REFERRAL_REWARD}:${reward.id}`, payload },
     });
     return points;
   }
