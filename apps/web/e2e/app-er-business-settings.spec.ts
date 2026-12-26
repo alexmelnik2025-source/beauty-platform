@@ -82,12 +82,13 @@ test('release validates the note and retries only the failed client list read', 
   );
   await page.route(guardPath + '/clients', (route) => {
     reads++;
-    if (reads === 2) return route.abort();
+    // 1: the list, 2: the check that nobody lifted the mark meanwhile, 3: the refresh.
+    if (reads === 3) return route.abort();
     return route.fulfill({
       json: {
         currency: 'PLN',
         items:
-          reads === 1
+          reads <= 2
             ? [
                 {
                   customerId: 'one',
@@ -121,7 +122,7 @@ test('release validates the note and retries only the failed client list read', 
   });
   await page.getByRole('button', { name: pl.day.refresh, exact: true }).click();
   await expect(page.getByText(pl.guard.none, { exact: true })).toBeVisible();
-  expect(reads).toBe(3);
+  expect(reads).toBe(4);
   expect(writes).toEqual([{ note: 'OK' }]);
 });
 

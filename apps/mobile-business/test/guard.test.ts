@@ -57,7 +57,7 @@ describe('cancellation protection in the business app', () => {
 
   it('one line per rule that is set, days when the window is whole days', () => {
     expect(ruleLines(settings(), pl)).toEqual([
-      'Odwołania lub przeniesienia: 3 w ciągu 30 dni',
+      'Odwołania lub przeniesienia: 3 · okres (dni): 30',
       'Odwołanie później niż 120 min przed wizytą',
       'Nieobecności: 2',
     ]);

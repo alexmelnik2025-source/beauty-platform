@@ -876,6 +876,8 @@ export const pl = {
     replyRemove: 'Usuń odpowiedź',
     replyLabel: 'Odpowiedź salonu',
     replyHint: 'Odpowiedź zobaczą wszyscy na stronie rezerwacji i klient przy swojej opinii.',
+    replyConflict:
+      'Opinia lub odpowiedź uległa zmianie. Sprawdź aktualną wersję przed ponowną próbą.',
     replySave: 'Opublikuj odpowiedź',
     replyCancel: 'Anuluj',
     replyOnlyManagers: 'Na opinie odpowiada właściciel lub menedżer.',
@@ -1477,6 +1479,7 @@ export const pl = {
     released: 'Zdjęto blokadę.',
   },
   happyHours: {
+    conflict: 'Ktoś zmienił promocje. Nie zapisano zmian. Sprawdź aktualną listę.',
     title: 'Promocje',
     add: 'Dodaj promocję',
     edit: 'Zmień',
@@ -1602,6 +1605,8 @@ export const pl = {
     specialSave: 'Zapisz dzień specjalny',
     specialSaved: 'Dzień specjalny zapisany.',
     specialRemoved: 'Przywrócono zwykłe godziny tego dnia.',
+    hoursChanged: 'Ktoś zmienił godziny pracy lub profil. Sprawdź zmiany przed ponownym zapisem.',
+    absenceVisits: 'Liczba wizyt w czasie nieobecności: {count}',
     hoursOverlap: 'Godziny pracy nakładają się.',
     specialBadTime: 'Godzina „Do” musi być późniejsza niż „Od”.',
     account: 'Konto',

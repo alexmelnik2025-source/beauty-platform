@@ -26,13 +26,17 @@ it('formats visits, loyalty and settlement counts without Intl.PluralRules', () 
   expect(quantity(1, 'en', DICTIONARIES.en)).toBe('1 client');
 });
 
-it('renders staff and payment counts on the report overview without Intl.PluralRules', () => {
+it('renders staff and paid visit counts on the report overview without Intl.PluralRules', () => {
   const { renderToStaticMarkup } = jest.requireActual<{
     renderToStaticMarkup(node: ReactNode): string;
   }>('react-dom/server');
   const report = {
     scope: 'location',
     totals: { revenueGrosze: 100, paid: 1, visits: 1 },
+    payments: [
+      { method: 'cash', paid: 1, revenueGrosze: 40 },
+      { method: 'card', paid: 1, revenueGrosze: 60 },
+    ],
     staff: [{}, {}],
     products: { totalGrosze: 0 },
     deliveries: { quantity: 0 },
@@ -48,5 +52,5 @@ it('renders staff and payment counts on the report overview without Intl.PluralR
     }),
   );
   expect(html).toContain('Zespół · 2 osoby');
-  expect(html).toContain('Płatności i kasa · 1 płatność');
+  expect(html).toContain('Płatności i kasa · 1 opłacona wizyta');
 });

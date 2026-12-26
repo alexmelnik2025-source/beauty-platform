@@ -2,13 +2,15 @@ import { randomBytes } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AppException } from '../common/app-exception';
+import type { ClientPushNotice } from '../client-push/client-push.service';
+import { referralRewardPushText } from '../client-push/client-push.texts';
 import { AuditService } from '../common/audit.service';
 import { responseSchema } from '../common/openapi';
 import type { MembershipContext } from '../common/request-context';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
-import { CODE_ALPHABET, REFERRAL_KEY, uuidV7 } from './loyalty-ledger';
+import { CODE_ALPHABET, REFERRAL_KEY, uuidV7, type ReferralRewardPayload } from './loyalty-ledger';
 
 /**
  * "Refer a friend" (owner 26.12.2026, docs/mockups/2026-12-26-kod-drug.png). The salon switches
@@ -150,6 +152,53 @@ export async function clientReferral(
     });
   }
   return { code: mine.code, ...terms, friends };
+}
+
+/**
+ * The push of a queued reward (owner 26.12.2026): "your friend came, +20 zł", to the phones of the
+ * client app signed in with the email of the card that got the bonuses. A service message about
+ * the client's own balance, like the pushes about visits: no marketing consent is asked. Null =
+ * nothing goes: the reward was taken back meanwhile, or the client was erased or has no email.
+ */
+export async function referralRewardPush(
+  db: Pick<Db, 'loyaltyTransaction' | 'location'>,
+  payload: ReferralRewardPayload,
+): Promise<ClientPushNotice | null> {
+  const [reward, location] = await Promise.all([
+    db.loyaltyTransaction.findUnique({
+      where: { id: payload.transactionId },
+      select: {
+        points: true,
+        reversedBy: { select: { id: true } },
+        account: {
+          select: {
+            program: { select: { organizationId: true } },
+            customer: { select: { email: true, locale: true, anonymizedAt: true } },
+          },
+        },
+      },
+    }),
+    db.location.findUnique({
+      where: { id: payload.locationId },
+      select: { name: true, currency: true },
+    }),
+  ]);
+  const customer = reward?.account.customer;
+  if (!reward || reward.reversedBy || !location) return null;
+  if (!customer?.email || customer.anonymizedAt) return null;
+  const { points } = reward;
+  return {
+    email: customer.email,
+    type: 'referral_reward',
+    organizationId: reward.account.program.organizationId,
+    locale: customer.locale,
+    text: (locale) =>
+      referralRewardPushText(locale, {
+        salonName: location.name,
+        rewardGrosze: points,
+        currency: location.currency,
+      }),
+  };
 }
 
 const needsLoyalty = (): AppException =>

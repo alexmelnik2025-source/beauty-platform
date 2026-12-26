@@ -46,12 +46,15 @@ test('logout clears the saved booking and signs out other open visits tabs', asy
   context,
 }) => {
   await setup(page);
-  await page.addInitScript(() =>
+  // The booking was left in this very tab: both stores hold the same mark.
+  await page.addInitScript(() => {
+    const resumeId = 'c43';
+    sessionStorage.setItem('bp_resume_booking', resumeId);
     localStorage.setItem(
       'bp_resume_booking',
-      JSON.stringify({ slug: 'old', salonName: 'Old Salon', savedAt: Date.now() }),
-    ),
-  );
+      JSON.stringify({ slug: 'old', salonName: 'Old Salon', savedAt: Date.now(), resumeId }),
+    );
+  });
   await page.goto('/en/c');
   await expect(page.getByTestId('resume-booking')).toBeVisible();
   const other = await context.newPage();

@@ -81,6 +81,31 @@ function dayMinute(iso: string, day: string, tz: string) {
   return local.minute;
 }
 
+// Keep the shared week rail on salon clock time. Elapsed minutes belong only
+// to the API, since a clock interval may include a skipped or repeated hour.
+const DAY = 24 * 60;
+const MINUTE = 60_000;
+
+function visitSegment(a: Appointment, day: string, tz: string) {
+  const start = dayMinute(a.start, day, tz);
+  const end = dayMinute(a.end, day, tz);
+  if (start === DAY || (end === 0 && a.date < day)) return null;
+  // A visit entirely within the repeated hour can end earlier on the clock.
+  return { start, end: end > start ? end : Math.min(DAY, start + a.durationMinutes) };
+}
+
+// Prefer the original UTC offset when a clock time occurs twice.
+function gridInstant(iso: string, date: string, minute: number, tz: string) {
+  const local = toLocal(iso, tz);
+  if (local.date === date) {
+    const shifted = Date.parse(iso) + (minute - local.minute) * MINUTE;
+    const candidate = toLocal(shifted, tz);
+    if (candidate.date === date && candidate.minute === minute) return shifted;
+  }
+  return zonedToInstant(date, minute, tz);
+}
+
+type CachedRange = { etag: string | null; data: CalendarData };
 export function Calendar() {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
@@ -146,7 +171,7 @@ export function Calendar() {
   const today = todayIn(tz);
   const monday = weekStart(date);
   const week = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(monday, i)), [monday]);
-  const etag = useRef<string | null>(null);
+  const ranges = useRef<{ visible: CachedRange; previous: CachedRange } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const scrolledFor = useRef<string | null>(null);
 
@@ -184,30 +209,52 @@ export function Calendar() {
   const load = useCallback(
     async (fresh = false) => {
       const request = ++latestRequest.current;
-      if (fresh) etag.current = null;
-      try {
+      const from = mode === 'week' ? monday : date;
+      const previousDay = addDays(from, -1);
+      const cache = fresh ? null : ranges.current;
+      async function read(query: { from: string; to: string }, cached?: CachedRange) {
         const res = await apiResponse(`${base}/calendar`, {
-          query:
-            mode === 'week' ? { from: monday, to: addDays(monday, 6) } : { from: date, to: date },
-          headers: etag.current ? { 'If-None-Match': etag.current } : {},
+          query,
+          headers: cached?.etag ? { 'If-None-Match': cached.etag } : {},
         });
-        if (res.status === 304) return;
-        const next = (await res.json()) as CalendarData;
+        if (res.status === 304 && cached) return cached;
+        return { etag: res.headers.get('ETag'), data: (await res.json()) as CalendarData };
+      }
+      try {
+        // The API selects by start date. Include only visits still in progress at midnight.
+        const [visible, previous] = await Promise.all([
+          read({ from, to: mode === 'week' ? addDays(monday, 6) : date }, cache?.visible),
+          read({ to: previousDay, from: previousDay }, cache?.previous),
+        ]);
         if (request !== latestRequest.current) return;
-        etag.current = res.headers.get('ETag');
-        setData(next);
+        if (visible === cache?.visible && previous === cache.previous) return;
+        ranges.current = { visible, previous };
+        const next = visible.data;
+        const midnight = zonedToInstant(from, 0, tz);
+        const overnight = next.reminder?.locked
+          ? []
+          : previous.data.appointments.filter(
+              (a) =>
+                a.date === previousDay &&
+                Date.parse(a.end) > midnight &&
+                !next.appointments.some((v) => v.id === a.id),
+            );
+        setData(
+          overnight.length ? { ...next, appointments: [...overnight, ...next.appointments] } : next,
+        );
         setError('');
       } catch (err) {
         if (request === latestRequest.current) setError(errorText(t, err));
       }
     },
-    [base, date, mode, monday, t],
+    [base, date, mode, monday, t, tz],
   );
 
   // A mutation can finish after navigation. Refresh the currently visible range.
   const currentLoad = useRef(load);
   useEffect(() => {
     currentLoad.current = load;
+    ranges.current = null;
     dragRef.current = null;
     setDrag(null);
     setDragData(null);
@@ -255,10 +302,9 @@ export function Calendar() {
       mode === 'week' && weekStaff
         ? week.map((d) => ({ key: d, staff: weekStaff, date: d }))
         : data.staff.map((s) => ({ key: s.id, staff: s, date }));
-    const dates = new Set(columns.map((c) => c.date));
+
     const appointments = data.appointments.filter(
       (a) =>
-        dates.has(a.date) &&
         (mode === 'day' || a.staff.id === weekStaff?.id) &&
         (showCancelled || a.status !== 'cancelled'),
     );
@@ -283,11 +329,16 @@ export function Calendar() {
         }
       }
     }
-    for (const a of appointments) {
-      const start = clockToMinutes(a.time);
-      first = Math.min(first, start);
-      last = Math.max(last, start + a.durationMinutes);
-    }
+    const segments = columns.flatMap((c) =>
+      appointments.flatMap((a) => {
+        if (a.staff.id !== c.staff.id) return [];
+        const segment = visitSegment(a, c.date, tz);
+        if (!segment) return [];
+        first = Math.min(first, segment.start);
+        last = Math.max(last, segment.end);
+        return [{ ...segment, appointment: a, key: c.key }];
+      }),
+    );
     if (!Number.isFinite(first)) {
       first = 9 * 60;
       last = 18 * 60;
@@ -296,7 +347,7 @@ export function Calendar() {
     // grey hour above it; one spare hour stays at the end.
     const startMin = Math.max(0, Math.floor(first / 60) * 60);
     const endMin = Math.min(24 * 60, Math.ceil(last / 60) * 60 + 60);
-    return { columns, appointments, blocks, startMin, endMin };
+    return { columns, segments, blocks, startMin, endMin };
   }, [data, date, showCancelled, mode, week, weekStaff, tz]);
 
   const px = (minutes: number) => ((minutes - (view?.startMin ?? 0)) / 60) * HOUR_PX;
@@ -307,7 +358,7 @@ export function Calendar() {
     if (!view || !scroller.current || scrolledFor.current === key) return;
     scrolledFor.current = key;
     const nowLocal = toLocal(Date.now(), tz);
-    const first = view.appointments.map((a) => clockToMinutes(a.time)).sort((x, y) => x - y)[0];
+    const first = view.segments.map((s) => s.start).sort((x, y) => x - y)[0];
     const showsToday = view.columns.some((c) => c.date === nowLocal.date);
     const target = showsToday ? nowLocal.minute : (first ?? view.startMin + 60);
     scroller.current.scrollTop = Math.max(0, ((target - view.startMin) / 60) * HOUR_PX - HOUR_PX);
@@ -342,7 +393,7 @@ export function Calendar() {
 
   // Task 221: drag a visit with the mouse to another time or specialist. Touch screens keep
   // scrolling the calendar; there the visit card's "Przenieś" does the same.
-  function startDrag(e: ReactPointerEvent<HTMLButtonElement>, a: Appointment) {
+  function startDrag(e: ReactPointerEvent<HTMLButtonElement>, a: Appointment, day: string) {
     if (
       !mayVisit(a.staff.id, 'changeOwnAppointments') ||
       a.status !== 'confirmed' ||
@@ -356,7 +407,9 @@ export function Calendar() {
     setDragData(data);
     dragRef.current = {
       appointment: a,
-      grabMinutes: ((e.clientY - rect.top) / HOUR_PX) * 60,
+      grabMinutes:
+        ((e.clientY - rect.top) / HOUR_PX) * 60 +
+        (day === a.date ? 0 : DAY - clockToMinutes(a.time)),
       x: e.clientX,
       y: e.clientY,
       moved: false,
@@ -386,13 +439,17 @@ export function Calendar() {
     const top = col.getBoundingClientRect().top;
     const step = data.location.slotStepMinutes || 15;
     const raw = view.startMin + ((e.clientY - top) / HOUR_PX) * 60 - d.grabMinutes;
-    const latest = 24 * 60 - d.appointment.durationMinutes;
-    const minute = Math.min(latest, Math.max(0, Math.round(raw / step) * step));
+    const snapped = Math.round(raw / step) * step;
+    const day = col.dataset.colDate!;
+    const previous = snapped < 0 && d.grabMinutes >= DAY - clockToMinutes(d.appointment.time);
+    const minute = previous
+      ? Math.max(0, DAY + snapped)
+      : Math.min(DAY - step, Math.max(0, snapped));
     const next = {
       ...d,
       moved: true,
       staffId: col.dataset.staffCol ?? d.staffId,
-      date: col.dataset.colDate ?? d.date,
+      date: previous ? addDays(day, -1) : day,
       minute,
     };
     dragRef.current = next;
@@ -427,7 +484,9 @@ export function Calendar() {
     const a = target.appointment;
     setMoved(null);
     try {
-      const instant = undo ? Date.parse(a.start) : zonedToInstant(target.date, target.minute, tz);
+      const instant = undo
+        ? Date.parse(a.start)
+        : gridInstant(a.start, target.date, target.minute, tz);
       const local = toLocal(instant, tz);
       if (local.date !== target.date || local.minute !== target.minute) {
         setMoved({ text: minutesToClock(target.minute) + ' · ' + t.visitProducts.moveBook });
@@ -441,7 +500,7 @@ export function Calendar() {
       });
       await currentLoad.current(true);
       const staff = staffList.find((s) => s.id === target.staffId)?.displayName ?? '';
-      const time = `${minutesToClock(target.minute)}–${minutesToClock((target.minute + a.durationMinutes) % (24 * 60))}`;
+      const time = `${minutesToClock(target.minute)}–${toLocal(instant + a.durationMinutes * MINUTE, tz).time}`;
       setMoved({
         text: fill(undo ? t.calendar.dropUndone : t.calendar.dropMoved, { time, staff }),
         undo: undo
@@ -476,6 +535,13 @@ export function Calendar() {
 
   /** Where the visit is drawn: under the mouse, or where it was let go while it saves. */
   const ghost = drag?.moved ? drag : dropped;
+  const ghostEnd = ghost
+    ? toLocal(
+        gridInstant(ghost.appointment.start, ghost.date, ghost.minute, tz) +
+          ghost.appointment.durationMinutes * MINUTE,
+        tz,
+      )
+    : null;
 
   if (error && !data) {
     return (
@@ -832,40 +898,53 @@ export function Calendar() {
                         </ResizableItem>
                       );
                     })}
-                  {view.appointments
-                    .filter((a) => a.staff.id === s.id && a.date === day)
-                    .map((a) => {
-                      const start = clockToMinutes(a.time);
+                  {view.segments
+                    .filter((segment) => segment.key === key)
+                    .map(({ appointment: a, start, end }) => {
+                      const actualEnd = toLocal(a.end, tz);
+                      const continues = actualEnd.date > day && actualEnd.minute !== 0;
+                      const endLabel = (minute: number) =>
+                        minute === end ? actualEnd.time : minutesToClock(minute % DAY);
                       return (
                         <ResizableItem
                           key={a.id}
                           start={start}
-                          end={start + a.durationMinutes}
-                          minEnd={(Math.floor(start / step) + 1) * step}
+                          end={end}
+                          minEnd={a.date < day ? 0 : (Math.floor(start / step) + 1) * step}
                           maxEnd={view.endMin}
+                          startLabel={a.time}
+                          endLabel={endLabel}
+                          normalizeEnd={(minute) => {
+                            if (minute === DAY) return DAY;
+                            // Step over a missing spring hour in the direction of the resize.
+                            const resolved = toLocal(zonedToInstant(day, minute, tz), tz).minute;
+                            return minute < end ? minute - (resolved - minute) : resolved;
+                          }}
                           top={px(start)}
                           hourPx={HOUR_PX}
                           step={step}
                           enabled={
                             !!mayVisit(a.staff.id, 'changeOwnAppointments') &&
+                            !continues &&
                             a.status === 'confirmed' &&
                             !ghost
                           }
                           name={a.customer?.name || a.service.name}
                           save={async (minute) => {
+                            const instant = gridInstant(a.end, day, minute, tz);
                             await reschedule(a.id, {
                               version: a.version,
                               start: a.start,
-                              durationMinutes: minute - start,
+                              durationMinutes: (instant - Date.parse(a.start)) / MINUTE,
                             });
                           }}
                           refresh={() => currentLoad.current(true)}
                         >
-                          {(end, height) => (
+                          {(preview, height) => (
                             <AppointmentBlock
                               appointment={a}
-                              endMinute={end}
-                              top={px(clockToMinutes(a.time))}
+                              end={endLabel(preview)}
+                              top={px(start)}
                               height={Math.max(12, height - 2)}
                               color={colors.get(a.service.id)}
                               dragging={
@@ -877,7 +956,7 @@ export function Calendar() {
                                 setInitialCheckout(false);
                                 if (!justDragged.current) setOpenAppointment(a.id);
                               }}
-                              onPointerDown={(e) => startDrag(e, a)}
+                              onPointerDown={(e) => startDrag(e, a, day)}
                               onPointerMove={moveDrag}
                               onPointerUp={() => endDrag(false)}
                               onPointerCancel={() => endDrag(true)}
@@ -886,24 +965,28 @@ export function Calendar() {
                         </ResizableItem>
                       );
                     })}
-                  {ghost && ghost.staffId === s.id && ghost.date === day ? (
+                  {ghost &&
+                  ghostEnd &&
+                  ghost.staffId === s.id &&
+                  (ghost.date === day || (ghostEnd.date === day && ghostEnd.minute > 0)) ? (
                     <div
                       className="event is-ghost"
                       aria-hidden="true"
                       style={
                         {
-                          top: px(ghost.minute),
+                          top: px(day === ghost.date ? ghost.minute : 0),
                           height: Math.max(
                             26,
-                            (ghost.appointment.durationMinutes / 60) * HOUR_PX - 2,
+                            px(day === ghostEnd.date ? ghostEnd.minute : DAY) -
+                              px(day === ghost.date ? ghost.minute : 0) -
+                              2,
                           ),
                           '--svc': colors.get(ghost.appointment.service.id),
                         } as CSSProperties
                       }
                     >
                       <span className="t">
-                        {minutesToClock(ghost.minute)}–
-                        {minutesToClock(ghost.minute + ghost.appointment.durationMinutes)}
+                        {minutesToClock(ghost.minute)}–{ghostEnd.time}
                       </span>
                       <span className="n">{ghost.appointment.customer?.name ?? '—'}</span>
                       <span className="s">{ghost.appointment.service.name}</span>
@@ -1076,7 +1159,7 @@ export function Calendar() {
 
 function AppointmentBlock({
   appointment: a,
-  endMinute,
+  end,
   top,
   height,
   color,
@@ -1089,7 +1172,7 @@ function AppointmentBlock({
   onPointerCancel,
 }: {
   appointment: Appointment;
-  endMinute: number;
+  end: string;
   top: number;
   height: number;
   color: string | undefined;
@@ -1102,7 +1185,7 @@ function AppointmentBlock({
   onPointerCancel: () => void;
 }) {
   const { t } = useI18n();
-  const end = minutesToClock(endMinute % (24 * 60));
+
   const classes = ['event'];
   if (a.status === 'held' || a.awaitingApproval) classes.push('is-held');
   if (a.status === 'completed') classes.push('is-done');

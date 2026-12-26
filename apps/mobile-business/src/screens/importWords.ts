@@ -12,6 +12,7 @@ export const importWords = {
     file: 'Файл с сайта',
     sites: 'из Shopify, WooCommerce и других',
     where: 'Где показывать',
+    foundOne: 'Найден {n} {products}. На следующем шаге можно убрать лишние.',
     found: 'Найдено {n} {products}. На следующем шаге можно убрать лишние.',
     next: 'Далее',
     select: 'Что загрузить',
@@ -145,7 +146,9 @@ const nouns = {
 
 export function foundProducts(locale: Locale, n: number) {
   const form = pluralForm(locale, n);
-  return importWords[locale].found
+  const message =
+    locale === 'ru' && form === 'one' ? importWords.ru.foundOne : importWords[locale].found;
+  return message
     .replace('{n}', String(n))
     .replace('{products}', nouns[locale][form === 'other' ? 'many' : form]);
 }

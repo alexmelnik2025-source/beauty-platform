@@ -131,7 +131,7 @@ test('corrects midnight and discount errors and retries one promotion at a time'
       staffIds: [],
       serviceIds: [],
     };
-    expect(route.request().postDataJSON()).toEqual({ rules: [rule] });
+    expect(route.request().postDataJSON()).toEqual({ rules: [rule], expectedRuleIds: [] });
     if (writes === 1) return route.abort('connectionreset');
     return route.fulfill({
       json: { rules: [{ ...rule, id: 'sunday', kind: 'hours', lastMinuteHours: null }] },

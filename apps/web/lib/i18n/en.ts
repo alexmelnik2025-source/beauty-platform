@@ -877,6 +877,7 @@ export const en: Dict = {
     replyLabel: 'Reply from the salon',
     replyHint:
       'Everyone sees the reply on the booking page, and the client sees it under their review.',
+    replyConflict: 'The review or reply changed. Check the latest version before trying again.',
     replySave: 'Publish reply',
     replyCancel: 'Cancel',
     replyOnlyManagers: 'The owner or a manager replies to reviews.',
@@ -1483,6 +1484,8 @@ export const en: Dict = {
     released: 'Block lifted.',
   },
   happyHours: {
+    conflict:
+      'Someone changed the promotions. Your changes were not saved. Review the current list.',
     title: 'Promotions',
     add: 'Add a promotion',
     edit: 'Change',
@@ -1608,6 +1611,9 @@ export const en: Dict = {
     specialSave: 'Save the special day',
     specialSaved: 'Special day saved.',
     specialRemoved: 'The usual hours of that day are back.',
+    hoursChanged:
+      'Someone changed the working hours or profile. Review the changes before saving again.',
+    absenceVisits: 'Appointments during this absence: {count}',
     hoursOverlap: 'Working hours overlap.',
     specialBadTime: '“To” must be later than “From”.',
     account: 'Account',

@@ -23,11 +23,17 @@ export function waitlistEntryFromPush(data: unknown): string | null {
 }
 
 /**
- * The birthday gift (owner 26.12.2026): the push opens "Moje bonusy", where the coupon is.
- * Returns the salon (organization) of the gift, or '' when the push does not name it.
+ * The birthday gift and the "Refer a friend" reward (owner 26.12.2026): the push opens
+ * "Moje bonusy", where the coupon or the bonuses are.
+ * Returns the salon (organization) of the push, or '' when the push does not name it.
  */
 export function bonusesFromPush(data: unknown): string | null {
-  if (!data || typeof data !== 'object' || !('type' in data) || data.type !== 'birthday_gift')
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    !('type' in data) ||
+    (data.type !== 'birthday_gift' && data.type !== 'referral_reward')
+  )
     return null;
   return 'organizationId' in data && typeof data.organizationId === 'string'
     ? data.organizationId.trim()

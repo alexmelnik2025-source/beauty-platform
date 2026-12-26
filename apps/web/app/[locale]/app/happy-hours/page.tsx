@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { PageTitleHelp } from '@/components/PageTitleHelp';
 import { useSession } from '@/components/Session';
 import { ErrorBox, FieldError, Sheet, Spinner } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import type { Dict } from '@/lib/i18n/pl';
 import { useSubmitLock } from '@/lib/submit-lock';
@@ -79,7 +79,8 @@ export default function HappyHoursPage() {
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [services, setServices] = useState<Service[]>([]);
   const [staff, setStaff] = useState<Staff[]>([]);
-  const [editing, setEditing] = useState<number | 'new' | null>(null);
+  const [editing, setEditing] = useState<{ initial: Draft; index: number | null } | null>(null);
+  const [conflict, setConflict] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -118,21 +119,46 @@ export default function HappyHoursPage() {
     message: string,
     removing: number | null = null,
   ): Promise<boolean> {
-    if (!lock()) return false;
+    if (!rules || !lock()) return false;
     setSheetError('');
     setRowError(null);
     setInfo('');
     try {
       const saved = await api<HappyHours>(`${base}/happy-hours`, {
         method: 'PUT',
-        body: { rules: next },
+        body: { rules: next, expectedRuleIds: rules.map((rule) => rule.id) },
       });
       setRules(saved.rules);
+      setConflict(false);
       setInfo(message);
       return true;
     } catch (err) {
-      if (removing === null) setSheetError(errorText(t, err));
-      else setRowError({ index: removing, text: errorText(t, err) });
+      let failure = errorText(t, err);
+      if (err instanceof ApiError && err.code === 'VERSION_CONFLICT') {
+        failure = t.happyHours.conflict;
+        try {
+          const current = await api<HappyHours>(`${base}/happy-hours`);
+          setRules(current.rules);
+          setConfirmRemove(null);
+          if (removing !== null) {
+            setInfo(failure);
+            return false;
+          }
+          // Every PUT regenerates all IDs. Never apply the draft by its old position.
+          if (editing && editing.index !== null) {
+            const matches = current.rules.flatMap(({ id: _id, ...draft }, i) =>
+              JSON.stringify(draft) === JSON.stringify(editing.initial) ? [i] : [],
+            );
+            setEditing({ ...editing, index: matches.length === 1 ? matches[0]! : null });
+          }
+          setConflict(true);
+        } catch (refreshError) {
+          setConflict(false);
+          failure += ' ' + errorText(t, refreshError);
+        }
+      }
+      if (removing === null) setSheetError(failure);
+      else setRowError({ index: removing, text: failure });
       return false;
     } finally {
       unlock();
@@ -164,11 +190,12 @@ export default function HappyHoursPage() {
           <button
             type="button"
             className="btn btn--small"
+            disabled={busy}
             onClick={() => {
               setInfo('');
               setSheetError('');
               setRowError(null);
-              setEditing('new');
+              setEditing({ initial: EMPTY, index: null });
             }}
           >
             + {t.happyHours.add}
@@ -230,12 +257,13 @@ export default function HappyHoursPage() {
                   <button
                     type="button"
                     className="link-btn small"
+                    disabled={busy}
                     aria-label={fill(t.happyHours.editOne, { n: String(i + 1) })}
                     onClick={() => {
                       setInfo('');
                       setSheetError('');
                       setRowError(null);
-                      setEditing(i);
+                      setEditing({ initial: drafts[i]!, index: i });
                     }}
                   >
                     {t.happyHours.edit}
@@ -243,6 +271,7 @@ export default function HappyHoursPage() {
                   <button
                     type="button"
                     className="link-btn small"
+                    disabled={busy}
                     aria-label={fill(t.happyHours.removeOne, { n: String(i + 1) })}
                     aria-describedby={rowError?.index === i ? 'hh-remove-error' : undefined}
                     onClick={() => {
@@ -263,21 +292,25 @@ export default function HappyHoursPage() {
       </div>
       {editing !== null ? (
         <RuleSheet
-          initial={editing === 'new' ? EMPTY : drafts[editing]!}
-          isNew={editing === 'new'}
+          initial={editing.initial}
+          currentRules={conflict ? rules : null}
+          isNew={editing.initial === EMPTY}
+          addSeparately={editing.initial !== EMPTY && editing.index === null}
           staff={staffNames}
           services={serviceNames}
           busy={busy}
           error={sheetError}
           onClose={() => {
+            if (busy) return;
+            setConflict(false);
             setSheetError('');
             setEditing(null);
           }}
           onSave={async (draft) => {
             const next =
-              editing === 'new'
+              editing.index === null
                 ? [...drafts, draft]
-                : drafts.map((d, j) => (j === editing ? draft : d));
+                : drafts.map((d, j) => (j === editing.index ? draft : d));
             if (await saveAll(next, t.happyHours.saved)) setEditing(null);
           }}
         />
@@ -291,6 +324,8 @@ type Problems = Partial<Record<'percent' | 'days' | 'hours' | 'ahead', string>>;
 function RuleSheet({
   initial,
   isNew,
+  addSeparately,
+  currentRules,
   staff,
   services,
   busy,
@@ -300,6 +335,8 @@ function RuleSheet({
 }: {
   initial: Draft;
   isNew: boolean;
+  addSeparately: boolean;
+  currentRules: Rule[] | null;
   staff: { id: string; name: string }[];
   services: { id: string; name: string }[];
   busy: boolean;
@@ -550,12 +587,24 @@ function RuleSheet({
           </p>
         ) : null}
         <p className="small muted">{t.happyHours.onlyNew}</p>
+        {currentRules && (
+          <div className="small" style={{ overflowWrap: 'anywhere' }}>
+            <strong>{t.happyHours.title}</strong>
+            {currentRules.length === 0 && <p>{t.happyHours.empty}</p>}
+            {currentRules.map((rule) => (
+              <p key={rule.id}>
+                {ruleTitle(t, tag, rule)} · {namesText(rule.staffIds, staff, t.happyHours.allStaff)}{' '}
+                · {namesText(rule.serviceIds, services, t.happyHours.allServices)}
+              </p>
+            ))}
+          </div>
+        )}
         <button
           className="btn btn--block"
           disabled={busy}
           aria-describedby={error ? 'hh-save-error' : undefined}
         >
-          {t.common.save}
+          {addSeparately ? t.happyHours.add : t.common.save}
         </button>
         <FieldError id="hh-save-error" text={error} />
       </form>

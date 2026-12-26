@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { percentText } from '../commissions';
 import type { Locale } from '../api';
 import { colors, Pressable } from '../ui';
@@ -18,6 +18,16 @@ export function Toggle({
 }) {
   return (
     <Pressable
+      // React Native Web handles Enter for switches, but reserves Space for buttons.
+      onKeyDown={
+        Platform.OS === 'web'
+          ? (event) => {
+              if (event.nativeEvent.key !== ' ') return;
+              event.preventDefault();
+              if (!event.nativeEvent.repeat) onChange(!value);
+            }
+          : undefined
+      }
       accessibilityRole="switch"
       accessibilityLabel={label}
       accessibilityState={{ checked: value }}

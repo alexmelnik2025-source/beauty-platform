@@ -108,8 +108,8 @@ test('business app: the owner sets customer tiers', async ({ browser, request })
     await shot(phone, '345-business-app-loyalty-tiers');
     await phone.getByRole('button', { name: 'Zapisz poziomy' }).click();
     await expect(phone.getByText('Poziomy zapisane.')).toBeVisible();
-    await expect(phone.getByRole('button', { name: 'Silver · od 5 wizyt · −5%' })).toBeVisible();
-    await expect(phone.getByRole('button', { name: 'Gold · od 10 wizyt · −10%' })).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'Silver · min. wizyt: 5 · −5%' })).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'Gold · min. wizyt: 10 · −10%' })).toBeVisible();
     await expect(phone.getByLabel('Z ostatnich (dni, 30–1095)')).toHaveValue('365');
     await context.close();
   } finally {

@@ -1,13 +1,17 @@
 'use client';
 
-import { fill, useI18n } from '@/lib/i18n';
+import { fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 
 /** Read-only stars, e.g. ★★★★☆ for 4 (an average is rounded to whole stars). */
 export function Stars({ value }: { value: number }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const whole = Math.round(value);
   return (
-    <span className="stars" role="img" aria-label={fill(t.reviews.outOf, { n: String(value) })}>
+    <span
+      className="stars"
+      role="img"
+      aria-label={fill(t.reviews.outOf, { n: value.toLocaleString(LOCALE_TAGS[locale]) })}
+    >
       {'★'.repeat(whole)}
       <span className="stars-off">{'★'.repeat(5 - whole)}</span>
     </span>

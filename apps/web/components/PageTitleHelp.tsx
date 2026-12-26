@@ -28,6 +28,7 @@ export function PageTitleHelp({
           <button
             type="button"
             className="help-btn"
+            style={{ minWidth: '1.625em', minHeight: '1.625em' }}
             aria-label={t.common.howItWorks}
             title={t.common.howItWorks}
             aria-expanded={open}
