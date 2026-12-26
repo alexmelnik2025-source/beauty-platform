@@ -1,7 +1,8 @@
 import { hashToken } from '../common/crypto';
 import { notFound } from '../common/app-exception';
 import type { Prisma, RecommendationItem } from '../generated/prisma/client';
-import { locationCountries } from './country-settings';
+import { lotPlanner } from './cosmetic-stock';
+import { enabledMarkets } from './country-settings';
 import { offerWhere } from './offer-visibility';
 import { heldQuantities } from './put-aside';
 
@@ -54,19 +55,19 @@ export async function pickContext(db: Db, where: Prisma.AppointmentWhereInput) {
   )
     return null;
   const [markets, person] = await Promise.all([
-    locationCountries(db),
+    enabledMarkets(db),
     db.person.findUnique({
       where: { email },
       select: { market: { select: { country: true } }, receiveVisitSummary: true },
     }),
   ]);
   const country =
-    person?.market?.country ?? (markets.length === 1 ? markets[0]?.country : undefined);
-  const market = markets.find((m) => m.country === country);
+    person?.market?.country ?? (markets.length === 1 ? markets[0]?.countryCode : undefined);
+  const market = markets.find((m) => m.countryCode === country);
   if (
     !market ||
-    market.country !== 'PL' ||
-    visit.location.country !== market.country ||
+    market.countryCode !== 'PL' ||
+    visit.location.country !== market.countryCode ||
     visit.location.currency !== market.currency
   )
     return null;
@@ -110,7 +111,7 @@ async function offers(db: Db, ctx: Context, filter: Prisma.ProductWhereInput) {
   const rows = await db.product.findMany({
     where: {
       AND: [
-        offerWhere(ctx.market, 'market'),
+        offerWhere({ country: ctx.market.countryCode, currency: ctx.market.currency }, 'market'),
         filter,
         {
           location: { shopPaused: false, shopFulfillment: { has: 'pickup_at_salon' } },
@@ -139,7 +140,17 @@ async function offers(db: Db, ctx: Context, filter: Prisma.ProductWhereInput) {
     db,
     rows.map((p) => p.id),
   );
-  return rows.filter((p) => p.stockQuantity === null || p.stockQuantity > (held.get(p.id) ?? 0));
+  const available = rows.filter(
+    (p) => p.stockQuantity === null || p.stockQuantity > (held.get(p.id) ?? 0),
+  );
+  if (!ctx.market.requireMarketCosmetics || !available.length) return available;
+  // As in the basket, at least one piece must be sellable. A pick reserves no stock.
+  const plan = await lotPlanner(
+    db,
+    available.map((p) => p.id),
+    ctx.market,
+  );
+  return available.filter((p) => plan(p.id, 1) !== null);
 }
 
 export function salonOffers(db: Db, ctx: Context, ids?: string[]) {
@@ -193,7 +204,7 @@ export async function clientPicks(db: Db, id: string, email: string) {
       id: ctx.visit.recommendation.id,
       staff: ctx.visit.staff.displayName,
       slug: ctx.visit.location.slug,
-      country: ctx.market.country,
+      country: ctx.market.countryCode,
       currency: ctx.market.currency,
       items: rows.map((p) => ({
         ...pickView(p),
