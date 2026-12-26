@@ -97,7 +97,7 @@ export function parseSteps(rows: StepDraft[]) {
     const value = row.from.trim().replace(',', '.');
     const fromGrosze = Math.round(Number(value.replace(/\s/g, '')) * 100);
     if (
-      !/^(?:\d{1,8}|\d{1,3}(?:\s\d{3}){1,2})(?:\.\d{1,2})?$/.test(value) ||
+      !/^(?:\d{1,8}|\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,2})(?:\.\d{1,2})?$/.test(value) ||
       fromGrosze > 2147483647 ||
       (index === 0 ? fromGrosze !== 0 : fromGrosze <= steps[index - 1]!.fromGrosze)
     )

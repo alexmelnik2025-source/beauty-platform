@@ -4,8 +4,12 @@ import { pl } from '../../mobile-business/src/locales/pl';
 
 const preview = useAuditPreview();
 const words = pl.visit.rebookOffer;
-for (const width of [320, 390]) {
-  test.describe(`Polish rebooking offer at ${width}px`, () => {
+for (const { width, timeout } of [
+  { width: 320, timeout: false },
+  { width: 390, timeout: false },
+  { width: 320, timeout: true },
+]) {
+  test.describe(`Polish rebooking offer at ${width}px${timeout ? ' after timeout' : ''}`, () => {
     test.use({ viewport: { width, height: 844 }, isMobile: true, locale: 'pl-PL' });
     test('explains a conflict and sends only once on a double tap', async ({ page }) => {
       const date = '2026-12-08';
@@ -50,6 +54,9 @@ for (const width of [320, 390]) {
         await page.getByRole('button', { name: /Ewa.*Strzyżenie/ }).click();
       };
       await open();
+      if (timeout) {
+        await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+      }
       const send = page.getByRole('button', { name: words.send, exact: true });
       await send.click();
       await expect.poll(() => writes.length).toBe(1);
@@ -62,7 +69,9 @@ for (const width of [320, 390]) {
       await expect(send).toBeDisabled();
       await expect.poll(() => writes.length).toBe(2);
       offer.sentAt = date + 'T12:00:01Z';
-      await writes[1]!.fulfill({ json: offer });
+      // The server sent the offer but the gateway timed out before confirming.
+      if (timeout) await writes[1]!.fulfill({ status: 408, json: {} });
+      else await writes[1]!.fulfill({ json: offer });
       await expect(page.getByText(words.sent)).toBeVisible();
       await expect(send).toHaveCount(0);
       await open();

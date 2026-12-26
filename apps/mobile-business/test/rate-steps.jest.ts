@@ -82,3 +82,27 @@ it('the older form never sends the services percent of a specialist with steps',
   for (const t of Object.values(DICTIONARIES))
     expect(errorText(refused, t)).toBe(t.reports.commissionStepsSet);
 });
+
+it.each(['13\t000', '13\n000'])('does not merge pasted cells into a threshold: %j', (from) => {
+  expect(
+    parseSteps([
+      { from: '0', percent: '45,5' },
+      { from, percent: '50' },
+    ]).error,
+  ).toEqual({ index: 1, field: 'from' });
+});
+
+it.each(['13 000,50', '13\u00a0000.50', '13\u202f000,50'])(
+  'keeps grouped threshold %s and fractional rates',
+  (from) => {
+    expect(
+      parseSteps([
+        { from: '0', percent: '45,5' },
+        { from, percent: '50.5' },
+      ]).steps,
+    ).toEqual([
+      { fromGrosze: 0, percent: 45.5 },
+      { fromGrosze: 1300050, percent: 50.5 },
+    ]);
+  },
+);
