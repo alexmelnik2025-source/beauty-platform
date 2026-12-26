@@ -19,8 +19,8 @@ export async function needsRateHistory(
   return !!(await tx.appointment.findFirst({
     where: {
       staffId,
-      status: 'completed',
-      // A refunded visit may be paid again after the rate changes.
+      // These visits can still be completed, corrected or paid again after a rate change.
+      status: { in: ['confirmed', 'completed', 'no_show'] },
       startAt: { lt: new Date(zonedToInstant(month + '-01', 0, timezone)) },
     },
     select: { id: true },
