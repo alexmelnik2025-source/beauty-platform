@@ -251,7 +251,11 @@ export class AppointmentWriter {
             entityType: 'appointment',
             entityId: appointmentId,
             action: 'appointment.' + type,
-            metadata: data,
+            // Free text belongs only in the erasable appointment history.
+            metadata:
+              type === 'cancelled' && data && typeof data === 'object'
+                ? { ...('from' in data ? { from: data.from } : {}), to: 'cancelled' }
+                : data,
           },
         });
     }

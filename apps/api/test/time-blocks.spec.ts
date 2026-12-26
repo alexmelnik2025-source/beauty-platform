@@ -259,6 +259,11 @@ describe('simultaneous block and bookings', { timeout: 20_000 }, () => {
     ctx.app.get(RateLimiterService).enabled = false;
   });
 
+  it('accepts only one of a simultaneous break and salon booking', async () => {
+    const results = await Promise.all([block(kasiaId, 12, 13), manual(kasiaId, 12)]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  });
+
   it('a block and 10 holds on the same time: never both', async () => {
     for (let round = 0; round < 3; round += 1) {
       const hh = 10 + round * 2;
@@ -306,6 +311,64 @@ describe('staff members and blocks', () => {
     });
     membershipId = membership.id;
     await ctx.prisma.staffMember.update({ where: { id: kasiaId }, data: { userId: kasia.userId } });
+  });
+
+  async function ownSeries() {
+    await ctx
+      .http()
+      .put(`/v1/organizations/${orgId}/members/${membershipId}/permissions`)
+      .set(owner.auth)
+      .send({ version: 1, staffCategoryId: null, overrides: { blockOwnTime: true } })
+      .expect(200);
+    const { body } = await ctx
+      .http()
+      .post(`${base}/time-blocks/series`)
+      .set(kasia.auth)
+      .send({ staffId: kasiaId, start: at(12), end: at(13), weeks: 2 })
+      .expect(201);
+    return body;
+  }
+
+  it('cannot delete a series after one day was assigned to a colleague', async () => {
+    const body = await ownSeries();
+    await ctx
+      .http()
+      .patch(`${base}/time-blocks/${body.items[1].id}`)
+      .set(owner.auth)
+      .send({ version: 1, staffId: olaId })
+      .expect(200);
+    await ctx
+      .http()
+      .delete(`${base}/time-blocks/series/${body.seriesId}`)
+      .set(kasia.auth)
+      .expect(404);
+    expect(
+      await ctx.prisma.timeBlock.count({ where: { seriesId: body.seriesId, deletedAt: null } }),
+    ).toBe(2);
+  });
+
+  it('never removes a day concurrently reassigned to a colleague', async () => {
+    const body = await ownSeries();
+    const [move, remove] = await Promise.all([
+      ctx
+        .http()
+        .patch(`${base}/time-blocks/${body.items[1].id}`)
+        .set(owner.auth)
+        .send({ version: 1, staffId: olaId }),
+      ctx.http().delete(`${base}/time-blocks/series/${body.seriesId}`).set(kasia.auth),
+    ]);
+    const active = await ctx.prisma.timeBlock.findMany({
+      where: { seriesId: body.seriesId, deletedAt: null },
+    });
+    if (move.status === 200) {
+      expect([404, 409]).toContain(remove.status);
+      expect(active).toHaveLength(2);
+      expect(active.map((row) => row.staffId)).toContain(olaId);
+    } else {
+      expect([404, 409]).toContain(move.status);
+      expect(remove.status).toBe(204);
+      expect(active).toEqual([]);
+    }
   });
 
   it('by default may not block time', async () => {
@@ -406,6 +469,23 @@ describe('weekly blocks (the same time every week)', () => {
     expect(left.body).toEqual([]);
   });
 
+  it.each(['2027-03-20', '2027-10-23'])(
+    'preserves overnight duration across DST from %s',
+    async (date) => {
+      const { body } = await series({
+        staffId: kasiaId,
+        start: local(date, 23),
+        end: local(addDays(date, 1), 4),
+        weeks: 2,
+      }).expect(201);
+      expect(body.items).toHaveLength(2);
+      for (const item of body.items) {
+        expect(item.time).toBe('23:00');
+        expect(Date.parse(item.end) - Date.parse(item.start)).toBe(5 * 3600000);
+      }
+    },
+  );
+
   it('keeps the local time across the change to summer time', async () => {
     // Poland moves to summer time on Sunday 28 March 2027.
     const res = await series({
@@ -466,5 +546,27 @@ describe('weekly blocks (the same time every week)', () => {
       .delete(`${base}/time-blocks/series/${made.body.seriesId}`)
       .set(other.auth)
       .expect(404);
+    expect(
+      await ctx.prisma.timeBlock.count({
+        where: { seriesId: made.body.seriesId, deletedAt: null },
+      }),
+    ).toBe(2);
   });
+});
+
+it('rejects reassignment over a live hold and allows it immediately after expiry', async () => {
+  const { body: b } = await block(kasiaId, 12, 13).expect(201);
+  const { body: h } = await hold(olaId, 12).expect(201);
+  const move = () =>
+    ctx
+      .http()
+      .patch(`${base}/time-blocks/${b.id}`)
+      .set(owner.auth)
+      .send({ version: b.version, staffId: olaId });
+  await move().expect(409);
+  await ctx.prisma.appointment.update({
+    where: { id: h.holdId },
+    data: { holdExpiresAt: new Date(Date.now() - 1000) },
+  });
+  await move().expect(200);
 });
