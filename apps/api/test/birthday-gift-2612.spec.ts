@@ -204,7 +204,7 @@ describe.each([
     expect(coupon.expiresAt).toEqual(at('2027-01-17', 0, tz));
     const mail = ctx.mail.lastTo(ANNA)!;
     expect(mail.subject).toBe('Barber Centrum: Wszystkiego najlepszego!');
-    expect(mail.text).toContain('Ważny do: 2027-01-16');
+    expect(mail.text).toContain('Ważny do: 16 stycznia 2027');
   });
 
   it('7 days before: birthday 3 January → 27 December of the year before; validity from the birthday', async () => {
@@ -235,7 +235,7 @@ describe.each([
     const mail = ctx.mail.lastTo(ANNA)!;
     expect(mail.subject).toBe('Barber Centrum: Zbliżają się Twoje urodziny!');
     expect(mail.text).toContain(coupon.code);
-    expect(mail.text).toContain('Ważny do: 2027-01-16');
+    expect(mail.text).toContain('Ważny do: 16 stycznia 2027');
     expect(mail.text).not.toContain('Wszystkiego najlepszego');
 
     // Nothing more that year: not on the days between, not on the birthday, not a week after.
