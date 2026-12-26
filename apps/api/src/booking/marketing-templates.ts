@@ -1,4 +1,5 @@
 import type { Locale } from '../generated/prisma/client';
+import { LOCALE_TAGS } from './booking-templates';
 import { marketingText } from './rebook-reminder';
 
 const words = {
@@ -56,6 +57,16 @@ export function birthdayCouponName(locale: Locale) {
   return words[locale].gift;
 }
 
+// The inclusive date is already in the salon's calendar. Keep it independent of the server zone.
+function couponDate(locale: Locale, validThrough: string) {
+  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+    timeZone: 'UTC',
+    dateStyle: 'long',
+  })
+    .format(new Date(validThrough))
+    .replace(/\.$/, '');
+}
+
 export function marketingEmail(
   locale: Locale,
   salon: string,
@@ -67,7 +78,7 @@ export function marketingEmail(
   const birthday = typeof offer === 'object' && offer !== null;
   const title = birthday ? greeting : missed;
   const body = birthday
-    ? `${greeting}\n${gift}: ${offer.percent}%. ${show}: ${offer.code}. ${until}: ${offer.validThrough}.`
+    ? `${greeting}\n${gift}: ${offer.percent}%. ${show}: ${offer.code}. ${until}: ${couponDate(locale, offer.validThrough)}.`
     : offer || invite;
   return { subject: `${salon}: ${title}`, text: marketingText(locale, body, book, unsubscribe) };
 }
