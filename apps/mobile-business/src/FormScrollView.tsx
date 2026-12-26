@@ -181,7 +181,9 @@ export function FormScrollView({
       // Standalone TextInputs render their hint/error outside the input.
       const bottom = top + size + (group ? 8 : 80);
       if (top < offset.current || bottom > offset.current + height.current) {
-        const y = Math.min(top - 8, Math.max(offset.current, bottom - height.current));
+        // Give up padding before clipping a wrapped validation message.
+        const inset = group ? Math.min(8, Math.max(0, height.current - size)) : 8;
+        const y = Math.min(top - inset, Math.max(offset.current, bottom - height.current));
         view.scrollTo({ y: Math.max(0, y), animated: false });
       }
     });
