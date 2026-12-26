@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiHeader,
   ApiOkResponse,
   ApiOperation,
   ApiProduces,
@@ -44,6 +45,7 @@ import {
   productSchema,
   restockProductSchema,
   stockHistorySchema,
+  stocktakeConflictSchema,
   stocktakeResultSchema,
   stocktakeSchema,
   stockCsvQuerySchema,
@@ -158,15 +160,18 @@ export class ProductsController {
   }
 
   @Post('products/stocktake')
+  @Idempotent()
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   @RequireSection('manageShop')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: '"Inwentaryzacja": write the pieces counted on the shelf, for many products at once',
     description:
-      'Task 456. Owners and managers. Each counted number replaces what was in stock; a number that differs is written to "Historia magazynu" as stocktake. A product that did not count its pieces starts counting. A product of another salon or a missing one → 404, nothing is changed.',
+      'Task 456. Owners and managers. Each counted number replaces what was in stock; a number that differs is written to "Historia magazynu" as stocktake. A product that did not count its pieces starts counting. If any expectedQuantity differs from stock, 409 STOCK_CHANGED lists all changedProducts and no counts are saved. A product of another salon or a missing one → 404, nothing is changed.',
   })
   @ApiZodBody(stocktakeSchema)
   @ApiZodResponse(stocktakeResultSchema)
+  @ApiZodResponse(stocktakeConflictSchema, HttpStatus.CONFLICT)
   stocktake(
     @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
@@ -177,6 +182,8 @@ export class ProductsController {
   }
 
   @Post('products/delivery')
+  @Idempotent()
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   @RequireSection('manageShop')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -196,6 +203,8 @@ export class ProductsController {
   }
 
   @Post('products/:productId/restock')
+  @Idempotent()
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   @RequireSection('manageShop')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -216,6 +225,8 @@ export class ProductsController {
   }
 
   @Post('products/:productId/write-off')
+  @Idempotent()
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   @RequireSection('manageShop')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
