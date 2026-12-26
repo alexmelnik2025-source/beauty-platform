@@ -152,7 +152,7 @@ export class TimeBlocksService {
     await this.assertMayBlock(m, userId, locationId, input.staffId);
     const tz = location.timezone;
     const first = instantToLocal(input.start, tz);
-    const last = instantToLocal(input.end, tz);
+    const duration = input.end - input.start;
     const seriesId = randomUUID();
     const skippedDates: string[] = [];
     const blocks = await this.prisma.$transaction(async (tx) => {
@@ -161,8 +161,8 @@ export class TimeBlocksService {
       let firstInTheWay: string[] = [];
       for (let week = 0; week < input.weeks; week++) {
         const date = addDays(first.date, 7 * week);
-        const start = zonedToInstant(date, first.minute, tz);
-        const end = zonedToInstant(addDays(last.date, 7 * week), last.minute, tz);
+        const start = week === 0 ? input.start : zonedToInstant(date, first.minute, tz);
+        const end = start + duration;
         const inTheWay = await this.inTheWay(tx, location, input.staffId, start, end);
         if (inTheWay.length > 0) {
           skippedDates.push(date);
@@ -197,16 +197,32 @@ export class TimeBlocksService {
     seriesId: string,
   ): Promise<void> {
     await this.access.readable(m, locationId);
-    const any = await this.prisma.timeBlock.findFirst({
+    const now = new Date();
+    const rows = await this.prisma.timeBlock.findMany({
       where: { seriesId, locationId, deletedAt: null },
-      orderBy: { startAt: 'asc' },
+      select: { id: true, version: true, staffId: true, endAt: true },
     });
-    if (!any) throw notFound('Time block');
-    await this.findVisible(m, userId, locationId, any.id);
-    await this.assertMayBlock(m, userId, locationId, any.staffId);
-    await this.prisma.timeBlock.updateMany({
-      where: { seriesId, locationId, deletedAt: null, endAt: { gt: new Date() } },
-      data: { deletedAt: new Date(), version: { increment: 1 } },
+    if (!rows.length) throw notFound('Time block');
+    const pending = rows.filter((row) => row.endAt > now);
+    const targets = pending.length ? pending : rows;
+    const visible = await this.visibleStaffIds(m, userId, locationId);
+    for (const staffId of new Set(targets.map((row) => row.staffId))) {
+      if (visible && staffId !== null && !visible.includes(staffId)) throw notFound('Time block');
+      await this.assertMayBlock(m, userId, locationId, staffId);
+    }
+    if (!pending.length) return;
+    // Roll back the entire removal if a day changed hands during the permission check.
+    await this.prisma.$transaction(async (tx) => {
+      const result = await tx.timeBlock.updateMany({
+        where: {
+          seriesId,
+          locationId,
+          deletedAt: null,
+          OR: pending.map(({ id, version }) => ({ id, version })),
+        },
+        data: { deletedAt: now, version: { increment: 1 } },
+      });
+      if (result.count !== pending.length) throw versionConflict();
     });
   }
 
