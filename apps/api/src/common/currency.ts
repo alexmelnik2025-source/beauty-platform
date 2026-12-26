@@ -2,7 +2,6 @@
  * Currencies a salon can price its services in (launch task L5: EU, the CIS, Albania, Turkey).
  * ISO 4217 codes. Every amount in the API is in hundredths of the salon's currency
  * (the fields are still called `…Grosze`): 50.00 PLN = 5000, 50.00 EUR = 5000, 500 TRY = 50000.
- * Intl decides how many decimals are shown.
  */
 export const CURRENCIES = [
   'PLN',
@@ -50,6 +49,9 @@ export function formatMoney(hundredths: number, currency: string, localeTag: str
   return new Intl.NumberFormat(isZloty(currency) ? 'pl-PL' : localeTag, {
     style: 'currency',
     currency,
+    // Intl can round HUF and ALL to whole units, but salon prices are always in hundredths.
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(hundredths / 100);
 }
 
