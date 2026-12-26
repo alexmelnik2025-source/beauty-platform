@@ -133,6 +133,39 @@ const account = async (customerId: string) =>
 
 const inDays = (days: number) => new Date(Date.now() + days * DAY_MS);
 
+async function datedBalance(customerId: string, credits: [string, number][], reservedGrosze = 0) {
+  const program = await ctx.prisma.loyaltyProgram.findUniqueOrThrow({
+    where: { organizationId: orgId },
+  });
+  let balance = 0;
+  const create = credits.map(([date, points], index) => ({
+    type: 'adjust' as const,
+    points,
+    balanceAfter: (balance += points),
+    expiresAt: new Date(date),
+    dedupeKey: `credit:${index}`,
+    note: 'Imported balance',
+  }));
+  return ctx.prisma.loyaltyAccount.create({
+    data: { customerId, programId: program.id, balance, reservedGrosze, transactions: { create } },
+  });
+}
+
+async function myBonuses() {
+  await ctx.http().post('/v1/client/auth/code').send({ email: 'jan@example.com' }).expect(202);
+  const code = ctx.mail.lastTo('jan@example.com')!.text.match(/\b(\d{6})\b/)![1];
+  const session = await ctx
+    .http()
+    .post('/v1/client/auth/verify')
+    .send({ email: 'jan@example.com', code, clientType: 'mobile' })
+    .expect(200);
+  return ctx
+    .http()
+    .get('/v1/client/loyalty')
+    .set({ Authorization: `Bearer ${session.body.token}` })
+    .expect(200);
+}
+
 describe('points past their date', () => {
   it('leave the balance once, after what was spent', async () => {
     const jan = await client();
@@ -187,22 +220,52 @@ describe('points past their date', () => {
     expect((await account(ewa)).balance).toBe(20);
   });
 
+  it('both cards exclude expired bonuses before the hourly job, even with a hold', async () => {
+    const jan = await client();
+    await datedBalance(
+      jan,
+      [
+        [inDays(-1).toISOString(), 2000],
+        [inDays(10).toISOString(), 3000],
+      ],
+      1000,
+    );
+    await ctx
+      .http()
+      .post(`${loyalty()}/rewards`)
+      .set(owner.auth)
+      .send({ name: 'Rabat', kind: 'discount_percent', discountPercent: 10, cost: 25 })
+      .expect(201);
+    const mine = await myBonuses();
+    const card = await account(jan);
+    expect([card.balance, mine.body.items[0].balance]).toEqual([20, 20]);
+    expect(mine.body.items[0].rewards[0].missing).toBe(5);
+    expect((await expiry.run()).points).toBe(2000);
+    expect((await account(jan)).balance).toBe(20);
+  });
+
+  it('a manual debit cannot use expired credit before the hourly job', async () => {
+    const jan = await client();
+    await datedBalance(jan, [
+      [inDays(-1).toISOString(), 2000],
+      [inDays(10).toISOString(), 3000],
+    ]);
+    await ctx
+      .http()
+      .post(`${loyalty()}/accounts/${jan}/adjustments`)
+      .set(owner.auth)
+      .send({ points: -31, reason: 'Correction' })
+      .expect(409);
+    await add(jan, -10);
+    expect((await account(jan)).balance).toBe(20);
+    expect((await expiry.run()).points).toBe(0);
+  });
+
   it('the client sees the expiry in "Moje bonusy" history', async () => {
     const jan = await client();
     await add(jan, 20);
     await expiry.run(inDays(32));
-    await ctx.http().post('/v1/client/auth/code').send({ email: 'jan@example.com' }).expect(202);
-    const code = ctx.mail.lastTo('jan@example.com')!.text.match(/\b(\d{6})\b/)![1];
-    const session = await ctx
-      .http()
-      .post('/v1/client/auth/verify')
-      .send({ email: 'jan@example.com', code, clientType: 'mobile' })
-      .expect(200);
-    const mine = await ctx
-      .http()
-      .get('/v1/client/loyalty')
-      .set({ Authorization: `Bearer ${session.body.token}` })
-      .expect(200);
+    const mine = await myBonuses();
     expect(mine.body.items[0].balance).toBe(0);
     expect(mine.body.items[0].history[0]).toMatchObject({ type: 'expire', points: -20 });
   });
@@ -220,6 +283,45 @@ describe('points past their date', () => {
     expect(mail?.subject).toBe('Twoje bonusy wkrótce wygasną');
     expect(mail?.text).toContain('W Barber Centrum masz');
     expect(mail?.text).toMatch(/30(?:,00)?\s*zł bonusów/);
+  });
+
+  it('warns once per Warsaw date for only the unspent amount expiring that day', async () => {
+    const jan = await client();
+    await datedBalance(jan, [
+      ['2032-01-03T22:30:00Z', 1000], // 23:30 in Warsaw, already spent
+      ['2032-01-03T23:30:00Z', 2000], // 00:30 on January 4
+      ['2032-01-04T20:00:00Z', 3000],
+      ['2032-01-04T23:30:00Z', 4000], // January 5
+    ]);
+    await spend(jan, 15);
+    const now = new Date('2032-01-01T10:00:00Z');
+    const runs = await Promise.all([expiry.run(now), expiry.run(now)]);
+    expect(runs[0].warned + runs[1].warned).toBe(2);
+    await ctx.app.get(OutboxService).drain();
+    const warnings = ctx.mail
+      .allTo('jan@example.com')
+      .filter((m) => m.subject === 'Twoje bonusy wkrótce wygasną');
+    expect(warnings.map((m) => m.text)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/45,00\s*zł.*4 stycznia 2032/),
+        expect.stringMatching(/40,00\s*zł.*5 stycznia 2032/),
+      ]),
+    );
+    expect((await expiry.run(new Date('2032-01-04T00:00:00Z'))).warned).toBe(0);
+  });
+
+  it('leaves holds out of the warning and expires only the available balance at the deadline', async () => {
+    const jan = await client();
+    const row = await datedBalance(jan, [['2032-01-03T23:30:00Z', 5000]], 3000);
+    expect((await expiry.run(new Date('2032-01-01T12:00:00Z'))).warned).toBe(1);
+    await ctx.app.get(OutboxService).drain();
+    expect(ctx.mail.lastTo('jan@example.com')?.text).toMatch(/20,00\s*zł.*4 stycznia 2032/);
+    expect((await expiry.run(new Date('2032-01-03T23:29:59.999Z'))).points).toBe(0);
+    expect((await expiry.run(new Date('2032-01-03T23:30:00Z'))).points).toBe(2000);
+    expect(await ctx.prisma.loyaltyAccount.findUnique({ where: { id: row.id } })).toMatchObject({
+      balance: 3000,
+      reservedGrosze: 3000,
+    });
   });
 
   it('no email when the program is off or the points were spent', async () => {

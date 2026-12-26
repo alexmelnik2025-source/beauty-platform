@@ -169,6 +169,19 @@ describe('client tiers', () => {
     });
   });
 
+  it('parallel replacements each return their own complete set of tiers', async () => {
+    const visits = { basis: 'visits', tiers: [TIERS[0]] };
+    const spend = { basis: 'spend', tiers: [TIERS[1], TIERS[2]] };
+    const changes = Array.from({ length: 8 }, (_, i) => ({
+      ...(i % 2 ? visits : spend),
+      periodDays: 180 + i,
+    }));
+    const responses = await Promise.all(changes.map((input) => putTiers(input).expect(200)));
+    responses.forEach((response, i) => expect(response.body).toMatchObject(changes[i]!));
+    const saved = await ctx.http().get(`${loyalty()}/tiers`).set(owner.auth).expect(200);
+    expect(responses.map((r) => r.body)).toContainEqual(saved.body);
+  });
+
   it('the owner sets them; only owners and managers; thresholds differ', async () => {
     const empty = await ctx.http().get(`${loyalty()}/tiers`).set(owner.auth).expect(200);
     expect(empty.body).toEqual({ basis: 'visits', periodDays: 365, tiers: [] });
