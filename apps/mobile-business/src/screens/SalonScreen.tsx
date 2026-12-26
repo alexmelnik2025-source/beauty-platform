@@ -34,6 +34,7 @@ import {
 } from '../api';
 import { allProfileSteps } from '../locales/salonProfileSteps';
 import { photosLeft, uploadErrorText } from '../salonPhotos';
+import { dialForTimeZone } from '../phone';
 import { normalizePostalCode } from '../newSalon';
 import { SalonCurrencyContext, useSalonCountries } from '../useSalonCountries';
 import { currencyName, matching, salonTimeZones } from '../country';
@@ -584,6 +585,10 @@ export function SalonScreen(props: {
       setInfo(s.nothing);
       return;
     }
+    if (draft.hasConflict && error !== s.changedMeanwhile) {
+      setError(s.changedMeanwhile);
+      return;
+    }
     const signal = lifetime.current!.signal;
     saving.current = true;
     setBusy(true);
@@ -600,9 +605,13 @@ export function SalonScreen(props: {
           saved = await api.location(salon.orgId, salon.locationId, signal);
           if (signal.aborted) return;
           uncertain.current = null;
-          if (!matchesSettings(saved, changes)) {
+          const confirmed = matchesSettings(saved, previous.changes);
+          // A field reverted to its old value drops out of the new PATCH.
+          // Matching the remaining subset must not discard that edit.
+          const reverted =
+            confirmed && Object.keys(previous.changes).some((key) => !Object.hasOwn(changes, key));
+          if (reverted || !matchesSettings(saved, changes)) {
             setLocation(saved);
-            const confirmed = matchesSettings(saved, previous.changes);
             setDraft(
               confirmed ? draft.afterSave(previous.submitted, saved) : draft.afterConflict(saved),
             );
@@ -1157,6 +1166,9 @@ export function SalonScreen(props: {
                     {s.currency} · {currencyName(form.currency, locale)}
                   </Text>
                   <Text style={styles.small}>{s.currencyHint}</Text>
+                  {form.timezone !== location?.timezone && (
+                    <Text>{s.phone + ' · +' + dialForTimeZone(form.timezone)}</Text>
+                  )}
                 </Card>
               ),
               rules: () => (
