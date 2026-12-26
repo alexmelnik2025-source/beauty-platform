@@ -128,7 +128,7 @@ export class PromoCodesController {
     terms: z.infer<typeof promoInput>,
     edit?: { id: string; version: number },
   ) {
-    await this.access.writable(m, locationId, 'manageSettings');
+    const location = await this.access.writable(m, locationId, 'manageSettings');
     const serviceIds = [...new Set(terms.serviceIds)];
     if ((terms.percent === null) === (terms.amountGrosze === null))
       throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Choose one discount');
@@ -145,6 +145,11 @@ export class PromoCodesController {
       (await this.db.service.count({ where: { locationId, id: { in: added } } })) !== added.length
     )
       throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Check selected services');
+    // "Refer a friend": a client's personal code is typed into the same field, so it stays theirs.
+    const personal = await this.db.referralCode.count({
+      where: { organizationId: location.organizationId, code: terms.code },
+    });
+    if (personal) throw promoError('DUPLICATE');
     const data = {
       ...terms,
       serviceIds,

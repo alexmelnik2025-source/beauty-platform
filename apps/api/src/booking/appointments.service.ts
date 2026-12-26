@@ -686,6 +686,7 @@ export class AppointmentsService {
         });
       }
       const taken = unpay ? await this.ledger.reverseForVisit(tx, appointment.id, userId) : 0;
+      if (unpay) await this.ledger.reverseReferral(tx, appointment.id, userId);
       if (unpay) await this.ledger.refundBonuses(tx, appointment.id, userId);
       // "Did not come": the coupons were not used after all, the client gets them back.
       const couponsReturned =
@@ -817,6 +818,8 @@ export class AppointmentsService {
           },
           userId,
         );
+        // "Refer a friend": the client whose code is on this visit gets the promised bonuses.
+        await this.ledger.rewardReferral(tx, appointment.id, userId);
         await this.writer.event(tx, appointment.id, 'paid', 'staff', userId, {
           loyaltyEarned: earned,
           ...(appointment.autoCompletedAt ? { from: null, to: input.method ?? 'paid' } : {}),
@@ -836,6 +839,7 @@ export class AppointmentsService {
       } else {
         await undoCheckout(tx, appointment, userId);
         const taken = await this.ledger.reverseForVisit(tx, appointment.id, userId);
+        await this.ledger.reverseReferral(tx, appointment.id, userId);
         await this.ledger.refundBonuses(tx, appointment.id, userId);
         await this.writer.event(tx, appointment.id, 'unpaid', 'staff', userId, {
           loyaltyTakenBack: taken,

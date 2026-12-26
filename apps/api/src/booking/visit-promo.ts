@@ -4,9 +4,12 @@ import { normalizePromoCode, promoError, promoStatus } from '../scheduling/promo
 import type { HappyHoursService } from '../scheduling/happy-hours';
 import type { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import type { BonusVisit } from '../loyalty/salon-bonuses';
+import { activeReferral } from '../loyalty/referral';
 import { versionConflict } from './appointment-writer';
 
-type Visit = Appointment & { location: { timezone: string; id: string; currency: string } };
+type Visit = Appointment & {
+  location: { timezone: string; id: string; currency: string; organizationId: string };
+};
 type Tx = Prisma.TransactionClient;
 
 export function promoSnapshotFields(a: Visit) {
@@ -17,6 +20,7 @@ export function promoSnapshotFields(a: Visit) {
           currency: a.location.currency,
           percent: a.promoPercent,
           discountGrosze: a.promoDiscountGrosze,
+          ...(a.referralRewardGrosze !== null ? { referral: true } : {}),
         },
       }
     : {};
@@ -27,6 +31,8 @@ export const clearPromo = {
   promoCodeText: null,
   promoDiscountGrosze: 0,
   promoPercent: null,
+  referralCodeId: null,
+  referralRewardGrosze: null,
 };
 
 export function promoAmount(p: PromoCode, visit: Visit) {
@@ -82,7 +88,7 @@ async function resolvePromo(db: Tx, visit: Visit, input: PromoRequest, lock: boo
   if (lock)
     await db.$executeRaw`SELECT id FROM promo_code WHERE location_id=${locationId}::uuid AND code=${code} FOR UPDATE`;
   const promo = await db.promoCode.findUnique({ where: { locationId_code: { locationId, code } } });
-  if (!promo) throw promoError('NOT_FOUND');
+  if (!promo) return resolveReferral(db, visit, input, code, lock);
   const quote = promoAmount(promo, visit);
   // A use is a visit that carries the code and is not cancelled: cancelling gives the use back.
   const uses = {
@@ -107,7 +113,72 @@ async function resolvePromo(db: Tx, visit: Visit, input: PromoRequest, lock: boo
     throw promoError('BETTER_DISCOUNT');
   if (input.expectedTotalGrosze !== undefined && input.expectedTotalGrosze !== quote.totalGrosze)
     throw promoError('PRICE_CHANGED');
-  return { promo, quote };
+  return { quote, link: { promoCodeId: promo.id, ...NO_REFERRAL } };
+}
+
+const NO_REFERRAL = { referralCodeId: null, referralRewardGrosze: null } as {
+  referralCodeId: string | null;
+  referralRewardGrosze: number | null;
+};
+
+/**
+ * "Refer a friend": a code that is not a promo code of the salon may be a client's personal code.
+ * It gives the salon's discount on the service to a client with no other visit here that is not
+ * cancelled (the same rule as "only for the first visit" above, so once), never to its owner. It
+ * does not add to another discount: the better one stays. Who the code belongs to is never told.
+ */
+async function resolveReferral(
+  db: Tx,
+  visit: Visit,
+  input: PromoRequest,
+  code: string,
+  lock: boolean,
+) {
+  const { organizationId } = visit.location;
+  const referral = await db.referralCode.findUnique({
+    where: { organizationId_code: { organizationId, code } },
+    select: { id: true, customerId: true, customer: { select: { phone: true } } },
+  });
+  // Salon bonuses exist in PLN only (see LoyaltyLedger.earnForVisit): no reward, no code.
+  const terms =
+    referral && visit.location.currency === 'PLN' ? await activeReferral(db, organizationId) : null;
+  if (!referral || !terms) throw promoError('NOT_FOUND');
+  const priceGrosze = visit.listPriceGrosze ?? visit.priceGrosze;
+  const discountGrosze = Math.floor((priceGrosze * terms.friendPercent) / 100);
+  const quote = {
+    code,
+    currency: visit.location.currency,
+    percent: terms.friendPercent,
+    priceGrosze,
+    discountGrosze,
+    totalGrosze: priceGrosze - discountGrosze,
+    referral: true,
+  };
+  if (visit.customerId) {
+    if (referral.customerId === visit.customerId) throw promoError('OWN_CODE');
+    // Two first bookings of one client at the same moment: the second waits and sees the first.
+    if (lock)
+      await db.$executeRaw`SELECT id FROM customer WHERE id=${visit.customerId}::uuid FOR NO KEY UPDATE`;
+    const card = await db.customer.findUnique({
+      where: { id: visit.customerId },
+      select: { phone: true },
+    });
+    // The owner's second card (another email, the same phone) is still the owner.
+    if (card?.phone && card.phone === referral.customer.phone) throw promoError('OWN_CODE');
+    if (await hasOtherVisit(db, visit)) throw promoError('FIRST_VISIT_ONLY');
+  }
+  if (quote.totalGrosze >= visit.priceGrosze - visit.discountGrosze)
+    throw promoError('BETTER_DISCOUNT');
+  if (input.expectedTotalGrosze !== undefined && input.expectedTotalGrosze !== quote.totalGrosze)
+    throw promoError('PRICE_CHANGED');
+  return {
+    quote,
+    link: {
+      promoCodeId: null,
+      referralCodeId: referral.id,
+      referralRewardGrosze: terms.rewardGrosze,
+    },
+  };
 }
 
 export async function quotePromo(db: Tx, visit: Visit, code: string) {
@@ -115,10 +186,10 @@ export async function quotePromo(db: Tx, visit: Visit, code: string) {
 }
 
 export async function promoFields(tx: Tx, visit: Visit, input: PromoRequest) {
-  const { promo, quote } = await resolvePromo(tx, visit, input, true);
+  const { link, quote } = await resolvePromo(tx, visit, input, true);
   return {
-    promoCodeId: promo.id,
-    promoCodeText: promo.code,
+    ...link,
+    promoCodeText: quote.code,
     promoDiscountGrosze: quote.discountGrosze,
     promoPercent: quote.percent,
     discountGrosze: quote.discountGrosze,
@@ -173,7 +244,7 @@ export async function recheckMovedPromo(
   hours: HappyHoursService,
   ledger: LoyaltyLedger,
 ) {
-  if (!visit.promoCodeId) return;
+  if (!visit.promoCodeText) return;
   const price = await hours.priceFor(tx, visit.location, {
     staffId,
     serviceId: visit.serviceId,

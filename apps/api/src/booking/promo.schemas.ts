@@ -9,6 +9,10 @@ export const promoSnapshot = z.strictObject({
     .int()
     .nullable()
     .describe('The percentage of the code when it was applied; null = an amount or not known'),
+  referral: z
+    .boolean()
+    .optional()
+    .describe('true: a friend’s personal code ("Refer a friend"), not a promo code of the salon'),
 });
 export const promoQuoteSchema = responseSchema(
   'PromoQuote',

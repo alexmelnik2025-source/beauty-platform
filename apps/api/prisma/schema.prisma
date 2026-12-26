@@ -364,6 +364,8 @@ model Organization {
   invitations     Invitation[]
   notifications   Notification[]
   loyaltyProgram  LoyaltyProgram?
+  referralSettings ReferralSettings?
+  referralCodes   ReferralCode[]
 
   @@map("organization")
 }
@@ -1086,6 +1088,7 @@ model Customer {
   consents        ConsentRecord[]
   loyaltyAccounts LoyaltyAccount[]
   guardReleases   CancellationGuardRelease[]
+  referralCode    ReferralCode?
 
   @@unique([organizationId, email])
   @@index([organizationId, name])
@@ -1159,6 +1162,11 @@ model Appointment {
   promoDiscountGrosze Int               @default(0) @map("promo_discount_grosze")
   /// The code's percentage then; null = an amount code or a visit saved before this was kept.
   promoPercent        Int?              @map("promo_percent")
+  /// "Refer a friend": the promo code on this visit is a client's personal code. The reward is
+  /// what that client was promised when the friend booked; it stays when the code itself is gone.
+  referralCodeId       String?          @map("referral_code_id") @db.Uuid
+  referralCode         ReferralCode?    @relation(fields: [referralCodeId], references: [id], onDelete: SetNull)
+  referralRewardGrosze Int?             @map("referral_reward_grosze")
   /// Total discount on the visit, including any promotional code.
   /// The client pays priceGrosze - discountGrosze; loyalty is earned on that.
   discountGrosze      Int               @default(0) @map("discount_grosze")
@@ -1598,6 +1606,42 @@ model LoyaltyProgram {
   bonusRules   LoyaltyBonusRule[]
 
   @@map("loyalty_program")
+}
+
+/// "Refer a friend" (owner 26.12.2026): one switch and two numbers per salon (organization), next
+/// to its loyalty program. Works only while the loyalty program is switched on.
+model ReferralSettings {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @unique @map("organization_id") @db.Uuid
+  enabled        Boolean  @default(false)
+  /// The friend's discount on the service of the first visit.
+  friendPercent  Int      @default(15) @map("friend_percent")
+  /// What the client who invited gets as salon bonuses, in hundredths of the currency.
+  rewardGrosze   Int      @default(2000) @map("reward_grosze")
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("referral_settings")
+}
+
+/// A client's personal code in one salon, typed by a friend into the promo code field. Never
+/// equal to a promo code of the salon. Deleted when the client's data is erased.
+model ReferralCode {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  customerId     String   @unique @map("customer_id") @db.Uuid
+  code           String   @db.VarChar(20)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  visits       Appointment[]
+
+  @@unique([organizationId, code])
+  @@map("referral_code")
 }
 
 /// A fixed number of stamps or points for one service, instead of the program's general rule.

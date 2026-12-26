@@ -229,6 +229,8 @@ function validBody(route: Route): object {
       marketplaceEnabled: true,
     };
   }
+  if (p.endsWith('/loyalty/referral'))
+    return { version: 0, enabled: false, friendPercent: 90, rewardGrosze: 99900 };
   if (p.endsWith('/staff/:staffId/languages')) return { languages: ['pl'] };
   if (p.endsWith('/loyalty/tiers')) {
     return {

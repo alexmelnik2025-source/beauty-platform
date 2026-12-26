@@ -2551,6 +2551,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/loyalty/referral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Refer a friend": the switch, the two numbers and the two counters
+         * @description Defaults with version 0 if never saved.
+         */
+        get: operations["ReferralController_get"];
+        /**
+         * Save "Refer a friend". Send the version you read
+         * @description 409 REFERRAL_NEEDS_LOYALTY: it cannot be switched on while salon bonuses are off.
+         */
+        put: operations["ReferralController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/cancellation-guard": {
         parameters: {
             query?: never;
@@ -5475,6 +5499,8 @@ export interface components {
                 discountGrosze: number;
                 /** @description The percentage of the code when it was applied; null = an amount or not known */
                 percent: number | null;
+                /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                referral?: boolean;
             };
             /**
              * @description online = booked by the client, manual = by the salon
@@ -5594,6 +5620,8 @@ export interface components {
                 discountGrosze: number;
                 /** @description The percentage of the code when it was applied; null = an amount or not known */
                 percent: number | null;
+                /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                referral?: boolean;
             };
             /**
              * @description online = booked by the client, manual = by the salon
@@ -5740,6 +5768,8 @@ export interface components {
                 discountGrosze: number;
                 /** @description The percentage of the code when it was applied; null = an amount or not known */
                 percent: number | null;
+                /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                referral?: boolean;
             };
             /**
              * @description online = booked by the client, manual = by the salon
@@ -6042,6 +6072,8 @@ export interface components {
                     discountGrosze: number;
                     /** @description The percentage of the code when it was applied; null = an amount or not known */
                     percent: number | null;
+                    /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                    referral?: boolean;
                 };
                 /** @description All discounts of the visit together: what they take off service.priceGrosze */
                 discountGrosze: number;
@@ -6197,6 +6229,8 @@ export interface components {
                     discountGrosze: number;
                     /** @description The percentage of the code when it was applied; null = an amount or not known */
                     percent: number | null;
+                    /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                    referral?: boolean;
                 };
                 /**
                  * @description online = booked by the client, manual = by the salon
@@ -6394,6 +6428,8 @@ export interface components {
                 discountGrosze: number;
                 /** @description The percentage of the code when it was applied; null = an amount or not known */
                 percent: number | null;
+                /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                referral?: boolean;
             };
             /** @description All discounts of the visit together: what they take off service.priceGrosze */
             discountGrosze: number;
@@ -6488,6 +6524,8 @@ export interface components {
                     discountGrosze: number;
                     /** @description The percentage of the code when it was applied; null = an amount or not known */
                     percent: number | null;
+                    /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                    referral?: boolean;
                 };
                 /** @description All discounts of the visit together: what they take off service.priceGrosze */
                 discountGrosze: number;
@@ -6913,6 +6951,26 @@ export interface components {
                     /** @description Only when back within this many days of the previous paid visit */
                     withinDays: number | null;
                 }[];
+                /** @description "Refer a friend": my code and who came with it; null = the salon has it off */
+                referral?: {
+                    /** @description My personal code in this salon */
+                    code: string;
+                    friendPercent: number;
+                    rewardGrosze: number;
+                    /** @description Who booked with my code, newest first, at most 50; cancelled visits are not here */
+                    friends: {
+                        /** @description Only the first name; null = not known any more */
+                        firstName: string | null;
+                        /** @description The visit’s day in the salon’s time zone, YYYY-MM-DD */
+                        date: string;
+                        /**
+                         * @description waiting = the visit is not paid yet
+                         * @enum {string}
+                         */
+                        status: "waiting" | "rewarded";
+                        rewardGrosze: number;
+                    }[];
+                } | null;
             }[];
         };
         ClientMarketProfile: {
@@ -9500,6 +9558,8 @@ export interface components {
             discountGrosze: number;
             /** @description The percentage of the code when it was applied; null = an amount or not known */
             percent: number | null;
+            /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+            referral?: boolean;
             priceGrosze: number;
             totalGrosze: number;
         };
@@ -9514,6 +9574,8 @@ export interface components {
                 discountGrosze: number;
                 /** @description The percentage of the code when it was applied; null = an amount or not known */
                 percent: number | null;
+                /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                referral?: boolean;
             };
             /** @description All discounts of the visit together: what they take off service.priceGrosze */
             discountGrosze: number;
@@ -9966,6 +10028,24 @@ export interface components {
             available: boolean;
             /** @description When it was sent; it goes at most once per visit */
             sentAt: string | null;
+        };
+        ReferralSettings: {
+            /** @description 0 = never saved */
+            version: number;
+            /** @description The switch "clients invite friends" */
+            enabled: boolean;
+            /** @description The friend’s discount on the first visit’s service */
+            friendPercent: number;
+            /** @description Salon bonuses for the client who invited, in hundredths of the currency */
+            rewardGrosze: number;
+            /** @description false: salon bonuses are off, so nothing works until they are switched on */
+            loyaltyEnabled: boolean;
+            /** @description ISO 4217 of the reward and of bonusesGivenGrosze */
+            currency: string;
+            /** @description Paid visits booked with a client’s personal code */
+            friendsCame: number;
+            /** @description Rewards credited and not taken back */
+            bonusesGivenGrosze: number;
         };
         ReviewSettings: {
             enabled: boolean;
@@ -16794,6 +16874,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoyaltyCoupon"];
+                };
+            };
+        };
+    };
+    ReferralController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralSettings"];
+                };
+            };
+        };
+    };
+    ReferralController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    enabled: boolean;
+                    friendPercent: number;
+                    rewardGrosze: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralSettings"];
                 };
             };
         };

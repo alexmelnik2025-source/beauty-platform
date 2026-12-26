@@ -127,6 +127,7 @@ export type PortfolioPhotos = components['schemas']['PortfolioPhotos'];
 export type ServiceList = components['schemas']['ServiceList'];
 export type PromoCodeList = components['schemas']['PromoCodeList'];
 export type PromoTerms = Omit<PromoCodeList[number], 'status' | 'uses' | 'id' | 'version'>;
+export type ReferralSettings = components['schemas']['ReferralSettings'];
 /** Task 99: cheaper hours of the salon (happy hours). */
 export type HappyHours = components['schemas']['HappyHours'];
 /** One rule as the server takes it (the whole list is saved at once). */
@@ -2184,6 +2185,18 @@ export class BusinessApi {
           version: current.version,
         })
       : this.authed<PromoCodeList>('POST', path, terms);
+  }
+
+  /** "Refer a friend": the salon's switch, two numbers and two counters. */
+  referral(org: string, signal: AbortSignal) {
+    return this.authed<ReferralSettings>('GET', loyaltyPath(org) + '/referral', undefined, signal);
+  }
+
+  saveReferral(
+    org: string,
+    body: Pick<ReferralSettings, 'version' | 'enabled' | 'friendPercent' | 'rewardGrosze'>,
+  ) {
+    return this.authed<ReferralSettings>('PUT', loyaltyPath(org) + '/referral', body);
   }
 
   stopPromoCode(org: string, loc: string, code: PromoCodeList[number]) {

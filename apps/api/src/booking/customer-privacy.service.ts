@@ -273,6 +273,10 @@ export class CustomerPrivacyService {
         // Task 80b: the client's example photos.
         await tx.visitPhoto.deleteMany({ where: { appointmentId: { in: ids } } });
       }
+      // "Refer a friend": the personal code goes, so it stops working and no reward is owed for
+      // friends still to come. Their visits keep the discount; what was credited stays in the
+      // ledger without a name. As somebody's friend this client is shown without a name from now.
+      await tx.referralCode.deleteMany({ where: { customerId } });
       // Task A15: a specialist's picks keep a hash of the e-mail they were sent to.
       await tx.recommendation.deleteMany({ where: { customerId } });
       const kept = [...ids];

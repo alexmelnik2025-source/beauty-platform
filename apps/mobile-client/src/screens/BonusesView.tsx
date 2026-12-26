@@ -9,6 +9,7 @@ import type { ClientLoyaltyCard, Locale } from '../api';
 import { bonusMoney, extraBadge, extraText, formatDate, rewardText, tierText } from '../bonus';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors } from '../ui';
+import { ReferralCard } from './ReferralCard';
 
 /** "My bonuses": balances, legacy coupons and transactions by salon. */
 export const BonusesView = memo(function BonusesView(props: {
@@ -152,6 +153,7 @@ const BonusCard = memo(function BonusCard({
           </View>
         ) : null}
       </Card>
+      <ReferralCard card={card} locale={locale} />
     </View>
   );
 });
