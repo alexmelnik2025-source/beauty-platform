@@ -425,6 +425,13 @@ it('requires local information and evidence, independent physical inspection and
     dossier,
   });
   const route = '/v1/admin/cosmetics/' + body.id;
+  await ctx.http().get(route).expect(401);
+  await ctx.http().patch(route).send(decision()).expect(401);
+  await ctx.http().get(route).set(owner.auth).expect(404);
+  expect((await ctx.http().get(route).set(admin.auth).expect(200)).body).toMatchObject({
+    id: body.id,
+    status: 'pending',
+  });
   await ctx.http().patch(route).set(owner.auth).send(decision()).expect(404);
   await ctx
     .http()

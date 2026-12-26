@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
+import { notFound } from '../common/app-exception';
 import { responseSchema } from '../common/openapi';
 import type { MembershipContext } from '../common/request-context';
 import { PrismaService } from '../prisma/prisma.service';
@@ -67,13 +68,26 @@ export class AuditLogService {
 
   async list(m: MembershipContext, query: AuditLogQuery): Promise<AuditLogResponse> {
     const organizationId = m.organizationId;
+    // A long transaction may write its UUID after a newer event. Page by the displayed
+    // timestamp, using the UUID only to break ties within the same millisecond.
+    const cursor = query.before
+      ? await this.prisma.auditLog.findUnique({
+          where: { id: query.before, organizationId },
+          select: { createdAt: true, id: true },
+        })
+      : null;
+    if (query.before && !cursor) throw notFound('Audit entry');
     const rows = await this.prisma.auditLog.findMany({
       where: {
         organizationId,
-        ...(query.before ? { id: { lt: query.before } } : {}),
+        ...(cursor && {
+          OR: [
+            { createdAt: { lt: cursor.createdAt } },
+            { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+          ],
+        }),
       },
-      // uuid v7 ids grow with time: the id is a stable cursor for "older than".
-      orderBy: { id: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
     });
     const page = rows.slice(0, query.limit);
