@@ -278,7 +278,7 @@ function Reviews() {
                         base={base}
                         review={r}
                         manager={manager}
-                        onSaved={(saved) =>
+                        onSaved={(saved, keepDraft) =>
                           setList((current) => {
                             const previous = current?.items.find((i) => i.id === saved.id);
                             if (!current || !previous) return current;
@@ -287,7 +287,7 @@ function Reviews() {
                               ...current,
                               unanswered: Math.max(0, current.unanswered + delta),
                               items:
-                                unanswered && saved.reply
+                                unanswered && saved.reply && !keepDraft
                                   ? current.items.filter((i) => i.id !== saved.id)
                                   : current.items.map((i) => (i.id === saved.id ? saved : i)),
                             };
@@ -336,10 +336,10 @@ function ReviewReply({
   base: string;
   review: Review;
   manager: boolean;
-  onSaved: (review: Review) => void;
+  onSaved: (review: Review, keepDraft?: boolean) => void;
 }) {
   const { t } = useI18n();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<Review | null>(null);
   const [text, setText] = useState(review.reply ?? '');
   const [error, setError] = useState('');
   /**
@@ -352,26 +352,72 @@ function ReviewReply({
    * Task 747 (owner's rule: errors where the action is): a refused "Opublikuj odpowiedź" or
    * "Usuń odpowiedź" is said under that button (red "!" text), not as a box above the buttons.
    */
-  const [failed, setFailed] = useState<'PUT' | 'DELETE' | null>(null);
+  const [conflict, setConflict] = useState(false);
   const { busy, lock, unlock } = useSubmitLock();
   const errorId = `review-${review.id}-reply-send-error`;
+
+  // The cabinet has no single-review GET. A changed row may no longer match
+  // the rating or unanswered filter, so look it up by stable filters only.
+  async function latest() {
+    let before: string | undefined;
+    do {
+      const page: SalonReviews = await api<SalonReviews>(`${base}/reviews`, {
+        query: { staffId: review.staffId, before },
+      });
+      const row = page.items.find((item) => item.id === review.id);
+      if (row) return row;
+      if (page.nextBefore === before) break;
+      before = page.nextBefore ?? undefined;
+    } while (before);
+    throw new ApiError(404, 'NOT_FOUND', 'Review not found');
+  }
 
   async function send(method: 'PUT' | 'DELETE') {
     if (!lock()) return;
     setError('');
     setTextProblem(false);
+    const original = editing ?? review;
+    const expected = {
+      expectedRepliedAt: original.repliedAt,
+      expectedUpdatedAt: original.updatedAt,
+    };
+    function reconcile(current: Review) {
+      // A lost response may have hidden a successful write.
+      if (current.reply === (method === 'PUT' ? text.trim() : null)) {
+        setEditing(null);
+        onSaved(current);
+        return;
+      }
+      setConflict(true);
+      if (editing) setEditing(current);
+      onSaved(current, !!editing);
+      setError(t.reviewsCabinet.replyConflict);
+    }
     try {
-      const saved = await api<Review>(`${base}/reviews/${review.id}/reply`, {
-        method,
-        ...(method === 'PUT' ? { body: { text } } : {}),
+      // DELETE currently enforces only expectedRepliedAt on the server.
+      if (method === 'DELETE') {
+        const current = await latest();
+        if (current.updatedAt !== original.updatedAt || current.repliedAt !== original.repliedAt) {
+          return reconcile(current);
+        }
+      }
+      const saved = await api<Review>(
+        `${base}/reviews/${review.id}/reply`,
+        method === 'PUT'
+          ? { method, body: { text, ...expected } }
+          : { method, query: { ...expected, expectedRepliedAt: original.repliedAt ?? undefined } },
+      ).catch(async (err: unknown) => {
+        if (!(err instanceof ApiError && err.code === 'VERSION_CONFLICT')) throw err;
+        reconcile(await latest());
+        return null;
       });
-      setEditing(false);
-      setText(saved.reply ?? '');
-      onSaved(saved);
+      if (saved) {
+        setEditing(null);
+        onSaved(saved);
+      }
     } catch (err) {
       if (method === 'PUT' && textPathOf(err)) setTextProblem(true);
       else setError(errorText(t, err));
-      setFailed(method);
     } finally {
       unlock();
     }
@@ -381,6 +427,11 @@ function ReviewReply({
     return (
       <form
         className="review-reply-form"
+        style={{
+          whiteSpace: 'normal',
+          overflowWrap: 'anywhere',
+          gridTemplateColumns: 'minmax(0, 1fr)',
+        }}
         aria-label={t.reviewsCabinet.replyLabel}
         noValidate
         onSubmit={(e) => {
@@ -394,9 +445,11 @@ function ReviewReply({
           e.currentTarget.querySelector('textarea')?.focus();
         }}
       >
+        {conflict && <SalonReply text={review.reply} />}
         <label className="field">
           <span>{t.reviewsCabinet.replyLabel}</span>
           <textarea
+            readOnly={busy}
             value={text}
             maxLength={1000}
             aria-invalid={textProblem || undefined}
@@ -417,15 +470,17 @@ function ReviewReply({
           <button
             className="btn btn--primary"
             disabled={busy}
-            aria-describedby={error && failed === 'PUT' ? errorId : undefined}
+            aria-describedby={error ? errorId : undefined}
           >
             {t.reviewsCabinet.replySave}
           </button>
           <button
             type="button"
             className="btn btn--quiet"
+            disabled={busy}
             onClick={() => {
-              setEditing(false);
+              setEditing(null);
+              if (review.reply) onSaved(review);
               setText(review.reply ?? '');
               setError('');
               setTextProblem(false);
@@ -434,22 +489,25 @@ function ReviewReply({
             {t.reviewsCabinet.replyCancel}
           </button>
         </div>
-        <FieldError id={errorId} text={failed === 'PUT' ? error : undefined} />
+        <FieldError id={errorId} text={error} />
       </form>
     );
   }
 
   return (
-    <>
+    <div style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
       <SalonReply text={review.reply} />
       {manager ? (
         <div className="review-reply-actions">
           <button
             type="button"
             className="btn btn--quiet"
+            disabled={busy}
             onClick={() => {
               setError('');
-              setEditing(true);
+              setConflict(false);
+              setText(review.reply ?? '');
+              setEditing(review);
             }}
           >
             {review.reply ? t.reviewsCabinet.replyChange : t.reviewsCabinet.reply}
@@ -459,7 +517,7 @@ function ReviewReply({
               type="button"
               className="btn btn--quiet"
               disabled={busy}
-              aria-describedby={error && failed === 'DELETE' ? errorId : undefined}
+              aria-describedby={error ? errorId : undefined}
               onClick={() => void send('DELETE')}
             >
               {t.reviewsCabinet.replyRemove}
@@ -467,8 +525,8 @@ function ReviewReply({
           ) : null}
         </div>
       ) : null}
-      <FieldError id={errorId} text={failed === 'DELETE' ? error : undefined} />
-    </>
+      <FieldError id={errorId} text={error} />
+    </div>
   );
 }
 

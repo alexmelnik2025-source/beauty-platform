@@ -7,6 +7,11 @@ import type { Dict } from './pl';
  */
 export const sq: Dict = {
   ...en,
+  reviewsCabinet: {
+    ...en.reviewsCabinet,
+    replyConflict:
+      'Vlerësimi ose përgjigjja ka ndryshuar. Kontrolloni versionin e fundit para se të provoni përsëri.',
+  },
   team: { ...en.team, hoursOverlap: 'Oraret e punës mbivendosen.' },
   products: {
     ...en.products,
