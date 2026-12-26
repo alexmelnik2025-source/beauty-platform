@@ -351,6 +351,28 @@ describe('courier delivery', () => {
       expect.objectContaining({ method: 'other', cashOnDeliveryGrosze: 6000, totalGrosze: 6000 }),
     );
   });
+  it('keeps the product linked until the open order is cancelled', async () => {
+    const body = await guest(email, 2);
+    const order = await ctx.http().post(checkout).send(body).expect(201);
+    const url = base + '/products/' + productId.toUpperCase();
+    const remove = () => ctx.http().delete(url).set(owner.auth);
+    await remove().expect(409);
+    await ctx
+      .http()
+      .post(url + '/write-off')
+      .set(owner.auth)
+      .send({ quantity: 1 })
+      .expect(409);
+    expect(
+      await ctx.prisma.shopOrderItem.findMany({ where: { orderId: order.body.id } }),
+    ).toMatchObject([{ productId, quantity: 2 }]);
+    expect(await ctx.prisma.product.findUnique({ where: { id: productId } })).toMatchObject({
+      stockQuantity: 2,
+    });
+    await change(order.body.id, { status: 'cancelled' }).expect(200);
+    await remove().expect(204);
+  });
+
   it('grants the last piece to only one concurrent order', async () => {
     await ctx.prisma.product.update({ where: { id: productId }, data: { stockQuantity: 1 } });
     const bodies = [await guest(), await guest('other@example.org')];
