@@ -5226,6 +5226,7 @@ Zainstaluj aplikację»). **Мелочи**: в переключателе язы
   записанных остаётся, награда за ещё не оплаченные визиты не начисляется); стёртый друг остаётся в списке без имени.
 - Проверки: `apps/api/test/referral.spec.ts`, `apps/mobile-business/test/referral.test.ts`,
   `apps/mobile-client/test/referral.test.ts`, `apps/web/e2e/app-ref-*.spec.ts`.
+
 ## Код ко дню рождения: когда отправить, уведомление, «Мой день рождения» (одобрено владельцем 26.12.2026)
 
 Эскиз: `docs/mockups/2026-12-26-kod-den-rozhdeniya.png`. Подарок ко дню рождения уже был (письмо в день рождения,
