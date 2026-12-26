@@ -83,3 +83,61 @@ describe('database address in local development', () => {
     );
   });
 });
+
+describe('startup settings', () => {
+  const production = {
+    ...valid,
+    NODE_ENV: 'production',
+    APP_WEB_URL: 'https://salon.example.com',
+    MAIL_FROM: 'Salon <info@example.com>',
+  };
+
+  it.each(['JWT_ACCESS_SECRET', 'INTEGRATIONS_SECRET'])(
+    'rejects padding in place of a long %s',
+    (key) => {
+      expect(() => parseConfig({ ...production, [key]: ' '.repeat(32) })).toThrow(key);
+      expect(() => parseConfig({ ...production, [key]: 'short'.padEnd(32) })).toThrow(key);
+    },
+  );
+
+  it.each(['TRUST_PROXY', 'OUTBOX_POLL_MS'])('requires an explicit zero to disable %s', (key) => {
+    for (const value of ['', ' ', 'true', 'yes']) {
+      expect(() => parseConfig({ ...production, [key]: value })).toThrow(key);
+    }
+    for (const value of ['0', '1']) {
+      expect(parseConfig({ ...production, [key]: value })).toMatchObject({ [key]: Number(value) });
+    }
+  });
+
+  it.each([
+    ['CORS_ORIGINS', 'https://example.com/path'],
+    ['CORS_ORIGINS', 'https://user@example.com'],
+    ['VAPID_SUBJECT', 'wrong://'],
+    ['EXPO_ACCESS_TOKEN', ' '],
+    ['MAIL_FROM', 'info@bad domain'],
+    ['APP_WEB_URL', 'https://example.com?wrong'],
+    ['DATABASE_URL', 'postgresql://'],
+    ['DATABASE_URL', 'postgres://localhost:bad/db'],
+    ['SMTP_URL', 'https://mail.example.com'],
+    ['SMTP_URL', 'smtp://'],
+    ['APP_WEB_URL', 'https://localhost.'],
+    ['RESEND_API_URL', 'mailto:info@example.com'],
+    ['BASE_API_URL', 'file:///local'],
+    ['MAIL_FROM', 'Salon <info@>'],
+    ['PLATFORM_ADMIN_EMAILS', 'info@example.com,yes'],
+  ])('refuses %s set to %s', (key, value) => {
+    expect(() => parseConfig({ ...production, [key]: value })).toThrow(key);
+  });
+
+  it('requires a nonblank key for Resend', () => {
+    expect(() =>
+      parseConfig({ ...production, MAIL_TRANSPORT: 'resend', RESEND_API_KEY: ' ' }),
+    ).toThrow('RESEND_API_KEY');
+  });
+});
+
+it('rejects unusable Web Push keys together', () => {
+  expect(() => parseConfig({ ...valid, VAPID_PUBLIC_KEY: 'yes', VAPID_PRIVATE_KEY: '1' })).toThrow(
+    'VAPID_PUBLIC_KEY',
+  );
+});

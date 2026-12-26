@@ -4,12 +4,42 @@ import { parseMailbox } from '../mail/compose';
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
-const postgresUrl = z
+const postgresUrl = z.string().refine((value) => {
+  const url = parseUrl(value);
+  return (
+    /^postgres(?:ql)?:\/\//.test(value) &&
+    !!url &&
+    (!!url.hostname || !!url.searchParams.get('host'))
+  );
+}, 'must be a PostgreSQL connection URL with a host');
+
+const webUrl = z.url({ protocol: /^https?$/ });
+const secret = z
   .string()
-  .min(1)
-  .refine((value) => value.startsWith('postgres://') || value.startsWith('postgresql://'), {
-    message: 'must be a PostgreSQL connection URL',
-  });
+  .refine(
+    (value) => value.trim().length >= 32,
+    'must be at least 32 characters excluding outer whitespace',
+  );
+const optionalToken = z.string().regex(/^\S*$/, 'must not contain whitespace').optional();
+const nonNegativeSetting = (max: number) =>
+  z.string().trim().min(1).pipe(z.coerce.number<string>().int().min(0).max(max));
+const mailbox = z.email({ pattern: z.regexes.html5Email });
+const originUrl = webUrl
+  .refine(
+    (value) => /^https?:\/\/[^/?#@\\]+$/i.test(value),
+    'must be an origin without credentials, path, query or fragment',
+  )
+  .transform((value) => new URL(value).origin);
+
+function vapidKey(bytes: number) {
+  return z
+    .string()
+    .refine(
+      (key) => !key || (/^[\w-]+$/.test(key) && Buffer.from(key, 'base64url').length === bytes),
+      'invalid base64url key length',
+    )
+    .optional();
+}
 
 const configSchema = z
   .object({
@@ -20,23 +50,37 @@ const configSchema = z
      * (the web server passes /v1 on, so 1 behind it). 0 = use the direct address.
      * Rate limits per IP depend on this.
      */
-    TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+    TRUST_PROXY: nonNegativeSetting(5).default(0),
     DATABASE_URL: postgresUrl,
     /** HMAC key for access tokens. Generate: openssl rand -base64 48 */
-    JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters'),
+    JWT_ACCESS_SECRET: secret,
     /** Base URL of the owner web app; used in links inside emails. */
-    APP_WEB_URL: z.url().default('http://localhost:3000'),
+    APP_WEB_URL: webUrl
+      .refine((value) => !/[?#]/.test(value), 'must be a base URL without query or fragment')
+      .default('http://localhost:3000'),
     /**
      * smtp = SMTP server (Mailpit locally); resend = Resend HTTP API (refuses duplicates by
      * idempotency key); memory = kept in memory, for tests.
      */
     MAIL_TRANSPORT: z.enum(['smtp', 'resend', 'memory']).default('smtp'),
-    RESEND_API_KEY: z.string().optional(),
-    RESEND_API_URL: z.url().default('https://api.resend.com'),
-    SMTP_URL: z.string().default('smtp://127.0.0.1:1025'),
-    MAIL_FROM: z.string().default('Beauty Platform <no-reply@localhost>'),
+    RESEND_API_KEY: optionalToken,
+    RESEND_API_URL: webUrl.default('https://api.resend.com'),
+    SMTP_URL: z
+      .string()
+      .refine(
+        (value) => /^smtps?:\/\//.test(value) && !!parseUrl(value)?.hostname,
+        'must be an smtp:// or smtps:// address with a host',
+      )
+      .default('smtp://127.0.0.1:1025'),
+    MAIL_FROM: z
+      .string()
+      .refine(
+        (value) => mailbox.safeParse(parseMailbox(value).address).success,
+        'invalid sender address',
+      )
+      .default('Beauty Platform <no-reply@localhost>'),
     /** How often the email queue is checked, ms. 0 = background worker off (tests drain it by hand). */
-    OUTBOX_POLL_MS: z.coerce.number().int().min(0).max(600_000).default(2000),
+    OUTBOX_POLL_MS: nonNegativeSetting(600_000).default(2000),
     /** Emails of platform administrators (comma-separated): email queue page and alerts. */
     PLATFORM_ADMIN_EMAILS: z
       .string()
@@ -46,7 +90,8 @@ const configSchema = z
           .split(',')
           .map((email) => email.trim().toLowerCase())
           .filter(Boolean),
-      ),
+      )
+      .pipe(z.array(mailbox)),
     /** Alert when a due email has waited longer than this, minutes. */
     OUTBOX_ALERT_AFTER_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
     /**
@@ -55,10 +100,19 @@ const configSchema = z
      */
     PUSH_TRANSPORT: z.enum(['webpush', 'memory']).default('webpush'),
     /** VAPID key pair (base64url). Generate: node scripts/vapid-keys.mjs */
-    VAPID_PUBLIC_KEY: z.string().optional(),
-    VAPID_PRIVATE_KEY: z.string().optional(),
+    VAPID_PUBLIC_KEY: vapidKey(65),
+    VAPID_PRIVATE_KEY: vapidKey(32),
     /** Contact for push services: mailto: or https: address of the platform. */
-    VAPID_SUBJECT: z.string().default('mailto:admin@localhost'),
+    VAPID_SUBJECT: z
+      .string()
+      .refine(
+        (value) =>
+          value.startsWith('mailto:')
+            ? mailbox.safeParse(value.slice(7)).success
+            : parseUrl(value)?.protocol === 'https:',
+        'must be a mailto: or https: address',
+      )
+      .default('mailto:admin@localhost'),
     /**
      * One-time codes by SMS. none = no SMS gateway, clients get codes by email only;
      * log = local development, the text goes to the API log; memory = tests.
@@ -76,7 +130,7 @@ const configSchema = z
      * Optional: only when "Enhanced push security" is switched on for the project at expo.dev.
      * Never commit a real value.
      */
-    EXPO_ACCESS_TOKEN: z.string().optional(),
+    EXPO_ACCESS_TOKEN: optionalToken,
     /**
      * Task Q4: key that encrypts the sellers' tokens of their own systems (Base). Generate:
      * openssl rand -base64 48. Unset = derived from JWT_ACCESS_SECRET (changing that secret then
@@ -84,10 +138,10 @@ const configSchema = z
      */
     INTEGRATIONS_SECRET: z.preprocess(
       (value) => (value === '' ? undefined : value),
-      z.string().min(32, 'must be at least 32 characters').optional(),
+      secret.optional(),
     ),
     /** Task Q4: the Base (BaseLinker) API address; changed only for a local stand-in. */
-    BASE_API_URL: z.url().default('https://api.baselinker.com/connector.php'),
+    BASE_API_URL: webUrl.default('https://api.baselinker.com/connector.php'),
     /**
      * Other sites (origins) whose pages may call the API from the browser, comma-separated,
      * e.g. https://app.example.com. Empty = only the platform's own web app (same address, no
@@ -102,7 +156,7 @@ const configSchema = z
           .map((origin) => origin.trim().replace(/\/+$/, ''))
           .filter(Boolean),
       )
-      .pipe(z.array(z.url({ protocol: /^https?$/ }))),
+      .pipe(z.array(originUrl)),
   })
   .superRefine((config, ctx) => {
     if (config.NODE_ENV === 'production' && config.MAIL_TRANSPORT === 'memory') {
@@ -187,7 +241,10 @@ function parseUrl(value: string): URL | null {
 }
 
 function isLocalHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const host = hostname
+    .toLowerCase()
+    .replace(/\.$/, '')
+    .replace(/^\[|\]$/g, '');
   return (
     host === 'localhost' ||
     host.endsWith('.localhost') ||
