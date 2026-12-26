@@ -1,7 +1,7 @@
 'use client';
 
 import { DRINK_ICON, hasWishes, MOOD_ICON } from '@/components/wishes/wishes';
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { calendarErrorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { clockToMinutes, formatDay, formatPrice, minutesToClock, zonedToInstant } from '@/lib/time';
@@ -73,6 +73,7 @@ export function AppointmentSheet({
   const [salesKey, setSalesKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [move, setMove] = useState({ date: '', time: '', staffId: '', outside: false });
+  const moveAttempt = useRef<{ request: string; key: string } | null>(null);
   const [askOutside, setAskOutside] = useState(false);
   const [reason, setReason] = useState('');
   /**
@@ -89,7 +90,9 @@ export function AppointmentSheet({
         api<AppointmentDetail>(`${base}/appointments/${id}`),
         api<VisitPhotoList>(`${base}/appointments/${id}/photos`).catch(() => null),
       ]);
-      setA(detail);
+      setA((previous) =>
+        previous?.id === detail.id && previous.version > detail.version ? previous : detail,
+      );
       setPhotos(pictures);
       setMove({ date: detail.date, time: detail.time, staffId: detail.staff.id, outside: false });
     } catch (err) {
@@ -101,6 +104,14 @@ export function AppointmentSheet({
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (a?.paidAt) {
+      setCheckout(false);
+      setUseBonus(false);
+      setMethod(null);
+    }
+  }, [a?.paidAt]);
+
   // The balance and the products or vouchers attached to an unpaid visit can change while its card is open.
   const quoteOpen = a?.status === 'completed' && !a.paidAt && mode === 'view';
   useEffect(() => {
@@ -111,11 +122,11 @@ export function AppointmentSheet({
       try {
         const detail = await api<AppointmentDetail>(`${base}/appointments/${id}`);
         if (active)
-          setA((previous) =>
-            previous?.id === detail.id && previous.version === detail.version
-              ? { ...previous, availableBonusGrosze: detail.availableBonusGrosze }
-              : previous,
-          );
+          setA((previous) => {
+            if (previous?.id !== detail.id || previous.version > detail.version) return previous;
+            if (previous.version < detail.version) return detail;
+            return { ...previous, availableBonusGrosze: detail.availableBonusGrosze };
+          });
       } catch {
         // The payment request checks the balance again and reports any error at the button.
       }
@@ -470,6 +481,7 @@ export function AppointmentSheet({
       {mode === 'view' && canChange && a.status === 'completed' ? (
         <>
           <TipField
+            key={a.id}
             value={a.tipGrosze}
             currency={session.location.currency}
             disabled={busy}
@@ -722,21 +734,23 @@ export function AppointmentSheet({
             }
             const minute = clockToMinutes(move.time);
             const start = new Date(zonedToInstant(move.date, minute, tz)).toISOString();
-            const key = newIdempotencyKey();
-            void run(
-              () =>
-                api(`${base}/appointments/${a.id}/reschedule`, {
-                  method: 'POST',
-                  idempotencyKey: key,
-                  body: {
-                    version: a.version,
-                    start,
-                    staffId: move.staffId,
-                    allowOutsideHours: move.outside,
-                  },
-                }),
-              'move',
-            );
+            const url = `${base}/appointments/${a.id}/reschedule`;
+            const body = {
+              version: a.version,
+              start,
+              staffId: move.staffId,
+              allowOutsideHours: move.outside,
+            };
+            // A lost response leaves the outcome unknown. Retry the same request with its key.
+            const request = JSON.stringify([url, body]);
+            if (moveAttempt.current?.request !== request) {
+              moveAttempt.current = { request, key: newIdempotencyKey() };
+            }
+            const { key } = moveAttempt.current;
+            void run(async () => {
+              await api(url, { method: 'POST', idempotencyKey: key, body });
+              moveAttempt.current = null;
+            }, 'move');
           }}
         >
           <h3>{t.appointment.newTime}</h3>
