@@ -12,6 +12,11 @@ export const sq: Dict = {
     conflict:
       'Dikush ndryshoi promocionet. Ndryshimet tuaja nuk u ruajtën. Kontrolloni listën aktuale.',
   },
+  reviewsCabinet: {
+    ...en.reviewsCabinet,
+    replyConflict:
+      'Vlerësimi ose përgjigjja ka ndryshuar. Kontrolloni versionin e fundit para se të provoni përsëri.',
+  },
   team: { ...en.team, hoursOverlap: 'Oraret e punës mbivendosen.' },
   products: {
     ...en.products,
