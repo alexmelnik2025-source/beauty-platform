@@ -126,6 +126,30 @@ describe('settings', () => {
 });
 
 describe('AU-C1 morning summary at 08:30', () => {
+  it.each([
+    ['Europe/Warsaw', '2027-03-28', '2027-03-28T06:30Z'],
+    ['America/New_York', '2027-11-07', '2027-11-07T13:30Z'],
+    ['Asia/Tokyo', '2027-03-28', '2027-03-27T23:30Z'],
+  ])(
+    'counts a new client once across two visits and concurrent runs in %s',
+    async (timezone, date, utc) => {
+      await grantLocationAccess();
+      await visit(date, 12);
+      await visit(date, 14);
+      await ctx.prisma.location.update({ where: { id: salon.locationId }, data: { timezone } });
+      const now = new Date(utc);
+      expect(await jobs().run(new Date(+now - 60_000))).toBe(0);
+      const counts = await Promise.all([jobs().run(now), jobs().run(now), jobs().run(now)]);
+      expect(counts.reduce((sum, count) => sum + count, 0)).toBe(3);
+      expect(await jobs().run(new Date(+now + 3_600_000))).toBe(0);
+      for (const user of [salon.owner, salon.manager, salon.kasia]) {
+        expect(await feed(user, 'summary.morning')).toMatchObject([
+          { data: { date, time: '08:30', summary: { visits: 2, newClients: 1 } } },
+        ]);
+      }
+    },
+  );
+
   it('owner and manager get the whole salon, a specialist their own day; once; with a push', async () => {
     await grantLocationAccess();
     const first = await visit(day, 10);

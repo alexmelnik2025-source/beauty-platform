@@ -415,3 +415,24 @@ it('checks location access again before mailing a queued statement', async () =>
   expect(monthlyMails('owner@example.com')).toHaveLength(1);
   expect(monthlyMails('kasia@example.com')).toEqual([]);
 });
+
+it.each([0, 123456789])(
+  'keeps %i grosze after a timezone change and three simultaneous runs',
+  async (priceGrosze) => {
+    hour = 9;
+    const id = await paidVisit(salon.staffId);
+    await ctx.prisma.appointment.update({ where: { id }, data: { priceGrosze } });
+    await ctx.prisma.location.update({
+      where: { id: salon.locationId },
+      data: { timezone: 'Asia/Tokyo' },
+    });
+    const now = new Date(first + 'T00:00:00Z');
+    expect(await jobs().run(new Date(+now - 60_000))).toBe(0);
+    await Promise.all([jobs().run(now), jobs().run(now), jobs().run(now)]);
+    expect(await feed(salon.owner, 'summary.monthly')).toMatchObject([
+      { data: { time: '09:00', monthly: { month, visits: 1, revenueGrosze: priceGrosze } } },
+    ]);
+    await drainNow(ctx);
+    expect(monthlyMails('owner@example.com')).toHaveLength(1);
+  },
+);

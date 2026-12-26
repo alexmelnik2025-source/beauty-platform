@@ -345,7 +345,9 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
             staffName: name,
             visits: count,
           })),
-          newClients: own.filter((v) => v.customerId && firstTimers.has(v.customerId)).length,
+          newClients: new Set(
+            own.map((v) => v.customerId).filter((id) => id && firstTimers.has(id)),
+          ).size,
           wishes,
         },
         ...(products.size

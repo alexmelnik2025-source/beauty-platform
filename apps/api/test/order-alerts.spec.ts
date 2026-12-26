@@ -349,3 +349,32 @@ it('orders from the salon’s own shop are told about the same way, by courier t
     expect.stringMatching(/^#[0-9A-F]{8} · Wysyłka$/),
   );
 });
+
+it('separates orders for a manager in two companies and suppresses cancelled news before delivery', async () => {
+  const manager = await member('both@example.com', { role: 'manager' });
+  await ctx.prisma.membership.create({
+    data: {
+      userId: manager.userId,
+      organizationId: south.orgId,
+      role: 'manager',
+      locations: { create: { locationId: south.locationId } },
+    },
+  });
+  await subscribe(manager, 'both');
+  const order = await ordered([comb, north], [razor, south]);
+  const n = partAt(order, north);
+  const s = partAt(order, south);
+  await change(south, n.id, 'cancelled').expect(404);
+  expect(await ctx.prisma.shopOrder.findUniqueOrThrow({ where: { id: n.id } })).toMatchObject({
+    status: 'new',
+  });
+  await cancel(n.id).expect(200);
+  await deliverPush(ctx);
+  expect(ctx.push.sent).toHaveLength(2);
+  expect(ctx.push.sent).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ title: 'Klient anulował zamówienie', tag: 'shop.order:' + n.id }),
+      expect.objectContaining({ title: 'Nowe zamówienie', tag: 'shop.order:' + s.id }),
+    ]),
+  );
+});
