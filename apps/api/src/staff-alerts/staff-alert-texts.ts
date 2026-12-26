@@ -3,7 +3,7 @@ import type { Locale } from '../generated/prisma/client';
 /**
  * Automation (owner 08.12.2026): the words of the salon's own alerts — the push title and the
  * short lines under it, in the language of the person's account. They show on a lock screen,
- * so they carry what the feed (🔔) shows and nothing more: no phone, no email.
+ * so they carry less than the feed (🔔): a client's first name only, no phone, no email.
  */
 export interface AlertWords {
   morningTitle: string;

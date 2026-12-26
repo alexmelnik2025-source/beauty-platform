@@ -1,6 +1,7 @@
 import { clientSubject, formatPrice, LOCALE_TAGS } from '../booking/booking-templates';
 import type { Locale } from '../generated/prisma/client';
-import { pushBody, pushLocale } from '../push/push-texts';
+import { fitList, PUSH_BODY_MAX, pushBody, serviceField, shorten } from '../push/push-fit';
+import { pushLocale } from '../push/push-texts';
 import { visitChangeTitle } from '../mail/visit-change';
 
 /** What a push shows on the lock screen: the visit, never contacts or prices. */
@@ -8,6 +9,9 @@ export interface PushText {
   title: string;
   body: string;
 }
+
+/** The salon's name, in a push that would be too long with the whole of it. */
+const SALON_MAX = 30;
 
 /** "pt 12 gru, 10:00" — short enough for a lock screen. */
 export function shortWhen(date: Date, timeZone: string, locale: Locale): string {
@@ -89,11 +93,11 @@ export function appointmentPushText(
   locale = pushLocale(locale);
   return {
     title: appointmentTitle(type, locale),
-    body: pushBody(
-      [shortWhen(visit.startAt, visit.timeZone, locale), visit.serviceName, visit.salonName].join(
-        ' · ',
-      ),
-    ),
+    body: pushBody([
+      shortWhen(visit.startAt, visit.timeZone, locale),
+      serviceField(visit.serviceName),
+      { text: visit.salonName, max: SALON_MAX },
+    ]),
   };
 }
 
@@ -159,10 +163,15 @@ export function visitSummaryPushText(
   input: { salonName: string; products: string[] },
 ): PushText {
   const w = VISIT_SUMMARY_WORDS[pushLocale(locale)];
-  const full = `${input.salonName}: ${input.products.join(', ')}. ${w.action}.`;
+  const text = (salon: string, products: string) => `${salon}: ${products}. ${w.action}.`;
+  const full = text(input.salonName, input.products.join(', '));
+  const salon = shorten(input.salonName, SALON_MAX);
   return {
     title: w.title,
-    body: full.length <= 110 ? full : pushBody(`${w.action}. · ${input.salonName}`),
+    body:
+      full.length <= PUSH_BODY_MAX
+        ? full
+        : text(salon, fitList({ items: input.products }, PUSH_BODY_MAX - text(salon, '').length)),
   };
 }
 
@@ -222,9 +231,11 @@ export function waitlistOfferPushText(
   }).format(new Date(Date.UTC(y, m - 1, d)));
   return {
     title: words.title,
-    body: pushBody(
-      `${words.body(day, offer.time, offer.minutes)} · ${offer.serviceName} · ${offer.salonName}`,
-    ),
+    body: pushBody([
+      words.body(day, offer.time, offer.minutes),
+      serviceField(offer.serviceName),
+      { text: offer.salonName, max: SALON_MAX },
+    ]),
   };
 }
 

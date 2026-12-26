@@ -10,6 +10,7 @@ import {
   waitlistOfferPushText,
 } from '../src/client-push/client-push.texts';
 import { pushMessage } from '../src/push/push-texts';
+import { firstName, fitList, PUSH_BODY_MAX, PUSH_TITLE_MAX, shorten } from '../src/push/push-fit';
 import { NOTIFICATION_TYPES } from '../src/common/system.responses';
 
 const locales = ['pl', 'uk', 'ru', 'en', 'tr', 'sq'] as const;
@@ -44,23 +45,20 @@ const staff = (type: string, fields: object = data, locale: (typeof locales)[num
   pushMessage(locale, { type, appointmentId: null, data: fields });
 function check({ title, body }: { title: string; body: string }) {
   expect.soft(title).toMatch(/\S/);
-  expect.soft(title.length).toBeLessThanOrEqual(40);
+  expect.soft(title.length).toBeLessThanOrEqual(PUSH_TITLE_MAX);
   expect.soft(body).toMatch(/\S/);
-  expect.soft(body.length).toBeLessThanOrEqual(110);
+  expect.soft(body.length).toBeLessThanOrEqual(PUSH_BODY_MAX);
   expect.soft(title + body).not.toMatch(/Nowak|48123456789|Private|undefined/);
 }
-it.each(locales)(
-  'staff notifications in %s keep customer details off the lock screen',
-  (locale) => {
-    for (const type of NOTIFICATION_TYPES) {
-      const message = staff(type, data, locale);
-      check(message);
-      expect.soft(message.url).toMatch(new RegExp('^/' + locale + '/app/'));
-      if (type.startsWith('appointment.') || type === 'visits.unclosed')
-        expect.soft(message.body).toContain('00:30');
-    }
-  },
-);
+it.each(locales)('staff notifications in %s show only the first name of the client', (locale) => {
+  for (const type of NOTIFICATION_TYPES) {
+    const message = staff(type, data, locale);
+    check(message);
+    expect.soft(message.url).toMatch(new RegExp('^/' + locale + '/app/'));
+    if (type.startsWith('appointment.') || type === 'visits.unclosed')
+      expect.soft(message.body).toMatch(/00:30( ·)? Jan/);
+  }
+});
 /** One sample per push with its own text: a new kind does not compile (or run) without one. */
 const ownTexts: Record<OwnTextPushType, (locale: (typeof locales)[number]) => PushText> = {
   visit_summary: (locale) => visitSummaryPushText(locale, { ...visit, products: ['Wax'] }),
@@ -85,7 +83,7 @@ it.each(locales)('client notifications in %s use salon time and fit the lock scr
   }
 });
 const long = 'Superlongproduct'.repeat(8);
-it('keeps complete fields and deadlines with long names', () => {
+it('shortens long names and keeps the deadlines', () => {
   const input = { ...visit, serviceName: long, products: [long] };
   for (const message of [
     staff('appointment.booked', input),
@@ -95,14 +93,25 @@ it('keeps complete fields and deadlines with long names', () => {
     visitSummaryPushText('pl', input),
   ]) {
     check(message);
-    expect.soft(message.body).not.toContain('Superlong');
+    expect.soft(message.body).toMatch(/Superlong\w*…/);
   }
   expect.soft(waitlistOfferPushText('pl', input).body).toContain('30 min');
   expect.soft(visitSummaryPushText('pl', input).body).toContain('Odbierz w salonie');
 });
 it('limits stock and settlement titles even for a single long word', () => {
-  check(staff('shop.low_stock', { productName: long }));
-  check(staff('settlement.reminder', { ...data, staffName: long, shift: { kind: 'manager' } }));
+  for (const locale of locales) {
+    for (const message of [
+      staff('shop.low_stock', { productName: long }, locale),
+      staff(
+        'settlement.reminder',
+        { ...data, staffName: long, shift: { kind: 'manager' } },
+        locale,
+      ),
+    ]) {
+      check(message);
+      expect.soft(message.title).toMatch(/Superlong\w*…/);
+    }
+  }
 });
 it('keeps whole amounts in long monthly summaries', () => {
   const message = staff(
@@ -142,4 +151,112 @@ it.each([1, 2, 5])('sends a separate notification for each of %i new orders', (c
     expect(message.title).toBe('Новый заказ');
     expect(message.body).toContain('A' + index);
   }
+});
+
+it.each([
+  ['Anna', 'Anna'],
+  ['Anna Kowalska', 'Anna'],
+  ['  Anna   Maria  Kowalska ', 'Anna'],
+  ['Anna-Maria Kowalska', 'Anna-Maria'],
+  ['\nAnna\r\nKowalska', 'Anna'],
+  ['Anna\u00a0Kowalska', 'Anna'],
+  ['Олександр Мельник', 'Олександр'],
+  ['', null],
+  ['  \n ', null],
+  [null, null],
+  [undefined, null],
+  // An erased client, and contacts typed in place of a name.
+  ['—', null],
+  ['+48600100200', null],
+  ['anna@example.com', null],
+])('the first name of %j is %j', (stored, expected) => {
+  expect(firstName(stored)).toBe(expected);
+});
+it('a very long first name ends with "…"', () => {
+  expect(firstName('A'.repeat(300) + ' Kowalska')).toBe('A'.repeat(23) + '…');
+  expect(shorten('👩‍👩‍👧'.repeat(3), 10)).toBe('👩‍👩‍👧…');
+});
+
+const booking = {
+  date: '2026-10-31',
+  time: '14:30',
+  customerName: 'Anna Kowalska',
+  serviceName: 'Strzyżenie',
+  staffName: 'Kasia',
+};
+it('the staff pushes in Polish, word for word', () => {
+  for (const type of ['booked', 'created', 'rescheduled', 'cancelled'])
+    expect(staff('appointment.' + type, booking).body).toBe(
+      '31.10 14:30 · Anna · Strzyżenie · Kasia',
+    );
+  expect(staff('appointment.product_added', { ...booking, products: ['Pomada ×2'] }).body).toBe(
+    '31.10 14:30 · Anna · Strzyżenie · Kasia · Odłóż: Pomada ×2',
+  );
+  expect(staff('appointment.awaiting_approval', { ...booking, waitingHours: 2 }).body).toBe(
+    '31.10 14:30 · Anna · Strzyżenie · Kasia · Czeka 2 godz.',
+  );
+  const visits = [booking, { ...booking, time: '15:00', customerName: null }];
+  expect(staff('visits.unclosed', { visits }).body).toBe('14:30 Anna Kasia · 15:00 Kasia');
+  for (const customerName of [null, undefined, '', '—'])
+    expect(staff('appointment.booked', { ...booking, customerName }).body).toBe(
+      '31.10 14:30 · Strzyżenie · Kasia',
+    );
+});
+
+it('a list that does not fit ends with the count of the rest', () => {
+  const items = ['Pomada ×2', 'Szampon ×1', 'Wosk ×1', 'Olejek ×3'];
+  expect(fitList({ label: 'Odłóż', items }, 100)).toBe('Odłóż: ' + items.join(', '));
+  expect(fitList({ label: 'Odłóż', items }, 32)).toBe('Odłóż: Pomada ×2, Szampon ×1, +2');
+  expect(fitList({ label: 'Odłóż', items }, 31)).toBe('Odłóż: Pomada ×2, +3');
+  // The quantity stays when the only product is shortened.
+  expect(fitList({ items: ['Bardzo długa nazwa ×12'] }, 14)).toBe('Bardzo dł… ×12');
+});
+it.each(locales)('a long booking in %s keeps every field and counts the products', (locale) => {
+  const products = Array.from({ length: 9 }, (_, i) => `Pomada matowa ${i} ×2`);
+  const { body } = staff(
+    'appointment.booked',
+    { ...booking, serviceName: 'Strzyżenie męskie z myciem, brodą i stylizacją włosów', products },
+    locale,
+  );
+  expect(body.length).toBeLessThanOrEqual(PUSH_BODY_MAX);
+  expect(body).toMatch(/^31\.10 14:30 · Anna · Strzyżenie męskie z myciem.*… · Kasia · /);
+  const [, shown, rest] = /: (Pomada.*), \+(\d+)$/.exec(body)!;
+  expect(shown!.split(', ').length + Number(rest)).toBe(9);
+});
+it.each(locales)('the longest names in %s still leave the products in sight', (locale) => {
+  const { body } = staff(
+    'appointment.booked',
+    { ...booking, customerName: long, serviceName: long, staffName: long, products: [long, 'Wax'] },
+    locale,
+  );
+  expect(body.length).toBeLessThanOrEqual(PUSH_BODY_MAX);
+  expect(body).toMatch(/: Super\w*…, \+1$/);
+});
+it('the morning summary keeps both lists: the specialists and the products', () => {
+  const summary = {
+    visits: 60,
+    newClients: 4,
+    byStaff: Array.from({ length: 12 }, (_, i) => ({ staffName: `Aleksandra ${i}`, visits: 5 })),
+    wishes: [],
+  };
+  const products = Array.from({ length: 12 }, (_, i) => `Szampon ${i} ×1`);
+  const { body } = staff('summary.morning', { summary, products });
+  expect(body.length).toBeLessThanOrEqual(PUSH_BODY_MAX);
+  expect(body).toMatch(
+    /^Wizyty: 60 · Aleksandra 0 5, .*\+\d+ · Nowi klienci: 4 · Przygotuj: Szampon 0 ×1, .*\+\d+$/,
+  );
+});
+it('many unclosed visits: the first ones and the count of the rest', () => {
+  const visits = Array.from({ length: 20 }, () => booking);
+  const { title, body } = staff('visits.unclosed', { visits });
+  expect(title).toBe('Niezamknięte wizyty: 20');
+  expect(body.length).toBeLessThanOrEqual(PUSH_BODY_MAX);
+  const [, rest] = / · \+(\d+)$/.exec(body)!;
+  expect(body.split('Anna').length - 1 + Number(rest)).toBe(20);
+});
+it('the client’s visit summary counts the products that do not fit', () => {
+  const products = Array.from({ length: 9 }, (_, i) => `Pomada matowa numer ${i}`);
+  const { body } = visitSummaryPushText('pl', { salonName: 'Studio', products });
+  expect(body.length).toBeLessThanOrEqual(PUSH_BODY_MAX);
+  expect(body).toMatch(/^Studio: Pomada matowa numer 0, .*\+\d+\. Odbierz w salonie\.$/);
 });

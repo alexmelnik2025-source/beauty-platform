@@ -1,6 +1,7 @@
 import type { Locale } from '../generated/prisma/client';
 import { alertPushMessage, isAlertType } from '../staff-alerts/alert-push';
 import type { NotificationData } from '../common/system.responses';
+import { firstName, personField, pushBody, serviceField } from './push-fit';
 import type { PushMessage } from './push.sender';
 
 const TITLES: Record<Locale, Record<string, string>> = {
@@ -71,18 +72,11 @@ export function pushLocale(locale: Locale): Locale {
   return Object.hasOwn(TITLES, locale) ? locale : 'pl';
 }
 
-/** Keep complete fields (including currency and amount) together on the lock screen. */
-export function pushBody(body: string): string {
-  if (body.length <= 110) return body;
-  const parts = body.split(' · ');
-  let result = '';
-  for (const part of parts) {
-    const next = result ? result + ' · ' + part : part;
-    if (next.length <= 108) result = next;
-  }
-  return result ? result + ' …' : '';
-}
-
+/**
+ * The push text for a feed notification, in the user's language. It shows on a lock screen, so
+ * of the client it carries the first name only (the feed has the full name): no surname, phone
+ * or email.
+ */
 export function pushMessage(
   locale: Locale,
   notification: { type: string; appointmentId: string | null; data: unknown },
@@ -90,23 +84,8 @@ export function pushMessage(
   locale = pushLocale(locale);
   const data = (notification.data ?? {}) as Partial<NotificationData>;
   if (isAlertType(notification.type)) {
-    // The in-app feed can show customer names. The lock screen cannot.
-    const safeData = {
-      ...data,
-      customerName: null,
-      visits: data.visits?.map((visit) => ({ ...visit, customerName: null })),
-    };
-    const message = alertPushMessage(locale, {
-      ...notification,
-      type: notification.type,
-      data: safeData,
-    });
-    if (message.title.length > 40) {
-      const name = notification.type === 'shop.low_stock' ? data.productName : data.staffName;
-      if (name) message.title = message.title.replace(name, '…');
-      if (message.title.length > 40) message.title = UPDATES[locale];
-    }
-    message.body = pushBody(message.body) || message.title;
+    const message = alertPushMessage(locale, { ...notification, type: notification.type });
+    message.body ||= message.title;
     return message;
   }
   const titles = TITLES[locale];
@@ -116,18 +95,17 @@ export function pushMessage(
   // 2026-10-31 → 31.10
   const day = data.date ? `${data.date.slice(8, 10)}.${data.date.slice(5, 7)}` : '';
   const when = [day, data.time].filter(Boolean).join(' ');
-  const body = [
+  const body = pushBody([
     when,
-    data.serviceName,
-    data.staffName,
-    data.products?.length ? `${PUT_ASIDE[locale]}: ${data.products.join(', ')}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+    firstName(data.customerName),
+    serviceField(data.serviceName),
+    personField(data.staffName),
+    { label: PUT_ASIDE[locale], items: data.products ?? [] },
+  ]);
   const query = data.date ? `?date=${data.date}` : '';
   return {
     title,
-    body: pushBody(body) || title,
+    body: body || title,
     url: `/${locale}/app/calendar${query}`,
     tag: notification.appointmentId ?? undefined,
   };
