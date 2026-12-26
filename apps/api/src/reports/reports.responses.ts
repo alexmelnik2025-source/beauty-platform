@@ -881,28 +881,26 @@ export const tillCloseSchema = responseSchema(
 
 export type TillCloseResponse = z.infer<typeof tillCloseSchema>;
 
+const staffRates = z.strictObject({
+  staffId: z.string(),
+  displayName: z.string(),
+  active: z.boolean().describe('false = does not take clients (still listed)'),
+  commissionPercent: z
+    .number()
+    .nullable()
+    .describe('0–100 in steps of 0.1; null = not set (no commission in the report)'),
+  productCommissionPercent: z
+    .number()
+    .describe(
+      'Owner 08.12.2026: % of the products sold at their visits, 0–100 in steps of 0.1; 0 = none',
+    ),
+});
+
 /** Task 373: "Prowizje" — the share of what paid visits brought that each specialist gets. */
 export const staffCommissionsSchema = responseSchema(
   'StaffCommissions',
   z.strictObject({
-    staff: z
-      .array(
-        z.strictObject({
-          staffId: z.string(),
-          displayName: z.string(),
-          active: z.boolean().describe('false = does not take clients (still listed)'),
-          commissionPercent: z
-            .number()
-            .nullable()
-            .describe('0–100 in steps of 0.1; null = not set (no commission in the report)'),
-          productCommissionPercent: z
-            .number()
-            .describe(
-              'Owner 08.12.2026: % of the products sold at their visits, 0–100 in steps of 0.1; 0 = none',
-            ),
-        }),
-      )
-      .describe("Every specialist of the location, in the salon's order"),
+    staff: z.array(staffRates).describe("Every specialist of the location, in the salon's order"),
   }),
 );
 export type StaffCommissionsResponse = z.infer<typeof staffCommissionsSchema>;
@@ -970,12 +968,30 @@ export const daySummarySchema = responseSchema(
 export type DaySummary = z.infer<typeof daySummarySchema>;
 
 // Internal salon views opt in to the additional compensation details.
-export type TeamRatesResponse = {
-  staff: (StaffCommissionsResponse['staff'][number] & {
-    ratePlan?: import('./reports.schemas').RateChange['ratePlan'];
-    monthServicesGrosze?: number;
-  })[];
-};
+export const teamRatesSchema = responseSchema(
+  'TeamRates',
+  z.strictObject({
+    staff: z
+      .array(
+        staffRates.extend({
+          ratePlan: z
+            .strictObject({
+              wholeMonth: z
+                .boolean()
+                .describe(
+                  'true = the reached percent pays the whole month, false = only the excess',
+                ),
+              steps: z.array(z.strictObject({ fromGrosze: z.number().int(), percent: z.number() })),
+            })
+            .optional()
+            .describe('Steps by monthly revenue; left out for one fixed percent'),
+          monthServicesGrosze: money('Paid services of this month, with steps only').optional(),
+        }),
+      )
+      .describe("Every specialist of the location, in the salon's order"),
+  }),
+);
+export type TeamRatesResponse = z.infer<typeof teamRatesSchema>;
 export type DayMoneyResponse = Omit<DaySummary, 'staff'> & {
   staff: (DaySummary['staff'][number] & { monthTopUpGrosze?: number })[];
 };

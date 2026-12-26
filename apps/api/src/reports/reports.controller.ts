@@ -38,10 +38,12 @@ import {
   daySummarySchema,
   salonReportSchema,
   staffCommissionsSchema,
+  teamRatesSchema,
   tillCloseSchema,
   type DayNet,
   type SalonReport,
   type StaffCommissionsResponse,
+  type TeamRatesResponse,
   type TillCloseResponse,
 } from './reports.responses';
 import {
@@ -50,12 +52,14 @@ import {
   dayMoneyQuery,
   type RateChange,
   reportQuerySchema,
+  sharedRuleSchema,
   staffCommissionSchema,
   tillCloseQuerySchema,
   tillMovementSchema,
   visitsCsvQuerySchema,
   type CloseTillInput,
   type ReportQuery,
+  type SharedRuleInput,
   type StaffCommissionInput,
   type TillCloseQuery,
   type TillMovementInput,
@@ -449,6 +453,23 @@ export class ReportsController {
     @Body(new ZodValidationPipe(rateChangeSchema)) body: RateChange,
   ) {
     return this.commissions.set(m, auth.userId, locationId, staffId, body, true);
+  }
+
+  @Patch('commissions')
+  @ApiOperation({
+    summary: 'Give several specialists the same commission rule, all or nobody',
+    description:
+      "Owners only. `rule` is one fixed percent of services, steps by monthly revenue, or the percent of products sold; the other percent stays as it is. Each specialist gets it as if it was set for them alone: same start, history and audit entry. `before` is the rule shown to the owner: when it is no longer the current one, 409 COMMISSION_CHANGED and nothing is saved. A specialist who already has the rule is left alone, so a repeated request is safe. Active specialists of this location only (404 for others, 409 STAFF_INACTIVE for an archived one). Answers the whole team's rates.",
+  })
+  @ApiZodBody(sharedRuleSchema)
+  @ApiZodResponse(teamRatesSchema)
+  shareRule(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Body(new ZodValidationPipe(sharedRuleSchema)) body: SharedRuleInput,
+  ): Promise<TeamRatesResponse> {
+    return this.commissions.setMany(m, auth.userId, locationId, body);
   }
 
   @Get('commissions')

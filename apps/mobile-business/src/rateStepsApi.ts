@@ -59,6 +59,22 @@ export function saveRates(
   );
 }
 
+/** One rule: of services (fixed or by revenue) or of products sold. */
+export type RateRule =
+  | { ratePlan: RatePlan }
+  | { commissionPercent: number | null }
+  | { productCommissionPercent: number };
+
+/** Everybody or nobody: `before` is what the owner saw, so a newer rate is never overwritten. */
+export function shareRate(
+  api: BusinessApi,
+  salon: Salon,
+  rule: RateRule,
+  staff: { staffId: string; before: RateRule }[],
+): Promise<TeamRatesData> {
+  return api['authed']<TeamRatesData>('PATCH', reports(salon) + 'commissions', { rule, staff });
+}
+
 export function readDayMoney(api: BusinessApi, salon: Salon, date: string) {
   return api['authed']<DayMoneyData>(
     'GET',
