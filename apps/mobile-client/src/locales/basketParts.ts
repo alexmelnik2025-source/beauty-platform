@@ -98,6 +98,7 @@ export const basketParts = {
     accepted: 'Замовлення прийнято',
     inOne: 'Заберіть товари в салоні. Оплата під час отримання.',
     inTwo: 'Заберіть товари у двох салонах. Оплата під час отримання.',
+    inCompoundOne: 'Заберіть товари в {n} салоні. Оплата під час отримання.',
     inMany: 'Заберіть товари в {n} салонах. Оплата під час отримання.',
     collect: 'Забрати',
     payment: 'Оплата в салоні',
@@ -137,6 +138,7 @@ export const basketParts = {
     accepted: 'Заказ принят',
     inOne: 'Заберите товары в салоне. Оплата при получении.',
     inTwo: 'Заберите товары в двух салонах. Оплата при получении.',
+    inCompoundOne: 'Заберите товары в {n} салоне. Оплата при получении.',
     inMany: 'Заберите товары в {n} салонах. Оплата при получении.',
     collect: 'Забрать',
     payment: 'Оплата в салоне',
@@ -250,5 +252,10 @@ export function totalLabel(locale: Locale, salons: number) {
 export function acceptedText(locale: Locale, salons: number) {
   const words = basketParts[locale];
   if (salons === 1) return words.inOne;
-  return salons === 2 ? words.inTwo : fill(words.inMany, { n: String(salons) });
+  if (salons === 2) return words.inTwo;
+  const template =
+    'inCompoundOne' in words && pluralForm(locale, salons) === 'one'
+      ? words.inCompoundOne
+      : words.inMany;
+  return fill(template, { n: String(salons) });
 }
