@@ -7,6 +7,11 @@ import type { Dict } from './pl';
  */
 export const sq: Dict = {
   ...en,
+  happyHours: {
+    ...en.happyHours,
+    conflict:
+      'Dikush ndryshoi promocionet. Ndryshimet tuaja nuk u ruajtën. Kontrolloni listën aktuale.',
+  },
   team: { ...en.team, hoursOverlap: 'Oraret e punës mbivendosen.' },
   products: {
     ...en.products,
