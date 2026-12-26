@@ -37,9 +37,22 @@ export const writeReviewSchema = z
   .strict();
 export type WriteReviewInput = z.infer<typeof writeReviewSchema>;
 
+export const removeReplyQuerySchema = z.object({
+  expectedRepliedAt: z.iso.datetime().optional(),
+});
+
 /** Task 211: the salon's public answer under a review. */
 export const replyReviewSchema = z
   .object({
+    expectedRepliedAt: z.iso
+      .datetime()
+      .nullable()
+      .optional()
+      .describe('Last seen repliedAt, null for the first answer'),
+    expectedUpdatedAt: z.iso
+      .datetime()
+      .optional()
+      .describe('Last seen updatedAt of the client review'),
     text: z
       .string()
       .trim()
