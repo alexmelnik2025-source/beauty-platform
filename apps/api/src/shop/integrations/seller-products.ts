@@ -6,6 +6,7 @@ import { serializable } from '../../common/serializable';
 import { conflictReason, eanCards, gtinCodes, rememberEan, requestReview } from '../catalog-ean';
 import { offerFields } from '../import-fields';
 import { productMarket } from '../country-settings';
+import { lockConnection } from './sync-runs';
 
 /**
  * Task Q4: what an imported product writes into the salon — the same for Base and for feeds.
@@ -83,6 +84,7 @@ export async function upsertSellerProduct(
   userId: string,
   locationId: string,
   p: SellerProductInput,
+  base?: { integrationId: string; stockBefore: ReadonlyMap<string, number | null> },
 ): Promise<{
   product: 'created' | 'updated';
   card: 'created' | 'matched' | 'kept';
@@ -90,6 +92,7 @@ export async function upsertSellerProduct(
 }> {
   // Another import may make the same card or product at this moment: the next try finds it.
   const result = await serializable(prisma, async (tx) => {
+    if (base) await lockConnection(tx, base.integrationId);
     const codes = p.ean ? gtinCodes(p.ean) : [];
     // The same product imported before, or the salon's own product with the same code.
     const existing =
@@ -157,10 +160,16 @@ export async function upsertSellerProduct(
 
     if (p.ean && p.source === 'Base' && (!found || found.createdByLocationId === locationId))
       await rememberEan(tx, catalogProductId, found?.matchedEan ?? p.ean, p);
+    // A repeat import must not undo movements committed during the Base request.
+    const stockChanged =
+      base &&
+      existing &&
+      base.stockBefore.has(existing.id) &&
+      existing.stockQuantity !== base.stockBefore.get(existing.id);
     const data = {
       name: p.name,
       priceGrosze: p.priceGrosze,
-      stockQuantity: p.stockQuantity,
+      stockQuantity: stockChanged ? existing.stockQuantity : p.stockQuantity,
       barcode,
       externalRef: p.externalRef,
       catalogProductId,
@@ -171,12 +180,12 @@ export async function upsertSellerProduct(
       const changes = { ...managed.forProduct(data), externalRef: p.externalRef };
       await tx.product.update({ where: { id: existing.id }, data: changes });
       await managed.record(existing.id, data);
-      if (managed.owns('stockQuantity') && existing.stockQuantity !== p.stockQuantity) {
+      if (managed.owns('stockQuantity') && existing.stockQuantity !== data.stockQuantity) {
         await stockMoved(
           tx,
           existing.id,
           existing.stockQuantity,
-          p.stockQuantity,
+          data.stockQuantity,
           userId,
           p.source,
         );
