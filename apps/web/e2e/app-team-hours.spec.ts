@@ -7,6 +7,7 @@ import {
 } from '@playwright/test';
 import { waitForEmail } from './mailpit';
 import { openBusinessTeamHours, serveApp } from './mobile-app';
+import { expectHours, hoursRow, pickDay, saveDates, setHours } from './schedule-form';
 
 /**
  * Task 95: "Grafik zespołu" in the business app (web preview of apps/mobile-business).
@@ -20,6 +21,12 @@ const OWNER = `app-hours-owner-${run}@example.com`;
 const PHONE = { width: 390, height: 844 };
 // An address of this test only (sign-ups and codes are limited per address).
 const OWNER_IP = { 'x-forwarded-for': '198.51.100.96' };
+
+/** The salon's date (Warsaw) n days from now, YYYY-MM-DD. */
+const warsawDate = (n: number) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(
+    new Date(Date.now() + n * 86_400_000),
+  );
 
 const shot = (page: Page, name: string) => page.screenshot({ path: `e2e/screenshots/${name}.png` });
 
@@ -115,30 +122,41 @@ test('business app: the owner changes a specialist’s hours and adds time off',
     await expect(phone.getByRole('button', { name: 'Ilian', exact: true })).toBeVisible();
     await phone.getByRole('button', { name: 'Kasia', exact: true }).click();
     await expect(phone.getByRole('heading', { name: 'Grafik: Kasia' })).toBeVisible();
-    await expect(phone.getByText('10:00–18:00')).toHaveCount(6);
+    for (const day of ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'])
+      await expectHours(phone, day, '10:00', '18:00');
     await shot(phone, '90-business-app-team-hours');
 
     // ── Weekly hours: Monday with a break, Saturday off; a wrong Tuesday ───
-    await phone.getByRole('button', { name: 'Zmień godziny pracy' }).click();
-    const monday = phone.getByLabel('poniedziałek', { exact: true });
-    await expect(monday).toHaveValue('10:00–18:00');
-    await monday.fill('9-14, 15-20');
-    await phone.getByLabel('wtorek', { exact: true }).fill('20-12');
-    await phone.getByLabel('sobota', { exact: true }).fill('');
-    await phone.getByLabel('niedziela', { exact: true }).fill('10:00-14:00');
+    // The break is for Monday only: the other working days are taken out of it.
+    await phone.getByRole('button', { name: '+ Przerwa', exact: true }).click();
+    await setHours(phone, 'Przerwa', '14:00', '15:00');
+    for (const day of ['wtorek', 'środa', 'czwartek', 'piątek', 'sobota'])
+      await phone.getByRole('checkbox', { name: 'Przerwa: ' + day, exact: true }).click();
+    await phone.getByRole('button', { name: 'Dodaj przerwę', exact: true }).click();
+    await setHours(phone, 'poniedziałek', '09:00', '20:00');
+    await setHours(phone, 'wtorek', '20:00', '12:00');
+    await hoursRow(phone, 'sobota').getByRole('switch').click();
+    // A day that starts working copies the first working day, its break too: Sunday has none.
+    await hoursRow(phone, 'niedziela').getByRole('switch').click();
+    await phone
+      .getByRole('button', { name: 'Usuń przerwę: niedziela 14:00–15:00', exact: true })
+      .click();
+    await setHours(phone, 'niedziela', '10:00', '14:00');
     await phone.getByRole('button', { name: 'Zapisz godziny' }).click();
     await expect(phone.getByText('Sprawdź godziny: wtorek.', { exact: false })).toBeVisible();
     await shot(phone, '90a-business-app-team-hours-edit');
-    await phone.getByLabel('wtorek', { exact: true }).fill('12:00–20:00');
+    await setHours(phone, 'wtorek', '12:00', '20:00');
     await phone.getByRole('button', { name: 'Zapisz godziny' }).click();
     await expect(phone.getByText('Godziny pracy zapisane.', { exact: false })).toBeVisible();
-    await expect(phone.getByText('09:00–14:00, 15:00–20:00')).toBeVisible();
+    await expectHours(phone, 'poniedziałek', '09:00', '20:00');
+    await expect(phone.getByText('Przerwa 14:00–15:00', { exact: true })).toBeVisible();
 
     // ── Time off for Kasia ─────────────────────────────────────────────────
-    await phone.getByRole('button', { name: 'Dodaj wolne' }).click();
-    await phone.getByRole('button', { name: 'Do: Dzień później' }).click();
+    await phone.getByRole('button', { name: 'Wolne lub urlop' }).click();
+    await pickDay(phone, warsawDate(0));
+    await pickDay(phone, warsawDate(1));
     await phone.getByLabel('Powód (np. urlop)').fill('Urlop');
-    await phone.getByRole('button', { name: 'Zapisz wolne' }).click();
+    await saveDates(phone).click();
     await expect(phone.getByText('Wolne zapisane.', { exact: false })).toBeVisible();
     await expect(phone.getByText('Urlop', { exact: true })).toBeVisible();
     await shot(phone, '90b-business-app-team-hours-saved');

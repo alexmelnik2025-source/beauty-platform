@@ -1,6 +1,7 @@
 import { expect, it, jest } from '@jest/globals';
 import { Children, isValidElement, type ReactNode } from 'react';
 import { ApiError, type BusinessApi, type Calendar, type WorkingHours } from '../src/api';
+import { fill } from '../src/i18n';
 import { pl as t } from '../src/locales/pl';
 import { TeamScreen } from '../src/screens/TeamScreen';
 import { TeamHoursScreen } from '../src/screens/TeamHoursScreen';
@@ -48,6 +49,10 @@ type Control = {
   label?: string;
   accessibilityLabel?: string;
   children?: ReactNode;
+  onChange?: (value: { start: string; end: string }) => void;
+  onToggle?: (on: boolean) => void;
+  onPick?: (date: string) => void;
+  value?: unknown;
   onPress?: () => void;
   onChangeText?: (text: string) => void;
   onAccessibilityAction?: (event: { nativeEvent: { actionName: string } }) => void;
@@ -180,6 +185,7 @@ it('keeps the confirmed order after a gateway timeout', async () => {
 });
 
 const s = t.schedule;
+const saveToday = fill(s.saveDates, { dates: '23 grudnia' });
 it('maps the submitted day after a day off and verifies a lost weekly save', async () => {
   let saved = hours;
   const setWorkingHours = jest.fn(
@@ -195,16 +201,22 @@ it('maps the submitted day after a day off and verifies a lost weekly save', asy
     setWorkingHours,
   } as unknown as BusinessApi;
   const { get, press, render } = await mount(() => ScheduleScreen({ ...props, api }));
-  await press(s.editWeek);
-  get('wtorek').onChangeText!('9-17');
+  get('wtorek').onToggle!(true);
+  expect(get('wtorek').value).toMatchObject({ start: '09:00', end: '17:00' });
   await press(s.saveWeek);
   expect(get('wtorek').error).toBeTruthy();
   expect(get('poniedziałek').error).toBeUndefined();
   expect(get(s.saveWeek).busy).toBe(false);
-  get('wtorek').onChangeText!('9-18');
+  get('wtorek').onChange!({ start: '09:00', end: '18:00' });
   await press(s.saveWeek);
   await press(s.saveWeek);
   expect(render().some((c) => c.children === s.weekSaved)).toBe(true);
+  expect(setWorkingHours).toHaveBeenCalledTimes(2);
+  expect(setWorkingHours).toHaveBeenLastCalledWith('o', 'l', 'a', [
+    { weekday: 2, intervals: [{ start: '09:00', end: '18:00' }] },
+  ]);
+  // Nothing left to save: no request that could overwrite someone else's change.
+  await press(s.saveWeek);
   expect(setWorkingHours).toHaveBeenCalledTimes(2);
 });
 
@@ -225,13 +237,15 @@ it.each(['start', 'end', 'note'])(
       addTimeOff,
     } as unknown as BusinessApi;
     const { get, press, render } = await mount(() => ScheduleScreen({ ...props, api }));
-    await press(s.add);
-    await press(s.save);
+    await press(s.absence);
+    expect(get(s.save)).toMatchObject({ disabled: true });
+    render().find((c) => c.onPick)!.onPick!(today);
+    await press(saveToday);
     if (path === 'note') expect(get(s.note).error).toBe(t.error.generic);
-    else expect(get(path === 'start' ? s.from : s.to)).toMatchObject({ 'aria-invalid': true });
-    expect(get(s.save).busy).toBe(false);
-    await press(s.save);
-    await press(s.save);
+    else expect(get(s.absence)).toMatchObject({ 'aria-invalid': true });
+    expect(get(saveToday).busy).toBe(false);
+    await press(saveToday);
+    await press(saveToday);
     expect(render().some((c) => c.children === s.added)).toBe(true);
     expect(addTimeOff).toHaveBeenCalledTimes(2);
   },
@@ -281,13 +295,14 @@ it('releases Save without posting when the absence check stalls', async () => {
   const addTimeOff = jest.fn();
   const api = { workingHours: async () => hours, timeOff, addTimeOff } as unknown as BusinessApi;
   const { get, press, render } = await mount(() => ScheduleScreen({ ...props, api }));
-  await press(s.add);
+  await press(s.absence);
+  render().find((c) => c.onPick)!.onPick!(today);
   jest.useFakeTimers();
   try {
-    get(s.save).onPress!();
-    expect(get(s.save).busy).toBe(true);
+    get(saveToday).onPress!();
+    expect(get(saveToday).busy).toBe(true);
     await jest.advanceTimersByTimeAsync(30000);
-    expect(get(s.save).busy).toBe(false);
+    expect(get(saveToday).busy).toBe(false);
     expect(render().some((c) => c.children === t.error.network)).toBe(true);
     expect(addTimeOff).not.toHaveBeenCalled();
   } finally {

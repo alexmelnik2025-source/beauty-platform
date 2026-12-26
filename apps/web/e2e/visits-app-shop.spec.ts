@@ -1,3 +1,4 @@
+import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { seedVerifiedSeller } from './verified-seller';
 import { recentMarketSalons } from './market-fixture';
 import {
@@ -115,7 +116,8 @@ test('"Sklep" in the client app lists products from salons, picked up at the sal
     const item = app.getByRole('button', { name: new RegExp('^' + PRODUCT) });
     await expect(item).toBeVisible();
     await expect(item.getByText('49 zł', { exact: true })).toBeVisible();
-    await expect(item).toContainText(NAME);
+    // The only salon is not written under every product: the card says it to a screen reader.
+    await expect(item).toHaveAccessibleName(new RegExp('Odbiór w ' + NAME + '$'));
     await shot(app, 'Q3-app-shop');
 
     // Search and category changes compose locally on the salon inventory.
@@ -149,9 +151,9 @@ test('"Sklep" in the client app lists products from salons, picked up at the sal
     // Market pickup is independent of booking, even when the customer has no visit.
     await app.getByRole('button', { name: 'Odbiór w punkcie', exact: true }).click();
     const sheet = app.getByRole('dialog');
-    await expect(sheet.getByRole('heading', { name: 'Sprzedawca · ' + NAME })).toBeVisible();
+    await expect(sheet.getByRole('heading', { name: NAME, exact: true })).toBeVisible();
     await expect(sheet.getByText('ul. Józefa Bema 91, Warszawa', { exact: true })).toBeVisible();
-    await expect(sheet.getByRole('button', { name: 'Kiedy odbiorę' })).toBeEnabled();
+    await expect(sheet.getByRole('button', { name: basketParts.pl.when })).toBeEnabled();
     await expect(sheet.getByRole('button', { name: /Zapisz się i odbierz/ })).toHaveCount(0);
   } finally {
     await phone.close();

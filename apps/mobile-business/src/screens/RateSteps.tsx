@@ -1,4 +1,5 @@
 import type { TeamRatesData, RatePlan } from '../rateStepsApi';
+import { currencySign, moneyLocale } from '../money';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../api';
 import { percentText, stepExample, type StepDraft } from '../commissions';
@@ -10,7 +11,13 @@ import { rateStepWords } from './rateStepWords';
 
 type Display = { locale: Locale; currency: string };
 function money(amount: number, { locale, currency }: Display) {
-  return new Intl.NumberFormat(locale, amountDigits(amount)).format(amount / 100) + ' ' + currency;
+  return (
+    new Intl.NumberFormat(moneyLocale(currency, locale), amountDigits(amount)).format(
+      amount / 100,
+    ) +
+    ' ' +
+    currencySign(currency)
+  );
 }
 
 export function RateProgress(props: Display & { person: TeamRatesData['staff'][number] }) {
@@ -78,7 +85,9 @@ export function RateSteps(
         <FormField
           keyboardType="decimal-pad"
           accessibilityLabel={
-            (threshold ? w.from + ' ' + currency : props.label + ' %') + ' ' + (index + 1)
+            (threshold ? w.from + ' ' + currencySign(currency) : props.label + ' %') +
+            ' ' +
+            (index + 1)
           }
           editable={!busy && !(threshold && !index)}
           selectTextOnFocus
@@ -95,7 +104,7 @@ export function RateSteps(
           aria-hidden
           style={[s.suffix, large && { position: 'relative', right: 0, top: 6 }]}
         >
-          {threshold ? currency : '%'}
+          {threshold ? currencySign(currency) : '%'}
         </Text>
       </View>
     );

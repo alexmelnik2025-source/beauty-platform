@@ -36,6 +36,11 @@ function clock(iso: string, tag: string, timeZone: string): string {
  * held for them until HH:MM, or booked from the list.
  */
 export default function WaitingListPage() {
+  const { location } = useSession();
+  return <WaitingList key={location.id} />;
+}
+
+function WaitingList() {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
   const { orgId, location } = useSession();

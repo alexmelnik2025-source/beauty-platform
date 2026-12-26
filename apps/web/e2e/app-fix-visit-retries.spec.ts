@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const date = '2026-11-26';
 const location = { id: 'salon', name: 'Salon DY', timezone: 'Europe/Warsaw', currency: 'PLN' };
@@ -122,13 +123,17 @@ for (const [source, failedPath] of [
     page,
   }) => {
     const { reads, writes } = await openVisit(page, 'completed', [failedPath, vouchers]);
+    const checkout = visitCheckout(page);
+    await checkout.openProducts();
+    await checkout.method('voucher').click();
     const products = page.getByTestId('visit-products');
     const payments = page.getByTestId('visit-vouchers');
     const alert = page.getByRole('alert');
     await expect(alert).toHaveCount(1);
     await expect(alert).toHaveText(pl.offline.title);
     expect(reads.get(vouchers)).toBe(1);
-    expect(reads.get(failedPath)).toBe(1);
+    // Opening the checkout has already read again what the visit could not.
+    await expect.poll(() => reads.get(failedPath)).toBe(2);
     await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
     await expect(products.getByText('Krem × 2', { exact: true })).toBeVisible();
     const picker = saleSheet(page);

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LanguageBadges } from '@/components/Languages';
 import { ClientNav } from '@/components/client/ClientNav';
 import { OpenNow } from '@/components/OpenNow';
@@ -127,7 +127,40 @@ export function PublicDirectory() {
   const fold = (which: 'language' | 'kind') =>
     setDropOpen((current) => (current === which ? null : which));
 
+  const restoreScroll = useRef<number | null>(null);
+  // Keep the search on this history entry only. Never persist coordinates.
+  function rememberDirectory() {
+    window.history.replaceState(
+      {
+        ...window.history.state,
+        directory: {
+          typed,
+          specialty,
+          page: typed.trim() === query ? page : 1,
+          openNow,
+          bestRated,
+          near: Boolean(near),
+          scrollY: window.scrollY,
+        },
+      },
+      '',
+    );
+  }
+
   useEffect(() => {
+    const saved = window.history.state?.directory;
+    if (saved) {
+      setTyped(saved.typed);
+      setQuery(saved.typed.trim());
+      setPage(saved.page);
+      setSpecialty(saved.specialty);
+      setOpenNow(saved.openNow);
+      setBestRated(saved.bestRated);
+      setLanguages(rememberedLanguages());
+      restoreScroll.current = saved.scrollY;
+      if (saved.near) void findNear(saved.page);
+      return;
+    }
     // The home page's search and kinds of place come in the address (?q=…&specialty=…).
     const params = new URLSearchParams(window.location.search);
     const q = params.get('q')?.trim() ?? '';
@@ -142,6 +175,13 @@ export function PublicDirectory() {
     if (params.get('openNow') === '1') setOpenNow(true);
     if (params.get('sort') === 'rating') setBestRated(true);
   }, []);
+
+  useEffect(() => {
+    if (result && !locating && restoreScroll.current !== null) {
+      window.scrollTo(0, restoreScroll.current);
+      restoreScroll.current = null;
+    }
+  }, [result, locating]);
 
   // Task Q5: a tap anywhere outside the open list folds it back.
   useEffect(() => {
@@ -177,18 +217,39 @@ export function PublicDirectory() {
     if (openNow) params.set('openNow', 'true');
     if (bestRated) params.set('sort', 'rating');
     if (near) params.set('near', `${near.latitude.toFixed(4)},${near.longitude.toFixed(4)}`);
-    api<PublicSalonDirectory>(`/v1/public/locations?${params.toString()}`)
-      .then((value) => {
-        if (!active) return;
-        setResult(value);
-        setKindCounts(value.specialtyCounts);
-        setSelected((current) => (value.items.some((s) => s.slug === current) ? current : null));
-      })
-      .catch((err) => {
-        if (active) setError(errorText(t, err));
-      });
+    // Refresh in place: the open filter and its count are computed by the server.
+    let timer: number;
+    const refresh = () => {
+      if (document.hidden) {
+        document.addEventListener('visibilitychange', refresh, { once: true });
+      } else {
+        void load();
+      }
+    };
+    const load = () =>
+      api<PublicSalonDirectory>(`/v1/public/locations?${params.toString()}`)
+        .then((value) => {
+          if (!active) return;
+          if (page > Math.max(1, value.pageCount)) {
+            setPage(Math.max(1, value.pageCount));
+            return;
+          }
+          setError('');
+          setResult(value);
+          setKindCounts(value.specialtyCounts);
+          setSelected((current) => (value.items.some((s) => s.slug === current) ? current : null));
+        })
+        .catch((err) => {
+          if (active) setError(errorText(t, err));
+        })
+        .finally(() => {
+          if (active) timer = window.setTimeout(refresh, 60_000);
+        });
+    void load();
     return () => {
       active = false;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
     };
   }, [languages, specialty, query, near, openNow, bestRated, page, t]);
 
@@ -202,14 +263,14 @@ export function PublicDirectory() {
     await findNear();
   };
 
-  async function findNear() {
+  async function findNear(targetPage = 1) {
     setLocationFailed(false);
     setLocating(true);
     const place = await locate();
     setLocating(false);
     if (place) {
       setNear(place);
-      setPage(1);
+      setPage(targetPage);
     } else setLocationFailed(true);
   }
 
@@ -383,7 +444,9 @@ export function PublicDirectory() {
                   <li key={salon.slug} data-selected={salon.slug === selected || undefined}>
                     <article className="stack directory-salon" aria-label={salon.name}>
                       <h2>
-                        <Link href={`/${locale}/b/${salon.slug}`}>{salon.name}</Link>
+                        <Link onClick={rememberDirectory} href={`/${locale}/b/${salon.slug}`}>
+                          {salon.name}
+                        </Link>
                       </h2>
                       <span className="muted small">
                         {salon.addressLine}, {salon.postalCode} {salon.city}
@@ -417,7 +480,11 @@ export function PublicDirectory() {
                       ) : null}
                       <LanguageBadges codes={salon.languages} label={t.languages.speaks} />
                       <div className="row">
-                        <Link className="btn" href={`/${locale}/b/${salon.slug}`}>
+                        <Link
+                          onClick={rememberDirectory}
+                          className="btn"
+                          href={`/${locale}/b/${salon.slug}`}
+                        >
                           {t.directory.book}
                         </Link>
                         {located(salon) ? (
@@ -459,7 +526,11 @@ export function PublicDirectory() {
                     {map.markers.map(({ salon, x, y }) => {
                       const on = salon.slug === selected;
                       return (
-                        <a key={salon.slug} href={`/${locale}/b/${salon.slug}`}>
+                        <a
+                          onClick={rememberDirectory}
+                          key={salon.slug}
+                          href={`/${locale}/b/${salon.slug}`}
+                        >
                           <title>{salon.name}</title>
                           <circle
                             className="directory-marker"

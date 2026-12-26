@@ -102,6 +102,7 @@ for (const width of [320, 390]) {
       await expect(card).toBeVisible();
       await expect(page.getByRole('button', { name: /^Olejek,/ })).toHaveCount(0);
       await button('Ulubione produkty').click();
+      await button('Wszystko').click();
       await button('Salon').click();
       await button('Salon, Studio Jasna').click();
       await card.click();
@@ -137,10 +138,9 @@ for (const width of [320, 390]) {
       );
       await selected.click();
       await expect(page.getByRole('heading', { name: 'Koszyk' })).toBeVisible();
-      await expect(button('Usuń z koszyka: Pasta matowa, Studio Jasna')).toBeVisible();
-      await expect(card).toHaveAccessibleName('Pasta matowa, Studio Jasna, 79 zł');
+      await expect(button('Usuń z koszyka: Pasta matowa, Forma, Studio Jasna')).toBeVisible();
+      await expect(card).toHaveAccessibleName('Pasta matowa, Forma, Studio Jasna, 79 zł');
       await expect(card.locator('..').getByText('79 zł', { exact: true })).toBeVisible();
-      await expect(page.getByLabel('Liczba produktów: 2')).toHaveText('2');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     },
   );

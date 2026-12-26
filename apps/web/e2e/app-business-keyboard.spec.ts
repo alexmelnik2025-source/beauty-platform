@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { dayTitle } from '../../mobile-business/src/day';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { serveApp } from './mobile-app';
+import { openDetails, openNewClient } from './new-visit';
 
 const today = '2026-11-26';
 const salon = '/v1/organizations/org/locations/salon';
@@ -98,22 +99,23 @@ for (const width of [320, 390]) {
     await openNewVisit(page);
     await chooseService(page);
     const n = pl.newVisit;
-    const client = page.getByText(n.client, { exact: true });
+    const client = page.getByText(n.search, { exact: true });
     await button(page, '10:00').scrollIntoViewIfNeeded();
     await expect(client).not.toBeInViewport();
     await button(page, '10:00').click();
     await expect(client).toBeInViewport({ ratio: 1 });
-    const name = page.getByLabel(n.name, { exact: true });
+    await openDetails(page, n);
+    const search = page.getByLabel(n.search, { exact: true });
     const save = button(page, /^Zapisz wizytę/);
-    await name.focus();
+    await search.focus();
     // Simulate the reduced viewport of a docked keyboard.
     await page.setViewportSize({ width, height: 400 });
-    await expect(name).toBeFocused();
-    await expect(name).toBeInViewport({ ratio: 1 });
-    await expect(name).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(search).toBeFocused();
+    await expect(search).toBeInViewport({ ratio: 1 });
+    await expect(search).not.toHaveAttribute('aria-invalid', 'true');
     const error = page.getByText('! ' + n.pickClient, { exact: true });
     await expect(error).toHaveCount(0);
-    for (const label of [n.phone, n.email]) {
+    for (const label of [n.note, n.email]) {
       const input = page.getByLabel(label, { exact: true });
       await input.focus();
       await expect(input).toBeInViewport({ ratio: 1 });
@@ -121,15 +123,15 @@ for (const width of [320, 390]) {
     await expect(error).toHaveCount(0);
     await expect(save).toBeInViewport({ ratio: 1 });
     await save.click();
-    await expect(name).toBeFocused();
-    await expect(name).toBeInViewport({ ratio: 1 });
+    await expect(search).toBeFocused();
+    await expect(search).toBeInViewport({ ratio: 1 });
     await expect(error).toBeInViewport({ ratio: 1 });
     await expect(save).toBeInViewport({ ratio: 1 });
     await page.getByLabel(n.email, { exact: true }).focus();
     await save.click();
-    await expect(name).toBeFocused();
+    await expect(search).toBeFocused();
     await expect(error).toBeInViewport({ ratio: 1 });
-    await name.fill('Anna');
+    await openNewClient(page, n, 'Anna');
     await expect(error).toHaveCount(0);
     await save.click();
     await expect(page.getByLabel(n.phone, { exact: true })).toBeFocused();

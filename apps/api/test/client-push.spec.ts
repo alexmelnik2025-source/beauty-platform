@@ -5,6 +5,7 @@ import { textToHtml } from '../src/mail/compose';
 import { visitState } from '../src/mail/visit-change';
 import { ReviewRequestService } from '../src/reviews/review-request.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
+import { visitSummaryMessages } from '../src/visit-summary/visit-summary';
 import { VisitSummaryService } from '../src/visit-summary/visit-summary.service';
 import {
   createOrgWithLocation,
@@ -505,6 +506,23 @@ describe('«Czym Cię stylizowaliśmy» after the visit', () => {
     expect(toAnna).toHaveLength(2);
     expect(toAnna.filter((m) => m.text.includes('Pomada'))).toHaveLength(1);
     expect(toAnna.find((m) => /jak było/.test(m.subject))?.text).not.toContain('używał');
+  });
+
+  it('does not send a retried product list with an expired visit link', async () => {
+    const id = await book(10);
+    await completedWith(id, 3, [{ name: 'Pomada', priceGrosze: 2500 }]);
+    expect(await summaries().run()).toBe(1);
+    const where = { appointmentId: id };
+    const tokens = await ctx.prisma.appointmentAccessToken.count({ where });
+    expect(
+      await visitSummaryMessages(
+        ctx.prisma,
+        { APP_WEB_URL: 'https://example.com' },
+        where,
+        new Date(Date.now() + 30 * DAY_MS),
+      ),
+    ).toBeNull();
+    expect(await ctx.prisma.appointmentAccessToken.count({ where })).toBe(tokens);
   });
 
   it('a visit ended days ago is not summarised late', async () => {

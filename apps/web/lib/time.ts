@@ -164,10 +164,23 @@ export function currencyName(currency: string, localeTag: string): string {
   return name && name !== currency ? `${currency} — ${name}` : currency;
 }
 
+/**
+ * Owner 26.12: money in Polish zloty reads "zł" in every interface language, never "PLN" —
+ * "1 234,50 zł". Zloty is formatted the Polish way; other currencies the reader's own way.
+ */
+export function moneyTag(currency: string, localeTag: string): string {
+  return currency.toUpperCase() === 'PLN' ? 'pl-PL' : localeTag;
+}
+
+/** The currency next to a field label: "zł" for zloty, otherwise the ISO code as before. */
+export function currencyLabel(currency: string): string {
+  return currency.toUpperCase() === 'PLN' ? 'zł' : currency;
+}
+
 /** "zł", "€", "₺": the short sign of a currency, for form labels. */
 export function currencySymbol(currency: string, localeTag: string): string {
   return (
-    new Intl.NumberFormat(localeTag, { style: 'currency', currency })
+    new Intl.NumberFormat(moneyTag(currency, localeTag), { style: 'currency', currency })
       .formatToParts(0)
       .find((p) => p.type === 'currency')?.value ?? currency
   );
@@ -175,10 +188,13 @@ export function currencySymbol(currency: string, localeTag: string): string {
 
 /**
  * "45,00 zł", "€45.00": prices come in hundredths of the salon's currency (ISO 4217, launch
- * task L5), written the way the reader's language does.
+ * task L5), written the way the reader's language does — zloty always the Polish way.
  */
 export function formatPrice(hundredths: number, currency: string, localeTag: string): string {
-  return new Intl.NumberFormat(localeTag, { style: 'currency', currency }).format(hundredths / 100);
+  return new Intl.NumberFormat(moneyTag(currency, localeTag), {
+    style: 'currency',
+    currency,
+  }).format(hundredths / 100);
 }
 
 /**
@@ -191,9 +207,17 @@ export function formatServicePrice(
   localeTag: string,
 ): string {
   const whole = hundredths % 100 === 0;
-  return new Intl.NumberFormat(localeTag, {
+  return new Intl.NumberFormat(moneyTag(currency, localeTag), {
     style: 'currency',
     currency,
     ...(whole ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
   }).format(hundredths / 100);
+}
+
+/** A missing spring hour is normalized by zonedToInstant for day arithmetic.
+ * Forms must reject it instead of saving a different wall time. */
+export function isLocalTime(instant: number, date: string, minute: number, zone: string): boolean {
+  if (!Number.isFinite(instant)) return false;
+  const local = toLocal(instant, zone);
+  return local.date === date && local.minute === minute;
 }

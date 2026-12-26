@@ -49,6 +49,7 @@ import {
   exportReviewsQuerySchema,
   listReviewsQuerySchema,
   salonReviewsQuerySchema,
+  removeReplyQuerySchema,
   replyReviewSchema,
   updateReviewSettingsSchema,
   writeReviewSchema,
@@ -180,7 +181,7 @@ export class ReviewsController {
   @ApiOperation({
     summary: 'Answer a review publicly (or change the answer)',
     description:
-      'Task 211. Shown under the review on the salon page and to the client. Owners and managers only.',
+      'Task 211. Shown under the review on the salon page and to the client. Owners and managers only. Stale expectedRepliedAt or expectedUpdatedAt returns 409 VERSION_CONFLICT.',
   })
   @ApiZodBody(replyReviewSchema)
   @ApiZodResponse(salonReviewSchema)
@@ -197,14 +198,20 @@ export class ReviewsController {
   @Delete('reviews/:reviewId/reply')
   @RequireRoles('owner', 'manager')
   @ApiOperation({ summary: 'Remove the salon’s answer under a review' })
+  @ApiQuery({
+    name: 'expectedRepliedAt',
+    required: false,
+    description: 'Last seen repliedAt. A stale value returns 409 VERSION_CONFLICT.',
+  })
   @ApiZodResponse(salonReviewSchema)
   removeReply(
     @CurrentMembership() m: MembershipContext,
     @CurrentAuth() auth: AuthContext,
     @Param('locationId', uuid('Location')) locationId: string,
     @Param('reviewId', uuid('Review')) reviewId: string,
+    @Query(new ZodValidationPipe(removeReplyQuerySchema)) query: { expectedRepliedAt?: string },
   ): Promise<SalonReviewResponse> {
-    return this.reviews.removeReply(m, auth.userId, locationId, reviewId);
+    return this.reviews.removeReply(m, auth.userId, locationId, reviewId, query.expectedRepliedAt);
   }
 }
 

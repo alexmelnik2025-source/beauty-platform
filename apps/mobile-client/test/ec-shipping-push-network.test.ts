@@ -1,12 +1,16 @@
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, useEffect, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, ClientApi, type ClientAppointment, type ShippingOrder } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
+import { basketParts } from '../src/locales/basketParts';
+import type { SellerOrder } from '../src/shop';
+import { useProductLock } from '../src/screens/VisitProductsCard';
 import { ShippingCheckout } from '../src/screens/ShippingCheckout';
 import { PushVisit } from '../src/screens/PushVisit';
 
 const buttons = new Map<string, () => void>();
+const blocked = new Set<string>();
 type Input = {
   accessibilityLabel: string;
   value: string;
@@ -31,6 +35,7 @@ vi.mock('react-native', () => {
     ScrollView: wrap,
     KeyboardAvoidingView: wrap,
     Text: () => null,
+    useWindowDimensions: () => ({ fontScale: 1 }),
   };
 });
 vi.mock('../src/KeyboardSafe', () => ({
@@ -47,6 +52,18 @@ vi.mock('../src/ui', () => ({
   LoadingCards: () => null,
   Button: ({ label, onPress }: { label: string; onPress: () => void }) => {
     buttons.set(label, onPress);
+    return null;
+  },
+  Pressable: (props: { accessibilityLabel: string; disabled?: boolean; onPress: () => void }) => {
+    const { accessibilityLabel: label, disabled, onPress } = props;
+    useEffect(() => {
+      if (disabled) blocked.add(label);
+      else buttons.set(label, onPress);
+      return () => {
+        blocked.delete(label);
+        buttons.delete(label);
+      };
+    });
     return null;
   },
   FieldInput: (props: Input) => {
@@ -230,6 +247,64 @@ it('retries one guest code, opens the field and protects a lost delivery with th
   expect(post).toHaveBeenCalledTimes(2);
   expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
   expect(headings.has(t.shipping.done)).toBe(true);
+});
+const words = basketParts.pl;
+const offer = {
+  productId: 'sku',
+  currency: 'PLN',
+  available: true,
+  fulfillment: ['shipping' as const],
+  priceGrosze: 1000,
+  shippingPriceGrosze: 500,
+  salon: { name: 'Salon', slug: 'salon', city: 'Warszawa', addressLine: 'Polna' },
+};
+const ordered = vi.fn();
+function Basket({ api, signedIn }: { api: ClientApi; signedIn: boolean }) {
+  const basket = { offer, items: [item], checkoutItems: [item], subtotal: 1000, fee: 500 };
+  return createElement(ShippingCheckout, {
+    t,
+    locale: 'pl',
+    api,
+    signedIn,
+    offer,
+    cart: {
+      order: { ...basket, courier: true } as SellerOrder,
+      lock: useProductLock(),
+      onDone: ordered,
+      confirm: async () => true,
+      soldOut: false,
+    },
+  });
+}
+it('asks for a new address at once and names on the button what is missing', async () => {
+  const api = client();
+  vi.spyOn(api, 'clientContact').mockResolvedValue({ ...contact, phone: null });
+  vi.spyOn(api, 'shippingOrders').mockResolvedValue({ orders: [] });
+  const post = vi.spyOn(api, 'orderDelivery').mockResolvedValue(order());
+  await act(async () => root.render(createElement(Basket, { api, signedIn: true })));
+  expect(inputs.has(t.book.email)).toBe(false);
+  expect(blocked).toContain(words.addAddress);
+  for (const key of ['street', 'postalCode', 'city'] as const) fill(t.shipping[key], address[key]);
+  expect(blocked).toContain(words.addDetails);
+  fill(t.book.phone, contact.phone);
+  await press(words.order, true);
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post.mock.calls[0]![1]).toMatchObject({ ...address, phone: '+48600100200' });
+  expect(ordered).toHaveBeenCalledTimes(1);
+});
+it('shows a known address as one line that opens the same fields', async () => {
+  const api = client();
+  vi.spyOn(api, 'clientContact').mockResolvedValue(contact);
+  const last = order({ name: 'Anna', phone: '+48600100200' });
+  vi.spyOn(api, 'shippingOrders').mockResolvedValue({ orders: [last] });
+  await act(async () => root.render(createElement(Basket, { api, signedIn: true })));
+  expect(inputs.size).toBe(0);
+  expect(buttons.has(words.order)).toBe(true);
+  const line = [...buttons.keys()].find((name) => name.includes(address.street))!;
+  await press(line);
+  expect(inputs.get(t.shipping.street)?.value).toBe(address.street);
+  fill(t.shipping.city, '');
+  expect(blocked).toContain(words.addAddress);
 });
 async function push(api: ClientApi, id = 'first') {
   await act(async () => root.render(createElement(PushVisit, { ...props, api, id })));

@@ -31,7 +31,7 @@ import {
   afterBookingError,
   BOOKING_DAYS,
   bookingStart,
-  bookingProgress,
+  bookingSteps,
   checkContact,
   countdown,
   legalUrl,
@@ -284,7 +284,9 @@ export function BookingScreen(props: {
   const { api, t, locale, salon } = props;
   const b = t.book;
   const [start] = useState(() => bookingStart(salon, props.preset));
-  const [step, setStep] = useState<BookingStep | 'summary' | 'wishes'>(start.step);
+  const [chosenStep, setStep] = useState<BookingStep | 'summary' | 'wishes'>(start.step);
+  /** The specialist is a step of this booking, not settled by the service or the link. */
+  const [asksStaff, setAsksStaff] = useState(start.step === 'staff');
   const [serviceId, setServiceId] = useState(start.serviceId);
   const [staffId, setStaffId] = useState<string | undefined>(start.staffId);
   /** Task Q2: the specialist of the QR code the client scanned — "who" is settled, not "what". */
@@ -331,7 +333,14 @@ export function BookingScreen(props: {
     removed: [],
   });
   const [ready, setReady] = useState(false);
-  const [editing, setEditing] = useState(false);
+  /** The account has no usable name or phone: the details are a step of this booking. */
+  const [asksDetails, setAsksDetails] = useState(false);
+  /** The details are open to be corrected, and lead back to the summary. */
+  const [correcting, setCorrecting] = useState(false);
+  const afterDetails = hasQuestions ? 'wishes' : 'summary';
+  // Known details have nothing to fill in. While they load, the step waits with the held time.
+  const step =
+    chosenStep === 'details' && ready && !asksDetails && !correcting ? afterDetails : chosenStep;
   const [acceptedBefore, setAcceptedBefore] = useState(false);
   const [termsRejected, setTermsRejected] = useState(false);
   const needsTerms = termsRejected || (!!currentNotice && !acceptedBefore);
@@ -353,14 +362,23 @@ export function BookingScreen(props: {
         if (!active) return;
         if (person.id !== initialPersonId) setChoice(switchBookingAccount);
         setSavedContact(contact);
-        setForm({
+        const dial = dialForTimeZone(salon.timezone);
+        const known: ContactForm = {
           name: contact.name ?? '',
-          phone: contact.phone || `+${dialForTimeZone(salon.timezone)} `,
+          phone: contact.phone || `+${dial} `,
           email: person.email,
           acceptTerms: false,
           marketingConsent: false,
-        });
-        setEditing(!contact.name || !contact.phone);
+        };
+        setForm(known);
+        const incomplete = !checkContact({ ...known, acceptTerms: true }, dial).ok;
+        setAsksDetails(incomplete);
+        setCorrecting(false);
+        // Another account signed in on a later step.
+        if (incomplete)
+          setStep((current) =>
+            current === 'wishes' || current === 'summary' ? 'details' : current,
+          );
         setAcceptedBefore(accepted);
         setTermsRejected(false);
         setInvalidContact(null);
@@ -510,6 +528,7 @@ export function BookingScreen(props: {
       reloadSlots();
       setHold(null);
       setPayNotice(null);
+      setCorrecting(false);
       setError(message);
       setStep('time');
     },
@@ -566,13 +585,28 @@ export function BookingScreen(props: {
     }
     if (!person || step === presetStep) props.onBack();
     else if (step === 'staff') setStep('service');
-    else if (step === 'time')
-      setStep(staffList.length > 1 || presetStep === 'staff' ? 'staff' : 'service');
-    else if (step === 'details') setStep('time');
-    else if (step === 'summary') setStep(hasQuestions ? 'wishes' : 'details');
-    else if (step === 'wishes') setStep('details');
+    else if (step === 'time') {
+      const toStaff = staffList.length > 1 || presetStep === 'staff';
+      if (toStaff) setAsksStaff(true);
+      setStep(toStaff ? 'staff' : 'service');
+    } else if (step === 'details') {
+      setCorrecting(false);
+      setStep(correcting ? 'summary' : 'time');
+    } else if (step === 'summary' && hasQuestions) setStep('wishes');
+    else if (step === 'summary' || step === 'wishes') setStep(asksDetails ? 'details' : 'time');
     else props.onBack();
-  }, [step, hasQuestions, staffList.length, props, person, presetStep, currentNotice, setError]);
+  }, [
+    step,
+    hasQuestions,
+    asksDetails,
+    correcting,
+    staffList.length,
+    props,
+    person,
+    presetStep,
+    currentNotice,
+    setError,
+  ]);
 
   // Android "back" goes one step back.
   useEffect(() => {
@@ -592,10 +626,12 @@ export function BookingScreen(props: {
     // Task Q2: the specialist of the QR code does this service → straight to their times.
     if (qrStaff && who.some((s) => s.id === qrStaff.id)) {
       setStaffId(qrStaff.id);
+      setAsksStaff(false);
       setStep('time');
       return;
     }
     // With one specialist there is nothing to choose.
+    setAsksStaff(who.length !== 1);
     if (who.length === 1) {
       setStaffId(who[0]!.id);
       setStep('time');
@@ -705,7 +741,7 @@ export function BookingScreen(props: {
       if (field === 'acceptTerms') {
         setTermsRejected(true);
         setForm((current) => ({ ...current, acceptTerms: false }));
-      } else setEditing(true);
+      } else setCorrecting(true);
       setInvalidContact(field === 'acceptTerms' ? 'terms' : field);
       setStep(field === 'acceptTerms' ? 'summary' : 'details');
     } else {
@@ -759,7 +795,7 @@ export function BookingScreen(props: {
     );
     if (!checked.ok) {
       setInvalidContact(checked.problem);
-      if (checked.problem !== 'terms') setEditing(true);
+      if (checked.problem !== 'terms') setCorrecting(true);
       setStep(checked.problem === 'terms' ? 'summary' : 'details');
       return;
     }
@@ -840,23 +876,27 @@ export function BookingScreen(props: {
       ),
     [salon, serviceId],
   );
-  const steps = {
-    staff: [b.stepStaff, b.chooseMaster],
-    time: [b.stepTime, b.pickTime],
-    details: [b.stepDetails, b.yourVisit],
-    wishes: [t.wishStep.title, t.wishStep.moodQ],
-    summary: [b.summary, b.summary],
-  } as const;
-  const currentStep = step in steps ? steps[step as keyof typeof steps] : undefined;
-  const progress = bookingProgress(step === 'wishes' ? 'details' : step).flatMap(
-    (item): { key: keyof typeof steps; current: boolean }[] =>
-      hasQuestions && item.key === 'details'
-        ? [
-            { ...item, current: step === 'details' },
-            { key: 'wishes', current: step === 'wishes' },
-          ]
-        : [item],
-  );
+  const titles = {
+    staff: b.chooseMaster,
+    time: b.pickTime,
+    details: b.yourVisit,
+    wishes: t.wishStep.moodQ,
+    summary: b.summary,
+  };
+  const currentStep = step in titles ? (step as keyof typeof titles) : undefined;
+  // Whether the details are a step is known only with the profile; correcting them is not one.
+  const steps = bookingSteps({
+    staff: asksStaff,
+    details: asksDetails || !ready,
+    wishes: hasQuestions,
+  });
+  const progress =
+    currentStep && (ready || profileError) && !(correcting && step === 'details')
+      ? fill(b.progress, {
+          n: String(steps.indexOf(currentStep) + 1),
+          total: String(steps.length),
+        })
+      : undefined;
   const complete = !!result && result.days.size === dates.length;
   const freeDates = useMemo(
     () => dates.filter((date) => result?.days.get(date)?.slots.length),
@@ -899,7 +939,6 @@ export function BookingScreen(props: {
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [step]);
-  const firstSlot = daySlots?.[0];
   const previewHold = step === 'time' ? heldOnDay : step === 'staff' ? null : selectedHold;
   const footerStaff =
     step === 'staff'
@@ -918,13 +957,9 @@ export function BookingScreen(props: {
         : '';
   const summaryLine = [
     service && durationText(staffDuration(previewHold?.staffId ?? footerStaff?.id), t.units),
-    previewHold
-      ? formatDay(previewHold.date, locale)
-      : step === 'time' && day && firstSlot
-        ? formatDay(day, locale)
-        : null,
-    previewHold?.time ?? (step === 'time' ? firstSlot?.time : null),
-    previewHold?.staffName ?? (hasStaff ? staffLabel : null),
+    previewHold && formatDay(previewHold.date, locale),
+    previewHold?.time,
+    previewHold?.staffName ?? (hasStaff && step !== 'time' ? staffLabel : null),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -966,7 +1001,7 @@ export function BookingScreen(props: {
   }
 
   function editContact() {
-    setEditing(true);
+    setCorrecting(true);
     setStep('details');
   }
   function continueBooking() {
@@ -975,26 +1010,32 @@ export function BookingScreen(props: {
     } else if (step === 'time') {
       if (heldOnDay && Date.parse(heldOnDay.expiresAt) <= Date.now()) backToTimes(b.HOLD_EXPIRED);
       else if (heldOnDay) setStep('details');
-      else if (firstSlot) void pickTime(firstSlot);
     } else if (step === 'details') {
       const checked = checkContact({ ...form, acceptTerms: true }, dialForTimeZone(salon.timezone));
       if (!checked.ok) {
         setInvalidContact(checked.problem);
-        setEditing(true);
         return;
       }
       setFailure(null);
-      setStep(hasQuestions ? 'wishes' : 'summary');
+      setCorrecting(false);
+      setStep(correcting ? 'summary' : afterDetails);
     } else if (step === 'wishes') setStep('summary');
     else if (step === 'summary') void confirmSignedIn(!!currentNotice);
   }
   useAnnounceSelection(
     step === 'time' && day
       ? [formatDay(day, locale), heldOnDay?.time].filter(Boolean).join(' · ')
-      : step === 'details' && selectedHold
+      : (step === 'details' || step === 'wishes' || step === 'summary') && selectedHold
         ? formatDay(selectedHold.date, locale) + ' · ' + selectedHold.time
         : '',
   );
+  /** With the other wishes, or on the summary when the salon asks for none. */
+  const wishPhotos =
+    !service?.wishPhotos || !hold ? null : photosOpen ? (
+      <WishPhotosPicker key={hold.holdId} t={t} api={api} hold={hold} />
+    ) : (
+      <Button kind="link" label={t.wishStep.photosQ} onPress={() => setPhotosOpen(true)} />
+    );
   // A session that ends after the booking does not take the booked visit off the screen.
   if (!person && !done)
     return (
@@ -1017,16 +1058,8 @@ export function BookingScreen(props: {
       >
         {step !== 'done' ? (
           <StepHeader
-            title={currentStep?.[1] ?? b.pickService}
-            progress={
-              currentStep &&
-              fill(hasQuestions ? t.wishStep.bookingProgress : b.progress, {
-                n: String(progress.findIndex((item) => item.current) + 1),
-              })
-            }
-            steps={
-              currentStep && progress.map(({ key, current }) => ({ label: steps[key][0], current }))
-            }
+            title={currentStep ? titles[currentStep] : b.pickService}
+            progress={progress}
             back={b.back}
             close={t.salon.closePhoto}
             busy={busy}
@@ -1350,6 +1383,7 @@ export function BookingScreen(props: {
                 onPress={() => {
                   setError('');
                   setPayNotice(null);
+                  setCorrecting(false);
                   setStep('time');
                 }}
               />
@@ -1454,7 +1488,7 @@ export function BookingScreen(props: {
               contactTop.current = event.nativeEvent.layout.y;
             }}
           >
-            {step === 'summary' || !editing ? (
+            {step === 'summary' ? (
               <GuestCard
                 form={form}
                 locale={locale}
@@ -1559,7 +1593,7 @@ export function BookingScreen(props: {
                 .
               </Text>
             )}
-            {editing && step === 'details' ? (
+            {step === 'details' ? (
               <Check
                 label={b.marketing}
                 checked={form.marketingConsent}
@@ -1589,12 +1623,7 @@ export function BookingScreen(props: {
                   ))}
               </View>
             )}
-            {step === 'details' && service?.wishPhotos && !photosOpen && (
-              <Button kind="link" label={t.wishStep.photosQ} onPress={() => setPhotosOpen(true)} />
-            )}
-            {step === 'details' && photosOpen && service?.wishPhotos ? (
-              <WishPhotosPicker key={hold.holdId} t={t} api={api} hold={hold} />
-            ) : null}
+            {step === 'summary' && !hasQuestions && wishPhotos}
           </View>
         ) : null}
 
@@ -1612,9 +1641,11 @@ export function BookingScreen(props: {
                 setFailure(null);
               }}
               onChoice={(value) => {
-                if (answeredWishChoices(value, questions)) setStep('summary');
+                // Moving on by itself would cut off a photo being added.
+                if (!photosOpen && answeredWishChoices(value, questions)) setStep('summary');
               }}
             />
+            {wishPhotos}
             <Button
               kind="link"
               label={t.wishStep.skip}
@@ -1655,11 +1686,7 @@ export function BookingScreen(props: {
         <StepFooter
           service={step === 'details' || step === 'summary' ? undefined : service?.name}
           paymentHint={step === 'summary' ? b.salonPayment : undefined}
-          price={
-            step === 'time' && !heldOnDay && firstSlot?.discountPercent
-              ? price + ' · −' + firstSlot.discountPercent + '%'
-              : price
-          }
+          price={price}
           // "150 120 zł": the currency once, as there is little room next to the button.
           oldPrice={
             withCode
@@ -1677,11 +1704,10 @@ export function BookingScreen(props: {
           disabled={
             step === 'staff'
               ? !shownStaff.length
-              : step === 'time'
-                ? !heldOnDay && !firstSlot
-                : !ready || !hold || (step === 'summary' && promo.checking)
+              : step !== 'time' && (!ready || !hold || (step === 'summary' && promo.checking))
           }
-          onNext={continueBooking}
+          // Only the client picks the time: the button is there once one is held.
+          onNext={step === 'time' && !heldOnDay ? undefined : continueBooking}
         />
       )}
     </View>

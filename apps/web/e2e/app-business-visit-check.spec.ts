@@ -8,6 +8,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openDetails, openNewClient } from './new-visit';
 
 const appUrl = useAuditPreview();
 const date = '2026-12-15';
@@ -135,7 +136,7 @@ for (const locale of ['pl', 'ru'] as const) {
             ).toBeVisible();
             await expect(used.getByText(product.name, { exact: true })).toBeVisible();
             const action = page.getByRole('button', {
-              name: status === 'confirmed' ? t.visit.clientHere : t.visit.markPaid,
+              name: t.checkout.settle,
               exact: true,
             });
             await checkLayout(heading, action);
@@ -154,7 +155,7 @@ for (const locale of ['pl', 'ru'] as const) {
           const save = button(
             n.save +
               ' · ' +
-              new Intl.NumberFormat(locale, { style: 'currency', currency: 'PLN' }).format(123.45),
+              new Intl.NumberFormat('pl', { style: 'currency', currency: 'PLN' }).format(123.45),
           );
           await expect(button('15:00')).toBeVisible();
           await expect(save).toBeInViewport({ ratio: 1 });
@@ -165,13 +166,19 @@ for (const locale of ['pl', 'ru'] as const) {
           await button('15:00').click();
           await save.click();
           const name = page.getByRole('textbox', { name: n.name, exact: true });
-          await expect(name).toHaveAccessibleDescription('! ' + n.pickClient);
+          await expect(
+            role === 'staff' ? name : page.getByRole('textbox', { name: n.search, exact: true }),
+          ).toHaveAccessibleDescription('! ' + n.pickClient);
           await expectAuditTextFits(page.getByRole('alert').filter({ hasText: n.pickClient }));
-          await name.fill(customer.name);
+          if (role === 'staff') await name.fill(customer.name);
+          else await openNewClient(page, n, customer.name);
           await save.click();
           await expect(
             page.getByRole('textbox', { name: n.phone, exact: true }),
           ).toHaveAccessibleDescription('! ' + n.badPhone);
+          await openDetails(page, n);
+          // The short form fits a whole phone: with the keyboard open it still has to scroll.
+          await page.setViewportSize({ width, height: 500 });
           await checkLayout(heading, save);
           await expect(page.getByRole('textbox', { name: n.note })).toBeInViewport({ ratio: 1 });
         });

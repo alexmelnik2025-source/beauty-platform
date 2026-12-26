@@ -5,6 +5,7 @@ import { expect, test, type APIRequestContext, type APIResponse } from '@playwri
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 async function json<T>(response: APIResponse): Promise<T> {
   await expect(response).toBeOK();
@@ -110,11 +111,14 @@ test('reopening a visit accounts for client pickup before selling by button or b
   await visit.click();
   const sales = page.getByTestId('visit-products');
   const picker = saleSheet(page);
+  const checkout = visitCheckout(page);
   const sell = picker.product('Pomada JP');
+  await checkout.openProducts();
   await picker.open.click();
   await sell.click();
   await expect(sell).toContainText('dodano: 1');
   await picker.close.click();
+  await checkout.close.click();
   const used = page.getByTestId('visit-used-products');
   await used.getByRole('button', { name: '+ Zaznacz produkty' }).click();
   await page.getByRole('checkbox', { name: /Pomada JP/ }).click();
@@ -129,6 +133,7 @@ test('reopening a visit accounts for client pickup before selling by button or b
   await page.getByRole('button', { name: '‹ Wróć', exact: true }).click();
   await visit.click();
   await expect(page.getByTestId('visit-to-hand')).toContainText(/34,78\s*zł/);
+  await checkout.openProducts();
   await picker.open.click();
   for (let sold = 1; sold <= 6; sold++) {
     await expect(sell).toBeEnabled();

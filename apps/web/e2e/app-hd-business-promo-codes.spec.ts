@@ -148,7 +148,7 @@ test('the visit and checkout show the saved promo amount even when a bonus is pa
   await expect(line).toBeVisible();
   await button(page, pl.checkout.settle).click();
   await expect(page.getByRole('heading', { name: pl.checkout.settle })).toBeVisible();
-  await expect(line).toBeVisible();
+  await expect(page.getByText(/^Cena 150\s*zł · kod ZIMA20: −30 zł$/)).toBeVisible();
   await expect(page.getByRole('button', { name: /100,00.*zł/ })).toBeVisible();
 });
 

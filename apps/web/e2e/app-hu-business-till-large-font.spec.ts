@@ -8,6 +8,7 @@ import {
   openAuditSalon,
   useAuditPreview,
 } from './audit-business';
+import { visitCheckout } from './visit-checkout';
 
 const url = useAuditPreview();
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
@@ -96,32 +97,29 @@ test('visit payment methods, voucher history and validation fit at 320px and 200
   );
   await openLarge(page);
   await page.getByRole('button', { name: /Ewa · Combo/ }).click();
-  for (const label of [pl.visit.markPaid, pl.checkout.settle]) {
-    const action = button(page, label);
-    await expect
-      .poll(() =>
-        action.getByText(label, { exact: true }).evaluate((el) => {
-          const range = document.createRange();
-          range.selectNodeContents(el);
-          return range.getClientRects().length;
-        }),
-      )
-      .toBe(1);
-    await fits(action);
-    await action.click({ trial: true });
-  }
-  for (const method of PAYMENT_METHODS) {
-    const name = pl.visit.paymentMethods[method];
-    const radio = page.getByRole('radio', { name, exact: true });
-    await fits(radio);
-    await radio.click();
-    await expect(radio).toHaveAttribute('aria-checked', 'true');
+  const checkout = visitCheckout(page);
+  await expect
+    .poll(() =>
+      checkout.open.getByText(pl.checkout.settle, { exact: true }).evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length;
+      }),
+    )
+    .toBe(1);
+  await fits(checkout.open);
+  await checkout.open.click();
+  for (const method of [...PAYMENT_METHODS, 'mixed', 'voucher'] as const) {
+    const choice = checkout.method(method);
+    await fits(choice);
+    await choice.click();
+    await expect(choice).toHaveAttribute('aria-pressed', 'true');
   }
   const section = page.getByTestId('visit-vouchers');
   await expect(section).toContainText('ABCD-EFGH');
   await expect(section).toContainText('187,66');
   await expectAuditTextFits(section);
-  await button(page, pl.vouchers.visitOpen).click();
+  await checkout.voucher.click();
   const code = page.getByTestId('visit-voucher-code');
   await page.setViewportSize({ width: 320, height: 460 });
   await code.fill('ABCDEFGH');
@@ -210,7 +208,7 @@ test('terminal warning and recount fit at 320px and 200%', async ({ page }) => {
   const recount = button(page, pl.day.tillRecount);
   await fits(recount);
   await recount.click();
-  const field = page.getByLabel(pl.tillCheck.card + ' (PLN)', { exact: true });
+  const field = page.getByLabel(pl.tillCheck.card + ' (zł)', { exact: true });
   await fits(field);
   await field.fill('100,00');
   await expect(field).toHaveValue('100,00');

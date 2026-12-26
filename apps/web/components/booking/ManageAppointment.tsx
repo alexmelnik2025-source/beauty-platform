@@ -35,6 +35,7 @@ export function ManageAppointment({
   // Task 20: the server's .ics keeps the same event when the visit moves (UID + SEQUENCE).
   return (
     <AppointmentManager
+      key={endpoint}
       endpoint={endpoint}
       stores={stores}
       calendarHref={`${endpoint}/calendar.ics`}
@@ -120,6 +121,7 @@ export function AppointmentManager<T extends PublicAppointment>({
   const tag = LOCALE_TAGS[locale];
   const [a, setA] = useState<T | null>(null);
   const [signedOut, setSignedOut] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [missing, setMissing] = useState(false);
   const [mode, setMode] = useState<Mode>('view');
 
@@ -155,15 +157,21 @@ export function AppointmentManager<T extends PublicAppointment>({
   }, []);
 
   const load = useCallback(async () => {
+    setLoadError('');
     try {
       const visit = await api<T>(endpoint, { auth: false });
       setA(visit);
       setSignedOut(false);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) setSignedOut(true);
-      else setMissing(true);
+      else if (error instanceof ApiError && [403, 404, 410].includes(error.status))
+        setMissing(true);
+      else {
+        setA(null);
+        setLoadError(errorText(t, error));
+      }
     }
-  }, [endpoint]);
+  }, [endpoint, t]);
 
   useEffect(() => {
     void load();
@@ -178,6 +186,7 @@ export function AppointmentManager<T extends PublicAppointment>({
 
   useEffect(() => {
     if (mode !== 'move' || !a) return;
+    let active = true;
     const from = todayIn(a.timezone);
     setSlots(null);
     setPending(null);
@@ -186,11 +195,17 @@ export function AppointmentManager<T extends PublicAppointment>({
       query: { serviceId: a.service.id, staffId: a.staff.id, from, to: addDays(from, 20) },
     })
       .then((res) => {
+        if (!active) return;
         setSlots(res.slots);
         // Asked again after a taken time: the client stays on the day they were looking at.
         setDay((was) => (res.slots.some((x) => x.date === was) ? was : (res.slots[0]?.date ?? '')));
       })
-      .catch((err) => setError(errorText(t, err)));
+      .catch((err) => {
+        if (active) setError(errorText(t, err));
+      });
+    return () => {
+      active = false;
+    };
   }, [mode, a, t, slotsAsked]);
 
   // "Zmień termin" and "Odwołaj wizytę" give way to their panel: keyboard focus goes into the
@@ -214,15 +229,28 @@ export function AppointmentManager<T extends PublicAppointment>({
     else summaryRef.current?.focus();
   }, [mode]);
 
-  async function run(action: () => Promise<T>, done: string, at: 'move' | 'cancel') {
+  // A lost response leaves the outcome unknown. Retry only the same visit and payload.
+  const retry = useRef<{ request: string; key: string } | null>(null);
+  async function run(
+    at: 'move' | 'cancel',
+    body: { start: string } | { reason?: string },
+    done: string,
+  ) {
+    const url = endpoint + (at === 'move' ? '/reschedule' : '/cancel');
+    const request = JSON.stringify([url, a?.start, body]);
+    if (retry.current?.request !== request) retry.current = { request, key: newIdempotencyKey() };
     setBusy(true);
     setError('');
     setActionError(null);
     try {
-      setA(await action());
+      setA(
+        await api<T>(url, { method: 'POST', auth: false, idempotencyKey: retry.current.key, body }),
+      );
+      retry.current = null;
       setMessage(done);
       setMode('view');
     } catch (err) {
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500) retry.current = null;
       const text = errorText(t, err);
       const tooLate = err instanceof ApiError && err.code === 'TOO_LATE_TO_CHANGE';
       const taken = err instanceof ApiError && err.code === 'SLOT_TAKEN';
@@ -255,6 +283,16 @@ export function AppointmentManager<T extends PublicAppointment>({
     );
   }
   if (signedOut && signIn) return <div className="narrow stack">{signIn(() => void load())}</div>;
+  if (loadError)
+    return (
+      <div className="narrow stack">
+        {top}
+        <ErrorBox>{loadError}</ErrorBox>
+        <button type="button" className="btn btn--quiet" onClick={() => void load()}>
+          {t.common.retry}
+        </button>
+      </div>
+    );
   if (!a) return <Spinner />;
 
   const until = new Intl.DateTimeFormat(tag, {
@@ -425,17 +463,7 @@ export function AppointmentManager<T extends PublicAppointment>({
             aria-label={t.manage.cancel}
             onSubmit={(e) => {
               e.preventDefault();
-              void run(
-                () =>
-                  api<T>(`${endpoint}/cancel`, {
-                    method: 'POST',
-                    auth: false,
-                    idempotencyKey: newIdempotencyKey(),
-                    body: reason ? { reason } : {},
-                  }),
-                t.manage.cancelled,
-                'cancel',
-              );
+              void run('cancel', reason ? { reason } : {}, t.manage.cancelled);
             }}
           >
             <label className="field">
@@ -536,19 +564,7 @@ export function AppointmentManager<T extends PublicAppointment>({
                         className="btn"
                         disabled={busy}
                         aria-describedby={errorAt('move') ? 'manage-move-error' : undefined}
-                        onClick={() =>
-                          void run(
-                            () =>
-                              api<T>(`${endpoint}/reschedule`, {
-                                method: 'POST',
-                                auth: false,
-                                idempotencyKey: newIdempotencyKey(),
-                                body: { start: pending.start },
-                              }),
-                            t.manage.moved,
-                            'move',
-                          )
-                        }
+                        onClick={() => void run('move', { start: pending.start }, t.manage.moved)}
                       >
                         {t.manage.moveYes}
                       </button>

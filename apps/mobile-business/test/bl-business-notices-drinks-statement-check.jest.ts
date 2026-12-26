@@ -73,7 +73,8 @@ it.each(LOCALES)('%s pairs each amount with its label and keeps the last grosz',
       },
     }),
   );
-  const formatter = new Intl.NumberFormat(locale === 'en' ? 'en-GB' : locale, {
+  // Zloty reads "… zł" in every language (owner 26.12).
+  const formatter = new Intl.NumberFormat('pl-PL', {
     style: 'currency',
     currency: 'PLN',
   });

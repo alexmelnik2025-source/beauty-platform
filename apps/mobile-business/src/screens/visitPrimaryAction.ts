@@ -1,11 +1,20 @@
 import { colors } from '../colors';
+import { moneyLocale } from '../money';
 import type { AppointmentDetail, Locale } from '../api';
 
-type Visit = Pick<AppointmentDetail, 'status' | 'paidAt'>;
+type Visit = Pick<AppointmentDetail, 'status' | 'paidAt' | 'start' | 'priceGrosze'>;
 
-export function visitPrimaryAction(visit: Visit, canChange: boolean) {
+/**
+ * The one black button of the card. Before the start there is nothing to take money for; from the
+ * start it is "Check out" at once. Without the price (hidden until the visit took place) the
+ * specialist first marks that the client came.
+ */
+export function visitPrimaryAction(visit: Visit, canChange: boolean, now = Date.now()) {
   if (!canChange) return null;
-  if (visit.status === 'confirmed') return 'arrival';
+  if (visit.status === 'confirmed') {
+    if (Date.parse(visit.start) > now) return 'upcoming';
+    return visit.priceGrosze === null ? 'arrival' : 'payment';
+  }
   if (visit.status === 'completed' && !visit.paidAt) return 'payment';
   return null;
 }
@@ -16,7 +25,7 @@ export function saveVisitLabel(
   currency: string,
   locale: Locale,
 ) {
-  const price = new Intl.NumberFormat(locale, {
+  const price = new Intl.NumberFormat(moneyLocale(currency, locale), {
     style: 'currency',
     currency,
     minimumFractionDigits: priceGrosze % 100 === 0 ? 0 : 2,
@@ -26,15 +35,9 @@ export function saveVisitLabel(
 }
 
 export function visitBadge(
-  visit: Pick<AppointmentDetail, 'status' | 'paidAt' | 'awaitingApproval'>,
+  visit: Pick<AppointmentDetail, 'status' | 'awaitingApproval'>,
   inProgress: boolean,
 ) {
-  if (visit.paidAt)
-    return {
-      backgroundColor: colors.visitPaid,
-      color: colors.paidText,
-      borderColor: colors.paidBorder,
-    };
   if (visit.awaitingApproval || visit.status === 'held')
     return {
       backgroundColor: colors.visitWaiting,

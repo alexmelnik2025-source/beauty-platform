@@ -203,7 +203,6 @@ export const pl = {
   wishStep: {
     bookingMood: { chat: 'Porozmawiać', quiet: 'W ciszy', relax: 'Odpocząć' },
     skip: 'Pomiń',
-    bookingProgress: 'Krok {n} z 5',
     badChoice: 'Wybierz jedną z dostępnych odpowiedzi.',
     badNote: 'Skróć notatkę do 200 znaków.',
     title: 'Twoje życzenia',
@@ -233,7 +232,7 @@ export const pl = {
     photosKeptUntil: 'Zdjęcia usuniemy {date}.',
   },
   book: {
-    progress: 'Krok {n} z 4',
+    progress: 'Krok {n} z {total}',
     chooseMaster: 'Wybierz mistrza',
     anyMaster: 'Dowolny mistrz',
     earliest: 'Najszybszy wolny termin',
@@ -316,9 +315,6 @@ export const pl = {
     salonClosed: 'Ten salon nie przyjmuje teraz rezerwacji online.',
     changeTime: 'Zmień',
     stepService: 'Usługa',
-    stepStaff: 'Specjalista',
-    stepTime: 'Termin',
-    stepDetails: 'Dane',
     otherServices: 'Pozostałe',
     HOLD_EXPIRED: 'Minęło 10 minut i termin został zwolniony. Wybierz godzinę jeszcze raz.',
     TOO_MANY_ATTEMPTS: 'Zbyt wiele prób. Wybierz termin jeszcze raz.',

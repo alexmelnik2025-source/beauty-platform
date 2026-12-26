@@ -1,4 +1,4 @@
-import { pickupWords } from '../../mobile-client/src/screens/pickupWords';
+import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { expect, test } from '@playwright/test';
 import { enlargeText } from './app-audit-client-fixture';
 import {
@@ -106,14 +106,14 @@ for (const width of [320, 390]) {
       await page.getByRole('button', { name: 'Dodaj do koszyka: Maska OM, Salon OM' }).click();
       await page.getByRole('button', { name: 'Koszyk, 1' }).click();
       const sheet = page.getByRole('dialog');
-      await expect(sheet.getByLabel('Liczba produktów: 1')).toHaveText('1');
-      await expect(sheet.getByText('Razem', { exact: true }).locator('..')).toContainText('100 zł');
-      await expect(sheet.getByText('Płatność na miejscu')).toBeVisible();
+      await expect(
+        sheet.getByText(basketParts.pl.atSalon, { exact: true }).locator('..'),
+      ).toContainText('100 zł');
       await expect(
         sheet.getByRole('button', { name: /Dodaj do wizyty|Odłóż do odbioru|Zapisz się/ }),
       ).toHaveCount(0);
-      await chooseCartSlot(page, 'Kiedy odbiorę');
-      await sheet.getByRole('button', { name: pickupWords.pl.submit }).click();
+      await chooseCartSlot(page);
+      await sheet.getByRole('button', { name: basketParts.pl.order, exact: true }).click();
       await expect(sheet.getByRole('status')).toContainText('10:15 (±15 min)');
       expect(visits).toEqual([]);
       expect(writes).toBe(1);

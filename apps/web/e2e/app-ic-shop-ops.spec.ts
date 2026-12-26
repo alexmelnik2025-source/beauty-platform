@@ -12,6 +12,7 @@ import {
   scaleAuditText,
 } from './audit-business';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const p = pl.products;
 const productsPath = '**' + auditBase + '/products';
@@ -259,6 +260,8 @@ test('a visit distinguishes a sold-out scan from a refused handover and removes 
   await scaleAuditText(page, hand.getByRole('heading', { name: p.toHandTitle }));
   const sales = page.getByTestId('visit-products');
   const picker = saleSheet(page);
+  const checkout = visitCheckout(page);
+  await checkout.openProducts();
   await button(sales, saleProductsWords.pl.add).click();
   await expect(picker.product(wax.name)).toBeDisabled();
   await expect(picker.product(wax.name)).toContainText(saleProductsWords.pl.none);
@@ -269,6 +272,7 @@ test('a visit distinguishes a sold-out scan from a refused handover and removes 
   await expect(code).toHaveValue(' ic-002 ');
   await expectAuditTextFits(picker.sheet);
   await picker.close.click();
+  await checkout.close.click();
   await button(hand, named(p.toHandGiveFor)).click();
   await pressTwice(button(page, pl.businessMenu.orders.confirmHand));
   await expect(hand.getByRole('alert')).toHaveAccessibleName(

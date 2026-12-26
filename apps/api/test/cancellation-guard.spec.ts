@@ -11,6 +11,7 @@ import {
   createTestApp,
   expectError,
   LEGAL_TEXTS,
+  LOCATION,
   signUp,
   resetState,
   type SignedInUser,
@@ -166,6 +167,146 @@ const marked = async () =>
   (await ctx.http().get(`${guardUrl}/clients`).set(owner.auth).expect(200)).body;
 
 describe('cancellation guard: settings', () => {
+  it('drops a corrected no-show and does not charge it again if marked after release', async () => {
+    await setGuard({ maxNoShows: 1 });
+    const customerId = await noShow('jan@example.com', 3);
+    const { id } = await ctx.prisma.appointment.findFirstOrThrow({ where: { customerId } });
+    expect((await marked()).items).toHaveLength(1);
+    await ctx.prisma.appointment.update({ where: { id }, data: { status: 'completed' } });
+    expect((await marked()).items).toEqual([]);
+    await ctx
+      .http()
+      .post(`${guardUrl}/clients/${customerId}/release`)
+      .set(owner.auth)
+      .send({})
+      .expect(200);
+    await ctx.prisma.appointment.update({ where: { id }, data: { status: 'no_show' } });
+    const card = await ctx
+      .http()
+      .get(`${guardUrl}/clients/${customerId}`)
+      .set(owner.auth)
+      .expect(200);
+    expect(card.body).toMatchObject({
+      flagged: false,
+      noShows: 0,
+      noShowAmountGrosze: 0,
+      history: [{ type: 'released' }, { type: 'no_show' }],
+    });
+  });
+
+  it('limits personal rules to customers visible to the manager, even with the guard off', async () => {
+    const { customerId } = await book('jan@example.com');
+    await ctx
+      .http()
+      .put(`${guardUrl}/clients/${customerId}/rule`)
+      .set(owner.auth)
+      .send({ rule: 'phone_only' })
+      .expect(200);
+    const branch = await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/locations`)
+      .set(owner.auth)
+      .send(LOCATION)
+      .expect(201);
+    const manager = await signUp(ctx, 'manager@example.com');
+    await ctx.prisma.membership.create({
+      data: {
+        userId: manager.userId,
+        organizationId: orgId,
+        role: 'manager',
+        locations: { create: [{ locationId: branch.body.id }] },
+      },
+    });
+    const clients = `/v1/organizations/${orgId}/locations/${branch.body.id}/cancellation-guard/clients`;
+    const url = `${clients}/${customerId}`;
+    await ctx
+      .http()
+      .get(`/v1/organizations/${orgId}/customers/${customerId}`)
+      .set(manager.auth)
+      .expect(404);
+    expect((await ctx.http().get(clients).set(manager.auth).expect(200)).body.items).toEqual([]);
+    await ctx.http().get(url).set(manager.auth).expect(404);
+    await ctx.http().put(`${url}/rule`).set(manager.auth).send({ rule: 'trusted' }).expect(404);
+    await ctx.http().post(`${url}/release`).set(manager.auth).send({}).expect(404);
+    expect((await ctx.http().get(url).set(owner.auth).expect(200)).body).toMatchObject({
+      rule: 'phone_only',
+      flagged: true,
+      releasedAt: null,
+    });
+  });
+
+  it('hides release notes and refuses edits after the salon anonymizes a customer', async () => {
+    const id = await noShow('jan@example.com', 2);
+    const url = `${guardUrl}/clients/${id}`;
+    await ctx.http().post(`${url}/release`).set(owner.auth).send({ note: 'Jan Nowak' }).expect(200);
+    const { version } = await ctx.prisma.customer.findUniqueOrThrow({ where: { id } });
+    await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/customers/${id}/anonymize`)
+      .set(owner.auth)
+      .send({ version })
+      .expect(200);
+    await ctx.http().get(url).set(owner.auth).expect(404);
+    await ctx.http().post(`${url}/release`).set(owner.auth).send({}).expect(404);
+    await ctx.http().put(`${url}/rule`).set(owner.auth).send({ rule: 'prepay' }).expect(404);
+    expect(await ctx.prisma.cancellationGuardRelease.count({ where: { customerId: id } })).toBe(1);
+    expect(await ctx.prisma.customer.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      guardRule: 'salon',
+    });
+  });
+
+  it('keeps each reschedule destination when the client moves again and cancels', async () => {
+    await setGuard({ maxChanges: 3, lateCancelMinutes: 120 });
+    const { id, customerId } = await book('jan@example.com');
+    const now = Date.now();
+    const first = new Date(now + HOUR);
+    const last = new Date(now + HOUR + 7 * DAY);
+    const cancelledAt = new Date(now - MINUTE);
+    await ctx.prisma.appointment.update({
+      where: { id },
+      data: {
+        startAt: last,
+        endAt: new Date(+last + 30 * MINUTE),
+        blockedUntil: new Date(+last + 30 * MINUTE),
+        status: 'cancelled',
+        cancelledBy: 'customer',
+        cancelledAt,
+        events: {
+          create: [
+            {
+              type: 'rescheduled',
+              actor: 'customer',
+              createdAt: new Date(now - 3 * MINUTE),
+              data: { to: first.toISOString() },
+            },
+            {
+              type: 'rescheduled',
+              actor: 'customer',
+              createdAt: new Date(now - 2 * MINUTE),
+              data: { from: first.toISOString(), to: last.toISOString() },
+            },
+            { type: 'cancelled', actor: 'customer', createdAt: cancelledAt },
+          ],
+        },
+      },
+    });
+    const card = await ctx
+      .http()
+      .get(`${guardUrl}/clients/${customerId}`)
+      .set(owner.auth)
+      .expect(200);
+    expect(card.body).toMatchObject({
+      changes: 3,
+      lateCancellations: 0,
+      reasons: ['changes'],
+      history: [
+        { type: 'cancelled', visitStart: last.toISOString(), late: false },
+        { type: 'rescheduled', visitStart: last.toISOString() },
+        { type: 'rescheduled', visitStart: first.toISOString() },
+      ],
+    });
+  });
+
   it('is off by default, saves with versions, needs a rule and writes the change log', async () => {
     const first = await ctx.http().get(guardUrl).set(owner.auth).expect(200);
     expect(first.body).toEqual({
@@ -595,6 +736,23 @@ describe('cancellation guard: online booking (161b)', () => {
       },
     });
 
+  it('sends the approval notice in the booking language without the release note', async () => {
+    const id = await noShow(ANNA.email, 5);
+    const url = `${guardUrl}/clients/${id}`;
+    const note = 'Private salon note';
+    await ctx.http().post(`${url}/release`).set(owner.auth).send({ note }).expect(200);
+    await ctx.http().put(`${url}/rule`).set(owner.auth).send({ rule: 'approval' }).expect(200);
+    const { res } = await bookOnline({ ...ANNA, locale: 'ru' });
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(res.body)).not.toContain(note);
+    await ctx.app.get(OutboxService).drain();
+    const mail = ctx.mail.allTo(ANNA.email);
+    expect(mail.map((m) => m.subject)).toContain(
+      'Запись ждёт подтверждения салона — Barber Centrum',
+    );
+    expect(JSON.stringify(mail)).not.toContain(note);
+  });
+
   it('keeps the time of a client marked for approval until the salon accepts the visit', async () => {
     const outbox = ctx.app.get(OutboxService);
     await setGuard({ maxNoShows: 1, action: 'approval' });
@@ -723,6 +881,22 @@ describe('evaluateGuard', () => {
     visitStart: new Date(now.getTime() + DAY),
     appointmentId: 'a',
     amountGrosze: 0,
+  });
+
+  it('uses elapsed minutes across the Warsaw spring clock change', () => {
+    const at = new Date('2026-03-29T01:30:00+01:00');
+    const incident = {
+      ...change(1),
+      type: 'cancelled' as const,
+      at,
+      visitStart: new Date('2026-03-29T03:30:00+02:00'),
+    };
+    expect(
+      evaluateGuard({ ...DEFAULT_GUARD, lateCancelMinutes: 60 }, [incident], at).lateCancellations,
+    ).toBe(0);
+    expect(
+      evaluateGuard({ ...DEFAULT_GUARD, lateCancelMinutes: 61 }, [incident], at).lateCancellations,
+    ).toBe(1);
   });
 
   it('counts the window inclusively and ignores rules left empty', () => {

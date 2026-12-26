@@ -422,6 +422,7 @@ export default function App() {
                           t={t}
                           locale={locale}
                           routeKey={marketKey}
+                          active={selectedTab === 'market'}
                           initialCardId={finder?.kind === 'shop' ? finder.cardId : undefined}
                           onBack={closeMarket}
                           signedIn={stage.kind === 'visits'}

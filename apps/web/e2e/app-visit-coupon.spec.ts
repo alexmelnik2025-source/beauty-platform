@@ -10,6 +10,7 @@ import {
 } from '@playwright/test';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 /**
  * Task 343: the client's coupon on a visit in the business app (web preview of
@@ -245,22 +246,28 @@ test('business app: the owner uses a client’s coupon on a visit, from the list
     await phone.getByRole('button', { name: 'Użyj kodu' }).click();
     await expect(phone.getByText('Rabat dodany do wizyty.')).toBeVisible();
     await expect(phone.getByText(/Do zapłaty: 67,50\s*zł/)).toBeVisible();
-    const bonusPay = phone.getByRole('button', { name: /Zapłać bonusami .*20,25\s*zł/ });
-    await expect(bonusPay).toBeVisible({ timeout: 25000 });
-    await expectTarget(bonusPay);
+    const checkout = visitCheckout(phone);
+    await checkout.open.click();
+    const bonus = checkout.method('bonus');
+    await expect(bonus).toBeVisible({ timeout: 25000 });
+    await expectTarget(bonus);
+    await bonus.click();
+    await expect(phone.getByText(/^−20,25\s*zł$/)).toBeVisible();
     await phone.getByRole('radio', { name: 'Karta', exact: true }).click();
-    await bonusPay.click();
+    await expect(checkout.pay).toHaveAccessibleName(/^47,25\s*zł/);
+    await checkout.pay.click();
+    await phone.getByRole('button', { name: 'Zmień', exact: true }).click();
     const refund = phone.getByRole('button', { name: 'Cofnij opłatę (zwrot)' });
     await expect(refund).toBeVisible();
     const balance = async () =>
       (await json<{ balance: number }>(await request.get(account, { headers: owner }))).balance;
     expect(await balance()).toBe(9.75);
     await refund.click();
-    await phone.getByRole('button', { name: 'Tak', exact: true }).click();
-    await expect(bonusPay).toBeVisible();
+    await phone.getByRole('button', { name: 'Tak, cofnij', exact: true }).click();
+    await expect(checkout.open).toBeVisible();
     expect(await balance()).toBe(30);
     const vouchers = phone.getByTestId('visit-vouchers');
-    await vouchers.getByRole('button', { name: 'Klient płaci bonem podarunkowym?' }).click();
+    await checkout.openVoucher();
     await expect(vouchers.getByText('Bonem jeszcze nie płacono.')).toBeVisible();
     const voucherCode = vouchers.getByRole('textbox', { name: 'Kod bonu' });
     const amount = vouchers.getByRole('textbox', { name: 'Kwota do zapłaty bonem' });

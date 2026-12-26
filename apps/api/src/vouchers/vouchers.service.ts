@@ -79,8 +79,8 @@ export class VouchersService {
     v: GiftVoucher,
     location: Location,
     names: Map<string, string>,
+    today = localToday(Date.now(), location.timezone),
   ): GiftVoucherResponse {
-    const today = localToday(Date.now(), location.timezone);
     return {
       id: v.id,
       code: v.code,
@@ -102,19 +102,14 @@ export class VouchersService {
     const rows = await this.prisma.giftVoucher.findMany({
       where: { locationId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 500,
     });
     const names = await this.names(rows.map((r) => r.createdByUserId));
-    const vouchers = rows.map((r) => this.toVoucher(r, location, names));
-    const active = await this.prisma.giftVoucher.findMany({
-      where: { locationId, cancelledAt: null, balanceGrosze: { gt: 0 } },
-      select: { balanceGrosze: true, validUntil: true },
-    });
     const today = localToday(Date.now(), location.timezone);
-    const valid = active.filter((v) => !v.validUntil || dateString(v.validUntil) >= today);
+    const vouchers = rows.map((r) => this.toVoucher(r, location, names, today));
+    const valid = vouchers.filter((v) => v.status === 'active');
     // Task 501: the valid ones whose last day is within 30 days.
     const until = addDays(today, 30);
-    const soon = valid.filter((v) => v.validUntil && dateString(v.validUntil) <= until);
+    const soon = valid.filter((v) => v.validUntil && v.validUntil <= until);
     return {
       vouchers,
       activeBalanceGrosze: valid.reduce((sum, v) => sum + v.balanceGrosze, 0),
@@ -377,52 +372,66 @@ export class VouchersService {
     input: RedeemGiftVoucherInput,
   ): Promise<GiftVoucherDetailsResponse> {
     const location = await this.access.readable(m, locationId);
-    const voucher = await this.prisma.giftVoucher.findFirst({
-      where: { id: voucherId, locationId },
-    });
-    if (!voucher) throw notFound('Gift voucher');
-    // Task 540: paid in the card of a visit (another salon's visit → 404). D-02 (owner
-    // 08.12.2026): whoever takes the payment of the visit — a specialist on their own visits,
-    // someone else's visit needs "manageAllAppointments" (403).
-    if (input.appointmentId) {
-      const visit = await this.appointments.changeable(m, userId, locationId, input.appointmentId);
-      // Task 611: only a booked or "came" visit can be paid; a cancelled, no-show or still-held
-      // one would keep the money as income of a visit that did not happen.
-      if (visit.status !== 'confirmed' && visit.status !== 'completed') {
-        throw new AppException(
-          HttpStatus.CONFLICT,
-          'VISIT_NOT_PAYABLE',
-          'A gift voucher can pay only a booked or "came" visit',
-        );
-      }
-    }
-    const today = localToday(Date.now(), location.timezone);
-    if (voucher.cancelledAt) {
-      throw new AppException(HttpStatus.CONFLICT, 'VOUCHER_CANCELLED', 'The voucher was cancelled');
-    }
-    if (voucher.validUntil && dateString(voucher.validUntil) < today) {
-      throw new AppException(HttpStatus.CONFLICT, 'VOUCHER_EXPIRED', 'The voucher has expired');
-    }
-    const taken = await this.prisma.$transaction(async (tx) => {
-      if (input.appointmentId) {
-        const [visit] = await tx.$queryRaw<{ locked: boolean }[]>`
-          SELECT (bonus_service_grosze>0 OR reserved_bonus_grosze>0 OR checkout_method IS NOT NULL) AS locked FROM appointment WHERE id = ${input.appointmentId}::uuid FOR UPDATE`;
-        if (visit?.locked)
+    // Keep the permission check tied to the specialist whose visit we lock below.
+    const visit = input.appointmentId
+      ? await this.appointments.changeable(m, userId, locationId, input.appointmentId)
+      : null;
+    const after = await this.prisma.$transaction(async (tx) => {
+      if (visit) {
+        const [current] = await tx.$queryRaw<{ status: string; locked: boolean }[]>`
+          SELECT status, (bonus_service_grosze > 0 OR reserved_bonus_grosze > 0
+            OR checkout_method IS NOT NULL) AS locked
+          FROM appointment
+          WHERE id = ${visit.id}::uuid AND location_id = ${locationId}::uuid
+            AND staff_id = ${visit.staffId}::uuid
+          FOR UPDATE`;
+        if (!current) throw notFound('Appointment');
+        if (current.status !== 'confirmed' && current.status !== 'completed') {
+          throw new AppException(
+            HttpStatus.CONFLICT,
+            'VISIT_NOT_PAYABLE',
+            'A gift voucher can pay only a booked or "came" visit',
+          );
+        }
+        if (current.locked)
           throw new AppException(
             HttpStatus.CONFLICT,
             'VISIT_ALREADY_PAID',
             'Refund the bonus payment before applying a gift voucher',
           );
       }
-      const updated = await tx.giftVoucher.updateMany({
-        where: {
-          id: voucherId,
-          cancelledAt: null,
-          balanceGrosze: { gte: input.amountGrosze },
-        },
+      // A wait for either lock can cross midnight in the salon.
+      const [voucher] = await tx.$queryRaw<
+        Pick<GiftVoucher, 'balanceGrosze' | 'validUntil' | 'cancelledAt'>[]
+      >`
+        SELECT balance_grosze AS "balanceGrosze", valid_until AS "validUntil", cancelled_at AS "cancelledAt"
+        FROM gift_voucher WHERE id = ${voucherId}::uuid AND location_id = ${locationId}::uuid
+        FOR UPDATE`;
+      if (!voucher) throw notFound('Gift voucher');
+      if (voucher.cancelledAt) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'VOUCHER_CANCELLED',
+          'The voucher was cancelled',
+        );
+      }
+      if (
+        voucher.validUntil &&
+        dateString(voucher.validUntil) < localToday(Date.now(), location.timezone)
+      ) {
+        throw new AppException(HttpStatus.CONFLICT, 'VOUCHER_EXPIRED', 'The voucher has expired');
+      }
+      if (voucher.balanceGrosze < input.amountGrosze) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'VOUCHER_BALANCE',
+          `Only ${voucher.balanceGrosze} is left on the voucher`,
+        );
+      }
+      const updated = await tx.giftVoucher.update({
+        where: { id: voucherId },
         data: { balanceGrosze: { decrement: input.amountGrosze } },
       });
-      if (updated.count === 0) return false;
       await tx.giftVoucherUse.create({
         data: {
           voucherId,
@@ -432,23 +441,8 @@ export class VouchersService {
           appointmentId: input.appointmentId ?? null,
         },
       });
-      return true;
+      return updated;
     });
-    const after = await this.prisma.giftVoucher.findUniqueOrThrow({ where: { id: voucherId } });
-    if (!taken) {
-      if (after.cancelledAt) {
-        throw new AppException(
-          HttpStatus.CONFLICT,
-          'VOUCHER_CANCELLED',
-          'The voucher was cancelled',
-        );
-      }
-      throw new AppException(
-        HttpStatus.CONFLICT,
-        'VOUCHER_BALANCE',
-        `Only ${after.balanceGrosze} is left on the voucher`,
-      );
-    }
     return this.details(after, location);
   }
 
@@ -488,10 +482,18 @@ export class VouchersService {
         data: { undoneAt: new Date(), undoneByUserId: userId },
       });
       if (marked.count === 0) return;
-      await tx.giftVoucher.update({
-        where: { id: voucherId },
+      const restored = await tx.giftVoucher.updateMany({
+        where: { id: voucherId, locationId, cancelledAt: null },
         data: { balanceGrosze: { increment: use.amountGrosze } },
       });
+      if (!restored.count) {
+        // Roll back the undo marker too if cancellation won the race.
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'VOUCHER_CANCELLED',
+          'The voucher was cancelled',
+        );
+      }
     });
     const after = await this.prisma.giftVoucher.findUniqueOrThrow({ where: { id: voucherId } });
     return this.details(after, location);

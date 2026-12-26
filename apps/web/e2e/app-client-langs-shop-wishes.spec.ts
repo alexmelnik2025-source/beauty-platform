@@ -251,7 +251,7 @@ for (const { code, tag, t, name } of locales) {
       await expect(status).toHaveText(t.shop.empty);
       await enlargeText(page);
       await expectReadable(status);
-      await page.getByRole('button', { name: t.salon.back }).click();
+      await openClientTab(page, 'home');
       stock = true;
       await entry.click();
       const marketPrice = new Intl.NumberFormat(tag).format(product.priceGrosze / 100) + ' zł';
@@ -266,6 +266,7 @@ for (const { code, tag, t, name } of locales) {
       const title = page.getByRole('heading', { name: product.name });
       await expect(title).toHaveCSS('font-size', '33.8px');
       await expectReadable(title);
+      // The list stays mounted, hidden, under the product.
       await expectReadable(
         page.getByText(marketPrice, { exact: true }).filter({ visible: true }).locator('..'),
       );
@@ -335,6 +336,11 @@ for (const { code, tag, t, name } of locales) {
       );
       await page.goto(app.url + '/b/studio?service=' + id);
       await page.getByRole('button', { name: slot.time, exact: true }).click();
+      await page.getByLabel(t.book.name, { exact: true }).fill('Anna Nowak');
+      await page.getByLabel(t.book.phone, { exact: true }).fill('600100200');
+      await page.getByRole('button', { name: t.book.next, exact: true }).click();
+      // The salon asks nothing else, so the photos are on the summary.
+      await expect(page.getByRole('heading', { name: t.book.summary, exact: true })).toBeVisible();
       await page.getByRole('button', { name: t.wishStep.photosQ }).click();
       const photos = page.getByRole('region', { name: t.wishStep.photosQ });
       const add = photos.getByRole('button', { name: t.wishStep.photosAdd });

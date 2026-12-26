@@ -110,7 +110,7 @@ test('a failed till refresh keeps the reminder and saved count for their day', a
     await expect(error).toHaveCount(0);
     await start.click();
     await till
-      .getByRole('textbox', { name: fill(pl.day.tillCounted, { currency: 'PLN' }) })
+      .getByRole('textbox', { name: fill(pl.day.tillCounted, { currency: 'zł' }) })
       .fill('25');
     await till.getByRole('button', { name: pl.day.tillSave }).click();
     await expect(till.getByTestId('till-diff')).toHaveText(pl.day.tillMatches);

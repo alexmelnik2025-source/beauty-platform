@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const date = '2026-11-24';
 const location = { id: 'salon', name: 'Salon CR', timezone: 'Europe/Warsaw', currency: 'PLN' };
@@ -110,28 +111,38 @@ test('status, barcode typing and reopening reuse visit section reads', async ({ 
     await expect(
       page.getByRole('button', { name: fill(pl.visit.coupons.useOne, { code: coupon.code }) }),
     ).toBeVisible();
-    await page.getByRole('button', { name: pl.visit.clientHere, exact: true }).click();
+    await page.getByRole('button', { name: pl.visit.markCame, exact: true }).click();
     const picker = saleSheet(page);
+    const checkout = visitCheckout(page);
+    await checkout.openProducts();
     await expect(picker.open).toBeVisible();
+    await checkout.method('voucher').click();
     await expect(page.getByTestId('visit-vouchers')).toBeVisible();
-    await page.getByTestId('tip-field').getByRole('textbox').pressSequentially('123');
+    await page.getByRole('button', { name: pl.checkout.custom, exact: true }).click();
+    await page
+      .getByRole('textbox', { name: fill(pl.visit.tip, { currency: 'zł' }), exact: true })
+      .pressSequentially('123');
     const beforeTyping = requests.length;
     await picker.open.click();
     await picker.search.pressSequentially(product.barcode);
     expect(requests.slice(beforeTyping)).toEqual([]);
     await expect(picker.search).toHaveValue(product.barcode);
     await picker.close.click();
+    await checkout.close.click();
     await page.getByRole('button', { name: pl.visit.back, exact: true }).click();
     await expect(
       page.getByRole('button', { name: '0 · ' + pl.day.waiting, exact: true }),
     ).toBeVisible();
     await open.click();
-    await expect(picker.open).toBeVisible();
     await expect(page.getByTestId('visit-to-hand')).toBeVisible();
-    await expect(page.getByTestId('visit-vouchers')).toBeVisible();
     await expect(
       page.getByRole('button', { name: fill(pl.visit.coupons.useOne, { code: coupon.code }) }),
     ).toBeVisible();
+    await checkout.openProducts();
+    await expect(picker.open).toBeVisible();
+    await checkout.method('voucher').click();
+    await expect(page.getByTestId('visit-vouchers')).toBeVisible();
+    await checkout.close.click();
     await page.getByRole('button', { name: pl.visit.back, exact: true }).click();
     await expect(
       page.getByRole('button', { name: '0 · ' + pl.day.waiting, exact: true }),
@@ -268,6 +279,7 @@ test('a late catalogue cannot replace the barcode list refreshed after handing o
       .getByRole('button', { name: pl.businessMenu.orders.confirmHand, exact: true })
       .click();
     const picker = saleSheet(page);
+    await visitCheckout(page).openProducts();
     await picker.open.click();
     await picker.search.pressSequentially(product.barcode);
     const late = page.waitForResponse('**' + base + '/products');

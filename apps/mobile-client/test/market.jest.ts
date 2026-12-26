@@ -13,10 +13,14 @@ import { emptyMarketSelection, filterMarketProducts, marketCategories } from '..
 import { marketWords, marketSummary } from '../src/screens/marketWords';
 import { MarketFilters } from '../src/screens/MarketFilters';
 
-jest.mock('react-native', () => ({ View: 'div' }));
+jest.mock('react-native', () => ({
+  View: 'div',
+  StyleSheet: { create: (styles: unknown) => styles },
+}));
 jest.mock('../src/ui', () => ({
   Button: ({ a11yLabel }: { a11yLabel: string }) => a11yLabel,
   Chip: ({ a11yLabel }: { a11yLabel: string }) => a11yLabel,
+  colors: {},
 }));
 const { renderToStaticMarkup } = jest.requireActual<{
   renderToStaticMarkup: (node: ReactElement) => string;
@@ -90,7 +94,8 @@ it.each(LOCALES)('has all Market strings and interpolation fields in %s', (local
     }),
   );
   expect(html).toContain(words.brand + ', A');
-  expect(html).toContain(words.price);
+  expect(html).toContain(words.sort);
+  expect(html).not.toContain(words.price);
   expect(html).not.toContain(words.salon);
 });
 

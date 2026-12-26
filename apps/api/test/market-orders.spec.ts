@@ -898,6 +898,85 @@ describe('personal data', () => {
     expect(JSON.stringify(await ctx.prisma.shopOrder.findMany())).not.toContain(ANNA);
   });
 
+  it('includes delivery in the total and removes the delivery details from the export on erasure', async () => {
+    await ctx.prisma.location.update({
+      where: { id: north.locationId },
+      data: { shopFulfillment: ['shipping'], shippingPriceGrosze: 1450 },
+    });
+    const contact = {
+      name: 'Anna Kowalska',
+      phone: '+48600100200',
+      street: 'Polna 2',
+      postalCode: '00-001',
+      city: 'Warszawa',
+    };
+    await ctx
+      .http()
+      .post(`/v1/client/locations/${north.slug}/shop/orders`)
+      .set(anna)
+      .send({
+        ...contact,
+        locale: 'pl',
+        country: 'PL',
+        items: [{ productId: comb.marketOfferId, quantity: 2 }],
+      })
+      .expect(201);
+    const download = async () =>
+      (await ctx.http().get('/v1/client/export').set(anna).expect(200)).body.orders;
+    expect(await download()).toMatchObject([
+      {
+        ...contact,
+        items: [{ quantity: 2, priceGrosze: 3500 }],
+        shippingGrosze: 1450,
+        totalGrosze: 8450,
+        currency: 'PLN',
+      },
+    ]);
+    await erase(north, await customer(north)).expect(200);
+    expect(await download()).toEqual([]);
+    const row = await ctx.prisma.shopOrder.findFirstOrThrow();
+    expect(row).toMatchObject({
+      phone: null,
+      street: null,
+      postalCode: null,
+      city: null,
+      totalGrosze: 8450,
+    });
+    expect(row.name).not.toBe(contact.name);
+  });
+
+  it('does not send a pending confirmation with a link to an erased part of another salon', async () => {
+    const { order } = await ordered();
+    const queued = await ctx.prisma.shopOrderMail.findFirstOrThrow({ where: { recipient: ANNA } });
+    const [kept, erased] =
+      queued.orderId === partAt(order, north).id ? [north, south] : [south, north];
+    const url = (salon: Salon) => ctx.app.get(ShippingService).url(partAt(order, salon).id);
+    expect(queued.text).toContain(url(erased));
+    await change(kept, queued.orderId, 'accepted').expect(200);
+    await erase(erased, await customer(erased)).expect(200);
+
+    ctx.mail.clear();
+    await ctx.app.get(ShippingMail).flush();
+    const messages = ctx.mail.sent.filter((mail) => mail.to === ANNA);
+    expect(messages.map((mail) => mail.text)).not.toContain(queued.text);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]!.text).toContain(url(kept));
+    expect(messages[0]!.text).not.toContain(url(erased));
+  });
+
+  it('forgets the buyer of the whole order when both companies erase at once', async () => {
+    const { order } = await ordered();
+    await ctx.app.get(ShippingMail).flush();
+    const cards = await Promise.all([customer(north), customer(south)]);
+    await Promise.all([erase(north, cards[0]).expect(200), erase(south, cards[1]).expect(200)]);
+
+    const whole = await ctx.prisma.clientOrder.findUniqueOrThrow({ where: { id: order.id } });
+    expect(whole).toMatchObject({ personId: null, idempotencyKey: null });
+    expect((await ctx.http().get('/v1/client/export').set(anna).expect(200)).body.orders).toEqual(
+      [],
+    );
+  });
+
   it('a deleted account leaves the salons’ orders without a link to it', async () => {
     await ordered();
     await ctx.prisma.person.delete({ where: { email: ANNA } });

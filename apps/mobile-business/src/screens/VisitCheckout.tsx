@@ -1,16 +1,24 @@
-import { promoLine } from '../promoCodes';
 import { useEffect, useState } from 'react';
+import { currencySign } from '../money';
 import { BackHandler, useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { AppointmentDetail, BusinessApi, Checkout, Locale } from '../api';
-import { formatPrice } from '../day';
+import { checkoutAmounts, visitDue, visitMoney, type Settlement } from '../checkout';
 import { fill, type Dictionary } from '../i18n';
+import type { PaymentMethod } from '../payment';
+import { promoLine } from '../promoCodes';
 import { parseTip, tipInput } from '../tip';
-import { checkoutAmounts } from '../checkout';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { ProductSalesSection } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
 import { VisitActionLayout } from './VisitActionLayout';
+import { VisitVoucherSection } from './VisitVoucherSection';
 
+type Method = Checkout['method'] | 'transfer' | 'other' | 'bonus';
+
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/** Everything about the payment on one screen: additions, discount, tip and how the client pays. */
 export function VisitCheckout({
   api,
   t,
@@ -19,6 +27,11 @@ export function VisitCheckout({
   visit,
   busy,
   error,
+  mayTip = true,
+  sumsKey,
+  onProducts,
+  onVouchers,
+  onCame,
   onClose,
   onPay,
 }: {
@@ -26,88 +39,112 @@ export function VisitCheckout({
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
+  /** With the newest totals of the products and vouchers. */
   visit: AppointmentDetail;
   busy: boolean;
   error?: string;
+  /** False when the server would refuse a tip saved apart from the checkout. */
+  mayTip?: boolean;
+  /** Changes when the lists behind the sums have to be read again. */
+  sumsKey?: number;
+  onProducts?: (grosze: number) => void;
+  onVouchers?: (grosze: number) => void;
+  /** Marks a visit that is still "confirmed" as "came". */
+  onCame?: () => void;
   onClose: () => void;
-  onPay: (input: Checkout) => void;
+  onPay: (settlement: Settlement) => void;
 }) {
   const w = t.checkout;
   const { fontScale } = useWindowDimensions();
-  const [payment, setPayment] = useState(false);
-  const [method, setMethod] = useState<Checkout['method']>();
+  const [method, setMethod] = useState<Method>();
+  const [restMethod, setRestMethod] = useState<PaymentMethod | null>(null);
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const [products, setProducts] = useState(visit.productsGrosze ?? 0);
   const [discount, setDiscount] = useState<string>();
   const [preset, setPreset] = useState<0 | 5 | 10 | 'custom'>(visit.tipGrosze ? 'custom' : 0);
   const [custom, setCustom] = useState(tipInput(visit.tipGrosze));
   const [cash, setCash] = useState('');
   const [code, setCode] = useState('');
+  const [partOpen, setPartOpen] = useState(false);
   const [payout, setPayout] = useState<boolean>();
-  const money = (n: number) => formatPrice(n, salon.currency, locale);
-  const pillMoney = new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency: salon.currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  });
-  const methods = {
+  const money = (n: number) => visitMoney(n, salon.currency, locale);
+  const short = (n: number) => visitMoney(n, salon.currency, locale, true);
+  const names: Record<Method, string> = {
     cash: t.visit.paymentMethods.cash,
     card: w.terminal,
     blik: 'BLIK',
+    transfer: t.visit.paymentMethods.transfer,
     voucher: w.voucher,
+    bonus: t.visit.paymentMethods.bonusy,
     mixed: w.mixed,
+    other: t.visit.paymentMethods.other,
   };
+  const came = visit.status !== 'confirmed';
   const extras = (visit.serviceOptions ?? []).filter((s) => selected.includes(s.id));
-  const price = (visit.priceGrosze ?? 0) - (visit.discountGrosze ?? 0);
-  const bonus = visit.paidBonusGrosze ?? 0;
+  const discounted = visit.discountGrosze ?? 0;
+  const price = (visit.priceGrosze ?? 0) - discounted;
+  const products = visit.productsGrosze ?? 0;
+  const locked = visit.paidBonusGrosze ?? 0;
   const voucher = visit.voucherGrosze ?? 0;
   const amounts = checkoutAmounts(
     price + extras.reduce((sum, s) => sum + s.priceGrosze, 0),
     products,
     discount ?? '',
-    bonus + voucher,
+    locked + voucher,
     preset === 'custom' ? custom : preset,
   );
   const tip = amounts.tip ?? 0;
-  const ask = tip > 0 && method !== 'cash' && !!method;
   const mixed = method === 'mixed';
+  const byBonus = method === 'bonus';
+  const plain = byBonus || method === 'transfer' || method === 'other';
+  const ask = tip > 0 && !!method && method !== 'cash' && !plain;
   const part = parseTip(cash) ?? 0;
   const invalidPart = mixed && (part <= 0 || part >= amounts.due);
+  const bonus = byBonus
+    ? Math.min(visit.availableBonusGrosze ?? 0, Math.max(0, visitDue(visit)))
+    : 0;
+  const toPay = amounts.total - bonus;
+  // The server's checkout adds services and a discount, but does not know these ways to pay.
+  const blocked =
+    plain &&
+    (selected.length > 0 || !!amounts.discount || (!mayTip && tip !== (visit.tipGrosze ?? 0)));
   const invalid =
     !amounts.validDiscount ||
     amounts.tip === null ||
-    (payment &&
-      (!method ||
-        invalidPart ||
-        (ask && payout === undefined) ||
-        (method === 'voucher' && amounts.total > 0 && !code.trim())));
-  function back() {
-    if (!busy) {
-      if (payment) setPayment(false);
-      else onClose();
-    }
-  }
+    !method ||
+    blocked ||
+    invalidPart ||
+    (ask && payout === undefined) ||
+    (byBonus && (!came || bonus <= 0 || (toPay > 0 && !restMethod))) ||
+    (method === 'voucher' && amounts.total > 0 && (partOpen || !code.trim()));
+  const showBonus = byBonus || (visit.availableBonusGrosze ?? 0) > 0 || (!came && !!visit.customer);
+  const methods = (
+    ['cash', 'card', 'blik', 'transfer', 'voucher', 'bonus', 'mixed', 'other'] as const
+  ).filter((id) => id !== 'bonus' || showBonus);
+
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!busy) {
-        if (payment) setPayment(false);
-        else onClose();
-      }
+      if (!busy) onClose();
       return true;
     });
     return () => sub.remove();
-  }, [busy, payment, onClose]);
-  function next() {
-    if (invalid || busy) return;
-    if (!payment) {
-      setPayment(true);
-      setPayout(undefined);
+  }, [busy, onClose]);
+
+  function pay() {
+    if (invalid || busy || !method) return;
+    const dueGrosze = visitDue(visit);
+    if (method === 'transfer' || method === 'other' || method === 'bonus') {
+      onPay({
+        dueGrosze,
+        method: method === 'bonus' ? (toPay > 0 ? restMethod : null) : method,
+        tipGrosze: tip,
+        ...(method === 'bonus' ? { bonusGrosze: bonus } : {}),
+      });
       return;
     }
-    if (method)
-      onPay({
+    onPay({
+      dueGrosze,
+      checkout: {
         method,
         serviceIds: selected,
         discountGrosze: amounts.discount ?? 0,
@@ -116,15 +153,14 @@ export function VisitCheckout({
         ...(mixed ? { cashGrosze: part } : {}),
         ...(ask ? { payTipNow: payout } : {}),
         ...(method === 'voucher' ? { voucherCode: code.trim() } : {}),
-      });
+      },
+    });
   }
-  function line(label: string, n: number, strong = false) {
+  function line(label: string, amount: string, strong = false) {
     return (
       <View style={s.row}>
-        <Text style={[s.text, { flexGrow: 1, flexShrink: 1, flexBasis: 88 }, strong && s.bold]}>
-          {label}
-        </Text>
-        <Text style={[s.text, strong && s.bold]}>{money(n)}</Text>
+        <Text style={[s.text, s.grow, strong && s.strong]}>{label}</Text>
+        <Text style={[s.text, strong && s.strong]}>{amount}</Text>
       </View>
     );
   }
@@ -151,72 +187,87 @@ export function VisitCheckout({
       </View>
     );
   }
+  // The server adds services, sells products and counts bonuses only for a visit that took place.
+  const needCame = (
+    <View style={{ gap: 8 }}>
+      <Text style={s.text}>{w.needCame}</Text>
+      <Button kind="secondary" label={t.visit.markCame} busy={busy} onPress={() => onCame?.()} />
+    </View>
+  );
+
   return (
     <VisitActionLayout
-      key={payment ? 'method' : 'checkout'}
       contentStyle={s.body}
       error={error ? <ErrorText>{error}</ErrorText> : null}
       action={
         <Button
-          label={money(amounts.total) + ' · ' + (payment ? w.settle : w.next)}
-          disabled={invalid}
+          label={money(toPay) + ' · ' + w.settle}
           busy={busy}
-          onPress={next}
+          disabled={invalid}
+          onPress={pay}
         />
       }
     >
       <View style={s.row}>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={t.visit.close}
           disabled={busy}
-          accessibilityLabel={payment ? t.visit.back : t.visit.close}
           style={s.close}
-          onPress={back}
+          onPress={onClose}
         >
-          <Text style={{ fontSize: 24 }}>{payment ? '‹' : '×'}</Text>
+          <Text style={{ fontSize: 24 }}>×</Text>
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Heading>{payment ? t.visit.paymentMethod : w.settle}</Heading>
+          <Heading>{w.settle}</Heading>
         </View>
       </View>
-      {!payment ? (
-        <>
-          <Card>
-            {line(visit.service.name, price, true)}
-            {visit.promoCode ? (
-              <Text style={s.text}>{promoLine(visit.promoCode, locale)}</Text>
-            ) : null}
-            <Text style={s.muted}>
-              {visit.staff.displayName} · {visit.time}
-            </Text>
-            {extras.map((item) => (
-              <View key={item.id}>{line(item.name, item.priceGrosze)}</View>
-            ))}
-          </Card>
-          <View style={s.row}>
-            <Button
-              kind="link"
-              compact
-              label={w.add}
-              expanded={adding}
-              onPress={() => setAdding(!adding)}
-            />
-            {!visit.promoCode && (
-              <Button
-                kind="link"
-                compact
-                label={w.discount}
-                onPress={() => setDiscount(discount === undefined ? '' : undefined)}
-              />
+      <Card>
+        {line(visit.service.name, short(price), true)}
+        <Text style={s.muted}>
+          {visit.staff.displayName} · {visit.time}
+        </Text>
+        {discounted > 0 ? (
+          <Text style={s.muted}>
+            {t.visit.price} {short(visit.priceGrosze ?? 0)} ·{' '}
+            {lowerFirst(
+              visit.promoCode
+                ? promoLine(visit.promoCode, locale)
+                : w.discount + ': −' + short(discounted),
             )}
-          </View>
-          {adding ? (
-            <Card>
+          </Text>
+        ) : null}
+        {extras.map((item) => (
+          <View key={item.id}>{line(item.name, short(item.priceGrosze))}</View>
+        ))}
+      </Card>
+      <View style={s.row}>
+        <Button
+          kind="link"
+          compact
+          label={w.add}
+          expanded={adding}
+          onPress={() => setAdding(!adding)}
+        />
+        {!visit.promoCode && (
+          <Button
+            kind="link"
+            compact
+            label={w.discount}
+            onPress={() => setDiscount(discount === undefined ? '' : undefined)}
+          />
+        )}
+      </View>
+      {adding ? (
+        <Card>
+          {came ? (
+            <>
               {visit.serviceOptions?.map((item) => (
                 <Button
                   key={item.id}
                   kind="secondary"
                   selected={selected.includes(item.id)}
+                  disabled={busy}
                   label={item.name + ' · ' + money(item.priceGrosze)}
                   onPress={() =>
                     setSelected(
@@ -228,128 +279,160 @@ export function VisitCheckout({
                 />
               ))}
               <ProductSalesSection
+                key={sumsKey}
                 api={api}
                 t={t}
                 locale={locale}
                 salon={salon}
                 appointmentId={visit.id}
+                visitStaffId={visit.staff.id}
                 completed
                 canChange
-                onTotal={setProducts}
+                onTotal={onProducts}
               />
-            </Card>
-          ) : null}
-          {discount !== undefined
-            ? field(
-                w.discount + ' (' + salon.currency + ')',
-                discount,
-                setDiscount,
-                !amounts.validDiscount,
-              )
-            : null}
-          <View style={{ flex: 1 }} />
-          <Text style={[s.muted, { textAlign: 'center', fontWeight: '700' }]}>
-            {fill(w.tips, { name: visit.staff.displayName })}
+            </>
+          ) : (
+            needCame
+          )}
+        </Card>
+      ) : null}
+      {discount !== undefined
+        ? field(
+            w.discount + ' (' + currencySign(salon.currency) + ')',
+            discount,
+            setDiscount,
+            !amounts.validDiscount,
+          )
+        : null}
+      <Text style={s.title}>{fill(w.tips, { name: visit.staff.displayName })}</Text>
+      <View style={s.row}>
+        {([0, 5, 10, 'custom'] as const).map((n) => {
+          const title =
+            n === 'custom' ? '…' : short(Math.round((Math.max(0, amounts.net) * n) / 100));
+          const subtitle = n === 'custom' ? w.custom : n + '%';
+          return (
+            <Pressable
+              key={n}
+              accessibilityRole="button"
+              accessibilityLabel={subtitle}
+              accessibilityState={{ selected: n === preset }}
+              aria-pressed={n === preset}
+              disabled={busy}
+              style={[s.choice, s.pill, fontScale >= 1.5 && s.largePill, n === preset && s.active]}
+              onPress={() => setPreset(n)}
+            >
+              <Text style={s.bold}>{title}</Text>
+              <Text style={s.small}>{subtitle}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {preset === 'custom'
+        ? field(
+            fill(t.visit.tip, { currency: currencySign(salon.currency) }),
+            custom,
+            setCustom,
+            amounts.tip === null,
+          )
+        : null}
+      <Text style={s.title}>{t.visit.paymentMethod}</Text>
+      <View style={s.row}>
+        {methods.map((id) => (
+          <Pressable
+            key={id}
+            accessibilityRole="button"
+            accessibilityLabel={id === 'mixed' ? `${w.mixed} (${w.mixedHint})` : names[id]}
+            disabled={busy}
+            accessibilityState={{ selected: id === method }}
+            aria-pressed={id === method}
+            style={[s.choice, fontScale >= 1.5 && s.wide, id === method && s.active]}
+            onPress={() => {
+              setMethod(id);
+              setPayout(undefined);
+            }}
+          >
+            <Text style={s.bold}>{names[id]}</Text>
+            {id === 'mixed' ? <Text style={s.small}>{w.mixedHint}</Text> : null}
+          </Pressable>
+        ))}
+      </View>
+      {mixed ? field(names.cash, cash, setCash, !!cash && invalidPart) : null}
+      {method === 'voucher' && amounts.total > 0 && !partOpen
+        ? field(w.code, code, setCode, false, true)
+        : null}
+      {locked === 0 ? (
+        // Always read: a voucher used earlier lowers the sum of any other payment too.
+        <View style={method !== 'voucher' && { display: 'none' }}>
+          <VisitVoucherSection
+            key={sumsKey}
+            api={api}
+            t={t}
+            locale={locale}
+            salon={salon}
+            appointmentId={visit.id}
+            toPayGrosze={visit.priceGrosze === null ? null : price}
+            serviceName={visit.service.name}
+            openLabel={w.partVoucher}
+            onTotal={onVouchers}
+            onOpen={setPartOpen}
+          />
+        </View>
+      ) : null}
+      {byBonus && !came ? needCame : null}
+      {byBonus && came && toPay > 0 ? (
+        <PaymentMethodPicker
+          t={t}
+          label={fill(w.rest, { amount: money(toPay) })}
+          value={restMethod}
+          onChange={setRestMethod}
+          disabled={busy}
+        />
+      ) : null}
+      {blocked ? <ErrorText>! {w.plainOnly}</ErrorText> : null}
+      {ask ? (
+        <View style={s.question}>
+          <Text style={s.strong}>
+            {fill(t.visit.tipShown, { amount: short(tip) })} · {mixed ? names.card : names[method]}
           </Text>
+          <Text style={s.text}>{fill(w.ask, { name: visit.staff.displayName })}</Text>
           <View style={s.row}>
-            {([0, 5, 10, 'custom'] as const).map((n) => {
-              const title =
-                n === 'custom'
-                  ? '…'
-                  : pillMoney.format(Math.round((Math.max(0, amounts.net) * n) / 100) / 100);
-              const subtitle = n === 'custom' ? w.custom : n + '%';
-              return (
-                <Pressable
-                  key={n}
-                  accessibilityRole="button"
-                  accessibilityLabel={subtitle}
-                  accessibilityState={{ selected: n === preset }}
-                  style={[
-                    s.choice,
-                    s.pill,
-                    fontScale >= 1.5 && s.largePill,
-                    n === preset && s.active,
-                  ]}
-                  onPress={() => setPreset(n)}
-                >
-                  <Text style={s.bold}>{title}</Text>
-                  <Text style={s.muted}>{subtitle}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          {preset === 'custom'
-            ? field(
-                fill(t.visit.tip, { currency: salon.currency }),
-                custom,
-                setCustom,
-                amounts.tip === null,
-              )
-            : null}
-          {line(t.visit.service, amounts.net)}
-          {products > 0 ? line(t.products.title, products) : null}
-          {line(w.noRevenue, tip)}
-        </>
-      ) : (
-        <>
-          <View style={s.row}>
-            {(['cash', 'card', 'blik', 'voucher', 'mixed'] as const).map((id) => (
-              <Pressable
-                key={id}
-                accessibilityRole="button"
-                disabled={busy}
-                accessibilityState={{ selected: id === method }}
-                style={[s.choice, id === method && s.active]}
-                onPress={() => {
-                  setMethod(id);
-                  setPayout(undefined);
-                }}
+            {[true, false].map((now) => (
+              <View
+                key={String(now)}
+                style={{ flexGrow: 1, flexBasis: 110, minWidth: 'auto', maxWidth: '100%' }}
               >
-                <Text style={s.bold}>{methods[id]}</Text>
-              </Pressable>
+                <Button
+                  compact
+                  kind={payout === now ? 'primary' : 'secondary'}
+                  disabled={busy}
+                  label={now ? w.now : w.later}
+                  onPress={() => setPayout(now)}
+                />
+              </View>
             ))}
           </View>
-          {mixed ? field(methods.cash, cash, setCash, !!cash && invalidPart) : null}
-          {method === 'voucher' && amounts.total > 0
-            ? field(w.code, code, setCode, false, true)
-            : null}
-          {ask ? (
-            <View style={s.question}>
-              <Text style={s.bold}>
-                {fill(t.visit.tipShown, { amount: money(tip) })} ·{' '}
-                {mixed ? methods.card : methods[method!]}
-              </Text>
-              <Text style={s.text}>{fill(w.ask, { name: visit.staff.displayName })}</Text>
-              <View style={s.row}>
-                {[true, false].map((now) => (
-                  <View key={String(now)} style={{ flexGrow: 1, flexBasis: 110 }}>
-                    <Button
-                      compact
-                      kind={payout === now ? 'primary' : 'secondary'}
-                      disabled={busy}
-                      label={now ? w.now : w.later}
-                      onPress={() => setPayout(now)}
-                    />
-                  </View>
-                ))}
-              </View>
-            </View>
-          ) : null}
-          <View style={{ flex: 1 }} />
-          {mixed ? line(methods.cash, part) : null}
-          {method
-            ? line(mixed ? methods.card : methods[method], amounts.total - (mixed ? part : 0), true)
-            : null}
-          {ask && payout ? line(w.out, -tip) : null}
-        </>
-      )}
-      {bonus > 0 ? line(t.visit.paymentMethods.bonusy, bonus) : null}
-      {voucher > 0 ? line(w.voucher, voucher) : null}
+        </View>
+      ) : null}
+      <View style={{ gap: 10 }}>
+        {line(t.visit.service, money(amounts.net))}
+        {products > 0 ? line(t.products.title, money(products)) : null}
+        {line(w.noRevenue, money(tip))}
+        {locked > 0 ? line(names.bonus, '−' + money(locked)) : null}
+        {voucher > 0 ? line(w.voucher, '−' + money(voucher)) : null}
+        {byBonus && came ? line(names.bonus, bonus > 0 ? '−' + money(bonus) : money(0)) : null}
+        {mixed && !invalidPart ? (
+          <>
+            {line(names.cash, money(part))}
+            {line(names.card, money(amounts.total - part))}
+          </>
+        ) : null}
+        {ask && payout ? line(w.out, '−' + money(tip)) : null}
+      </View>
     </VisitActionLayout>
   );
 }
 const s = StyleSheet.create({
-  body: { padding: 16, flexGrow: 1, gap: 14 },
+  body: { padding: 16, flexGrow: 1, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   close: {
     borderRadius: 24,
@@ -359,30 +442,37 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  text: { maxWidth: '100%', fontSize: 15, color: colors.ink },
+  title: { fontSize: 16, fontWeight: '700', color: colors.ink },
+  text: { maxWidth: '100%', fontSize: 16, color: colors.ink },
+  grow: { flexGrow: 1, flexShrink: 1, flexBasis: 88 },
+  strong: { maxWidth: '100%', fontSize: 16, color: colors.ink, fontWeight: '700' },
   bold: {
     maxWidth: '100%',
-    fontSize: 15,
+    fontSize: 16,
     color: colors.ink,
-    fontWeight: '700',
+    fontWeight: '600',
     textAlign: 'center',
   },
-  muted: { maxWidth: '100%', fontSize: 13, color: colors.muted },
+  small: { maxWidth: '100%', fontSize: 14, color: colors.muted, textAlign: 'center' },
+  muted: { maxWidth: '100%', fontSize: 15, color: colors.muted },
   choice: {
     flexGrow: 1,
     flexBasis: '45%',
     maxWidth: '100%',
+    // A word that does not fit half of a small screen moves the button to its own row.
+    minWidth: 'auto',
     backgroundColor: colors.card,
     borderColor: colors.line,
     borderWidth: 2,
-    borderRadius: 18,
-    padding: 10,
-    minHeight: 56,
+    borderRadius: 16,
+    padding: 6,
+    minHeight: 48,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  pill: { flexBasis: '21%', paddingHorizontal: 3, minWidth: 'auto' },
+  pill: { flexBasis: '21%', paddingHorizontal: 3, minHeight: 56 },
   largePill: { flexBasis: '45%' },
+  wide: { flexBasis: '100%' },
   active: { borderColor: colors.ink },
   field: {
     borderRadius: 12,

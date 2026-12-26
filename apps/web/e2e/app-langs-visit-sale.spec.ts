@@ -17,6 +17,7 @@ import { ru } from '../../mobile-business/src/locales/ru';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const productName = 'Professional UltraRestorativeColourProtectionConditioner for long hair';
 const supplier = 'Laboratorium Profesjonalnej Pielęgnacji Włosów i Skóry Głowy';
@@ -166,7 +167,7 @@ for (const [locale, t] of [
       const { refresh, owner, base, visitId } = await seedSale(request);
       const p = t.products;
       const money = (grosze: number) =>
-        new Intl.NumberFormat(locale, {
+        new Intl.NumberFormat('pl-PL', {
           style: 'currency',
           currency: 'PLN',
         }).format(grosze / 100);
@@ -182,6 +183,8 @@ for (const [locale, t] of [
         await expect(page.locator('html')).toHaveAttribute('lang', locale.split('-')[0]!);
         await stepCalendarDay(page, -1);
         await page.getByRole('button', { name: /Jan Nowak/ }).click();
+        const checkout = visitCheckout(page, locale.split('-')[0] as 'en' | 'uk' | 'ru');
+        await checkout.openProducts();
         const sales = page.getByTestId('visit-products');
         const title = sales.getByRole('heading');
         await expect(title).toHaveText(p.sold.toUpperCase());
@@ -215,22 +218,19 @@ for (const [locale, t] of [
         await picker.close.click();
         await expectFits(sales);
 
-        const group = page.getByRole('radiogroup', { name: t.visit.paymentMethod, exact: true });
-        await expect(
-          group.getByRole('radio', { name: t.visit.paymentMethods.bonusy, exact: true }),
-        ).toHaveCount(0);
+        await expect(checkout.method('bonus')).toHaveCount(0);
         for (const method of PAYMENT_METHODS) {
-          await expect(
-            group.getByRole('radio', { name: t.visit.paymentMethods[method], exact: true }),
-          ).not.toBeChecked();
+          await expect(checkout.method(method)).not.toHaveAttribute('aria-pressed', 'true');
         }
-        const transfer = group.getByRole('radio', { name: t.visit.paymentMethods.transfer });
+        const transfer = checkout.method('transfer');
         await transfer.click();
-        await expect(transfer).toBeChecked();
-        await expectFits(group);
-        await button(t.visit.markPaid).click();
+        await expect(transfer).toHaveAttribute('aria-pressed', 'true');
+        await expectFits(transfer.locator('..'));
+        await checkout.pay.click();
         await expect(
-          page.getByText(`✓ ${t.visit.paid} · ${t.visit.paymentMethods.transfer}`, { exact: true }),
+          page.getByText(`✓ ${t.visit.paid} · ${t.visit.paymentMethods.transfer.toLowerCase()}`, {
+            exact: true,
+          }),
         ).toBeVisible();
         const visit = await json<{ paymentMethod: string }>(
           await request.get(`${base}/appointments/${visitId}`, { headers: owner }),

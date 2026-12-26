@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
-import { api, ApiError } from '@/lib/api';
+import { useRef, useState } from 'react';
+import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
-import type { Product, Stocktake } from '@/lib/types';
+import type { Product, ProductList, Stocktake } from '@/lib/types';
 import { FieldError } from '../ui';
 
 /** "" → null (not counted now), "12" → 12; anything else → undefined (wrong). */
@@ -40,11 +40,17 @@ export function StocktakePanel({
 }) {
   const { t } = useI18n();
   const p = t.products;
+  // A refresh of the parent list must not turn untouched defaults into corrections.
+  const [baseline, setBaseline] = useState(
+    () => new Map(products.map((x) => [x.id, x.stockQuantity])),
+  );
+  const [conflicts, setConflicts] = useState<string[]>([]);
   const [counts, setCounts] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       products.map((x) => [x.id, x.stockQuantity === null ? '' : String(x.stockQuantity)]),
     ),
   );
+  const retry = useRef<{ signature: string; key: string } | null>(null);
   const [busy, setBusy] = useState(false);
   /**
    * Task 811 (owner's rule: errors where the action is): a refused "Zapisz inwentaryzację" is
@@ -59,7 +65,10 @@ export function StocktakePanel({
   /** Task 721: "Zapisz inwentaryzację" pressed with nothing changed — said under the first field. */
   const [same, setSame] = useState(false);
 
-  const parsed = products.map((x) => ({ product: x, count: parseCount(counts[x.id] ?? '') }));
+  const parsed = products.map((x) => ({
+    product: { ...x, stockQuantity: baseline.get(x.id) ?? null },
+    count: parseCount(counts[x.id] ?? ''),
+  }));
   const changes = parsed.flatMap(({ product, count }) =>
     typeof count === 'number' && count !== product.stockQuantity
       ? [{ productId: product.id, quantity: count }]
@@ -68,13 +77,14 @@ export function StocktakePanel({
 
   const sameId = same && changes.length === 0 ? parsed[0]?.product.id : undefined;
   const bad = (id: string, value: number | null | undefined) =>
-    value === undefined || serverWrong.includes(id) || id === sameId;
+    value === undefined || conflicts.includes(id) || serverWrong.includes(id) || id === sameId;
 
   async function save() {
     // Task 721 (owner's rule: errors at the field): the button is not silently off — a wrong number
     // or no difference at all sends the cursor to the field that says so.
     const first =
-      parsed.find((r) => r.count === undefined) ?? (changes.length === 0 ? parsed[0] : null);
+      parsed.find((r) => r.count === undefined || conflicts.includes(r.product.id)) ??
+      (changes.length === 0 ? parsed[0] : null);
     if (first) {
       if (changes.length === 0 && first.count !== undefined) setSame(true);
       document.getElementById(`stocktake-${first.product.id}`)?.focus();
@@ -84,9 +94,26 @@ export function StocktakePanel({
     setError('');
     setServerWrong([]);
     try {
+      const { products: latest } = await api<ProductList>(base + '/products');
+      const stock = new Map(latest.map((x) => [x.id, x.stockQuantity]));
+      const stale = changes.filter(
+        ({ productId }) => stock.get(productId) !== baseline.get(productId),
+      );
+      if (stale.length) {
+        const next = new Map(baseline);
+        for (const { productId } of stale) next.set(productId, stock.get(productId) ?? null);
+        setBaseline(next);
+        setConflicts(stale.map((x) => x.productId));
+        document.getElementById('stocktake-' + stale[0]!.productId)?.focus();
+        return;
+      }
+      const signature = JSON.stringify([base, changes]);
+      if (retry.current?.signature !== signature)
+        retry.current = { signature, key: newIdempotencyKey() };
       onSaved(
         await api<Stocktake>(`${base}/products/stocktake`, {
           method: 'POST',
+          idempotencyKey: retry.current.key,
           body: { counts: changes },
         }),
       );
@@ -126,6 +153,7 @@ export function StocktakePanel({
             <span className="commission-row__input">
               <input
                 id={`stocktake-${x.id}`}
+                readOnly={busy}
                 inputMode="numeric"
                 aria-label={p.stocktakeCount.replace('{name}', x.name)}
                 aria-invalid={bad(x.id, count) || undefined}
@@ -133,6 +161,7 @@ export function StocktakePanel({
                 placeholder="—"
                 value={counts[x.id] ?? ''}
                 onChange={(e) => {
+                  setConflicts(conflicts.filter((id) => id !== x.id));
                   setCounts({ ...counts, [x.id]: e.target.value });
                   setServerWrong(serverWrong.filter((id) => id !== x.id));
                   setSame(false);
@@ -151,11 +180,13 @@ export function StocktakePanel({
             <FieldError
               id={`stocktake-${x.id}-error`}
               text={
-                x.id === sameId && count !== undefined
-                  ? p.stocktakeSame
-                  : bad(x.id, count)
-                    ? fill(t.guard.numberRange, { min: '0', max: '100 000' })
-                    : undefined
+                conflicts.includes(x.id)
+                  ? p.stockChanged
+                  : x.id === sameId && count !== undefined
+                    ? p.stocktakeSame
+                    : bad(x.id, count)
+                      ? fill(t.guard.numberRange, { min: '0', max: '100 000' })
+                      : undefined
               }
             />
           </li>

@@ -240,16 +240,29 @@ test('permission drafts restore a category and keep member exceptions separate',
 
   const edit = (member: string) => button(page, r.change + ': ' + member);
   const allow = page.getByRole('radio', { name: r.names.viewClientContacts + ': ' + r.allow });
-  await edit('Anna').click();
+  const openTuning = async (member: string) => {
+    await edit(member).click();
+    await button(page, r.tune).click();
+  };
+  // "Ustaw osobno" → the person → the list.
+  const backToList = async () => {
+    await button(page, r.back).click();
+    await button(page, r.back).click();
+  };
+  await openTuning('Anna');
   await allow.click();
+  await backToList();
   await button(page, r.back).click();
   await openRights();
+  await openTuning('Anna');
   await expect(allow).toBeChecked();
-  await edit('Ola').click();
+  await backToList();
+  await openTuning('Ola');
   await expect(allow).not.toBeChecked();
-  await edit('Anna').click();
+  await backToList();
+  await openTuning('Anna');
   await expect(allow).toBeChecked();
   await button(page, r.cancel).click();
-  await edit('Anna').click();
+  await openTuning('Anna');
   await expect(allow).not.toBeChecked();
 });

@@ -1,10 +1,11 @@
-import { pickupWords } from '../../mobile-client/src/screens/pickupWords';
+import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { cartText, marketText } from '../../mobile-client/src/shop';
 import { enlargeText } from './app-audit-client-fixture';
 import { openClientTab } from './client-tabs';
 import {
+  cartTime,
   recentMarketSalons,
   salonStock,
   cartSlot,
@@ -77,8 +78,12 @@ async function readable(locator: Locator) {
   await locator.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
   await expect(locator).toBeInViewport({ ratio: 0.99 });
   const box = (await locator.boundingBox())!;
-  const tabs = (await locator.page().getByRole('tablist').boundingBox())!;
-  expect(box.y + box.height).toBeLessThanOrEqual(tabs.y + 1);
+  // The open basket covers the tabs, and its button is pinned to the bottom of the screen.
+  const page = locator.page();
+  const bottom = (await page.getByRole('dialog').count())
+    ? page.viewportSize()!.height
+    : (await page.getByRole('tablist').boundingBox())!.y;
+  expect(box.y + box.height).toBeLessThanOrEqual(bottom + 1);
   const clipped = await locator.evaluate((el) => {
     const box = el.getBoundingClientRect();
     const range = document.createRange();
@@ -127,6 +132,7 @@ for (const locale of ['pl', 'ru'] as const) {
           const t = DICTIONARIES[locale];
           const market = marketText[locale];
           const cart = cartText[locale];
+          const words = basketParts[locale];
           await mockShop(page, locale);
           const ordered: string[] = [];
           let failOnce = count === 3;
@@ -168,23 +174,25 @@ for (const locale of ['pl', 'ru'] as const) {
           for (const item of items)
             await button(market.add + ': ' + item.name + ', ' + salon.name).click();
           await button(market.cart + ', ' + count).click();
-          await readable(sheet.getByLabel(cart.count + ': ' + count));
-          const total = text(cart.total).locator('..');
+          const total = text(words.atSalon).locator('..');
           await expect(total).toContainText(count === 1 ? '15 zł' : '90 zł');
           await readable(total);
-          await readable(text(cart.payment));
           for (const item of items) {
             await readable(text(item.name));
             await usable(button(market.remove + ': ' + item.name + ', ' + salon.name));
           }
           await noDelivery(page);
-          await readable(text(cart.pickup));
-          await usable(button(cart.when));
+          // With a single way to receive the order there is nothing to choose.
+          await expect(text(cart.pickup)).toHaveCount(0);
+          await usable(cartTime(page, locale));
+          await usable(button(words.chooseTime));
+          await expect(button(words.chooseTime)).toBeDisabled();
+          await expect(button(words.chooseTime)).toBeInViewport({ ratio: 1 });
           await usable(button(cart.close));
-          await chooseCartSlot(page, cart.when);
+          await chooseCartSlot(page, locale);
           for (const item of items) await readable(text(item.name));
           await noDelivery(page);
-          const submit = button(pickupWords[locale].submit);
+          const submit = button(words.order);
           await usable(submit);
           await submit.click();
           if (count === 3) {
@@ -205,7 +213,7 @@ for (const locale of ['pl', 'ru'] as const) {
           expect(ordered.sort()).toEqual(items.map((item) => item.id).sort());
           await button(market.cart).click();
           await readable(page.getByRole('status').filter({ hasText: market.empty }));
-          await expect(text(cart.pickup)).toHaveCount(0);
+          await expect(cartTime(page, locale)).toHaveCount(0);
           await expect(submit).toHaveCount(0);
           await noDelivery(page);
         });

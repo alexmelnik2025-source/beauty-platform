@@ -143,7 +143,7 @@ for (const width of [320, 390]) {
       await expect(filter).toHaveAccessibleName(/Wszyscy/);
       await expect(columns).toHaveCount(4);
       await page.getByText('Klient 4', { exact: true }).click();
-      await expect(page.getByText('Bez specjalisty', { exact: true })).toBeVisible();
+      await expect(page.getByText(/· Bez specjalisty$/)).toBeVisible();
       await expect(grid).toHaveCount(0);
     });
   });

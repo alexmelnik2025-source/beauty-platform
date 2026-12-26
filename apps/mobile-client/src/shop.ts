@@ -384,133 +384,67 @@ export type SellerOrder = ReturnType<typeof sellerOrder>;
 
 export const cartText = {
   pl: {
-    count: 'Liczba produktów',
     pickup: 'Odbiór w punkcie',
-    seller: 'Sprzedawca',
     address: 'Adres dostawy',
-    addAddress: 'Dodaj adres',
-    forCourier: 'Dla kuriera',
-    method: 'Jak odebrać',
-    point: 'Punkt odbioru',
     when: 'Kiedy odbiorę',
-    payment: 'Płatność na miejscu',
-    products: 'Produkty',
     collection: 'Odbiór',
-    free: 'bezpłatnie',
     delivery: 'Dostawa',
     total: 'Razem',
-    ship: 'Zamów z dostawą',
-    noVisit: 'Wizyta nie jest potrzebna',
     close: 'Zamknij koszyk',
     increase: 'Zwiększ ilość',
     decrease: 'Zmniejsz ilość',
   },
   en: {
-    count: 'Items',
     pickup: 'Pickup at a collection point',
-    seller: 'Seller',
     address: 'Delivery address',
-    addAddress: 'Add address',
-    forCourier: 'For the courier',
-    method: 'How to receive your order',
-    point: 'Pickup point',
     when: 'When to pick up',
-    payment: 'Pay on pickup',
-    products: 'Products',
     collection: 'Pickup',
-    free: 'free',
     delivery: 'Delivery',
     total: 'Total',
-    ship: 'Order with delivery',
-    noVisit: 'No appointment needed',
     close: 'Close basket',
     increase: 'Increase quantity',
     decrease: 'Decrease quantity',
   },
   uk: {
-    count: 'Кількість товарів',
     pickup: 'Забрати в пункті',
-    seller: 'Продавець',
     address: 'Адреса доставки',
-    addAddress: 'Додати адресу',
-    forCourier: 'Для кур’єра',
-    method: 'Як отримати',
-    point: 'Пункт видачі',
     when: 'Коли заберу',
-    payment: 'Оплата на місці',
-    products: 'Товари',
     collection: 'Самовивіз',
-    free: 'безкоштовно',
     delivery: 'Доставка',
     total: 'Разом',
-    ship: 'Замовити з доставкою',
-    noVisit: 'Запис на візит не потрібен',
     close: 'Закрити кошик',
     increase: 'Збільшити кількість',
     decrease: 'Зменшити кількість',
   },
   ru: {
-    count: 'Количество товаров',
     pickup: 'Забрать в пункте',
-    seller: 'Продавец',
     address: 'Адрес доставки',
-    addAddress: 'Добавить адрес',
-    forCourier: 'Для курьера',
-    method: 'Как получить',
-    point: 'Пункт выдачи',
     when: 'Когда заберу',
-    payment: 'Оплата на месте',
-    products: 'Товары',
     collection: 'Получение',
-    free: 'бесплатно',
     delivery: 'Доставка',
     total: 'Итого',
-    ship: 'Заказать с доставкой',
-    noVisit: 'Запись на визит не нужна',
     close: 'Закрыть корзину',
     increase: 'Увеличить количество',
     decrease: 'Уменьшить количество',
   },
   tr: {
-    count: 'Ürün sayısı',
     pickup: 'Teslim noktasından al',
-    seller: 'Satıcı',
     address: 'Teslimat adresi',
-    addAddress: 'Adres ekle',
-    forCourier: 'Kurye için',
-    method: 'Teslim şekli',
-    point: 'Teslim noktası',
     when: 'Ne zaman alacağım',
-    payment: 'Yerinde ödeme',
-    products: 'Ürünler',
     collection: 'Teslim alma',
-    free: 'ücretsiz',
     delivery: 'Teslimat',
     total: 'Toplam',
-    ship: 'Teslimatla sipariş ver',
-    noVisit: 'Randevu gerekmez',
     close: 'Sepeti kapat',
     increase: 'Adedi artır',
     decrease: 'Adedi azalt',
   },
   sq: {
-    count: 'Numri i produkteve',
     pickup: 'Tërheqje në pikë',
-    seller: 'Shitësi',
     address: 'Adresa e dërgesës',
-    addAddress: 'Shto adresë',
-    forCourier: 'Për korrierin',
-    method: 'Si ta marr',
-    point: 'Pika e tërheqjes',
     when: 'Kur do ta marr',
-    payment: 'Pagesë në vend',
-    products: 'Produktet',
     collection: 'Tërheqja',
-    free: 'falas',
     delivery: 'Dërgesa',
     total: 'Gjithsej',
-    ship: 'Porosit me dërgesë',
-    noVisit: 'Nuk nevojitet takim',
     close: 'Mbyll shportën',
     increase: 'Rrit sasinë',
     decrease: 'Ul sasinë',
@@ -518,23 +452,12 @@ export const cartText = {
 } satisfies Record<
   Locale,
   Record<
-    | 'count'
     | 'pickup'
-    | 'seller'
-    | 'method'
-    | 'point'
     | 'address'
-    | 'addAddress'
-    | 'forCourier'
     | 'when'
-    | 'payment'
-    | 'products'
     | 'collection'
-    | 'free'
     | 'delivery'
     | 'total'
-    | 'ship'
-    | 'noVisit'
     | 'close'
     | 'increase'
     | 'decrease',

@@ -67,6 +67,10 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   completed: boolean;
   visitStaffId?: string;
   placeUsedProducts?: (card: ReactNode) => void;
+  /** Before the visit starts: only products already marked, no empty card. */
+  hideEmptyUsed?: boolean;
+  /** The visit shows only the total; the list with its buttons is elsewhere. */
+  totalOnly?: boolean;
   onTotal?: (value: number) => void;
 }) {
   const { api, t, salon, appointmentId, canChange } = props;
@@ -283,7 +287,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
           />
         </View>
       )}
-      {canChange && products.length > 0 && (
+      {canChange && products.length > 0 && (usedProducts.length > 0 || !props.hideEmptyUsed) && (
         <UsedProductsCard place={props.placeUsedProducts}>
           <Text role="heading" style={styles.usedTitle}>
             {words.title}
@@ -394,7 +398,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
           {!pickerOpen && usedError ? <ErrorText>{usedError}</ErrorText> : null}
         </UsedProductsCard>
       )}
-      {props.completed && (
+      {props.completed && !props.totalOnly && (
         <View style={{ gap: 6 }} testID="visit-products">
           <ProductSalesHeading sales={sales} money={money} labels={p} />
           {sales.sales.map((s) => (

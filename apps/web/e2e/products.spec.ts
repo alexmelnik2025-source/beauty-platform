@@ -1,4 +1,6 @@
+import { checkScanRetry } from './stock-retries';
 import { saleSheet } from './sale-sheet';
+import { visitCheckout } from './visit-checkout';
 import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
@@ -478,6 +480,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   await codeSold.scrollIntoViewIfNeeded();
   await shot(page, '524-owner-sale-by-code');
   await shot(page, '673-visit-product-code-error');
+  await checkScanRetry(page);
   await page.keyboard.press('Escape');
   await page.goto('/pl/app/shop');
   await openRow('Pomada matowa');
@@ -876,6 +879,9 @@ test('the owner sells a product at a visit; the report counts it apart', async (
       await app.waitForTimeout(800);
     }
     await jan.click();
+    // The visit shows the sum of the products; the list and the sale are in "Rozlicz".
+    const appCheckout = visitCheckout(app);
+    await appCheckout.openProducts();
     const appSold = app.getByTestId('visit-products');
     await expect(appSold).toContainText(/Pomada matowa × 2/);
     const picker = saleSheet(app);
@@ -902,6 +908,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await expect(picker.sheet.getByRole('status')).toContainText('Nic nie znaleziono');
     await picker.close.click();
     await expect(appSold).toContainText(/PRODUKTY: 128,50\s*zł/);
+    await appCheckout.close.click();
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await openBusinessMenu(app, 'Raporty');
     await app.getByRole('button', { name: 'Własny', exact: true }).click();

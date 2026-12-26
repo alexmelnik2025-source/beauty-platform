@@ -90,7 +90,7 @@ export const switchTouchTarget = Platform.select({
   default: { minHeight: 44, minWidth: 44 },
 });
 
-// Only the Market root's back button receives the route's back action.
+// Only the Market root receives the route's back action.
 export const MarketRootContext = createContext<{
   back: () => void;
   setMounted: (mounted: boolean) => void;
@@ -103,6 +103,12 @@ function useMarketRootButton(action: () => void) {
     mark?.(true);
     return () => mark?.(false);
   }, [mark]);
+}
+
+/** Marks the Market root for the tab swipe when the screen shows no back button. */
+export function MarketRootMark({ back }: { back: () => void }) {
+  useMarketRootButton(back);
+  return null;
 }
 
 export function Button(props: {
@@ -166,6 +172,8 @@ export function Chip(props: {
   a11yLabel?: string;
   pressed: boolean;
   compact?: boolean;
+  /** Normal text with narrower sides, for a row where several must fit. */
+  tight?: boolean;
   expanded?: boolean;
   disabled?: boolean;
   onPress: () => void;
@@ -186,6 +194,7 @@ export function Chip(props: {
       style={[
         styles.chip,
         props.compact && styles.compactChip,
+        props.tight && styles.tightChip,
         props.pressed && styles.chipOn,
         props.disabled && { opacity: 0.6 },
       ]}
@@ -335,6 +344,7 @@ const styles = StyleSheet.create({
   },
   compactChip: { paddingHorizontal: 7, paddingVertical: 4 },
   compactChipText: { fontSize: 12 },
+  tightChip: { paddingHorizontal: 9 },
   invalid: { borderColor: colors.danger, borderWidth: 1 },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipText: { color: colors.ink, fontSize: 14, fontWeight: '600' },

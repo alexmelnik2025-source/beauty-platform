@@ -275,6 +275,7 @@ test('catalog, filters, full product name and offers fit at 200%', async ({ page
   await tap(button(page, w.save + ': ' + name));
   await expect(button(page, w.unsave + ': ' + name)).toBeVisible();
   await fits(page.getByText(name, { exact: true }));
+  await tap(button(page, t.shop.all));
   await tap(button(page, w.filters));
   await fits(page.getByText(w.available, { exact: true }));
   await tap(page.getByRole('switch', { name: w.available }));

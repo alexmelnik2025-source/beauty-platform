@@ -9,6 +9,7 @@ import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 async function json<T>(response: APIResponse): Promise<T> {
   await expect(response).toBeOK();
@@ -127,7 +128,7 @@ for (const locale of locales) {
         const name = 'Pomada JJ',
           price = 1739;
         const money = (grosze: number) =>
-          new Intl.NumberFormat(locale, { style: 'currency', currency: 'PLN' }).format(
+          new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(
             grosze / 100,
           );
         const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -208,10 +209,13 @@ for (const locale of locales) {
         const total = (n: number) =>
           expect(sales.getByRole('heading')).toHaveText(fill(p.soldTotal, { amount: money(n) }));
         const picker = saleSheet(page, locale);
+        const checkout = visitCheckout(page, locale);
+        await checkout.openProducts();
         await picker.open.click();
         await submit(named(p.addSaleFor), visitPath + '/products');
         await total(price);
         await picker.close.click();
+        await checkout.close.click();
         await checkpoint(8, 0, price);
 
         const used = page.getByTestId('visit-used-products');
@@ -229,15 +233,19 @@ for (const locale of locales) {
         const hand = page.getByTestId('visit-to-hand');
         await expect(hand).toContainText(fill(p.toHandTotal, { amount: money(2 * price) }));
         // Six free pieces are plenty, so the sheet says nothing about the stock.
+        await checkout.openProducts();
         await picker.open.click();
         await expect(picker.product(name)).toBeEnabled();
         await expect(picker.product(name)).toHaveText(name + money(price));
         await picker.close.click();
+        await checkout.close.click();
         await checkpoint(8, 2, price);
         await button(named(p.toHandGiveFor)).click();
         await button(o.confirmHand).click();
         await expect(hand).toContainText(p.toHandHanded);
+        await checkout.openProducts();
         await total(3 * price);
+        await checkout.close.click();
         await checkpoint(6, 0, 3 * price);
 
         await reserve(clientPath(salon.next), 3);

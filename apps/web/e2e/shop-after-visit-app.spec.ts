@@ -198,6 +198,11 @@ test('"Czym Cię stylizowaliśmy" in the client app (task Q3, screen C)', async 
   const inviteToken = /\/invite\/(\S+)/.exec(invitation.text)![1]!;
   const staffAuth = await verifiedUser(request, SPECIALIST, 'Ilya');
   await json(await request.post(`/v1/invitations/${inviteToken}/accept`, { headers: staffAuth }));
+  // The products used are marked from the start of the visit on: it took place four days ago.
+  sql(
+    `UPDATE appointment SET status = 'completed', start_at = start_at - interval '4 days', end_at = end_at - interval '4 days', blocked_until = blocked_until - interval '4 days' WHERE id = '${id}';
+     UPDATE appointment_access_token SET expires_at = now() + interval '7 days' WHERE appointment_id = '${id}'`,
+  );
   const businessApp = await serveApp('mobile-business');
   try {
     const phone = await browser.newPage({
@@ -216,8 +221,9 @@ test('"Czym Cię stylizowaliśmy" in the client app (task Q3, screen C)', async 
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
     const localDate = (date: Date) =>
       new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(date);
-    if (localDate(new Date(free.slots[0]!.start)) !== localDate(new Date()))
-      await stepCalendarDay(phone, 1);
+    const visitDay = localDate(new Date(Date.parse(free.slots[0]!.start) - 4 * 86_400_000));
+    const daysBack = (Date.parse(localDate(new Date())) - Date.parse(visitDay)) / 86_400_000;
+    for (let back = 0; back < daysBack; back++) await stepCalendarDay(phone, -1);
     await phone
       .getByRole('button', { name: /Anna Kowalska/ })
       .first()
@@ -236,10 +242,6 @@ test('"Czym Cię stylizowaliśmy" in the client app (task Q3, screen C)', async 
     businessApp.server.close();
   }
 
-  sql(
-    `UPDATE appointment SET status = 'completed', start_at = start_at - interval '4 days', end_at = end_at - interval '4 days', blocked_until = blocked_until - interval '4 days' WHERE id = '${id}';
-     UPDATE appointment_access_token SET expires_at = now() + interval '7 days' WHERE appointment_id = '${id}'`,
-  );
   const clientApp = await serveApp('mobile-client');
   try {
     const phone = await browser.newContext({
@@ -295,12 +297,11 @@ test('"Czym Cię stylizowaliśmy" in the client app (task Q3, screen C)', async 
       .getByRole('button', { name: /^\d{2}:\d{2}$/ })
       .first()
       .click();
+    await app.getByRole('button', { name: 'Pomiń', exact: true }).click();
     const editContact = app.getByRole('button', { name: 'Zmień', exact: true });
     await expect(editContact).toBeVisible();
     await expect(editContact.locator('..').getByText(CLIENT, { exact: true })).toBeVisible();
     await expect(app.getByRole('button', { name: 'Wyślij kod' })).toHaveCount(0);
-    await app.getByRole('button', { name: 'Dalej', exact: true }).click();
-    await app.getByRole('button', { name: 'Pomiń', exact: true }).click();
     await app.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(app.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     await shot(app, 'Q3-C-app-booked');

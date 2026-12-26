@@ -1,4 +1,5 @@
 import type { AppointmentDetail, Locale, PromoCodeList, PromoTerms } from './api';
+import { currencySign, moneyLocale } from './money';
 import { amountDigits } from './day';
 import { promoWords } from './promoWords';
 import { parseTip, tipInput } from './tip';
@@ -32,8 +33,10 @@ export function promoTerms(
 }
 
 export function promoMoney(grosze: number, currency: string, locale: Locale) {
-  const amount = new Intl.NumberFormat(locale, amountDigits(grosze)).format(grosze / 100);
-  return amount + ' ' + (currency === 'PLN' ? 'zł' : currency);
+  const amount = new Intl.NumberFormat(moneyLocale(currency, locale), amountDigits(grosze)).format(
+    grosze / 100,
+  );
+  return amount + ' ' + currencySign(currency);
 }
 
 export function promoLine(promo: NonNullable<AppointmentDetail['promoCode']>, locale: Locale) {

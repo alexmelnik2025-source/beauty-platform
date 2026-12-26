@@ -1,4 +1,5 @@
 import { readRates, saveRates, type TeamRatesData } from '../rateStepsApi';
+import { currencySign, moneyLocale } from '../money';
 import { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -219,10 +220,14 @@ function RateSheet({
     const amount =
       rate === undefined || (rate === null && field === 'commissionPercent')
         ? '—'
-        : new Intl.NumberFormat(locale, amountDigits(pay)).format(pay / 100) + ' ' + salon.currency;
+        : new Intl.NumberFormat(moneyLocale(salon.currency, locale), amountDigits(pay)).format(
+            pay / 100,
+          ) +
+          ' ' +
+          currencySign(salon.currency);
     return (
       <Text key={field} style={styles.caption}>
-        {fill(label, { price: price + ' ' + salon.currency })}{' '}
+        {fill(label, { price: price + ' ' + currencySign(salon.currency) })}{' '}
         <Text style={styles.amount}>{amount}</Text>
       </Text>
     );

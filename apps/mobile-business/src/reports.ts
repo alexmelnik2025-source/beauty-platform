@@ -1,4 +1,5 @@
 import type { BusinessApi, SalonReport, StaffCommissions } from './api';
+import { moneyLocale } from './money';
 import { addDays } from './day';
 import { rateFields } from './commissions';
 import { OfflineError } from './network';
@@ -46,7 +47,10 @@ const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as co
 
 /** Reuse the currency formatter for every amount in a report. */
 export function reportMoney(currency: string, locale: keyof typeof INTL_LOCALE) {
-  const formatter = new Intl.NumberFormat(INTL_LOCALE[locale], { style: 'currency', currency });
+  const formatter = new Intl.NumberFormat(moneyLocale(currency, INTL_LOCALE[locale]), {
+    style: 'currency',
+    currency,
+  });
   return (grosze: number) => {
     // At very large totals even an integer number of grosze can lose a cent when divided by 100.
     if (Number.isSafeInteger(grosze) && Math.abs(grosze) >= 2 ** 52) {

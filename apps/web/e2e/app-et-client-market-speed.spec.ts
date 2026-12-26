@@ -51,7 +51,7 @@ for (const width of [320, 390]) {
       await expect(heart('Serum')).toBeVisible();
       const stock = ['/v1/public/locations/studio/products'];
       expect(requests).toEqual(stock);
-      await button(pl.shop.more).click();
+      await button(pl.shop.all).click();
       await expect(button(pl.shop.more)).toHaveCount(0);
       await heart('Spray').scrollIntoViewIfNeeded();
       for (const { name } of products) await expect(heart(name)).toHaveCount(1);
@@ -60,7 +60,9 @@ for (const width of [320, 390]) {
       await expect(heart('Oil')).toHaveCount(0);
       await expect(heart('Mask')).toBeVisible();
       expect(requests).toEqual(stock);
-      await button(words.available).click();
+      await button(words.filters).click();
+      await page.getByRole('switch', { name: words.available }).click();
+      await page.getByRole('button', { name: /^Pokaż 6 / }).click();
       await expect(heart('Mask')).toHaveCount(0);
       expect(requests).toEqual(stock);
       const search = page.getByRole('searchbox', { name: pl.shop.search });

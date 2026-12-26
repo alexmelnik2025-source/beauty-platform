@@ -54,7 +54,7 @@ test('creates an uncategorized service with no staff after correcting both field
   await expectAuditTextFits(page.getByRole('status').filter({ hasText: u.none }));
   await button(page, u.addService).click();
   await field(page, u.name).fill(name);
-  const price = field(page, fill(u.price, { currency: 'PLN' }));
+  const price = field(page, fill(u.price, { currency: 'zł' }));
   const duration = field(page, u.duration);
   await price.fill('10,0 5');
   await duration.fill('0');

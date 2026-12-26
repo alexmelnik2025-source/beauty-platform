@@ -316,20 +316,27 @@ fieldset.field > legend {
 .auth-page {
   min-height: 100dvh;
   display: grid;
+  /* The column is never wider than the screen, whatever a long word or address needs. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
 }
 
 .auth-page header {
   display: flex;
+  /* With large text on a narrow phone the language goes under the wordmark. */
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 8px 12px;
   padding: 20px 24px;
 }
 
 .auth-card {
   align-self: center;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
+  overflow-wrap: anywhere;
 }
 
 .lang {
@@ -613,6 +620,13 @@ fieldset.field > legend {
   /* Task 651: as wide as the page under it — the main button sits above the list's right edge. */
   max-width: 920px;
   padding: 20px 24px;
+}
+
+/* A long word of the title breaks instead of widening a narrow screen with large text. */
+.page-head h1 {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* Task 651: a page's explanation opened with "?" under the title (".page" comes later in this file). */
@@ -1178,6 +1192,15 @@ fieldset.field > legend {
   gap: 12px;
   padding: 16px 20px;
   border-bottom: 1px solid var(--line);
+}
+
+.sheet-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sheet-head .icon-btn {
+  flex-shrink: 0;
 }
 
 .sheet-body {

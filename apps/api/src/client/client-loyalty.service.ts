@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { DEFAULT_CURRENCY } from '../common/currency';
 import type { LoyaltyCoupon, LoyaltyReward } from '../generated/prisma/client';
+import { availableBalance } from '../loyalty/loyalty-expiry.service';
+import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { tierStatus } from '../loyalty/loyalty-tiers';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ClientLoyaltyCard, ClientLoyaltyResponse } from './client-loyalty.responses';
@@ -16,7 +18,10 @@ const HISTORY_LIMIT = 30;
  */
 @Injectable()
 export class ClientLoyaltyService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ledger: LoyaltyLedger,
+  ) {}
 
   async list(auth: ClientAuth): Promise<ClientLoyaltyResponse> {
     const now = new Date();
@@ -102,7 +107,7 @@ export class ClientLoyaltyService {
       // Keep the salon visible while it holds the client's money or an active coupon.
       if (!p.enabled && !account?.balance && !coupons.some((c) => c.status === 'active')) continue;
 
-      const balance = account ? account.balance - account.reservedGrosze : 0;
+      const balance = await availableBalance(this.prisma, this.ledger, account, now);
       const rewards = p.rewards.map((r) => ({
         id: r.id,
         name: r.name,

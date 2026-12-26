@@ -3836,7 +3836,7 @@ export interface paths {
         get?: never;
         /**
          * Answer a review publicly (or change the answer)
-         * @description Task 211. Shown under the review on the salon page and to the client. Owners and managers only.
+         * @description Task 211. Shown under the review on the salon page and to the client. Owners and managers only. Stale expectedRepliedAt or expectedUpdatedAt returns 409 VERSION_CONFLICT.
          */
         put: operations["ReviewsController_reply"];
         post?: never;
@@ -14201,6 +14201,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Rule IDs in the order last read (empty for no rules). A stale list returns 409 VERSION_CONFLICT. */
+                    expectedRuleIds?: string[];
                     rules: {
                         /**
                          * @description Task Q7: hours = chosen days and hours; lastMinute = visits booked online shortly before they start
@@ -18810,6 +18812,13 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Last seen repliedAt, null for the first answer */
+                    expectedRepliedAt?: string | null;
+                    /**
+                     * Format: date-time
+                     * @description Last seen updatedAt of the client review
+                     */
+                    expectedUpdatedAt?: string;
                     /** @description Shown under the review on the salon page and to the client */
                     text: string;
                 };
@@ -18828,7 +18837,10 @@ export interface operations {
     };
     ReviewsController_removeReply: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Last seen repliedAt. A stale value returns 409 VERSION_CONFLICT. */
+                expectedRepliedAt?: unknown;
+            };
             header?: never;
             path: {
                 locationId: string;
@@ -20900,7 +20912,9 @@ export interface operations {
     ReportsController_addTillMovement: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "idempotency-key": string;
+            };
             path: {
                 locationId: string;
             };

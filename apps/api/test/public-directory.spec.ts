@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
@@ -340,6 +340,15 @@ describe('public salon directory', () => {
         (s: { slug: string }) => s.slug,
       );
 
+    await ctx.prisma.service.create({
+      data: {
+        locationId: torun.locationId,
+        name: 'Manicure',
+        durationMinutes: 30,
+        priceGrosze: 8000,
+      },
+    });
+    expect(await find('manicure')).toEqual([]);
     expect(await find('torun')).toEqual([torun.slug]);
     expect(await find('ŁĄKOWA')).toEqual([torun.slug]);
     expect(await find('lakowa 5 zaneta')).toEqual([torun.slug]);
@@ -348,6 +357,12 @@ describe('public salon directory', () => {
     expect(await find('strzyzenie')).toEqual([torun.slug]);
     expect(await find('barber torun')).toEqual([]);
     expect(await find('%')).toEqual([]);
+    expect(await find('strzyzenei')).toEqual([]);
+    await ctx.prisma.location.update({
+      where: { id: torun.locationId },
+      data: { addressLine: 'Вулиця Лісова' },
+    });
+    expect(await find('лісова')).toEqual([torun.slug]);
     // The language chips count only what was found.
     await ctx.prisma.location.updateMany({ data: { languages: ['pl'] } });
     const res = await ctx.http().get('/v1/public/locations').query({ q: 'gdansk' }).expect(200);
@@ -639,6 +654,56 @@ describe('public salon directory', () => {
     expect((await fetchSalon()).priceFromGrosze).toBeNull();
   });
 
+  it('agrees with the salon page across local midnight, a clock change and a holiday', async () => {
+    const owner = await signUp(ctx, 'hours-ny@example.com');
+    const salon = await createOrgWithLocation(ctx, owner, 'Brooklyn');
+    await makeBookable(owner, salon);
+    const locationId = salon.locationId;
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { timezone: 'America/New_York', onlineBookingEnabled: true, ...LEGAL_TEXTS },
+    });
+    const staff = await ctx.prisma.staffMember.findFirstOrThrow({
+      where: { locationId, services: { some: {} } },
+    });
+    await ctx.prisma.workingHours.createMany({
+      data: [
+        { staffId: staff.id, weekday: 6, startMinute: 1320, endMinute: 1440 },
+        { staffId: staff.id, weekday: 7, startMinute: 0, endMinute: 240 },
+      ],
+    });
+    await ctx.prisma.timeBlock.create({
+      data: {
+        locationId,
+        startAt: new Date('2026-07-04T04:00Z'),
+        endAt: new Date('2026-07-05T04:00Z'),
+        reason: 'Holiday',
+      },
+    });
+    const clock = vi.spyOn(Date, 'now');
+    try {
+      for (const [instant, date, intervals] of [
+        ['2026-03-08T04:59Z', '2026-03-07', [{ start: '22:00', end: '24:00' }]],
+        ['2026-03-08T05:00Z', '2026-03-08', [{ start: '00:00', end: '04:00' }]],
+        ['2026-03-08T07:01Z', '2026-03-08', [{ start: '00:00', end: '04:00' }]],
+        ['2026-07-05T03:59Z', '2026-07-04', []],
+      ] as const) {
+        clock.mockReturnValue(Date.parse(instant));
+        const page = await ctx.http().get(`/v1/public/locations/${salon.slug}`).expect(200);
+        expect(page.body.todayHours).toEqual({ date, intervals });
+        const list = await ctx
+          .http()
+          .get('/v1/public/locations')
+          .query({ openNow: 'true' })
+          .expect(200);
+        expect(list.body.total).toBe(intervals.length ? 1 : 0);
+        if (intervals.length) expect(list.body.items[0].todayHours).toEqual(intervals);
+      }
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('shows today’s real hours of each salon on its card (task 363)', async () => {
     const owner = await signUp(ctx, 'today@example.com');
     const every = (start: string, end: string) =>
@@ -860,6 +925,13 @@ describe('public salon directory', () => {
     expect(res.body.items[2].distanceKm).toBeGreaterThan(250);
     const shape = registeredResponseSchema('PublicSalonDirectory').safeParse(res.body);
     expect(shape.error?.issues ?? []).toEqual([]);
+
+    const uppercase = await ctx
+      .http()
+      .get('/v1/public/locations')
+      .query({ nearSalon: center.slug.toUpperCase(), pageSize: 3 })
+      .expect(200);
+    expect(uppercase.body.items).toEqual(res.body.items);
 
     // The other filters still apply (here: a search that finds only Krakow and the salon itself).
     const krakowOnly = await ctx

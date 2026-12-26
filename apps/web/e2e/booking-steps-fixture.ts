@@ -6,6 +6,7 @@ export async function mockBookingSteps(
   page: Page,
   time = '11:00',
   wishQuestions: ClientAppointment['wishQuestions'] = { note: true, mood: true, drinks: [] },
+  wishPhotos = false,
 ) {
   await page.route('**/v1/**', (r) => r.fulfill({ json: { items: [], salons: [] } }));
   await mockBookingAccount(page);
@@ -18,6 +19,7 @@ export async function mockBookingSteps(
     priceGrosze: 8000,
     priceFromGrosze: 8000,
     priceToGrosze: 8000,
+    wishPhotos,
   };
   const staff = ['Ola', 'Jan'].map((displayName) => ({
     id: displayName,

@@ -4,14 +4,15 @@ import { ApiError, newRequestKey, parseEmail, type ClientApi, type Locale } from
 import { errorText, isCodeError } from '../errors';
 import { LOCALE_TAGS } from '../format';
 import { fill, type Dictionary } from '../i18n';
+import { basketParts } from '../locales/basketParts';
 import { invalidateProductLists, cartText } from '../shop';
-import { Button, Card, Chip, Pressable, colors, ErrorText, FieldInput } from '../ui';
+import { Button, Chip, Pressable, colors, ErrorText, FieldInput } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { marketOrders, orderPickup, pickupSchedule, type Schedule } from './pickupOrder';
 import { useAnnounceSelection } from './booking/useAnnounceSelection';
 import { pickupWords } from './pickupWords';
 import { OrderSummary, type CartCheckout } from './market/OrderSummary';
-import { Address } from './market/MarketProduct';
+import { pickupMoment, TimeRow } from './market/BasketFooter';
 
 export function PickupTime({
   api,
@@ -25,6 +26,7 @@ export function PickupTime({
   confirm,
   soldOut,
   notice,
+  hidden,
 }: CartCheckout & {
   api: ClientApi;
   signedIn: boolean;
@@ -32,9 +34,9 @@ export function PickupTime({
   t: Dictionary;
 }) {
   const slug = order.offer.salon.slug;
-  const labels = cartText[locale];
-  const words = pickupWords[locale];
+  const words = basketParts[locale];
   const [pickupAt, setPickupAt] = useState('');
+  const [timezone, setTimezone] = useState('');
   const [rejectedDay, setRejectedDay] = useState('');
   const [revision, reload] = useState(0);
   const [email, setEmail] = useState('');
@@ -160,10 +162,8 @@ export function PickupTime({
     fontSize: 16,
   };
   return (
-    <View style={{ gap: 10 }}>
-      <Card>
-        <Text style={{ fontWeight: '600' }}>{labels.point}</Text>
-        <Address api={api} locale={locale} offer={order.offer} />
+    <>
+      <View style={{ gap: 10 }}>
         <PickupPicker
           key={revision}
           initialDay={rejectedDay}
@@ -174,77 +174,87 @@ export function PickupTime({
           t={t}
           busy={lock.busy}
           pickupAt={pickupAt}
-          onChange={(value, day) => {
+          onChange={(value, day, zone) => {
             setRejectedDay(day);
+            setTimezone(zone);
             setPickupAt(value);
             setFailure('');
           }}
+          row={({ expanded, onPress }) => (
+            <TimeRow
+              locale={locale}
+              salon={order.offer.salon.name}
+              value={pickupAt ? pickupMoment(pickupAt, timezone, locale) : undefined}
+              expanded={expanded}
+              disabled={lock.busy}
+              onPress={onPress}
+            />
+          )}
         />
-        <Text style={{ borderTopWidth: 1, borderColor: colors.line, paddingTop: 10, marginTop: 6 }}>
-          {labels.payment}
-        </Text>
-      </Card>
-      {!!pickupAt &&
-        !signedIn &&
-        (sent ? (
-          <>
-            <Text>{fill(t.signIn.sent, { email: sent })}</Text>
+        {!!pickupAt &&
+          !signedIn &&
+          (sent ? (
+            <>
+              <Text>{fill(t.signIn.sent, { email: sent })}</Text>
+              <FieldInput
+                style={field}
+                accessibilityLabel={t.signIn.code}
+                placeholder={t.signIn.code}
+                value={code}
+                editable={!lock.busy}
+                keyboardType="number-pad"
+                maxLength={6}
+                error={blocked ? t.signIn.badCode : fieldError}
+                onChangeText={(value) => {
+                  setCode(value);
+                  setFieldError('');
+                }}
+              />
+              <Button
+                kind="link"
+                label={t.signIn.resend}
+                disabled={lock.busy}
+                onPress={() => void submit(true)}
+              />
+              <Button
+                kind="link"
+                label={t.signIn.otherEmail}
+                disabled={lock.busy}
+                onPress={() => {
+                  setSent('');
+                  setFieldError('');
+                }}
+              />
+            </>
+          ) : (
             <FieldInput
               style={field}
-              accessibilityLabel={t.signIn.code}
-              placeholder={t.signIn.code}
-              value={code}
+              accessibilityLabel={t.signIn.email}
+              placeholder={t.signIn.email}
+              value={email}
+              autoCapitalize="none"
+              keyboardType="email-address"
               editable={!lock.busy}
-              keyboardType="number-pad"
-              maxLength={6}
-              error={blocked ? t.signIn.badCode : fieldError}
+              error={fieldError}
               onChangeText={(value) => {
-                setCode(value);
+                setEmail(value);
                 setFieldError('');
               }}
             />
-            <Button
-              kind="link"
-              label={t.signIn.resend}
-              disabled={lock.busy}
-              onPress={() => void submit(true)}
-            />
-            <Button
-              kind="link"
-              label={t.signIn.otherEmail}
-              disabled={lock.busy}
-              onPress={() => {
-                setSent('');
-                setFieldError('');
-              }}
-            />
-          </>
-        ) : (
-          <FieldInput
-            style={field}
-            accessibilityLabel={t.signIn.email}
-            placeholder={t.signIn.email}
-            value={email}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            editable={!lock.busy}
-            error={fieldError}
-            onChangeText={(value) => {
-              setEmail(value);
-              setFieldError('');
-            }}
-          />
-        ))}
-      {!!failure && <ErrorText>{failure}</ErrorText>}
+          ))}
+        {!!failure && <ErrorText>{failure}</ErrorText>}
+      </View>
       <OrderSummary
         order={order}
         locale={locale}
-        label={signedIn || sent || !pickupAt ? words.submit : t.signIn.sendCode}
-        disabled={lock.busy || !pickupAt || blocked || soldOut}
+        label={!pickupAt ? words.chooseTime : signedIn || sent ? words.order : t.signIn.sendCode}
+        disabled={!pickupAt || blocked || soldOut}
+        busy={lock.busy}
         notice={notice}
+        hidden={hidden}
         submit={() => void submit()}
       />
-    </View>
+    </>
   );
 }
 
@@ -265,7 +275,7 @@ export function PickupPicker({
   t: Dictionary;
   busy: boolean;
   pickupAt: string;
-  onChange: (value: string, day: string) => void;
+  onChange: (value: string, day: string, timezone: string) => void;
   initialDay?: string;
   expired: boolean;
   initialOpen: boolean;
@@ -378,7 +388,7 @@ export function PickupPicker({
                   onPress={() => {
                     setDay(d.date);
                     setExpired(false);
-                    onChange('', d.date);
+                    onChange('', d.date, schedule.timezone);
                   }}
                 />
               ))}
@@ -397,7 +407,7 @@ export function PickupPicker({
                       label={slot.time}
                       onPress={() => {
                         setExpired(false);
-                        onChange(slot.pickupAt, selected.date);
+                        onChange(slot.pickupAt, selected.date, schedule.timezone);
                         setExpanded(false);
                       }}
                     />

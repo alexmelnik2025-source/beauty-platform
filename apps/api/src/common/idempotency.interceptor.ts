@@ -4,11 +4,12 @@ import {
   ExecutionContext,
   HttpStatus,
   Injectable,
+  Logger,
   NestInterceptor,
   SetMetadata,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { from, lastValueFrom, Observable, of } from 'rxjs';
+import { from, lastValueFrom, Observable } from 'rxjs';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppException } from './app-exception';
@@ -16,6 +17,7 @@ import type { AppRequest } from './request-context';
 
 const IDEMPOTENT = 'idempotent';
 export const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,100}$/;
+const LEASE_MS = 5 * 60_000;
 const TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -27,6 +29,8 @@ export const Idempotent = (): MethodDecorator => SetMetadata(IDEMPOTENT, true);
 
 @Injectable()
 export class IdempotencyInterceptor implements NestInterceptor {
+  private readonly logger = new Logger(IdempotencyInterceptor.name);
+
   constructor(
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
@@ -58,20 +62,20 @@ export class IdempotencyInterceptor implements NestInterceptor {
       .update(JSON.stringify(request.body ?? {}))
       .digest('hex');
 
-    await this.prisma.idempotencyKey.deleteMany({ where: { expiresAt: { lt: new Date() } } });
-    const claimed = await this.prisma.idempotencyKey
-      .create({ data: { scope, key, requestHash, expiresAt: new Date(Date.now() + TTL_MS) } })
-      .then(() => true)
-      .catch((error: unknown) => {
-        if ((error as { code?: string }).code === 'P2002') return false;
-        throw error;
+    const keys = this.prisma.idempotencyKey;
+    // A competing request can fail or expire between the insert and the read.
+    // Always acquire our own row before dispatching, even in that case.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await keys.deleteMany({ where: { expiresAt: { lte: new Date() } } });
+      const [claim] = await keys.createManyAndReturn({
+        data: [{ scope, key, requestHash, expiresAt: new Date(Date.now() + LEASE_MS) }],
+        skipDuplicates: true,
+        select: { id: true },
       });
+      if (claim) return this.execute(claim.id, next);
 
-    if (!claimed) {
-      const existing = await this.prisma.idempotencyKey.findUnique({
-        where: { scope_key: { scope, key } },
-      });
-      if (!existing) return lastValueFrom(next.handle());
+      const existing = await keys.findUnique({ where: { scope_key: { scope, key } } });
+      if (!existing || existing.expiresAt.getTime() <= Date.now()) continue;
       if (existing.requestHash !== requestHash) {
         throw new AppException(
           HttpStatus.UNPROCESSABLE_ENTITY,
@@ -79,31 +83,70 @@ export class IdempotencyInterceptor implements NestInterceptor {
           'This Idempotency-Key was used for a different request',
         );
       }
-      if (!existing.completed) {
+      if (!existing.completed) break;
+      if (existing.responseStatus === HttpStatus.CONFLICT) {
         throw new AppException(
           HttpStatus.CONFLICT,
-          'REQUEST_IN_PROGRESS',
-          'The same request is still being processed',
+          'CONFLICT',
+          'The action succeeded but its response is unavailable',
         );
       }
-      return lastValueFrom(of(existing.responseBody));
+      return existing.responseBody;
+    }
+    throw new AppException(
+      HttpStatus.CONFLICT,
+      'REQUEST_IN_PROGRESS',
+      'The same request is still being processed',
+    );
+  }
+
+  private async execute(id: string, next: CallHandler): Promise<unknown> {
+    const keys = this.prisma.idempotencyKey;
+    // Only unfinished requests have a short lease. Renew it for slow handlers.
+    // The row id changes when the lease is reclaimed, so a late worker cannot
+    // release, renew or overwrite the next worker's reservation.
+    const renewal = setInterval(() => {
+      void keys
+        .updateMany({
+          where: { id, completed: false },
+          data: { expiresAt: new Date(Date.now() + LEASE_MS) },
+        })
+        .catch(() => this.logger.warn('Failed to renew idempotency reservation'));
+    }, LEASE_MS / 3);
+    let body: unknown;
+    try {
+      body = await lastValueFrom(next.handle());
+    } catch (error) {
+      await keys.deleteMany({ where: { id } });
+      throw error;
+    } finally {
+      clearInterval(renewal);
     }
 
-    try {
-      const body = await lastValueFrom(next.handle());
-      await this.prisma.idempotencyKey.update({
-        where: { scope_key: { scope, key } },
+    // The handler has already succeeded. Only the response write is safe to retry.
+    const expiresAt = new Date(Date.now() + TTL_MS);
+    const save = () =>
+      keys.update({
+        where: { id },
         data: {
           completed: true,
-          responseBody:
-            body === undefined || body === null ? Prisma.JsonNull : (body as Prisma.InputJsonValue),
+          expiresAt,
+          responseBody: body == null ? Prisma.JsonNull : (body as Prisma.InputJsonValue),
         },
       });
-      return body;
-    } catch (error) {
-      // A failed request may be retried for real.
-      await this.prisma.idempotencyKey.deleteMany({ where: { scope, key } });
-      throw error;
+    try {
+      await save().catch(save);
+    } catch {
+      // Preserve the full replay window even for an unstoreable response. Never
+      // replace a saved response if the database only lost the acknowledgement.
+      this.logger.warn('Failed to store idempotency response');
+      await keys
+        .updateMany({
+          where: { id, completed: false },
+          data: { completed: true, expiresAt, responseStatus: HttpStatus.CONFLICT },
+        })
+        .catch(() => this.logger.error('Failed to mark idempotency reservation complete'));
     }
+    return body;
   }
 }

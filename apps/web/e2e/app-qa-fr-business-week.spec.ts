@@ -27,6 +27,7 @@ import { expectAuditTextFits } from './audit-business';
 import { createRoleSalon } from './app-roles-business-fixture';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const serum = 'Serum do brody';
 const balm = 'Balsam do brody';
@@ -312,21 +313,26 @@ async function performVisit(page: Page, outcome: Outcome) {
     await expect(page.getByText('Klient nie przyszedł', { exact: true })).toBeVisible();
     await expect(pickup).toHaveCount(0);
   } else {
-    await button(page, 'Klient jest').click();
+    await button(page, 'Przyszedł').click();
     await expect(page.getByText('Odbyła się', { exact: true })).toBeVisible();
     const sales = page.getByTestId('visit-products');
     await expectAuditTextFits(button(page, 'Wydaj — ' + balm));
     if (outcome !== 'not collected') {
       await button(page, 'Wydaj — ' + serum).click();
       await button(page, 'Gotowe, wydano').click();
-      await expect(sales.getByText(serum, { exact: true })).toBeVisible();
       await expect(pickup.getByText(/Razem: 45,00\s*zł/)).toBeVisible();
     }
     if (outcome === 'all') {
       await button(page, 'Wydaj — ' + balm).click();
       await button(page, 'Gotowe, wydano').click();
-      await expect(sales.getByText(balm + ' × 3', { exact: true })).toBeVisible();
       await expect(pickup.getByText('✓ Wydano', { exact: true })).toHaveCount(2);
+    }
+    const checkout = visitCheckout(page);
+    await checkout.openProducts();
+    if (outcome !== 'not collected')
+      await expect(sales.getByText(serum, { exact: true })).toBeVisible();
+    if (outcome === 'all') {
+      await expect(sales.getByText(balm + ' × 3', { exact: true })).toBeVisible();
       const picker = saleSheet(page);
       await picker.open.click();
       await expect(picker.product(balm)).toBeDisabled();
@@ -334,9 +340,9 @@ async function performVisit(page: Page, outcome: Outcome) {
       await picker.close.click();
     }
     // Uncollected rows stay reserved for the salon's pickup period.
-    await page.getByRole('radio', { name: 'Gotówka', exact: true }).click();
-    await button(page, 'Opłacono').click();
-    await expect(page.getByText('✓ Opłacono · Gotówka', { exact: true })).toBeVisible();
+    await checkout.method('cash').click();
+    await checkout.pay.click();
+    await expect(page.getByText('✓ Opłacono · gotówka', { exact: true })).toBeVisible();
   }
   await button(page, '‹ Wróć').click();
 }
@@ -380,7 +386,7 @@ async function closeDay(
       form.getByText('W tym produkty sprzedane przy wizytach: ' + money(goods) + '.'),
     ).toBeVisible();
   await expectAuditTextFits(form.getByRole('button', { name: 'Zapisz', exact: true }));
-  await form.getByLabel('Gotówka w kasie (PLN)').fill(String(total));
+  await form.getByLabel('Gotówka w kasie (zł)').fill(String(total));
   await form.getByRole('button', { name: 'Zapisz', exact: true }).click();
   await expect(till.getByTestId('till-diff')).toHaveText('Zgadza się');
   const report = await json<TillClose>(

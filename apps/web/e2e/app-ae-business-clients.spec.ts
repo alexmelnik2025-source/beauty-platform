@@ -16,7 +16,8 @@ const client = {
 async function checkTarget(control: Locator) {
   await expectAuditTextFits(control);
   const box = (await control.boundingBox())!;
-  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  // Scaled layouts give 43.99994 for a 44 point control.
+  expect(Math.round(Math.min(box.width, box.height) * 100) / 100).toBeGreaterThanOrEqual(44);
 }
 
 for (const [width, role, locale] of [

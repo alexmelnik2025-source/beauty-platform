@@ -242,7 +242,7 @@ export default function LoyaltyPage() {
       return;
     }
     try {
-      await api(`${base}/loyalty/earn-rules`, {
+      const saved = await api<LoyaltyProgram>(`${base}/loyalty/earn-rules`, {
         method: 'PUT',
         body: {
           rules: Object.entries(rules)
@@ -250,7 +250,11 @@ export default function LoyaltyPage() {
             .map(([serviceId, points]) => ({ serviceId, points: Number(points) })),
         },
       });
-      await loadProgram();
+      // Service rules save independently: the program draft stays. A salon without a program gets
+      // its first one here, and the next save of the program must carry that version.
+      setProgram((held) =>
+        held && held.version === 0 ? { ...held, version: saved.version } : held,
+      );
       setRulesMessage(t.actions.saved);
     } catch (err) {
       setRulesError(errorText(t, err));
@@ -275,9 +279,9 @@ export default function LoyaltyPage() {
   return (
     <>
       <div className="page-head">
-        <h1>{t.loyalty.title}</h1>
+        <h1 style={{ overflowWrap: 'anywhere' }}>{t.loyalty.title}</h1>
       </div>
-      <div className="page" style={{ maxWidth: 720 }}>
+      <div className="page" style={{ maxWidth: 720, overflowWrap: 'anywhere' }}>
         {/* Owner's rule 30.11.2026: only visits booked in the client app earn. */}
         <p className="small muted" data-testid="loyalty-app-only">
           {t.loyalty.appOnlyHint}
@@ -438,18 +442,19 @@ export default function LoyaltyPage() {
           {history.length === 0 ? <p className="note">{t.loyalty.noHistory}</p> : null}
           <ul className="history">
             {history.map((h) => (
-              <li key={h.id}>
+              <li key={h.id} style={{ flexWrap: 'wrap' }}>
                 <span>
                   <strong>{h.customer.name}</strong> · {t.loyalty[`type_${h.type}`]}
                   {h.note ? <span className="muted"> — {h.note}</span> : null}
                   <span className="muted" style={{ display: 'block' }}>
                     {new Date(h.createdAt).toLocaleString(tag, {
+                      timeZone: session.location.timezone,
                       dateStyle: 'short',
                       timeStyle: 'short',
                     })}
                   </span>
                 </span>
-                <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                <span style={{ textAlign: 'right', marginLeft: 'auto' }}>
                   <strong>
                     {h.points > 0 ? '+' : ''}
                     {formatPrice(Math.round(h.points * 100), 'PLN', tag)}

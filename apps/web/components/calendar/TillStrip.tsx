@@ -125,7 +125,15 @@ export function TillStrip({
         </span>
       ) : null}
       {summary}
-      {view ? <TillClose base={base} view={view} currency={currency} onChange={setTill} /> : null}
+      {view ? (
+        <TillClose
+          timeZone={report.location.timezone}
+          base={base}
+          view={view}
+          currency={currency}
+          onChange={setTill}
+        />
+      ) : null}
     </div>
   );
 }

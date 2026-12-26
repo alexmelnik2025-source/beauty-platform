@@ -128,7 +128,9 @@ export function unsubscribeToken(secret: string, customerId: string): string {
 
 /** The client the token was made for; null for a changed or made-up token. */
 export function customerFromToken(secret: string, token: string): string | null {
-  const [customerId, sig] = String(token ?? '').split('.');
+  const parts = String(token ?? '').split('.');
+  if (parts.length !== 2) return null;
+  const [customerId, sig] = parts;
   if (!customerId || !sig || !/^[0-9a-f-]{36}$/.test(customerId)) return null;
   const given = Buffer.from(sig);
   const expected = Buffer.from(signature(secret, customerId).toString('base64url'));
@@ -152,6 +154,11 @@ export async function rebookCandidate(db: Db, appointmentId: string, now: Date, 
   const { location, customer } = visit;
   if (followUp ? !location.winbackEnabled : location.rebookReminderDays <= 0) return null;
   if (!visitTookPlace(visit, now)) return null;
+  // The salon may have changed the delay while the first reminder was pending.
+  if (!followUp) {
+    const due = visit.endAt.getTime() + location.rebookReminderDays * DAY_MS;
+    if (now.getTime() < due || now.getTime() >= due + REBOOK_WINDOW_DAYS * DAY_MS) return null;
+  }
   if (!customer.email || customer.anonymizedAt) return null;
   const consent = await db.consentRecord.findFirst({
     where: { customerId: customer.id, type: 'marketing' },

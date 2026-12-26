@@ -336,9 +336,19 @@ describe('"Add to calendar" in the client app (task 22)', () => {
     expect(unfold(file.text)).toContain(`UID:${id}@beauty-platform`);
 
     // Someone else's visit looks like a missing one; without signing in — 401.
+    const tokens = () => ctx.prisma.appointmentAccessToken.count({ where: { appointmentId: id } });
+    const before = await tokens();
+    const outsider = await signUp(ctx, 'other.owner@example.com');
+    await createOrgWithLocation(ctx, outsider, 'Other salon');
+    await ctx
+      .http()
+      .post(`/v1/client/appointments/${id}/calendar-link`)
+      .set(outsider.auth)
+      .expect(401);
     const other = await signIn('someone.else@example.com');
     await ctx.http().post(`/v1/client/appointments/${id}/calendar-link`).set(other).expect(404);
     await ctx.http().post(`/v1/client/appointments/${id}/calendar-link`).expect(401);
+    expect(await tokens()).toBe(before);
   });
 
   it('task 617: a link to a visit from a month ago opens (for an hour); not without end', async () => {

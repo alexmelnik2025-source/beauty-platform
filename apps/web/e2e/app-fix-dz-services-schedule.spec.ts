@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { openBusinessMenu, openBusinessTeamHours, serveApp } from './mobile-app';
+import { expectHours } from './schedule-form';
 
 const base = '**/v1/organizations/dz/locations/centrum';
 const staff = {
@@ -135,8 +136,8 @@ test('a specialist’s schedule and profile both recover after opening offline',
     },
     '/staff/anna/time-off': [],
   });
-  await expect(page.getByText('09:00–17:00', { exact: true })).toBeVisible();
-  await expect(page.getByText(pl.schedule.noTimeOff)).toBeVisible();
+  await expectHours(page, 'poniedziałek', '09:00', '17:00');
+  await expect(button(page, pl.schedule.absence)).toBeVisible();
   await expect(button(page, pl.staffProfile.edit)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });

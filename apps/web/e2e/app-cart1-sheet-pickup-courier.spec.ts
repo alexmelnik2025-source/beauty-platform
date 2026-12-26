@@ -1,9 +1,11 @@
+import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { expect, test } from '@playwright/test';
 import { enlargeText } from './app-audit-client-fixture';
-import { recentMarketSalons, salonStock } from './market-fixture';
+import { cartTime, recentMarketSalons, salonStock } from './market-fixture';
 import { serveApp } from './mobile-app';
 import { pl } from '../../mobile-client/src/locales/pl';
 
+const words = basketParts.pl;
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
   app = await serveApp('mobile-client');
@@ -98,7 +100,7 @@ for (const width of [320, 390]) {
         await page.getByRole('tab', { name: 'Market', exact: true }).click();
         await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }), width);
         await expect(page.getByRole('heading', { name: pl.shop.more })).toHaveCount(0);
-        await button(pl.shop.more).click();
+        await button(pl.shop.all).click();
         const search = page.getByLabel(pl.shop.search, { exact: true });
         await search.fill('Serum');
         for (const n of [0, 1]) await button('Dodaj do koszyka: Serum ' + n + ', Studio').click();
@@ -135,53 +137,50 @@ for (const width of [320, 390]) {
           expect((await open.boundingBox())!.y).toBeCloseTo(y, 0);
         }
         await open.click();
-        await expect(sheet.getByText('Sprzedawca · Studio')).toBeVisible();
+        await expect(sheet.getByRole('heading', { name: 'Studio', exact: true })).toBeVisible();
         await expect(
           sheet.getByText(/Zapisz się|wizytę|potrzebna jest wizyta|wymaga rezerwacji/),
         ).toHaveCount(0);
         await expect(sheet.getByText('Prosta 1, Warszawa')).toBeVisible();
-        await expect(sheet.getByText('Płatność na miejscu')).toBeVisible();
-        await expect(sheet.getByText('Wizyta nie jest potrzebna')).toBeVisible();
-        const total = sheet
-          .getByText('Razem', { exact: true })
-          .filter({ visible: true })
-          .locator('..');
+        const total = sheet.getByText(/^Do zapłaty (w salonie|przy odbiorze)$/).locator('..');
         await expect(total).toContainText('70 zł');
         if (courier) {
           await button('Kurier').click();
           await expect(total).toContainText('85 zł');
+          await expect(sheet.getByText('Dostawa · od 105 zł bezpłatnie')).toBeVisible();
+          await expect(button(words.addAddress)).toBeDisabled();
           await expect(sheet.getByText('DPD · 1–2 dni')).toBeVisible();
           await button('Odbiór w punkcie').click();
           await expect(total).toContainText('70 zł');
         } else {
           await expect(button('Kurier')).toHaveCount(0);
           await expect(button('Odbiór w punkcie')).toHaveCount(0);
-          await expect(sheet.getByText('Odbiór w punkcie')).toBeVisible();
+          await expect(sheet.getByText('Odbiór w punkcie')).toHaveCount(0);
         }
-        const add = button('Zwiększ ilość: Serum 0, Studio');
+        const add = button('Zwiększ ilość: Serum 0, Gestalt, Studio');
         await add.click();
-        await button('Zmniejsz ilość: Serum 0, Studio').click();
+        await button('Zmniejsz ilość: Serum 0, Gestalt, Studio').click();
         await add.click();
-        await expect(sheet.getByLabel('Liczba produktów: 3')).toHaveText('3');
         if (courier) {
           await button('Kurier').click();
-          await button(pl.book.phone).click();
           await expect(
             sheet.getByRole('textbox', { name: pl.book.phone, exact: true }),
-          ).toHaveValue('+48600100200');
-          await button('Adres dostawy').click();
+          ).toHaveValue('+48 600 100 200');
           await sheet.getByLabel(pl.shipping.street, { exact: true }).fill('Polna 2');
           await sheet.getByLabel(pl.shipping.postalCode, { exact: true }).fill('00-001');
           await sheet.getByLabel(pl.shipping.city, { exact: true }).fill('Warszawa');
         } else {
-          await button('Kiedy odbiorę').click();
+          await expect(button(words.chooseTime)).toBeDisabled();
+          await cartTime(page).click();
           await page.getByRole('button', { name: /12 sty/ }).click();
           await button('10:15').click();
-          await expect(sheet.getByText(/10:15 .*±15 min/)).toBeVisible();
+          await expect(cartTime(page)).toContainText('10:15');
         }
         await expect(total).toContainText('105 zł');
-        const submit = button(courier ? 'Zamów z dostawą' : 'Zamów · odbiorę w punkcie');
+        const submit = button(words.order);
         await expect(submit).toBeEnabled();
+        // The button never leaves the screen, however long the basket is.
+        await expect(submit).toBeInViewport({ ratio: 1 });
         expect(
           await sheet.evaluate((el) =>
             [...el.querySelectorAll('[role=button]')].every(

@@ -205,7 +205,6 @@ export const tr: Dictionary = {
   wishStep: {
     bookingMood: { chat: 'Sohbet etmek', quiet: 'Sessiz kalmak', relax: 'Dinlenmek' },
     skip: 'Atla',
-    bookingProgress: 'Adım {n} / 5',
     badChoice: 'Mevcut yanıtlardan birini seçin.',
     badNote: 'Notunuzu 200 karakterle sınırlayın.',
     title: 'İstekleriniz',
@@ -239,7 +238,7 @@ export const tr: Dictionary = {
     photosKeptUntil: 'Fotoğrafları {date} tarihinde sileriz.',
   },
   book: {
-    progress: 'Adım {n} / 4',
+    progress: 'Adım {n} / {total}',
     chooseMaster: 'Uzman seçin',
     anyMaster: 'Herhangi bir uzman',
     earliest: 'En erken uygun saat',
@@ -323,9 +322,6 @@ export const tr: Dictionary = {
     salonClosed: 'Bu salon şu anda çevrimiçi randevu almıyor.',
     changeTime: 'Değiştir',
     stepService: 'Hizmet',
-    stepStaff: 'Uzman',
-    stepTime: 'Saat',
-    stepDetails: 'Bilgiler',
     otherServices: 'Diğer',
     HOLD_EXPIRED: 'On dakika geçti ve saat serbest bırakıldı. Yeniden bir saat seçin.',
     TOO_MANY_ATTEMPTS: 'Çok fazla deneme. Yeniden bir saat seçin.',

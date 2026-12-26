@@ -162,6 +162,19 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
   await expect(row.getByLabel('Pokaż klientom na stronie salonu')).toHaveCount(0);
   await row.getByRole('button', { name: 'Szczegóły: Pomada Reuzel różowa' }).click();
 
+  // Closing a stock editor must not silently lose a draft.
+  const stockToggle = row.getByRole('button', { name: 'Stan, partie i promocje' });
+  await stockToggle.click();
+  await row.getByRole('button', { name: 'Cena promocyjna' }).click();
+  const draft = row.getByLabel('Cena promocyjna');
+  await draft.fill('45');
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await stockToggle.click();
+  await expect(draft).toHaveValue('45');
+  page.once('dialog', (dialog) => void dialog.accept());
+  await stockToggle.click();
+  await expect(draft).toHaveCount(0);
+
   // Shown to clients on the salon page.
   await row.getByLabel('Pokaż klientom na stronie salonu').check();
   await expect(page.getByText('Pokazane klientom: 1 z 1 produktów.')).toBeVisible();

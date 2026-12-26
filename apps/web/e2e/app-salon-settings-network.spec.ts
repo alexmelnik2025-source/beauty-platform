@@ -179,6 +179,7 @@ test('member permissions keep the selected exception after a failed save', async
   await button(page, pl.navigation.more).click();
   await button(page, pl.rights.open).click();
   await button(page, pl.rights.change + ': Kasia').click();
+  await button(page, pl.rights.tune).click();
   const allow = page.getByRole('radio', {
     name: pl.rights.names.viewClientContacts + ': ' + pl.rights.allow,
     exact: true,
@@ -201,6 +202,7 @@ test('member permissions keep the selected exception after a failed save', async
   await expect(page.getByText(pl.rights.saved)).toBeVisible();
   await expect(save).toHaveCount(0);
   await button(page, pl.rights.change + ': Kasia').click();
+  await button(page, pl.rights.tune).click();
   await expect(allow).toBeChecked();
 });
 

@@ -7,6 +7,7 @@ import {
 } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
+import { openClientTab } from './client-tabs';
 import { serveApp } from './mobile-app';
 import { auditLocales, enlargeText, expectFits } from './app-audit-client-fixture';
 
@@ -56,7 +57,9 @@ test('iPhone Intl: Market, product, basket and salon products open with prices',
   const title = page.getByRole('heading', { name: product.name, exact: true });
   await expect(title).toBeVisible();
   await button(cart.pickup).click();
-  await expect(page.getByRole('heading', { name: cart.seller + ' · ' + salon.name })).toBeVisible();
+  await expect(
+    page.getByRole('dialog').getByRole('heading', { name: salon.name, exact: true }),
+  ).toBeVisible();
   await button(cart.close).click();
   await page.getByRole('link', { name: salon.name, exact: true }).click();
   await button(t.shop.title).click();
@@ -198,7 +201,7 @@ for (const locale of auditLocales) {
       await enlargeText(heading('Market'));
       await expect(page.getByRole('status')).toHaveText(t.shop.empty);
       await expectFits(page.getByRole('status'));
-      await button(t.salon.back).click();
+      await openClientTab(page, 'home');
       await page.getByRole('tab', { name: t.navigation.market, exact: true }).click();
       const search = page.getByLabel(t.shop.search, { exact: true });
       await search.fill(product.name);
@@ -209,7 +212,9 @@ for (const locale of auditLocales) {
       await button(/^Serum,/).click();
       await expectFits(heading(product.name));
       await button(cartText[locale].pickup).click();
-      await expect(heading(cartText[locale].seller + ' · ' + salon.name)).toBeVisible();
+      await expect(
+        page.getByRole('dialog').getByRole('heading', { name: salon.name, exact: true }),
+      ).toBeVisible();
       await expect(button(t.shop.bookAndPickUp)).toHaveCount(0);
       await button(cartText[locale].close).click();
       await openSalonProductFromMarket(page, salon.name, t.shop.title, /^Serum,/);
@@ -229,13 +234,13 @@ for (const locale of auditLocales) {
       await page.getByRole('textbox', { name: b.name, exact: true }).fill('Alex Nowak');
       await page.getByRole('textbox', { name: b.phone, exact: true }).fill('600100200');
       await expect(page.getByRole('checkbox', { name: b.acceptTerms })).toHaveCount(0);
+      await button(b.next).click();
       await button(t.wishStep.photosQ).click();
       const photos = page.getByRole('region', { name: t.wishStep.photosQ });
       await expect(photos.getByRole('alert')).toHaveText(t.error.network);
       await photos.getByRole('button', { name: t.retry }).click();
       await expect(photos.getByRole('button', { name: t.wishStep.photosAdd })).toBeEnabled();
       await expectFits(photos.getByRole('heading'));
-      await button(b.next).click();
       const note = page.getByRole('textbox', { name: t.wishStep.noteQ });
       await note.fill('Bez lakieru');
       await button(b.next).click();

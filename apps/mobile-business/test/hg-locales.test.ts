@@ -16,7 +16,7 @@ function entries(messages: Messages, prefix = ''): [string, string][] {
 const polish = new Map(entries(pl));
 const placeholders = /\{\w+\}/g;
 const allowedWords = new Set(
-  'Base BLIK CSV EAN Excel GESTALT Google Instagram JPEG Maps PNG QR RODO SMS VAT VIP WebP zł'.split(
+  'Base BLIK CSV EAN Excel GESTALT Google Instagram JPEG Maps PNG Pro QR RODO SMS VAT VIP WebP zł'.split(
     ' ',
   ),
 );

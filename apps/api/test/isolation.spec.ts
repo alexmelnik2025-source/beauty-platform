@@ -515,7 +515,7 @@ async function seedLocation(
     .put(`${staffUrl}/photo`)
     .set(user.auth)
     .set('Content-Type', 'image/png')
-    .send(PNG)
+    .send(await sampleImage('png'))
     .expect(200);
   await ctx
     .http()

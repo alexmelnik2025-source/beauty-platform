@@ -82,7 +82,8 @@ test('product visibility, prices and variants at 320px and 200%', async ({ page 
 });
 test('visit product picker keeps search and selection readable at 200%', async ({ page }) => {
   const date = '2026-12-08';
-  await page.clock.setFixedTime(new Date(date + 'T09:00:00Z'));
+  // The products used are marked from the start of the visit on, so the visit has just begun.
+  await page.clock.setFixedTime(new Date(date + 'T11:05:00Z'));
   await installAuditSession(page, 'owner');
   const visit = {
     id: 'og',

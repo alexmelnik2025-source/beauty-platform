@@ -46,7 +46,6 @@ test('retry a stalled bonus quote and reconcile a lost reservation after a doubl
     await page.goto(app.url + path);
     await button(/^Ola,/).click();
     await button(slot.time).click();
-    await page.getByTestId('booking-step-footer').getByRole('button', { name: 'Dalej' }).click();
     await expect.poll(() => reads).toBe(1);
     await page.clock.fastForward(30001);
     await expect(error).toBeVisible();

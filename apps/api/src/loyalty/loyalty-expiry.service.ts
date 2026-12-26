@@ -1,14 +1,27 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { POINTS_EXPIRING, type PointsExpiringNotification } from '../booking/outbox.service';
-import type { Prisma } from '../generated/prisma/client';
+import type { LoyaltyAccount, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { addDays, localToday, zonedToInstant } from '../scheduling/time';
 import { LoyaltyLedger } from './loyalty-ledger';
 
 const EVERY_MS = 60 * 60_000;
 const DAY_MS = 86_400_000;
 /** Clients with an email hear a week before their points expire (once for each date). */
 export const WARN_DAYS = 7;
+
+/** Show only spendable credit between the exact deadline and the next hourly run. */
+export async function availableBalance(
+  db: Prisma.TransactionClient,
+  ledger: LoyaltyLedger,
+  account: Pick<LoyaltyAccount, 'id' | 'balance' | 'reservedGrosze'> | null | undefined,
+  now = new Date(),
+): Promise<number> {
+  if (!account) return 0;
+  const available = account.balance - account.reservedGrosze;
+  return available - (await ledger.dueBy(db, account.id, available, now));
+}
 
 /**
  * Takes points past their date off clients' balances (task 10f), once an hour on every
@@ -97,28 +110,55 @@ export class LoyaltyExpiryService implements OnModuleInit, OnModuleDestroy {
       select: {
         id: true,
         balance: true,
-        transactions: { where: soon, orderBy: { expiresAt: 'asc' }, take: 1 },
+        reservedGrosze: true,
+        // Use the same location as the email renderer for a shared salon account.
+        program: {
+          select: {
+            organization: {
+              select: {
+                locations: { orderBy: { createdAt: 'asc' }, take: 1, select: { timezone: true } },
+              },
+            },
+          },
+        },
+        transactions: { where: soon, orderBy: { expiresAt: 'asc' }, select: { expiresAt: true } },
       },
     });
     let warned = 0;
     for (const account of candidates) {
-      const first = account.transactions[0]?.expiresAt;
-      if (!first) continue;
-      const points = await this.ledger.dueBy(this.prisma, account.id, account.balance, until);
-      if (points <= 0) continue;
-      const payload: PointsExpiringNotification = {
-        accountId: account.id,
-        points,
-        expiresAt: first.toISOString(),
-      };
+      const available = account.balance - account.reservedGrosze;
+      if (available <= 0) continue;
+      const zone = account.program.organization.locations[0]?.timezone ?? 'Europe/Warsaw';
+      let previousDate: string | undefined;
+      let previousDue = 0;
+      const messages: Prisma.NotificationOutboxCreateManyInput[] = [];
+      for (const { expiresAt } of account.transactions) {
+        if (!expiresAt) continue;
+        const date = localToday(expiresAt.getTime(), zone);
+        if (date === previousDate) continue;
+        previousDate = date;
+
+        // dueBy is cumulative. Include the whole local day even when the week ends mid-day.
+        const end = new Date(zonedToInstant(addDays(date, 1), 0, zone) - 1);
+        const due = await this.ledger.dueBy(this.prisma, account.id, available, end);
+        const points = due - previousDue;
+        previousDue = due;
+        if (points <= 0) continue;
+        const payload: PointsExpiringNotification = {
+          accountId: account.id,
+          points,
+          expiresAt: expiresAt.toISOString(),
+        };
+        messages.push({
+          type: POINTS_EXPIRING,
+          payload: payload as unknown as Prisma.InputJsonValue,
+          dedupeKey: `${POINTS_EXPIRING}:${account.id}:${date}`,
+        });
+        if (due === available) break;
+      }
+      if (!messages.length) continue;
       const created = await this.prisma.notificationOutbox.createMany({
-        data: [
-          {
-            type: POINTS_EXPIRING,
-            payload: payload as unknown as Prisma.InputJsonValue,
-            dedupeKey: `${POINTS_EXPIRING}:${account.id}:${first.toISOString().slice(0, 10)}`,
-          },
-        ],
+        data: messages,
         skipDuplicates: true,
       });
       warned += created.count;

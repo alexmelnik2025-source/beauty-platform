@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { can } from '@/lib/access';
 import { useSession } from '@/components/Session';
 import { SalonReply } from '@/components/reviews/SalonReply';
@@ -27,6 +27,11 @@ const HOURS = [1, 2, 3, 6, 12, 24, 48, 72];
  * visits for one service (of the chosen specialist, if any).
  */
 export default function ReviewsPage() {
+  const { location } = useSession();
+  return <Reviews key={location.id} />;
+}
+
+function Reviews() {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
   const session = useSession();
@@ -81,22 +86,29 @@ export default function ReviewsPage() {
     }
   }
 
+  const revision = useRef(0);
+  const [refreshing, setRefreshing] = useState(false);
   const load = useCallback(async () => {
+    const request = ++revision.current;
+    setRefreshing(true);
+    setLoadingMore(false);
+    setError('');
     setCsvError('');
     setMoreError('');
     try {
-      setList(
-        await api<SalonReviews>(`${base}/reviews`, {
-          query: {
-            staffId: staffId ?? undefined,
-            serviceId: serviceId ?? undefined,
-            rating: rating ?? undefined,
-            unanswered: unanswered ? 'true' : undefined,
-          },
-        }),
-      );
+      const result = await api<SalonReviews>(`${base}/reviews`, {
+        query: {
+          staffId: staffId ?? undefined,
+          serviceId: serviceId ?? undefined,
+          rating: rating ?? undefined,
+          unanswered: unanswered ? 'true' : undefined,
+        },
+      });
+      if (request === revision.current) setList(result);
     } catch (err) {
-      setError(errorText(t, err));
+      if (request === revision.current) setError(errorText(t, err));
+    } finally {
+      if (request === revision.current) setRefreshing(false);
     }
   }, [base, t, rating, unanswered, staffId, serviceId]);
 
@@ -105,7 +117,8 @@ export default function ReviewsPage() {
   }, [load]);
 
   async function more() {
-    if (!list?.nextBefore || loadingMore) return;
+    if (!list?.nextBefore || loadingMore || refreshing || error) return;
+    const request = revision.current;
     setLoadingMore(true);
     setMoreError('');
     try {
@@ -118,11 +131,20 @@ export default function ReviewsPage() {
           unanswered: unanswered ? 'true' : undefined,
         },
       });
-      setList({ ...next, items: [...list.items, ...next.items] });
+      if (request !== revision.current) return;
+      setList((current) => {
+        if (!current) return current;
+        const seen = new Set(current.items.map((item) => item.id));
+        return {
+          ...current,
+          nextBefore: next.nextBefore,
+          items: [...current.items, ...next.items.filter((item) => !seen.has(item.id))],
+        };
+      });
     } catch (err) {
-      setMoreError(errorText(t, err));
+      if (request === revision.current) setMoreError(errorText(t, err));
     } finally {
-      setLoadingMore(false);
+      if (request === revision.current) setLoadingMore(false);
     }
   }
 
@@ -257,14 +279,19 @@ export default function ReviewsPage() {
                         review={r}
                         manager={manager}
                         onSaved={(saved) =>
-                          setList((current) =>
-                            current
-                              ? {
-                                  ...current,
-                                  items: current.items.map((i) => (i.id === saved.id ? saved : i)),
-                                }
-                              : current,
-                          )
+                          setList((current) => {
+                            const previous = current?.items.find((i) => i.id === saved.id);
+                            if (!current || !previous) return current;
+                            const delta = Number(!saved.reply) - Number(!previous.reply);
+                            return {
+                              ...current,
+                              unanswered: Math.max(0, current.unanswered + delta),
+                              items:
+                                unanswered && saved.reply
+                                  ? current.items.filter((i) => i.id !== saved.id)
+                                  : current.items.map((i) => (i.id === saved.id ? saved : i)),
+                            };
+                          })
                         }
                       />
                     </span>
@@ -277,7 +304,7 @@ export default function ReviewsPage() {
                 <button
                   type="button"
                   className="btn btn--quiet"
-                  disabled={loadingMore}
+                  disabled={loadingMore || refreshing || !!error}
                   aria-describedby={moreError ? 'reviews-more-error' : undefined}
                   onClick={() => void more()}
                 >

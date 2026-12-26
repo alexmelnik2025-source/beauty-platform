@@ -7,6 +7,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { addBreak, expectHours, hoursRow, setHours } from './schedule-form';
 
 const url = useAuditPreview();
 const base = '**' + auditBase;
@@ -67,7 +68,7 @@ for (const locale of LOCALES)
         const name = 'Studio ' + 'A'.repeat(90);
         await page.getByRole('textbox', { name: u.name, exact: true }).fill(name);
         const price = page.getByRole('textbox', {
-          name: fill(u.price, { currency: 'PLN' }),
+          name: fill(u.price, { currency: 'zł' }),
           exact: true,
         });
         await price.fill('80');
@@ -140,20 +141,22 @@ for (const locale of LOCALES)
         await target(button(page, 'Anna'));
         await button(page, 'Anna').click();
         await expect(page.getByText(s.dayOff, { exact: true })).toHaveCount(7);
-        await button(page, s.editWeek).click();
         const day = weekdayName(2, locale);
-        const field = page.getByRole('textbox', { name: day, exact: true });
-        await field.fill('18-9');
+        const field = hoursRow(page, day);
+        await setHours(page, day, '18:00', '09:00', t);
         const save = button(page, s.saveWeek);
         await save.click();
         await expect(field).toHaveAttribute('aria-invalid', 'true');
         expect(writes).toBe(0);
-        await field.fill('9-12,13-18');
+        await setHours(page, day, '09:00', '18:00', t);
+        await addBreak(page, '12:00', '13:00', t);
         await doubleClick(save);
         await expect(field).toHaveAccessibleDescription('! ' + fill(s.badHours, { day }));
         expect(writes).toBe(1);
         await save.click();
-        await expectAuditTextFits(page.getByText('09:00–12:00, 13:00–18:00', { exact: true }));
+        await expect(page.getByText(s.weekSaved, { exact: true })).toBeVisible();
+        await expectHours(page, day, '09:00', '18:00', t);
+        await expectAuditTextFits(page.getByText(s.break + ' 12:00–13:00', { exact: true }));
         await expect(page.getByText(s.dayOff, { exact: true })).toHaveCount(6);
       });
       test('staff see only their own read-only schedule', async ({ page }) => {
@@ -194,8 +197,8 @@ for (const locale of LOCALES)
         await expect(button(page, u.open)).toHaveCount(0);
         await button(page, s.open).click();
         await expectAuditTextFits(page.getByText(s.readOnly, { exact: true }));
-        await expect(button(page, s.editWeek)).toHaveCount(0);
-        await expect(button(page, s.specialAdd)).toHaveCount(0);
+        await expect(button(page, s.saveWeek)).toHaveCount(0);
+        await expect(button(page, s.absence)).toHaveCount(0);
         await expect(page.getByText('Ola', { exact: true })).toHaveCount(0);
         expect(otherReads).toEqual([]);
       });

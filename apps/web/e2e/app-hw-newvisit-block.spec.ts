@@ -7,6 +7,7 @@ import {
   scaleAuditText,
 } from './audit-business';
 import { serveApp } from './mobile-app';
+import { chosenTime, openDetails, openNewClient, openOtherTime } from './new-visit';
 
 const date = '2027-10-30';
 const tomorrow = '2027-10-31';
@@ -84,8 +85,9 @@ test('an overnight slot is taken, then the owner books the second 02:30 without 
   });
   await openVisit(page);
   await button(page, '23:45').click();
-  await field(page, n.name).fill('Ewa Nowak');
+  await openNewClient(page, n, 'Ewa Nowak');
   await field(page, n.phone).fill('600 500 400');
+  await openDetails(page, n);
   await field(page, n.email).fill('ewa@example.com');
   await field(page, n.note).fill('HW');
   const save = button(page, n.save + ' · 90 zł');
@@ -98,7 +100,7 @@ test('an overnight slot is taken, then the owner books the second 02:30 without 
   const winter = button(page, '02:30 (GMT+1)');
   await expectAuditTextFits(winter);
   await winter.click();
-  await expect(winter).toHaveAttribute('aria-pressed', 'true');
+  await expect(chosenTime(page, n, '02:30 (GMT+1)')).toBeVisible();
   await expect(button(page, '02:30 (GMT+2)')).toHaveCount(0);
   await expect(group).toHaveAttribute('aria-invalid', 'false');
   await expect(field(page, n.phone)).toHaveValue('600 500 400');
@@ -148,6 +150,7 @@ test('a paid walk-in keeps the method and contacts when the specialist stops off
     r.fulfill({ json: { durationMinutes: 90, slots: [] } }),
   );
   await openVisit(page);
+  await openOtherTime(page, n);
   await page.getByRole('checkbox', { name: n.walkIn }).click();
   await field(page, n.startTime).fill('00:05');
   const paid = page.getByRole('checkbox', { name: n.paid });
@@ -156,7 +159,7 @@ test('a paid walk-in keeps the method and contacts when the specialist stops off
   await expectAuditTextFits(card);
   await doubleTap(card);
   await expect(card).toBeChecked();
-  await field(page, n.name).fill('Ewa Nowak');
+  await openNewClient(page, n, 'Ewa Nowak');
   await field(page, n.phone).fill('600 500 400');
 
   const other = { ...staff, id: 'ola', displayName: 'Ola' };

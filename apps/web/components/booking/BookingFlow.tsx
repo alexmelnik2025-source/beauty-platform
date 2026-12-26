@@ -1,15 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { VisitProductsByLink } from './VisitProductsByLink';
 import { BringingProducts } from './BringingProducts';
 import { rememberedLanguages, speakersFirst } from '@/lib/catalogue-languages';
@@ -242,6 +234,7 @@ export function BookingFlow({
     accountCreated: boolean;
   }>();
 
+  const forgotten = useRef(false);
   // Details remembered on this device after an earlier booking.
   useEffect(() => {
     setChannel(bookingChannel(window.location.search, document.referrer, window.location.origin));
@@ -264,7 +257,7 @@ export function BookingFlow({
     let live = true;
     api<ClientContact>('/v1/client/me/contact', { auth: false })
       .then((me) => {
-        if (!live) return;
+        if (!live || forgotten.current) return;
         setSignedInAs(me.email);
         setContact((c) => ({
           ...c,
@@ -281,7 +274,9 @@ export function BookingFlow({
 
   function forgetMe() {
     // "Not me" on a device where someone else is signed in to "My visits": sign them out too.
-    if (signedInAs) {
+    forgotten.current = true;
+    // The session lookup may still be in flight when saved details are cleared.
+    if (signedInAs || remembered) {
       void api('/v1/client/auth/logout', { method: 'POST', auth: false })
         .catch(() => undefined)
         .finally(announceClientSession);
@@ -293,7 +288,17 @@ export function BookingFlow({
     setWishesRemembered(false);
     setRemember(false);
     setRemembered(false);
-    setContact((c) => ({ ...c, name: '', phone: `+${dial} `, email: '' }));
+    setContact({
+      name: '',
+      phone: `+${dial} `,
+      email: '',
+      acceptTerms: false,
+      marketingConsent: false,
+    });
+    setCode('');
+    setProblems({});
+    setActionError(null);
+    setPayNotice(null);
   }
   const [error, setError] = useState('');
   /** Task Q5: errors shown at their own field (name, phone, e-mail, code), not in the box on top. */
@@ -400,11 +405,13 @@ export function BookingFlow({
     );
   }
 
-  const loadSlots = useCallback(async () => {
-    if (!serviceId) return;
+  const [refreshSlots, setRefreshSlots] = useState(0);
+  const from = todayIn(tz);
+  useEffect(() => {
+    if (step !== 'time' || !serviceId) return;
+    let live = true;
     setSlots(null);
-    const from = todayIn(tz);
-    const res = await api<{ slots: Slot[] }>(`/v1/public/locations/${slug}/availability`, {
+    api<{ slots: Slot[] }>(`/v1/public/locations/${slug}/availability`, {
       auth: false,
       query: {
         serviceId,
@@ -413,44 +420,63 @@ export function BookingFlow({
         from,
         to: addDays(from, DAYS_SHOWN - 1),
       },
-    });
-    setSlots(res.slots);
-    setDay((current) =>
-      current && res.slots.some((s) => s.date === current) ? current : (res.slots[0]?.date ?? ''),
-    );
-  }, [serviceId, staffId, rowStaff, slug, tz]);
+    })
+      .then((res) => {
+        if (!live) return;
+        setSlots(res.slots);
+        setDay((current) =>
+          current && res.slots.some((s) => s.date === current)
+            ? current
+            : (res.slots[0]?.date ?? ''),
+        );
+      })
+      .catch((err) => {
+        if (live) setError(errorText(t, err));
+      });
+    return () => {
+      live = false;
+    };
+  }, [step, serviceId, staffId, rowStaff, slug, from, refreshSlots, t]);
 
-  useEffect(() => {
-    if (step === 'time') void loadSlots().catch((err) => setError(errorText(t, err)));
-  }, [step, loadSlots, t]);
+  const days = useMemo(
+    () => Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(from, i)),
+    [from],
+  );
 
-  const days = useMemo(() => {
-    const from = todayIn(tz);
-    return Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(from, i));
-  }, [tz]);
-
+  // A lost response can leave the time held. Retry only the identical request.
+  const pendingHold = useRef<{ request: string; key: string } | null>(null);
   async function pickTime(slot: Slot) {
     setBusy(true);
     setError('');
+    const body = {
+      serviceId,
+      staffId,
+      ...(!staffId && rowStaff.length > 1 ? { staffIds: rowStaff } : {}),
+      start: slot.start,
+      ...(hold ? { releaseHoldToken: hold.holdToken } : {}),
+      ...channel,
+    };
+    const request = JSON.stringify([slug, body]);
+    if (pendingHold.current?.request !== request) {
+      pendingHold.current = { request, key: newIdempotencyKey() };
+    }
     try {
       const created = await api<Hold>(`/v1/public/locations/${slug}/holds`, {
         method: 'POST',
         auth: false,
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          serviceId,
-          staffId,
-          ...(!staffId && rowStaff.length > 1 ? { staffIds: rowStaff } : {}),
-          start: slot.start,
-          ...(hold ? { releaseHoldToken: hold.holdToken } : {}),
-          ...channel,
-        },
+        idempotencyKey: pendingHold.current.key,
+        body,
       });
+      pendingHold.current = null;
+      setCode('');
+      setProblems({});
       setHold(created);
       setStep('details');
     } catch (err) {
       setError(errorText(t, err));
-      if (err instanceof ApiError && err.code === 'SLOT_TAKEN') await loadSlots();
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500)
+        pendingHold.current = null;
+      if (err instanceof ApiError && err.code === 'SLOT_TAKEN') setRefreshSlots((n) => n + 1);
     } finally {
       setBusy(false);
     }

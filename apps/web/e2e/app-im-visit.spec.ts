@@ -9,6 +9,7 @@ import {
   scaleAuditText,
 } from './audit-business';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const date = '2026-12-03';
 const path = auditBase + '/appointments/im';
@@ -29,8 +30,9 @@ async function openVisit(
   status: AppointmentDetail['status'],
   {
     future = false,
+    paid = false,
     coupons = { tier: null, applied: [], available: [] },
-  }: { future?: boolean; coupons?: VisitCoupons } = {},
+  }: { future?: boolean; paid?: boolean; coupons?: VisitCoupons } = {},
 ) {
   await page.clock.setFixedTime(new Date(date + (future ? 'T08:00:00Z' : 'T14:00:00Z')));
   await installAuditSession(page, 'owner');
@@ -46,7 +48,8 @@ async function openVisit(
     staff: { id: 'staff', displayName: 'Anna' },
     customer: { id: 'ewa', name: 'Ewa' },
     durationMinutes: 30,
-    paidAt: null,
+    paidAt: paid ? date + 'T11:30:00Z' : null,
+    paymentMethod: paid ? 'cash' : null,
     priceGrosze: 1001,
     tipGrosze: 0,
     discountGrosze: 0,
@@ -98,7 +101,7 @@ for (const status of ['completed', 'no_show'] as const) {
     await page.route('**' + path + '/status', (r) => {
       sent.push(r);
     });
-    const control = button(page, status === 'completed' ? v.clientHere : v.markNoShow);
+    const control = button(page, status === 'completed' ? v.markCame : v.markNoShow);
     await expectTarget(control);
     await doubleTap(control);
     await expect.poll(() => sent.length).toBe(1);
@@ -151,8 +154,9 @@ test('cancellation keeps the reason offline and closes when another user has can
 });
 
 test('a failed tip can be reopened and saved in exact grosze', async ({ page }) => {
-  const visit = await openVisit(page, 'completed');
-  const field = page.getByRole('textbox', { name: fill(v.tip, { currency: 'PLN' }) });
+  const visit = await openVisit(page, 'completed', { paid: true });
+  await button(page, v.edit).click();
+  const field = page.getByRole('textbox', { name: fill(v.tip, { currency: 'zł' }) });
   const save = button(page, v.tipSave);
   await expect(page.getByText(pl.clients.coupons + ' (0)', { exact: true })).toHaveCount(0);
   await field.fill('1 2,50');
@@ -170,6 +174,7 @@ test('a failed tip can be reopened and saved in exact grosze', async ({ page }) 
   await expect(field).not.toHaveAccessibleDescription(/Brak połączenia/);
   await button(page, v.back).click();
   await visitRow(page).press('Enter');
+  await button(page, v.edit).click();
   await expect(field).toHaveValue('1\u202f000,01');
   await doubleTap(save);
   await expect.poll(() => sent.length).toBe(2);
@@ -185,7 +190,7 @@ test('an unusable gift voucher stays at its field and a corrected payment is sen
   page,
 }) => {
   await openVisit(page, 'completed');
-  await button(page, gift.visitOpen).click();
+  await visitCheckout(page).openVoucher();
   await expect(page.getByText(gift.noUses, { exact: true })).toBeVisible();
   const code = page.getByRole('textbox', { name: gift.code, exact: true });
   const amount = page.getByRole('textbox', { name: gift.payAmount });

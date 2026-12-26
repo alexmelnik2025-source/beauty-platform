@@ -162,3 +162,15 @@ describe('the order of the services', () => {
     expect(await list()).toEqual(['Broda', 'Strzyżenie']);
   });
 });
+
+it('keeps one complete order when two managers reorder different halves concurrently', async () => {
+  const manager = await join('manager@service-order.test', 'manager');
+  const ids: string[] = [];
+  for (let i = 0; i < 12; i++) ids.push(await addService('Service ' + i));
+  await order(ids).expect(200);
+  const first = [...ids.slice(0, 6).reverse(), ...ids.slice(6)];
+  const second = [...ids.slice(0, 6), ...ids.slice(6).reverse()];
+  await Promise.all([order(first).expect(200), order(second, manager).expect(200)]);
+  const saved = await ctx.http().get(`${base}/services`).set(owner.auth).expect(200);
+  expect([first, second]).toContainEqual(saved.body.map((s: { id: string }) => s.id));
+});

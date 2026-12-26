@@ -1,10 +1,16 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, ApiError, newIdempotencyKey } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { calendarErrorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { useSubmitLock } from '@/lib/submit-lock';
-import { clockToMinutes, formatPrice, minutesToClock, zonedToInstant } from '@/lib/time';
+import { useCalendarRetry, useSubmitLock } from '@/lib/submit-lock';
+import {
+  clockToMinutes,
+  formatPrice,
+  isLocalTime,
+  minutesToClock,
+  zonedToInstant,
+} from '@/lib/time';
 import type { Customer, PaymentMethod, Service, Staff } from '@/lib/types';
 import { dialForTimeZone, normalizePhone } from '@/lib/phone';
 import { EMAIL_SHAPE, PHONE_SHAPE } from '@/lib/contact-check';
@@ -97,8 +103,7 @@ export function NewItemSheet({
     if (!problem) return;
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [problem]);
-  // One key per form: a retry after a dropped connection does not book twice.
-  const [key] = useState(newIdempotencyKey);
+  const { key, checkDay, failed } = useCalendarRetry();
 
   const bookableStaff = staffList.filter(
     (s) =>
@@ -112,23 +117,33 @@ export function NewItemSheet({
     (s) => !serviceId || s.serviceIds.includes(serviceId),
   );
   useEffect(() => {
+    setFound([]);
     if (!canSearchClients || search.trim().length < 2) {
-      setFound([]);
       return;
     }
+    let active = true;
     const timer = window.setTimeout(() => {
       api<Customer[]>(`/v1/organizations/${session.orgId}/customers`, {
         query: { search: search.trim(), limit: 8 },
       })
-        .then(setFound)
-        .catch(() => setFound([]));
+        .then((matches) => {
+          if (active) setFound(matches);
+        })
+        .catch(() => {
+          if (active) setFound([]);
+        });
     }, 250);
-    return () => window.clearTimeout(timer);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [search, canSearchClients, session.orgId]);
 
   // A time that has passed: a walk-in entered afterwards, saved straight away as "came".
   const startMs = date && time ? zonedToInstant(date, clockToMinutes(time), tz) : NaN;
-  const inPast = startMs < Date.now();
+  // Only choosing a time can turn a scheduled visit into a walk-in.
+  const [chosenAt, setChosenAt] = useState(Date.now);
+  const inPast = startMs < chosenAt;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -140,7 +155,7 @@ export function NewItemSheet({
       return;
     }
     if (!lock()) return;
-    const start = new Date(zonedToInstant(date, clockToMinutes(time), tz)).toISOString();
+    const start = new Date(startMs).toISOString();
     try {
       await api(`${base}/appointments`, {
         method: 'POST',
@@ -172,6 +187,10 @@ export function NewItemSheet({
       });
       onCreated(date);
     } catch (err) {
+      if (failed(err, date)) {
+        unlock();
+        return;
+      }
       if (err instanceof ApiError && err.code === 'OUTSIDE_WORKING_HOURS') {
         // Task 723 (owner's rule: errors at the field): said under "Zapisz także poza godzinami
         // pracy" for those allowed to tick it, otherwise under the time — not as a line at the top.
@@ -203,6 +222,9 @@ export function NewItemSheet({
     if (!staffId) return { field: 'staff', text: required };
     if (!date) return { field: 'date', text: required };
     if (!time) return { field: 'time', text: required };
+    if (!isLocalTime(startMs, date, clockToMinutes(time), tz))
+      return { field: 'time', text: t.errors.missingHour };
+    if (!inPast && startMs < Date.now()) return { field: 'time', text: t.errors.IN_THE_PAST };
     if (customer) return null;
     if (!fresh.name.trim()) return { field: 'name', text: required };
     if (!PHONE_SHAPE.test(normalizePhone(fresh.phone, dial).replace(/[\s()-]/g, ''))) {
@@ -253,9 +275,21 @@ export function NewItemSheet({
         draft={draft}
         onClose={onClose}
         onSaved={(day) => onCreated(day, true)}
+        onCheckCalendar={onCreated}
       >
         {tabs}
       </ReservationSheet>
+    );
+  if (checkDay)
+    return (
+      <Sheet title={t.calendar.newAppointment} onClose={onClose}>
+        <div className="stack">
+          <p role="alert">{t.errors.checkCalendar}</p>
+          <button type="button" className="btn" onClick={() => onCreated(checkDay)}>
+            {t.nav.calendar}
+          </button>
+        </div>
+      </Sheet>
     );
   return (
     <Sheet title={t.calendar.newAppointment} onClose={onClose}>
@@ -317,6 +351,7 @@ export function NewItemSheet({
               value={date}
               {...invalid('date')}
               onChange={(e) => {
+                setChosenAt(Date.now());
                 setDate(e.target.value);
                 clear('date');
               }}
@@ -332,6 +367,7 @@ export function NewItemSheet({
               value={time}
               {...invalid('time')}
               onChange={(e) => {
+                setChosenAt(Date.now());
                 setTime(e.target.value);
                 clear('time');
               }}

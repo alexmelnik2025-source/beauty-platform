@@ -21,16 +21,19 @@ for (const width of [320, 390]) {
     await page.goto(app.url + path);
     await enlargeText(page.getByRole('heading', { name: 'Wybierz mistrza' }), width);
     const button = (name: string) => page.getByRole('button', { name, exact: true });
-    const current = page.locator('[aria-current="step"]');
-    await expect(current).toHaveText('Specjalista');
+    async function current(n: number, title: string) {
+      await expect(page.getByText('Krok ' + n + ' z 5', { exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    }
+    await current(1, 'Wybierz mistrza');
     await button('Dalej').click();
-    await expect(current).toHaveText('Termin');
+    await current(2, 'Wybierz termin');
     await page
       .getByText('Po południu', { exact: true })
       .locator('..')
       .getByRole('button', { name: '17:00' })
       .click();
-    await expect(current).toHaveText('Dane');
+    await current(3, 'Twoja wizyta');
     await expect(page.getByText(/Strzyżenie/)).toHaveCount(1);
     await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Anna Nowak');
     await page.getByLabel('Telefon', { exact: true }).fill('600100200');
@@ -42,7 +45,7 @@ for (const width of [320, 390]) {
       (await button('Dalej').boundingBox())!.y,
     );
     await wish.click();
-    await expect(current).toHaveText('Podsumowanie');
+    await current(5, 'Podsumowanie');
     await button('Zarezerwuj').click();
     for (const label of ['Dodaj do kalendarza', 'Jak dojechać']) {
       await page.evaluate(() => {

@@ -7,6 +7,13 @@ import type { Dict } from './pl';
  */
 export const sq: Dict = {
   ...en,
+  team: { ...en.team, hoursOverlap: 'Oraret e punës mbivendosen.' },
+  products: {
+    ...en.products,
+    stockChanged: 'Stoku ka ndryshuar. Kontrolloni sasinë para se të ruani përsëri.',
+    saleRefreshFailed: 'Shitja u përditësua. Stoku nuk u rifreskua.',
+  },
+  weekdays: ['e hënë', 'e martë', 'e mërkurë', 'e enjte', 'e premte', 'e shtunë', 'e diel'],
   salonCountry: {
     location: 'Shteti i sallonit',
     company: 'Shteti i regjistrimit të kompanisë',
@@ -138,6 +145,9 @@ export const sq: Dict = {
     TOO_MANY_CODES: 'Janë dërguar tashmë tre kode. Zgjidhni përsëri një orë.',
     TOO_LATE_TO_CHANGE: 'Është tepër vonë për ta ndryshuar online. Telefononi sallonin.',
     REVIEW_NOT_POSSIBLE: 'Kjo vizitë nuk mund të vlerësohet më.',
+    missingHour: 'Kjo orë nuk ekziston për shkak të ndryshimit të orës. Zgjidhni një orë tjetër.',
+    checkCalendar:
+      'Ndryshimet nuk u ruajtën. Kontrolloni kalendarin për të parë nëse ruajtja e mëparshme pati sukses.',
     IN_THE_PAST: 'Kjo orë ka kaluar.',
     FORBIDDEN: 'Nuk keni leje ta bëni këtë.',
     NOT_FOUND: 'Nuk u gjet.',

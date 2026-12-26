@@ -1,4 +1,5 @@
 import { readTimeout, screenRead } from './network';
+import { moneyLocale } from './money';
 import type { CustomerDetail, CustomerList, LoyaltyAccount, PermissionCatalog } from './api';
 import type { DayLocale } from './day';
 
@@ -227,7 +228,7 @@ export function productsTotal(
   return {
     amount: products.totals
       .map((p) =>
-        new Intl.NumberFormat(INTL_LOCALE[locale], {
+        new Intl.NumberFormat(moneyLocale(p.currency, INTL_LOCALE[locale]), {
           style: 'currency',
           currency: p.currency,
         }).format(p.amountGrosze / 100),

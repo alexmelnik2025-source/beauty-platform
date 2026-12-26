@@ -623,10 +623,10 @@ export function DayScreen(props: {
         (s) => s.staffIds.includes(selection.staffId),
       );
       if (!services.length) throw new Error(t.newVisit.noServices);
-      const service =
-        services.find((s) => s.durationMinutes === selection.end - selection.start) ?? services[0]!;
       setPreset({
-        serviceId: service.id,
+        slot: true,
+        // Never guess: only a single service is chosen by itself.
+        serviceId: services.length === 1 ? services[0]!.id : '',
         staffId: selection.staffId,
         date: selection.date,
         time: clock(selection.start),
@@ -835,6 +835,7 @@ export function DayScreen(props: {
         date={date}
         me={rights}
         mineId={mineId}
+        staffId={staffId}
         preset={preset ?? undefined}
         onBack={() => {
           setAdding(false);

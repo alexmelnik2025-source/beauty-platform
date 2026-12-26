@@ -6,6 +6,7 @@ import { localToInstant } from '../../mobile-business/src/newVisit';
 import { freshAddress } from './addresses';
 import { createRoleSalon } from './app-roles-business-fixture';
 import { serveApp } from './mobile-app';
+import { openNewClient } from './new-visit';
 
 async function json<T>(response: APIResponse): Promise<T> {
   await expect(response).toBeOK();
@@ -79,7 +80,7 @@ test('schedule changes, a shared phone and a lost booking response on the Polish
     }
 
     // One phone can be typed under a different name. The owner chooses the card explicitly.
-    await page.getByLabel(n.name, { exact: true }).fill('Jan GB');
+    await openNewClient(page, n, 'Jan GB');
     const phone = page.getByLabel(n.phone, { exact: true });
     await phone.fill('500 600 931');
     await save.click();
@@ -129,7 +130,7 @@ test('schedule changes, a shared phone and a lost booking response on the Polish
       pl.offline.title,
     );
     await save.click();
-    await button(pl.clients.card).click();
+    await button(pl.clients.card + ': EJ Own Client').click();
     await expect(page.getByRole('heading', { name: 'EJ Own Client' })).toBeVisible();
     await expect(
       page.getByText(visitWhen(at('15:00'), 'Europe/Warsaw', 'pl'), { exact: true }),
