@@ -176,7 +176,10 @@ describe('when to send: the setting', () => {
     expect(early.subject).toBe('Barber Centrum: Zbliżają się Twoje urodziny!');
     expect(early.text).toContain('15%');
     // The birthday of the example is 7 days ahead; the coupon works 14 days from it.
-    expect(early.text).toContain(addDays(localToday(Date.now(), 'Europe/Warsaw'), 7 + 14 - 1));
+    const until = addDays(localToday(Date.now(), 'Europe/Warsaw'), 7 + 14 - 1);
+    expect(early.text).toContain(
+      `Ważny do: ${new Date(until).toLocaleDateString('pl', { dateStyle: 'long', timeZone: 'UTC' })}`,
+    );
   });
 });
 
