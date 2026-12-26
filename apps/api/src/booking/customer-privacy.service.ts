@@ -269,6 +269,10 @@ export class CustomerPrivacyService {
       });
       const ids = visits.map((v) => v.id);
       // Keep the audit trail and amounts, including old cancellations logged with free text.
+      // Older downloads of the client list kept the searched text, maybe this client's name.
+      await tx.$executeRaw`UPDATE audit_log SET metadata = jsonb_set(metadata, '{filters,search}', 'true')
+        WHERE organization_id = ${m.organizationId}::uuid AND action = 'customers.exported'
+          AND jsonb_typeof(metadata #> '{filters,search}') = 'string'`;
       await tx.$executeRaw`UPDATE audit_log SET metadata = metadata - 'reason'
         WHERE organization_id = ${m.organizationId}::uuid AND metadata ? 'reason'
           AND ((entity_type = 'customer' AND entity_id = ${customerId}::uuid)

@@ -476,7 +476,7 @@ describe('clients CSV export', () => {
     expect(audit.map((a) => a.metadata)).toEqual([
       { count: 2, filters: { tag: 'stała' } },
       { count: 1, filters: { noShows: 'yes' } },
-      { count: 1, filters: { search: 'Bartek' } },
+      { count: 1, filters: { search: true } },
       { count: 0, filters: { once: 'yes' } },
       { count: 3 },
     ]);
