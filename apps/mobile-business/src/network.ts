@@ -85,6 +85,11 @@ export class BusinessNetwork {
     if (!this.waiting.size) this.publish(null);
   }
 
+  reconnect = () => {
+    if (this.notice?.retry) this.notice.retry();
+    else if (!this.notice?.retrying) this.publish(null);
+  };
+
   reset() {
     this.scope++;
     for (const resume of this.waiting.keys()) resume(false);
@@ -181,4 +186,34 @@ export class BusinessNetwork {
       }
     }
   }
+}
+
+// Native React Native has no browser online event. Probe only while the banner is visible.
+export function watchConnection(baseUrl: string, reconnect: () => void) {
+  let stopped = false;
+  let delay = 3000;
+  let timer = setTimeout(check, delay);
+  let pending: AbortController | undefined;
+  async function check() {
+    pending = new AbortController();
+    const timeout = setTimeout(() => pending?.abort(), 8000);
+    let online = false;
+    try {
+      const response = await fetch(baseUrl + '/v1/health', { signal: pending.signal });
+      online = response.ok;
+    } catch {
+      // The server is still unreachable.
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (stopped) return;
+    if (online) return reconnect();
+    delay = Math.min(delay * 2, 30000);
+    timer = setTimeout(check, delay);
+  }
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    pending?.abort();
+  };
 }
