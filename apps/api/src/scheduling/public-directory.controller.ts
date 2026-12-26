@@ -186,7 +186,7 @@ export class PublicDirectoryController {
     // Task 400: the neighbours of a salon — its place on the map is `near`, and it is left out.
     const from = query.nearSalon
       ? await this.prisma.location.findFirst({
-          where: { AND: [catalogueWhere([]), { slug: query.nearSalon }] },
+          where: { AND: [catalogueWhere([]), { slug: query.nearSalon.toLowerCase() }] },
           select: { id: true, latitude: true, longitude: true },
         })
       : null;
@@ -341,7 +341,7 @@ export class PublicDirectoryController {
   }
 
   /**
-   * Task 180b: salons whose name, city, street or an active service has every word of `q`
+   * Task 180b: salons whose name, city, street or a bookable service has every word of `q`
    * (without letter marks, in any order). Only ids: the other filters are applied as usual.
    */
   private async matching(q: string): Promise<string[]> {
@@ -355,6 +355,11 @@ export class PublicDirectoryController {
     const text = Prisma.sql`translate(lower(
       l.name || ' ' || l.city || ' ' || l.address_line || ' ' || coalesce((
         SELECT string_agg(s.name, ' ') FROM service s WHERE s.location_id = l.id AND s.active
+        AND EXISTS (
+          SELECT 1 FROM staff_service ss
+          JOIN staff_member sm ON sm.id = ss.staff_id
+          WHERE ss.service_id = s.id AND sm.location_id = l.id AND sm.active
+        )
       ), '')), ${MARKED}, ${PLAIN})`;
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT l.id::text AS id FROM location l
