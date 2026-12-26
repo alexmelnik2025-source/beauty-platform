@@ -9,7 +9,14 @@ import { serializable } from '../common/serializable';
 import type { Prisma } from '../generated/prisma/client';
 import { membershipPermissions } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
-import { conflictReason, eanCards, rememberEan, requestReview, validGtin } from './catalog-ean';
+import {
+  conflictReason,
+  eanCards,
+  gtinCodes,
+  rememberEan,
+  requestReview,
+  validGtin,
+} from './catalog-ean';
 import { cardFields, offerFields } from './import-fields';
 import { downloadDescription, downloadPhoto } from './catalog-media';
 import { createCatalogProductSchema } from './shop.schemas';
@@ -53,13 +60,29 @@ export interface ImportOptions {
   dryRun: boolean;
 }
 
-async function findOffer(tx: Tx, locationId: string, item: Item) {
+function hasChanges<T extends object>(current: T, patch: Partial<T>) {
+  return (Object.keys(patch) as (keyof T)[]).some(
+    (key) => patch[key] !== undefined && patch[key] !== current[key],
+  );
+}
+
+function offerBarcode({ barcode, ean }: Item): { value: string | null; codes: string[] } {
+  if (!barcode) return { value: null, codes: [] };
+  // A hyphen can be part of a salon code. Strip it only when the EAN confirms the GTIN.
+  const digits = barcode.replaceAll('-', '');
+  const value = ean && gtinCodes(ean).includes(digits) ? digits : barcode;
+  const codes = validGtin(value) ? gtinCodes(value) : [value];
+  if (value !== barcode) codes.push(barcode);
+  return { value, codes };
+}
+
+async function findOffer(tx: Tx, locationId: string, item: Item, codes: string[]) {
   const externalRef = 'catalog:' + item.key;
   const byCode = await tx.product.findMany({
     where: {
       locationId,
       status: 'active',
-      OR: [{ externalRef }, ...(item.barcode ? [{ barcode: item.barcode }] : [])],
+      OR: [{ externalRef }, { barcode: { in: codes } }],
     },
   });
   if (byCode.length > 1) throw new Error('Штрихкод и key указывают на разные товары');
@@ -175,7 +198,10 @@ export async function importCatalog(
       if (!options.dryRun && !description)
         summary.warnings.push(`${item.key} — нет описания с сайта`);
       const result = await serializable(prisma, async (tx) => {
-        const existing = item.offer ? await findOffer(tx, locationId, item) : undefined;
+        const barcode = offerBarcode(item);
+        const existing = item.offer
+          ? await findOffer(tx, locationId, item, barcode.codes)
+          : undefined;
         const identity = {
           name: item.name,
           volume: item.volume ?? (item.volumeMl ? item.volumeMl + ' ml' : null),
@@ -255,8 +281,10 @@ export async function importCatalog(
           description: description ?? undefined,
         };
         let card = current ?? (await shop.create(membership, locationId, fields, tx));
-        if (current?.editable)
-          card = await shop.update(membership, locationId, current.id, managed.filter(fields), tx);
+        const cardPatch = managed.filter(fields);
+        const cardChanged = current?.editable && hasChanges(current, cardPatch);
+        if (cardChanged)
+          card = await shop.update(membership, locationId, current.id, cardPatch, tx);
 
         // Register only a successfully checked row, never unverified siblings.
         const variantCode = exact?.matchedEan ?? item.ean;
@@ -279,17 +307,26 @@ export async function importCatalog(
             name: item.name,
             ...(label ? { variantLabel: label, sku: item.key } : {}),
             priceGrosze: item.priceGrosze,
-            barcode: item.barcode ?? existing?.barcode ?? null,
+            barcode:
+              existing?.barcode && barcode.codes.includes(existing.barcode)
+                ? existing.barcode
+                : (barcode.value ?? existing?.barcode ?? null),
             externalRef: existing?.externalRef ?? 'catalog:' + item.key,
             catalogProductId: card.id,
             inSalonShop: item.inSalonShop,
             inMarketplace: item.inMarketplace,
           };
           const changes = { ...ownership.forProduct(offer), externalRef: offer.externalRef };
-          const product = existing
-            ? await products.update(membership, userId, locationId, existing.id, changes, { tx })
-            : await products.create(membership, userId, locationId, offer, tx);
-          productId = product.id;
+          if (!existing) {
+            productId = (await products.create(membership, userId, locationId, offer, tx)).id;
+          } else {
+            productId = existing.id;
+            if (
+              hasChanges(existing, changes) ||
+              (ownership.owns('stockQuantity') && existing.stockQuantity !== item.stock)
+            )
+              await products.update(membership, userId, locationId, productId, changes, { tx });
+          }
           await ownership.record(
             productId,
             { ...offer, stockQuantity: item.stock },
@@ -310,14 +347,20 @@ export async function importCatalog(
           (!grouped || item.key === siblings[0]!.key || !card.photoId) &&
           (card.editable || !card.photoId)
         ) {
-          const saved = await shop.replacePhoto(
-            membership,
-            locationId,
-            card.id,
-            async () => photo,
-            tx,
-          );
-          card.photoId = saved.id;
+          const previous =
+            !cardChanged && card.photoId
+              ? await tx.photo.findUnique({ where: { id: card.photoId }, select: { data: true } })
+              : null;
+          if (!previous || !photo.bytes.equals(previous.data)) {
+            const saved = await shop.replacePhoto(
+              membership,
+              locationId,
+              card.id,
+              async () => photo,
+              tx,
+            );
+            card.photoId = saved.id;
+          }
         }
         if (card.editable)
           await managed.record(card.id, {
