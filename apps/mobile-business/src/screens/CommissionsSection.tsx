@@ -1,6 +1,5 @@
 import { keepPlans, readRates, type TeamRatesData } from '../rateStepsApi';
 import { useInlineError } from './SalonDraft';
-import { OfflineError } from '../network';
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useContext, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
@@ -20,7 +19,7 @@ import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { BusinessNetworkContext, Button, colors, ErrorText } from '../ui';
-import { SalonReadCache, useScreenLifetime } from './HistoryScreen';
+import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { readSalonCard } from './SetupCard';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -224,11 +223,8 @@ function CommissionEditor({
             person.productCommissionPercent === undefined &&
             change.productCommissionPercent === undefined
           ) {
-            const fresh = await api.report(
-              salon.orgId,
-              salon.locationId,
-              report.to,
-              report.to,
+            const fresh = await withNetworkTimeout(
+              api.report(salon.orgId, salon.locationId, report.to, report.to, signal),
               signal,
             );
             const row = fresh.staff.find((item) => item.id === staffId);
@@ -241,7 +237,7 @@ function CommissionEditor({
                 ),
               };
           } else {
-            const fresh = await readRates(api, salon);
+            const fresh = await withNetworkTimeout(readRates(api, salon), signal);
             const row = fresh.staff.find((item) => item.staffId === staffId);
             if (
               row &&
@@ -255,7 +251,9 @@ function CommissionEditor({
           uncertain.current.delete(staffId);
         }
         updated ??= keepPlans(
-          await api.setCommission(salon.orgId, salon.locationId, staffId, change),
+          await withNetworkTimeout(
+            api.setCommission(salon.orgId, salon.locationId, staffId, change),
+          ),
           list ?? [],
         );
         for (const field of rateFields) clearStaffDraft(draftKey(staffId, field), submitted[field]);
@@ -268,14 +266,17 @@ function CommissionEditor({
         setSaved(staffId);
         onSaved();
       } catch (e) {
-        if (e instanceof OfflineError || e instanceof TypeError) {
+        // A timeout or gateway error can arrive after the write was committed.
+        if (!(e instanceof ApiError) || e.status === 408 || e.status >= 500) {
           commissionsCache.clear(salon);
           uncertain.current.add(staffId);
         }
         if (e instanceof ApiError && e.code === 'COMMISSION_STEPS_SET') {
           // The steps were set elsewhere after this form was opened: show them instead of the field.
           commissionsCache.clear(salon);
-          const fresh = await readRates(api, salon).catch(() => undefined);
+          const fresh = await withNetworkTimeout(readRates(api, salon), signal).catch(
+            () => undefined,
+          );
           if (fresh && !signal.aborted) {
             setList(fresh.staff);
             clearStaffDraft(draftKey(staffId, 'commissionPercent'), submitted.commissionPercent);
