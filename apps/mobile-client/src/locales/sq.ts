@@ -273,7 +273,7 @@ export const sq: Dictionary = {
     speaksAll: 'Të gjithë',
     pickTime: 'Zgjidhni një orë',
     badName: 'Shkruani emrin dhe mbiemrin.',
-    badPhone: 'Shkruani një numër telefoni, p.sh. 069 123 4567.',
+    badPhone: 'Shkruani një numër telefoni, p.sh. +355 69 123 4567.',
     badEmail: 'Shkruani një adresë emaili, p.sh. arta@example.com.',
     termsNeeded: 'Shënoni që pranoni kushtet e rezervimit.',
     noCodeNeeded: 'Jeni identifikuar — nuk nevojitet kod.',
