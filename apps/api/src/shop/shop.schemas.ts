@@ -378,7 +378,7 @@ export const shopOrdersSchema = responseSchema(
     orders: z
       .array(shopOrder)
       .describe(
-        'open: waiting on a confirmed or "came" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first (at most 200)',
+        'open: waiting on a confirmed or "came" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first',
       ),
     openCount: z.number().int().describe('How many are waiting (the "Do wydania" tab)'),
   }),
