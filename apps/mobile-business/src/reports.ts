@@ -32,15 +32,15 @@ export function onlineShare(totals: {
   cancelledBySalon: number;
 }): number {
   const kept = totals.visits - totals.cancelledByClient - totals.cancelledBySalon;
-  return kept > 0 ? Math.round((totals.online / kept) * 100) : 0;
+  return kept > 0 ? Math.round((totals.online * 100) / kept) : 0;
 }
 
 /** Task 32: "+12%" / "−5%" against the days before; null when there is nothing to compare. */
 export function change(now: number, before: number): string | null {
   if (before <= 0) return null;
-  const percent = Math.round(((now - before) / before) * 100);
+  const percent = Math.round((Math.abs(now - before) * 100) / before);
   if (!Number.isFinite(percent) || percent === 0) return null;
-  return `${percent > 0 ? '+' : '−'}${Math.abs(percent)}%`;
+  return `${now > before ? '+' : '−'}${percent}%`;
 }
 
 const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
