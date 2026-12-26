@@ -157,6 +157,7 @@ export const sq: Dict = {
   },
   auth: {
     ...en.auth,
+    confirmEmail: 'Konfirmo adresën e emailit',
     loginTitle: 'Paneli i sallonit',
     loginLead: 'Kalendari, klientët dhe rezervimet online në një vend.',
     signIn: 'Hyr',
