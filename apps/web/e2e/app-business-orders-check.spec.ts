@@ -64,8 +64,9 @@ async function checkLayout(scope: Locator) {
   for (const button of await scope.getByRole('button').all()) {
     await expect(button).toHaveAccessibleName(/\S/);
     const box = await button.boundingBox();
-    expect(box?.width).toBeGreaterThanOrEqual(44);
-    expect(box?.height).toBeGreaterThanOrEqual(44);
+    // Sub-pixel layout gives 43.99997 for a 44 px control.
+    expect(Math.round((box?.width ?? 0) * 100) / 100).toBeGreaterThanOrEqual(44);
+    expect(Math.round((box?.height ?? 0) * 100) / 100).toBeGreaterThanOrEqual(44);
   }
 }
 

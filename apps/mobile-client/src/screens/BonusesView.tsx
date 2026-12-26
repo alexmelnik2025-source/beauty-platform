@@ -5,10 +5,19 @@ import { TierBadge } from '../TierBadge';
 import { useLargeText } from './useLargeText';
 import { memo, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { ClientLoyaltyCard, Locale } from '../api';
-import { bonusMoney, extraBadge, extraText, formatDate, rewardText, tierText } from '../bonus';
+import type { ClientApi, ClientLoyaltyCard, Locale } from '../api';
+import {
+  bonusMoney,
+  couponLastDay,
+  extraBadge,
+  extraText,
+  formatDate,
+  rewardText,
+  tierText,
+} from '../bonus';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors } from '../ui';
+import { BirthdayRow } from './BirthdayRow';
 
 /** "My bonuses": balances, legacy coupons and transactions by salon. */
 export const BonusesView = memo(function BonusesView(props: {
@@ -17,6 +26,8 @@ export const BonusesView = memo(function BonusesView(props: {
   items: ClientLoyaltyCard[];
   /** "Book": the salon's booking in the app. */
   onBook: (slug: string, name: string) => void;
+  /** "Mój dzień urodzin": the signed-in client's own birthday, once for all salons. */
+  birthday?: { api: ClientApi; person: { id: string; birthday?: string | null } };
 }) {
   const { t, locale, items } = props;
   return (
@@ -33,6 +44,14 @@ export const BonusesView = memo(function BonusesView(props: {
           onBook={props.onBook}
         />
       ))}
+      {props.birthday ? (
+        <BirthdayRow
+          api={props.birthday.api}
+          t={t}
+          locale={locale}
+          person={props.birthday.person}
+        />
+      ) : null}
     </View>
   );
 });
@@ -118,7 +137,7 @@ const BonusCard = memo(function BonusCard({
                     <CouponStatus coupon={c} t={t} />
                     {c.expiresAt ? (
                       <Text style={styles.muted}>
-                        {fill(t.bonuses.validUntil, { date: formatDate(c.expiresAt, locale) })}
+                        {fill(t.bonuses.validUntil, { date: couponLastDay(c.expiresAt, locale) })}
                       </Text>
                     ) : null}
                   </View>

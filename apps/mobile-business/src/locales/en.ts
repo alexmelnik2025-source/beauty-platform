@@ -2252,6 +2252,13 @@ export const en: Dictionary = {
     dayForms: { one: 'day', endingOne: 'days', few: 'days', many: 'days' },
     everyone: 'everyone at once',
     birthdayExample: 'Happy birthday! Enjoy {percent}% off a visit. Valid for {days}.',
+    birthdaySendDaysBefore: 'When to send',
+    birthdaySendBefore: '7 days before',
+    birthdaySendOnDay: 'On the birthday',
+    birthdayExampleEarly:
+      'Your birthday is coming up! Enjoy {percent}% off a visit. Valid for {days} from the birthday — through {date}.',
+    birthdayExampleNote: 'Example: birthday on {birthday} — the code arrives on {sent}.',
+    previewMessage: 'Message to the client',
     afterDays: 'after {days}',
     beforeDays: '{days} before',
     validity: 'Days valid',

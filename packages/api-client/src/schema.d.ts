@@ -2928,8 +2928,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change the language of the client app and emails, and the visit summary setting
-         * @description `receiveVisitSummary: false` = no «Czym Cię stylizowaliśmy» (products used at a visit) by email or push.
+         * Change the language of the client app and emails, the visit summary setting, my birthday
+         * @description `receiveVisitSummary: false` = no «Czym Cię stylizowaliśmy» (products used at a visit) by email or push. `birthday` ("MM-DD", no year; null removes it) is also written to every salon card with the client’s email (not to erased ones) and to cards the client’s later bookings create; a salon may still change its own card afterwards — the latest change of a card wins.
          */
         patch: operations["ClientController_updateMe"];
         trace?: never;
@@ -6597,6 +6597,8 @@ export interface components {
                 email: string;
                 /** @enum {string} */
                 locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                /** @description "Mój dzień urodzin": "MM-DD" typed by the client in the app; null = none */
+                birthday: string | null;
                 createdAt: string;
             };
             salons: {
@@ -6610,7 +6612,7 @@ export interface components {
                     email: string | null;
                     /** @enum {string} */
                     locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
-                    /** @description "MM-DD", no year, if the salon wrote it down (task 240) */
+                    /** @description "MM-DD", no year, if the salon or the client wrote it down (task 240) */
                     birthday: string | null;
                     createdAt: string;
                     /** @description The standing wishes the salon remembers from the last visit (task 80) */
@@ -7004,6 +7006,8 @@ export interface components {
             locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
             /** @description «Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push) */
             receiveVisitSummary: boolean;
+            /** @description "Mój dzień urodzin": the day and month the client typed ("MM-DD", no year); null = not given */
+            birthday: string | null;
         };
         ClientSignIn: {
             person: {
@@ -7013,6 +7017,8 @@ export interface components {
                 locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
                 /** @description «Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push) */
                 receiveVisitSummary: boolean;
+                /** @description "Mój dzień urodzin": the day and month the client typed ("MM-DD", no year); null = not given */
+                birthday: string | null;
             };
             expiresAt: string;
             /** @description Mobile only: keep it in the Keychain/Keystore and send as `Authorization: Bearer` */
@@ -8023,6 +8029,8 @@ export interface components {
             birthdayEnabled?: boolean;
             birthdayDiscountPercent?: number;
             birthdayValidityDays?: number;
+            /** @description The birthday gift goes 7 days before the birthday or on it (0); null = never chosen (sent on the birthday) */
+            birthdaySendDaysBefore?: number | null;
             winbackEnabled?: boolean;
             winbackDays?: number;
             winbackText?: string | null;
@@ -8114,6 +8122,8 @@ export interface components {
             birthdayEnabled?: boolean;
             birthdayDiscountPercent?: number;
             birthdayValidityDays?: number;
+            /** @description The birthday gift goes 7 days before the birthday or on it (0); null = never chosen (sent on the birthday) */
+            birthdaySendDaysBefore?: number | null;
             winbackEnabled?: boolean;
             winbackDays?: number;
             winbackText?: string | null;
@@ -12433,6 +12443,7 @@ export interface operations {
                     birthdayEnabled?: boolean;
                     birthdayDiscountPercent?: number;
                     birthdayValidityDays?: number;
+                    birthdaySendDaysBefore?: 0 | 7;
                     winbackEnabled?: boolean;
                     winbackDays?: number;
                     winbackText?: string | null;
@@ -12529,6 +12540,7 @@ export interface operations {
                     birthdayEnabled?: boolean;
                     birthdayDiscountPercent?: number;
                     birthdayValidityDays?: number;
+                    birthdaySendDaysBefore?: 0 | 7;
                     winbackEnabled?: boolean;
                     winbackDays?: number;
                     winbackText?: string | null;
@@ -17489,6 +17501,7 @@ export interface operations {
                     /** @enum {string} */
                     locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
                     receiveVisitSummary?: boolean;
+                    birthday?: string | null;
                 };
             };
         };

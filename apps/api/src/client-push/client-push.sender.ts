@@ -8,9 +8,9 @@ export interface ClientPushMessage {
   body: string;
   /**
    * What the app opens on a tap: `{ type, appointmentId }`, or `{ type, waitlistEntryId }` for a
-   * waiting-list offer (owner 08.12.2026).
+   * waiting-list offer (owner 08.12.2026), or `{ type, organizationId }` for a birthday gift.
    */
-  data: { type: string; appointmentId?: string; waitlistEntryId?: string };
+  data: { type: string; appointmentId?: string; waitlistEntryId?: string; organizationId?: string };
 }
 
 /** Expo's answer for one message: accepted (with a receipt id) or refused. */

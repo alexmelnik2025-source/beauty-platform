@@ -86,8 +86,15 @@ for (const [locale, t] of Object.entries({ pl, uk })) {
         });
         await expect(page.getByRole('status')).toHaveText(m.saved);
         expect(writes).toEqual([
-          { version: 1, birthdayEnabled: true },
-          { version: 1, birthdayEnabled: true, birthdayValidityDays: 45 },
+          // Both switch the gift on (the first was refused), so both carry the timing the sheet
+          // preselected for a salon that never sent it: 7 days before.
+          { version: 1, birthdayEnabled: true, birthdaySendDaysBefore: 7 },
+          {
+            version: 1,
+            birthdayEnabled: true,
+            birthdayValidityDays: 45,
+            birthdaySendDaysBefore: 7,
+          },
         ]);
         for (const [kind, label] of [
           ['days', m.daysReminder],

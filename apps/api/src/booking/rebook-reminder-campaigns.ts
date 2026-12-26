@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import type { ClientPushNotice } from '../client-push/client-push.service';
+import { birthdayGiftPushText } from '../client-push/client-push.texts';
 import type { AppConfig } from '../config/config';
 import type { Location } from '../generated/prisma/client';
 import { couponCode } from '../loyalty/loyalty-ledger';
+import type { MailMessage } from '../mail/mail.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
 import { birthdayCouponName, marketingEmail } from './marketing-templates';
@@ -15,10 +18,20 @@ import {
 
 export const BIRTHDAY = 'customer_birthday';
 export const WINBACK = 'rebook_follow_up';
+/**
+ * Owner 26.12.2026: one gift per client per birthday year, and never two within this many days,
+ * whatever happens to the salon's "when to send" setting or to the client's date (a changed
+ * birthday, the turn of the year). Two regular gifts are at least 358 days apart (the salon
+ * switched from "on the birthday" to "7 days before").
+ */
+export const BIRTHDAY_GIFT_EVERY_DAYS = 300;
 export type BirthdayPayload = {
   locationId: string;
   customerId: string;
+  /** The salon's day the message goes. */
   date: string;
+  /** The birthday it is for (the coupon's validity counts from it); absent = `date`. */
+  birthday?: string;
   couponId: string;
 };
 type FollowUpPayload = { appointmentId: string };
@@ -48,6 +61,16 @@ function birthdayCustomers(location: Location, date: string) {
   };
 }
 
+/**
+ * The birthdays a gift goes out for on the salon's day `date`: today's always (the setting "on
+ * the birthday", and the catch-up of "7 days before" for a client whose earlier day was missed —
+ * the gift was switched on, or the date typed, less than a week before), and the ones
+ * `birthdaySendDaysBefore` days ahead.
+ */
+export function birthdaysToGreet(date: string, daysBefore: number | null): string[] {
+  return daysBefore ? [addDays(date, daysBefore), date] : [date];
+}
+
 async function consent(db: PrismaService, customerId: string) {
   return (
     await db.consentRecord.findFirst({
@@ -67,21 +90,41 @@ export async function queueCampaigns(db: PrismaService, now: Date) {
   for (const location of locations) {
     const date = birthdayDate(location, now);
     if (!date) continue;
-    const customers = await db.customer.findMany({
-      where: birthdayCustomers(location, date),
-      select: { id: true },
-    });
-    for (const { id } of customers) {
-      if (!(await consent(db, id))) continue;
-      const result = await db.notificationOutbox.createMany({
-        skipDuplicates: true,
-        data: {
-          type: BIRTHDAY,
-          dedupeKey: `${BIRTHDAY}:${id}:${date.slice(0, 4)}`,
-          payload: { locationId: location.id, customerId: id, date, couponId: randomUUID() },
-        },
+    for (const birthday of birthdaysToGreet(date, location.birthdaySendDaysBefore)) {
+      const customers = await db.customer.findMany({
+        where: birthdayCustomers(location, birthday),
+        select: { id: true },
       });
-      queued += result.count;
+      for (const { id } of customers) {
+        if (!(await consent(db, id))) continue;
+        // The key is the year of the birthday (a gift sent in December for a January birthday
+        // belongs to the new year); the look at the neighbouring years covers a date changed
+        // after the gift went (20 December → 5 January).
+        const year = Number(birthday.slice(0, 4));
+        const gifts = await db.notificationOutbox.findMany({
+          where: {
+            dedupeKey: { in: [year - 1, year, year + 1].map((y) => `${BIRTHDAY}:${id}:${y}`) },
+          },
+          select: { payload: true },
+        });
+        const since = addDays(date, -BIRTHDAY_GIFT_EVERY_DAYS);
+        if (gifts.some((gift) => (gift.payload as BirthdayPayload).date > since)) continue;
+        const result = await db.notificationOutbox.createMany({
+          skipDuplicates: true,
+          data: {
+            type: BIRTHDAY,
+            dedupeKey: `${BIRTHDAY}:${id}:${birthday.slice(0, 4)}`,
+            payload: {
+              locationId: location.id,
+              customerId: id,
+              date,
+              birthday,
+              couponId: randomUUID(),
+            },
+          },
+        });
+        queued += result.count;
+      }
     }
   }
   // Start the delay at delivery, including deliveries delayed by a retry.
@@ -138,10 +181,25 @@ export async function birthdayMail(
   payload: BirthdayPayload,
   now = new Date(),
 ) {
+  return (await birthdayMessages(db, config, payload, now))?.mail ?? null;
+}
+
+/**
+ * The email and the push (owner 26.12.2026) of a queued birthday gift, with its coupon; null when
+ * it should no longer go. Both need the same thing: the card's marketing consent, checked again
+ * here. The push goes to the phones of the client app signed in with the card's email.
+ */
+export async function birthdayMessages(
+  db: PrismaService,
+  config: MailConfig,
+  payload: BirthdayPayload,
+  now = new Date(),
+): Promise<{ mail: MailMessage[]; push: ClientPushNotice } | null> {
+  const birthday = payload.birthday ?? payload.date;
   const location = await db.location.findUnique({ where: { id: payload.locationId } });
   if (!location || birthdayDate(location, now) !== payload.date) return null;
   const customer = await db.customer.findFirst({
-    where: { id: payload.customerId, ...birthdayCustomers(location, payload.date) },
+    where: { id: payload.customerId, ...birthdayCustomers(location, birthday) },
   });
   if (!customer?.email || !(await consent(db, customer.id))) return null;
   const coupon = await db.$transaction(async (tx) => {
@@ -169,22 +227,27 @@ export async function birthdayMail(
         discountPercent: Math.min(location.birthdayDiscountPercent, program.maxDiscountPercent),
         cost: 0,
         expiresAt: new Date(
-          zonedToInstant(
-            addDays(payload.date, location.birthdayValidityDays),
-            0,
-            location.timezone,
-          ),
+          // Counted from the birthday, also when the gift goes a week earlier.
+          zonedToInstant(addDays(birthday, location.birthdayValidityDays), 0, location.timezone),
         ),
       },
     });
   });
   if (!coupon) return null;
   const validThrough = instantToLocal(coupon.expiresAt!.getTime() - 1, location.timezone).date;
-  return message(config, location, customer, {
-    percent: coupon.discountPercent!,
-    code: coupon.code,
-    validThrough,
-  });
+  const early = birthday !== payload.date;
+  const percent = coupon.discountPercent!;
+  return {
+    mail: message(config, location, customer, { percent, code: coupon.code, validThrough, early }),
+    push: {
+      email: customer.email,
+      type: 'birthday_gift',
+      organizationId: location.organizationId,
+      locale: customer.locale,
+      text: (locale) =>
+        birthdayGiftPushText(locale, { salonName: location.name, percent, validThrough, early }),
+    },
+  };
 }
 
 export async function winbackMail(

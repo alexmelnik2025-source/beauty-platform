@@ -89,6 +89,14 @@ export const locationSchema = responseSchema(
     birthdayEnabled: z.boolean().optional(),
     birthdayDiscountPercent: z.number().int().optional(),
     birthdayValidityDays: z.number().int().optional(),
+    birthdaySendDaysBefore: z
+      .number()
+      .int()
+      .nullable()
+      .optional()
+      .describe(
+        'The birthday gift goes 7 days before the birthday or on it (0); null = never chosen (sent on the birthday)',
+      ),
     winbackEnabled: z.boolean().optional(),
     winbackDays: z.number().int().optional(),
     winbackText: z.string().nullable().optional(),
