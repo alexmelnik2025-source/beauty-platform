@@ -22,7 +22,7 @@ export const waitlistOfferWords = {
   uk: {
     wholeDay: 'увесь день',
     offerCard: 'Звільнився час {day}, {time} — підтвердіть до {until}',
-    offerLeft: 'Залишилось {min} хв',
+    offerLeft: 'На підтвердження: {min} хв',
     offerGone: 'Час на підтвердження минув — час отримає наступна людина. Ви залишаєтеся в списку.',
     confirm: 'Підтвердити',
     decline: 'Відмовитися',
@@ -31,7 +31,7 @@ export const waitlistOfferWords = {
   ru: {
     wholeDay: 'весь день',
     offerCard: 'Освободилось время {day}, {time} — подтвердите до {until}',
-    offerLeft: 'Осталось {min} мин',
+    offerLeft: 'На подтверждение: {min} мин',
     offerGone:
       'Время на подтверждение истекло — время получит следующий человек. Вы остаётесь в списке.',
     confirm: 'Подтвердить',
@@ -50,7 +50,7 @@ export const waitlistOfferWords = {
   sq: {
     wholeDay: 'gjithë ditën',
     offerCard: 'U lirua një orar {day}, {time} — konfirmoni deri në {until}',
-    offerLeft: 'Kanë mbetur {min} min',
+    offerLeft: 'Koha e mbetur: {min} min',
     offerGone: 'Koha për konfirmim kaloi — orarin do ta marrë personi tjetër. Mbeteni në listë.',
     confirm: 'Konfirmo',
     decline: 'Refuzo',
