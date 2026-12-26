@@ -35,7 +35,11 @@ export function readRefreshCookie(req: Request): string | undefined {
   for (const part of header.split(';')) {
     const [name, ...rest] = part.trim().split('=');
     if (name === REFRESH_COOKIE) {
-      return decodeURIComponent(rest.join('='));
+      try {
+        return decodeURIComponent(rest.join('='));
+      } catch {
+        return undefined;
+      }
     }
   }
   return undefined;
