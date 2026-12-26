@@ -52,6 +52,7 @@ const offerRows = {
   sellerOffer: {
     select: {
       sellerId: true,
+      variantId: true,
       sellerLocation: { select: { seller: { select: { name: true, status: true } } } },
     },
   },
@@ -100,6 +101,8 @@ async function checkOffers(
   const plan = market?.requireMarketCosmetics
     ? await lotPlanner(db, [...visible], market)
     : () => undefined;
+  const freeStock = (offer: Offer) =>
+    offer.stockQuantity === null ? null : offer.stockQuantity - (held.get(offer.id) ?? 0);
 
   function reasonFor(
     offer: Offer | undefined,
@@ -115,13 +118,12 @@ async function checkOffers(
       const status = offer.sellerOffer?.sellerLocation.seller.status;
       return open && (!status || status === 'verified') ? 'not_offered' : 'seller_unavailable';
     }
-    if (offer.stockQuantity !== null) {
-      const left = offer.stockQuantity - (held.get(offer.id) ?? 0);
-      if (left <= 0) return 'sold_out';
-      if (left < quantity) return 'not_enough_stock';
-    }
+    const left = freeStock(offer);
+    if (left !== null && left <= 0) return 'sold_out';
+    // A large request must not turn a cosmetic without a single approved piece into a stock error.
     if (lots === null)
       return quantity > 1 && plan(offer.id, 1) !== null ? 'not_enough_stock' : 'not_offered';
+    if (left !== null && left < quantity) return 'not_enough_stock';
     return null;
   }
 
@@ -131,10 +133,11 @@ async function checkOffers(
       const offer = byId.get(id);
       const shown = !!offer && visible.has(offer.id);
       const lots = shown ? plan(offer.id, quantity) : undefined;
-      return [id, { offer, visible: shown, lots, reason: reasonFor(offer, quantity, lots) }];
+      const reason = reasonFor(offer, quantity, lots);
+      return [id, { offer, offered: shown && reason !== 'not_offered', lots, reason }];
     }),
   );
-  return { market, checked };
+  return { market, checked, freeStock };
 }
 
 /** The chosen time while the salon is still open then; a passed or closed time is not. */
@@ -149,7 +152,7 @@ async function possiblePickup(db: Db, location: Offer['location'], at: Date) {
 }
 
 async function calculate(db: Db, basket: BasketRow) {
-  const { market, checked } = await checkOffers(db, basket.personId, basket.items);
+  const { market, checked, freeStock } = await checkOffers(db, basket.personId, basket.items);
   const groups = new Map<string, { item: MarketBasketItem; offer: Offer; lots?: Plan | null }[]>();
   const unavailable: MarketBasketResponse['unavailable'] = [];
   for (const item of basket.items) {
@@ -221,6 +224,10 @@ async function calculate(db: Db, basket: BasketRow) {
         rows.map(({ item, offer }) => [
           item.marketOfferId,
           offer.sellerOffer!.sellerId,
+          offer.catalogProductId,
+          offer.sellerOffer!.variantId,
+          offer.variantLabel,
+          freeStock(offer),
           item.quantity,
           offer.priceGrosze,
         ]),
@@ -346,9 +353,9 @@ export function setBasketItem(
     const where = { personId_marketOfferId: { personId, marketOfferId } };
     if (quantity > before) {
       const { checked } = await checkOffers(tx, personId, [{ marketOfferId, quantity }]);
-      const { offer, visible, reason } = checked.get(marketOfferId)!;
+      const { offer, offered, reason } = checked.get(marketOfferId)!;
       // The same answer for an unknown offer and for a hidden one.
-      if (!offer || !visible || reason === 'not_offered') throw notFound('Product');
+      if (!offer || !offered) throw notFound('Product');
       if (reason) return reply(outOfStock);
       if (!item && basket.items.length >= MAX_BASKET_ITEMS) return reply(full);
       await tx.marketBasketItem.upsert({
@@ -445,7 +452,11 @@ export function confirmBasket(
       where: { personId },
       data: { confirmedAt: new Date(now), expiresAt: new Date(now + CALCULATION_MS) },
     });
-    return { basket: await latest(tx, personId) };
+    // The basket lock does not stop a salon from changing an offer while we save the lines.
+    const fresh = await latest(tx, personId);
+    return fresh.calculation?.version === version
+      ? { basket: fresh }
+      : { basket: fresh, conflict: changed };
   });
 }
 
@@ -484,16 +495,17 @@ export function mergeBasket(
     let edited = false;
     for (const { marketOfferId, quantity } of items) {
       const mine = basket.items.find((i) => i.marketOfferId === marketOfferId);
-      const { offer, visible } = checked.get(marketOfferId)!;
+      if (mine && mine.quantity >= quantity) continue;
+      const { offer, offered } = checked.get(marketOfferId)!;
+      if (!offer || !offered) {
+        skipped.push({ marketOfferId, reason: 'not_offered' });
+        continue;
+      }
       if (mine) {
-        if (mine.quantity >= quantity) continue;
         await tx.marketBasketItem.update({
           where: { personId_marketOfferId: { personId, marketOfferId } },
           data: { quantity },
         });
-      } else if (!offer || !visible) {
-        skipped.push({ marketOfferId, reason: 'not_offered' });
-        continue;
       } else if (count >= MAX_BASKET_ITEMS) {
         skipped.push({ marketOfferId, reason: 'basket_full' });
         continue;

@@ -273,6 +273,24 @@ describe('only what the client confirmed', () => {
     ['price', product({ priceGrosze: 3600 })],
     ['lower price', product({ priceGrosze: 3400 })],
     ['stock', product({ stockQuantity: 1 })],
+    ['stock with enough left', product({ stockQuantity: 4 })],
+    ['variant at the same price', product({ variantLabel: 'Large' })],
+    [
+      'catalogue product at the same price',
+      async () => {
+        const card = await ctx.prisma.catalogProduct.create({
+          data: { name: 'Scissors', category: 'tools' },
+        });
+        await ctx
+          .http()
+          .patch(
+            `/v1/organizations/${north.orgId}/locations/${north.locationId}/products/${comb.id}`,
+          )
+          .set(north.owner.auth)
+          .send({ name: card.name, catalogProductId: card.id })
+          .expect(200);
+      },
+    ],
     ['offer', product({ inMarketplace: false })],
     ['product', () => ctx.prisma.product.delete({ where: { id: comb.id } })],
     [
