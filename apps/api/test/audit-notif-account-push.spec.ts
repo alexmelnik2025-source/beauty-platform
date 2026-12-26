@@ -1,5 +1,12 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTestApp, PASSWORD, resetState, type TestContext } from './helpers';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PushGoneError } from '../src/push/push.sender';
+import {
+  createOrgWithLocation,
+  createTestApp,
+  PASSWORD,
+  resetState,
+  type TestContext,
+} from './helpers';
 import {
   at,
   bookInSalon,
@@ -104,6 +111,105 @@ describe('N-PUSH staff web push edge cases', () => {
       .set(auth)
       .send({ endpoint, keys: { p256dh: 'BPublicKeyForTests123', auth: 'AuthSecret123' } })
       .expect(204);
+
+  it('C45: a former salon stays hidden and cannot be marked read', async () => {
+    const { auth, userId } = salon.kasia;
+    await bookOnline(ctx, salon, at(dayAhead(4), 10));
+    const { id } = await ctx.prisma.notification.findFirstOrThrow({ where: { userId } });
+    await ctx.prisma.membership.deleteMany({ where: { userId } });
+    await createOrgWithLocation(ctx, salon.kasia, 'Second salon');
+    const url = '/v1/me/notifications';
+    await ctx.http().get(url).set(auth).expect(200, []);
+    await ctx
+      .http()
+      .get(url + '/unread-count')
+      .set(auth)
+      .expect(200, { unread: 0 });
+    for (const input of [{ ids: [id] }, { all: true }]) {
+      await ctx
+        .http()
+        .post(url + '/read')
+        .set(auth)
+        .send(input)
+        .expect(200, { updated: 0 });
+    }
+    expect((await ctx.prisma.notification.findUniqueOrThrow({ where: { id } })).readAt).toBeNull();
+  });
+
+  it('C45: simultaneous subscriptions keep at most ten browsers', async () => {
+    const add = (i: number) =>
+      subscribe(salon.kasia.auth, `https://fcm.googleapis.com/fcm/send/browser${i}`);
+    for (let i = 0; i < 9; i++) await add(i);
+    await Promise.all([add(9), add(10), add(11), add(12)]);
+    expect(await ctx.prisma.pushSubscription.count()).toBe(10);
+  });
+
+  it('C45: a late gone response cannot unsubscribe the next browser user', async () => {
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/shared';
+    await subscribe(salon.kasia.auth, endpoint);
+    await bookOnline(ctx, salon, at(dayAhead(4), 10));
+
+    const spy = vi.spyOn(ctx.push, 'send').mockImplementationOnce(async () => {
+      await subscribe(salon.owner.auth, endpoint);
+      throw new PushGoneError();
+    });
+    try {
+      await deliverPush(ctx);
+      expect(
+        await ctx.prisma.pushSubscription.count({
+          where: { userId: salon.owner.userId, endpoint },
+        }),
+      ).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('C45: two workers cannot send the same pending notification', async () => {
+    await subscribe(salon.kasia.auth, 'https://fcm.googleapis.com/fcm/send/phone');
+    await bookOnline(ctx, salon, at(dayAhead(4), 10));
+    const send = ctx.push.send.bind(ctx.push);
+    const spy = vi.spyOn(ctx.push, 'send').mockImplementationOnce(async (...args) => {
+      await deliverPush(ctx);
+      await send(...args);
+    });
+    try {
+      await deliverPush(ctx);
+      expect(ctx.push.sent).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('C45: a timeout does not block the next recipient or repeat their push', async () => {
+    const phone = 'https://fcm.googleapis.com/fcm/send/phone';
+    const laptop = 'https://fcm.googleapis.com/fcm/send/laptop';
+    await subscribe(salon.kasia.auth, phone);
+    await subscribe(salon.owner.auth, laptop);
+    await bookOnline(ctx, salon, at(dayAhead(4), 10));
+    const spy = vi.spyOn(ctx.push, 'send').mockRejectedValueOnce(new Error('Socket timeout'));
+    try {
+      await deliverPush(ctx);
+      expect(ctx.push.sent).toHaveLength(1);
+      await deliverPush(ctx);
+      expect(ctx.push.sent.map((m) => m.endpoint).sort()).toEqual([laptop, phone]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('C45: a move before delivery only pushes the current time', async () => {
+    await subscribe(salon.kasia.auth, 'https://fcm.googleapis.com/fcm/send/phone');
+    const day = dayAhead(4);
+    const { manageToken } = await bookOnline(ctx, salon, at(day, 10));
+    await ctx
+      .http()
+      .post(`/v1/public/appointments/${manageToken}/reschedule`)
+      .send({ start: at(day, 12) })
+      .expect(200);
+    await deliverPush(ctx);
+    expect(ctx.push.sent.map((m) => m.body)).toEqual([expect.stringContaining('12:00')]);
+  });
 
   it('N-PUSH-02: a device failing for a while is retried at most 3 times; a "gone" device is forgotten; a notification older than 1 hour is not pushed', async () => {
     const good = 'https://fcm.googleapis.com/fcm/send/good';

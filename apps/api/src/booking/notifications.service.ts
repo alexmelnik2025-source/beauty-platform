@@ -189,7 +189,12 @@ export class NotificationsService {
 
   async markRead(userId: string, input: MarkReadInput): Promise<{ updated: number }> {
     const result = await this.prisma.notification.updateMany({
-      where: { userId, readAt: null, ...('ids' in input ? { id: { in: input.ids } } : {}) },
+      where: {
+        userId,
+        readAt: null,
+        organization: { memberships: { some: { userId, status: 'active' } } },
+        ...('ids' in input ? { id: { in: input.ids } } : {}),
+      },
       data: { readAt: new Date() },
     });
     return { updated: result.count };
