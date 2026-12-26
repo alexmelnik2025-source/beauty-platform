@@ -113,6 +113,8 @@ it.each([
   ['PROMO_NOT_FOUND', promoWords.pl.notFound],
   ['PROMO_EXPIRED', promoWords.pl.expired],
   ['PROMO_USED', promoWords.pl.used],
+  ['PROMO_USED_UP', promoWords.pl.usedUp],
+  ['PROMO_FIRST_VISIT_ONLY', promoWords.pl.firstVisitOnly],
   ['PROMO_NOT_FOR_SERVICE', promoWords.pl.notForService],
 ])('explains %s and keeps the code editable', async (reason, problem) => {
   promoQuote.mockRejectedValueOnce(new ApiError(409, 'Rejected', reason));

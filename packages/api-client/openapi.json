@@ -5597,6 +5597,27 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "firstVisitOnly": {
+                    "description": "Only for a client with no other visit in this company that is not cancelled",
+                    "type": "boolean"
+                  },
+                  "oncePerClient": {
+                    "description": "A client may use the code on one visit only; a cancelled visit gives the use back",
+                    "type": "boolean"
+                  },
+                  "maxUses": {
+                    "description": "At most this many visits may carry the code (cancelled ones do not count)",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -5704,6 +5725,27 @@
                         "type": "string",
                         "format": "date",
                         "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "firstVisitOnly": {
+                    "description": "Only for a client with no other visit in this company that is not cancelled",
+                    "type": "boolean"
+                  },
+                  "oncePerClient": {
+                    "description": "A client may use the code on one visit only; a cancelled visit gives the use back",
+                    "type": "boolean"
+                  },
+                  "maxUses": {
+                    "description": "At most this many visits may carry the code (cancelled ones do not count)",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000
                       },
                       {
                         "type": "null"
@@ -38169,6 +38211,18 @@
               "format": "date",
               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
             },
+            "firstVisitOnly": {
+              "type": "boolean"
+            },
+            "oncePerClient": {
+              "type": "boolean"
+            },
+            "maxUses": {
+              "nullable": true,
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
             "version": {
               "type": "integer",
               "minimum": 0,
@@ -38183,7 +38237,8 @@
             "uses": {
               "type": "integer",
               "minimum": -9007199254740991,
-              "maximum": 9007199254740991
+              "maximum": 9007199254740991,
+              "description": "Visits carrying the code that are not cancelled"
             },
             "status": {
               "type": "string",
@@ -38200,6 +38255,9 @@
             "amountGrosze",
             "serviceIds",
             "validUntil",
+            "firstVisitOnly",
+            "oncePerClient",
+            "maxUses",
             "version",
             "id",
             "uses",

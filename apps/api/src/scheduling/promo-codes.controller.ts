@@ -65,6 +65,9 @@ export class PromoCodesController {
         amountGrosze: p.amountGrosze,
         serviceIds: p.serviceIds,
         validUntil: p.validUntil?.toISOString().slice(0, 10) ?? null,
+        firstVisitOnly: p.firstVisitOnly,
+        oncePerClient: p.oncePerClient,
+        maxUses: p.maxUses,
         uses: p._count.visits,
         status: promoStatus(p, location.timezone),
       }))

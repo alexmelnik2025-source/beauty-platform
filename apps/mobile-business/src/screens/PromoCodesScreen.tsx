@@ -8,10 +8,18 @@ import { errorText } from '../errors';
 import { FormField } from '../formFields';
 import type { Dictionary } from '../i18n';
 import { screenRead } from '../network';
-import { promoDraft, promoMoney, promoTerms, type Draft, type Promo } from '../promoCodes';
+import {
+  promoDraft,
+  promoMoney,
+  promoTerms,
+  promoUses,
+  type Draft,
+  type Promo,
+} from '../promoCodes';
 import { promoWords } from '../promoWords';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+import { Toggle } from './ProductPurchase';
 import { VisitActionLayout } from './VisitActionLayout';
 
 type Props = {
@@ -34,7 +42,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
   const [problem, setProblem] = useState<
-    'invalid' | 'duplicate' | 'badPercent' | 'badAmount' | 'badDate'
+    'invalid' | 'duplicate' | 'badPercent' | 'badAmount' | 'badDate' | 'badLimit'
   >();
   const [busy, setBusy] = useState(false);
   // Browser text autosizing can enlarge labels independently of the system font scale.
@@ -303,6 +311,27 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                       <Text aria-hidden>›</Text>
                     </Pressable>
                   )}
+                  <Toggle
+                    label={w.firstVisitOnly}
+                    value={draft.firstVisitOnly}
+                    onChange={(firstVisitOnly) => change({ firstVisitOnly })}
+                  />
+                  <Toggle
+                    label={w.oncePerClient}
+                    value={draft.oncePerClient}
+                    onChange={(oncePerClient) => change({ oncePerClient })}
+                  />
+                  <Text style={s.muted}>{w.maxUses}</Text>
+                  <FormField
+                    accessibilityLabel={w.maxUses}
+                    style={s.input}
+                    editable={!busy}
+                    keyboardType="number-pad"
+                    maxLength={7}
+                    value={draft.maxUses}
+                    onChangeText={(maxUses) => change({ maxUses })}
+                    error={problem === 'badLimit' ? w.badLimit : undefined}
+                  />
                 </View>
               </Card>
               <Text style={s.muted}>{w.hint}</Text>
@@ -349,7 +378,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
             w.on +
             ' ' +
             (p.serviceIds.length ? names(p.serviceIds) : w.allLabel);
-          const usage = validity(p) + ' · ' + w.uses + ': ' + p.uses;
+          const usage = validity(p) + ' · ' + promoUses(p, locale);
           return (
             <Pressable
               accessibilityRole="button"

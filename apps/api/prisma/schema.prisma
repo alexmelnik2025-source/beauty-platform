@@ -1007,6 +1007,12 @@ model PromoCode {
   serviceIds      String[]  @map("service_ids") @db.Uuid
   validUntil      DateTime? @map("valid_until") @db.Date
   stoppedAt       DateTime? @map("stopped_at") @db.Timestamptz(3)
+  /// Only for a client with no other visit in this company that is not cancelled.
+  firstVisitOnly  Boolean   @default(false) @map("first_visit_only")
+  /// A client may use the code on one visit only (a cancelled visit gives the use back).
+  oncePerClient   Boolean   @default(true) @map("once_per_client")
+  /// At most this many visits carry the code (cancelled ones do not count); null = no limit.
+  maxUses         Int?      @map("max_uses")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   version         Int       @default(1)
 
