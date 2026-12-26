@@ -35,6 +35,12 @@ interface Words {
   next: string;
 }
 
+// Offer delivery can be delayed, so the remaining duration can be any whole minute.
+function minuteUnit(locale: Locale, minutes: number, one: string, many: string, few = many) {
+  const form = new Intl.PluralRules(LOCALE_TAGS[locale]).select(minutes);
+  return form === 'one' ? one : form === 'few' ? few : many;
+}
+
 const WORDS: Record<Locale, Words> = {
   pl: {
     joinedSubject: 'Jesteś na liście oczekujących',
@@ -51,7 +57,7 @@ const WORDS: Record<Locale, Words> = {
     once: 'Napiszemy tylko raz.',
     offerSubject: 'Termin czeka na Ciebie',
     offer: (what, day, time, minutes) =>
-      `Zwolnił się termin: ${what}, ${day}, godz. ${time}. Trzymamy go dla Ciebie przez ${minutes} minut.`,
+      `Zwolnił się termin: ${what}, ${day}, godz. ${time}. Trzymamy go dla Ciebie przez ${minutes} ${minuteUnit('pl', minutes, 'minutę', 'minut', 'minuty')}.`,
     answer: 'Potwierdź lub odmów',
     next: 'Jeśli nie odpowiesz, zaproponujemy go następnej osobie z listy.',
   },
@@ -70,7 +76,7 @@ const WORDS: Record<Locale, Words> = {
     once: 'Ми напишемо лише один раз.',
     offerSubject: 'Час чекає на вас',
     offer: (what, day, time, minutes) =>
-      `Звільнився час: ${what}, ${day}, о ${time}. Ми тримаємо його для вас ${minutes} хвилин.`,
+      `Звільнився час: ${what}, ${day}, о ${time}. Ми тримаємо його для вас ${minutes} ${minuteUnit('uk', minutes, 'хвилину', 'хвилин', 'хвилини')}.`,
     answer: 'Підтвердіть або відмовтеся',
     next: 'Якщо ви не відповісте, ми запропонуємо його наступній людині зі списку.',
   },
@@ -89,7 +95,7 @@ const WORDS: Record<Locale, Words> = {
     once: 'Мы напишем только один раз.',
     offerSubject: 'Время ждёт вас',
     offer: (what, day, time, minutes) =>
-      `Освободилось время: ${what}, ${day}, в ${time}. Мы держим его для вас ${minutes} минут.`,
+      `Освободилось время: ${what}, ${day}, в ${time}. Мы держим его для вас ${minutes} ${minuteUnit('ru', minutes, 'минуту', 'минут', 'минуты')}.`,
     answer: 'Подтвердите или откажитесь',
     next: 'Если вы не ответите, мы предложим его следующему человеку из списка.',
   },
@@ -108,7 +114,7 @@ const WORDS: Record<Locale, Words> = {
     once: 'We write only once.',
     offerSubject: 'A time is waiting for you',
     offer: (what, day, time, minutes) =>
-      `A time has become free: ${what}, ${day}, at ${time}. We are holding it for you for ${minutes} minutes.`,
+      `A time has become free: ${what}, ${day}, at ${time}. We are holding it for you for ${minutes} ${minuteUnit('en', minutes, 'minute', 'minutes')}.`,
     answer: 'Take it or say no',
     next: 'If you do not answer, we will offer it to the next person on the list.',
   },
@@ -146,7 +152,7 @@ const WORDS: Record<Locale, Words> = {
     once: 'Shkruajmë vetëm një herë.',
     offerSubject: 'Një orar ju pret',
     offer: (what, day, time, minutes) =>
-      `U lirua një orar: ${what}, ${day}, në orën ${time}. Ua mbajmë për ${minutes} minuta.`,
+      `U lirua një orar: ${what}, ${day}, në orën ${time}. Ua mbajmë për ${minutes} ${minuteUnit('sq', minutes, 'minutë', 'minuta')}.`,
     answer: 'Konfirmoni ose refuzoni',
     next: 'Nëse nuk përgjigjeni, do t’ia ofrojmë personit tjetër në listë.',
   },
