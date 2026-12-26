@@ -1953,7 +1953,7 @@ export const uk: Dictionary = {
     tierRemove: 'Видалити рівень {n}',
     tiersSave: 'Зберегти рівні',
     tiersSaved: 'Рівні збережено.',
-    tierFromVisits: 'від {count} візитів',
+    tierFromVisits: 'Візитів: від {count}',
     tierFromSpend: 'від {amount}',
     tierPeriodLine: 'Рахується за останні {days} днів.',
     tiersProblem: {
@@ -1981,7 +1981,7 @@ export const uk: Dictionary = {
     bonusSaved: 'Додаткові правила збережено.',
     bonusEveryone: 'усі майстри',
     bonusEveryDay: 'щодня',
-    bonusWithinLine: 'якщо повертається протягом {days} днів',
+    bonusWithinLine: 'якщо повертається протягом {days} дн.',
     bonusProblem: {
       name: 'Правило {n}: введіть назву (до 60 символів).',
       multiplier: 'Правило {n}: множник від 1 до 10.',

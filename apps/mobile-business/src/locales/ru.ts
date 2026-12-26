@@ -1952,7 +1952,7 @@ export const ru: Dictionary = {
     tierRemove: 'Удалить уровень {n}',
     tiersSave: 'Сохранить уровни',
     tiersSaved: 'Уровни сохранены.',
-    tierFromVisits: 'от {count} визитов',
+    tierFromVisits: 'Визитов: от {count}',
     tierFromSpend: 'от {amount}',
     tierPeriodLine: 'Считается за последние {days} дней.',
     tiersProblem: {
@@ -1980,7 +1980,7 @@ export const ru: Dictionary = {
     bonusSaved: 'Дополнительные правила сохранены.',
     bonusEveryone: 'все мастера',
     bonusEveryDay: 'каждый день',
-    bonusWithinLine: 'если возвращается в течение {days} дней',
+    bonusWithinLine: 'если возвращается в течение {days} дн.',
     bonusProblem: {
       name: 'Правило {n}: введите название (до 60 символов).',
       multiplier: 'Правило {n}: множитель от 1 до 10.',

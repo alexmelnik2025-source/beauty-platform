@@ -253,12 +253,14 @@ test('the owner notes a tip; the till and the report show it apart from the reve
     const appTip = app.getByLabel(/Napiwek/);
     await expect(appTip).toHaveValue('15,50');
     await appTip.fill('20');
-    // The button is also disabled while saving: wait for the answer before leaving the visit.
     const tipSaved = app.waitForResponse(
       (r) => r.request().method() !== 'GET' && /\/tip(\?|$)/.test(r.url()) && r.ok(),
     );
     await app.getByRole('button', { name: 'Zapisz napiwek' }).click();
     await tipSaved;
+    // Response headers can arrive while the button is still busy and the input shows the draft.
+    // Wait for the visit summary to reflect the saved amount before going back to the till.
+    await expect(app.getByText(/^Napiwek: 20\s*zł$/)).toBeVisible();
     await expect(app.getByRole('button', { name: 'Zapisz napiwek' })).toBeDisabled();
     await expect(appTip).toHaveValue('20');
     await app.getByTestId('tip-field').scrollIntoViewIfNeeded();
