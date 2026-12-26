@@ -223,7 +223,8 @@ export async function checkDelivery(
 }
 
 // Older drafts stored the submitted lines alone.
-export type StockSubmission = { key: string; lines: DeliveryLine[] };
+// `supplier` is the filter a delivery was sent with.
+export type StockSubmission = { key: string; lines: DeliveryLine[]; supplier?: string };
 export type StockDraft = StockSubmission | DeliveryLine[] | null;
 
 export function stockSubmission(previous: StockDraft, lines: DeliveryLine[]): StockSubmission {

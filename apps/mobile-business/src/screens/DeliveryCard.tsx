@@ -161,13 +161,16 @@ export function DeliveryCard(props: {
     (x) => supplier === '' || x.supplier?.toLocaleLowerCase() === supplier.toLocaleLowerCase(),
   );
   // Suggested amounts can change while the app is closed. Restore the actual submission.
+  // Products of another supplier were not on the list then, so they keep their suggestion.
+  const sentWith = Array.isArray(submission) ? undefined : submission?.supplier;
+  const sameList = Boolean(unconfirmed) && (sentWith === undefined || sentWith === supplier);
   const submitted = new Map(unconfirmed?.map((x) => [x.productId, x.quantity]));
   const parsed = shown.map((product) => {
     const value =
       draft.pieces[product.id] ??
-      (unconfirmed
-        ? String(submitted.get(product.id) ?? '')
-        : needsReorder(product)
+      (submitted.has(product.id)
+        ? String(submitted.get(product.id))
+        : !sameList && needsReorder(product)
           ? String(orderQuantity(product, props.sold30.get(product.id) ?? 0))
           : '');
     return { product, value, n: parseDelivery(value) };
@@ -221,7 +224,7 @@ export function DeliveryCard(props: {
         }
       }
       // A receipt adds pieces. A different balance does not change the original request.
-      const attempt = stockSubmission(submission, unconfirmed ?? lines);
+      const attempt = { ...stockSubmission(submission, unconfirmed ?? lines), supplier };
       setUnconfirmed(attempt);
       const payload = attempt.lines.map(({ productId, quantity }) => ({ productId, quantity }));
       try {
