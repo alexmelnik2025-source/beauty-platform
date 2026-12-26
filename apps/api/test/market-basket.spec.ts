@@ -289,6 +289,72 @@ describe('pickup times', () => {
 });
 
 describe('confirming', () => {
+  it('refuses the old calculation when another buyer holds a piece even if enough remain', async () => {
+    const before = await confirmed();
+    const ewa = await login(EWA);
+    await ctx
+      .http()
+      .post(`/v1/client/locations/${north.slug}/shop/pickups`)
+      .set(ewa)
+      .send({
+        locale: 'pl',
+        pickupAt: before.parts[0]!.pickup.at,
+        items: [{ productId: comb.marketOfferId, quantity: 1 }],
+      })
+      .expect(201);
+    const fresh = expectConflict(await confirm(before.calculation?.version), 'BASKET_CHANGED');
+    expect(fresh).toMatchObject({
+      totalGrosze: before.totalGrosze,
+      unavailable: [],
+      calculation: { confirmed: false },
+    });
+    expect(await read()).toEqual(fresh);
+    await confirm(fresh.calculation?.version).expect(200);
+  });
+
+  it('reports a conflict if the salon ends a promotion during confirmation', async () => {
+    const stock = `/v1/organizations/${north.orgId}/locations/${north.locationId}/shop/stock/products/${comb.id}`;
+    const { body } = await ctx.http().get(stock).set(owner.auth).expect(200);
+    const sale = await ctx
+      .http()
+      .patch(stock)
+      .set(owner.auth)
+      .send({ version: body.version, action: 'promotion', priceGrosze: 2500 })
+      .expect(200);
+    await add(comb, 2);
+    const before = await choose(north);
+    expect(before.totalGrosze).toBe(5000);
+    // Pause the confirmation after it read the prices, while saving the agreed lines.
+    const [result] = await ctx.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT person_id FROM market_basket_item
+        WHERE market_offer_id = ${comb.marketOfferId}::uuid FOR UPDATE`;
+      const pending = confirm(before.calculation?.version).then((response) => response);
+      await expect
+        .poll(
+          async () => {
+            const rows = await ctx.prisma.$queryRaw<unknown[]>`
+              SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'
+                AND query LIKE '%market_basket_item%'`;
+            return rows.length;
+          },
+          { timeout: 3000 },
+        )
+        .toBe(1);
+      await ctx
+        .http()
+        .patch(stock)
+        .set(owner.auth)
+        .send({ version: sale.body.version, action: 'promotion', priceGrosze: null })
+        .expect(200);
+      return [pending] as const;
+    });
+    const fresh = expectConflict(await result, 'BASKET_CHANGED');
+    expect(fresh).toMatchObject({ totalGrosze: 7000, calculation: { confirmed: false } });
+    expect(fresh.parts[0]!.items[0]!.previousPriceGrosze).toBe(2500);
+    expect(await read()).toEqual(fresh);
+  });
+
   it('needs a pickup time in every salon and can be repeated', async () => {
     expectConflict(await confirm(randomUUID()), 'BASKET_CHANGED');
     await add(comb);
@@ -419,6 +485,41 @@ describe('confirming', () => {
 });
 
 describe('taking over a guest basket', () => {
+  it('does not increase a withdrawn line from a guest basket or change it on retry', async () => {
+    await add(comb);
+    await ctx.prisma.product.update({ where: { id: comb.id }, data: { inMarketplace: false } });
+    const before = await read();
+    const items = [{ marketOfferId: comb.marketOfferId, quantity: 4 }];
+    const mergeId = randomUUID();
+    const { body } = await merge(items, mergeId).expect(200);
+    expect(body.skipped).toEqual([{ marketOfferId: comb.marketOfferId, reason: 'not_offered' }]);
+    expect(body.basket).toEqual(before);
+    await ctx.prisma.product.update({ where: { id: comb.id }, data: { inMarketplace: true } });
+    const retry = await merge(items, mergeId).expect(200);
+    expect(retry.body.skipped).toEqual(body.skipped);
+    expect(retry.body.basket.totalGrosze).toBe(3500);
+  });
+
+  it.each([1, 6])('skips a guest cosmetic without permission (quantity %i)', async (quantity) => {
+    const mask = await offer(north, 'Mask', 5000);
+    await ctx.prisma.catalogProduct.update({
+      where: { id: mask.catalogProductId! },
+      data: { category: 'hair_care' },
+    });
+    const where = { countryCode_version: { countryCode: 'PL', version: 1 } };
+    await ctx.prisma.countrySettings.update({ where, data: { requireMarketCosmetics: true } });
+    try {
+      const { marketOfferId } = mask;
+      await put(marketOfferId, quantity, 0).expect(404);
+      const { body } = await merge([{ marketOfferId, quantity }]).expect(200);
+      expect(body.skipped).toEqual([{ marketOfferId, reason: 'not_offered' }]);
+      expect(body.basket).toEqual(await read());
+      expect(body.basket).toMatchObject({ revision: 0, parts: [], unavailable: [] });
+    } finally {
+      await ctx.prisma.countrySettings.update({ where, data: { requireMarketCosmetics: false } });
+    }
+  });
+
   it('unites both baskets once, with the larger quantity', async () => {
     await add(comb, 2);
     const mergeId = randomUUID();
