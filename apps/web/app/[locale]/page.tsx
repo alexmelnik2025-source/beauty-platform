@@ -76,7 +76,10 @@ export default function Home() {
   return (
     <div className="booking">
       <ClientNav />
-      <main className="narrow client-home">
+      <main
+        className="narrow client-home"
+        style={{ overflowWrap: 'anywhere', gridTemplateColumns: 'minmax(0, 1fr)' }}
+      >
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <LanguageSwitch />
         </div>
