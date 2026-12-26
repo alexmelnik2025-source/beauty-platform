@@ -3,6 +3,7 @@ import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { hasText, likeText } from '../common/same-text';
+import { serializable } from '../common/serializable';
 import type { Customer, PaymentMethod, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
@@ -31,6 +32,20 @@ interface Page {
 
 const slicePage = <T>(rows: T[], page: Page | null): T[] =>
   page ? rows.slice(page.offset, page.offset + page.limit) : rows;
+
+function customerSearch(search?: string): Prisma.CustomerWhereInput {
+  if (!search) return {};
+  const phone = search.replace(/[\s()-]/g, '');
+  return {
+    OR: [
+      { name: hasText(search) },
+      // A separator alone would otherwise match every phone number.
+      ...(phone ? [{ phone: { contains: likeText(phone) } }] : []),
+      { email: { contains: likeText(search.toLowerCase()) } },
+      { tags: { has: search } },
+    ],
+  };
+}
 
 const clientExists = (code: string, message: string, existingId: string): AppException =>
   new AppException(HttpStatus.CONFLICT, code, message, [
@@ -91,17 +106,6 @@ export class CustomersService {
     const noShows = query.noShows ? await this.noShows(m) : null;
     // Task 270: clients who came once and did not come back, the most recent first.
     const once = query.once ? await this.once(m) : null;
-    const search = query.search
-      ? {
-          OR: [
-            { name: hasText(query.search) },
-            // Task 622: phones are kept without spaces, brackets and dashes.
-            { phone: { contains: likeText(query.search.replace(/[\s()-]/g, '')) } },
-            { email: { contains: likeText(query.search.toLowerCase()) } },
-            { tags: { has: query.search } },
-          ],
-        }
-      : {};
     const ordered = Boolean(newcomers || overdue || noShows || once);
     // Task 279: by the latest visit or by the number of visits (in the caller's salons).
     // Task 283: who paid the most — only for those who see the money (the list is for owners and
@@ -120,7 +124,7 @@ export class CustomersService {
       where: {
         AND: [
           await this.visibleTo(m, null),
-          search,
+          customerSearch(query.search),
           { anonymizedAt: null },
           query.inactiveDays ? this.inactiveSince(m, query.inactiveDays) : {},
           query.tag ? { tags: { has: query.tag } } : {},
@@ -351,15 +355,7 @@ export class CustomersService {
         AND: [
           await this.visibleTo(m, null),
           { anonymizedAt: null, birthday: { in: [...days.keys()] } },
-          query.search
-            ? {
-                OR: [
-                  { name: hasText(query.search) },
-                  { phone: { contains: likeText(query.search.replace(/\s/g, '')) } },
-                  { email: { contains: likeText(query.search.toLowerCase()) } },
-                ],
-              }
-            : {},
+          customerSearch(query.search),
           query.tag ? { tags: { has: query.tag } } : {},
           query.marketing ? { id: { in: await this.consented(m.organizationId) } } : {},
         ],
@@ -452,7 +448,7 @@ export class CustomersService {
     const [consent, visits, summary, products] = await Promise.all([
       this.prisma.consentRecord.findFirst({
         where: { customerId, type: 'marketing' },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       }),
       this.prisma.appointment.findMany({
         where,
@@ -730,31 +726,34 @@ export class CustomersService {
     input: CreateCustomerInput,
   ): Promise<CustomerDetailResponse> {
     const { allowDuplicatePhone, ...data } = input;
-    if (data.email) {
-      const sameEmail = await this.prisma.customer.findFirst({
-        where: { organizationId: m.organizationId, email: data.email },
-      });
-      if (sameEmail) {
-        throw clientExists(
-          'CUSTOMER_EMAIL_EXISTS',
-          'A client with this email exists',
-          sameEmail.id,
-        );
+    // Retry from both duplicate checks if another request creates the card first.
+    const created = await serializable(this.prisma, async (tx) => {
+      if (data.email) {
+        const sameEmail = await tx.customer.findFirst({
+          select: { id: true },
+          where: { organizationId: m.organizationId, email: data.email },
+        });
+        if (sameEmail) {
+          throw clientExists(
+            'CUSTOMER_EMAIL_EXISTS',
+            'A client with this email exists',
+            sameEmail.id,
+          );
+        }
       }
-    }
-    if (!allowDuplicatePhone) {
-      const samePhone = await this.prisma.customer.findFirst({
-        where: { organizationId: m.organizationId, phone: data.phone },
-      });
-      if (samePhone) {
-        throw clientExists(
-          'CUSTOMER_PHONE_EXISTS',
-          'A client with this phone number exists; send allowDuplicatePhone=true to add anyway',
-          samePhone.id,
-        );
+      if (!allowDuplicatePhone) {
+        const samePhone = await tx.customer.findFirst({
+          select: { id: true },
+          where: { organizationId: m.organizationId, phone: data.phone },
+        });
+        if (samePhone) {
+          throw clientExists(
+            'CUSTOMER_PHONE_EXISTS',
+            'A client with this phone number exists; send allowDuplicatePhone=true to add anyway',
+            samePhone.id,
+          );
+        }
       }
-    }
-    const created = await this.prisma.$transaction(async (tx) => {
       const customer = await tx.customer.create({
         data: { ...data, organizationId: m.organizationId },
       });

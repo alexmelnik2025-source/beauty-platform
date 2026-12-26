@@ -181,12 +181,12 @@ export class CustomersExportService {
       sold,
     ] = await Promise.all([
       this.prisma.customer.findMany({
-        where: { organizationId, ...(ids ? { id: { in: ids } } : {}) },
+        where: { organizationId, anonymizedAt: null, ...(ids ? { id: { in: ids } } : {}) },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       }),
       this.prisma.consentRecord.findMany({
         where: { type: 'marketing', customer: { organizationId } },
-        orderBy: [{ customerId: 'asc' }, { createdAt: 'desc' }],
+        orderBy: [{ customerId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
         distinct: ['customerId'],
         select: { customerId: true, granted: true },
       }),
