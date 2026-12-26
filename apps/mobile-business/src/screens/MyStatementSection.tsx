@@ -113,7 +113,8 @@ export function StatementResult({
       </View>
     );
   if (!row) return <Text role="status">{t.loading}</Text>;
-  if (!row.visits && !row.payoutGrosze) return <Text role="status">{labels.empty}</Text>;
+  if (!row.visits && !row.productsGrosze && !row.payoutGrosze)
+    return <Text role="status">{labels.empty}</Text>;
   const money = reportMoney(row.currency, locale);
   const percentLabel = (label: string, percent: number, base: StaffStatement['commissionBase']) => {
     if (!base) return fill(label, { percent: percent.toLocaleString(locale) });

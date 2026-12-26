@@ -29,6 +29,17 @@ const row: StaffStatement = {
   tipsGrosze: 500,
   payoutGrosze: 4750,
 };
+const emptyMonth: StaffStatement = {
+  ...row,
+  visits: 0,
+  revenueGrosze: 0,
+  commissionGrosze: 0,
+  productsGrosze: 0,
+  productCommissionPercent: 0,
+  productCommissionGrosze: 0,
+  tipsGrosze: 0,
+  payoutGrosze: 0,
+};
 const store = { get: async () => null, set: async () => {} };
 function renderResult(row: StaffStatement | null, error: Error | null = null) {
   return renderToStaticMarkup(
@@ -83,8 +94,16 @@ it('says when the percent is counted without VAT, and no percent when the month 
   expect(mixed).toContain('>Prowizja od produktów<');
 });
 
-it('shows only the empty message for a month with no visits or payout', () => {
-  const html = renderResult({ ...row, visits: 0, payoutGrosze: 0 });
+it('shows a product sale credited without visits even when the seller earns no commission', () => {
+  const html = renderResult({ ...emptyMonth, productsGrosze: 2599 });
+  expect(html).toContain('Sprzedane produkty · 25,99');
+  expect(html).toContain('Prowizja od produktów (0%) · 0,00');
+  expect(html).toContain('Do wypłaty · 0,00');
+  expect(html).not.toContain(statementLabels.pl.empty);
+});
+
+it('shows only the empty message for a month with no visits, sales or payout', () => {
+  const html = renderResult(emptyMonth);
   expect(html).toContain('Brak wizyt w tym miesiącu');
   expect(html).not.toContain('Do wypłaty');
 });
@@ -131,7 +150,7 @@ it.each(LOCALES)('formats the statement in %s and announces an empty month', (lo
     currency: 'EUR',
   }).format(1234567.89);
   expect(render({ ...row, payoutGrosze: 123456789 })).toContain(labels.payout + ' · ' + amount);
-  const empty = render({ ...row, visits: 0, payoutGrosze: 0 });
+  const empty = render(emptyMonth);
   expect(empty).toContain('role="status"');
   expect(empty).toContain(labels.empty);
 });
