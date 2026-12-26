@@ -33,6 +33,14 @@ export function formatTiming(t: RequestTiming): string {
   return `${t.method} ${t.path} ${t.status} ${t.totalMs} ms (db: ${t.dbQueries} queries, ${t.dbMs} ms)`;
 }
 
+/** Personal links carry credentials in the path. Before routing even the path is untrusted. */
+export function logPath(req: Request): string {
+  const route: unknown = req.route?.path;
+  if (typeof route !== 'string') return '<unmatched>';
+  if (route.includes(':token') || route.includes(':code') || route.includes('*')) return route;
+  return req.path;
+}
+
 /**
  * Local development only: measures every request, logs one line per request and adds a
  * Server-Timing header, so the browser's Network tab shows how long the API itself took
@@ -60,7 +68,7 @@ export function requestTimingMiddleware(
     res.on('finish', () => {
       report({
         method: req.method,
-        path: req.originalUrl.split('?')[0] ?? req.originalUrl,
+        path: logPath(req),
         status: res.statusCode,
         totalMs: elapsedMs(),
         dbQueries: store.dbQueries,
