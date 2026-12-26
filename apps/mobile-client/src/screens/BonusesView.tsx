@@ -3,7 +3,7 @@ import { useBatchedRows } from './useBatchedRows';
 import { ProfileEmpty } from './ProfileEmpty';
 import { TierBadge } from '../TierBadge';
 import { useLargeText } from './useLargeText';
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientLoyaltyCard, Locale } from '../api';
 import { bonusMoney, extraBadge, extraText, formatDate, rewardText, tierText } from '../bonus';
@@ -115,7 +115,7 @@ const BonusCard = memo(function BonusCard({
                     </Text>
                   </View>
                   <View style={{ alignItems: 'flex-end', maxWidth: '100%', marginLeft: 'auto' }}>
-                    <Text style={styles.text}>{t.bonuses.coupon[c.status]}</Text>
+                    <CouponStatus coupon={c} t={t} />
                     {c.expiresAt ? (
                       <Text style={styles.muted}>
                         {fill(t.bonuses.validUntil, { date: formatDate(c.expiresAt, locale) })}
@@ -155,6 +155,30 @@ const BonusCard = memo(function BonusCard({
     </View>
   );
 });
+
+function CouponStatus({
+  coupon,
+  t,
+}: {
+  coupon: ClientLoyaltyCard['coupons'][number];
+  t: Dictionary;
+}) {
+  const expiry =
+    coupon.status === 'active' && coupon.expiresAt ? Date.parse(coupon.expiresAt) : NaN;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!(expiry > now)) return;
+    // Long-lived coupons can exceed the maximum signed 32-bit timer delay.
+    const timer = setTimeout(
+      () => setNow(Date.now()),
+      Math.min(expiry - Date.now(), 2_147_483_647),
+    );
+    return () => clearTimeout(timer);
+  }, [expiry, now]);
+  return (
+    <Text style={styles.text}>{t.bonuses.coupon[expiry <= now ? 'expired' : coupon.status]}</Text>
+  );
+}
 
 function BonusHistory({
   card,
