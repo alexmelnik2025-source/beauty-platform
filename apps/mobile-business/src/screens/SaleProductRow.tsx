@@ -31,12 +31,19 @@ function readPhoto(api: BusinessApi, salon: SalonChoice, cardId: string) {
 
 function ProductPhoto(props: { api: BusinessApi; salon: SalonChoice; cardId: string | null }) {
   const { api, salon, cardId } = props;
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [loaded, setPhoto] = useState<{
+    salon: SalonChoice;
+    cardId: string;
+    request: Promise<string | null>;
+    id: string;
+  } | null>(null);
+  const photo = loaded && loaded.salon === salon && loaded.cardId === cardId ? loaded : null;
   useEffect(() => {
     if (!cardId) return;
     let active = true;
-    void readPhoto(api, salon, cardId).then((id) => {
-      if (active) setPhoto(id);
+    const request = readPhoto(api, salon, cardId);
+    void request.then((id) => {
+      if (active) setPhoto(id ? { salon, cardId, request, id } : null);
     });
     return () => {
       active = false;
@@ -48,8 +55,13 @@ function ProductPhoto(props: { api: BusinessApi; salon: SalonChoice; cardId: str
         <Image
           accessible={false}
           style={styles.photo}
-          source={{ uri: api.absoluteUrl('/v1/public/photos/' + encodeURIComponent(photo)) }}
-          onError={() => setPhoto(null)}
+          source={{ uri: api.absoluteUrl('/v1/public/photos/' + encodeURIComponent(photo.id)) }}
+          onError={() => {
+            // A late error from another row must not evict a newer request.
+            const known = photos.get(salon);
+            if (known?.get(photo.cardId) === photo.request) known.delete(photo.cardId);
+            setPhoto((current) => (current === photo ? null : current));
+          }}
         />
       ) : (
         <>
