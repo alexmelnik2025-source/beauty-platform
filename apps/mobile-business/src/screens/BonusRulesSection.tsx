@@ -79,8 +79,7 @@ export function BonusRulesSection(props: {
   const sections = loyaltySections(api, salon);
   const { data, commit, notice, refresh, blocked } = useLoyaltyLoad(sections.promos, t, w.promos);
   const team = useLoyaltyLoad(sections.team, t, w.specialist);
-  const [draft, setDraft] = useFormDraft<{
-    session: symbol;
+  const [draft, setDraft, clearSubmitted] = useFormDraft<{
     custom?: boolean;
     rows: RuleRowChanges<BonusRow>;
   } | null>(`loyaltyBonus.rows.${salon.orgId}.${salon.locationId}`, null);
@@ -132,7 +131,7 @@ export function BonusRulesSection(props: {
     setBusy(true);
     try {
       if (!(await commit(api.saveLoyaltyBonusRules(salon.orgId, checked.save)))) return;
-      setDraft((current) => (current?.session === draft?.session ? null : current));
+      clearSubmitted();
       setChooseStaff(false);
       setNote({ text: l.bonusSaved, bad: false });
     } catch (e) {
@@ -186,7 +185,7 @@ export function BonusRulesSection(props: {
     function edit(add: boolean) {
       setNote(null);
       setChooseStaff(false);
-      setDraft({ session: Symbol(), custom: add, rows: add ? { 'new:0': {} } : {} });
+      setDraft({ custom: add, rows: add ? { 'new:0': {} } : {} });
     }
     return (
       <View style={{ gap: 12 }}>
