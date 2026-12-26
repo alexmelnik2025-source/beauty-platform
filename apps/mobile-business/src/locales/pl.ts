@@ -1251,7 +1251,7 @@ export const pl = {
     channelVisits: 'wizyty: {n}',
     channelNew: 'nowi: {n}',
     channelQrStaff: 'Z kodu QR mistrza',
-    leadTime: 'Wyprzedzenie rezerwacji (dni) · mediana {n}',
+    leadTime: 'Z jakim wyprzedzeniem rezerwują · zwykle {n} dni',
     leadSameDay: 'Tego samego dnia',
     leadNextDay: 'Na następny dzień',
     leadWeek: '2–7 dni',

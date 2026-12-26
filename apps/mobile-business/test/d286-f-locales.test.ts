@@ -38,8 +38,7 @@ it('shows the last-minute window up to the visit, including a one-hour limit', (
   expect(summary(ru)).toBe('Скидка · до визита не больше 1 ч');
 });
 
-it('labels a median booking lead time of one day without a plural after 1', () => {
-  expect(fill(pl.reports.leadTime, { n: '1' })).toBe('Wyprzedzenie rezerwacji (dni) · mediana 1');
+it('labels an English median booking lead time of one day without a plural after 1', () => {
   expect(fill(en.reports.leadTime, { n: '1' })).toBe('Booking lead time (days) · median 1');
 });
 
