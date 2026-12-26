@@ -273,7 +273,10 @@ test('the client app shows the price lines and books the specialists of a line',
     await expect(app.getByRole('heading', { name: 'Wybierz mistrza' })).toBeVisible();
     await expect(app.getByRole('button', { name: /^Kasia,.*75\s*zł$/ })).toBeVisible();
     await expect(app.getByRole('button', { name: /^Marek,.*90\s*zł$/ })).toBeVisible();
-    await app.getByRole('button', { name: /^Tomek,.*90\s*zł$/ }).click();
+    // The nearest times add a line to each card and move Tomek's button during the click.
+    const tomek = app.getByRole('button', { name: /^Tomek,.*90\s*zł$/ });
+    await expect(tomek).toContainText(/\d{2}:\d{2}/);
+    await tomek.click();
     await expect(app.getByRole('heading', { name: 'Wybierz termin' })).toBeVisible();
     await app.getByRole('button', { name: 'Tomek', exact: true }).click();
     await expect(
