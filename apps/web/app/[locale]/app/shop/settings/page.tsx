@@ -47,7 +47,9 @@ export default function ShopSettingsPage() {
           <ReservationDays base={base} loc={settings} onSaved={setSettings} />
         </>
       )}
-      {role !== 'staff' ? <ShopIntegrationsSection key={base} base={base} /> : null}
+      {role !== 'staff' ? (
+        <ShopIntegrationsSection key={'integrations:' + base} base={base} />
+      ) : null}
     </div>
   );
 }

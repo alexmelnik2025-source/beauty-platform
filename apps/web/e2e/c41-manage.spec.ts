@@ -197,6 +197,7 @@ test('changing the proposed time one minute before cutoff starts a new request',
     await page.getByRole('button', { name: 'Tak, przenieś' }).click();
     if (choice === slot) await expect(page.locator('#manage-move-error')).toBeVisible();
   }
-  await expect(page.locator('.summary')).toContainText(next.time);
+  // The proposal is a ".summary" too until the answer closes it: read the visit's own.
+  await expect(page.locator('.summary:not([role=alertdialog])')).toContainText(next.time);
   expect(new Set(keys).size).toBe(2);
 });

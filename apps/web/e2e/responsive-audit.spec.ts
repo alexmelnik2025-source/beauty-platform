@@ -212,9 +212,10 @@ test.describe.serial('responsive audit (stage 12)', () => {
           expect(text.match(/[А-Яа-яІіЇїЄєҐґ]+/g), `Cyrillic on /${locale}/app/${path}`).toBeNull();
         }
         if (locale !== 'pl') {
-          // "Polski" in the language list and the reserved country name are not interface text.
+          // "Polski" in the language list and the reserved country name are not interface text;
+          // the zloty is written "zł" in every language (alone, or next to punctuation).
           const polish = (text.match(/\S*[ąćęłńśźżĄĆĘŁŃŚŹŻ]\S*/g) ?? []).filter(
-            (word) => !/^(Polski|Język)$/.test(word),
+            (word) => !/^(Polski|Język|[(/]?zł[).,;:/]*)$/.test(word),
           );
           expect(polish, `Polish words on /${locale}/app/${path}`).toEqual([]);
         }

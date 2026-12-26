@@ -63,6 +63,8 @@ async function stubClient(page: Page, signedIn: boolean) {
     session = false;
     return r.fulfill({ status: 204 });
   });
+  // The waiting list shares the session: an unanswered read (401) would sign the client out.
+  await page.route('**/v1/client/waitlist', (r) => r.fulfill({ json: { items: [] } }));
   await page.route('**/v1/client/appointments?scope=*', (r) => {
     const scope = new URL(r.request().url()).searchParams.get('scope');
     return r.fulfill({
