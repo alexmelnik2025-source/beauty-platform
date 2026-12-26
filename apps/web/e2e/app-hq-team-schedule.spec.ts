@@ -8,6 +8,7 @@ import {
   scaleAuditText,
 } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { hoursRow, pickDay, saveDates, setHours } from './schedule-form';
 
 test.use({
   viewport: { width: 320, height: 740 },
@@ -77,20 +78,23 @@ test('the owner can validate special hours and retry leave after a lost response
   await button(page, 'Anna').click();
   await expect(page.getByText(s.dayOff, { exact: true })).toHaveCount(7);
 
-  await button(page, s.specialAdd).click();
-  const hours = page.getByRole('textbox', { name: s.specialHours });
-  await hours.fill('02:30–04:00');
-  await button(page, s.specialSave).click();
+  await button(page, s.absence).click();
+  await page.getByRole('tab', { name: s.otherHours, exact: true }).click();
+  await pickDay(page, '2026-03-29');
+  const hours = hoursRow(page, s.specialHours);
+  await setHours(page, s.specialHours, '02:30', '04:00');
+  await saveDates(page).click();
   await expect(hours).toHaveAttribute('aria-invalid', 'true');
   await expect(hours).toHaveAccessibleDescription('! ' + s.specialBad);
   await expectAuditTextFits(page.getByRole('alert'));
-  await button(page, s.cancel).click();
+  await button(page, s.back).click();
 
-  await button(page, s.add).click();
-  await button(page, s.to + ': ' + s.later).click();
+  await button(page, s.absence).click();
+  await pickDay(page, '2026-03-29');
+  await pickDay(page, '2026-03-30');
   const note = page.getByRole('textbox', { name: s.note });
   await note.fill(' Urlop ');
-  const save = button(page, s.save);
+  const save = saveDates(page);
   await expectAuditTextFits(save);
   await save.evaluate((node: HTMLElement) => {
     node.click();
@@ -102,7 +106,7 @@ test('the owner can validate special hours and retry leave after a lost response
   expect(posts).toBe(1);
 
   await save.click();
-  await expect(page.getByRole('status')).toHaveText(s.added);
+  await expect(page.getByRole('status').filter({ hasText: s.added })).toBeVisible();
   await expectAuditTextFits(page.getByText('Urlop', { exact: true }));
   expect(reads).toBe(3);
   expect(posts).toBe(1);
@@ -118,7 +122,7 @@ test('a specialist sees seven days off in their own schedule and the empty salon
   await scaleAuditText(page, readOnly);
   await expectAuditTextFits(readOnly);
   await expect(page.getByText(s.dayOff, { exact: true })).toHaveCount(7);
-  await expect(button(page, s.editWeek)).toHaveCount(0);
+  await expect(button(page, s.saveWeek)).toHaveCount(0);
   await button(page, s.back).click();
   await page.getByRole('tab', { name: pl.navigation.calendar, exact: true }).click();
   await button(page, 'Obłożenie').click();

@@ -10,6 +10,7 @@ import {
   scaleAuditText,
   useAuditPreview,
 } from './audit-business';
+import { pickLastDay, saveDates } from './schedule-form';
 
 const auditUrl = useAuditPreview();
 
@@ -149,10 +150,11 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             await expect(text(t.staffProfile.noBio)).toBeVisible();
           }
           await expect(text(t.schedule.dayOff)).toHaveCount(7);
-          await expect(text(t.schedule.noTimeOff)).toBeVisible();
           if (role === 'staff') {
+            await expect(text(t.schedule.noTimeOff)).toBeVisible();
             await expect(text(t.schedule.readOnly)).toBeVisible();
-            await expect(button(t.schedule.editWeek)).toHaveCount(0);
+            await expect(button(t.schedule.saveWeek)).toHaveCount(0);
+            await expect(page.getByRole('switch')).toHaveCount(0);
             await button(t.schedule.back).click();
             for (const name of [
               t.services.open,
@@ -183,15 +185,18 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await expect(input(t.staffProfile.name)).toHaveValue('Anna DR');
           await button(t.staffProfile.cancel).click();
 
-          await button(t.schedule.add).click();
+          await button(t.schedule.absence).click();
+          await expect(button(t.schedule.save)).toBeDisabled();
+          await pickLastDay(page);
           await input(t.schedule.note).fill('DR');
           await checkOfflineSave(
             page,
-            button(t.schedule.save),
+            saveDates(page, t),
             auditBase + '/staff/staff/time-off',
             t.offline.title,
           );
           await expect(input(t.schedule.note)).toHaveValue('DR');
+          await button(t.schedule.back).click();
           await button(t.schedule.back).click();
           await button(t.schedule.back).click();
           await button(t.team.back).click();

@@ -4,7 +4,7 @@ import { mayManageGuard } from '../src/guard';
 import { DICTIONARIES } from '../src/i18n';
 import { overrideLabel, specialistsWithAccess } from '../src/rights';
 
-it('lists only active specialists with configurable rights, including older memberships', () => {
+it('lists staff of every level (the reception too, so its level can be changed back) and older memberships', () => {
   const members = ['owner', 'manager', 'reception', 'specialist_pro', 'specialist', undefined].map(
     (access, i) => ({
       access,
@@ -15,6 +15,7 @@ it('lists only active specialists with configurable rights, including older memb
     }),
   ) as MemberList;
   expect(specialistsWithAccess(members, 'loc').map((m) => m.access)).toEqual([
+    'reception',
     'specialist_pro',
     'specialist',
     undefined,

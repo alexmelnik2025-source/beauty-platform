@@ -89,6 +89,7 @@ test('reopening permissions reuses the lists and saving an exception needs one r
     ['/members', '/permissions', '/staff-categories'].map((path) => 'GET ' + org + path),
   );
   await edit.click();
+  await button(page, pl.rights.tune).click();
   const allow = page.getByRole('radio', {
     name: pl.rights.names.viewClientContacts + ': ' + pl.rights.allow,
     exact: true,
@@ -127,6 +128,7 @@ test('reopening permissions reuses the lists and saving an exception needs one r
   calls.length = 0;
   await openPermissions(page);
   await edit.click();
+  await button(page, pl.rights.tune).click();
   await expect(allow).toBeChecked();
   expect(calls).toEqual([]);
 });

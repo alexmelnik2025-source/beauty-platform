@@ -142,6 +142,7 @@ test('business app: permissions fit at 320 px with large text', async ({ browser
     await expect(page.getByText('Kategoria zapisana.')).toBeVisible();
 
     await page.getByRole('button', { name: `Zmień: ${memberName}`, exact: true }).click();
+    await page.getByRole('button', { name: 'Ustaw osobno', exact: true }).click();
     const category = page.getByRole('button', { name: categoryName, exact: true });
     await expectWrapped(category.getByText(categoryName));
     await expectTarget(category);

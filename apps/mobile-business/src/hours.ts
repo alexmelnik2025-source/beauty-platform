@@ -4,7 +4,8 @@ import { addDays, daysOff, isScheduleDate } from './day';
 
 /**
  * Task 95: "Grafik zespołu" — the owner or a manager changes a specialist's weekly hours in the
- * app. One text field per day ("09:00–14:00, 15:00–20:00"; empty = day off). No React Native
+ * app: from, to and the breaks of each day, picked and not typed. A day is kept as text
+ * ("09:00–14:00, 15:00–20:00"; empty = day off), also while it is not right yet. No React Native
  * here, so it is tested in Vitest (test/hours.test.ts). The server checks everything again.
  */
 
@@ -51,6 +52,63 @@ export function parseDayHours(text: string): Interval[] | null {
     if (read[i]!.start < read[i - 1]!.end) return null;
   }
   return read.map((r) => ({ start: hhmm(r.start), end: hhmm(r.end) }));
+}
+
+/** One day as the screen shows it: from, to and the breaks between the shifts. */
+export type DayHours = Interval & { breaks: Interval[] };
+
+/** Hours for a day that starts working when no other day can be an example. */
+export const DEFAULT_HOURS = '09:00–17:00';
+
+/** null = a day off (or text that cannot be read). Hours in the wrong order are kept as they are. */
+export function splitDay(text: string): DayHours | null {
+  const shifts =
+    parseDayHours(text) ??
+    text.split(', ').map((part) => {
+      const m = /^(\d{2}:\d{2})–(\d{2}:\d{2})$/.exec(part);
+      return m && { start: m[1]!, end: m[2]! };
+    });
+  const read = shifts.filter((shift) => shift !== null);
+  const first = read[0];
+  if (!first || read.length !== shifts.length) return null;
+  return {
+    start: first.start,
+    end: read[read.length - 1]!.end,
+    breaks: read.slice(1).map((shift, i) => ({ start: read[i]!.end, end: shift.start })),
+  };
+}
+
+export function joinDay({ start, end, breaks }: DayHours): string {
+  const sorted = [...breaks].sort((a, b) => a.start.localeCompare(b.start));
+  return hoursInput(
+    [...sorted, null].map((pause, i) => ({
+      start: i === 0 ? start : sorted[i - 1]!.end,
+      end: pause ? pause.start : end,
+    })),
+  );
+}
+
+/** Adds a break; null when it does not fit inside the working hours or meets another break. */
+export function addBreak(text: string, pause: Interval): string | null {
+  const day = splitDay(text);
+  if (!day || pause.start >= pause.end) return null;
+  const next = joinDay({ ...day, breaks: [...day.breaks, pause] });
+  return parseDayHours(next) ? next : null;
+}
+
+/**
+ * "Jak w poniedziałek": Monday's from and to on every day that works. Days off stay days off,
+ * and each day keeps its own breaks.
+ */
+export function likeMonday(inputs: Record<number, string>): Record<number, string> {
+  const monday = splitDay(inputs[1] ?? '');
+  if (!monday) return inputs;
+  const next = { ...inputs };
+  for (let weekday = 2; weekday <= 7; weekday++) {
+    const day = splitDay(inputs[weekday] ?? '');
+    if (day) next[weekday] = joinDay({ ...day, start: monday.start, end: monday.end });
+  }
+  return next;
 }
 
 /** The fields for Monday to Sunday, from the hours the server gave. */
@@ -151,7 +209,21 @@ export function scheduledBreak(hours: WorkingHours, date: string, text: string) 
   return { ok: false, problem: 'outside' } as const;
 }
 
-export type TimeOffDraft = { from: string; to: string; part: string | null; note: string };
+export type TimeOffDraft = {
+  from: string;
+  to: string;
+  part: string | null;
+  note: string;
+  /** false = no day has been picked in the calendar yet. */
+  picked?: boolean;
+};
+
+/** Whole days: the first tap is the first day, a later second one the last, a third starts anew. */
+export function pickDate(form: TimeOffDraft, date: string): TimeOffDraft {
+  const extend =
+    form.part === null && form.picked !== false && form.from === form.to && date > form.from;
+  return { ...form, from: extend ? form.from : date, to: date, picked: true };
+}
 
 export function timeOffRange(hours: WorkingHours, form: TimeOffDraft) {
   if (form.part !== null) return scheduledBreak(hours, form.from, form.part);

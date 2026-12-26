@@ -9,6 +9,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { expectHours, hoursRow } from './schedule-form';
 
 const url = useAuditPreview();
 const name = 'Anna Kowalska-Nowak';
@@ -124,16 +125,21 @@ for (const locale of ['pl', 'ru'] as const) {
             await target(button(t.schedule.open));
             await button(t.schedule.open).click();
             await readable(label(t.schedule.readOnly));
-            await expect(button(t.schedule.editWeek)).toHaveCount(0);
+            await expect(button(t.schedule.saveWeek)).toHaveCount(0);
           }
           for (let day = 1; day <= 7; day++) {
-            const row = label(weekdayName(day, locale)).locator('..');
+            const name = weekdayName(day, locale);
+            const row = role === 'owner' ? hoursRow(page, name) : label(name).locator('..');
             await readable(row);
-            await expect(row).toContainText(
-              day === 1 ? '09:00–12:00, 13:00–18:00' : t.schedule.dayOff,
-            );
+            if (role === 'owner' && day === 1) {
+              await expectHours(page, name, '09:00', '18:00', t);
+              await expect(row).toContainText(t.schedule.break + ' 12:00–13:00');
+            } else
+              await expect(row).toContainText(
+                day === 1 ? '09:00–12:00, 13:00–18:00' : t.schedule.dayOff,
+              );
           }
-          if (role === 'owner') await target(button(t.schedule.add));
+          if (role === 'owner') await target(button(t.schedule.absence));
           else await readable(label(t.schedule.noTimeOff));
           await screenFits();
         });

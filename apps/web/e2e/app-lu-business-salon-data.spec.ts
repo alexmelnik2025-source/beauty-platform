@@ -5,6 +5,7 @@ import { ru } from '../../mobile-business/src/locales/ru';
 import { uk } from '../../mobile-business/src/locales/uk';
 import { auditBase, installAuditSession } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { hoursRow, setHours } from './schedule-form';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -79,9 +80,8 @@ for (const width of [320, 1280]) {
       await openSettings(page);
       await button(page, pl.setup.todoLabel + ' · ' + pl.salonProfile.hours).click();
       await button(page, 'Anna').click();
-      await button(page, pl.schedule.editWeek).click();
-      const monday = page.getByRole('textbox', { name: 'poniedziałek', exact: true });
-      await monday.fill('18:00–09:00');
+      const monday = hoursRow(page, 'poniedziałek');
+      await setHours(page, 'poniedziałek', '18:00', '09:00');
       await button(page, pl.schedule.saveWeek).click();
       await expect(monday).toHaveAccessibleDescription(
         '! ' + pl.schedule.badHours.replace('{day}', 'poniedziałek'),

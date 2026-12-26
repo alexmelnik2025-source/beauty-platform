@@ -1786,11 +1786,17 @@ export class BusinessApi {
   /**
    * Task 330: owner only — a specialist's category and personal exceptions (the whole map; a
    * missing key = as in the category). Works on their next request, without signing in again.
+   * `access`: Specjalista / Specjalista Pro / Recepcja; left out = unchanged.
    */
   setMemberPermissions(
     orgId: string,
     membershipId: string,
-    body: { version: number; staffCategoryId: string | null; overrides: PermissionMap },
+    body: {
+      version: number;
+      access?: 'specialist' | 'specialist_pro' | 'reception';
+      staffCategoryId: string | null;
+      overrides: MemberList[number]['overrides'];
+    },
   ): Promise<MemberList[number]> {
     return this.authed<MemberList[number]>(
       'PUT',

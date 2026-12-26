@@ -3,6 +3,7 @@ import type { GiftVoucher, StaffList } from '../../mobile-business/src/api';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { expandBusinessRow, openBusinessMenu, openBusinessTeamHours, serveApp } from './mobile-app';
+import { expectHours, setHours } from './schedule-form';
 
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true, locale: 'pl-PL' });
 
@@ -245,8 +246,7 @@ test('a weekly schedule draft preserves edited days and saves fresh hours for un
   page,
 }) => {
   const s = pl.schedule;
-  const monday = field(page, 'poniedziałek');
-  const tuesday = field(page, 'wtorek');
+  const monday = 'poniedziałek';
   const day = (weekday: number, start: string) => ({
     weekday,
     intervals: [{ start, end: '17:00' }],
@@ -259,21 +259,19 @@ test('a weekly schedule draft preserves edited days and saves fresh hours for un
   });
   await openBusinessTeamHours(page);
   await button(page, 'Anna').click();
-  await button(page, s.editWeek).click();
-  await monday.fill('08:00–17:00');
+  await setHours(page, monday, '08:00', '17:00');
   await button(page, s.back).click();
   weekly[1] = day(2, '10:00');
   await button(page, 'Anna').click();
-  await expect(monday).toHaveValue('08:00–17:00');
-  await expect(tuesday).toHaveValue('10:00–17:00');
+  await expectHours(page, monday, '08:00', '17:00');
+  await expectHours(page, 'wtorek', '10:00', '17:00');
   await button(page, s.saveWeek).click();
   await expect(page.getByText(s.weekSaved)).toBeVisible();
   expect(weekly).toEqual([day(1, '08:00'), day(2, '10:00')]);
   weekly[0] = day(1, '07:00');
   await button(page, s.back).click();
   await button(page, 'Anna').click();
-  await button(page, s.editWeek).click();
-  await expect(monday).toHaveValue('07:00–17:00');
+  await expectHours(page, monday, '07:00', '17:00');
 });
 
 test('removing another promotion keeps the open draft and cancelling it resets the fields', async ({
