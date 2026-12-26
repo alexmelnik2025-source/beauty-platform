@@ -1,3 +1,4 @@
+import type { Response } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
 import {
@@ -24,6 +25,7 @@ let owner: SignedInUser;
 let manager: SignedInUser;
 let kasia: SignedInUser;
 let orgId: string;
+let locationId: string;
 let base: string;
 let customersBase: string;
 let haircutId: string;
@@ -109,7 +111,6 @@ afterAll(async () => {
 beforeEach(async () => {
   await resetState(ctx);
   owner = await signUp(ctx, 'owner@example.com');
-  let locationId: string;
   ({ orgId, locationId } = await createOrgWithLocation(ctx, owner, 'Barber'));
   base = `/v1/organizations/${orgId}/locations/${locationId}`;
   customersBase = `/v1/organizations/${orgId}/customers`;
@@ -212,6 +213,224 @@ describe('client data export (GDPR access request)', () => {
 });
 
 describe('client data erasure (GDPR)', () => {
+  it('refuses erasure when a parallel booking is committing for this card', async () => {
+    // Stop the booking after the appointment insert (FK holds a key-share lock on the card).
+    // Only let it commit once erasure is also waiting for the card.
+    const waiting = async (table: string) =>
+      ctx.prisma.$queryRaw<unknown[]>`
+        SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+          AND wait_event_type = 'Lock' AND query LIKE ${'%' + table + '%'}`;
+    let booking!: ReturnType<typeof futureVisit>;
+    let erase!: Promise<Response>;
+    await ctx.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`LOCK TABLE appointment_event IN SHARE MODE`;
+        booking = futureVisit();
+        await expect.poll(() => waiting('appointment_event'), { timeout: 3000 }).toHaveLength(1);
+        erase = anonymize(1).then((res) => res);
+        await expect.poll(() => waiting('customer'), { timeout: 3000 }).toHaveLength(1);
+      },
+      { timeout: 10000 },
+    );
+    const [visit, result] = await Promise.all([booking, erase]);
+    expect(result.status).toBe(409);
+    expectError(result.body, 'CUSTOMER_HAS_UPCOMING_VISITS');
+    expect((await card().expect(200)).body).toMatchObject({
+      name: 'Jan Nowak',
+      version: 1,
+      anonymizedAt: null,
+      visits: [{ id: visit.id }],
+    });
+  });
+
+  it('removes a manual adjustment reason from the audit, export and saved reply', async () => {
+    const reason = 'Jan Nowak +48600000002';
+    const adjust = () =>
+      ctx
+        .http()
+        .post(`/v1/organizations/${orgId}/loyalty/accounts/${customerId}/adjustments`)
+        .set(owner.auth)
+        .set('Idempotency-Key', 'adjust-jan')
+        .send({ points: 25, reason });
+    const download = () =>
+      ctx.http().get(`${customersBase}/${customerId}/export`).set(owner.auth).expect(200);
+    expect((await adjust().expect(201)).text).toContain(reason);
+    expect((await download()).text).toContain(reason);
+    await anonymize(1).expect(200);
+
+    const log = await ctx.prisma.auditLog.findFirstOrThrow({
+      where: { action: 'loyalty.balance.adjusted', entityId: customerId },
+    });
+    expect.soft(log.metadata).toEqual({ points: 25 });
+    expect
+      .soft((await download()).body.loyalty[0].history)
+      .toMatchObject([{ type: 'adjust', points: 2500, note: null }]);
+    const replay = await adjust().expect(201);
+    expect.soft(replay.text).not.toContain('Jan Nowak');
+    expectShape('LoyaltyAccount', replay.body);
+    expect(replay.body).toMatchObject({
+      customer: { name: '—' },
+      balance: 25,
+      transactions: [{ points: 25, customer: { name: '—' }, note: null }],
+    });
+    expect(await ctx.prisma.loyaltyTransaction.count()).toBe(1);
+  });
+
+  it('redacts legacy cancellation reasons in the audit and mail queue, preserving status changes', async () => {
+    const visit = await futureVisit();
+    const reason = 'Jan Nowak dzwonił';
+    await ctx
+      .http()
+      .post(`${base}/appointments/${visit.id}/cancel`)
+      .set(owner.auth)
+      .send({ version: visit.version, reason })
+      .expect(200);
+    const log = await ctx.prisma.auditLog.create({
+      data: {
+        organizationId: orgId,
+        entityType: 'appointment',
+        entityId: visit.id,
+        action: 'appointment.cancelled',
+        metadata: { from: 'completed', to: 'cancelled', reason },
+      },
+    });
+    const mail = () =>
+      ctx.prisma.notificationOutbox.findFirstOrThrow({ where: { type: 'client_cancelled' } });
+    expect((await mail()).payload).toMatchObject({ reason });
+    await anonymize(1).expect(200);
+    expect((await mail()).payload).not.toHaveProperty('reason');
+    expect(
+      (await ctx.prisma.auditLog.findUniqueOrThrow({ where: { id: log.id } })).metadata,
+    ).toEqual({ from: 'completed', to: 'cancelled' });
+  });
+
+  it('erases the guard release note, keeping the release', async () => {
+    await ctx
+      .http()
+      .post(`${base}/cancellation-guard/clients/${customerId}/release`)
+      .set(owner.auth)
+      .send({ note: 'Jan Nowak dzwonił' })
+      .expect(200);
+    await anonymize(1).expect(200);
+    expect(
+      await ctx.prisma.cancellationGuardRelease.findFirstOrThrow({ where: { customerId } }),
+    ).toMatchObject({ note: null, releasedByUserId: owner.userId });
+  });
+
+  it('removes review and reply text without losing the rating', async () => {
+    const appointmentId = await pastPaidVisit();
+    await ctx.prisma.visitReview.create({
+      data: {
+        appointmentId,
+        locationId,
+        staffId,
+        rating: 5,
+        text: 'Jan Nowak',
+        reply: 'Dziękujemy, Jan!',
+        repliedAt: new Date(),
+      },
+    });
+    await anonymize(1).expect(200);
+    expect(
+      await ctx.prisma.visitReview.findUniqueOrThrow({ where: { appointmentId } }),
+    ).toMatchObject({ rating: 5, text: null, reply: null, repliedAt: null });
+  });
+
+  it('redacts only the voucher payment tied to the visit, including saved replies', async () => {
+    const appointmentId = await pastPaidVisit();
+    const vouchers = `${base}/gift-vouchers`;
+    const { body: voucher } = await ctx
+      .http()
+      .post(vouchers)
+      .set(owner.auth)
+      .send({ amountGrosze: 5000, recipient: 'Ola', note: 'Gift from Ola' })
+      .expect(201);
+    const pay = () =>
+      ctx
+        .http()
+        .post(`${vouchers}/${voucher.id}/redeem`)
+        .set(owner.auth)
+        .set('Idempotency-Key', 'pay-jan-visit')
+        .send({ appointmentId, amountGrosze: 1000, note: 'Jan Nowak' });
+    expect((await pay().expect(200)).text).toContain('Jan Nowak');
+    const till = () =>
+      ctx
+        .http()
+        .post(`${vouchers}/${voucher.id}/redeem`)
+        .set(owner.auth)
+        .set('Idempotency-Key', 'pay-at-till')
+        .send({ amountGrosze: 500, note: 'Ola' });
+    await till().expect(200);
+    await anonymize(1).expect(200);
+    expect.soft((await pay().expect(200)).text).not.toContain('Jan Nowak');
+    const replay = await till().expect(200);
+    expect(replay.text).not.toContain('Jan Nowak');
+    expect(replay.body).toMatchObject({
+      voucher: { balanceGrosze: 3500 },
+      uses: [{ note: 'Ola' }, { appointmentId, note: null }],
+    });
+    const saved = await ctx.prisma.giftVoucher.findUniqueOrThrow({
+      where: { id: voucher.id },
+      include: { uses: true },
+    });
+    expect(saved).toMatchObject({ balanceGrosze: 3500, recipient: 'Ola', note: 'Gift from Ola' });
+    expect(saved.uses).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ appointmentId, note: null, amountGrosze: 1000 }),
+        expect.objectContaining({ appointmentId: null, note: 'Ola' }),
+      ]),
+    );
+  });
+
+  it('rejects a foreign card and leaves the other salon and shared push device intact', async () => {
+    const otherOwner = await signUp(ctx, 'second@example.com');
+    const other = await createOrgWithLocation(ctx, otherOwner, 'Other');
+    const foreign = await ctx.prisma.customer.create({
+      data: {
+        organizationId: other.orgId,
+        name: 'Jan at Other',
+        phone: '+48600000002',
+        email: 'jan@example.com',
+      },
+    });
+    const person = await ctx.prisma.person.create({ data: { email: 'jan@example.com' } });
+    const session = await ctx.prisma.clientSession.create({
+      data: {
+        personId: person.id,
+        clientType: 'mobile',
+        tokenHash: 's'.repeat(64),
+        expiresAt: new Date(Date.now() + DAY),
+      },
+    });
+    const device = await ctx.prisma.clientPushDevice.create({
+      data: {
+        personId: person.id,
+        sessionId: session.id,
+        token: 'test-device',
+        platform: 'ios',
+      },
+    });
+    await ctx.http().get(`${customersBase}/${foreign.id}/export`).set(owner.auth).expect(404);
+    await ctx
+      .http()
+      .post(`${customersBase}/${foreign.id}/anonymize`)
+      .set(owner.auth)
+      .send({ version: 1 })
+      .expect(404);
+    const download = await ctx
+      .http()
+      .get(`${customersBase}/${customerId}/export`)
+      .set(owner.auth)
+      .expect(200);
+    expect(download.text).not.toContain(foreign.name);
+    expect(download.text).not.toContain(device.token);
+    await anonymize(1).expect(200);
+    expect(await ctx.prisma.customer.findUnique({ where: { id: foreign.id } })).toEqual(foreign);
+    expect(await ctx.prisma.clientPushDevice.findUnique({ where: { id: device.id } })).toEqual(
+      device,
+    );
+  });
+
   it('waits until upcoming visits are cancelled', async () => {
     const visit = await futureVisit();
     const refused = await anonymize(1).expect(409);
@@ -337,6 +556,7 @@ describe('client data erasure (GDPR)', () => {
         status: 'held',
         holdExpiresAt: new Date(Date.now() + 15 * 60_000),
         holdTokenHash: 'w'.repeat(64),
+        holdContact: { name: 'Jan Nowak', email: 'jan@example.com', phone: '+48600000002' },
         priceGrosze: 8000,
         durationMinutes: 30,
         bufferMinutes: 0,
@@ -372,7 +592,50 @@ describe('client data erasure (GDPR)', () => {
     // The time held for the offer is free again.
     const released = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: hold.id } });
     expect(released.status).toBe('expired');
+    expect(released.holdContact).toBeNull();
     expect(JSON.stringify(entries)).not.toContain('Jan');
+  });
+
+  it('clears expired hold contacts and unused codes only for this address in this salon', async () => {
+    const expired = async (email: string, start: number) => {
+      const endAt = new Date(start + 30 * 60_000);
+      return ctx.prisma.appointment.create({
+        data: {
+          locationId,
+          staffId,
+          serviceId: haircutId,
+          source: 'online',
+          status: 'expired',
+          startAt: new Date(start),
+          endAt,
+          blockedUntil: endAt,
+          durationMinutes: 30,
+          bufferMinutes: 0,
+          priceGrosze: 8000,
+          holdContact: { email, phone: '+48600000002' },
+          verificationCode: {
+            create: { email, codeHash: 'h'.repeat(64), expiresAt: new Date(Date.now() - DAY) },
+          },
+        },
+      });
+    };
+    await ctx.prisma.customer.update({
+      where: { id: customerId },
+      data: { email: 'jan_e@example.com' },
+    });
+    const mine = await expired('JAN_E@example.com', Date.now() + DAY);
+    const other = await expired('janxe@example.com', Date.now() + 2 * DAY);
+    await anonymize(1).expect(200);
+    const hold = (id: string) =>
+      ctx.prisma.appointment.findUniqueOrThrow({
+        where: { id },
+        include: { verificationCode: true },
+      });
+    expect(await hold(mine.id)).toMatchObject({ holdContact: null, verificationCode: null });
+    expect(await hold(other.id)).toMatchObject({
+      holdContact: other.holdContact,
+      verificationCode: { email: 'janxe@example.com' },
+    });
   });
 
   it('checks the version and the role', async () => {
