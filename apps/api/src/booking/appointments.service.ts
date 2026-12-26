@@ -31,7 +31,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { shiftReminder } from '../reports/shift-reminders';
 import { AvailabilityService } from '../scheduling/availability.service';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
-import { AppointmentWriter, slotTaken, timesFor, versionConflict } from './appointment-writer';
+import {
+  AppointmentWriter,
+  lockStaff,
+  slotTaken,
+  timesFor,
+  versionConflict,
+  type Times,
+} from './appointment-writer';
 import type {
   ApproveInput,
   CancelInput,
@@ -56,7 +63,7 @@ export type {
 import { BUSY_STATUSES } from '../scheduling/slots';
 import { offerFor } from '../scheduling/staff-prices';
 import { moveChosenToVisit } from '../shop/put-aside';
-import { birthdayWindow } from './customers.service';
+import { birthdayWindow, customerAnonymized } from './customers.service';
 
 type Loaded = Appointment & {
   location: Location;
@@ -333,7 +340,6 @@ export class AppointmentsService {
       }
     }
 
-    const customer = await this.resolveCustomer(location, input);
     // The specialist's own price and duration of the service, if any (tasks 62, 70).
     const offer = await offerFor(this.prisma, staff.id, service);
     const durationMinutes = input.durationMinutes ?? offer.durationMinutes;
@@ -345,37 +351,29 @@ export class AppointmentsService {
       start: input.start,
       listPriceGrosze: offer.priceGrosze,
     });
-    if (input.alreadyHappened) {
-      const walkIn = await this.writer.write(staff.id, times, async (tx) => {
-        // "Came" visits are outside the no-overlap constraint, so check them here (the staff
-        // member's lock is held).
-        const overlapping = await tx.appointment.count({
-          where: {
-            staffId: staff.id,
-            status: 'completed',
-            startAt: { lt: times.blockedUntil },
-            blockedUntil: { gt: times.startAt },
-          },
-        });
-        if (overlapping > 0) throw slotTaken();
-        // Inserted as "confirmed" so the constraint also checks unmarked bookings, then "came".
-        const appointment = await tx.appointment.create({
-          data: {
-            locationId,
-            staffId: staff.id,
-            serviceId: service.id,
-            customerId: customer.id,
-            status: 'confirmed',
-            source: 'manual',
-            ...times,
-            ...price,
-            durationMinutes,
-            bufferMinutes: service.bufferMinutes,
-            note: input.note ?? null,
-            locale: customer.locale,
-            createdByUserId: userId,
-          },
-        });
+    const created = await this.writer.write(staff.id, times, async (tx) => {
+      // The exclusion constraint covers held and confirmed visits only. Check completed
+      // visits under the same staff lock, even when working hours are overridden.
+      await this.assertSlotFree(tx, staff.id, times);
+      const customer = await this.resolveCustomer(tx, location, input);
+      const appointment = await tx.appointment.create({
+        data: {
+          locationId,
+          staffId: staff.id,
+          serviceId: service.id,
+          customerId: customer.id,
+          status: 'confirmed',
+          source: 'manual',
+          ...times,
+          ...price,
+          durationMinutes,
+          bufferMinutes: service.bufferMinutes,
+          note: input.note ?? null,
+          locale: customer.locale,
+          createdByUserId: userId,
+        },
+      });
+      if (input.alreadyHappened) {
         const now = new Date();
         const done = await tx.appointment.update({
           where: { id: appointment.id },
@@ -410,27 +408,7 @@ export class AppointmentsService {
         }
         // No emails: the client was there and the visit is over.
         return done;
-      });
-      return this.get(m, userId, locationId, walkIn.id);
-    }
-    const created = await this.writer.write(staff.id, times, async (tx) => {
-      const appointment = await tx.appointment.create({
-        data: {
-          locationId,
-          staffId: staff.id,
-          serviceId: service.id,
-          customerId: customer.id,
-          status: 'confirmed',
-          source: 'manual',
-          ...times,
-          ...price,
-          durationMinutes,
-          bufferMinutes: service.bufferMinutes,
-          note: input.note ?? null,
-          locale: customer.locale,
-          createdByUserId: userId,
-        },
-      });
+      }
       await this.writer.event(tx, appointment.id, 'created', 'staff', userId, {
         outsideHours: input.allowOutsideHours,
       });
@@ -494,6 +472,8 @@ export class AppointmentsService {
       bufferMinutes,
     };
     await this.writer.move(appointment, staffId, times, input.version, async (tx, version) => {
+      // The move is still uncommitted and holds the destination staff lock.
+      await this.assertSlotFree(tx, staffId, times, appointment.id);
       await recheckMovedPromo(tx, appointment, staffId, input.start, this.happyHours, this.ledger);
       await this.writer.event(tx, appointment.id, 'rescheduled', 'staff', userId, {
         from: appointment.startAt.toISOString(),
@@ -630,6 +610,11 @@ export class AppointmentsService {
       );
     }
     await this.prisma.$transaction(async (tx) => {
+      if (appointment.status === 'no_show' && input.status === 'completed') {
+        // A no-show freed this time. Another visit may have taken it since.
+        await lockStaff(tx, appointment.staffId);
+        await this.assertSlotFree(tx, appointment.staffId, appointment);
+      }
       // A visit that is no longer "came" is no longer paid either: what it earned is taken back.
       const unpay = input.status !== 'completed' && appointment.paidAt !== null;
       const result = await tx.appointment.updateMany({
@@ -1179,21 +1164,7 @@ export class AppointmentsService {
     const durationMinutes =
       keepDurationMinutes ?? (await offerFor(this.prisma, staffId, service)).durationMinutes;
     const times = timesFor(start, { ...service, durationMinutes });
-    const overlapping = await this.prisma.appointment.count({
-      where: {
-        staffId,
-        startAt: { lt: times.blockedUntil },
-        blockedUntil: { gt: times.startAt },
-        OR: [
-          { status: { in: BUSY_STATUSES } },
-          { status: 'held', holdExpiresAt: { gt: new Date() } },
-        ],
-        ...(excludeAppointmentId ? { id: { not: excludeAppointmentId } } : {}),
-      },
-    });
-    if (overlapping > 0) {
-      throw new AppException(HttpStatus.CONFLICT, 'SLOT_TAKEN', 'This time is already booked');
-    }
+    await this.assertSlotFree(this.prisma, staffId, times, excludeAppointmentId);
     const free = await this.availability.staffFreeAt(
       location,
       serviceId,
@@ -1205,35 +1176,49 @@ export class AppointmentsService {
     if (!free.includes(staffId)) throw outsideHours();
   }
 
+  private async assertSlotFree(
+    tx: Prisma.TransactionClient,
+    staffId: string,
+    times: Times,
+    excludeAppointmentId?: string,
+  ): Promise<void> {
+    const overlapping = await tx.appointment.count({
+      where: {
+        staffId,
+        startAt: { lt: times.blockedUntil },
+        blockedUntil: { gt: times.startAt },
+        OR: [
+          { status: { in: BUSY_STATUSES } },
+          { status: 'held', holdExpiresAt: { gt: new Date() } },
+        ],
+        ...(excludeAppointmentId ? { id: { not: excludeAppointmentId } } : {}),
+      },
+    });
+    if (overlapping > 0) throw slotTaken();
+  }
+
   private async resolveCustomer(
+    tx: Prisma.TransactionClient,
     location: Location,
     input: CreateAppointmentInput,
   ): Promise<Customer> {
+    const { organizationId } = location;
     if (input.customerId) {
-      const existing = await this.prisma.customer.findFirst({
-        where: { id: input.customerId, organizationId: location.organizationId },
+      const existing = await tx.customer.findFirst({
+        where: { id: input.customerId, organizationId },
       });
       if (!existing) throw notFound('Customer');
+      if (existing.anonymizedAt) throw customerAnonymized();
       return existing;
     }
     const c = input.customer!;
-    if (c.email) {
-      const customer = await this.prisma.customer.upsert({
-        where: {
-          organizationId_email: { organizationId: location.organizationId, email: c.email },
-        },
-        create: { organizationId: location.organizationId, ...c },
-        update: { name: c.name, phone: c.phone },
-      });
-      return customer;
-    }
-    return this.prisma.customer.create({
-      data: {
-        organizationId: location.organizationId,
-        name: c.name,
-        phone: c.phone,
-        locale: c.locale,
-      },
+    if (!c.email) return tx.customer.create({ data: { organizationId, ...c } });
+
+    // A booking is not a card edit. Concurrent bookings with the same new email
+    // can share the winning insert without overwriting its contact details.
+    await tx.customer.createMany({ data: [{ organizationId, ...c }], skipDuplicates: true });
+    return tx.customer.findUniqueOrThrow({
+      where: { organizationId_email: { organizationId, email: c.email } },
     });
   }
 
