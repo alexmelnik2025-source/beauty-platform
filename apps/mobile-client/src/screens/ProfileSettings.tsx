@@ -2,7 +2,7 @@ import { wrapText } from './profile/text';
 import { MarketAddress } from './MarketAddress';
 import { memo, useEffectEvent, useId, useState, useCallback, useEffect, useRef } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Switch, Text, View } from 'react-native';
-import { ApiError, myDataFileName, ClientApi, type Locale } from '../api';
+import { ApiError, myDataFileName, type ClientApi, type ClientPerson, type Locale } from '../api';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { API_URL } from '../config';
 import { LanguageRow } from '../LanguageRow';
@@ -20,7 +20,7 @@ function sessionEnded(api: ClientApi, cause: unknown) {
 
 // ClientApi.me has no signal parameter. Give this read its own transport,
 // leaving all other requests on the shared client alone.
-async function readSummary(api: ClientApi, signal: AbortSignal) {
+async function readSummary(api: ClientApi, signal: AbortSignal, locale: Locale) {
   const store = await import('../storage').then(
     ({ tokenStore }) => tokenStore,
     () => null,
@@ -30,21 +30,24 @@ async function readSummary(api: ClientApi, signal: AbortSignal) {
   if (signal.aborted) return;
   // Private browsing can leave the current session in memory only.
   if (!store || !token) return (await api.me()).receiveVisitSummary ?? true;
-  const reader = new ClientApi(
-    API_URL,
-    {
-      get: async () => token,
-      // A stale 401 must never clear the next account's session.
-      set: async () => {},
+  // restore() also sets the app-wide request language, even for an obsolete response.
+  const response = await fetch(API_URL + '/v1/client/me', {
+    signal,
+    headers: {
+      accept: 'application/json',
+      'accept-language': locale,
+      authorization: `Bearer ${token}`,
     },
-    (url, init) => fetch(url, { ...init, signal }),
-  );
-  const person = await reader.restore();
+  });
+  const person = response.ok ? ((await response.json()) as ClientPerson) : null;
   const currentToken = await store.get();
-  if (signal.aborted || currentToken !== token) return;
+  if (signal.aborted) return;
+  // Another tab can clear storage while this tab still has a session in memory.
+  if (!currentToken) return (await api.me()).receiveVisitSummary ?? true;
+  if (currentToken !== token) throw new ApiError(401, 'Session changed');
   if (!person) {
-    await store.set(null);
-    throw new ApiError(401, 'Session expired');
+    if (response.status === 401) await store.set(null);
+    throw new ApiError(response.status, response.statusText);
   }
   return person.receiveVisitSummary ?? true;
 }
@@ -206,6 +209,7 @@ const SummarySetting = memo(function SummarySetting({
   const current = useRef<AbortController | null>(null);
   const [pending, setPending] = useState(false);
   const session = api.sessionId;
+  const loadSummary = useEffectEvent((signal: AbortSignal) => readSummary(api, signal, locale));
   const endSession = useEffectEvent(onSessionEnded);
   const confirmedSummary = useEffectEvent(() => (pending || summaryError ? undefined : summary));
   useEffect(() => {
@@ -220,7 +224,7 @@ const SummarySetting = memo(function SummarySetting({
     setSummary(undefined);
     setSummaryError(undefined);
     setPending(false);
-    withNetworkTimeout(readSummary(api, request.signal))
+    withNetworkTimeout(loadSummary(request.signal))
       .then(
         (value) => {
           if (!request.signal.aborted) setSummary(value);
@@ -267,7 +271,7 @@ const SummarySetting = memo(function SummarySetting({
       let failure = cause;
       if (isNetworkError(cause)) {
         try {
-          const saved = await withNetworkTimeout(readSummary(api, request.signal));
+          const saved = await withNetworkTimeout(readSummary(api, request.signal, locale));
           if (request.signal.aborted || saved === next) return;
           if (saved === undefined) {
             setSummary(undefined);
