@@ -75,7 +75,7 @@ for (const language of ['pl', 'en'] as const) {
         );
         await page.route(base + '/stocktake', (route) => {
           expect(route.request().postDataJSON()).toEqual({
-            counts: [{ productId: wax.id, quantity: 8 }],
+            counts: [{ productId: wax.id, quantity: 8, expectedQuantity: 4 }],
           });
           updateStock(8);
           return route.fulfill({

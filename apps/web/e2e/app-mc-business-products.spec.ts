@@ -59,7 +59,7 @@ for (const width of [320, 1280]) {
       let attempts = 0;
       await page.route(base + '/stocktake', (route) => {
         expect(route.request().postDataJSON()).toEqual({
-          counts: [{ productId: 'one', quantity: 3 }],
+          counts: [{ productId: 'one', quantity: 3, expectedQuantity: 4 }],
         });
         if (++attempts === 1) return route.abort('failed');
         products[0]!.stockQuantity = 3;
