@@ -159,6 +159,7 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
   const { t, locale } = useI18n();
   const s = t.shopIntegrations;
   const tag = LOCALE_TAGS[locale];
+  const { location } = useSession();
   const [status, setStatus] = useState<BaseStatus | null>(null);
   const [options, setOptions] = useState<BaseOptions | null>(null);
   const [editing, setEditing] = useState(false);
@@ -204,6 +205,12 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
       api<BaseStatus>(base),
       api<{ runs: SyncRun[] }>(`${base}/runs`),
     ]);
+    if (!st.connected) {
+      setRows(null);
+      setEditing(false);
+      setOptions(null);
+      setDone('');
+    }
     setStatus(st);
     setRuns(log.runs.slice(0, 5));
     setEvery(st.syncEveryMinutes);
@@ -340,7 +347,7 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
     priceGroupId: s.noPriceGroup,
     warehouseId: s.noWarehouse,
   };
-  const date = (iso: string) => new Date(iso).toLocaleString(tag);
+  const date = (iso: string) => new Date(iso).toLocaleString(tag, { timeZone: location.timezone });
 
   return (
     <div className="card stack" data-testid="integration-base">
@@ -351,6 +358,7 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
           <label className="field">
             <span>{s.token}</span>
             <input
+              type="password"
               ref={tokenRef}
               value={token}
               autoComplete="off"
@@ -382,7 +390,7 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
       ) : (
         <>
           <p className="small">
-            {fill(s.connected, { hint: status.tokenHint ?? '' })}
+            {fill(s.connected, { hint: status.tokenHint?.slice(-4) ?? '' })}
             {status.inventoryName ? ` · ${s.inventory}: ${status.inventoryName}` : ''}
             {` · ${fill(s.importedCount, { n: String(status.importedProducts) })}`}
           </p>
@@ -531,6 +539,7 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
       {configured && !editing ? (
         <OrdersToBase base={base} orders={status.orders} onSaved={load} />
       ) : null}
+      {!rows && <FieldError id="base-import-error" text={errorAt('import')} />}
       {done ? (
         <p className="small" role="status">
           {done}
