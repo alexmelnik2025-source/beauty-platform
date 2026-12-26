@@ -1,7 +1,7 @@
 import { ApiError, type FiscalReport, type Locale, type Shift } from './api';
 import { fill, type Dictionary } from './i18n';
 import { pluralForm } from './plural';
-import { parseCash } from './tillClose';
+import { parseTillAmount } from './tillCheck';
 
 export function quantity(n: number, locale: Locale, t: Dictionary, mark = false) {
   const w = t.accounting;
@@ -21,11 +21,11 @@ export function fiscalReport(
   services: string,
   products: string,
 ): FiscalReport | null {
-  const totalGrosze = parseCash(total);
+  const totalGrosze = parseTillAmount(total);
   if (totalGrosze === null) return null;
   if (!split) return { totalGrosze };
-  const servicesGrosze = parseCash(services);
-  const productsGrosze = parseCash(products);
+  const servicesGrosze = parseTillAmount(services);
+  const productsGrosze = parseTillAmount(products);
   if (
     servicesGrosze === null ||
     productsGrosze === null ||

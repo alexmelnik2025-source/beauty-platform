@@ -61,3 +61,12 @@ it('requires fresh totals after a lost response, stale version or failed reread'
   }
   expect(settlementFailure(new ApiError(409, '', 'VOUCHER_BALANCE'), true)).toBe('refresh');
 });
+
+it('accepts Arabic keyboard digits in all fiscal amounts without changing the cash limit', () => {
+  expect(fiscalReport('١ ٢٣٤٫٠١', true, '۱۲۳۴.۰۰', '٠,٠١')).toEqual({
+    totalGrosze: 123401,
+    servicesGrosze: 123400,
+    productsGrosze: 1,
+  });
+  expect(fiscalReport('١ ٢٣٤ ٥٦٧٫٨٩', false, '', '')).toBeNull();
+});
