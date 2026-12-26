@@ -750,7 +750,9 @@ describe('notification feed', () => {
       });
       expect(message.body).toContain('10:00');
       expect(message.body).toContain('Strzyżenie');
-      expect(message.body).toContain('Anna Kowalska');
+      // A locked screen: the first name, never the surname.
+      expect(message.body).toContain(' · Anna · ');
+      expect(JSON.stringify(message)).not.toContain('Kowalska');
       expect(JSON.stringify(message)).not.toContain('600100200');
       expect(JSON.stringify(message)).not.toContain('anna@example.com');
 

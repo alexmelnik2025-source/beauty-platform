@@ -1,5 +1,6 @@
 import type { Locale } from '../generated/prisma/client';
 import type { NotificationData } from '../common/system.responses';
+import { firstName, personField, pushBody, pushTitle, serviceField } from '../push/push-fit';
 import type { PushMessage } from '../push/push.sender';
 import { formatMoney } from '../common/currency';
 import {
@@ -49,12 +50,15 @@ export function alertPushMessage(
       const manager = shift?.kind === 'manager';
       const end = shift?.kind === 'end';
       const values = {
-        name: data.staffName ?? '',
         date: data.date ? data.date.slice(8) + '.' + data.date.slice(5, 7) : '',
         n: shift?.missing ?? 0,
       };
       return {
-        title: fill(manager ? words.manager : end ? words.end : words.remind, values),
+        title: pushTitle(
+          (name) =>
+            fill(manager ? words.manager : end ? words.end : words.remind, { ...values, name }),
+          data.staffName ?? '',
+        ),
         body: fill(
           manager ? words.cover : end || !shift?.missing ? words.review : words.missing,
           values,
@@ -65,17 +69,15 @@ export function alertPushMessage(
     }
     case 'summary.morning': {
       const s = data.summary;
-      const body = [
+      const body = pushBody([
         `${w.visits}: ${s?.visits ?? 0}`,
         // A specialist's own day lists the times; the salon's day — who works how much.
         data.staffName
           ? null
-          : (s?.byStaff ?? []).map((row) => `${row.staffName} ${row.visits}`).join(', '),
+          : { items: (s?.byStaff ?? []).map((row) => `${row.staffName} ${row.visits}`) },
         s?.newClients ? `${w.newClients}: ${s.newClients}` : null,
-        data.products?.length ? `${w.prepare}: ${data.products.join(', ')}` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ');
+        { label: w.prepare, items: data.products ?? [] },
+      ]);
       return {
         title: data.staffName ? w.morningMineTitle : w.morningTitle,
         body,
@@ -87,9 +89,14 @@ export function alertPushMessage(
       const visits = data.visits ?? [];
       return {
         title: fill(w.unclosedTitle, { count: visits.length }),
-        body: visits
-          .map((v) => [v.time, v.customerName, v.staffName].filter(Boolean).join(' '))
-          .join(' · '),
+        body: pushBody([
+          {
+            items: visits.map((v) =>
+              [v.time, firstName(v.customerName), v.staffName].filter(Boolean).join(' '),
+            ),
+            separator: ' · ',
+          },
+        ]),
         url: calendar,
         tag,
       };
@@ -97,16 +104,15 @@ export function alertPushMessage(
     case 'shop.sync_failed':
       return {
         title: w.syncFailedTitle,
-        body: fill(w.syncFailedBody, {
-          failures: data.failures ?? 2,
-          code: data.errorCode ?? '',
-        }),
+        body: pushBody([
+          fill(w.syncFailedBody, { failures: data.failures ?? 2, code: data.errorCode ?? '' }),
+        ]),
         url: `/${locale}/app/shop/settings`,
         tag: `${notification.type}:${data.locationId ?? ''}`,
       };
     case 'shop.low_stock':
       return {
-        title: fill(w.lowStockTitle, { name: data.productName ?? '' }),
+        title: pushTitle((name) => fill(w.lowStockTitle, { name }), data.productName ?? ''),
         body: fill(w.lowStockBody, { stock: data.stock ?? 0, threshold: data.threshold ?? 0 }),
         url: `/${locale}/app/shop`,
         tag: `${notification.type}:${data.productId ?? ''}`,
@@ -164,15 +170,13 @@ export function alertPushMessage(
       const when = data.date ? `${data.date.slice(8, 10)}.${data.date.slice(5, 7)}` : '';
       return {
         title: w.approvalTitle,
-        body: [
+        body: pushBody([
           [when, data.time].filter(Boolean).join(' '),
-          data.customerName,
-          data.serviceName,
-          data.staffName,
+          firstName(data.customerName),
+          serviceField(data.serviceName),
+          personField(data.staffName),
           fill(w.approvalBody, { hours: data.waitingHours ?? 0 }),
-        ]
-          .filter(Boolean)
-          .join(' · '),
+        ]),
         url: `${calendar}${notification.appointmentId ? `${day ? '&' : '?'}visit=${notification.appointmentId}` : ''}`,
         tag: notification.appointmentId ?? tag,
       };

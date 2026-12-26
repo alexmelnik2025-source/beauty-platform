@@ -1,10 +1,7 @@
-import {
-  clientSubject,
-  formatPrice,
-  LOCALE_TAGS,
-  type NotificationKind,
-} from '../booking/booking-templates';
+import { clientSubject, formatPrice, LOCALE_TAGS } from '../booking/booking-templates';
 import type { Locale } from '../generated/prisma/client';
+import { fitList, PUSH_BODY_MAX, pushBody, serviceField, shorten } from '../push/push-fit';
+import { pushLocale } from '../push/push-texts';
 import { visitChangeTitle } from '../mail/visit-change';
 
 /** What a push shows on the lock screen: the visit, never contacts or prices. */
@@ -13,9 +10,12 @@ export interface PushText {
   body: string;
 }
 
+/** The salon's name, in a push that would be too long with the whole of it. */
+const SALON_MAX = 30;
+
 /** "pt 12 gru, 10:00" — short enough for a lock screen. */
 export function shortWhen(date: Date, timeZone: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  return new Intl.DateTimeFormat(LOCALE_TAGS[pushLocale(locale)], {
     timeZone,
     weekday: 'short',
     day: 'numeric',
@@ -47,30 +47,60 @@ export const CLIENT_PUSH_TYPES = [
   'referral_reward',
 ] as const;
 export type ClientPushType = (typeof CLIENT_PUSH_TYPES)[number];
-/** Push types that are not about a visit: each has its own text and what the app opens. */
-export type OwnTextPushType =
-  'visit_summary' | 'waitlist_offer' | 'birthday_gift' | 'referral_reward';
+
+const VISIT_TITLE: Record<Locale, string> = {
+  pl: 'Twoja wizyta',
+  uk: 'Ваш візит',
+  ru: 'Ваш визит',
+  en: 'Your appointment',
+  tr: 'Randevunuz',
+  sq: 'Takimi juaj',
+};
+
+/**
+ * Pushes that are not a visit email in short: each has a text function of its own below.
+ * A new kind of this sort is one more line here (and its sample in e118-push-texts.spec.ts).
+ */
+export const OWN_TEXT_PUSH_TYPES = [
+  'visit_summary',
+  'waitlist_offer',
+  'birthday_gift',
+  'referral_reward',
+] as const satisfies readonly ClientPushType[];
+export type OwnTextPushType = (typeof OWN_TEXT_PUSH_TYPES)[number];
+export type AppointmentPushType = Exclude<ClientPushType, OwnTextPushType>;
+
+/** Does this email about a visit go to the client's phones too, with `appointmentPushText`? */
+export function isAppointmentPushType(type: string): type is AppointmentPushType {
+  return (
+    (CLIENT_PUSH_TYPES as readonly string[]).includes(type) &&
+    !(OWN_TEXT_PUSH_TYPES as readonly string[]).includes(type)
+  );
+}
+
+function appointmentTitle(type: AppointmentPushType, locale: Locale): string {
+  if (!CLIENT_PUSH_TYPES.includes(type)) return VISIT_TITLE[locale];
+  if (type === 'client_changed') return visitChangeTitle(locale);
+  if (type === 'client_awaiting_approval' && locale === 'en') {
+    return 'Booking awaiting salon confirmation';
+  }
+  return clientSubject(type === 'client_reminder_days' ? 'client_reminder' : type, locale);
+}
 
 /** The push sent with a client email about a visit, in the email's words (its subject is the title). */
 export function appointmentPushText(
-  type: Exclude<ClientPushType, OwnTextPushType>,
+  type: AppointmentPushType,
   locale: Locale,
   visit: { salonName: string; serviceName: string; startAt: Date; timeZone: string },
 ): PushText {
-  const title =
-    type === 'client_changed'
-      ? visitChangeTitle(locale)
-      : clientSubject(
-          (type === 'client_reminder_days' ? 'client_reminder' : type) as NotificationKind,
-          locale,
-        );
+  locale = pushLocale(locale);
   return {
-    title,
-    body: [
+    title: appointmentTitle(type, locale),
+    body: pushBody([
       shortWhen(visit.startAt, visit.timeZone, locale),
-      visit.serviceName,
-      visit.salonName,
-    ].join(' · '),
+      serviceField(visit.serviceName),
+      { text: visit.salonName, max: SALON_MAX },
+    ]),
   };
 }
 
@@ -135,10 +165,16 @@ export function visitSummaryPushText(
   locale: Locale,
   input: { salonName: string; products: string[] },
 ): PushText {
-  const w = VISIT_SUMMARY_WORDS[locale] ?? VISIT_SUMMARY_WORDS.pl;
+  const w = VISIT_SUMMARY_WORDS[pushLocale(locale)];
+  const text = (salon: string, products: string) => `${salon}: ${products}. ${w.action}.`;
+  const full = text(input.salonName, input.products.join(', '));
+  const salon = shorten(input.salonName, SALON_MAX);
   return {
     title: w.title,
-    body: `${input.salonName}: ${input.products.join(', ')}. ${w.action}.`,
+    body:
+      full.length <= PUSH_BODY_MAX
+        ? full
+        : text(salon, fitList({ items: input.products }, PUSH_BODY_MAX - text(salon, '').length)),
   };
 }
 
@@ -187,6 +223,7 @@ export function waitlistOfferPushText(
   locale: Locale,
   offer: { salonName: string; serviceName: string; date: string; time: string; minutes: number },
 ): PushText {
+  locale = pushLocale(locale);
   const words = WAITLIST_OFFER_WORDS[locale];
   const [y, m, d] = offer.date.split('-').map(Number) as [number, number, number];
   const day = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
@@ -197,7 +234,11 @@ export function waitlistOfferPushText(
   }).format(new Date(Date.UTC(y, m - 1, d)));
   return {
     title: words.title,
-    body: `${words.body(day, offer.time, offer.minutes)} · ${offer.serviceName} · ${offer.salonName}`,
+    body: pushBody([
+      words.body(day, offer.time, offer.minutes),
+      serviceField(offer.serviceName),
+      { text: offer.salonName, max: SALON_MAX },
+    ]),
   };
 }
 

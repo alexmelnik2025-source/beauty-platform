@@ -17,10 +17,8 @@ import { addUsedProducts } from '../mail/used-products';
 import { ClientPushService, type ClientPushNotice } from '../client-push/client-push.service';
 import {
   appointmentPushText,
-  CLIENT_PUSH_TYPES,
+  isAppointmentPushType,
   waitlistOfferPushText,
-  type ClientPushType,
-  type OwnTextPushType,
 } from '../client-push/client-push.texts';
 import { REFERRAL_REWARD, type ReferralRewardPayload } from '../loyalty/loyalty-ledger';
 import { referralRewardPush } from '../loyalty/referral';
@@ -820,22 +818,15 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
             )
           : renderAppointmentEmail(kind, locale, details(locale, manageLink, calendarLink));
       // The same news on the client app's phones (when the client signed in there).
-      const pushType = CLIENT_PUSH_TYPES.find(
-        (t) =>
-          t === row.type &&
-          t !== 'visit_summary' &&
-          t !== 'waitlist_offer' &&
-          t !== 'birthday_gift' &&
-          t !== 'referral_reward',
-      );
-      if (pushType)
+      const pushType = row.type;
+      if (isAppointmentPushType(pushType))
         slot.push = {
           email,
           type: pushType,
           appointmentId: appointment.id,
           locale,
           text: (l) =>
-            appointmentPushText(pushType as Exclude<ClientPushType, OwnTextPushType>, l, {
+            appointmentPushText(pushType, l, {
               salonName: appointment.location.name,
               serviceName: appointment.service.name,
               startAt: appointment.startAt,
