@@ -186,7 +186,7 @@ const orders = (status: 'open' | 'done') =>
 const expire = (offsetMs: number) =>
   ctx.app
     .get(ReservationsService)
-    .expireOverdue(new Date(pastStart.getTime() + holdDays * 86400000 + offsetMs));
+    .expireOverdue(new Date(zonedToInstant(addDays(day, holdDays), 600, tz) + offsetMs));
 
 async function inventory(productId: string, physical: number, held: number) {
   const stock = await ctx
@@ -270,6 +270,41 @@ it('hands both products to the client at their reserved prices and closes the pa
   expect(closed.body.close).toMatchObject({ expectedCashGrosze: 15900, differenceGrosze: 0 });
 });
 
+it('keeps the hold after a client reschedules and releases it once at the new deadline', async () => {
+  await reserve(oil, 1);
+  const date = addDays(localToday(Date.now(), tz), 3);
+  await ctx
+    .http()
+    .post(clientProducts.replace('/products', '/reschedule'))
+    .send({ start: new Date(zonedToInstant(date, 720, tz)).toISOString() })
+    .expect(200);
+  const service = ctx.app.get(ReservationsService);
+  const due = addDays(date, holdDays);
+  expect(await service.expireOverdue(new Date(zonedToInstant(due, 600, tz)))).toBe(0);
+  await inventory(oil, 1, 1);
+  const deadline = new Date(zonedToInstant(due, 720, tz));
+  expect(await service.expireOverdue(deadline)).toBe(1);
+  expect(await service.expireOverdue(deadline)).toBe(0);
+  await inventory(oil, 1, 0);
+});
+
+it('refuses handover of a visit from another salon even for the same owner', async () => {
+  const id = await reserve(oil, 1);
+  await finish('completed');
+  const other = await createOrgWithLocation(ctx, owner, 'Second');
+  const foreign = `/v1/organizations/${other.orgId}/locations/${other.locationId}`;
+  await ctx
+    .http()
+    .post(`${foreign}/appointments/${visitId}/reservations/${id}/hand-over`)
+    .set(owner.auth)
+    .expect(404);
+  expect((await card()).body.reservations).toEqual([
+    expect.objectContaining({ id, status: 'reserved' }),
+  ]);
+  await inventory(oil, 1, 1);
+  expect(await ctx.prisma.productSale.count()).toBe(0);
+});
+
 it('keeps uncollected pieces until the exact salon deadline, then frees them without revenue', async () => {
   const id = await reserve(wax, 3);
   await finish('completed');
@@ -291,6 +326,43 @@ it('keeps uncollected pieces until the exact salon deadline, then frees them wit
   await inventory(wax, 3, 0);
   await accounting(0, 0, 8000);
 });
+
+it.each([
+  ['2024-03-28', '2024-03-31'],
+  ['2024-10-24', '2024-10-27'],
+])(
+  'keeps the local visit and later pickup deadlines across the clock change on %s → %s',
+  async (start, due) => {
+    day = start;
+    pastStart = new Date(zonedToInstant(day, 600, tz));
+    await reserve(oil, 1);
+    await ctx
+      .http()
+      .put(`${visit}/used-products/${wax}`)
+      .set(owner.auth)
+      .send({ used: true })
+      .expect(200);
+    await finish('completed');
+    await ctx
+      .http()
+      .post(clientProducts + '/pickup')
+      .send({ productId: wax })
+      .expect(200);
+    // The client ordered at 12:00:25.123, two hours after the visit started.
+    await ctx.prisma.productReservation.updateMany({
+      where: { appointmentId: visitId, afterVisitPickup: true },
+      data: { createdAt: new Date(zonedToInstant(day, 720, tz) + 25_123) },
+    });
+    const service = ctx.app.get(ReservationsService);
+    for (const deadline of [zonedToInstant(due, 600, tz), zonedToInstant(due, 720, tz) + 25_123]) {
+      expect(await service.expireOverdue(new Date(deadline - 1))).toBe(0);
+      expect(await service.expireOverdue(new Date(deadline))).toBe(1);
+      expect(await service.expireOverdue(new Date(deadline))).toBe(0);
+    }
+    await inventory(oil, 1, 0);
+    await inventory(wax, 3, 0);
+  },
+);
 
 it('takes one of three individually reserved pieces, then expires only the other two', async () => {
   const first = await reserve(wax, 1);
