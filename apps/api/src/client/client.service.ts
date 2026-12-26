@@ -163,10 +163,12 @@ export class ClientService {
     if (!session || session.expiresAt.getTime() <= Date.now()) return null;
     // Touch at most once an hour to keep reads cheap.
     if (Date.now() - session.lastUsedAt.getTime() > 60 * MINUTE_MS) {
-      await this.prisma.clientSession.update({
+      const touched = await this.prisma.clientSession.updateMany({
         where: { id: session.id },
         data: { lastUsedAt: new Date() },
       });
+      // Sign-out can delete the session between the read and the hourly touch.
+      if (!touched.count || session.expiresAt.getTime() <= Date.now()) return null;
     }
     return {
       personId: session.personId,
@@ -231,13 +233,13 @@ export class ClientService {
     query: ListClientAppointmentsInput,
   ): Promise<{ items: ClientAppointmentResponse[] }> {
     const now = new Date();
-    const mine = await this.mineWhere(auth);
+    const mine = this.mineWhere(auth);
     const items =
       query.scope === 'upcoming'
         ? await this.prisma.appointment.findMany({
             where: { ...mine, status: 'confirmed', endAt: { gt: now } },
             include,
-            orderBy: { startAt: 'asc' },
+            orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
           })
         : await this.prisma.appointment.findMany({
             where: {
@@ -246,7 +248,7 @@ export class ClientService {
               NOT: { status: 'confirmed', endAt: { gt: now } },
             },
             include,
-            orderBy: { startAt: 'desc' },
+            orderBy: [{ startAt: 'desc' }, { id: 'desc' }],
             take: PAST_LIMIT,
           });
     const [coupons, toRate] = await Promise.all([
@@ -264,7 +266,7 @@ export class ClientService {
    * cancelled visits left out), per currency.
    */
   async summary(auth: ClientAuth): Promise<ClientVisitSummaryResponse> {
-    const mine = await this.mineWhere(auth);
+    const mine = this.mineWhere(auth);
     const [done, paid] = await Promise.all([
       this.prisma.appointment.groupBy({
         by: ['locationId'],
@@ -428,7 +430,6 @@ export class ClientService {
 
   // ── Helpers ───────────────────────────────────────────
 
-  /** Appointments of salon customer cards with the person's confirmed email. */
   /** Task 80j: the example photos of one of my visits ("Pokaż, co chcesz"). */
   async photos(auth: ClientAuth, id: string): Promise<VisitPhotoListResponse> {
     return this.visitPhotos.listForVisit(await this.mine(auth, id));
@@ -439,12 +440,9 @@ export class ClientService {
     await this.visitPhotos.removeFromVisit(await this.mine(auth, id), photoId);
   }
 
-  private async mineWhere(auth: ClientAuth): Promise<Prisma.AppointmentWhereInput> {
-    const customers = await this.prisma.customer.findMany({
-      where: { email: auth.email },
-      select: { id: true },
-    });
-    return { customerId: { in: customers.map((c) => c.id) } };
+  /** Check the live card in the appointment query itself, so erasure cannot leave stale IDs. */
+  private mineWhere(auth: ClientAuth): Prisma.AppointmentWhereInput {
+    return { customer: { email: auth.email, anonymizedAt: null } };
   }
 
   /** Task Q3: one of my visits for "Produkty do odbioru" in the client app (else 404). */
@@ -455,7 +453,7 @@ export class ClientService {
   /** Someone else's appointment looks exactly like a missing one. */
   private async mine(auth: ClientAuth, id: string): Promise<LoadedAppointment> {
     const appointment = await this.prisma.appointment.findFirst({
-      where: { id, ...(await this.mineWhere(auth)), status: { in: VISIBLE } },
+      where: { id, ...this.mineWhere(auth), status: { in: VISIBLE } },
       include,
     });
     if (!appointment) throw notFound('Appointment');
