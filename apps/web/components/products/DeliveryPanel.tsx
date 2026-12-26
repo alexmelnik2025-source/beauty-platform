@@ -57,7 +57,7 @@ export function DeliveryPanel({
   );
   /** "" = all suppliers. */
   const [supplier, setSupplier] = useState('');
-  // The endpoint may ignore the retry key. Check any unresolved receipt before adding again.
+  // Keep the previous stock for edits that would start a different receipt.
   const [pending, setPending] = useState(new Map<string, number | null>());
   const [conflicts, setConflicts] = useState<string[]>([]);
   const retry = useRef<{ signature: string; key: string } | null>(null);
@@ -113,12 +113,17 @@ export function DeliveryPanel({
     setServerWrong([]);
     try {
       const { products: latest } = await api<ProductList>(base + '/products');
-      const stock = new Map(latest.map((x) => [x.id, x.stockQuantity]));
+      const signature = JSON.stringify([base, items]);
+      const stock = new Map(latest.map((x) => [x.id, x]));
       const next = new Map(pending);
       const stale: string[] = [];
       for (const { productId } of items) {
-        const current = stock.get(productId) ?? null;
-        if (pending.has(productId) && current !== pending.get(productId)) stale.push(productId);
+        const product = stock.get(productId);
+        const current = product?.stockQuantity ?? null;
+        // A replay for an active product is safe even if the first POST already changed stock.
+        const replay = retry.current?.signature === signature && product?.active;
+        if (!replay && pending.has(productId) && current !== pending.get(productId))
+          stale.push(productId);
         next.set(productId, current);
       }
       setPending(next);
@@ -127,7 +132,6 @@ export function DeliveryPanel({
         document.getElementById('delivery-' + stale[0])?.focus();
         return;
       }
-      const signature = JSON.stringify([base, items]);
       if (retry.current?.signature !== signature)
         retry.current = { signature, key: newIdempotencyKey() };
       onSaved(
