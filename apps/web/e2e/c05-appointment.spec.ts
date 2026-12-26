@@ -142,15 +142,17 @@ test('tips are separate from the discounted price and zero clears the amount', a
     visit.version++;
     return route.fulfill({ json: visit });
   });
-  for (const [text, amount] of [
-    ['15,50', 1550],
-    ['12.5', 1250],
-    [' 60,00 ', 6000],
-    ['0', 0],
+  for (const [text, amount, shown] of [
+    ['15,50', 1550, '15,50'],
+    ['12.5', 1250, '12,50'],
+    [' 60,00 ', 6000, '60'],
+    ['0', 0, ''],
   ] as const) {
     await tip.fill(text);
     await save.click();
     await expect.poll(() => visit.tipGrosze).toBe(amount);
+    // The saved amount is written back into the field; typing before that would join two numbers.
+    await expect(tip).toHaveValue(shown);
     await expect(save).toBeDisabled();
     await expect(page.getByRole('dialog')).toContainText('45,00');
   }
