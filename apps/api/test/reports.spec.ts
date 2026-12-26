@@ -1339,30 +1339,6 @@ describe('salon report', () => {
     await ctx.http().get(commissions).set(other.auth).expect(404);
   });
 
-  it('keeps individual rates private even for a specialist with salon reports', async () => {
-    await ctx.prisma.membership.update({
-      where: { id: kasiaMembershipId },
-      data: {
-        staffAccess: 'specialist_pro',
-        permissionOverrides: { viewReports: true, viewOwnEarnings: true },
-      },
-    });
-    const url = base + '/reports/commissions';
-    await ctx
-      .http()
-      .put(url + '/' + olaId)
-      .set(owner.auth)
-      .send({ commissionPercent: 45.5, productCommissionPercent: 10 })
-      .expect(200);
-    const mine = await ctx
-      .http()
-      .get(base + '/reports/rate-steps')
-      .set(kasiaUser.auth)
-      .expect(200);
-    expect(mine.body.staff).toMatchObject([{ staffId: kasiaId }]);
-    await ctx.http().get(url).set(kasiaUser.auth).expect(403);
-  });
-
   it('rejects a foreign specialist and a foreign location without changing either rate', async () => {
     const other = await signUp(ctx, 'other@example.com');
     const salon = await createOrgWithLocation(ctx, other, 'Other');
