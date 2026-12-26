@@ -597,7 +597,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           locale={locale}
           items={panel.items}
           onBook={props.onBook}
-          birthday={{ api, initial: props.person.birthday }}
+          birthday={{ api, person: props.person }}
         />
       ) : null}
       {panel?.tab === 'favorites' ? (

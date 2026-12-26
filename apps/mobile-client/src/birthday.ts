@@ -73,3 +73,18 @@ export function birthdayText(birthday: string | null | undefined, locale: Locale
     month: 'long',
   }).format(new Date(Date.UTC(2028, saved.month - 1, saved.day)));
 }
+
+/**
+ * The profile already has the client (read at sign-in and when the app starts), so the row asks
+ * the server nothing more. What the client saved since then is kept here, per account, so a
+ * reopened "Moje bonusy" shows it.
+ */
+const saved = new Map<string, string | null>();
+
+export function knownBirthday(person: { id: string; birthday?: string | null }): string | null {
+  return saved.has(person.id) ? (saved.get(person.id) ?? null) : (person.birthday ?? null);
+}
+
+export function rememberBirthday(personId: string, birthday: string | null): void {
+  saved.set(personId, birthday);
+}

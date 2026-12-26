@@ -27,7 +27,7 @@ export const BonusesView = memo(function BonusesView(props: {
   /** "Book": the salon's booking in the app. */
   onBook: (slug: string, name: string) => void;
   /** "Mój dzień urodzin": the signed-in client's own birthday, once for all salons. */
-  birthday?: { api: ClientApi; initial?: string | null };
+  birthday?: { api: ClientApi; person: { id: string; birthday?: string | null } };
 }) {
   const { t, locale, items } = props;
   return (
@@ -49,7 +49,7 @@ export const BonusesView = memo(function BonusesView(props: {
           api={props.birthday.api}
           t={t}
           locale={locale}
-          initial={props.birthday.initial}
+          person={props.birthday.person}
         />
       ) : null}
     </View>

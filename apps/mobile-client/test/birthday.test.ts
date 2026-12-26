@@ -1,6 +1,12 @@
 import { expect, it, vi } from 'vitest';
 import { ClientApi } from '../src/api';
-import { birthdayFields, birthdayFromFields, birthdayText } from '../src/birthday';
+import {
+  birthdayFields,
+  birthdayFromFields,
+  birthdayText,
+  knownBirthday,
+  rememberBirthday,
+} from '../src/birthday';
 import { couponLastDay, formatDate } from '../src/bonus';
 import { birthdayWords } from '../src/screens/birthdayWords';
 
@@ -116,4 +122,15 @@ it('a coupon that ends at midnight shows its last day, as the email and the push
     if (zone === undefined) delete process.env.TZ;
     else process.env.TZ = zone;
   }
+});
+
+it('the row starts from the client the profile already has, then from what was saved since', () => {
+  expect(knownBirthday({ id: 'p-known', birthday: '01-10' })).toBe('01-10');
+  expect(knownBirthday({ id: 'p-known' })).toBeNull();
+  rememberBirthday('p-known', '03-05');
+  expect(knownBirthday({ id: 'p-known', birthday: '01-10' })).toBe('03-05');
+  rememberBirthday('p-known', null);
+  expect(knownBirthday({ id: 'p-known', birthday: '01-10' })).toBeNull();
+  // Another account on the same phone is not affected.
+  expect(knownBirthday({ id: 'p-other', birthday: '07-07' })).toBe('07-07');
 });

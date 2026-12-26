@@ -1,7 +1,13 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, Locale } from '../api';
-import { birthdayFields, birthdayFromFields, birthdayText } from '../birthday';
+import {
+  birthdayFields,
+  birthdayFromFields,
+  birthdayText,
+  knownBirthday,
+  rememberBirthday,
+} from '../birthday';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, ErrorText, FieldInput, Pressable, colors } from '../ui';
@@ -18,53 +24,42 @@ export const BirthdayRow = memo(function BirthdayRow(props: {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
-  /** The date known when the client signed in; the row reads the current one itself. */
-  initial?: string | null;
+  /** The signed-in client as the profile has it; the row reads nothing from the server. */
+  person: { id: string; birthday?: string | null };
 }) {
   const { api, t, locale } = props;
   const words = birthdayWords[locale];
   const large = useLargeText();
-  const [birthday, setBirthday] = useState<string | null>(props.initial ?? null);
+  const [birthday, setBirthday] = useState<string | null>(() => knownBirthday(props.person));
   const [open, setOpen] = useState(false);
-  const [fields, setFields] = useState(() => birthdayFields(props.initial));
+  const [fields, setFields] = useState(() => birthdayFields(knownBirthday(props.person)));
   const [problem, setProblem] = useState<'day' | 'month' | null>(null);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState<'save' | 'remove' | null>(null);
-  const touched = useRef(false);
   const alive = useRef(true);
 
   useEffect(() => {
     alive.current = true;
-    // Another phone, or a visit to this screen earlier, may have changed it since sign-in.
-    api.me().then(
-      (person) => {
-        if (!alive.current || touched.current) return;
-        setBirthday(person.birthday ?? null);
-        setFields(birthdayFields(person.birthday));
-      },
-      () => undefined,
-    );
     return () => {
       alive.current = false;
     };
-  }, [api]);
+  }, []);
 
   function edit(field: 'day' | 'month', value: string) {
     if (busy) return;
-    touched.current = true;
     setFields((previous) => ({ ...previous, [field]: value.replace(/\D/g, '').slice(0, 2) }));
     if (problem === field) setProblem(null);
     setError('');
   }
 
   async function write(next: string | null) {
-    touched.current = true;
     setBusy(next === null ? 'remove' : 'save');
     setError('');
     setInfo('');
     try {
       const person = await withNetworkTimeout(api.setBirthday(next));
+      rememberBirthday(props.person.id, person.birthday ?? null);
       if (!alive.current) return;
       setBirthday(person.birthday ?? null);
       setFields(birthdayFields(person.birthday));
