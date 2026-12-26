@@ -179,7 +179,7 @@ export function BlockScreen(props: {
   const reasonError = !touch && submitted && !reason.trim() ? b.reasonRequired : fields.reason;
   const [busy, setBusy] = useState(false);
 
-  const attempts = useRef(new Map<string, Set<string>>());
+  const attempts = useRef(new Map<string, { before: Set<string>; requestKey: string }>());
   const currentEdit = useRef(edit);
   const checkEdit = useRef(false);
   const removing = useRef(false);
@@ -282,24 +282,39 @@ export function BlockScreen(props: {
         }
       } else {
         const count = weekly ? weeks : 1;
-        const key = JSON.stringify([body, count]);
-        const before = attempts.current.get(key);
+        const intent = JSON.stringify([salon.orgId, salon.locationId, body, count]);
+        const previous = attempts.current.get(intent);
         const rows = await readBlockWeeks(api, salon.orgId, salon.locationId, first, count);
-        if (!before || !newBlockExists(rows, before, body, count, props.timeZone)) {
-          attempts.current.set(key, new Set(rows.map((row) => row.id)));
+        if (!previous || !newBlockExists(rows, previous.before, body, count, props.timeZone)) {
+          // A calendar read can lag behind a committed write or race an in-flight request.
+          const attempt = previous ?? {
+            before: new Set(rows.map((row) => row.id)),
+            requestKey: `block-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+          };
+          attempts.current.set(intent, attempt);
           try {
             if (weekly) {
-              const made = await api.addTimeBlockSeries(salon.orgId, salon.locationId, {
-                ...body,
-                weeks,
-              });
+              const made = await api.addTimeBlockSeries(
+                salon.orgId,
+                salon.locationId,
+                {
+                  ...body,
+                  weeks,
+                },
+                attempt.requestKey,
+              );
               message = seriesDoneText(made, t);
-            } else await api.addTimeBlock(salon.orgId, salon.locationId, body);
+            } else await api.addTimeBlock(salon.orgId, salon.locationId, body, attempt.requestKey);
           } catch (e) {
-            if (!unconfirmedWrite(e)) attempts.current.delete(key);
+            if (
+              !unconfirmedWrite(e) &&
+              !(e instanceof ApiError && e.code === 'REQUEST_IN_PROGRESS')
+            )
+              attempts.current.delete(intent);
             throw e;
           }
         }
+        attempts.current.delete(intent);
       }
       clearDraft();
       props.onSaved(message);
