@@ -35,6 +35,9 @@ export const viewport: Viewport = {
   themeColor: '#ffffff',
 };
 
+// Serve the full 404 HTML for unknown languages even when JavaScript is disabled.
+export const dynamicParams = false;
+
 export function generateStaticParams() {
   return LOCALES.map((locale) => ({ locale }));
 }
