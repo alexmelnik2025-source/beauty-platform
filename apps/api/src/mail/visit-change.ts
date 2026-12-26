@@ -1,3 +1,4 @@
+import { offsetMinutes } from '../scheduling/time';
 import type { Locale } from '../generated/prisma/client';
 import { LOCALE_TAGS, visitLinks, type AppointmentDetails } from '../booking/booking-templates';
 
@@ -60,8 +61,29 @@ export function renderVisitChange(
     dateStyle: 'long',
     timeStyle: 'short',
   });
+  // During a clock change, different instants can have the same local time.
+  const offsets = [before.start, before.end, after.start, after.end].map((time) =>
+    offsetMinutes(Date.parse(time), timezone),
+  );
+  const withOffset =
+    new Set(offsets).size > 1
+      ? new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+          timeZone: timezone,
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZoneName: 'shortOffset',
+        })
+      : null;
   const describe = (state: VisitState) => {
-    return `${range.formatRange(new Date(state.start), new Date(state.end))}, ${state.staff}, ${state.service}`;
+    const start = new Date(state.start);
+    const end = new Date(state.end);
+    const time = withOffset
+      ? `${withOffset.format(start)} – ${withOffset.format(end)}`
+      : range.formatRange(start, end);
+    return `${time}, ${state.staff}, ${state.service}`;
   };
   const actions = [
     { label: yes, url: `${manageLink}?action=confirm&start=${encodeURIComponent(after.start)}` },
