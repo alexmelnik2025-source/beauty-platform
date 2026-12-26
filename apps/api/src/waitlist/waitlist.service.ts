@@ -239,43 +239,52 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
     }
 
     const date = toDate(input.date);
-    const same = await this.prisma.waitlistEntry.findFirst({
-      where: {
-        locationId: location.id,
-        serviceId: service.id,
-        staffId: input.staffId ?? null,
-        date,
-        email: input.email,
-        status: 'waiting',
-      },
-    });
-    if (same) {
-      // Asking again with another "od – do" changes the window of the same entry.
-      if (same.windowFrom !== window.windowFrom || same.windowTo !== window.windowTo) {
-        await this.prisma.waitlistEntry.updateMany({
-          where: { id: same.id, status: 'waiting' },
-          data: window,
-        });
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize all days for this email at this salon, including the last free place.
+      const key = `waitlist:${location.id}:${input.email}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+      const active = {
+        in: ['waiting', 'offered'],
+      } satisfies Prisma.WaitlistEntryWhereInput['status'];
+      const same = await tx.waitlistEntry.findFirst({
+        where: {
+          locationId: location.id,
+          serviceId: service.id,
+          staffId: input.staffId ?? null,
+          date,
+          email: input.email,
+          status: active,
+        },
+      });
+      if (same) {
+        // Asking again with another "od – do" changes the window of the same entry.
+        if (
+          same.status === 'waiting' &&
+          (same.windowFrom !== window.windowFrom || same.windowTo !== window.windowTo)
+        ) {
+          await tx.waitlistEntry.updateMany({
+            where: { id: same.id, status: 'waiting' },
+            data: window,
+          });
+        }
+        return { date: input.date, status: 'waiting' as const, alreadyWaiting: true };
       }
-      return { date: input.date, status: 'waiting', alreadyWaiting: true };
-    }
-    const waiting = await this.prisma.waitlistEntry.count({
-      where: {
-        locationId: location.id,
-        email: input.email,
-        status: 'waiting',
-        date: { gte: toDate(today) },
-      },
-    });
-    if (waiting >= MAX_WAITING_PER_EMAIL) {
-      throw new AppException(
-        HttpStatus.CONFLICT,
-        'WAITLIST_LIMIT',
-        `You can wait for at most ${MAX_WAITING_PER_EMAIL} days at this salon at a time`,
-      );
-    }
+      const waiting = await tx.waitlistEntry.count({
+        where: {
+          locationId: location.id,
+          email: input.email,
+          status: active,
+          date: { gte: toDate(today) },
+        },
+      });
+      if (waiting >= MAX_WAITING_PER_EMAIL) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'WAITLIST_LIMIT',
+          `You can wait for at most ${MAX_WAITING_PER_EMAIL} days at this salon at a time`,
+        );
+      }
 
-    await this.prisma.$transaction(async (tx) => {
       const entry = await tx.waitlistEntry.create({
         data: {
           locationId: location.id,
@@ -297,8 +306,8 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
         },
       });
       await this.enqueue(tx, WAITLIST_JOINED, { entryId: entry.id });
+      return { date: input.date, status: 'waiting' as const, alreadyWaiting: false };
     });
-    return { date: input.date, status: 'waiting', alreadyWaiting: false };
   }
 
   async get(token: string): Promise<PublicWaitlistEntryResponse> {
@@ -624,13 +633,18 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
       );
       if (!hold) continue;
       const done = await this.prisma.$transaction(async (tx) => {
+        const visit = await tx.appointment.findUnique({
+          where: { id: hold.id, status: 'held' },
+          select: { holdExpiresAt: true },
+        });
+        if (!visit?.holdExpiresAt || visit.holdExpiresAt.getTime() <= Date.now()) return false;
         const marked = await tx.waitlistEntry.updateMany({
           where: { id: entry.id, status: 'waiting' },
           data: {
             status: 'offered',
             notifiedAt: new Date(now),
             offerAppointmentId: hold.id,
-            offerExpiresAt: new Date(Date.now() + minutes * 60_000),
+            offerExpiresAt: visit.holdExpiresAt,
             offerResult: null,
             // The link of an earlier offer does not answer this one (the email brings a new one).
             offerTokenHash: null,
@@ -684,7 +698,7 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
         })
       : null;
     const changed = await this.prisma.waitlistEntry.updateMany({
-      where: { id: entry.id, status: 'offered' },
+      where: { id: entry.id, status: 'offered', offerAppointmentId: entry.offerAppointmentId },
       data: {
         status: 'waiting',
         offerResult: result,
@@ -751,26 +765,51 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
    * 08.12.2026, "Potwierdź" in the app). 410 OFFER_GONE when nothing is held for them any more.
    */
   private async takeOffer(
-    entry: Pick<WaitlistEntry, 'id' | 'status' | 'offerAppointmentId' | 'bookedInApp'>,
+    entry: Pick<
+      WaitlistEntry,
+      'id' | 'status' | 'offerAppointmentId' | 'offerExpiresAt' | 'bookedInApp'
+    >,
     input: AcceptWaitlistOfferInput,
     inApp = false,
   ): Promise<void> {
     if (entry.status !== 'offered' || !entry.offerAppointmentId) throw offerGone();
+    const deadline = entry.offerExpiresAt?.getTime();
+    if (!deadline || deadline <= Date.now()) {
+      await this.letGo(entry, 'missed');
+      throw offerGone();
+    }
     try {
       await this.booking.confirmWaitlistHold(
         entry.offerAppointmentId,
         input.phone,
         async (tx) => {
           const marked = await tx.waitlistEntry.updateMany({
-            where: { id: entry.id, status: 'offered' },
+            where: {
+              id: entry.id,
+              status: 'offered',
+              offerAppointmentId: entry.offerAppointmentId,
+            },
             data: { status: 'booked', ...(input.phone ? { phone: input.phone } : {}) },
           });
-          if (marked.count !== 1) throw offerGone();
+          // The transaction may have waited for a concurrent update.
+          if (marked.count !== 1 || deadline <= Date.now()) throw offerGone();
         },
         entry.bookedInApp || inApp,
       );
     } catch (error) {
-      if (error instanceof AppException && error.code === 'HOLD_EXPIRED') throw offerGone();
+      if (
+        error instanceof AppException &&
+        (error.code === 'HOLD_EXPIRED' || error.code === 'OFFER_GONE')
+      ) {
+        // A concurrent confirmation of this very offer is a successful retry.
+        const booked = await this.prisma.waitlistEntry.findFirst({
+          where: { id: entry.id, status: 'booked', offerAppointmentId: entry.offerAppointmentId },
+          select: { id: true },
+        });
+        if (booked) return;
+        await this.letGo(entry, 'missed');
+        throw offerGone();
+      }
       // Task 603: the salon's cancellation guard refused this client (book by phone / pay first);
       // the held time is already released — the offer is over, the next client in the queue is
       // served by the next sweep instead of waiting for the offer to run out.
@@ -779,7 +818,7 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
         (error.code === 'BOOKING_PHONE_ONLY' || error.code === 'BOOKING_PAY_FIRST')
       ) {
         await this.prisma.waitlistEntry.updateMany({
-          where: { id: entry.id, status: 'offered' },
+          where: { id: entry.id, status: 'offered', offerAppointmentId: entry.offerAppointmentId },
           data: { status: 'missed' },
         });
       }
