@@ -194,7 +194,7 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await checkout.open.click();
     await checkout.method('transfer').click();
     await button('własny').click();
-    const tip = page.getByRole('textbox', { name: 'Napiwek (PLN)', exact: true });
+    const tip = page.getByRole('textbox', { name: 'Napiwek (zł)', exact: true });
     await tip.fill('-1');
     await expect(tip.locator('..').getByRole('alert')).toHaveText('! Sprawdź kwotę');
     await expect(checkout.pay).toBeDisabled();

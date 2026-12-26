@@ -106,7 +106,7 @@ for (const locale of LOCALES)
         expect([reads, categoryReads, staff, rates]).toEqual([1, 1, 2, 2]);
         await target(edit);
         await edit.click();
-        await expect(field(page, fill(u.ownPrice, { name: 'Anna', currency: 'PLN' }))).toHaveValue(
+        await expect(field(page, fill(u.ownPrice, { name: 'Anna', currency: 'zł' }))).toHaveValue(
           /^35/,
         );
         await button(page, u.cancel).click();
@@ -166,7 +166,7 @@ test.describe('catalog writes', () => {
     await button(page, u.open).click();
     await button(page, service.name).click();
     await button(page, u.edit + ': ' + service.name).click();
-    const price = field(page, fill(u.price, { currency: 'PLN' }));
+    const price = field(page, fill(u.price, { currency: 'zł' }));
     await price.fill('70');
     const save = button(page, u.save);
     await save.click();
@@ -282,7 +282,7 @@ test.describe('catalog writes', () => {
     await button(page, u.open).click();
     await button(page, service.name).click();
     await button(page, u.edit + ': ' + service.name).click();
-    await field(page, fill(u.ownPrice, { name: 'Anna', currency: 'PLN' })).fill('40');
+    await field(page, fill(u.ownPrice, { name: 'Anna', currency: 'zł' })).fill('40');
     await field(page, fill(u.ownDuration, { name: 'Anna' })).fill('45');
     const save = button(page, u.save);
     await save.click();

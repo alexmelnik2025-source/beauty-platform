@@ -1,4 +1,5 @@
 import { DayCloseButton } from './DaySummaryScreen';
+import { currencySign } from '../money';
 import { FormView, FormButton } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
@@ -496,14 +497,16 @@ function TillMovements(props: PartProps & { reload: () => void }) {
               </Pressable>
             ))}
           </View>
-          <Text style={styles.label}>{fill(d.tillMoveAmount, { currency: view.currency })}</Text>
+          <Text style={styles.label}>
+            {fill(d.tillMoveAmount, { currency: currencySign(view.currency) })}
+          </Text>
           <FormField
             error={
               (attempted || amount.trim()) && (parsed === null || parsed === 0)
                 ? d.tillInvalid
                 : undefined
             }
-            accessibilityLabel={fill(d.tillMoveAmount, { currency: view.currency })}
+            accessibilityLabel={fill(d.tillMoveAmount, { currency: currencySign(view.currency) })}
             placeholder="0"
             keyboardType="decimal-pad"
             editable={!busy && !pending}
@@ -676,10 +679,12 @@ function TillCount(
     return place(
       <FormView style={styles.box} testID="till-close-form">
         <ExpectedText {...props} />
-        <Text style={styles.label}>{fill(d.tillCounted, { currency: view.currency })}</Text>
+        <Text style={styles.label}>
+          {fill(d.tillCounted, { currency: currencySign(view.currency) })}
+        </Text>
         <FormField
           error={(attempted || amount.trim()) && parsed === null ? d.tillInvalid : undefined}
-          accessibilityLabel={fill(d.tillCounted, { currency: view.currency })}
+          accessibilityLabel={fill(d.tillCounted, { currency: currencySign(view.currency) })}
           placeholder="0"
           keyboardType="decimal-pad"
           editable={!busy}
@@ -699,10 +704,10 @@ function TillCount(
         {showCard ? (
           <View style={styles.box}>
             <Text style={styles.label}>
-              {t.tillCheck.card} ({view.currency})
+              {t.tillCheck.card} ({currencySign(view.currency)})
             </Text>
             <FormField
-              accessibilityLabel={`${t.tillCheck.card} (${view.currency})`}
+              accessibilityLabel={`${t.tillCheck.card} (${currencySign(view.currency)})`}
               keyboardType="decimal-pad"
               placeholder="0"
               editable={!busy}

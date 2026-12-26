@@ -262,7 +262,7 @@ test('cash and card counts and confirmation fit at 200%', async ({ page }) => {
   const open = page.getByRole('button', { name: pl.day.tillClose, exact: true });
   await fits(open);
   await open.click();
-  const name = fill(pl.day.tillCounted, { currency: 'PLN' });
+  const name = fill(pl.day.tillCounted, { currency: 'zł' });
   await fits(till.getByText(name, { exact: true }));
   const field = till.getByRole('textbox', { name, exact: true });
   await fits(field);

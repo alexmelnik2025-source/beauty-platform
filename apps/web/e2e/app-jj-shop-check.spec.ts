@@ -128,7 +128,7 @@ for (const locale of locales) {
         const name = 'Pomada JJ',
           price = 1739;
         const money = (grosze: number) =>
-          new Intl.NumberFormat(locale, { style: 'currency', currency: 'PLN' }).format(
+          new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(
             grosze / 100,
           );
         const button = (name: string) => page.getByRole('button', { name, exact: true });

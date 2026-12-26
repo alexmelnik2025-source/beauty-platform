@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { currencySign } from '../money';
 import { BackHandler, useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { AppointmentDetail, BusinessApi, Checkout, Locale } from '../api';
 import { checkoutAmounts, visitDue, visitMoney, type Settlement } from '../checkout';
@@ -297,7 +298,7 @@ export function VisitCheckout({
       ) : null}
       {discount !== undefined
         ? field(
-            w.discount + ' (' + salon.currency + ')',
+            w.discount + ' (' + currencySign(salon.currency) + ')',
             discount,
             setDiscount,
             !amounts.validDiscount,
@@ -328,7 +329,7 @@ export function VisitCheckout({
       </View>
       {preset === 'custom'
         ? field(
-            fill(t.visit.tip, { currency: salon.currency }),
+            fill(t.visit.tip, { currency: currencySign(salon.currency) }),
             custom,
             setCustom,
             amounts.tip === null,

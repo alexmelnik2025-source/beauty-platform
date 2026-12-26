@@ -161,7 +161,7 @@ for (const [locale, t] of [
     test('visit sections at 130% text size', async ({ page, request }) => {
       const visit = await createVisits(request);
       const money = (grosze: number) =>
-        new Intl.NumberFormat(locale, { style: 'currency', currency: 'PLN' }).format(grosze / 100);
+        new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(grosze / 100);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const w = t.waitlist;
       const c = t.visit.coupons;

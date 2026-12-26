@@ -120,7 +120,7 @@ test('status, barcode typing and reopening reuse visit section reads', async ({ 
     await expect(page.getByTestId('visit-vouchers')).toBeVisible();
     await page.getByRole('button', { name: pl.checkout.custom, exact: true }).click();
     await page
-      .getByRole('textbox', { name: fill(pl.visit.tip, { currency: 'PLN' }), exact: true })
+      .getByRole('textbox', { name: fill(pl.visit.tip, { currency: 'zł' }), exact: true })
       .pressSequentially('123');
     const beforeTyping = requests.length;
     await picker.open.click();

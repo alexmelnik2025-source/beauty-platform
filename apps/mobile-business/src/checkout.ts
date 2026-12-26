@@ -1,4 +1,5 @@
 import type { AppointmentDetail, BusinessApi, Checkout, Locale } from './api';
+import { currencySign, moneyLocale } from './money';
 import { amountDigits } from './day';
 import type { PaymentMethod } from './payment';
 import { parseTip } from './tip';
@@ -30,8 +31,8 @@ export function visitMoney(grosze: number, currency: string, locale: Locale, sho
   const digits = short
     ? amountDigits(grosze)
     : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-  const amount = new Intl.NumberFormat(locale, digits).format(grosze / 100);
-  return amount + '\u00a0' + (currency === 'PLN' ? 'zł' : currency);
+  const amount = new Intl.NumberFormat(moneyLocale(currency, locale), digits).format(grosze / 100);
+  return amount + '\u00a0' + currencySign(currency);
 }
 
 type Sums = Pick<

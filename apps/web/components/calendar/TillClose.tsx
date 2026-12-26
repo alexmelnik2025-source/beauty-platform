@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { FieldError } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { formatPrice } from '@/lib/time';
+import { currencyLabel, formatPrice } from '@/lib/time';
 import type { TillCheck as TillCheckView, TillClose as TillCloseView } from '@/lib/types';
 import { parseTip } from './TipField';
 
@@ -311,7 +311,7 @@ function TillMovements({ base, view, currency, onChange }: TillPartProps) {
             ))}
           </fieldset>
           <label className="small" htmlFor={amountId}>
-            {t.calendar.tillMoveAmount} ({currency})
+            {t.calendar.tillMoveAmount} ({currencyLabel(currency)})
           </label>
           <TillInput errorId={`${amountId}-error`} error={amountError}>
             <input
@@ -477,7 +477,7 @@ function TillCount({ base, view, currency, onChange }: TillPartProps) {
       >
         <ExpectedLine view={view} currency={currency} />
         <label className="small" htmlFor={amountId}>
-          {t.calendar.tillCounted} ({currency})
+          {t.calendar.tillCounted} ({currencyLabel(currency)})
         </label>
         <TillInput errorId={`${amountId}-error`} error={amountError}>
           <input
@@ -517,7 +517,7 @@ function TillCount({ base, view, currency, onChange }: TillPartProps) {
         {paidByCard ? (
           <>
             <label className="small" htmlFor={cardId}>
-              {t.tillCheck.card} ({currency})
+              {t.tillCheck.card} ({currencyLabel(currency)})
             </label>
             <TillInput
               errorId={`${cardId}-error`}

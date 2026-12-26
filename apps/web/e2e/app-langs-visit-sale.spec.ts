@@ -167,7 +167,7 @@ for (const [locale, t] of [
       const { refresh, owner, base, visitId } = await seedSale(request);
       const p = t.products;
       const money = (grosze: number) =>
-        new Intl.NumberFormat(locale, {
+        new Intl.NumberFormat('pl-PL', {
           style: 'currency',
           currency: 'PLN',
         }).format(grosze / 100);

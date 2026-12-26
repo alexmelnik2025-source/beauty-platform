@@ -156,7 +156,7 @@ test('cancellation keeps the reason offline and closes when another user has can
 test('a failed tip can be reopened and saved in exact grosze', async ({ page }) => {
   const visit = await openVisit(page, 'completed', { paid: true });
   await button(page, v.edit).click();
-  const field = page.getByRole('textbox', { name: fill(v.tip, { currency: 'PLN' }) });
+  const field = page.getByRole('textbox', { name: fill(v.tip, { currency: 'zł' }) });
   const save = button(page, v.tipSave);
   await expect(page.getByText(pl.clients.coupons + ' (0)', { exact: true })).toHaveCount(0);
   await field.fill('1 2,50');

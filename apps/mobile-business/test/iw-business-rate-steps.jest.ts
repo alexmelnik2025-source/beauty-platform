@@ -73,9 +73,9 @@ it('removes only the middle step and renumbers the remaining fields in order', (
   const { inputs } = render({ rows: remaining });
   const label = DICTIONARIES.en.team.services;
   expect(inputs.map((input) => [input.accessibilityLabel, input.value])).toEqual([
-    ['from PLN 1', '0'],
+    ['from zł 1', '0'],
     [label + ' % 1', '30'],
-    ['from PLN 2', '200'],
+    ['from zł 2', '200'],
     [label + ' % 2', '50'],
   ]);
 });
@@ -93,7 +93,7 @@ it.each([
     expect(edited).toEqual([rows[0], { ...rows[1], [key]: value }, rows[2]]);
     expect(parseSteps(edited).error).toEqual({ index: 2, field: reason });
     const invalid = render({ rows: edited, error: { index: 2, field: key, message } });
-    const label = key === 'from' ? 'from PLN 3' : DICTIONARIES.en.team.services + ' % 3';
+    const label = key === 'from' ? 'from zł 3' : DICTIONARIES.en.team.services + ' % 3';
     expect(invalid.inputs.filter((input) => input.error)).toEqual([
       expect.objectContaining({ accessibilityLabel: label, error: message }),
     ]);

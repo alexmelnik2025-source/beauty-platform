@@ -128,7 +128,7 @@ for (const locale of LOCALES)
         await page.getByTestId('report-open-team').click();
         const labels = statementLabels[locale];
         const card = page.getByRole('heading', { name: labels.title, exact: true }).locator('..');
-        const money = new Intl.NumberFormat(locale === 'en' ? 'en-GB' : locale, {
+        const money = new Intl.NumberFormat('pl-PL', {
           style: 'currency',
           currency: 'PLN',
         }).format(12345678901.23);

@@ -1,4 +1,5 @@
 import { VisitCheckout } from './VisitCheckout';
+import { currencySign } from '../money';
 import { CANCEL_WINDOW_MS, cancelRequiresOwner } from '../visitCancelRule';
 import { visitPrimaryAction, visitBadge } from './visitPrimaryAction';
 import { VisitActionLayout } from './VisitActionLayout';
@@ -474,9 +475,9 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   // Task 229: the tip — only a note for the report and "Kasa dnia".
   const tipField = () => (
     <View style={{ gap: 6 }} testID="tip-field">
-      <Text style={styles.label}>{fill(v.tip, { currency: salon.currency })}</Text>
+      <Text style={styles.label}>{fill(v.tip, { currency: currencySign(salon.currency) })}</Text>
       <TextInput
-        accessibilityLabel={fill(v.tip, { currency: salon.currency })}
+        accessibilityLabel={fill(v.tip, { currency: currencySign(salon.currency) })}
         accessibilityHint={tipMessage ?? v.tipHint}
         aria-describedby="visit-tip-description"
         aria-invalid={tipValue === null}

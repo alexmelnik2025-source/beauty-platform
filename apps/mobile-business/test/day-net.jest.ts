@@ -63,7 +63,7 @@ it('says what a percent was counted from, or nothing when a period has both', ()
 });
 
 it('lets an amount wrap between its parts only', () => {
-  expect(wrapAmount('−\u00a01\u00a0274,50\u00a0PLN')).toBe('−\u00a01\u00a0\u200b274,50 PLN');
+  expect(wrapAmount('−\u00a01\u00a0274,50\u00a0EUR')).toBe('−\u00a01\u00a0\u200b274,50 EUR');
   expect(wrapAmount('138,50\u00a0zł\u00a0›')).toBe('138,50 zł\u00a0›');
 });
 

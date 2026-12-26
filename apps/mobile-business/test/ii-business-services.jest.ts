@@ -32,7 +32,7 @@ const { renderToStaticMarkup } = jest.requireActual<{
 }>('react-dom/server');
 
 const u = t.services;
-const price = fill(u.price, { currency: 'PLN' });
+const price = fill(u.price, { currency: 'zł' });
 const body = {
   name: 'Masaż',
   description: null,

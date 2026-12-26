@@ -1,4 +1,5 @@
 import type { EarnRows, EarnService } from './earnRules';
+import { moneyLocale } from './money';
 import type {
   LoyaltyProgram,
   LoyaltyProgramSave,
@@ -332,7 +333,7 @@ export function replaceEarnGroup(
 }
 
 export function loyaltyMoney(value: number, currency: string, locale: DayLocale) {
-  return new Intl.NumberFormat(INTL_LOCALE[locale], {
+  return new Intl.NumberFormat(moneyLocale(currency, INTL_LOCALE[locale]), {
     style: 'currency',
     currency,
     minimumFractionDigits: 0,

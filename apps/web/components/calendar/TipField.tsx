@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
+import { currencyLabel } from '@/lib/time';
 import { useI18n } from '@/lib/i18n';
 import { FieldError } from '../ui';
 
@@ -52,7 +53,7 @@ export function TipField({
       }}
     >
       <label className="small muted" htmlFor={id}>
-        {t.appointment.tip} ({currency})
+        {t.appointment.tip} ({currencyLabel(currency)})
       </label>
       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
         <input

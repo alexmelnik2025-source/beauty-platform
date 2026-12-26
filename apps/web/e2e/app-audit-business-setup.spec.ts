@@ -207,7 +207,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await expect(text(t.services.none)).toBeVisible();
           await button(t.services.addService).click();
           await input(t.services.name).fill('Consultation');
-          await input(fill(t.services.price, { currency: 'PLN' })).fill('50');
+          await input(fill(t.services.price, { currency: 'zł' })).fill('50');
           await checkOfflineSave(
             page,
             button(t.services.save),

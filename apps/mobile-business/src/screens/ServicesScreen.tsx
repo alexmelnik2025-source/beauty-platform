@@ -1,4 +1,5 @@
 import { renderFormScroll } from '../FormScrollView';
+import { currencySign } from '../money';
 import { disabledServiceLabel } from '../locales/serviceStatus';
 import { chipStyles } from './chipStyles';
 import { ServiceImage } from './ProfilePhotos';
@@ -760,7 +761,7 @@ export function ServicesScreen(props: {
           },
       );
     };
-    const priceLabel = fill(u.ownPrice, { name, currency: salon.currency });
+    const priceLabel = fill(u.ownPrice, { name, currency: currencySign(salon.currency) });
     const durationLabel = fill(u.ownDuration, { name });
     return (
       <View style={{ gap: 6, paddingLeft: 34 }}>
@@ -772,7 +773,7 @@ export function ServicesScreen(props: {
             value={row.price}
             onChangeText={(price) => set({ price })}
             keyboardType="decimal-pad"
-            placeholder={`${priceInput(service.priceGrosze)} ${salon.currency}`}
+            placeholder={`${priceInput(service.priceGrosze)} ${currencySign(salon.currency)}`}
             containerStyle={styles.small}
             style={[styles.input, { paddingVertical: 8 }]}
           />
@@ -1130,10 +1131,12 @@ export function ServicesScreen(props: {
             )}
             {nameFields(fresh, changeNew)}
             {serviceCategoryField(fresh, changeNew)}
-            <Text style={styles.label}>{fill(u.price, { currency: salon.currency })}</Text>
+            <Text style={styles.label}>
+              {fill(u.price, { currency: currencySign(salon.currency) })}
+            </Text>
             <FormField
               error={problemAt('price')}
-              accessibilityLabel={fill(u.price, { currency: salon.currency })}
+              accessibilityLabel={fill(u.price, { currency: currencySign(salon.currency) })}
               value={fresh.price}
               onChangeText={(price) => changeNew({ price })}
               keyboardType="decimal-pad"
@@ -1393,10 +1396,12 @@ export function ServicesScreen(props: {
               <View style={{ gap: 10, marginTop: 6 }}>
                 {nameFields(form, changeEdit)}
                 {serviceCategoryField(form, changeEdit)}
-                <Text style={styles.label}>{fill(u.price, { currency: salon.currency })}</Text>
+                <Text style={styles.label}>
+                  {fill(u.price, { currency: currencySign(salon.currency) })}
+                </Text>
                 <FormField
                   error={problemAt('price')}
-                  accessibilityLabel={fill(u.price, { currency: salon.currency })}
+                  accessibilityLabel={fill(u.price, { currency: currencySign(salon.currency) })}
                   value={form.price}
                   onChangeText={(price) => changeEdit({ price })}
                   keyboardType="decimal-pad"
@@ -1456,10 +1461,12 @@ export function ServicesScreen(props: {
                   maxLength={100}
                   style={styles.input}
                 />
-                <Text style={styles.label}>{fill(u.price, { currency: salon.currency })}</Text>
+                <Text style={styles.label}>
+                  {fill(u.price, { currency: currencySign(salon.currency) })}
+                </Text>
                 <FormField
                   error={problemAt('price')}
-                  accessibilityLabel={fill(u.price, { currency: salon.currency })}
+                  accessibilityLabel={fill(u.price, { currency: currencySign(salon.currency) })}
                   value={copy.price}
                   onChangeText={(price) => changeCopy({ price })}
                   keyboardType="decimal-pad"

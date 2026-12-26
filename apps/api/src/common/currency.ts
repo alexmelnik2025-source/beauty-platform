@@ -39,7 +39,21 @@ export type Currency = (typeof CURRENCIES)[number];
 
 export const DEFAULT_CURRENCY: Currency = 'PLN';
 
-/** "45,00 zł", "€45.00": an amount in hundredths of the currency, in the reader's language. */
+const isZloty = (currency: string) => currency.toUpperCase() === 'PLN';
+
+/**
+ * "45,00 zł", "€45.00": an amount in hundredths of the currency, in the reader's language.
+ * Owner 26.12: zloty reads "1 234,50 zł" in every language, never "PLN", so it is always
+ * written the Polish way; other currencies keep the reader's own format.
+ */
 export function formatMoney(hundredths: number, currency: string, localeTag: string): string {
-  return new Intl.NumberFormat(localeTag, { style: 'currency', currency }).format(hundredths / 100);
+  return new Intl.NumberFormat(isZloty(currency) ? 'pl-PL' : localeTag, {
+    style: 'currency',
+    currency,
+  }).format(hundredths / 100);
+}
+
+/** The currency next to a bare number (a CSV cell): "zł" for zloty, otherwise the ISO code. */
+export function currencySign(currency: string): string {
+  return isZloty(currency) ? 'zł' : currency;
 }

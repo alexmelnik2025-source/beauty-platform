@@ -191,7 +191,7 @@ test('the owner changes prices, durations and online booking in the business app
     // ── Price and duration ─────────────────────────────────────────────
     await expandBusinessRow(app, 'Strzyżenie męskie');
     await app.getByRole('button', { name: 'Zmień: Strzyżenie męskie' }).click();
-    await app.getByLabel('Cena (PLN)').fill('95,50');
+    await app.getByLabel('Cena (zł)').fill('95,50');
     await app.getByLabel('Czas (min)').fill('47');
     await app.getByRole('button', { name: 'Zapisz' }).click();
     await expect(app.getByText('Czas w minutach, co 5 minut (5–480).')).toBeVisible();
@@ -231,12 +231,12 @@ test('the owner changes prices, durations and online booking in the business app
     await app.getByRole('button', { name: 'Duplikuj: Strzyżenie + broda' }).click();
     await expect(app.getByRole('heading', { name: 'Kopia usługi' })).toBeVisible();
     await expect(app.getByLabel('Nazwa')).toHaveValue('Strzyżenie + broda (kopia)');
-    await expect(app.getByLabel('Cena (PLN)')).toHaveValue('130');
+    await expect(app.getByLabel('Cena (zł)')).toHaveValue('130');
     await app.getByLabel('Nazwa').fill('');
     await app.getByRole('button', { name: 'Zapisz' }).click();
     await expect(app.getByText('Wpisz nazwę (do 100 znaków).')).toBeVisible();
     await app.getByLabel('Nazwa').fill('Strzyżenie + broda junior');
-    await app.getByLabel('Cena (PLN)').fill('110');
+    await app.getByLabel('Cena (zł)').fill('110');
     await shot(app, '310-business-app-service-copy');
     await app.getByRole('button', { name: 'Zapisz' }).click();
     await expect(app.getByText('Dodano usługę: Strzyżenie + broda junior.')).toBeVisible();
@@ -298,7 +298,7 @@ test('the owner changes prices, durations and online booking in the business app
     await app.getByRole('button', { name: 'Zapisz' }).click();
     await expect(app.getByText('Wpisz nazwę (do 100 znaków).')).toBeVisible();
     await app.getByLabel('Nazwa').fill('Golenie brzytwą');
-    await app.getByLabel('Cena (PLN)').fill('70');
+    await app.getByLabel('Cena (zł)').fill('70');
     await shot(app, '313-business-app-new-service');
     // Task 317: a break after it, and clients may add example photos.
     await app.getByLabel('Przerwa po usłudze (min)').fill('7');
@@ -318,9 +318,9 @@ test('the owner changes prices, durations and online booking in the business app
     // ── Task 318: Kasia's own price and duration of the combo ─────────────
     await expandBusinessRow(app, 'Strzyżenie + broda');
     await app.getByRole('button', { name: 'Zmień: Strzyżenie + broda', exact: true }).click();
-    await expect(app.getByLabel('Własna cena — Kasia (PLN)')).toHaveValue('140');
+    await expect(app.getByLabel('Własna cena — Kasia (zł)')).toHaveValue('140');
     await expect(app.getByLabel('Własny czas — Kasia (min)')).toHaveValue('');
-    await app.getByLabel('Własna cena — Kasia (PLN)').fill('150');
+    await app.getByLabel('Własna cena — Kasia (zł)').fill('150');
     await app.getByLabel('Własny czas — Kasia (min)').fill('92');
     await app.getByRole('button', { name: 'Zapisz' }).click();
     await expect(app.getByText('Czas — Kasia: w minutach, co 5 minut (5–480).')).toBeVisible();

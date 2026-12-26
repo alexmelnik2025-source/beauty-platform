@@ -85,7 +85,7 @@ for (const [locale, t] of [
       const button = (name: string) => till.getByRole('button', { name, exact: true });
       const open = page.getByRole('button', { name: d.tillClose, exact: true });
       await open.dblclick();
-      const countedLabel = fill(d.tillCounted, { currency: 'PLN' });
+      const countedLabel = fill(d.tillCounted, { currency: 'zł' });
       const counted = till.getByRole('textbox', { name: countedLabel });
       const label = till.getByText(countedLabel, { exact: true });
       const fontSize = () => label.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
@@ -154,7 +154,7 @@ for (const [locale, t] of [
       await radio.click();
       await expect(radio).toBeChecked();
       await till
-        .getByRole('textbox', { name: fill(d.tillMoveAmount, { currency: 'PLN' }) })
+        .getByRole('textbox', { name: fill(d.tillMoveAmount, { currency: 'zł' }) })
         .fill('0.01');
       const reason = till.getByRole('textbox', { name: d.tillMoveNote });
       await reason.fill('   ');

@@ -117,7 +117,9 @@ for (const [locale, width, role] of [
       await expect(
         products.getByText(
           fill(t.reports.products, {
-            amount: new Intl.NumberFormat(locale, { style: 'currency', currency: 'PLN' }).format(0),
+            amount: new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(
+              0,
+            ),
           }),
           { exact: true },
         ),
@@ -193,7 +195,7 @@ for (const width of [320, 1280]) {
       const box = page.getByTestId('till');
       await page.getByRole('button', { name: t.day.tillClose, exact: true }).click();
       const counted = box.getByRole('textbox', {
-        name: fill(t.day.tillCounted, { currency: 'PLN' }),
+        name: fill(t.day.tillCounted, { currency: 'zł' }),
       });
       const save = box.getByRole('button', { name: t.day.tillSave, exact: true });
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });

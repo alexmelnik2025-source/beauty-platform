@@ -311,7 +311,7 @@ describe('VisitCheckout', () => {
     await press(w.add);
     await press('Extra · ' + money(1500));
     await press(w.discount);
-    await input(w.discount + ' (PLN)', '10,00');
+    await input(w.discount + ' (zł)', '10,00');
     await press('10%');
     await press(mixedLabel);
     const label = payLabel(10700);
