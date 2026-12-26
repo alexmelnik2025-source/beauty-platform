@@ -78,9 +78,21 @@ export function FormField({
   useImperativeHandle((input as { ref?: Ref<Input> }).ref, () => field.current!);
   const invalid = !!error;
   const editable = input.editable !== false && !input.readOnly;
+  const previousAttempt = useRef<number | undefined>(undefined);
   useEffect(() => {
+    const sameAttempt = submitAttempt !== undefined && previousAttempt.current === submitAttempt;
+    previousAttempt.current = submitAttempt;
     if (invalid && editable && field.current) {
       if (focus && field.current.isFocused()) focus(group);
+      // Editing one date can invalidate the other. Keep typing in the
+      // active input until the user submits the form again.
+      if (
+        sameAttempt &&
+        (Platform.OS === 'web'
+          ? document.activeElement?.matches('input, textarea')
+          : TextInput.State.currentlyFocusedInput())
+      )
+        return;
       return focusFirstError(field.current);
     }
   }, [invalid, editable, submitAttempt, focus]);
