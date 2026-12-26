@@ -32,7 +32,7 @@ import type {
 export { holdingWhere } from './put-aside';
 
 /** Keep the salon's wall time across clock changes, including sub-minute order timestamps. */
-function expiresAt(
+export function expiresAt(
   start: Date,
   { timezone, shopReservationDays }: Pick<Location, 'timezone' | 'shopReservationDays'>,
 ): number {

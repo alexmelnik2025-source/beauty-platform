@@ -986,6 +986,35 @@ describe('pickup without an appointment', () => {
     });
   });
 
+  it.each([
+    ['2024-03-09T10:00:00-05:00', '2024-03-10T10:00:00-04:00'],
+    ['2024-11-02T10:00:00-04:00', '2024-11-03T10:00:00-05:00'],
+  ])(
+    'lets the client change a pickup until the same local hour one day after %s',
+    async (pickupAt, due) => {
+      const { id } = (await create().expect(201)).body;
+      await ctx.prisma.location.update({
+        where: { id: locationId },
+        data: { timezone: 'America/New_York', shopReservationDays: 1 },
+      });
+      await ctx.prisma.shopOrder.update({ where: { id }, data: { pickupAt: new Date(pickupAt) } });
+      const cancel = () =>
+        ctx
+          .http()
+          .patch('/v1/client/shop/pickups/' + id)
+          .set(buyer)
+          .send({ status: 'cancelled' });
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(due));
+      try {
+        expect((await cancel().expect(409)).body.error.code).toBe('INVALID_ORDER_STATUS');
+        clock.mockReturnValue(Date.parse(due) - 1);
+        expect((await cancel().expect(200)).body.status).toBe('cancelled');
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
+
   it('requires a verified email for guests, releases cancelled and overdue pickups and allows simultaneous arrivals', async () => {
     const body = await guest();
     const path = checkout.replace('/orders', '/pickups');
