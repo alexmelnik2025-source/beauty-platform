@@ -588,7 +588,6 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
           query.status === 'open'
             ? [{ appointment: { startAt: 'asc' } }, { createdAt: 'asc' }, { id: 'asc' }]
             : [{ updatedAt: 'desc' }, { id: 'desc' }],
-        ...(query.status === 'done' ? { take: 200 } : {}),
       }),
       this.prisma.productReservation.count({ where: openWhere }),
     ]);
@@ -639,9 +638,13 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     const reservation = await this.prisma.productReservation.findFirst({
       where: { id: reservationId, appointmentId, locationId },
     });
-    if (!reservation) throw notFound('Reservation');
-    if (reservation.status !== 'reserved') throw notReserved();
-    if (!reservation.productId) throw notFound('Product');
+    if (!reservation || reservation.status !== 'reserved' || !reservation.productId) {
+      // addSale checks visit access on the sale path. Check it here too before reporting state.
+      await this.appointments.visible(m, userId, locationId, appointmentId);
+      if (!reservation) throw notFound('Reservation');
+      if (reservation.status !== 'reserved') throw notReserved();
+      throw notFound('Product');
+    }
     await this.products.addSale(
       m,
       userId,
