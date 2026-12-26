@@ -125,7 +125,7 @@ describe('changing a reward (task 348)', () => {
   it('describes the coupon limits', () => {
     const l = DICTIONARIES.pl.loyalty;
     const names = new Map([['s2', 'Broda']]);
-    expect(rewardLimits(reward, names, l, fill)).toBe('kupon ważny 30 dni · tylko: Broda');
+    expect(rewardLimits(reward, names, l, fill)).toBe('ważność kuponu (dni): 30 · tylko: Broda');
     expect(rewardLimits({ couponValidityDays: null, serviceIds: ['x'] }, names, l, fill)).toBe(
       'tylko: usługa innego salonu',
     );
