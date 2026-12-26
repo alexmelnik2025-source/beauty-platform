@@ -59,24 +59,29 @@ export async function saveDrinkMenu(
     throw invalid();
   await tx.locationDrink.deleteMany({ where: { locationId, id: { notIn: ids } } });
   const projection: VisitDrink[] = [];
-  // Legacy clients choose by drink type. Keep a matching id even when duplicate
-  // names are reordered, but free obsolete associations before swapping names.
-  const byPosition = new Map<number, VisitDrink>();
+  // Old clients choose by drink type. A renamed drink (Kawa -> Espresso) stays the same choice;
+  // only a drink that took the name of another type gives its own one up (names were swapped).
+  const links = new Map<number, VisitDrink>();
   if (menu) {
-    for (const [key, name] of Object.entries(legacyNames)) {
-      const legacy = key as keyof typeof legacyNames;
-      const previous = before.find((row) => row.legacy === legacy);
-      const matching = menu.findIndex((row) => row.name === name && row.id === previous?.id);
-      const position = matching >= 0 ? matching : menu.findIndex((row) => row.name === name);
-      if (position >= 0) byPosition.set(position, legacy);
+    const types = Object.entries(legacyNames) as [keyof typeof legacyNames, string][];
+    for (const [position, row] of menu.entries()) {
+      const legacy = before.find((d) => d.id === row.id)?.legacy;
+      if (legacy && !types.some(([type, name]) => type !== legacy && name === row.name))
+        links.set(position, legacy);
     }
+    const linked = new Set(links.values());
+    for (const [type, name] of types) {
+      const position = menu.findIndex((row, i) => row.name === name && !links.has(i));
+      if (!linked.has(type) && position >= 0) links.set(position, type);
+    }
+    // Links are unique in a salon: free them all before moving any.
     await tx.locationDrink.updateMany({
       where: { locationId, legacy: { not: null } },
       data: { legacy: null },
     });
   }
   for (const [position, row] of rows.entries()) {
-    const legacy = 'legacy' in row ? row.legacy : (byPosition.get(position) ?? null);
+    const legacy = 'legacy' in row ? row.legacy : (links.get(position) ?? null);
     const saved =
       'id' in row && row.id
         ? await tx.locationDrink.update({

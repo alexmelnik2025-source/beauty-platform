@@ -1,12 +1,5 @@
 import { locationCountries, locationMarket, registrationCountry } from '../shop/country-settings';
 import { menuItem, menuQuery, saveDrinkMenu, type MenuRow } from './location-drinks';
-import {
-  blockedAt,
-  isOverlapViolation,
-  lockLocation,
-  slotTaken,
-} from '../booking/appointment-writer';
-import { instantToLocal, zonedToInstant } from '../scheduling/time';
 import { wishQuestions } from '../booking/visit-wishes';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
@@ -14,7 +7,7 @@ import { AppException } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import type { Location, MembershipRole, Organization, Prisma } from '../generated/prisma/client';
+import type { Location, MembershipRole, Organization } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type {
   CreateLocationInput,
@@ -128,58 +121,6 @@ function toLocation(
     createdAt: location.createdAt.toISOString(),
     updatedAt: location.updatedAt.toISOString(),
   };
-}
-
-/** The salon's clock stays the same. Apply the offset for each date, including DST. */
-async function keepLocalVisitTimes(
-  tx: Prisma.TransactionClient,
-  locationId: string,
-  from: string,
-  to: string,
-) {
-  const now = new Date();
-  const visits = await tx.appointment.findMany({
-    where: {
-      locationId,
-      startAt: { gt: now },
-      OR: [{ status: 'confirmed' }, { status: 'held', holdExpiresAt: { gt: now } }],
-    },
-    select: {
-      id: true,
-      staffId: true,
-      startAt: true,
-      endAt: true,
-      blockedUntil: true,
-      version: true,
-      status: true,
-    },
-    orderBy: { startAt: 'asc' },
-  });
-  const moves = visits.map((visit) => {
-    const { date, minute } = instantToLocal(+visit.startAt, from);
-    const start = zonedToInstant(date, minute, to) + (+visit.startAt % 60_000);
-    const local = instantToLocal(start, to);
-    // A missing wall-clock time or a move into the past cannot preserve the booking.
-    if (start <= +now || local.date !== date || local.minute !== minute) throw slotTaken();
-    return { visit, delta: start - +visit.startAt };
-  });
-  // PostgreSQL checks overlap on every row. Free the earliest slots first when
-  // moving back, and the latest first when moving forward.
-  const earlier = moves.filter((m) => m.delta < 0);
-  const later = moves.filter((m) => m.delta > 0).reverse();
-  for (const { visit, delta } of [...earlier, ...later]) {
-    const times = {
-      startAt: new Date(+visit.startAt + delta),
-      endAt: new Date(+visit.endAt + delta),
-      blockedUntil: new Date(+visit.blockedUntil + delta),
-    };
-    if (await blockedAt(tx, visit.staffId, times)) throw slotTaken();
-    const result = await tx.appointment.updateMany({
-      where: { id: visit.id, locationId, version: visit.version, status: visit.status },
-      data: { ...times, version: { increment: 1 } },
-    });
-    if (result.count !== 1) throw slotTaken();
-  }
 }
 
 @Injectable()
@@ -374,11 +315,9 @@ export class OrganizationsService {
     assertCoordinatePair(fields);
     try {
       const location = await this.prisma.$transaction(async (tx) => {
-        if (fields.timezone !== undefined) await lockLocation(tx, locationId);
         const before = await tx.location.findUnique({
           where: { id: locationId },
           select: {
-            timezone: true,
             country: true,
             currency: true,
             onlineBookingEnabled: true,
@@ -435,14 +374,11 @@ export class OrganizationsService {
           include: { drinkMenu: menuQuery },
         });
         assertLegalTexts(before, after, fields);
-        if (before && before.timezone !== after.timezone) {
-          await keepLocalVisitTimes(tx, locationId, before.timezone, after.timezone);
-        }
         for (const [field, stage] of [
           ['reminderDaysBefore', 'client_reminder_days'],
           ['reminderHoursBefore', 'client_reminder'],
         ] as const) {
-          if (before && (before[field] !== after[field] || before.timezone !== after.timezone)) {
+          if (before && before[field] !== after[field]) {
             await tx.$executeRaw`UPDATE notification_outbox q SET status = 'skipped'
               FROM appointment a WHERE a.location_id = ${locationId}::uuid AND a.start_at > now()
                 AND q.payload->>'appointmentId' = a.id::text AND q.type = ${stage}
@@ -454,7 +390,6 @@ export class OrganizationsService {
       });
       return toLocation(location, membership);
     } catch (error) {
-      if (isOverlapViolation(error)) throw slotTaken();
       if (isUniqueViolation(error)) throw slugTaken();
       throw error;
     }
