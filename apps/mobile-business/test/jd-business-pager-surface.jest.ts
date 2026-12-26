@@ -82,12 +82,12 @@ function render(index: number, enabled = true, reduced = false) {
 function layout(width: number) {
   drag.onLayout({ nativeEvent: { layout: { width } } } as Parameters<Drag['onLayout']>[0]);
 }
-function touch(pageX: number) {
+function touch(pageX: number, pageY = 40) {
   const target = { contains: () => true };
   return {
     target,
     currentTarget: target,
-    nativeEvent: { pageX, pageY: 40, touches: [{}] },
+    nativeEvent: { pageX, pageY, touches: [{}] },
   } as unknown as Parameters<Drag['onResponderMove']>[0];
 }
 function move(dx: number) {
@@ -158,5 +158,38 @@ it('supports direct tab changes with gestures disabled and retains visited pages
   expect(visible()).toEqual(['Calendar']);
   expect(track().children[0]).toBe(first);
   expect(first?.inert).toBe(false);
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('discards a swipe across rotation (reduced = %s)', (reduced) => {
+  render(1, true, reduced);
+  layout(1024);
+  expect(move(-71)).toBe(true);
+  layout(320);
+  drag.onResponderRelease(touch(89));
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(visible()).toEqual(['Clients']);
+  expect(move(-71)).toBe(true);
+  drag.onResponderRelease(touch(89));
+  expect(onSelect.mock.calls).toEqual([[2]]);
+});
+
+it('keeps vertical scrolling vertical even if the finger later moves sideways', () => {
+  render(1);
+  layout(320);
+  drag.onStartShouldSetResponderCapture(touch(160));
+  const vertical = touch(155, 100);
+  expect(drag.onMoveShouldSetResponderCapture(vertical)).toBe(false);
+  expect(drag.onMoveShouldSetResponderCapture(touch(20))).toBe(false);
+  expect(visible()).toEqual(['Clients']);
+});
+
+it('cancels the preview when a dialog disables swiping before release', () => {
+  render(1);
+  layout(320);
+  expect(move(-120)).toBe(true);
+  render(1, false);
+  drag.onResponderRelease(touch(40));
+  expect(visible()).toEqual(['Clients']);
   expect(onSelect).not.toHaveBeenCalled();
 });
