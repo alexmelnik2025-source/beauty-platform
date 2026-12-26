@@ -17,7 +17,13 @@ export const sq: Dict = {
     replyConflict:
       'Vlerësimi ose përgjigjja ka ndryshuar. Kontrolloni versionin e fundit para se të provoni përsëri.',
   },
-  team: { ...en.team, hoursOverlap: 'Oraret e punës mbivendosen.' },
+  team: {
+    ...en.team,
+    hoursChanged:
+      'Orari i punës ose profili ka ndryshuar. Kontrolloni ndryshimet para se të ruani përsëri.',
+    absenceVisits: 'Takime gjatë mungesës: {count}',
+    hoursOverlap: 'Oraret e punës mbivendosen.',
+  },
   products: {
     ...en.products,
     stockChanged: 'Stoku ka ndryshuar. Kontrolloni sasinë para se të ruani përsëri.',
