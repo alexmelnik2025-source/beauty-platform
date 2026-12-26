@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import {
   createOrgWithLocation,
   createTestApp,
@@ -178,4 +178,52 @@ it('audits both decisions and changes Market visibility without closing the salo
   ]);
   await change({ status: 'verified', version: 4 }).expect(200);
   await check(true);
+});
+
+it('does not grant a country from a repeated approval when a new profile was submitted during review', async () => {
+  await submit().expect(200);
+  await change({ status: 'verified', version: 2 }).expect(200);
+  await ctx.prisma.location.update({ where: { id: salon.locationId }, data: { country: 'DE' } });
+  const { review } = await ctx.prisma.$transaction(async (tx) => {
+    // Let the owner submit a new revision between the reviewer's read and country grant.
+    await tx.$executeRaw`LOCK TABLE seller_country IN SHARE MODE`;
+    const review = change({ status: 'verified', version: 3 }).then((r) => r);
+    await vi.waitFor(async () => {
+      expect(
+        await tx.$queryRaw`SELECT 1 FROM pg_locks WHERE NOT granted AND relation = 'seller_country'::regclass`,
+      ).toHaveLength(1);
+    });
+    await ctx
+      .http()
+      .put('/v1/organizations/' + salon.orgId + '/sellers/' + id + '/profile')
+      .set(owner.auth)
+      .send({ ...submission, version: 3, legalName: 'New profile' })
+      .expect(200);
+    return { review };
+  });
+  const result = await review;
+  expect(result.status).toBe(409);
+  expect(result.body.error.code).toBe('VERSION_CONFLICT');
+  expect(await ctx.prisma.seller.findUnique({ where: { id } })).toMatchObject({
+    status: 'pending',
+    version: 4,
+  });
+  expect(await ctx.prisma.sellerCountry.findMany({ where: { sellerId: id } })).toEqual([
+    { sellerId: id, countryCode: 'PL' },
+  ]);
+  expect((await history().expect(200)).body).toHaveLength(1);
+});
+
+it('requires sign-in for every seller decision and history request', async () => {
+  await ctx
+    .http()
+    .get(base + '/' + id + '/history')
+    .expect(401);
+  await ctx
+    .http()
+    .patch(base + '/' + id + '/status')
+    .send({ status: 'verified', version: 1 })
+    .expect(401);
+  expect(await ctx.prisma.sellerCountry.count()).toBe(0);
+  expect((await history().expect(200)).body).toEqual([]);
 });

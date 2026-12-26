@@ -1144,6 +1144,162 @@ describe('"Zapłać bonem" in the visit card (task 540)', () => {
     olaVisit = await book(olaId, 12);
   });
 
+  it('C01 refuses another salon’s visit or voucher without charging either', async () => {
+    const other = await signUp(ctx, 'other@example.com');
+    const salon = await createOrgWithLocation(ctx, other, 'Other');
+    const otherBase = `/v1/organizations/${salon.orgId}/locations/${salon.locationId}`;
+    const sold = await ctx
+      .http()
+      .post(otherBase + '/gift-vouchers')
+      .set(other.auth)
+      .send({ amountGrosze: 8000 })
+      .expect(201);
+    const { id, code } = sold.body as Voucher;
+    const where = { id: kasiaVisit };
+    const visit = await ctx.prisma.appointment.update({ where, data: { status: 'completed' } });
+    const pay = (salonBase: string, user: SignedInUser) =>
+      ctx
+        .http()
+        .post(`${salonBase}/appointments/${kasiaVisit}/payment`)
+        .set(user.auth)
+        .send({
+          version: visit.version,
+          paid: true,
+          checkout: { method: 'voucher', voucherCode: code, totalGrosze: 8000, tipGrosze: 0 },
+        });
+    await pay(otherBase, other).expect(404);
+    expectError((await pay(locBase, owner).expect(409)).body, 'VOUCHER_BALANCE');
+    expect(await ctx.prisma.appointment.findUniqueOrThrow({ where })).toEqual(visit);
+    const after = await ctx
+      .http()
+      .get(otherBase + '/gift-vouchers/' + id)
+      .set(other.auth)
+      .expect(200);
+    expect(after.body).toMatchObject({ voucher: { balanceGrosze: 8000 }, uses: [] });
+  });
+
+  it('C01 charges and refunds once across two managers, returning the tip on the next till day', async () => {
+    await ctx.prisma.membership.updateMany({
+      where: { userId: staffUser.userId, locations: { some: { locationId } } },
+      data: { role: 'manager' },
+    });
+    const { version } = await ctx.prisma.appointment.update({
+      where: { id: kasiaVisit },
+      data: { status: 'completed' },
+    });
+    const sold = await ctx
+      .http()
+      .post(base)
+      .set(owner.auth)
+      .send({ amountGrosze: 17000 })
+      .expect(201);
+    const { id, code } = sold.body as Voucher;
+    const checkout = {
+      method: 'voucher',
+      voucherCode: code,
+      tipGrosze: 201,
+      payTipNow: true,
+      totalGrosze: 8201,
+    };
+    const submit = (user: SignedInUser, current: number, paid: boolean) =>
+      ctx
+        .http()
+        .post(`${locBase}/appointments/${kasiaVisit}/payment`)
+        .set(user.auth)
+        .send({ version: current, paid, checkout: paid ? checkout : undefined });
+    const race = async (current: number, paid: boolean) => {
+      const both = await Promise.all([
+        submit(owner, current, paid),
+        submit(staffUser, current, paid),
+      ]);
+      expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    };
+    const balance = async () =>
+      (await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id } })).balanceGrosze;
+    const till = async (date: string) =>
+      (
+        await ctx
+          .http()
+          .get(locBase + '/reports/till-close')
+          .query({ date })
+          .set(owner.auth)
+          .expect(200)
+      ).body;
+    const zone = 'Europe/Warsaw';
+    const today = localToday(Date.now(), zone);
+    const yesterday = addDays(today, -1);
+    const midnight = zonedToInstant(today, 0, zone);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(midnight - 1000);
+    try {
+      await race(version, true);
+      expect(await balance()).toBe(8799);
+      clock.mockReturnValue(midnight);
+      await race(version + 1, false);
+      expect(await balance()).toBe(17000);
+      expect(await till(yesterday)).toMatchObject({
+        expectedCashGrosze: -201,
+        movements: [{ kind: 'out', amountGrosze: 201 }],
+      });
+      expect(await till(today)).toMatchObject({
+        expectedCashGrosze: 201,
+        movements: [{ kind: 'in', amountGrosze: 201 }],
+      });
+      await submit(owner, version + 2, true).expect(200);
+      expect(await balance()).toBe(8799);
+      expect((await till(today)).expectedCashGrosze).toBe(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('C01 rejects checkout if the voucher expires while waiting for its lock', async () => {
+    const zone = 'Europe/Warsaw';
+    const today = localToday(Date.now(), zone);
+    const midnight = zonedToInstant(today, 0, zone);
+    const { version } = await ctx.prisma.appointment.update({
+      where: { id: kasiaVisit },
+      data: { status: 'completed' },
+    });
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(midnight - 1000);
+    try {
+      const sold = await ctx
+        .http()
+        .post(base)
+        .set(owner.auth)
+        .send({ amountGrosze: 8000, validUntil: addDays(today, -1) })
+        .expect(201);
+      const { id, code } = sold.body as Voucher;
+      const pay = ctx
+        .http()
+        .post(`${locBase}/appointments/${kasiaVisit}/payment`)
+        .set(owner.auth)
+        .send({
+          paid: true,
+          version,
+          checkout: {
+            method: 'voucher',
+            voucherCode: code,
+            totalGrosze: 8000,
+            tipGrosze: 0,
+          },
+        });
+      const [result] = await queueOnRow('gift_voucher', id, [pay], () =>
+        clock.mockReturnValue(midnight),
+      );
+      expect(result!.status).toBe(409);
+      expectError(result!.body, 'VOUCHER_BALANCE');
+      expect(
+        await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: kasiaVisit } }),
+      ).toMatchObject({ version, paidAt: null });
+      expect(await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        balanceGrosze: 8000,
+      });
+      expect(await ctx.prisma.giftVoucherUse.count({ where: { voucherId: id } })).toBe(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it.each(['cancel', 'reschedule'] as const)(
     'rechecks the visit after a concurrent %s (C04)',
     async (action) => {

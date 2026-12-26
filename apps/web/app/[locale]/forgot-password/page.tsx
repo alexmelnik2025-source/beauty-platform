@@ -22,7 +22,7 @@ export default function ForgotPasswordPage() {
   /** A refusal not about the address (too many tries, no network), said under the button. */
   const [sendError, setSendError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState('');
 
   // The login page passes the address typed there.
   useEffect(() => {
@@ -52,7 +52,7 @@ export default function ForgotPasswordPage() {
         auth: false,
         body: { email: typed, locale },
       });
-      setSent(true);
+      setSent(typed);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'VALIDATION_ERROR') {
         setEmailError(t.booking.emailInvalid);
@@ -69,7 +69,7 @@ export default function ForgotPasswordPage() {
         {sent ? null : <p className="muted">{t.auth.forgotLead}</p>}
       </div>
       {sent ? (
-        <p role="status">{fill(t.auth.forgotSent, { email: email.trim() })}</p>
+        <p role="status">{fill(t.auth.forgotSent, { email: sent })}</p>
       ) : (
         <form noValidate className="form" onSubmit={(e) => void submit(e)}>
           <label className="field">

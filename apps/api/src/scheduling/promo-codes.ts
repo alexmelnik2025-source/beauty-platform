@@ -73,6 +73,7 @@ export const promoError = (
     | 'USED'
     | 'USED_UP'
     | 'FIRST_VISIT_ONLY'
+    | 'OWN_CODE'
     | 'NOT_FOR_SERVICE'
     | 'BETTER_DISCOUNT'
     | 'PRICE_CHANGED'
@@ -84,6 +85,7 @@ export const promoError = (
     USED: 'You have already used this code',
     USED_UP: 'This code has been used up',
     FIRST_VISIT_ONLY: 'This code is for the first visit only',
+    OWN_CODE: 'This is your own code: it is for your friends',
     NOT_FOR_SERVICE: 'Not for this service',
     BETTER_DISCOUNT: 'The current discount is at least as good',
     PRICE_CHANGED: 'Check the new price',

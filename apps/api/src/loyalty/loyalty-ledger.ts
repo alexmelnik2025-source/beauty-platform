@@ -38,7 +38,7 @@ export function uuidV7(): string {
 }
 
 /** Letters and digits that cannot be mixed up when read aloud or typed (no 0/O, 1/I/L). */
-const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+export const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 
 /** A coupon code the client shows at the salon, e.g. "K7QM-4XTB" (31^8 ≈ 850 billion codes). */
 export function couponCode(): string {
@@ -46,6 +46,12 @@ export function couponCode(): string {
   const chars = [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]!);
   return `${chars.slice(0, 4).join('')}-${chars.slice(4).join('')}`;
 }
+
+/** Ledger keys of "Refer a friend" rewards: "referral:<the friend's visit>:<n>". */
+export const REFERRAL_KEY = 'referral:';
+export const referralKey = (appointmentId: string): string => `${REFERRAL_KEY}${appointmentId}:`;
+/** The note of a reward entry, so that the salon's history says what the bonuses were for. */
+export const REFERRAL_NOTE = 'Refer a friend';
 
 export const notEnough = (): AppException =>
   new AppException(
@@ -385,6 +391,113 @@ export class LoyaltyLedger {
         note:
           taken < earn.points
             ? `${earn.points - taken} of ${earn.points} were already spent and stay with the client`
+            : null,
+      },
+    });
+    return taken;
+  }
+
+  /**
+   * "Refer a friend": the friend's visit is paid, so the client whose code is on it gets the
+   * reward promised at booking, as salon bonuses valid like earned ones. Exactly once per payment:
+   * the account row is locked before looking for an earlier entry, and the ledger key is unique.
+   * The entry carries no visit: the client must not see what the friend came for.
+   */
+  async rewardReferral(
+    tx: Prisma.TransactionClient,
+    appointmentId: string,
+    actorUserId: string | null,
+  ): Promise<number> {
+    const visit = await tx.appointment.findUnique({
+      where: { id: appointmentId },
+      select: {
+        customerId: true,
+        status: true,
+        paidAt: true,
+        referralRewardGrosze: true,
+        referralCode: { select: { customerId: true, organizationId: true } },
+        location: { select: { currency: true } },
+      },
+    });
+    const points = visit?.referralRewardGrosze ?? 0;
+    const code = visit?.referralCode;
+    if (!visit || !code || points <= 0) return 0;
+    if (visit.status !== 'completed' || !visit.paidAt || visit.location.currency !== 'PLN')
+      return 0;
+    if (code.customerId === visit.customerId) return 0;
+    const program = await tx.loyaltyProgram.findUnique({
+      where: { organizationId: code.organizationId },
+    });
+    if (!program?.enabled) return 0;
+    const account = await this.lockedAccount(tx, program.id, code.customerId);
+    const key = referralKey(appointmentId);
+    const earlier = await tx.loyaltyTransaction.findMany({
+      where: { accountId: account.id, dedupeKey: { startsWith: key } },
+      select: { reversedBy: { select: { id: true } } },
+    });
+    // Paid again after a refund: a new key, but never two rewards for one payment.
+    if (earlier.some((entry) => !entry.reversedBy)) return 0;
+    const updated = await tx.loyaltyAccount.update({
+      where: { id: account.id },
+      data: { balance: { increment: points } },
+    });
+    await tx.loyaltyTransaction.create({
+      data: {
+        accountId: account.id,
+        type: 'earn',
+        points,
+        balanceAfter: updated.balance,
+        dedupeKey: key + earlier.length,
+        expiresAt: bonusExpiry(program.validityMonths),
+        actorUserId,
+        note: REFERRAL_NOTE,
+      },
+    });
+    return points;
+  }
+
+  /** The friend's payment is undone: the reward is taken back like a visit's own cashback. */
+  async reverseReferral(
+    tx: Prisma.TransactionClient,
+    appointmentId: string,
+    actorUserId: string | null,
+  ): Promise<number> {
+    const visit = await tx.appointment.findUnique({
+      where: { id: appointmentId },
+      select: {
+        referralRewardGrosze: true,
+        referralCode: { select: { customerId: true, organizationId: true } },
+      },
+    });
+    const code = visit?.referralCode;
+    if (!code || visit.referralRewardGrosze === null) return 0;
+    const reward = await tx.loyaltyTransaction.findFirst({
+      where: {
+        account: { customerId: code.customerId, program: { organizationId: code.organizationId } },
+        dedupeKey: { startsWith: referralKey(appointmentId) },
+        reversedBy: null,
+      },
+    });
+    if (!reward) return 0;
+    const [locked] = await tx.$queryRaw<{ balance: number }[]>`
+      SELECT balance - reserved_grosze AS balance FROM loyalty_account WHERE id = ${reward.accountId}::uuid FOR UPDATE`;
+    const taken = Math.min(reward.points, locked?.balance ?? 0);
+    const updated = await tx.loyaltyAccount.update({
+      where: { id: reward.accountId },
+      data: { balance: { decrement: taken } },
+    });
+    await tx.loyaltyTransaction.create({
+      data: {
+        accountId: reward.accountId,
+        type: 'reverse',
+        points: -taken,
+        balanceAfter: updated.balance,
+        reversesId: reward.id,
+        dedupeKey: `reverse:${reward.id}`,
+        actorUserId,
+        note:
+          taken < reward.points
+            ? `${reward.points - taken} of ${reward.points} were already spent and stay with the client`
             : null,
       },
     });

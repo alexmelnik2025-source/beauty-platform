@@ -4,6 +4,7 @@ import type { LoyaltyCoupon, LoyaltyReward } from '../generated/prisma/client';
 import { availableBalance } from '../loyalty/loyalty-expiry.service';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { tierStatus } from '../loyalty/loyalty-tiers';
+import { clientReferral } from '../loyalty/referral';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ClientLoyaltyCard, ClientLoyaltyResponse } from './client-loyalty.responses';
 import type { ClientAuth } from './client.service';
@@ -169,6 +170,11 @@ export class ClientLoyaltyService {
               // A rule only for specialists who left says nothing to the client.
               .filter((b, i) => p.bonusRules[i]!.staffIds.length === 0 || b.staffNames.length > 0)
           : [],
+        // Salon bonuses are in PLN only, and so is the reward.
+        referral:
+          customerId && p.organization.locations.some((l) => l.currency === 'PLN')
+            ? await clientReferral(this.prisma, p.organizationId, customerId, account?.id)
+            : null,
         history: (account?.transactions ?? []).map((t) => ({
           id: t.id,
           type: t.type,

@@ -1,0 +1,173 @@
+import { memo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { bookingUrl, type ClientLoyaltyCard, type Locale } from '../api';
+import { WEB_URL } from '../config';
+import { fill } from '../i18n';
+import { referralFriend, referralShare, referralTerms } from '../referral';
+import { referralWords } from '../referralWords';
+import { shareSalon } from '../share';
+import { Button, Card, colors } from '../ui';
+import { wrapText } from './profile/text';
+import { shareTools } from './shareTools';
+
+/**
+ * "Poleć znajomego" inside a salon's card in "My bonuses" (owner 26.12.2026,
+ * docs/mockups/2026-12-26-kod-drug.png): the two numbers, my code, "Share" and "Copy", and who
+ * came with the code. Nothing is drawn when the salon has it switched off.
+ */
+export const ReferralCard = memo(function ReferralCard({
+  card,
+  locale,
+}: {
+  card: ClientLoyaltyCard;
+  locale: Locale;
+}) {
+  const [info, setInfo] = useState('');
+  const referral = card.referral;
+  if (!referral) return null;
+  const w = referralWords[locale];
+  const salon = card.organization.name;
+  const failed = fill(w.failed, { code: referral.code });
+
+  async function copy() {
+    const write = shareTools().copy;
+    try {
+      if (!write) throw new Error('No clipboard');
+      await write(referral!.code);
+      setInfo(w.copied);
+    } catch {
+      setInfo(failed);
+    }
+  }
+  async function share() {
+    const url = card.bookingSlug ? bookingUrl(WEB_URL, locale, card.bookingSlug) : '';
+    const content = referralShare(referral!, salon, url, locale);
+    const result = await shareSalon(content, shareTools(), 'message');
+    setInfo(result === 'copied' ? w.textCopied : result === 'failed' ? failed : '');
+  }
+
+  return (
+    <View style={styles.cards}>
+      <Card>
+        <View testID="referral-card" style={styles.group}>
+          <Text role="heading" aria-level={3} style={styles.title}>
+            {w.title}
+          </Text>
+          <Text style={styles.text}>{referralTerms(referral, card.currency, locale)}</Text>
+          <View style={styles.codeBox}>
+            <Text style={styles.muted}>{w.yourCode}</Text>
+            <Text selectable testID="referral-code" style={styles.code}>
+              {referral.code}
+            </Text>
+          </View>
+          <View style={styles.actions}>
+            {card.bookingSlug ? (
+              <View style={styles.share}>
+                <Button
+                  label={w.share}
+                  a11yLabel={`${w.share}: ${w.title}, ${salon}`}
+                  onPress={() => void share()}
+                />
+              </View>
+            ) : null}
+            <View style={styles.copy}>
+              <Button
+                kind="secondary"
+                label={w.copy}
+                a11yLabel={`${w.copy}: ${w.yourCode}, ${salon}`}
+                onPress={() => void copy()}
+              />
+            </View>
+          </View>
+          {info ? (
+            <Text role="status" aria-live="polite" style={styles.muted}>
+              {info}
+            </Text>
+          ) : null}
+        </View>
+      </Card>
+      {referral.friends.length > 0 && (
+        <Card>
+          <View testID="referral-friends">
+            <Text role="heading" aria-level={3} style={[styles.title, { marginBottom: 8 }]}>
+              {w.friends}
+            </Text>
+            <View role="list" aria-label={`${w.friends}: ${salon}`}>
+              {referral.friends.map((friend, i) => {
+                const row = referralFriend(friend, card.currency, locale);
+                return (
+                  <View key={i} role="listitem" style={styles.row}>
+                    <View style={styles.who}>
+                      <Text style={styles.name}>{row.name}</Text>
+                      <Text style={styles.muted}>{row.detail}</Text>
+                    </View>
+                    <Text style={[styles.chip, row.rewarded && styles.chipReady]}>{row.badge}</Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        </Card>
+      )}
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  cards: { gap: 12, marginTop: 12 },
+  group: { gap: 10 },
+  title: { ...wrapText, fontSize: 16, fontWeight: '700', color: colors.ink },
+  text: { ...wrapText, color: colors.ink, fontSize: 15, lineHeight: 21 },
+  muted: { ...wrapText, color: colors.muted, fontSize: 14, lineHeight: 20 },
+  codeBox: {
+    alignItems: 'center',
+    gap: 2,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: colors.background,
+  },
+  code: {
+    ...wrapText,
+    maxWidth: '100%',
+    textAlign: 'center',
+    fontFamily: 'monospace',
+    fontSize: 26,
+    fontWeight: '700',
+    letterSpacing: 3,
+    color: colors.ink,
+  },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  share: { flexGrow: 1.3, flexShrink: 1, flexBasis: 130 },
+  copy: { flexGrow: 1, flexShrink: 1, flexBasis: 110 },
+  row: {
+    flexWrap: 'wrap',
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  who: { flexBasis: 120, flexGrow: 1, flexShrink: 1 },
+  name: { ...wrapText, color: colors.ink, fontSize: 15, fontWeight: '700' },
+  chip: {
+    ...wrapText,
+    maxWidth: '100%',
+    marginLeft: 'auto',
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.muted,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    textAlign: 'center',
+  },
+  chipReady: {
+    color: colors.success,
+    borderColor: colors.successBorder,
+    backgroundColor: colors.successSurface,
+  },
+});

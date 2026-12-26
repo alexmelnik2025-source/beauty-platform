@@ -263,6 +263,7 @@ export function BookingDone(props: {
           locale={locale}
           code={visit.promoCode.code}
           discount={promoDiscount(visit.promoCode, visit.service.priceGrosze, locale)}
+          friend={visit.promoCode.referral === true}
         />
       ) : actions.move && !moving && !asking && access.canUsePromo() ? (
         <>

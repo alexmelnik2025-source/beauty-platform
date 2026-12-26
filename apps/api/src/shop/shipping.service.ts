@@ -19,6 +19,7 @@ import {
   requirePurchaseMarket,
 } from './country-settings';
 import { heldQuantities } from './put-aside';
+import { expiresAt } from './reservations.service';
 import { codeSubject, queueOrderMail } from './shipping-mail';
 import { alertAboutOrder } from '../staff-alerts/order-alerts';
 import { pickupTimes } from './pickup-times';
@@ -451,7 +452,7 @@ export class ShippingService {
       const location = order.location;
       if (
         !['new', 'accepted'].includes(order.status) ||
-        order.pickupAt.getTime() + location.shopReservationDays * 86400000 <= Date.now()
+        expiresAt(order.pickupAt, location) <= Date.now()
       )
         throw new AppException(409, 'INVALID_ORDER_STATUS', 'Pickup is closed');
       if ('pickupAt' in edit) {

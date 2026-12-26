@@ -4,7 +4,13 @@ import { POINTS_EXPIRING, type PointsExpiringNotification } from '../booking/out
 import type { LoyaltyAccount, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, localToday, zonedToInstant } from '../scheduling/time';
+import { optedOut } from '../visit-summary/visit-summary';
 import { LoyaltyLedger } from './loyalty-ledger';
+
+// A sent daily total may cover several deadlines that fall on different dates in a new zone.
+type Warning = PointsExpiringNotification & { through?: string };
+
+const warningKey = (id: string, expiresAt: string) => `${POINTS_EXPIRING}:${id}:${expiresAt}`;
 
 const EVERY_MS = 60 * 60_000;
 const DAY_MS = 86_400_000;
@@ -107,13 +113,45 @@ export class LoyaltyExpiryService implements OnModuleInit, OnModuleDestroy {
         program: { enabled: true },
         transactions: { some: soon },
       },
+      select: { id: true },
+    });
+    // Find legacy keys by payload once, without scanning the outbox for each account.
+    // Also revisit pending mail if the last credit was spent or the client was erased.
+    const history = await this.prisma.notificationOutbox.findMany({
+      where: { type: POINTS_EXPIRING, status: { in: ['pending', 'sent'] } },
+      select: { id: true, status: true, payload: true },
+    });
+    const accounts = new Map<string, string[]>(candidates.map(({ id }) => [id, []]));
+    for (const row of history) {
+      const { accountId } = row.payload as unknown as Warning;
+      if (row.status === 'pending' && !accounts.has(accountId)) accounts.set(accountId, []);
+      accounts.get(accountId)?.push(row.id);
+    }
+    let warned = 0;
+    for (const [id, previousIds] of accounts) {
+      warned += await this.prisma.$transaction((tx) => this.warnAccount(tx, id, soon, previousIds));
+    }
+    return warned;
+  }
+
+  private async warnAccount(
+    tx: Prisma.TransactionClient,
+    id: string,
+    soon: Prisma.LoyaltyTransactionWhereInput,
+    previousIds: string[],
+  ): Promise<number> {
+    // Serialize the balance read and the outbox decision with spends and other workers.
+    await tx.$queryRaw`SELECT id FROM loyalty_account WHERE id = ${id}::uuid FOR UPDATE`;
+    const account = await tx.loyaltyAccount.findUnique({
+      where: { id },
       select: {
-        id: true,
         balance: true,
         reservedGrosze: true,
+        customer: { select: { id: true, email: true, anonymizedAt: true } },
         // Use the same location as the email renderer for a shared salon account.
         program: {
           select: {
+            enabled: true,
             organization: {
               select: {
                 locations: { orderBy: { createdAt: 'asc' }, take: 1, select: { timezone: true } },
@@ -124,14 +162,19 @@ export class LoyaltyExpiryService implements OnModuleInit, OnModuleDestroy {
         transactions: { where: soon, orderBy: { expiresAt: 'asc' }, select: { expiresAt: true } },
       },
     });
-    let warned = 0;
-    for (const account of candidates) {
-      const available = account.balance - account.reservedGrosze;
-      if (available <= 0) continue;
-      const zone = account.program.organization.locations[0]?.timezone ?? 'Europe/Warsaw';
+    if (!account) return 0;
+    const zone = account.program.organization.locations[0]?.timezone ?? 'Europe/Warsaw';
+    const available = account.balance - account.reservedGrosze;
+    const wanted = new Map<string, Warning>();
+    if (
+      available > 0 &&
+      account.program.enabled &&
+      account.customer.email &&
+      !account.customer.anonymizedAt &&
+      !(await optedOut(tx, account.customer.id))
+    ) {
       let previousDate: string | undefined;
       let previousDue = 0;
-      const messages: Prisma.NotificationOutboxCreateManyInput[] = [];
       for (const { expiresAt } of account.transactions) {
         if (!expiresAt) continue;
         const date = localToday(expiresAt.getTime(), zone);
@@ -140,29 +183,74 @@ export class LoyaltyExpiryService implements OnModuleInit, OnModuleDestroy {
 
         // dueBy is cumulative. Include the whole local day even when the week ends mid-day.
         const end = new Date(zonedToInstant(addDays(date, 1), 0, zone) - 1);
-        const due = await this.ledger.dueBy(this.prisma, account.id, available, end);
+        const due = await this.ledger.dueBy(tx, id, available, end);
         const points = due - previousDue;
         previousDue = due;
         if (points <= 0) continue;
-        const payload: PointsExpiringNotification = {
-          accountId: account.id,
+        wanted.set(date, {
+          accountId: id,
           points,
           expiresAt: expiresAt.toISOString(),
-        };
-        messages.push({
-          type: POINTS_EXPIRING,
-          payload: payload as unknown as Prisma.InputJsonValue,
-          dedupeKey: `${POINTS_EXPIRING}:${account.id}:${date}`,
+          through: end.toISOString(),
         });
         if (due === available) break;
       }
-      if (!messages.length) continue;
-      const created = await this.prisma.notificationOutbox.createMany({
-        data: messages,
-        skipDuplicates: true,
-      });
-      warned += created.count;
     }
-    return warned;
+
+    // A concurrent run may have created new rows while we waited for the account lock.
+    const keys = account.transactions.flatMap(({ expiresAt }) =>
+      expiresAt ? [warningKey(id, expiresAt.toISOString())] : [],
+    );
+    const existing = await tx.notificationOutbox.findMany({
+      where: {
+        type: POINTS_EXPIRING,
+        status: { in: ['sent', 'pending'] },
+        OR: [{ id: { in: previousIds } }, { dedupeKey: { in: keys } }],
+      },
+      select: { id: true, status: true, lockedUntil: true, payload: true },
+    });
+    // Legacy keys used UTC, then the salon's local date. Match the actual deadline
+    // in the current zone. Sent or claimed mail takes precedence over pending copies.
+    for (const row of existing) {
+      if (row.status === 'pending' && !row.lockedUntil) continue;
+      const sent = row.payload as unknown as Warning;
+      wanted.delete(localToday(Date.parse(sent.expiresAt), zone));
+      if (sent.through) {
+        for (const [date, warning] of wanted) {
+          if (warning.expiresAt >= sent.expiresAt && warning.expiresAt <= sent.through)
+            wanted.delete(date);
+        }
+      }
+    }
+    for (const row of existing) {
+      if (row.status !== 'pending' || row.lockedUntil) continue;
+      const queued = row.payload as unknown as Warning;
+      const date = localToday(Date.parse(queued.expiresAt), zone);
+      const warning = wanted.get(date);
+      wanted.delete(date);
+      if (
+        warning &&
+        warning.points === queued.points &&
+        warning.expiresAt === queued.expiresAt &&
+        warning.through === queued.through
+      )
+        continue;
+      // The sender may have claimed this row since the read. Never rewrite a claimed email.
+      await tx.notificationOutbox.updateMany({
+        where: { id: row.id, status: 'pending', lockedUntil: null },
+        // A skipped email must not block a later warning if a coupon is cancelled.
+        data: warning ? { payload: { ...warning } } : { status: 'skipped', dedupeKey: row.id },
+      });
+    }
+    if (!wanted.size) return 0;
+    const created = await tx.notificationOutbox.createMany({
+      data: Array.from(wanted.values(), (warning) => ({
+        type: POINTS_EXPIRING,
+        payload: { ...warning },
+        dedupeKey: warningKey(id, warning.expiresAt),
+      })),
+      skipDuplicates: true,
+    });
+    return created.count;
   }
 }

@@ -96,7 +96,7 @@ export async function checkout(
   input: z.infer<typeof checkoutSchema>,
   userId: string,
 ) {
-  if (visit.promoCodeId && input.discountGrosze)
+  if (visit.promoCodeText && input.discountGrosze)
     throw new AppException(HttpStatus.CONFLICT, 'PROMO_NOT_COMBINABLE', 'One discount per visit');
   const services = await extraServices(tx, visit, input.serviceIds);
   if (services.length !== input.serviceIds.length) throw versionConflict();
@@ -116,9 +116,11 @@ export async function checkout(
   if (ask !== (input.payTipNow !== undefined)) throw versionConflict();
   if (method === 'voucher' && input.totalGrosze) {
     if (!input.voucherCode) throw versionConflict();
-    const voucher = await tx.giftVoucher.findUnique({
-      where: { locationId_code: { locationId: visit.locationId, code: input.voucherCode } },
-    });
+    // Waiting for another payment can cross midnight on the voucher's last day.
+    const [voucher] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM gift_voucher
+      WHERE location_id = ${visit.locationId}::uuid AND code = ${input.voucherCode}
+      FOR UPDATE`;
     const today = new Date(localToday(Date.now(), visit.location.timezone));
     if (
       !voucher ||

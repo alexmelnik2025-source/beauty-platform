@@ -187,6 +187,9 @@ export function formatPrice(hundredths: number, currency: string, locale: DayLoc
   return new Intl.NumberFormat(moneyLocale(currency, INTL_LOCALE[locale]), {
     style: 'currency',
     currency,
+    // Intl rounds HUF and ALL to whole units, but salon prices are always in hundredths.
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(hundredths / 100);
 }
 

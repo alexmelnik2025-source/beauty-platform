@@ -328,3 +328,33 @@ it('erasing the client removes the picks with the fingerprint of the e-mail', as
   // The sale itself stays in the shop's records.
   expect(await ctx.prisma.shopOrderItem.count({ where: { orderId: order.body.id } })).toBe(1);
 });
+
+it('refuses another salon’s visit and drops queued mail after erasure', async () => {
+  await consent(true);
+  const other = await createOrgWithLocation(ctx, owner, 'Other');
+  const foreign =
+    '/v1/organizations/' +
+    other.orgId +
+    '/locations/' +
+    other.locationId +
+    '/appointments/' +
+    visitId +
+    '/picks';
+  await ctx.http().get(foreign).set(owner.auth).expect(404);
+  await ctx
+    .http()
+    .post(foreign)
+    .set(owner.auth)
+    .send({ marketOfferIds: [product.marketOfferId] })
+    .expect(404);
+  expect(await ctx.prisma.recommendation.count()).toBe(0);
+  expect(await ctx.prisma.notificationOutbox.count({ where: { type: MASTER_PICKS } })).toBe(0);
+  await share().expect(201);
+  expect(await ctx.prisma.notificationOutbox.count({ where: { type: MASTER_PICKS } })).toBe(1);
+  const { version } = await ctx.prisma.customer.findUniqueOrThrow({ where: { id: customerId } });
+  const erase = base.replace(/\/locations\/.*/, '/customers/' + customerId + '/anonymize');
+  await ctx.http().post(erase).set(owner.auth).send({ version }).expect(200);
+  await share().expect(404);
+  await ctx.app.get(OutboxService).drain();
+  expect(ctx.mail.lastTo(email)).toBeFalsy();
+});

@@ -9,7 +9,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import type { Locale } from '../../api';
+import type { Locale, PromoQuote } from '../../api';
+import { formatPrice } from '../../format';
 import type { Dictionary } from '../../i18n';
 import { KeyboardSafe, useKeyboardFooter } from '../../KeyboardSafe';
 import { Card, colors, ErrorText, Pressable } from '../../ui';
@@ -81,6 +82,7 @@ export function PromoCard(props: {
         problem={promo.problem}
         disabled={disabled}
         onRemove={promo.clear}
+        friend={promo.quote?.referral ? promo.quote : undefined}
       />
     );
   return (
@@ -112,7 +114,43 @@ export function AppliedPromo(props: {
   problem?: string;
   disabled?: boolean;
   onRemove?: () => void;
+  /**
+   * "Refer a friend": the code is a friend's personal code. `true` says so under the discount; the
+   * server's quote also shows what the service costs with it (before booking).
+   */
+  friend?: PromoQuote | boolean;
 }) {
+  const words = promoWords[props.locale];
+  const quote = typeof props.friend === 'object' ? props.friend : null;
+  const money = (grosze: number) => formatPrice(grosze, quote!.currency, props.locale);
+  return (
+    <View style={quote ? styles.friend : null}>
+      <AppliedCard {...props} />
+      {quote ? (
+        <Card>
+          <View testID="friend-code-price">
+            <View style={styles.priceRow}>
+              <Text style={styles.priceLabel}>{words.servicePrice}</Text>
+              <Text style={styles.priceValue}>{money(quote.priceGrosze)}</Text>
+            </View>
+            <View style={styles.priceRow}>
+              <Text style={styles.priceLabel}>{words.friendDiscount}</Text>
+              <Text style={[styles.priceValue, styles.discount]}>
+                −{money(quote.discountGrosze)}
+              </Text>
+            </View>
+            <View style={[styles.priceRow, styles.total]}>
+              <Text style={[styles.priceLabel, styles.title]}>{words.servicePay}</Text>
+              <Text style={[styles.priceValue, styles.title]}>{money(quote.totalGrosze)}</Text>
+            </View>
+          </View>
+        </Card>
+      ) : null}
+    </View>
+  );
+}
+
+function AppliedCard(props: Parameters<typeof AppliedPromo>[0]) {
   const words = promoWords[props.locale];
   return (
     <Card>
@@ -126,6 +164,7 @@ export function AppliedPromo(props: {
           ) : (
             <Text style={styles.discount}>{props.discount}</Text>
           )}
+          {props.friend ? <Text style={styles.muted}>{words.friendNote}</Text> : null}
         </View>
         {props.onRemove ? (
           <Pressable
@@ -272,6 +311,7 @@ function PromoForm({ t, locale, apply, close }: Parameters<typeof PromoSheet>[0]
 }
 
 const styles = StyleSheet.create({
+  friend: { gap: 12 },
   group: { gap: 10 },
   field: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   input: {
@@ -297,6 +337,10 @@ const styles = StyleSheet.create({
   appliedText: { flex: 1, minWidth: 0, gap: 2 },
   discount: { fontSize: 15, fontWeight: '600', color: colors.success },
   muted: { fontSize: 14, color: colors.muted },
+  priceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 6 },
+  priceLabel: { flexGrow: 1, flexShrink: 1, flexBasis: 140, fontSize: 15, color: colors.ink },
+  priceValue: { marginLeft: 'auto', fontSize: 15, color: colors.ink },
+  total: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: 4, paddingTop: 10 },
   cross: { alignItems: 'center', justifyContent: 'center', marginRight: -12 },
   crossText: { fontSize: 22, color: colors.ink },
   row: {

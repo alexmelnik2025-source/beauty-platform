@@ -8,7 +8,7 @@ import { useSession } from '@/components/Session';
 import { PhoneField } from '@/components/PhoneField';
 import { dialForTimeZone, normalizePhone } from '@/lib/phone';
 import { ErrorBox, FieldError, Sheet, Spinner } from '@/components/ui';
-import { api, ApiError, apiResponse } from '@/lib/api';
+import { api, ApiError, apiResponse, newIdempotencyKey } from '@/lib/api';
 import { EMAIL_SHAPE, PHONE_SHAPE } from '@/lib/contact-check';
 import { errorText, fill, LOCALE_TAGS, LOCALES, localeCode, useI18n } from '@/lib/i18n';
 import { formatPrice, todayIn } from '@/lib/time';
@@ -646,6 +646,7 @@ function ClientSheet({
   const contacts =
     !client || (session.permissions.viewClientContacts !== false && client.phone !== null);
   const notes = !client || session.permissions.viewClientNotes !== false;
+  const creation = useRef<{ payload: string; key: string; confirmed: boolean } | null>(null);
   const [duplicate, setDuplicate] = useState(false);
   const [error, setError] = useState('');
   /**
@@ -685,6 +686,7 @@ function ClientSheet({
 
   async function save(e: FormEvent, allowDuplicatePhone = false) {
     e.preventDefault();
+    if (busy) return;
     const formEl = (e.currentTarget as HTMLElement | null)?.closest('form') ?? null;
     setError('');
     setSaveError('');
@@ -731,18 +733,26 @@ function ClientSheet({
           },
         });
       } else {
+        const body = {
+          name: form.name,
+          phone,
+          ...(form.email ? { email: form.email } : {}),
+          locale: form.locale,
+          ...(form.note ? { note: form.note } : {}),
+          tags,
+          ...(form.birthday ? { birthday: form.birthday } : {}),
+        };
+        // After a lost response, Save must also replay an explicit "Add anyway".
+        const payload = JSON.stringify([orgId, body]);
+        let attempt = creation.current;
+        if (attempt?.payload !== payload || (allowDuplicatePhone && !attempt.confirmed)) {
+          attempt = { payload, key: newIdempotencyKey(), confirmed: allowDuplicatePhone };
+          creation.current = attempt;
+        }
         await api(`/v1/organizations/${orgId}/customers`, {
           method: 'POST',
-          body: {
-            name: form.name,
-            phone,
-            ...(form.email ? { email: form.email } : {}),
-            locale: form.locale,
-            ...(form.note ? { note: form.note } : {}),
-            tags,
-            ...(form.birthday ? { birthday: form.birthday } : {}),
-            allowDuplicatePhone,
-          },
+          idempotencyKey: attempt.key,
+          body: { ...body, allowDuplicatePhone: attempt.confirmed },
         });
       }
       onSaved();
@@ -812,7 +822,18 @@ function ClientSheet({
   });
 
   return (
-    <Sheet title={client ? client.name : t.clients.add} onClose={onClose}>
+    <Sheet
+      title={
+        client ? (
+          <span style={{ display: 'block', maxHeight: '30dvh', overflowY: 'auto' }}>
+            {client.name}
+          </span>
+        ) : (
+          t.clients.add
+        )
+      }
+      onClose={onClose}
+    >
       {erasedOn ? (
         <p className="note" role="status">
           {fill(t.clients.anonymized, { date: erasedOn })}
@@ -857,6 +878,7 @@ function ClientSheet({
           <button
             type="button"
             className="btn btn--quiet"
+            disabled={busy}
             onClick={(e) => void save(e as unknown as FormEvent, true)}
           >
             {t.clients.addAnyway}
@@ -989,6 +1011,7 @@ function ClientPrivacy({
   onErased: () => void;
 }) {
   const { t } = useI18n();
+  const [eraseKey] = useState(newIdempotencyKey);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   /**
@@ -1020,7 +1043,11 @@ function ClientPrivacy({
     setBusy(true);
     setError(null);
     try {
-      await api(`${path}/anonymize`, { method: 'POST', body: { version: client.version } });
+      await api(`${path}/anonymize`, {
+        method: 'POST',
+        idempotencyKey: eraseKey,
+        body: { version: client.version },
+      });
       onErased();
     } catch (err) {
       setError({ on: 'erase', text: errorText(t, err) });

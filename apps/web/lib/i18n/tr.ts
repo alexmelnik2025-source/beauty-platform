@@ -159,6 +159,7 @@ export const tr: Dict = {
   },
   auth: {
     ...en.auth,
+    confirmEmail: 'E-posta adresini doğrula',
     loginTitle: 'Salon paneli',
     loginLead: 'Takvim, müşteriler ve online randevu tek yerde.',
     signIn: 'Giriş yap',

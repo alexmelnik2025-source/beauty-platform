@@ -81,10 +81,15 @@ export function buildIcs(event: IcsEvent): string {
     `DTSTAMP:${icsTime(event.now)}`,
     `DTSTART:${icsTime(event.start)}`,
     `DTEND:${icsTime(event.end)}`,
-    `SUMMARY:${icsText(event.summary)}`,
-    `LOCATION:${icsText(event.location)}`,
-    `DESCRIPTION:${icsText(event.description)}`,
-    ...(event.url ? [`URL:${event.url}`] : []),
+    // Keep the event identity for calendar updates, but clear details on cancellation.
+    ...(event.cancelled
+      ? ['SUMMARY:', 'LOCATION:', 'DESCRIPTION:']
+      : [
+          `SUMMARY:${icsText(event.summary)}`,
+          `LOCATION:${icsText(event.location)}`,
+          `DESCRIPTION:${icsText(event.description)}`,
+          ...(event.url ? [`URL:${event.url}`] : []),
+        ]),
     `STATUS:${event.cancelled ? 'CANCELLED' : 'CONFIRMED'}`,
     'TRANSP:OPAQUE',
     ...(event.alarmMinutesBefore && !event.cancelled

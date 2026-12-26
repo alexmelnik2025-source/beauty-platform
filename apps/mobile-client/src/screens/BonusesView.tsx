@@ -17,6 +17,7 @@ import {
 } from '../bonus';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors } from '../ui';
+import { ReferralCard } from './ReferralCard';
 import { BirthdayRow } from './BirthdayRow';
 
 /** "My bonuses": balances, legacy coupons and transactions by salon. */
@@ -171,6 +172,7 @@ const BonusCard = memo(function BonusCard({
           </View>
         ) : null}
       </Card>
+      <ReferralCard card={card} locale={locale} />
     </View>
   );
 });

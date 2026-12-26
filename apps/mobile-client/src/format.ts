@@ -38,6 +38,9 @@ export function formatDay(date: string, locale: Locale): string {
   }).format(day);
 }
 
+/** Salon currencies Intl rounds to whole units, though their prices are kept in hundredths. */
+const ROUNDED_BY_INTL = new Set(['HUF', 'ALL']);
+
 /** Prices come in hundredths of the salon's currency (ISO 4217, launch task L5). */
 export function formatPrice(
   hundredths: number,
@@ -53,6 +56,10 @@ export function formatPrice(
     currency,
     currencyDisplay: zloty ? 'symbol' : currencyDisplay,
     ...(zloty && hundredths % 100 === 0 && { minimumFractionDigits: 0 }),
+    ...(ROUNDED_BY_INTL.has(currency.toUpperCase()) && {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }),
   });
   if (!Number.isSafeInteger(hundredths) || Math.abs(hundredths) <= 2 ** 32)
     return formatter.format(hundredths / 100);

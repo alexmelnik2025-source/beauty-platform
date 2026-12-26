@@ -1,0 +1,55 @@
+import type { Locale, ReferralSettings } from './api';
+import { promoMoney } from './promoCodes';
+import { parseTip, tipInput } from './tip';
+
+/**
+ * "Refer a friend" (owner 26.12.2026): one switch and two numbers. The chips cover the usual
+ * choices; "other" opens a field for the salon's own number.
+ */
+export const FRIEND_PERCENTS = [10, 15, 20] as const;
+export const REWARD_AMOUNTS = [1000, 2000, 3000] as const;
+
+export type ReferralDraft = {
+  enabled: boolean;
+  /** A chip's value, or "other" with what is typed in the field. */
+  percent: number | 'other';
+  percentText: string;
+  reward: number | 'other';
+  rewardText: string;
+};
+
+export function referralDraft(
+  settings: Pick<ReferralSettings, 'enabled' | 'friendPercent' | 'rewardGrosze'>,
+): ReferralDraft {
+  const percent = (FRIEND_PERCENTS as readonly number[]).includes(settings.friendPercent);
+  const reward = (REWARD_AMOUNTS as readonly number[]).includes(settings.rewardGrosze);
+  return {
+    enabled: settings.enabled,
+    percent: percent ? settings.friendPercent : 'other',
+    percentText: percent ? '' : String(settings.friendPercent),
+    reward: reward ? settings.rewardGrosze : 'other',
+    rewardText: reward ? '' : tipInput(settings.rewardGrosze),
+  };
+}
+
+export type ReferralProblem = 'badPercent' | 'badReward';
+
+/** What is sent to the server, or which field to correct. */
+export function referralTerms(
+  draft: ReferralDraft,
+):
+  | { terms: { enabled: boolean; friendPercent: number; rewardGrosze: number } }
+  | { problem: ReferralProblem } {
+  const typed = draft.percentText.trim();
+  const friendPercent = draft.percent === 'other' ? Number(typed) : draft.percent;
+  if (draft.percent === 'other' && (!/^\d{1,3}$/.test(typed) || !friendPercent))
+    return { problem: 'badPercent' };
+  if (friendPercent > 100) return { problem: 'badPercent' };
+  const rewardGrosze = draft.reward === 'other' ? parseTip(draft.rewardText) : draft.reward;
+  if (!rewardGrosze) return { problem: 'badReward' };
+  return { terms: { enabled: draft.enabled, friendPercent, rewardGrosze } };
+}
+
+/** "20 zł" on a chip and in the counter. */
+export const referralMoney = (grosze: number, currency: string, locale: Locale) =>
+  promoMoney(grosze, currency, locale);

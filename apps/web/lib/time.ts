@@ -194,6 +194,9 @@ export function formatPrice(hundredths: number, currency: string, localeTag: str
   return new Intl.NumberFormat(moneyTag(currency, localeTag), {
     style: 'currency',
     currency,
+    // Intl rounds HUF and ALL to whole units, but salon prices are always in hundredths.
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(hundredths / 100);
 }
 
@@ -210,7 +213,9 @@ export function formatServicePrice(
   return new Intl.NumberFormat(moneyTag(currency, localeTag), {
     style: 'currency',
     currency,
-    ...(whole ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
+    // Two decimals for every currency: Intl would round HUF and ALL to whole units.
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
   }).format(hundredths / 100);
 }
 

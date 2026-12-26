@@ -276,6 +276,66 @@ describe('GET /v1/client/export', () => {
     ]);
   });
 
+  it('includes the full history beyond 2,000 entries per collection', async () => {
+    const salon = await setupSalon('owner.export@example.com', 'Gestalt');
+    const { customerId } = await book(salon, ANNA, 'Anna');
+    const { locationId } = await ctx.prisma.staffMember.findUniqueOrThrow({
+      where: { id: salon.staffId },
+    });
+    const { id: programId } = await ctx.prisma.loyaltyProgram.create({
+      data: { organizationId: salon.orgId },
+    });
+    const { id: accountId } = await ctx.prisma.loyaltyAccount.create({
+      data: { customerId, programId, balance: 2001, lifetimeEarned: 2001 },
+    });
+    const days = Array.from({ length: 2001 }, (_, i) => new Date(Date.UTC(2018, 0, i + 1, 12)));
+    await ctx.prisma.loyaltyTransaction.createMany({
+      data: days.map((createdAt, i) => ({
+        accountId,
+        type: 'earn' as const,
+        points: 1,
+        balanceAfter: i + 1,
+        dedupeKey: 'earn-' + i,
+        createdAt,
+      })),
+    });
+    await ctx.prisma.waitlistEntry.createMany({
+      data: days.map((date, i) => ({
+        locationId,
+        serviceId: salon.serviceId,
+        date,
+        name: 'Anna',
+        email: ANNA,
+        status: 'cancelled' as const,
+        tokenHash: String(i).padStart(64, '0'),
+        createdAt: date,
+      })),
+    });
+    await ctx.prisma.appointment.createMany({
+      data: days.map((startAt) => {
+        const endAt = new Date(startAt.getTime() + 30 * 60000);
+        return {
+          locationId,
+          serviceId: salon.serviceId,
+          staffId: salon.staffId,
+          customerId,
+          startAt,
+          endAt,
+          blockedUntil: endAt,
+          status: 'completed' as const,
+          source: 'manual' as const,
+          priceGrosze: 8000,
+          durationMinutes: 30,
+          bufferMinutes: 0,
+        };
+      }),
+    });
+    const { salons } = await myData(ANNA);
+    expect.soft(salons[0]?.loyalty[0]?.history).toHaveLength(2001);
+    expect.soft(salons[0]?.visits).toHaveLength(2002);
+    expect(salons[0]?.waitlist).toHaveLength(2001);
+  });
+
   it('is empty for a person no salon knows yet', async () => {
     const data = await myData('new.person@example.com');
     expect(data.salons).toEqual([]);

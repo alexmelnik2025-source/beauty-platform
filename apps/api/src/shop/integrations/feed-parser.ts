@@ -36,7 +36,7 @@ type RawRow = Omit<FeedRow, 'key'> & { key: string | null };
 export interface ParsedFeed {
   format: FeedFormat;
   rows: FeedRow[];
-  /** Rows without a name or key, or a key seen before. */
+  /** Malformed rows, missing names or keys, and duplicate keys. */
   unreadable: number;
 }
 
@@ -49,28 +49,25 @@ const ENTITIES: Record<string, string> = {
   nbsp: ' ',
 };
 
-/** Text of an XML node: CDATA kept as is, entities decoded, tags inside dropped. */
+/** Keep literal markup out of tag searches, including format detection. */
+function xmlMarkup(raw: string): string {
+  return raw.replace(
+    /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[([\s\S]*?)(?:\]\]>|$)/g,
+    (_, literal?: string) => literal?.replaceAll('&', '&amp;').replaceAll('<', '&lt;') ?? '',
+  );
+}
+
 function xmlText(raw: string): string {
-  let out = '';
-  const parts = raw.split(/(<!\[CDATA\[[\s\S]*?(?:\]\]>|$))/);
-  for (const part of parts) {
-    if (part.startsWith('<![CDATA[')) {
-      out += part.slice(9).replace(/\]\]>$/, '');
-    } else {
-      out += part
-        .replace(/<[^<>]*>/g, '')
-        .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
-          if (code[0] === '#') {
-            const n =
-              code[1] === 'x' || code[1] === 'X'
-                ? parseInt(code.slice(2), 16)
-                : Number(code.slice(1));
-            return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : whole;
-          }
-          return ENTITIES[code.toLowerCase()] ?? whole;
-        });
-    }
-  }
+  const out = raw
+    .replace(/<[^<>]*>/g, '')
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
+      if (code[0] === '#') {
+        const n =
+          code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+        return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : whole;
+      }
+      return ENTITIES[code.toLowerCase()] ?? whole;
+    });
   return storable(out).trim();
 }
 
@@ -357,8 +354,13 @@ function csvRows(raw: string): RawRow[] {
   const guessed = [';', '\t', ','].reduce((best, sep) =>
     firstLine.split(sep).length > firstLine.split(best).length ? sep : best,
   );
-  const [header, ...body] = parseCsv(text, hint?.[1] ?? guessed);
+  const [header, ...records] = parseCsv(text, hint?.[1] ?? guessed);
   if (!header) return [];
+  // An unquoted separator (e.g. 49,99 in comma CSV) may shift price and stock.
+  // Keep the unreadable marker used for broken quotes. Allow empty trailing cells.
+  const body = records.map((row) =>
+    row.slice(header.length).some((cell) => cell.trim()) ? [] : row,
+  );
   const keys = header.map(columnKey);
   const has = (...names: string[]) => names.some((name) => keys.includes(name));
   const named: Cell = (row, ...columns) => {
@@ -536,7 +538,8 @@ export function detectFeed(text: string): FeedFormat {
 }
 
 export function parseFeed(text: string): ParsedFeed {
-  const body = storable(withoutBom(text));
+  const source = storable(withoutBom(text));
+  const body = source.trimStart().startsWith('<') ? xmlMarkup(source) : source;
   const format = detectFeed(body);
   const raw =
     format === 'csv' ? csvRows(body) : format === 'ceneo' ? ceneoRows(body) : googleRows(body);

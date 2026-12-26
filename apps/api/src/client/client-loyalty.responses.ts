@@ -5,6 +5,7 @@ import {
   loyaltyTransactionTypeSchema,
 } from '../loyalty/loyalty.responses';
 import { loyaltyModeSchema, loyaltyRewardKindSchema } from '../loyalty/loyalty.schemas';
+import { clientReferralSchema } from '../loyalty/referral';
 
 /**
  * "My bonuses" (task 10c): what the client sees of a salon's loyalty program.
@@ -99,6 +100,11 @@ export const clientLoyaltyCardSchema = z.strictObject({
       }),
     )
     .describe('Extra stamps or points the salon gives (task 19); empty when the program is off'),
+  // Optional in the contract so that an app built for it also reads an answer without the field.
+  referral: clientReferralSchema
+    .nullable()
+    .optional()
+    .describe('"Refer a friend": my code and who came with it; null = the salon has it off'),
 });
 export type ClientLoyaltyCard = z.infer<typeof clientLoyaltyCardSchema>;
 

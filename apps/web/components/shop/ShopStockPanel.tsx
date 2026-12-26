@@ -1,7 +1,7 @@
 'use client';
 
-import { useId, useState } from 'react';
-import { api } from '@/lib/api';
+import { useId, useRef, useState } from 'react';
+import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { ShopStock } from '../../../shared/shopStock';
@@ -25,6 +25,8 @@ export function ShopStockPanel({
   const w = stockWords[locale === 'tr' || locale === 'sq' ? 'en' : locale];
   const [state, set] = useState(closedStock);
   const [original, setOriginal] = useState(state.draft);
+  const pending = useRef<{ body: string; key: string } | null>(null);
+  const [stockChanged, setStockChanged] = useState(false);
   function close(action: () => void) {
     if (
       panel.inputs.some(({ field, value }) => original[field] !== value) &&
@@ -37,12 +39,35 @@ export function ShopStockPanel({
     state,
     (next) => {
       if (next.editor && !state.editor) setOriginal(next.draft);
+      if (next.busy || next.editor || !next.stock) setStockChanged(false);
       set(next);
     },
     w,
     (price) => formatPrice(price, currency, LOCALE_TAGS[locale]),
     async (change) => {
-      const result = await api<ShopStock>(path, change ? { method: 'PATCH', body: change } : {});
+      let result: ShopStock;
+      if (change) {
+        // Retry only after a fresh read. The version is part of the command.
+        const body = JSON.stringify(change);
+        const retry = pending.current?.body === body ? pending.current : null;
+        pending.current = retry ?? { body, key: newIdempotencyKey() };
+        try {
+          result = await api<ShopStock>(path, {
+            method: 'PATCH',
+            body: change,
+            idempotencyKey: pending.current.key,
+          });
+          // A replay can return a cached snapshot from before a later sale.
+          if (retry) result = await api<ShopStock>(path);
+        } catch (cause) {
+          if (!(cause instanceof ApiError) || cause.code !== 'VERSION_CONFLICT') throw cause;
+          result = await api<ShopStock>(path);
+          setStockChanged(true);
+        }
+        pending.current = null;
+      } else {
+        result = await api<ShopStock>(path);
+      }
       onStock(result);
       return result;
     },
@@ -62,6 +87,7 @@ export function ShopStockPanel({
       </button>
       {panel.open && (
         <div className="stack" aria-busy={state.busy}>
+          {stockChanged && <ErrorBox>{t.products.stockChanged}</ErrorBox>}
           {state.error && (
             <>
               <ErrorBox>{state.error}</ErrorBox>

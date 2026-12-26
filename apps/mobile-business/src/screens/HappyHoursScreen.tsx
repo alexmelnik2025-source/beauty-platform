@@ -1,5 +1,7 @@
 import { PromoCodesScreen } from './PromoCodesScreen';
 import { promoWords } from '../promoWords';
+import { ReferralScreen } from './ReferralScreen';
+import { referralWords } from '../referralWords';
 import { screenRead } from '../network';
 import { SalonReadCache } from './HistoryScreen';
 import { FormScrollView as ScrollView } from '../FormScrollView';
@@ -72,6 +74,7 @@ export function HappyHoursScreen(props: {
   const [largeText, setLargeText] = useState(false);
   const [staffExpanded, setStaffExpanded] = useState(false);
   const [codes, setCodes] = useState(false);
+  const [referral, setReferral] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [problem, setProblem] = useState<
     import('../happyHours').RuleProblem | 'lastMinuteHours' | null
@@ -237,6 +240,9 @@ export function HappyHoursScreen(props: {
       />
     );
 
+  if (referral)
+    return <ReferralScreen {...props} key={salon.orgId} onBack={() => setReferral(false)} />;
+
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       <View style={styles.row}>
@@ -244,20 +250,38 @@ export function HappyHoursScreen(props: {
       </View>
       <Heading>{h.title}</Heading>
       {!form && !choosing && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={promoWords[props.locale].title}
-          style={[
-            styles.staffToggle,
-            { padding: 14, backgroundColor: colors.card, borderRadius: 14 },
-          ]}
-          onPress={() => setCodes(true)}
-        >
-          <Text style={[styles.name, { flexShrink: 1 }]}>{promoWords[props.locale].title}</Text>
-          <Text aria-hidden style={styles.name}>
-            ›
-          </Text>
-        </Pressable>
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={promoWords[props.locale].title}
+            style={[
+              styles.staffToggle,
+              { padding: 14, backgroundColor: colors.card, borderRadius: 14 },
+            ]}
+            onPress={() => setCodes(true)}
+          >
+            <Text style={[styles.name, { flexShrink: 1 }]}>{promoWords[props.locale].title}</Text>
+            <Text aria-hidden style={styles.name}>
+              ›
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={referralWords[props.locale].title}
+            style={[
+              styles.staffToggle,
+              { padding: 14, backgroundColor: colors.card, borderRadius: 14 },
+            ]}
+            onPress={() => setReferral(true)}
+          >
+            <Text style={[styles.name, { flexShrink: 1 }]}>
+              {referralWords[props.locale].title}
+            </Text>
+            <Text aria-hidden style={styles.name}>
+              ›
+            </Text>
+          </Pressable>
+        </>
       )}
       {info ? (
         <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>

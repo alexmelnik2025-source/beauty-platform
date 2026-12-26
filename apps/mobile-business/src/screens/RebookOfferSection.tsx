@@ -92,7 +92,12 @@ function VisitOffer({ api, orgId, locationId, id, t }: Props) {
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409 && cause.code === 'ALREADY_SENT') {
         setAlreadySent(true);
-      } else if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500) {
+      } else if (
+        cause instanceof ApiError &&
+        cause.status >= 400 &&
+        cause.status < 500 &&
+        cause.status !== 408
+      ) {
         setFailure({ cause });
       } else {
         // A lost response can hide a successful send. Check before allowing another POST.

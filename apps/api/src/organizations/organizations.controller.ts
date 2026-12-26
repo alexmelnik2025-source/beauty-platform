@@ -19,6 +19,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAuth } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
+import { Idempotent } from '../common/idempotency.interceptor';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import type { AuthContext, MembershipContext } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -62,6 +63,7 @@ export class OrganizationsController {
   constructor(private readonly organizations: OrganizationsService) {}
 
   @Post()
+  @Idempotent()
   @ApiOperation({ summary: 'Create an organization; you become its owner' })
   @ApiZodBody(createOrganizationSchema)
   @ApiZodResponse(organizationSchema, HttpStatus.CREATED)
@@ -117,6 +119,7 @@ export class LocationsController {
   constructor(private readonly organizations: OrganizationsService) {}
 
   @Post()
+  @Idempotent()
   @RequireRoles('owner')
   @ApiOperation({ summary: 'Add a location (owner). Slug is generated from the name if omitted' })
   @ApiZodBody(createLocationSchema)

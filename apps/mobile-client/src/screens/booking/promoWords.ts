@@ -9,6 +9,7 @@ const reasons = {
   PROMO_USED: 'used',
   PROMO_USED_UP: 'usedUp',
   PROMO_FIRST_VISIT_ONLY: 'firstVisitOnly',
+  PROMO_OWN_CODE: 'ownCode',
   PROMO_NOT_FOR_SERVICE: 'notForService',
   PROMO_BETTER_DISCOUNT: 'betterDiscount',
 } as const;
@@ -23,6 +24,10 @@ type Word =
   | 'percentDiscount'
   | 'newPrice'
   | 'replaced'
+  | 'friendNote'
+  | 'friendDiscount'
+  | 'servicePrice'
+  | 'servicePay'
   | (typeof reasons)[keyof typeof reasons];
 
 export const promoWords = {
@@ -41,6 +46,11 @@ export const promoWords = {
     used: 'Ten kod został już przez Ciebie użyty.',
     usedUp: 'Limit użyć tego kodu został wyczerpany.',
     firstVisitOnly: 'Ten kod jest tylko na pierwszą wizytę.',
+    ownCode: 'To Twój własny kod: jest dla znajomych.',
+    friendNote: 'Kod znajomego. Rabat na pierwszą wizytę w tym salonie.',
+    friendDiscount: 'Rabat z kodu znajomego',
+    servicePrice: 'Cena usługi',
+    servicePay: 'Za usługę w salonie',
     notForService: 'Ten kod nie dotyczy tej usługi.',
     betterDiscount: 'Masz już taki sam lub większy rabat, więc on zostaje.',
   },
@@ -59,6 +69,11 @@ export const promoWords = {
     used: 'You have already used this code.',
     usedUp: 'This code has been used up.',
     firstVisitOnly: 'This code is for the first visit only.',
+    ownCode: 'This is your own code: it is for your friends.',
+    friendNote: 'A friend’s code. A discount on the first visit to this salon.',
+    friendDiscount: 'Friend’s code discount',
+    servicePrice: 'Service price',
+    servicePay: 'For the service at the salon',
     notForService: 'This code is not for this service.',
     betterDiscount: 'You already have the same or a bigger discount, so it stays.',
   },
@@ -77,6 +92,11 @@ export const promoWords = {
     used: 'Ви вже використали цей промокод.',
     usedUp: 'Ліміт використань цього промокоду вичерпано.',
     firstVisitOnly: 'Цей промокод діє лише на перший візит.',
+    ownCode: 'Це ваш власний код: він для друзів.',
+    friendNote: 'Код друга. Знижка на перший візит у цьому салоні.',
+    friendDiscount: 'Знижка за кодом друга',
+    servicePrice: 'Ціна послуги',
+    servicePay: 'За послугу в салоні',
     notForService: 'Промокод не діє на цю послугу.',
     betterDiscount: 'У вас уже є така сама або більша знижка, тому вона залишається.',
   },
@@ -95,6 +115,11 @@ export const promoWords = {
     used: 'Вы уже использовали этот промокод.',
     usedUp: 'Лимит использований этого промокода исчерпан.',
     firstVisitOnly: 'Этот промокод действует только на первый визит.',
+    ownCode: 'Это ваш собственный код: он для друзей.',
+    friendNote: 'Код друга. Скидка на первый визит в этом салоне.',
+    friendDiscount: 'Скидка по коду друга',
+    servicePrice: 'Цена услуги',
+    servicePay: 'За услугу в салоне',
     notForService: 'Промокод не действует на эту услугу.',
     betterDiscount: 'У вас уже есть такая же или большая скидка, поэтому она остаётся.',
   },
@@ -113,6 +138,11 @@ export const promoWords = {
     used: 'Bu kodu zaten kullandınız.',
     usedUp: 'Bu kodun kullanım limiti doldu.',
     firstVisitOnly: 'Bu kod yalnızca ilk ziyaret için geçerlidir.',
+    ownCode: 'Bu sizin kendi kodunuz: arkadaşlarınız içindir.',
+    friendNote: 'Arkadaş kodu. Bu salondaki ilk ziyaret için indirim.',
+    friendDiscount: 'Arkadaş kodu indirimi',
+    servicePrice: 'Hizmet fiyatı',
+    servicePay: 'Salonda hizmet için',
     notForService: 'Bu kod bu hizmet için geçerli değil.',
     betterDiscount: 'Zaten aynı veya daha yüksek bir indiriminiz var, o geçerli kalır.',
   },
@@ -131,6 +161,11 @@ export const promoWords = {
     used: 'E keni përdorur tashmë këtë kod.',
     usedUp: 'Kufiri i përdorimeve të këtij kodi është arritur.',
     firstVisitOnly: 'Ky kod vlen vetëm për vizitën e parë.',
+    ownCode: 'Ky është kodi juaj: është për miqtë tuaj.',
+    friendNote: 'Kodi i një miku. Zbritje për vizitën e parë në këtë sallon.',
+    friendDiscount: 'Zbritje me kodin e mikut',
+    servicePrice: 'Çmimi i shërbimit',
+    servicePay: 'Për shërbimin në sallon',
     notForService: 'Ky kod nuk vlen për këtë shërbim.',
     betterDiscount: 'Keni tashmë të njëjtën zbritje ose më të madhe, prandaj ajo mbetet.',
   },

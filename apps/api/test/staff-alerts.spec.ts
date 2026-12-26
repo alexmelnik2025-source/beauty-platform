@@ -29,6 +29,15 @@ beforeEach(async () => {
   day = dayAhead(3);
 });
 
+async function grantLocationAccess() {
+  const membership = await ctx.prisma.membership.findFirstOrThrow({
+    where: { userId: salon.kasia.userId },
+  });
+  await ctx.prisma.membershipLocation.create({
+    data: { membershipId: membership.id, locationId: salon.locationId },
+  });
+}
+
 const jobs = () => ctx.app.get(StaffAlertsJobs);
 
 const feed = async (user: SignedInUser, type?: string) =>
@@ -118,6 +127,7 @@ describe('settings', () => {
 
 describe('AU-C1 morning summary at 08:30', () => {
   it('owner and manager get the whole salon, a specialist their own day; once; with a push', async () => {
+    await grantLocationAccess();
     const first = await visit(day, 10);
     const ewa = await visit(day, 11, 0, salon.otherStaffId, {
       name: 'Ewa Stała',
@@ -213,6 +223,7 @@ describe('AU-C1 morning summary at 08:30', () => {
   });
 
   it('a day without visits sends nothing; a late server catches up until 11:30, not later', async () => {
+    await grantLocationAccess();
     expect(await jobs().run(new Date(at(day, 8, 30)))).toBe(0);
     await visit(day, 15);
     expect(await jobs().run(new Date(at(day, 11, 30)))).toBe(0);
@@ -220,6 +231,7 @@ describe('AU-C1 morning summary at 08:30', () => {
   });
 
   it('is at 08:30 of the salon clock on the day summer time starts (Warsaw, 28.03.2027)', async () => {
+    await grantLocationAccess();
     const dst = '2027-03-28';
     await visit(dst, 12);
     // 06:29 UTC is 08:29 in summer time; the day before, 07:30 UTC was 08:30 (winter time).
@@ -239,6 +251,7 @@ describe('AU-C1 morning summary at 08:30', () => {
 
 describe('AU-C2 visits not closed at 22:00', () => {
   it('each specialist gets their own, owners and managers all; paid, no-show and cancelled are closed', async () => {
+    await grantLocationAccess();
     const open = await visit(day, 10);
     const otherOpen = await visit(day, 12, 0, salon.otherStaffId);
     const paid = await visit(day, 14);
@@ -286,6 +299,7 @@ describe('AU-C2 visits not closed at 22:00', () => {
   });
 
   it('a day where everything is closed, or the switch is off: nothing', async () => {
+    await grantLocationAccess();
     const paid = await visit(day, 10);
     await ctx.prisma.appointment.update({
       where: { id: paid },
@@ -524,4 +538,38 @@ it('uses the salon threshold once, respects zero overrides and resets when disab
   expect(await jobs().run()).toBe(0);
   await set(3);
   expect(await jobs().run()).toBe(2);
+});
+
+it('does not send customer details to a specialist without location access', async () => {
+  await visit(day, 10);
+  await jobs().run(new Date(at(day, 8, 30)));
+  await jobs().run(new Date(at(day, 22)));
+  expect(await feed(salon.kasia, 'summary.morning')).toEqual([]);
+  expect(await feed(salon.kasia, 'visits.unclosed')).toEqual([]);
+});
+
+it('counts held units until released, including when resetting low stock alerts', async () => {
+  const appointmentId = await visit(day, 10);
+  const locationId = salon.locationId;
+  const product = await ctx.prisma.product.create({
+    data: { locationId, name: 'Gel', priceGrosze: 1000, stockQuantity: 5, lowStockAt: 2 },
+  });
+  const hold = await ctx.prisma.productReservation.create({
+    data: {
+      locationId,
+      appointmentId,
+      productId: product.id,
+      name: product.name,
+      unitPriceGrosze: 1000,
+      quantity: 3,
+    },
+  });
+  const check = (minute: number) => jobs().lowStock([locationId], new Date(at(day, 10, minute)));
+  expect(await check(0)).toBe(2);
+  expect((await feed(salon.owner, 'shop.low_stock'))[0]!.data.stock).toBe(2);
+  expect(await check(5)).toBe(0);
+  await ctx.prisma.productReservation.update({ where: { id: hold.id }, data: { quantity: 1 } });
+  expect(await check(10)).toBe(0);
+  await ctx.prisma.productReservation.update({ where: { id: hold.id }, data: { quantity: 3 } });
+  expect(await check(15)).toBe(2);
 });

@@ -3,8 +3,9 @@ import type { PromoRequest } from '../booking/promo.schemas';
 import { locationWithMenu } from '../organizations/location-drinks';
 import type { VisitWishesInput } from '../booking/visit-wishes';
 import { randomInt } from 'node:crypto';
-import { HttpStatus, Injectable } from '@nestjs/common';
-import { AppException, notFound } from '../common/app-exception';
+import { Injectable } from '@nestjs/common';
+import { loginCodeAttempt } from '../auth/code-login.service';
+import { notFound } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type {
@@ -43,7 +44,6 @@ import type {
 
 const MINUTE_MS = 60_000;
 const CODE_MINUTES = 10;
-const MAX_CODE_ATTEMPTS = 5;
 const PAST_LIMIT = 50;
 
 /** Statuses a client sees in "My visits" (never holds that were not confirmed). */
@@ -119,36 +119,26 @@ export class ClientService {
     userAgent: string | null,
   ): Promise<ClientSessionIssued> {
     const stored = await this.prisma.clientLoginCode.findUnique({ where: { email: input.email } });
-    if (!stored) {
-      throw new AppException(HttpStatus.BAD_REQUEST, 'CODE_NOT_SENT', 'Request a code first');
-    }
-    if (stored.expiresAt.getTime() <= Date.now()) {
-      throw new AppException(HttpStatus.GONE, 'CODE_EXPIRED', 'The code has expired');
-    }
-    if (stored.attempts >= MAX_CODE_ATTEMPTS) {
-      throw new AppException(
-        HttpStatus.TOO_MANY_REQUESTS,
-        'TOO_MANY_ATTEMPTS',
-        'Too many wrong codes. Request a new one',
-      );
-    }
-    if (stored.codeHash !== this.codeHash(input.email, input.code)) {
-      await this.prisma.clientLoginCode.update({
-        where: { id: stored.id },
+    const attempt = loginCodeAttempt(stored);
+    if (attempt.issuance.codeHash !== this.codeHash(input.email, input.code)) {
+      const [updated] = await this.prisma.clientLoginCode.updateManyAndReturn({
+        where: attempt.active(),
         data: { attempts: { increment: 1 } },
+        select: { attempts: true },
       });
-      throw new AppException(HttpStatus.BAD_REQUEST, 'INVALID_CODE', 'Wrong code', [
-        { path: 'code', message: `${MAX_CODE_ATTEMPTS - stored.attempts - 1} attempts left` },
-      ]);
+      if (!updated) {
+        throw attempt.conflict(
+          await this.prisma.clientLoginCode.findUnique({ where: attempt.issuance }),
+        );
+      }
+      throw attempt.wrong(updated.attempts);
     }
 
     const session = await this.prisma.$transaction(async (tx) => {
       // The code is single use, even when two requests race with it.
-      const used = await tx.clientLoginCode.deleteMany({
-        where: { id: stored.id, codeHash: stored.codeHash },
-      });
+      const used = await tx.clientLoginCode.deleteMany({ where: attempt.active() });
       if (used.count !== 1) {
-        throw new AppException(HttpStatus.BAD_REQUEST, 'CODE_NOT_SENT', 'Request a code first');
+        throw attempt.conflict(await tx.clientLoginCode.findUnique({ where: attempt.issuance }));
       }
       return createClientSession(tx, {
         email: input.email,
