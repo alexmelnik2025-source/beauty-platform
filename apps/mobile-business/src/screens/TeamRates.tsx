@@ -1,4 +1,4 @@
-import { readRates, saveRates, type TeamRatesData } from '../rateStepsApi';
+import { readRates, saveRates, type RatePlan, type TeamRatesData } from '../rateStepsApi';
 import { currencySign, moneyLocale } from '../money';
 import { useRef, useState } from 'react';
 import {
@@ -113,6 +113,18 @@ export function TeamRates(props: Props) {
   );
 }
 
+function samePlan(a?: RatePlan, b?: RatePlan) {
+  if (!a || !b) return a === b;
+  return (
+    a.wholeMonth === b.wholeMonth &&
+    a.steps.length === b.steps.length &&
+    a.steps.every((step, index) => {
+      const other = b.steps[index]!;
+      return step.percent === other.percent && step.fromGrosze === other.fromGrosze;
+    })
+  );
+}
+
 function RateSheet({
   large,
   hasPlans,
@@ -166,12 +178,7 @@ function RateSheet({
   const unchanged =
     change &&
     ('ratePlan' in change
-      ? person.ratePlan?.wholeMonth === whole &&
-        person.ratePlan.steps.length === change.ratePlan.steps.length &&
-        change.ratePlan.steps.every((step, index) => {
-          const saved = person.ratePlan!.steps[index]!;
-          return step.percent === saved.percent && step.fromGrosze === saved.fromGrosze;
-        })
+      ? samePlan(person.ratePlan, change.ratePlan)
       : !Object.keys(change).length);
   const dismiss = () => {
     if (!writing.current) close();
@@ -194,6 +201,19 @@ function RateSheet({
         // A missing response does not tell us whether the server applied the change.
         commissionsCache.clear(salon);
         updated = await withNetworkTimeout(readRates(api, salon));
+        // Keep the draft if only unrelated rates changed. A competing edit to the
+        // same rate must be shown before the owner can overwrite it.
+        const current = updated.staff.find((row) => row.staffId === person.staffId);
+        if (current) {
+          const servicesUnchanged =
+            !('ratePlan' in change || 'commissionPercent' in change) ||
+            (current.commissionPercent === person.commissionPercent &&
+              samePlan(current.ratePlan, person.ratePlan));
+          const productsUnchanged =
+            !('productCommissionPercent' in change) ||
+            (current.productCommissionPercent ?? 0) === (person.productCommissionPercent ?? 0);
+          if (servicesUnchanged && productsUnchanged) throw e;
+        }
       }
       commissionsCache.set(salon, updated);
       onSaved(updated);
