@@ -314,6 +314,32 @@ it.each(['0720171984953', '0-720 171984953'])(
   },
 );
 
+it('keeps updating both products of a salon that already has the two spellings of a code', async () => {
+  const upc = { ...item, name: 'Clay', barcode: '720171984953' };
+  const ean = { ...item, name: 'Wax', key: 'other', barcode: '0720171984953' };
+  // The duplicate was stored before spellings of one code were compared.
+  await run([upc, { ...ean, barcode: null }]);
+  await ctx.prisma.product.update({
+    where: { id: (await ctx.prisma.product.findFirstOrThrow({ where: { name: 'Wax' } })).id },
+    data: { barcode: ean.barcode },
+  });
+  const ids = (await ctx.prisma.product.findMany({ orderBy: { name: 'asc' } })).map((p) => p.id);
+  expect(
+    await run([
+      { ...upc, priceGrosze: 9100, stock: 5 },
+      { ...ean, priceGrosze: 9200, stock: 6 },
+    ]),
+  ).toMatchObject({ created: 0, updated: 2, skipped: [] });
+  expect(await ctx.prisma.product.findMany({ orderBy: { name: 'asc' } })).toMatchObject([
+    { id: ids[0], barcode: upc.barcode, priceGrosze: 9100, stockQuantity: 5 },
+    { id: ids[1], barcode: ean.barcode, priceGrosze: 9200, stockQuantity: 6 },
+  ]);
+  // A third key with either spelling still cannot take one of them over.
+  const third = await run([{ ...upc, key: 'third', name: 'Paste', stock: 1 }]);
+  expect(third.created).toBe(0);
+  expect(third.skipped).toHaveLength(1);
+});
+
 it('shares a card between concurrent salon imports and refuses a foreign owner', async () => {
   const second = await signUp(ctx, 'second@example.com');
   const other = await createOrgWithLocation(ctx, second, 'Other');

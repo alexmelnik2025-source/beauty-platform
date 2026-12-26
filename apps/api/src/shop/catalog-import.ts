@@ -85,7 +85,13 @@ async function findOffer(tx: Tx, locationId: string, item: Item, codes: string[]
       OR: [{ externalRef }, { barcode: { in: codes } }],
     },
   });
-  if (byCode.length > 1) throw new Error('Штрихкод и key указывают на разные товары');
+  if (byCode.length > 1) {
+    // Two spellings of one GTIN may already be separate products of the salon.
+    // The row keeps updating its own one, as long as no code has to move.
+    const own = byCode.filter((p) => p.externalRef === externalRef || p.barcode === item.barcode);
+    if (own.length === 1 && own[0]!.barcode && codes.includes(own[0]!.barcode)) return own[0];
+    throw new Error('Штрихкод и key указывают на разные товары');
+  }
   if (byCode[0]) return byCode[0];
   const byName = await tx.product.findMany({
     where: {
