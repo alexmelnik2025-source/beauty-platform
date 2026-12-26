@@ -112,6 +112,22 @@ describe('N-BOOK online booking by a guest', () => {
     expect(subjects(ctx, 'owner@example.com')).toHaveLength(1);
   });
 
+  it('sends the booking to the specialist whose manager role covers another location only', async () => {
+    await bookOnline(ctx, salon, at(day, 10));
+    // Kasia is a manager in the organization, but not of the location she works in.
+    const membership = await ctx.prisma.membership.update({
+      where: {
+        userId_organizationId: { userId: salon.kasia.userId, organizationId: salon.orgId },
+      },
+      data: { role: 'manager' },
+    });
+    await ctx.prisma.membershipLocation.deleteMany({ where: { membershipId: membership.id } });
+    ctx.mail.clear();
+    await drainNow(ctx);
+    for (const email of ['owner@example.com', 'manager@example.com', 'kasia@example.com'])
+      expect(subjects(ctx, email), email).toHaveLength(1);
+  });
+
   it('excludes a deactivated specialist even if their account is still linked', async () => {
     await bookOnline(ctx, salon, at(day, 10));
     await ctx.prisma.staffMember.update({ where: { id: salon.staffId }, data: { active: false } });

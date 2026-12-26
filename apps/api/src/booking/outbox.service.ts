@@ -837,7 +837,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       ];
     }
 
-    // Salon notifications: owners, managers of this location and the staff member.
+    // Salon notifications: owners, managers of this location and the visit's specialist,
+    // whatever the specialist's own role is (a manager of another location still works here).
     const specialist = appointment.staff;
     const memberships = await this.prisma.membership.findMany({
       where: {
@@ -850,7 +851,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           ...(specialist.active &&
           specialist.locationId === appointment.locationId &&
           specialist.userId
-            ? [{ role: 'staff' as const, userId: specialist.userId }]
+            ? [{ userId: specialist.userId }]
             : []),
         ],
       },
