@@ -145,7 +145,11 @@ export function Sheet({
       const first = items[0];
       const last = items[items.length - 1];
       if (!first || !last) return;
-      if (e.shiftKey && (active === first || active === sheet)) {
+      // A disabled submit button can still be active until the browser blurs it to body.
+      if (active === document.body || active?.matches(':disabled')) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && (active === first || active === sheet)) {
         e.preventDefault();
         last.focus();
       } else if (!e.shiftKey && active === last) {
