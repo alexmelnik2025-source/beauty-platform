@@ -140,18 +140,32 @@ const dayIntervals = z
     });
   });
 
+const weekDays = z
+  .array(z.object({ weekday: z.number().int().min(1).max(7), intervals: dayIntervals }))
+  .max(7)
+  .refine(
+    (days) => new Set(days.map((d) => d.weekday)).size === days.length,
+    'each weekday at most once',
+  );
+
 export const weeklyHoursSchema = z.object({
   /** Days not listed are days off. */
-  days: z
-    .array(z.object({ weekday: z.number().int().min(1).max(7), intervals: dayIntervals }))
-    .max(7)
-    .refine(
-      (days) => new Set(days.map((d) => d.weekday)).size === days.length,
-      'each weekday at most once',
+  days: weekDays,
+  expectedHours: weekDays
+    .optional()
+    .describe(
+      'Original weekly array from GET working-hours. A mismatch returns 409 VERSION_CONFLICT.',
     ),
 });
 
-export const overrideSchema = z.object({ intervals: dayIntervals.min(1) });
+export const overrideSchema = z.object({
+  intervals: dayIntervals.min(1),
+  expectedHours: dayIntervals
+    .optional()
+    .describe(
+      'Original override intervals for this date, [] if absent. A mismatch returns 409 VERSION_CONFLICT.',
+    ),
+});
 
 export const localDateSchema = z.string().refine(isValidLocalDate, 'use YYYY-MM-DD');
 
@@ -165,6 +179,12 @@ export const createTimeOffSchema = z.object({
   start: localDateTime,
   end: localDateTime,
   note: z.string().trim().max(200).optional(),
+  checkAppointments: z
+    .boolean()
+    .optional()
+    .describe(
+      'Save only if no visits overlap (including cleanup). Requires access to these visits. On overlap, 409 APPOINTMENTS_IN_THE_WAY returns affectedCount and affectedVisits (startAt, endAt in UTC) without saving. Omit to save anyway.',
+    ),
 });
 
 // ── Availability ─────────────────────────────────────────
