@@ -77,7 +77,10 @@ export const ReportOverview = memo(function ReportOverview({
   const labels = reportLabels[locale];
   const titles = reportTitles(r, locale);
   const { series = [], totals, products, stocktakes, deliveries, staff, payouts } = report;
-  const dates = useMemo(() => series.map((item) => reportDate(item.key, locale)), [series, locale]);
+  const dates = useMemo(() => {
+    const repeatedMonth = report.granularity === 'month' && series.length > 12;
+    return series.map((item) => reportDate(item.key, locale, repeatedMonth));
+  }, [series, locale, report.granularity]);
   const highest = Math.max(0, ...series.map((p) => p.revenueGrosze));
   const lowest = Math.min(0, ...series.map((p) => p.revenueGrosze));
   const span = highest - lowest || 1;
