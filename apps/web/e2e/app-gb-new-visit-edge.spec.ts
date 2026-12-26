@@ -130,7 +130,7 @@ test('schedule changes, a shared phone and a lost booking response on the Polish
       pl.offline.title,
     );
     await save.click();
-    await button(pl.clients.card).click();
+    await button(pl.clients.card + ': EJ Own Client').click();
     await expect(page.getByRole('heading', { name: 'EJ Own Client' })).toBeVisible();
     await expect(
       page.getByText(visitWhen(at('15:00'), 'Europe/Warsaw', 'pl'), { exact: true }),

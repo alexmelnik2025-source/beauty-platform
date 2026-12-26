@@ -249,6 +249,8 @@ for (const [index, locale] of locales.entries()) {
       await expect(
         page.getByText(fill(c.toPay, { amount: money(0) }), { exact: true }),
       ).toBeVisible();
+      // The voucher form is in the checkout now: nothing is left for a voucher to pay.
+      await visitCheckout(page, locale).openVoucher();
       await expect(field(v.payAmount)).toHaveValue('');
       expect(applications).toBe(2);
     });

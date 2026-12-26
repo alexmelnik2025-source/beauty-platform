@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 /**
  * Task Q3 (screen D): "Do wydania klientowi" in the cabinet's visit card. A client books on the
@@ -376,6 +377,8 @@ test('"Do wydania klientowi": the owner hands over a product put aside for the v
     await confirm.click();
     await expect(appToHand.getByText('✓ Wydano')).toHaveCount(2);
     await expect(appToHand.getByText(/Razem:/)).toHaveCount(0);
+    // A product handed over is a sale: the list of what was sold is in "Rozlicz".
+    await visitCheckout(phone).openProducts();
     await expect(
       phone.getByTestId('visit-products').getByText(shampooName, { exact: true }),
     ).toBeVisible();

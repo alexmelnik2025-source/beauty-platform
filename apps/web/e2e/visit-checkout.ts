@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import type { Locale } from '../../mobile-business/src/api';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 
@@ -34,6 +34,12 @@ export function visitCheckout(page: Page, locale: Locale = 'pl') {
       await open.click();
       await button(w.voucher).click();
       await button(w.partVoucher).click();
+      // The code field of a whole payment gives way to the form a moment later.
+      await expect(
+        page
+          .getByRole('textbox', { name: w.code, exact: true })
+          .and(page.locator(':not([data-testid="visit-voucher-code"])')),
+      ).toHaveCount(0);
     },
   };
 }

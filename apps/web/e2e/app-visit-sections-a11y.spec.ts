@@ -261,10 +261,14 @@ test('visit section labels, errors and touch targets at 320 px with 130% text', 
     await button(sheet, pl.shipping.back).click();
     await expectLayout(hand);
 
+    // What vouchers have paid is listed in the checkout, under "Bon".
     const vouchers = page.getByTestId('visit-vouchers');
+    const checkout = visitCheckout(page);
+    await checkout.open.click();
+    await checkout.method('voucher').click();
     await expect(vouchers.getByText('WMWM-MWMW', { exact: false })).toBeVisible();
     await expect(vouchers.getByText(money(paid), { exact: true })).toBeVisible();
-    await visitCheckout(page).openVoucher();
+    await checkout.voucher.click();
     const voucherCode = vouchers.getByRole('textbox', { name: v.code, exact: true });
     const amount = vouchers.getByRole('textbox', { name: v.payAmount, exact: true });
     await button(vouchers, v.pay).click();

@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 /**
  * Task 541: "Zapłać bonem" in the visit card. Jan came for a 90 zł haircut and pays 50 zł of it
@@ -244,9 +245,13 @@ test('the client pays a part of the visit with a gift voucher in the visit card'
       await app.waitForTimeout(800);
     }
     await jan.click();
+    // Vouchers are in "Rozlicz", under "Bon": what they have paid and the form for a part.
+    const checkout = visitCheckout(app);
+    await checkout.open.click();
+    await checkout.method('voucher').click();
     const section = app.getByTestId('visit-vouchers');
     await expect(section).toContainText(/Zapłacono bonem: 50,00\s?zł/);
-    await section.getByRole('button', { name: 'Klient płaci bonem podarunkowym?' }).click();
+    await checkout.voucher.click();
     await expect(section.getByTestId('visit-voucher-amount')).toHaveValue('40');
     await section.getByTestId('visit-voucher-code').fill(second.code);
     await section.getByRole('button', { name: 'Zapłać bonem' }).click();

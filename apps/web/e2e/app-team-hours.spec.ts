@@ -136,6 +136,11 @@ test('business app: the owner changes a specialist’s hours and adds time off',
     await setHours(phone, 'poniedziałek', '09:00', '20:00');
     await setHours(phone, 'wtorek', '20:00', '12:00');
     await hoursRow(phone, 'sobota').getByRole('switch').click();
+    // A day that starts working copies the first working day, its break too: Sunday has none.
+    await hoursRow(phone, 'niedziela').getByRole('switch').click();
+    await phone
+      .getByRole('button', { name: 'Usuń przerwę: niedziela 14:00–15:00', exact: true })
+      .click();
     await setHours(phone, 'niedziela', '10:00', '14:00');
     await phone.getByRole('button', { name: 'Zapisz godziny' }).click();
     await expect(phone.getByText('Sprawdź godziny: wtorek.', { exact: false })).toBeVisible();

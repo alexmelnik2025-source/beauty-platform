@@ -116,7 +116,8 @@ test('"Sklep" in the client app lists products from salons, picked up at the sal
     const item = app.getByRole('button', { name: new RegExp('^' + PRODUCT) });
     await expect(item).toBeVisible();
     await expect(item.getByText('49 zł', { exact: true })).toBeVisible();
-    await expect(item).toContainText(NAME);
+    // The only salon is not written under every product: the card says it to a screen reader.
+    await expect(item).toHaveAccessibleName(new RegExp('Odbiór w ' + NAME + '$'));
     await shot(app, 'Q3-app-shop');
 
     // Search and category changes compose locally on the salon inventory.

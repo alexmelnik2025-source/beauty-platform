@@ -247,6 +247,9 @@ test('the owner notes a tip; the till and the report show it apart from the reve
       .getByRole('button', { name: /Jan Kowalski/ })
       .first()
       .click();
+    // The visit shows the tip; it is corrected under "Zmień".
+    await expect(app.getByText(/^Napiwek: 15,50\s*zł$/)).toBeVisible();
+    await app.getByRole('button', { name: 'Zmień', exact: true }).click();
     const appTip = app.getByLabel(/Napiwek/);
     await expect(appTip).toHaveValue('15,50');
     await appTip.fill('20');
