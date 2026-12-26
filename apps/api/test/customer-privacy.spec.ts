@@ -448,6 +448,48 @@ describe('client data erasure (GDPR)', () => {
       transactions: [{ points: 25, customer: { name: '—' }, note: null }],
     });
     expect(await ctx.prisma.loyaltyTransaction.count()).toBe(1);
+
+    // The salon's own views of the ledger, and no new reason about an erased client.
+    const loyalty = `/v1/organizations/${orgId}/loyalty`;
+    const account = await ctx
+      .http()
+      .get(`${loyalty}/accounts/${customerId}`)
+      .set(owner.auth)
+      .expect(200);
+    expect(account.body.transactions).toMatchObject([{ points: 25, note: null }]);
+    const all = await ctx.http().get(`${loyalty}/transactions`).set(owner.auth).expect(200);
+    expect(all.body).toMatchObject([{ points: 25, note: null }]);
+    const refused = await ctx
+      .http()
+      .post(`${loyalty}/accounts/${customerId}/adjustments`)
+      .set(owner.auth)
+      .send({ points: 5, reason })
+      .expect(409);
+    expectError(refused.body, 'CUSTOMER_ANONYMIZED');
+    expect(await ctx.prisma.loyaltyTransaction.count()).toBe(1);
+  });
+
+  it('blanks the text searched for in earlier downloads of the client list', async () => {
+    const other = await createOrgWithLocation(ctx, owner, 'Other');
+    const row = (organizationId: string, metadata: object) =>
+      ctx.prisma.auditLog.create({
+        data: {
+          organizationId,
+          entityType: 'organization',
+          entityId: organizationId,
+          action: 'customers.exported',
+          metadata,
+        },
+      });
+    const old = await row(orgId, { count: 1, filters: { search: 'Jan Nowak', noShows: 'yes' } });
+    const plain = await row(orgId, { count: 3 });
+    const foreign = await row(other.orgId, { count: 1, filters: { search: 'Adam' } });
+    await anonymize(1).expect(200);
+    const metadata = async (id: string) =>
+      (await ctx.prisma.auditLog.findUniqueOrThrow({ where: { id } })).metadata;
+    expect(await metadata(old.id)).toEqual({ count: 1, filters: { search: true, noShows: 'yes' } });
+    expect(await metadata(plain.id)).toEqual({ count: 3 });
+    expect(await metadata(foreign.id)).toEqual({ count: 1, filters: { search: 'Adam' } });
   });
 
   it('redacts legacy cancellation reasons in the audit and mail queue, preserving status changes', async () => {
