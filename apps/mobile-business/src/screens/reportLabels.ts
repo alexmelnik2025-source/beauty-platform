@@ -35,7 +35,7 @@ export const reportLabels = {
     topClientsHint: 'Według przychodu. Dotknij, aby otworzyć kartę.',
     rebookingHint: 'Kolejna wizyta u dowolnego specjalisty.',
     newcomersHint: 'Pierwsza wizyta w wybranym okresie.',
-    overdueClientsHint: 'Od 3 wizyt, po zwykłej przerwie, bez rezerwacji na dziś.',
+    overdueClientsHint: 'Od 3 wizyt, po zwykłej przerwie, bez kolejnej rezerwacji.',
     noShowClientsHint: 'Co najmniej jedna nieobecność w ostatnich 12 miesiącach.',
     onceClientsHint: 'Jedna wizyta 1–12 miesięcy temu, bez kolejnej rezerwacji.',
     marketingHint: 'Zgody klientów z tego okresu.',
@@ -206,12 +206,13 @@ export function reportCount(locale: Locale, key: 'staff' | 'paid' | 'visits', co
   return count + ' ' + words[form === 'one' ? 0 : form === 'few' ? 1 : 2];
 }
 
-export function reportDate(key: string, locale: Locale) {
+export function reportDate(key: string, locale: Locale, includeYear = false) {
   const month = key.length === 7;
   return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {
     timeZone: 'UTC',
     day: month ? undefined : 'numeric',
     month: 'short',
+    year: includeYear ? 'numeric' : undefined,
   })
     .format(new Date(month ? key + '-01' : key))
     .replace(/\.$/, '');
