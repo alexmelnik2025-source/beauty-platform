@@ -242,7 +242,7 @@ export default function LoyaltyPage() {
       return;
     }
     try {
-      await api(`${base}/loyalty/earn-rules`, {
+      const saved = await api<LoyaltyProgram>(`${base}/loyalty/earn-rules`, {
         method: 'PUT',
         body: {
           rules: Object.entries(rules)
@@ -250,7 +250,11 @@ export default function LoyaltyPage() {
             .map(([serviceId, points]) => ({ serviceId, points: Number(points) })),
         },
       });
-      // Service rules save independently. Keep the program draft and its original version.
+      // Service rules save independently: the program draft stays. A salon without a program gets
+      // its first one here, and the next save of the program must carry that version.
+      setProgram((held) =>
+        held && held.version === 0 ? { ...held, version: saved.version } : held,
+      );
       setRulesMessage(t.actions.saved);
     } catch (err) {
       setRulesError(errorText(t, err));
