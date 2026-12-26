@@ -43,6 +43,8 @@ import {
   upsertSellerProduct,
 } from './seller-products';
 
+const EMPTY_CATALOGUE = 'Base returned an empty catalogue';
+
 const notConfigured = (): AppException =>
   new AppException(
     HttpStatus.CONFLICT,
@@ -646,17 +648,38 @@ export class ShopIntegrationsService {
         const absent = products
           .map((p) => p.externalRef!.slice(prefix.length))
           .filter((id) => !inBase.has(id));
-        for (let i = 0; i < absent.length; i += BASE_DATA_BATCH) {
+        // Ask for a listed product along with them: when Base answers with it, the others are
+        // really deleted, however many. An answer without it is not complete.
+        const [control] = inBase.keys();
+        const size = control === undefined ? BASE_DATA_BATCH : BASE_DATA_BATCH - 1;
+        let answered = false;
+        for (let i = 0; i < absent.length; i += size) {
           await this.ensureConnected(integration);
-          const ids = absent.slice(i, i + BASE_DATA_BATCH);
-          const details = await this.base.productsData(token, integration.inventoryId, ids);
+          const ids = absent.slice(i, i + size);
+          const details = await this.base.productsData(
+            token,
+            integration.inventoryId,
+            control === undefined ? ids : [...ids, control],
+          );
           const confirmed = details.filter((p) => ids.includes(p.id));
-          // A lookup of one deleted product can legitimately return nothing.
-          // An entirely empty batch is too ambiguous to clear multiple stocks.
-          if (ids.length > 1 && !confirmed.length)
-            throw new AppException(502, 'BASE_ERROR', 'Empty product batch from Base');
+          answered ||= confirmed.length > 0;
+          if (
+            control !== undefined &&
+            confirmed.length < ids.length &&
+            !details.some((p) => p.id === control)
+          )
+            throw new AppException(502, 'BASE_ERROR', 'Incomplete product data from Base');
           for (const p of confirmed) inBase.set(p.id, p);
         }
+        // Nothing at all is left in the catalogue: one such answer is too little to clear
+        // several stocks. The next renewal takes the same answer as the truth.
+        if (
+          control === undefined &&
+          !answered &&
+          absent.length > 1 &&
+          !(await this.wasEmptyBefore(integration.id, run.id))
+        )
+          throw new AppException(502, 'BASE_ERROR', EMPTY_CATALOGUE);
       }
       for (const product of products) {
         checked += 1;
@@ -729,6 +752,16 @@ export class ShopIntegrationsService {
     } catch (error: unknown) {
       return this.finish(run.id, { checked, changed, missing }, error);
     }
+  }
+
+  /** The previous renewal also got an empty catalogue from Base. */
+  private async wasEmptyBefore(integrationId: string, runId: string): Promise<boolean> {
+    const previous = await this.prisma.shopSyncRun.findFirst({
+      where: { integrationId, id: { not: runId }, trigger: { in: ['manual', 'schedule'] } },
+      orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+      select: { errorMessage: true },
+    });
+    return previous?.errorMessage === EMPTY_CATALOGUE;
   }
 
   private async finish(

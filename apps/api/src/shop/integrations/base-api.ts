@@ -7,7 +7,7 @@ import { APP_CONFIG, type AppConfig } from '../../config/config';
 const TIMEOUT_MS = 20_000;
 
 /** Task 606: how many pages of 100 orders `findOrder` reads looking for an order made before. */
-const FIND_ORDER_PAGES = 5;
+const FIND_ORDER_PAGES = 50;
 
 /** Base answers at most 1000 products per page of getInventoryProductsList. */
 export const BASE_PAGE_SIZE = 1000;
@@ -311,8 +311,8 @@ export class BaseApi {
   /**
    * Task 606: the order made for a reservation earlier (its id is in `extra_field_1`), when a
    * previous addOrder may have reached Base but its answer did not reach us (a timeout, a crash).
-   * Reads the orders added since `since` (unconfirmed ones too, up to a few pages of 100) and
-   * returns the id of the one with this reference, or null when Base has none.
+   * Reads the orders added since `since` (unconfirmed ones too, by pages of 100) and returns
+   * the id of the one with this reference, or null when Base has none.
    */
   async findOrder(
     token: string,

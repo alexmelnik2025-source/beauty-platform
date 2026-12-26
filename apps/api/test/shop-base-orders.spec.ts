@@ -584,6 +584,33 @@ describe('"Zamówienia do Base" (task Q4, part 5)', () => {
     expect(ordersInBase).toHaveLength(1);
   });
 
+  it('finds the original order behind 700 newer ones', async () => {
+    await turnOn({ enabled: true, newStatusId: '502' }).expect(200);
+    await putAside((await book(10)).token);
+    loseAnswer = true;
+    await push();
+    loseAnswer = false;
+    const { id } = await ctx.prisma.productReservation.findFirstOrThrow();
+    const orders = Array.from({ length: 750 }, (_, i) => ({
+      order_id: 7001 + i,
+      extra_field_1: i === 700 ? id : '',
+    }));
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const form = new URLSearchParams(String(init?.body));
+      if (form.get('method') !== 'getOrders') return answer(input, init);
+      const { id_from } = JSON.parse(form.get('parameters')!) as { id_from: number };
+      const page = orders.filter((o) => o.order_id >= id_from).slice(0, 100);
+      return Response.json({ status: 'SUCCESS', orders: page });
+    });
+    expect(await push()).toBe(1);
+    expect(ordersInBase).toHaveLength(1);
+    expect(await ctx.prisma.productReservation.findFirstOrThrow()).toMatchObject({
+      baseOrderId: '7701',
+      baseOrderError: null,
+    });
+  });
+
   it('stops sending waiting orders when Base is disconnected during the first one', async () => {
     await turnOn({ enabled: true, newStatusId: '502' }).expect(200);
     await putAside((await book(10)).token);

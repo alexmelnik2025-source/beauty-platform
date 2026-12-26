@@ -896,6 +896,52 @@ describe('Renewing prices and stock from Base (part 2)', () => {
     expect(run.body).toMatchObject({ missing: 0, changed: 0, errorCode: 'BASE_ERROR' });
   });
 
+  it('accepts an empty catalogue when the next renewal gets the same answer', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const full = { ...fakeBase };
+    const again = async () => {
+      await ctx.prisma.shopIntegration.updateMany({ data: { lastSyncAt: null } });
+      return (await sync().expect(200)).body;
+    };
+    const empty = () => {
+      fakeBase.getInventoryProductsList = { products: [] };
+      fakeBase.getInventoryProductsData = { products: [] };
+    };
+    empty();
+    expect(await again()).toMatchObject({ missing: 0, errorCode: 'BASE_ERROR' });
+    // A good answer in between: the count starts again.
+    Object.assign(fakeBase, full);
+    expect(await again()).toMatchObject({ missing: 0, errorCode: null });
+    empty();
+    expect(await again()).toMatchObject({ missing: 0, errorCode: 'BASE_ERROR' });
+    expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
+    expect(await again()).toMatchObject({ missing: 2, errorCode: null });
+    expect(await stock()).toEqual([{ stockQuantity: 0 }, { stockQuantity: 0 }]);
+  });
+
+  it('clears several products deleted in Base when the rest of the catalogue answers', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const other = { id: 7777, prices: { '105': 10 }, stock: { bl_201: 1 } };
+    fakeBase.getInventoryProductsList = { products: { '7777': other } };
+    // Without the listed product the answer is not complete: nothing is cleared.
+    fakeBase.getInventoryProductsData = { products: {} };
+    const broken = await sync().expect(200);
+    expect(broken.body).toMatchObject({ missing: 0, changed: 0, errorCode: 'BASE_ERROR' });
+    expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
+
+    await ctx.prisma.shopIntegration.updateMany({ data: { lastSyncAt: null } });
+    fakeBase.getInventoryProductsData = { products: { '7777': other } };
+    const run = await sync().expect(200);
+    expect(run.body).toMatchObject({ missing: 2, errorCode: null });
+    expect(await stock()).toEqual([{ stockQuantity: 0 }, { stockQuantity: 0 }]);
+    const asked = calls.filter(([method]) => method === 'getInventoryProductsData').at(-1)!;
+    expect(asked.at(-1)).toMatchObject({ products: [9001, 9002, 7777] });
+  });
+
   it.each(['empty', 'error'])('does not lose later products on an %s second page', async (kind) => {
     await connect();
     await configure();
