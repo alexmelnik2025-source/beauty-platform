@@ -240,7 +240,9 @@ function EditVoucher({
     wasOpen.current = open;
   }, [open]);
 
+  const original = useRef(voucher);
   function start() {
+    original.current = voucher;
     setValidUntil(voucher.validUntil ?? '');
     setRecipient(voucher.recipient ?? '');
     setNote(voucher.note ?? '');
@@ -260,16 +262,23 @@ function EditVoucher({
       document.getElementById(dateId)?.focus();
       return;
     }
+    // Compare with the snapshot at open so untouched fields keep colleagues' changes.
+    const before = original.current;
+    const body = {
+      ...(validUntil !== (before.validUntil ?? '') && { validUntil: validUntil || null }),
+      ...(recipient.trim() !== (before.recipient ?? '') && { recipient: recipient.trim() || null }),
+      ...(note.trim() !== (before.note ?? '') && { note: note.trim() || null }),
+      ...(payment !== (before.paymentMethod ?? '') && { paymentMethod: payment || null }),
+    };
+    if (!Object.keys(body).length) {
+      setOpen(false);
+      return;
+    }
     if (!lock()) return;
     try {
       const updated = await api<GiftVoucher>(`${base}/${voucher.id}`, {
         method: 'PATCH',
-        body: {
-          validUntil: validUntil || null,
-          recipient: recipient.trim() || null,
-          note: note.trim() || null,
-          paymentMethod: payment || null,
-        },
+        body,
       });
       setOpen(false);
       onSaved(updated);
@@ -652,7 +661,13 @@ function CheckVoucher({
           about the code (no connection, too many tries) is said there too, with its "!". */}
       <FieldError id="voucher-check-code-error" text={codeError} />
       <FieldError id="voucher-check-error" text={error} />
-      {found ? <VoucherDetails key={found.voucher.id} details={found} onChange={onChange} /> : null}
+      {found ? (
+        <VoucherDetails
+          key={`${found.voucher.id}:${found.voucher.status === 'cancelled'}`}
+          details={found}
+          onChange={onChange}
+        />
+      ) : null}
     </section>
   );
 }
@@ -869,7 +884,13 @@ export default function VouchersPage() {
 
   // A payment may finish after the operator has selected another voucher.
   function updateSelected(details: GiftVoucherDetails) {
-    setFound((previous) => (previous?.voucher.id === details.voucher.id ? details : previous));
+    setFound((previous) => {
+      if (previous?.voucher.id !== details.voucher.id) return previous;
+      // Cancellation is final, even if an earlier payment response arrives later.
+      if (previous.voucher.status === 'cancelled' && details.voucher.status !== 'cancelled')
+        return previous;
+      return details;
+    });
   }
 
   // Code checks and list selections share one result panel.
