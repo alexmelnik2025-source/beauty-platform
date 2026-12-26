@@ -45,21 +45,41 @@ export function SectionTabs({ item, pathname }: { item: NavItem | undefined; pat
 }
 
 /** Unread notifications, checked every 30 s like the calendar. */
-function useUnread(): number {
+function useUnread(userId: string): number {
   const [unread, setUnread] = useState(0);
   useEffect(() => {
-    const check = () =>
+    let revision = 0;
+    const check = () => {
+      const request = ++revision;
       void api<UnreadCount>('/v1/me/notifications/unread-count')
-        .then((r) => setUnread(r.unread))
+        .then((r) => {
+          if (request === revision) setUnread(r.unread);
+        })
         .catch(() => undefined);
+    };
+    const read = () => {
+      window.dispatchEvent(new Event('notifications-refresh'));
+      setUnread(0);
+      check();
+    };
+    const channel =
+      typeof BroadcastChannel === 'undefined'
+        ? null
+        : new BroadcastChannel('notifications-read:' + userId);
+    if (channel) channel.onmessage = read;
+    const broadcast = () => {
+      read();
+      channel?.postMessage(null);
+    };
     check();
     const timer = window.setInterval(check, 30_000);
-    window.addEventListener('notifications-read', check);
+    window.addEventListener('notifications-read', broadcast);
     return () => {
+      channel?.close();
       window.clearInterval(timer);
-      window.removeEventListener('notifications-read', check);
+      window.removeEventListener('notifications-read', broadcast);
     };
-  }, []);
+  }, [userId]);
   return unread;
 }
 
@@ -68,7 +88,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? '';
   const session = useSession();
   const router = useRouter();
-  const unread = useUnread();
+  const unread = useUnread(session.me.user.id);
   const items = menuItems(t, locale, session);
   // A page the person may not use, opened by its address: quietly to their calendar.
   const allowed = mayOpen(session, pathname);
