@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ClientGuard } from '@/components/guard/ClientGuard';
 import { ClientLoyalty } from '@/components/loyalty/ClientLoyalty';
 import { can } from '@/lib/access';
@@ -11,7 +11,7 @@ import { ErrorBox, FieldError, Sheet, Spinner } from '@/components/ui';
 import { api, ApiError, apiResponse } from '@/lib/api';
 import { EMAIL_SHAPE, PHONE_SHAPE } from '@/lib/contact-check';
 import { errorText, fill, LOCALE_TAGS, LOCALES, localeCode, useI18n } from '@/lib/i18n';
-import { formatPrice } from '@/lib/time';
+import { formatPrice, todayIn } from '@/lib/time';
 import type { Customer, CustomerDetail, CustomerSegments, CustomerTags } from '@/lib/types';
 
 /** Task 659: the client card's fields that can show an error under them. */
@@ -49,7 +49,9 @@ type ClientDetail = CustomerDetail;
 
 export default function ClientsPage() {
   const { t, locale } = useI18n();
-  const { orgId, role, permissions } = useSession();
+  const { orgId, role, permissions, locations, location } = useSession();
+  // The birthday filter uses the first accessible salon's day.
+  const today = todayIn(locations[0]?.timezone ?? location.timezone).slice(5);
   // Task 240: a birthday is a contact detail.
   const contacts = permissions.viewClientContacts !== false;
   const [search, setSearch] = useState('');
@@ -180,45 +182,55 @@ export default function ClientsPage() {
     [filters, ownOrder, sort],
   );
 
+  // Invalidate both pages as soon as the filters change, including the debounce interval.
+  const generation = useRef(0);
   const load = useCallback(async () => {
+    const current = ++generation.current;
+    setLoadingMore(false);
+    setError('');
     setMoreError('');
     try {
       const page = await api<ClientRow[]>(`/v1/organizations/${orgId}/customers`, {
         query: { ...listQuery, limit: PAGE },
       });
+      if (current !== generation.current) return;
       setRows(page);
       setHasMore(page.length === PAGE);
     } catch (err) {
-      setError(errorText(t, err));
+      if (current === generation.current) setError(errorText(t, err));
     }
   }, [orgId, listQuery, t]);
 
   /** Task 277: the next page of the same list, added below. */
   async function loadMore(): Promise<void> {
     if (!rows || loadingMore) return;
+    const current = generation.current;
     setLoadingMore(true);
     setMoreError('');
     try {
       const page = await api<ClientRow[]>(`/v1/organizations/${orgId}/customers`, {
         query: { ...listQuery, limit: PAGE, offset: rows.length },
       });
+      if (current !== generation.current) return;
       const seen = new Set(rows.map((c) => c.id));
       setRows([...rows, ...page.filter((c) => !seen.has(c.id))]);
       setHasMore(page.length === PAGE);
     } catch (err) {
-      setMoreError(errorText(t, err));
+      if (current === generation.current) setMoreError(errorText(t, err));
     } finally {
-      setLoadingMore(false);
+      if (current === generation.current) setLoadingMore(false);
     }
   }
 
   /** Task 224: the salon's labels for the chips above the list (refreshed after a card is saved). */
+  const tagsGeneration = useRef(0);
   const loadTags = useCallback(async () => {
+    const current = ++tagsGeneration.current;
     try {
       const res = await api<CustomerTags>(`/v1/organizations/${orgId}/customers/tags`);
-      setTags(res.tags);
+      if (current === tagsGeneration.current) setTags(res.tags);
     } catch {
-      setTags([]);
+      if (current === tagsGeneration.current) setTags([]);
     }
   }, [orgId]);
 
@@ -268,8 +280,13 @@ export default function ClientsPage() {
   }
 
   useEffect(() => {
+    setRows(null);
+    setError('');
     const timer = window.setTimeout(() => void load(), 250);
-    return () => window.clearTimeout(timer);
+    return () => {
+      generation.current++;
+      window.clearTimeout(timer);
+    };
   }, [load]);
 
   return (
@@ -413,7 +430,9 @@ export default function ClientsPage() {
         ) : null}
         <ErrorBox>{error}</ErrorBox>
         {rows === null ? (
-          <Spinner />
+          error ? null : (
+            <Spinner />
+          )
         ) : rows.length === 0 ? (
           <p className="note">
             {birthdays
@@ -446,7 +465,7 @@ export default function ClientsPage() {
                     </span>
                   </span>
                   {c.birthday && birthdays ? (
-                    <span className="chip">🎂 {birthdayText(c.birthday, locale, t)}</span>
+                    <span className="chip">🎂 {birthdayText(c.birthday, today, locale, t)}</span>
                   ) : null}
                   {c.tags?.length ? (
                     <span className="chips">
@@ -483,9 +502,19 @@ export default function ClientsPage() {
           id={open === 'new' ? null : open}
           knownTags={tags.map((item) => item.tag)}
           onClose={() => setOpen(null)}
-          onSaved={() => {
+          onSaved={(erased) => {
             setOpen(null);
-            void load();
+            setRows(null);
+            setTags([]);
+            if (erased) {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('open');
+              window.history.replaceState(window.history.state, '', url);
+              setSearch('');
+              setTag('');
+            }
+            // Clearing a filter schedules its own request.
+            if (!erased || (!search && !tag)) void load();
             void loadTags();
             void loadSegments();
           }}
@@ -505,11 +534,10 @@ function SegmentCount({ value }: { value: number | null | undefined }) {
 /** Task 240: "MM-DD" → "15 marca", or "dziś" on the day. */
 function birthdayText(
   birthday: string,
+  today: string,
   locale: string,
   t: ReturnType<typeof useI18n>['t'],
 ): string {
-  const now = new Date();
-  const today = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   if (birthday === today) return t.clients.birthdayToday;
   const [month, day] = birthday.split('-').map(Number) as [number, number];
   return new Intl.DateTimeFormat(LOCALE_TAGS[locale as keyof typeof LOCALE_TAGS] ?? 'pl-PL', {
@@ -599,7 +627,7 @@ function ClientSheet({
   /** Task 226: the salon's labels, most used first — offered under the label field. */
   knownTags: string[];
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (erased?: boolean) => void;
 }) {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
@@ -615,6 +643,9 @@ function ClientSheet({
     tags: '',
     birthday: '',
   });
+  const contacts =
+    !client || (session.permissions.viewClientContacts !== false && client.phone !== null);
+  const notes = !client || session.permissions.viewClientNotes !== false;
   const [duplicate, setDuplicate] = useState(false);
   const [error, setError] = useState('');
   /**
@@ -663,8 +694,8 @@ function ClientSheet({
     const noPhone = /^(\+\d{0,4})?$/.test(form.phone.replace(/[\s()-]/g, ''));
     const found: ClientField[] = [];
     if (!form.name.trim()) found.push('name');
-    if (noPhone || !PHONE_SHAPE.test(phone)) found.push('phone');
-    if (form.email.trim() && !EMAIL_SHAPE.test(form.email.trim())) found.push('email');
+    if (contacts && (noPhone || !PHONE_SHAPE.test(phone))) found.push('phone');
+    if (contacts && form.email.trim() && !EMAIL_SHAPE.test(form.email.trim())) found.push('email');
     if (found.length > 0) {
       setDuplicate(false);
       setPhoneEmpty(noPhone);
@@ -686,14 +717,16 @@ function ClientSheet({
           body: {
             version: client.version,
             name: form.name,
-            phone: normalizePhone(form.phone, dial),
-            email: form.email || null,
             locale: form.locale,
-            note: form.note || null,
-            tags,
-            // Task 240: sent only when changed, so a hidden birthday is never wiped.
-            ...(form.birthday !== (client.birthday ?? '')
-              ? { birthday: form.birthday || null }
+            ...(notes ? { note: form.note || null, tags } : {}),
+            ...(contacts
+              ? {
+                  phone,
+                  email: form.email || null,
+                  ...(form.birthday !== (client.birthday ?? '')
+                    ? { birthday: form.birthday || null }
+                    : {}),
+                }
               : {}),
           },
         });
@@ -702,7 +735,7 @@ function ClientSheet({
           method: 'POST',
           body: {
             name: form.name,
-            phone: normalizePhone(form.phone, dial),
+            phone,
             ...(form.email ? { email: form.email } : {}),
             locale: form.locale,
             ...(form.note ? { note: form.note } : {}),
@@ -718,7 +751,12 @@ function ClientSheet({
       const fields = dup ? (['phone'] as ClientField[]) : clientFieldsOf(err);
       setDuplicate(dup);
       setProblems(fields);
-      if (fields.length === 0) setSaveError(errorText(t, err));
+      if (fields.length === 0)
+        setSaveError(
+          err instanceof ApiError && err.code === 'VERSION_CONFLICT'
+            ? t.sellerProfile.reload
+            : errorText(t, err),
+        );
       setBusy(false);
     }
   }
@@ -731,6 +769,20 @@ function ClientSheet({
     );
   }
 
+  const visitZones = new Map(session.locations.map((l) => [l.id, l.timezone]));
+  const visitDate = (iso: string, locationId?: string) =>
+    new Intl.DateTimeFormat(tag, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: (locationId && visitZones.get(locationId)) || session.location.timezone,
+    }).format(new Date(iso));
+  const day = (iso: string, appointmentId?: string) =>
+    visitDate(
+      iso,
+      client?.visits.find((v) => (appointmentId ? v.id === appointmentId : v.start === iso))
+        ?.locationId,
+    );
   const erasedOn = client?.anonymizedAt
     ? new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'long', year: 'numeric' }).format(
         new Date(client.anonymizedAt),
@@ -779,26 +831,28 @@ function ClientSheet({
           />
           <FieldError id="client-name-error" text={problem('name')} />
         </label>
-        <div className="row">
-          <PhoneField
-            label={t.clients.phone}
-            required
-            value={form.phone}
-            defaultDial={dial}
-            error={problem('phone')}
-            onChange={(phone) => edit('phone', { phone })}
-          />
-          <label className="field">
-            <span>{t.clients.email}</span>
-            <input
-              type="email"
-              value={form.email}
-              {...invalid('email')}
-              onChange={(e) => edit('email', { email: e.target.value })}
+        {contacts ? (
+          <div className="row">
+            <PhoneField
+              label={t.clients.phone}
+              required
+              value={form.phone}
+              defaultDial={dial}
+              error={problem('phone')}
+              onChange={(phone) => edit('phone', { phone })}
             />
-            <FieldError id="client-email-error" text={problem('email')} />
-          </label>
-        </div>
+            <label className="field">
+              <span>{t.clients.email}</span>
+              <input
+                type="email"
+                value={form.email}
+                {...invalid('email')}
+                onChange={(e) => edit('email', { email: e.target.value })}
+              />
+              <FieldError id="client-email-error" text={problem('email')} />
+            </label>
+          </div>
+        ) : null}
         {duplicate && !client ? (
           <button
             type="button"
@@ -821,50 +875,55 @@ function ClientSheet({
             ))}
           </select>
         </label>
-        {session.permissions.viewClientContacts !== false && (!client || client.phone !== null) ? (
+        {contacts ? (
           <BirthdayField
             key={client?.id ?? 'new'}
             value={form.birthday}
             onChange={(birthday) => setForm((f) => ({ ...f, birthday }))}
           />
         ) : null}
-        <label className="field">
-          <span>{t.clients.tags}</span>
-          <input
-            placeholder={t.clients.tagsHint}
-            value={form.tags}
-            onChange={(e) => setForm({ ...form, tags: e.target.value })}
-          />
-        </label>
-        {(() => {
-          const have = tagList(form.tags);
-          const lower = new Set(have.map((tag) => tag.toLocaleLowerCase()));
-          const offer =
-            have.length >= 10
-              ? []
-              : knownTags.filter((tag) => !lower.has(tag.toLocaleLowerCase())).slice(0, 8);
-          return offer.length ? (
-            <div className="chips tag-filter" role="group" aria-label={t.clients.addTag}>
-              {offer.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => setForm({ ...form, tags: [...have, tag].join(', ') })}
-                >
-                  + {tag}
-                </button>
-              ))}
-            </div>
-          ) : null;
-        })()}
-        <label className="field">
-          <span>{t.clients.note}</span>
-          <textarea
-            maxLength={1000}
-            value={form.note}
-            onChange={(e) => setForm({ ...form, note: e.target.value })}
-          />
-        </label>
+        {notes ? (
+          <>
+            {' '}
+            <label className="field">
+              <span>{t.clients.tags}</span>
+              <input
+                placeholder={t.clients.tagsHint}
+                value={form.tags}
+                onChange={(e) => setForm({ ...form, tags: e.target.value })}
+              />
+            </label>
+            {(() => {
+              const have = tagList(form.tags);
+              const lower = new Set(have.map((tag) => tag.toLocaleLowerCase()));
+              const offer =
+                have.length >= 10
+                  ? []
+                  : knownTags.filter((tag) => !lower.has(tag.toLocaleLowerCase())).slice(0, 8);
+              return offer.length ? (
+                <div className="chips tag-filter" role="group" aria-label={t.clients.addTag}>
+                  {offer.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setForm({ ...form, tags: [...have, tag].join(', ') })}
+                    >
+                      + {tag}
+                    </button>
+                  ))}
+                </div>
+              ) : null;
+            })()}
+            <label className="field">
+              <span>{t.clients.note}</span>
+              <textarea
+                maxLength={1000}
+                value={form.note}
+                onChange={(e) => setForm({ ...form, note: e.target.value })}
+              />
+            </label>
+          </>
+        ) : null}
         {client && client.marketingConsent !== null ? (
           <p className="small muted">
             {t.clients.marketing}: {client.marketingConsent ? t.actions.yes : t.actions.no}
@@ -879,7 +938,7 @@ function ClientSheet({
         </button>
         <FieldError id="client-save-error" text={saveError} />
       </form>
-      {client ? <ClientSummary summary={client.summary} tag={tag} /> : null}
+      {client ? <ClientSummary summary={client.summary} tag={tag} day={day} /> : null}
       {client ? (
         <section className="section">
           <h3>{t.clients.visits}</h3>
@@ -893,13 +952,7 @@ function ClientSheet({
                     {v.serviceName} · {v.staffName}
                     <span className="muted"> · {t.appointment.status[v.status]}</span>
                   </span>
-                  <span className="muted">
-                    {new Intl.DateTimeFormat(tag, {
-                      day: 'numeric',
-                      month: 'short',
-                      year: 'numeric',
-                    }).format(new Date(v.start))}
-                  </span>
+                  <span className="muted">{visitDate(v.start, v.locationId)}</span>
                 </li>
               ))}
             </ul>
@@ -907,7 +960,7 @@ function ClientSheet({
         </section>
       ) : null}
       {client && client.products.purchases.length > 0 ? (
-        <ClientProducts products={client.products} tag={tag} />
+        <ClientProducts products={client.products} tag={tag} day={day} />
       ) : null}
       {client && can(session, 'manageSettings') ? (
         <ClientLoyalty orgId={orgId} customerId={client.id} />
@@ -916,7 +969,7 @@ function ClientSheet({
         <ClientGuard orgId={orgId} customerId={client.id} />
       ) : null}
       {client && !erasedOn && session.role === 'owner' ? (
-        <ClientPrivacy orgId={orgId} client={client} onErased={onSaved} />
+        <ClientPrivacy orgId={orgId} client={client} onErased={() => onSaved(true)} />
       ) : null}
     </Sheet>
   );
@@ -1035,22 +1088,24 @@ function ClientPrivacy({
  * Task 98: how the client comes — counted by the server over every visit the user may see; the
  * paid sum only for owners and managers (one line per currency of the salons).
  */
-function ClientSummary({ summary, tag }: { summary: CustomerDetail['summary']; tag: string }) {
+function ClientSummary({
+  summary,
+  tag,
+  day,
+}: {
+  summary: CustomerDetail['summary'];
+  tag: string;
+  day: (iso: string) => string;
+}) {
   const { t } = useI18n();
-  const day = (iso: string | null) =>
-    iso
-      ? new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short', year: 'numeric' }).format(
-          new Date(iso),
-        )
-      : '—';
   const tiles: [string, string | number][] = [
     [t.clients.summary.completed, summary.completed],
     [t.clients.summary.noShow, summary.noShow],
     [t.clients.summary.cancelledByClient, summary.cancelledByClient],
     [t.clients.summary.cancelledBySalon, summary.cancelledBySalon],
     [t.clients.summary.upcoming, summary.upcoming],
-    [t.clients.summary.firstVisit, day(summary.firstVisitAt)],
-    [t.clients.summary.lastVisit, day(summary.lastVisitAt)],
+    [t.clients.summary.firstVisit, summary.firstVisitAt ? day(summary.firstVisitAt) : '—'],
+    [t.clients.summary.lastVisit, summary.lastVisitAt ? day(summary.lastVisitAt) : '—'],
   ];
   // Task 250: "usually every N days" and when the client may come next.
   if (summary.rhythmDays && summary.lastVisitAt) {
@@ -1152,7 +1207,15 @@ function ClientSummary({ summary, tag }: { summary: CustomerDetail['summary']; t
  * Task 424: "Kupione produkty" — what the client bought at the visits the user may see (name and
  * price as at the sale), latest first, with what it came to in total.
  */
-function ClientProducts({ products, tag }: { products: CustomerDetail['products']; tag: string }) {
+function ClientProducts({
+  products,
+  tag,
+  day,
+}: {
+  products: CustomerDetail['products'];
+  tag: string;
+  day: (iso: string, appointmentId: string) => string;
+}) {
   const { t } = useI18n();
   const total = products.totals
     .map((p) => formatPrice(p.amountGrosze, p.currency, tag))
@@ -1169,13 +1232,7 @@ function ClientProducts({ products, tag }: { products: CustomerDetail['products'
                 : p.name}
               <span className="muted"> · {formatPrice(p.totalGrosze, p.currency, tag)}</span>
             </span>
-            <span className="muted">
-              {new Intl.DateTimeFormat(tag, {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-              }).format(new Date(p.start))}
-            </span>
+            <span className="muted">{day(p.start, p.appointmentId)}</span>
           </li>
         ))}
       </ul>

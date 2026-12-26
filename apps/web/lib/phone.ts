@@ -65,7 +65,7 @@ export function dialForTimeZone(timeZone: string): string {
 
 /** The country code a typed number starts with ("+380 50…" → "380"), the longest that fits. */
 export function dialOf(value: string): string | null {
-  const digits = value.replace(/[\s()-]/g, '');
+  const digits = value.replace(/[\s()-]/g, '').replace(/^00/, '+');
   if (!digits.startsWith('+')) return null;
   const match = DIAL_CODES.map((c) => c.dial)
     .filter((dial) => digits.startsWith(`+${dial}`))
@@ -76,9 +76,11 @@ export function dialOf(value: string): string | null {
 /** Puts another country code in front of a number, replacing the one it had. */
 export function withDial(value: string, dial: string): string {
   const current = dialOf(value);
-  const rest = current
-    ? value.replace(/^[\s()-]*\+/, '').slice(current.length)
-    : value.replace(/^[\s()-]*\+?/, '');
+  let rest = value.replace(/^[\s()-]*(?:\+|0[\s()-]*0)?/, '');
+  // dialOf ignores separators, so count actual code digits here too.
+  for (let i = 0; i < (current?.length ?? 0); i++) {
+    rest = rest.replace(/^[\s()-]*\d/, '');
+  }
   return `+${dial} ${rest.trimStart()}`;
 }
 
