@@ -167,6 +167,17 @@ async function myBonuses() {
 }
 
 describe('points past their date', () => {
+  it('does not count an old payment against credit issued later with an earlier deadline', async () => {
+    const jan = await client();
+    await saveProgram({ validityMonths: null });
+    await add(jan, 50);
+    await spend(jan, 40);
+    await saveProgram({ validityMonths: 1 });
+    await add(jan, 30);
+    expect((await expiry.run(inDays(32))).points).toBe(3000);
+    expect((await account(jan)).balance).toBe(10);
+  });
+
   it('leave the balance once, after what was spent', async () => {
     const jan = await client();
     await add(jan, 50);

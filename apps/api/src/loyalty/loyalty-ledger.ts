@@ -78,6 +78,81 @@ export interface PaidVisit {
   productGrosze?: number;
 }
 
+type Credit = { order: number; remaining: number; deadline: number; reversed: boolean };
+type Portion = { credit: Credit; amount: number };
+
+/**
+ * Reconstruct which grants funded each payment. A debit can only spend credits already
+ * issued at that point, earliest deadline first (oldest first on ties). A refund puts the
+ * same portions back with their original deadlines, without moving later payments.
+ */
+async function creditHistory(db: Prisma.TransactionClient, accountId: string) {
+  const entries = await db.loyaltyTransaction.findMany({
+    where: { accountId },
+    select: { id: true, type: true, points: true, expiresAt: true, reversesId: true },
+    // UUIDv7 is assigned at insertion under the account lock. PostgreSQL's now() is
+    // the transaction start, which can precede another writer that got the lock first.
+    orderBy: { id: 'asc' },
+  });
+  const credits = new Map<string, Credit>();
+  const payments = new Map<string, Portion[]>();
+  const active: Credit[] = [];
+  // Most credits arrive in deadline order. Insert restored credit back in its original place.
+  function activate(credit: Credit) {
+    let index = active.length;
+    while (index > 0) {
+      const previous = active[index - 1]!;
+      if (
+        previous.deadline < credit.deadline ||
+        (previous.deadline === credit.deadline && previous.order < credit.order)
+      )
+        break;
+      index--;
+    }
+    active.splice(index, 0, credit);
+  }
+
+  for (const entry of entries) {
+    const { id, type, points, expiresAt, reversesId } = entry;
+    if (type === 'reverse' && reversesId) {
+      const original = credits.get(reversesId);
+      if (original) {
+        original.remaining = Math.max(0, original.remaining + points);
+        original.reversed = true;
+      } else {
+        for (const { credit, amount } of payments.get(reversesId) ?? []) {
+          if (credit.reversed) continue;
+          if (!credit.remaining) activate(credit);
+          credit.remaining += amount;
+        }
+        payments.delete(reversesId);
+      }
+    } else if (points > 0) {
+      const credit = {
+        order: credits.size,
+        remaining: points,
+        deadline: expiresAt?.getTime() ?? Infinity,
+        reversed: false,
+      };
+      credits.set(id, credit);
+      activate(credit);
+    } else {
+      let needed = -points;
+      const portions: Portion[] = [];
+      while (needed > 0 && active.length) {
+        const credit = active[0]!;
+        const amount = Math.min(needed, credit.remaining);
+        if (type === 'redeem' && amount) portions.push({ credit, amount });
+        credit.remaining -= amount;
+        needed -= amount;
+        if (!credit.remaining) active.shift();
+      }
+      if (type === 'redeem') payments.set(id, portions);
+    }
+  }
+  return { credits, payments };
+}
+
 /**
  * The only code that changes loyalty balances. Always runs inside the caller's
  * transaction, together with the change of the visit itself, and locks the
@@ -199,23 +274,20 @@ export class LoyaltyLedger {
       include: { program: true },
     });
     if (!account || !account.balance) return none;
-    const expired = await this.dueBy(db, account.id, account.balance, new Date());
-    return bonusAllocation(
-      db,
-      visit,
-      account.program,
-      account.balance - account.reservedGrosze - expired,
-    );
+    const available = account.balance - account.reservedGrosze;
+    const expired = await this.dueBy(db, account.id, available, new Date());
+    return bonusAllocation(db, visit, account.program, available - expired);
   }
 
   /** Caller holds the appointment row. Only the authenticated client's salon account funds a hold. */
   async reserve(
     tx: Prisma.TransactionClient,
     visit: BonusVisit & { reservedBonusGrosze: number },
-    amount: number,
+    request: number | 'reprice',
   ) {
     const previous = visit.reservedBonusGrosze;
-    if (previous === amount) return;
+    if (previous === request) return;
+    let amount = request === 'reprice' ? previous : request;
     const program = await tx.loyaltyProgram.findUnique({
       where: { organizationId: visit.location.organizationId },
     });
@@ -229,13 +301,16 @@ export class LoyaltyLedger {
         program,
         account.balance + previous - expired,
       );
-      if (amount > allocation.service) throw notEnough();
+      if (request === 'reprice') amount = Math.min(previous, allocation.service);
+      else if (amount > allocation.service) throw notEnough();
+      if (amount === previous) return;
     }
     await tx.loyaltyAccount.update({
       where: { id: account.id },
       data: { reservedGrosze: { increment: amount - previous } },
     });
     await tx.appointment.update({ where: { id: visit.id }, data: { reservedBonusGrosze: amount } });
+    if (previous > amount) await this.expireDue(tx, account.id);
   }
 
   /** The visit got a new price: its reservation is cut to what may still pay for the service. */
@@ -245,10 +320,8 @@ export class LoyaltyLedger {
     price: Pick<BonusVisit, 'priceGrosze' | 'discountGrosze'>,
   ): Promise<void> {
     if (!visit.reservedBonusGrosze) return;
-    await this.settleReservation(tx, visit, false);
-    const repriced = { ...visit, ...price, reservedBonusGrosze: 0 };
-    const { service } = await this.allocationForVisit(tx, repriced);
-    await this.reserve(tx, repriced, Math.min(service, visit.reservedBonusGrosze));
+    // Releasing the whole hold first would expire even the part still owed for this visit.
+    await this.reserve(tx, { ...visit, ...price }, 'reprice');
   }
 
   /** A reservation is a promise at booking time, even if the program changes before the visit. */
@@ -276,17 +349,20 @@ export class LoyaltyLedger {
       where: { id: visit.id },
       data: { reservedBonusGrosze: 0, ...(spend ? { bonusServiceGrosze: amount } : {}) },
     });
-    if (spend)
-      await tx.loyaltyTransaction.create({
-        data: {
-          accountId: account.id,
-          appointmentId: visit.id,
-          type: 'redeem',
-          points: -amount,
-          balanceAfter: updated.balance,
-          dedupeKey: 'reservation:' + visit.id,
-        },
-      });
+    if (!spend) {
+      await this.expireDue(tx, account.id);
+      return;
+    }
+    await tx.loyaltyTransaction.create({
+      data: {
+        accountId: account.id,
+        appointmentId: visit.id,
+        type: 'redeem',
+        points: -amount,
+        balanceAfter: updated.balance,
+        dedupeKey: 'reservation:' + visit.id,
+      },
+    });
   }
 
   /** The caller already holds the visit lock. Reprice the quote under the salon account lock. */
@@ -330,20 +406,38 @@ export class LoyaltyLedger {
       where: { appointmentId, type: 'redeem', reversedBy: null },
     });
     if (!spend) return;
+    await this.restorePayment(tx, spend, actorUserId);
+  }
+
+  private async restorePayment(
+    tx: Prisma.TransactionClient,
+    spend: { id: string; accountId: string; appointmentId: string | null; points: number },
+    actorUserId: string,
+    note?: string,
+  ) {
+    await tx.$queryRaw`SELECT id FROM loyalty_account WHERE id = ${spend.accountId}::uuid FOR UPDATE`;
+    const { payments } = await creditHistory(tx, spend.accountId);
+    // If both visits were refunded, the original cashback no longer exists.
+    const cancelled = (payments.get(spend.id) ?? []).reduce(
+      (sum, part) => sum + (part.credit.reversed ? part.amount : 0),
+      0,
+    );
+    const points = -spend.points - cancelled;
     const updated = await tx.loyaltyAccount.update({
       where: { id: spend.accountId },
-      data: { balance: { increment: -spend.points } },
+      data: { balance: { increment: points } },
     });
     await tx.loyaltyTransaction.create({
       data: {
         accountId: spend.accountId,
-        appointmentId,
+        appointmentId: spend.appointmentId,
         type: 'reverse',
-        points: -spend.points,
+        points,
         balanceAfter: updated.balance,
         reversesId: spend.id,
         dedupeKey: `reverse:${spend.id}`,
         actorUserId,
+        note: note ?? null,
       },
     });
     await this.expireDue(tx, spend.accountId);
@@ -367,7 +461,8 @@ export class LoyaltyLedger {
     if (!earn) return 0;
     const [locked] = await tx.$queryRaw<{ balance: number }[]>`
       SELECT balance - reserved_grosze AS balance FROM loyalty_account WHERE id = ${earn.accountId}::uuid FOR UPDATE`;
-    const taken = Math.min(earn.points, locked?.balance ?? 0);
+    const { credits } = await creditHistory(tx, earn.accountId);
+    const taken = Math.min(credits.get(earn.id)?.remaining ?? 0, locked?.balance ?? 0);
     const updated = await tx.loyaltyAccount.update({
       where: { id: earn.accountId },
       data: { balance: { decrement: taken }, lifetimeEarned: { decrement: earn.points } },
@@ -384,7 +479,7 @@ export class LoyaltyLedger {
         actorUserId,
         note:
           taken < earn.points
-            ? `${earn.points - taken} of ${earn.points} were already spent and stay with the client`
+            ? `${earn.points - taken} of ${earn.points} were already spent, expired or reserved`
             : null,
       },
     });
@@ -466,24 +561,9 @@ export class LoyaltyLedger {
     if (!coupon.redeemTransactionId)
       return tx.loyaltyCoupon.findUniqueOrThrow({ where: { id: coupon.id } });
     const redeem = await tx.loyaltyTransaction.findUniqueOrThrow({
-      where: { id: coupon.redeemTransactionId },
+      where: { id: coupon.redeemTransactionId, accountId: coupon.accountId, type: 'redeem' },
     });
-    const updated = await tx.loyaltyAccount.update({
-      where: { id: coupon.accountId },
-      data: { balance: { increment: -redeem.points } },
-    });
-    await tx.loyaltyTransaction.create({
-      data: {
-        accountId: coupon.accountId,
-        type: 'reverse',
-        points: -redeem.points,
-        balanceAfter: updated.balance,
-        reversesId: redeem.id,
-        dedupeKey: `reverse:${redeem.id}`,
-        actorUserId,
-        note: `${coupon.name}: coupon cancelled`,
-      },
-    });
+    await this.restorePayment(tx, redeem, actorUserId, `${coupon.name}: coupon cancelled`);
     return tx.loyaltyCoupon.findUniqueOrThrow({ where: { id: coupon.id } });
   }
 
@@ -520,12 +600,7 @@ export class LoyaltyLedger {
     });
   }
 
-  /**
-   * Points past their date (task 10f). Spending always uses the points that expire first, so
-   * what is due now = points granted with a date already passed − everything spent − what
-   * expired before; never more than the balance. A taken-back visit's points are not counted
-   * (in the client's favour). Adds one "expire" entry; returns how many points expired.
-   */
+  /** Expire only unspent credit, leaving the amount promised to booked visits intact. */
   async expireDue(
     tx: Prisma.TransactionClient,
     accountId: string,
@@ -553,10 +628,7 @@ export class LoyaltyLedger {
     return due;
   }
 
-  /**
-   * How many points will have expired by `at` that have not expired yet: granted with a date up
-   * to `at` − spent − already expired, within the balance. Reads only; `expireDue` writes.
-   */
+  /** Cumulative unspent credit due by the given instant, capped at the available balance. */
   async dueBy(
     db: Prisma.TransactionClient,
     accountId: string,
@@ -564,27 +636,17 @@ export class LoyaltyLedger {
     at: Date,
   ): Promise<number> {
     if (balance <= 0) return 0;
-    const sum = async (where: Prisma.LoyaltyTransactionWhereInput): Promise<number> =>
-      (
-        await db.loyaltyTransaction.aggregate({
-          where: { accountId, ...where },
-          _sum: { points: true },
-        })
-      )._sum.points ?? 0;
-    const granted = await sum({
-      type: { in: ['earn', 'adjust'] },
-      points: { gt: 0 },
-      expiresAt: { lte: at },
-      reversedBy: { is: null },
+    const expired = await db.loyaltyTransaction.findFirst({
+      where: { accountId, expiresAt: { lte: at }, points: { gt: 0 } },
+      select: { id: true },
     });
-    if (granted <= 0) return 0;
-    const spent =
-      -(await sum({ type: 'redeem' })) -
-      (await sum({ type: 'adjust', points: { lt: 0 } })) -
-      // A cancelled coupon gave its points back.
-      (await sum({ type: 'reverse', reverses: { is: { type: 'redeem' } } }));
-    const expiredBefore = -(await sum({ type: 'expire' }));
-    return Math.max(0, Math.min(balance, granted - spent - expiredBefore));
+    if (!expired) return 0;
+    const { credits } = await creditHistory(db, accountId);
+    let due = 0;
+    for (const credit of credits.values()) {
+      if (credit.deadline <= at.getTime()) due += credit.remaining;
+    }
+    return Math.min(balance, due);
   }
 
   /** The client's account in the program, created on first use, with its row locked. */

@@ -313,6 +313,20 @@ describe('loyalty bonus rules', () => {
     expect(await paidVisit(kasiaId, lastWeekday(2))).toBe(100);
   });
 
+  it('counts Warsaw calendar days across midnight and both clock changes', async () => {
+    await putRules([{ name: 'Jutro', multiplier: 2, withinDays: 1 }]).expect(200);
+    const sameClient = (date: string, minute: number) => {
+      phone = 600_000_998;
+      return paidVisit(kasiaId, date, minute);
+    };
+    // Two calendar days even though less than 24 hours elapsed.
+    expect(await sameClient('2025-03-29', 23 * 60 + 20)).toBe(1000);
+    expect(await sameClient('2025-03-31', 5)).toBe(2000);
+    // One calendar day even though more than 48 hours elapsed.
+    expect(await sameClient('2025-10-25', 5)).toBe(3000);
+    expect(await sameClient('2025-10-26', 23 * 60 + 30)).toBe(5000);
+  });
+
   it('a client back within N days gets the rule; the previous visit must be paid', async () => {
     await putRules([{ name: 'Wróć w 3 tygodnie', multiplier: 2, withinDays: 21 }]).expect(200);
     const today = localToday(Date.now(), TZ);
