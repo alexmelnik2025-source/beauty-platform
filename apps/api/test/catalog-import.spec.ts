@@ -299,3 +299,68 @@ it('uses the handle even if a capacity has no separator and neither row has an E
     ]);
   }
 });
+
+it.each(['0720171984953', '0-720 171984953'])(
+  'keeps one offer when a new source key spells a UPC as %s',
+  async (code) => {
+    const upc = '720171984953';
+    const row = { ...item, barcode: upc, ean: upc };
+    expect((await run([row])).created).toBe(1);
+    const original = await ctx.prisma.product.findFirstOrThrow();
+    const alias = { ...row, key: 'other', barcode: code, ean: code };
+    expect((await run([alias])).created).toBe(0);
+    expect(await ctx.prisma.product.findMany()).toEqual([original]);
+    expect(await ctx.prisma.catalogProduct.count()).toBe(1);
+  },
+);
+
+it('shares a card between concurrent salon imports and refuses a foreign owner', async () => {
+  const second = await signUp(ctx, 'second@example.com');
+  const other = await createOrgWithLocation(ctx, second, 'Other');
+  const row = { ...item, ean: '96385074' };
+  const load = (as: string) =>
+    importCatalog(ctx.app, { items: [row] }, { location: other.slug, as, dryRun: false });
+  await expect(load(owner.email)).rejects.toThrow('владельцем');
+  expect(await ctx.prisma.product.count()).toBe(0);
+  expect(await ctx.prisma.catalogProduct.count()).toBe(0);
+  const results = await Promise.all([run([row]), load(second.email)]);
+  for (const result of results) expect(result).toMatchObject({ created: 1, skipped: [] });
+  const cards = await ctx.prisma.catalogProduct.findMany();
+  expect(cards).toHaveLength(1);
+  expect(await ctx.prisma.product.count({ where: { catalogProductId: cards[0]!.id } })).toBe(2);
+});
+
+it('keeps the photo on an identical reimport', async () => {
+  const bytes = await sharp({ create: { width: 40, height: 40, channels: 3, background: 'blue' } })
+    .png()
+    .toBuffer();
+  vi.spyOn(photos, 'fetchProductImage').mockResolvedValue({ bytes, type: 'image/png' });
+  const row = { ...item, image: 'https://cdn.shopify.com/photo.png' };
+  expect((await run([row])).created).toBe(1);
+  const first = await ctx.prisma.photo.findFirstOrThrow();
+  const product = await ctx.prisma.product.findFirstOrThrow();
+  const card = await ctx.prisma.catalogProduct.findFirstOrThrow();
+  expect((await run([row])).skipped).toEqual([]);
+  expect(await ctx.prisma.product.findFirstOrThrow()).toEqual(product);
+  expect(await ctx.prisma.catalogProduct.findFirstOrThrow()).toEqual(card);
+  expect((await ctx.prisma.photo.findFirstOrThrow()).id).toBe(first.id);
+
+  const manual = await ctx
+    .http()
+    .put(base + '/shop/catalog/' + card.id + '/photo')
+    .set(owner.auth)
+    .set('Content-Type', 'image/png')
+    .send(bytes)
+    .expect(200);
+  await ctx
+    .http()
+    .patch(base + '/shop/catalog/' + card.id)
+    .set(owner.auth)
+    .send({ name: 'Salon clay' })
+    .expect(200);
+  expect((await run([row])).skipped).toEqual([]);
+  expect(await ctx.prisma.catalogProduct.findMany()).toMatchObject([
+    { id: card.id, name: 'Salon clay' },
+  ]);
+  expect((await ctx.prisma.photo.findFirstOrThrow()).id).toBe(manual.body.id);
+});
