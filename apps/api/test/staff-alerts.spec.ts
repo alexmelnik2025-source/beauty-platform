@@ -9,7 +9,13 @@ import { pushMessage } from '../src/push/push-texts';
 import { StaffAlertsJobs } from '../src/staff-alerts/staff-alerts.jobs';
 import { STAFF_SYNC_FAILED } from '../src/staff-alerts/sync-failed-mail';
 import { at, dayAhead, deliverPush, drainNow, setUpSalon, type Salon } from './audit-notif-helpers';
-import { createTestApp, resetState, type SignedInUser, type TestContext } from './helpers';
+import {
+  createOrgWithLocation,
+  createTestApp,
+  resetState,
+  type SignedInUser,
+  type TestContext,
+} from './helpers';
 
 let ctx: TestContext;
 let salon: Salon;
@@ -87,6 +93,58 @@ async function settings(user: SignedInUser, body: Record<string, unknown>, statu
 }
 
 describe('settings', () => {
+  it('keeps settings separate across organizations and refuses a mismatched location', async () => {
+    const other = await createOrgWithLocation(ctx, salon.owner, 'Second');
+    const otherUrl = `/v1/organizations/${other.orgId}/locations/${other.locationId}/staff-alert-settings`;
+    const wrongUrl = `/v1/organizations/${salon.orgId}/locations/${other.locationId}/staff-alert-settings`;
+    await settings(salon.owner, { morningSummary: false });
+    await ctx
+      .http()
+      .put(otherUrl)
+      .set(salon.owner.auth)
+      .send({ version: 0, lowStock: false })
+      .expect(200);
+    await ctx.http().get(wrongUrl).set(salon.owner.auth).expect(404);
+    await ctx
+      .http()
+      .put(wrongUrl)
+      .set(salon.owner.auth)
+      .send({ version: 1, lowStock: true })
+      .expect(404);
+    const otherSettings = await ctx.http().get(otherUrl).set(salon.owner.auth).expect(200);
+    expect(otherSettings.body).toMatchObject({ morningSummary: true, lowStock: false, version: 1 });
+    const own = await ctx
+      .http()
+      .get(`${salon.base}/staff-alert-settings`)
+      .set(salon.owner.auth)
+      .expect(200);
+    expect(own.body).toMatchObject({ morningSummary: false, lowStock: true, version: 1 });
+  });
+
+  it('commits one complete edit per version, including concurrent first saves', async () => {
+    const url = `${salon.base}/staff-alert-settings`;
+    const edits = [
+      { morningSummary: false, awaitingApprovalHours: 3 },
+      { morningSummary: true, awaitingApprovalHours: 7 },
+    ];
+    for (const version of [0, 1]) {
+      const responses = await Promise.all(
+        edits.map((edit, i) =>
+          ctx
+            .http()
+            .put(url)
+            .set(i === 0 ? salon.owner.auth : salon.manager.auth)
+            .send({ version, ...edit }),
+        ),
+      );
+      expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+      const winner = responses.findIndex((r) => r.status === 200);
+      const current = await ctx.http().get(url).set(salon.owner.auth).expect(200);
+      expect(current.body).toMatchObject({ ...edits[winner], version: version + 1 });
+      expect(current.body).toEqual(responses[winner]!.body);
+    }
+  });
+
   it('everything is on until the salon saves; owners and managers change it, a specialist cannot', async () => {
     const res = await ctx
       .http()

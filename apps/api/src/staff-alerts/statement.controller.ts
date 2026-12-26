@@ -1,12 +1,22 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { CurrentAuth } from '../auth/decorators';
-import { notFound } from '../common/app-exception';
+import { AppException, notFound } from '../common/app-exception';
 import { ApiZodResponse, responseSchema } from '../common/openapi';
 import type { AuthContext, MembershipContext } from '../common/request-context';
 import { statementFieldsSchema } from '../common/system.responses';
 import { CurrentMembership, MembershipGuard } from '../organizations/membership.guard';
+import { LocationAccessService } from '../organizations/location-access.service';
+import { localToday } from '../scheduling/time';
 import { MonthlyReports } from './monthly';
 
 const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFound(what) });
@@ -20,7 +30,10 @@ export type StaffStatementResponse = z.infer<typeof staffStatementSchema>;
 @Controller('organizations/:orgId/locations/:locationId/my-statement')
 @UseGuards(MembershipGuard)
 export class StatementController {
-  constructor(private readonly monthly: MonthlyReports) {}
+  constructor(
+    private readonly monthly: MonthlyReports,
+    private readonly access: LocationAccessService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -31,13 +44,25 @@ export class StatementController {
   @ApiQuery({ name: 'month', description: 'YYYY-MM' })
   @ApiQuery({ name: 'staffId', required: false })
   @ApiZodResponse(staffStatementSchema)
-  get(
+  async get(
     @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', uuid('Location')) locationId: string,
     @Query('month') month: string,
     @Query('staffId') staffId?: string,
   ): Promise<StaffStatementResponse> {
-    return this.monthly.myStatement(m, auth.userId, locationId, String(month ?? ''), staffId);
+    const location = await this.access.readable(m, locationId);
+    const requested = String(month ?? '');
+    if (
+      /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) &&
+      requested > localToday(Date.now(), location.timezone).slice(0, 7)
+    ) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'VALIDATION_FAILED',
+        'month: cannot be in the future',
+      );
+    }
+    return this.monthly.myStatement(m, auth.userId, locationId, requested, staffId);
   }
 }
