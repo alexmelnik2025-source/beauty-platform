@@ -285,6 +285,8 @@ export function LoadingCards({ label }: { label: string }) {
       // Let the stable parent keep the gesture if data replaces these cards mid-swipe.
       pointerEvents="none"
       accessibilityLabel={label}
+      accessible
+      aria-busy={true}
       accessibilityRole="progressbar"
       accessibilityState={{ busy: true }}
       style={{ gap: 8 }}
