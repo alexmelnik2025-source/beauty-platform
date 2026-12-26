@@ -1,11 +1,12 @@
 import {
   useCallback,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ComponentRef,
+  type Dispatch,
   type RefObject,
+  type SetStateAction,
 } from 'react';
 import {
   ImageBackground,
@@ -29,20 +30,23 @@ import { timeIn, todayIn, type DayVisit } from './day';
 import { canRemoveBlock } from './blocks';
 import { CalendarGesture } from './CalendarGesture';
 import {
+  BUFFER,
   clock,
   freeRanges,
   gridEditRange,
   gridItems,
+  layoutLanes,
   minutes,
   overlaps,
+  placeSlot,
   visitConflicts,
   resizeEnd,
   salonStep,
-  selectRange,
   shiftStart,
   skippedMinutes,
   updateCalendarBlock,
   type GridItem,
+  type Lane,
   type Span,
   type CalendarAction,
   type CalendarSelection,
@@ -53,7 +57,7 @@ import { createProblem, mayAddVisits, mayMoveOrCancel } from './newVisit';
 import { gridScale } from './calendarLoad';
 import { gridEditCancelled } from './calendarGridWords';
 import { calendarVisit } from './calendarVisit';
-import { Button, colors, ErrorText } from './ui';
+import { Button, colors, ErrorText, Pressable } from './ui';
 import { CalendarColumnHeader, type useColumnHeaders } from './CalendarColumnHeader';
 import { CalendarNow, HourScale, NowLine } from './CalendarNowLine';
 import type { SalonChoice } from './screens/SalonsScreen';
@@ -64,7 +68,6 @@ type Props = {
   detailed?: boolean;
   headers?: ReturnType<typeof useColumnHeaders>;
   dayVisits?: ReadonlyMap<string, DayVisit>;
-  viewport: CalendarViewport;
   calendar: Calendar;
   date: string;
   salon: SalonChoice;
@@ -83,12 +86,17 @@ type Props = {
   refresh: () => Promise<void>;
   lock: (value: boolean) => void;
 };
+/** Height of the time inside a lifted block with its border, before the phone's text size. */
+const SLOT_TEXT = 17;
+const WHOLE: Lane = { index: 0, count: 1 };
 type GridEdit = Span & {
   item: GridItem;
   staffId: string;
   resize: boolean;
   saving: boolean;
 };
+/** The block lifted by a hold on free time. `menu` is open after the finger is released. */
+type HeldSlot = Span & { staffId: string; column: number; menu: boolean };
 const label = (s: Span) => clock(s.start) + '–' + clock(s.end);
 
 function latestRows<T extends { id: string; version: number }>(rows: T[], saved: Map<string, T>) {
@@ -127,6 +135,7 @@ function CalendarColumns(props: Props) {
   const dimensions = useWindowDimensions();
   const [width, setWidth] = useState(dimensions.width);
   const [edit, setEdit] = useState<GridEdit | null>(null);
+  const [slot, setSlot] = useState<HeldSlot | null>(null);
   const [locked, setLocked] = useState(false);
   const lift = (next: GridEdit | null) => {
     setEdit((prev) =>
@@ -146,7 +155,10 @@ function CalendarColumns(props: Props) {
   const lockScroll = useCallback(
     (value: boolean) => {
       setLocked(value);
-      if (!value) setEdit((current) => (current?.saving ? current : null));
+      if (!value) {
+        setEdit((current) => (current?.saving ? current : null));
+        setSlot((current) => (current?.menu ? current : null));
+      }
       lock(value);
     },
     [lock],
@@ -157,16 +169,24 @@ function CalendarColumns(props: Props) {
       calendar.staff.length || salon.role === 'staff'
         ? calendar.staff
         : [{ id: '', displayName: t.blocks.wholeSalon, days: [] }];
+    const step = salonStep(calendar.location.slotStepMinutes);
+    const skipped = skippedMinutes(date, calendar.location.timezone);
     return staff
       .filter((s) => (salon.role !== 'staff' || s.id === mine) && (!filter || s.id === filter))
-      .map((person) => ({
-        person,
-        items: gridItems(calendar, date, person.id, t.blocks.title, t.touch.absence),
-        shifts: (person.days.find((d) => d.date === date)?.intervals ?? []).map((i) => ({
+      .map((person) => {
+        const items = gridItems(calendar, date, person.id, t.blocks.title, t.touch.absence);
+        const shifts = (person.days.find((d) => d.date === date)?.intervals ?? []).map((i) => ({
           start: minutes(i.start),
           end: minutes(i.end),
-        })),
-      }));
+        }));
+        return {
+          person,
+          items,
+          shifts,
+          lanes: layoutLanes(items),
+          gaps: freeRanges(shifts, skipped ? [...items, skipped] : items, step),
+        };
+      });
   }, [calendar, date, salon.role, mine, filter, t]);
   const [picked, setPicked] = useState<string>();
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -255,12 +275,14 @@ function CalendarColumns(props: Props) {
           nestedScrollEnabled
         >
           {width > 0 &&
-            visible.map(({ person, items, shifts }, index) => (
+            visible.map(({ person, items, shifts, gaps, lanes }, index) => (
               <View
                 key={date + person.id}
                 testID={'calendar-column-' + person.id}
                 style={{
                   width: columnWidth,
+                  // Keep the shadow of the lifted block above the next column.
+                  zIndex: slot?.staffId === person.id ? 1 : undefined,
                 }}
               >
                 <CalendarColumnHeader
@@ -309,8 +331,12 @@ function CalendarColumns(props: Props) {
                   destination={(index) => visible[index]}
                   edit={edit}
                   lift={lift}
+                  slot={slot}
+                  setSlot={setSlot}
                   items={items}
                   shifts={shifts}
+                  gaps={gaps}
+                  lanes={lanes}
                   begin={begin}
                   finish={finish}
                   scale={scale}
@@ -328,12 +354,18 @@ function StaffGrid(
     person: Calendar['staff'][number];
     column: number;
     columnWidth: number;
-    destination: (index: number) => { person: { id: string }; items: GridItem[] } | undefined;
+    destination: (
+      index: number,
+    ) => { person: { id: string }; items: GridItem[]; gaps: Span[] } | undefined;
     edit: GridEdit | null;
     saveVisit: (visit: Calendar['appointments'][number]) => void;
     saveBlock: (block: TimeBlock) => void;
     lift: (edit: GridEdit | null) => void;
+    slot: HeldSlot | null;
+    setSlot: Dispatch<SetStateAction<HeldSlot | null>>;
     shifts: Span[];
+    gaps: Span[];
+    lanes: Map<GridItem, Lane>;
     items: GridItem[];
     begin: number;
     finish: number;
@@ -352,7 +384,9 @@ function StaffGrid(
     lock,
     shifts,
     items,
+    gaps,
     edit,
+    setSlot,
     begin,
     finish,
     scale,
@@ -360,34 +394,8 @@ function StaffGrid(
   const step = salonStep(calendar.location.slotStepMinutes);
   const timezone = calendar.location.timezone;
   const skipped = useMemo(() => skippedMinutes(date, timezone), [date, timezone]);
-  const gaps = useMemo(
-    () => freeRanges(shifts, skipped ? [...items, skipped] : items, step),
-    [shifts, items, skipped, step],
-  );
-  const [preview, setPreview] = useState<(Span & { menuAt?: number }) | null>(null);
-  const track = useRef<ComponentRef<typeof View>>(null);
-  const [menuHeight, setMenuHeight] = useState(0);
-  const [menuTop, setMenuTop] = useState<number>();
-  const { height, width, fontScale } = useWindowDimensions();
-  const menuAt = preview?.menuAt;
-  const { viewport } = props;
-  useLayoutEffect(() => {
-    if (menuAt === undefined || !menuHeight) return;
-    let active = true;
-    viewport.current?.measureInWindow((_, viewportY, _width, viewportHeight) => {
-      track.current?.measureInWindow((_, trackY) => {
-        if (!active) return;
-        const top = viewportY - trackY;
-        const bottom = top + viewportHeight;
-        const below = menuAt + 8;
-        const preferred = below + menuHeight <= bottom ? below : menuAt - menuHeight - 8;
-        setMenuTop(Math.max(top, Math.min(preferred, bottom - menuHeight)));
-      });
-    });
-    return () => {
-      active = false;
-    };
-  }, [menuAt, menuHeight, viewport, height, width, fontScale]);
+  const { fontScale } = useWindowDimensions();
+  const slot = props.slot?.staffId === person.id ? props.slot : null;
   const [failure, setFailure] = useState<{ at: number; message: string } | null>(null);
   const [pending, setPending] = useState(false);
   const writing = useRef(false);
@@ -398,7 +406,8 @@ function StaffGrid(
     staffId: person.id,
   });
   const canVisit = !!rights && mayAddVisits(rights, props.mine);
-  const canBlock = canRemoveBlock({ staffId: person.id }, targets);
+  const mayBlock = (staffId: string) => canRemoveBlock({ staffId }, targets);
+  const canBlock = mayBlock(person.id);
   async function act(action: CalendarAction, span: Span, block?: TimeBlock) {
     if (writing.current) return;
     writing.current = true;
@@ -406,7 +415,7 @@ function StaffGrid(
     setFailure(null);
     try {
       await props.onAction(action, selection(span), block);
-      setPreview(null);
+      setSlot(null);
     } catch (e) {
       setFailure({
         at: span.start,
@@ -420,17 +429,38 @@ function StaffGrid(
       setPending(false);
     }
   }
-  function mark(gap: Span, y: number, delta: number, menu: boolean) {
-    if (writing.current || edit?.saving || (!canVisit && !canBlock && salon.role === 'staff'))
-      return;
-    const anchor = gap.start + y / scale;
+  /** Lift a block at the held place, then carry it whole with the finger. */
+  function hold(gap: Span, y: number, dy: number, x: number, menu: boolean) {
+    if (writing.current || edit?.saving) return;
+    const lifted = placeSlot([gap], gap.start + y / scale, step);
+    if (!lifted) return;
     setFailure(null);
-    const cursor = anchor + delta / scale;
-    const endPoint = Math.max(gap.start, Math.min(cursor, gap.end));
-    setPreview({
-      ...selectRange(anchor, cursor, step, gap),
-      menuAt: menu ? (endPoint - begin) * scale : undefined,
+    // A slight drift during a hold must not move the block.
+    const start = lifted.start + (Math.abs(dy) <= 4 ? 0 : dy / scale);
+    const over = props.column + Math.floor(x / props.columnWidth);
+    setSlot((current) => {
+      // Over a column that cannot take the block, it stays in the last one that could.
+      for (const column of [over, current?.column ?? props.column, props.column]) {
+        const target = props.destination(column);
+        if (!target) continue;
+        const staffId = target.person.id;
+        if (!canVisit && salon.role === 'staff' && !mayBlock(staffId)) continue;
+        const span = placeSlot(target.gaps, start, step);
+        if (!span) continue;
+        return current?.staffId === staffId &&
+          current.start === span.start &&
+          current.end === span.end &&
+          current.menu === menu
+          ? current
+          : { ...span, staffId, column, menu };
+      }
+      return null;
     });
+  }
+  function closeMenu() {
+    if (writing.current) return;
+    setFailure(null);
+    setSlot(null);
   }
   const dragging = useRef(false);
   function cancelEdit(item: GridItem) {
@@ -462,7 +492,7 @@ function StaffGrid(
           ? { start: item.start, end: resizeEnd(item, dy / scale, step) }
           : shiftStart(item, Math.round((item.start + dy / scale) / step) * step);
     setFailure(null);
-    setPreview(null);
+    setSlot(null);
     if (!released) {
       props.lift({ ...next, item, staffId, resize, saving: false });
       return;
@@ -494,8 +524,7 @@ function StaffGrid(
     const conflict = item.visit
       ? visitConflicts(calendar, item.visit, range.end, range.start, staffId)
       : destination.some(
-          (other) =>
-            other.id !== item.id && other.id !== item.id + '-buffer' && overlaps(next, other),
+          (other) => other.id !== item.id && other.id !== item.id + BUFFER && overlaps(next, other),
         );
     if (conflict) {
       fail(t.touch.overlap);
@@ -556,44 +585,10 @@ function StaffGrid(
       setPending(false);
     }
   }
-  const menu = preview?.menuAt !== undefined && (
-    <>
-      {canVisit && (
-        <Button
-          compact
-          kind="link"
-          label={t.touch.visit}
-          disabled={pending}
-          onPress={() => act('visit', preview)}
-        />
-      )}
-      {canBlock && (
-        <Button
-          compact
-          kind="link"
-          label={t.blocks.add}
-          disabled={pending}
-          onPress={() => act('block', preview)}
-        />
-      )}
-      {salon.role !== 'staff' && (
-        <Button
-          compact
-          kind="link"
-          label={t.touch.absence}
-          disabled={pending}
-          onPress={() => act('absence', preview)}
-        />
-      )}
-      <Button
-        compact
-        kind="link"
-        label={t.blocks.cancel}
-        disabled={pending}
-        onPress={() => setPreview(null)}
-      />
-    </>
-  );
+  const choices: { action: CalendarAction; label: string }[] = [];
+  if (canVisit) choices.push({ action: 'visit', label: t.touch.visit });
+  if (canBlock) choices.push({ action: 'block', label: t.blocks.add });
+  if (salon.role !== 'staff') choices.push({ action: 'absence', label: t.touch.absence });
   // Keep the source responder mounted while the finger crosses into another column.
   const destination =
     edit && (edit.staffId === person.id || (edit.item.block && !edit.item.block.staffId));
@@ -602,8 +597,6 @@ function StaffGrid(
   if (finish < begin) return <Text>{t.day.nobodyWorks}</Text>;
   return (
     <View
-      ref={track}
-      collapsable={false}
       style={[styles.track, { height: (finish - begin) * scale }]}
       accessibilityLabel={t.touch.grid}
     >
@@ -650,9 +643,9 @@ function StaffGrid(
             label={t.touch.free + ' ' + label(gap)}
             testID={'free-' + clock(gap.start)}
             onLock={lock}
-            onCancel={() => setPreview(null)}
-            onTap={(y) => mark(gap, y, 0, true)}
-            onDrag={(y, dy, end) => mark(gap, y, dy, end)}
+            onCancel={() => setSlot(null)}
+            onTap={(y) => hold(gap, y, 0, 0, true)}
+            onDrag={(y, dy, end, x) => hold(gap, y, dy, x, end)}
           >
             <View />
           </CalendarGesture>
@@ -663,8 +656,14 @@ function StaffGrid(
         const hidden = !!active && !destination;
         const span = hidden ? item : (active ?? item);
         const moving = active && !hidden && !active.resize && !active.saving;
+        // A lifted card takes the whole column, like any card without an overlap.
+        const lane = (active && !hidden ? undefined : props.lanes.get(item)) ?? WHOLE;
+        const itemWidth = props.columnWidth / lane.count;
+        // The gesture reports x from the left edge of this card, not of the column.
+        const inset = props.lanes.get(item) ?? WHOLE;
+        const left = (inset.index * props.columnWidth) / inset.count;
         const itemHeight = (span.end - span.start) * scale;
-        if (edit?.item.visit && item.id === edit.item.id + '-buffer') return null;
+        if (edit?.item.visit && item.id === edit.item.id + BUFFER) return null;
         const mayEditBlock = !!item.block && canRemoveBlock(item.block, targets);
         const editable =
           item.whole &&
@@ -700,16 +699,19 @@ function StaffGrid(
             <Text
               style={[
                 styles.itemText,
-                props.columnWidth < 100 && styles.compactTime,
+                itemWidth < 100 && styles.compactTime,
                 current && styles.light,
               ]}
               numberOfLines={1}
             >
-              {visit || active
-                ? label(span)
-                : clock(span.start) +
-                  ' · ' +
-                  (item.block && props.dayVisits ? t.day.blocked : item.title)}
+              {itemWidth < 64 * fontScale
+                ? // A shared column has room for the start only. The spoken label keeps the rest.
+                  clock(span.start)
+                : visit || active
+                  ? label(span)
+                  : clock(span.start) +
+                    ' · ' +
+                    (item.block && props.dayVisits ? t.day.blocked : item.title)}
             </Text>
             {active && !visit && (
               <Text style={styles.itemText} numberOfLines={1}>
@@ -747,9 +749,13 @@ function StaffGrid(
               styles.item,
               appearance?.style,
               moving && styles.lifted,
+              // A card held over blocked time stays above it.
+              active && !hidden && { zIndex: 2 },
               hidden && { opacity: 0 },
               {
-                left: 0,
+                left: lane.index * itemWidth,
+                right: undefined,
+                width: itemWidth,
                 top: (span.start - begin) * scale,
                 height: Math.max(2, itemHeight),
                 minHeight: moving ? contentHeight * fontScale : undefined,
@@ -768,7 +774,7 @@ function StaffGrid(
                 onCancel={() => cancelEdit(item)}
                 onTap={tap}
                 onDrag={(_, dy, end, x) => {
-                  if (editable) drag(item, false, dy, end, x);
+                  if (editable) drag(item, false, dy, end, left + x);
                 }}
               >
                 {itemText}
@@ -796,48 +802,77 @@ function StaffGrid(
         );
       })}
       <NowLine begin={begin} finish={finish} scale={scale} />
-      {preview && (
+      {slot && (
         <View
+          testID="calendar-slot"
           pointerEvents="none"
           style={[
             styles.lane,
-            styles.preview,
+            styles.lifted,
+            styles.slot,
             {
-              left: 0,
-              top: (preview.start - begin) * scale,
-              height: (preview.end - preview.start) * scale,
+              // A short range at the end of the day still leaves room for its time.
+              top: Math.min(
+                (slot.start - begin) * scale,
+                (finish - begin) * scale - SLOT_TEXT * fontScale,
+              ),
+              height: (slot.end - slot.start) * scale,
+              minHeight: SLOT_TEXT * fontScale,
             },
           ]}
         >
-          <Text style={styles.range}>{label(preview)}</Text>
+          <Text numberOfLines={1} style={styles.slotTime}>
+            {label(slot)}
+          </Text>
         </View>
       )}
-      {menu &&
-        (props.detailed ? (
-          <View
-            onLayout={(event) => setMenuHeight(event.nativeEvent.layout.height)}
-            style={[
-              styles.popup,
-              { top: menuTop ?? menuAt, opacity: menuTop === undefined ? 0 : 1 },
-            ]}
-            accessibilityLabel={t.touch.free}
-          >
-            {menu}
-          </View>
-        ) : (
-          <Modal transparent onRequestClose={() => setPreview(null)}>
-            <View style={styles.backdrop}>
-              <View style={styles.sheet}>
-                <Text style={styles.name}>
-                  {person.displayName} · {preview && label(preview)}
-                </Text>
-                {menu}
-                {failure && <ErrorText>{failure.message}</ErrorText>}
+      {slot?.menu && (
+        <Modal transparent onRequestClose={closeMenu}>
+          <View style={styles.backdrop}>
+            <View
+              testID="slot-menu"
+              style={styles.menu}
+              accessibilityViewIsModal
+              onAccessibilityEscape={closeMenu}
+            >
+              <Text style={styles.menuTitle}>
+                {person.displayName} · {label(slot)}
+              </Text>
+              {choices.map(({ action, label }) => (
+                <View key={action} style={styles.menuRow}>
+                  <Button
+                    kind="link"
+                    label={label}
+                    disabled={pending}
+                    onPress={() => act(action, slot)}
+                  />
+                </View>
+              ))}
+              <View style={styles.menuRow}>
+                <Button
+                  kind="link"
+                  label={t.blocks.cancel}
+                  disabled={pending}
+                  onPress={closeMenu}
+                />
               </View>
+              {failure && (
+                <View style={[styles.menuRow, { padding: 12 }]}>
+                  <ErrorText>{failure.message}</ErrorText>
+                </View>
+              )}
             </View>
-          </Modal>
-        ))}
-      {failure && (
+            {/* Behind the card, but after it in order: focus starts at the first action. */}
+            <Pressable
+              accessible={false}
+              testID="slot-menu-backdrop"
+              style={StyleSheet.absoluteFill}
+              onPress={closeMenu}
+            />
+          </View>
+        </Modal>
+      )}
+      {failure && !slot?.menu && (
         <View style={[styles.popup, { top: (failure.at - begin) * scale }]}>
           <ErrorText>{failure.message}</ErrorText>
           <Button compact kind="link" label={t.visit.close} onPress={() => setFailure(null)} />
@@ -908,21 +943,44 @@ const styles = StyleSheet.create({
     zIndex: 2,
     boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
   },
-  preview: {
+  slot: {
+    borderRadius: 5,
     borderStyle: 'dashed',
-    borderWidth: 2,
-    borderColor: colors.accent,
-    backgroundColor: 'rgba(120,120,120,0.12)',
-  },
-  range: { alignSelf: 'flex-start', backgroundColor: colors.card, fontWeight: '700' },
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
-  sheet: {
+    borderWidth: 1,
+    borderColor: colors.ink,
     backgroundColor: colors.card,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    padding: 16,
-    gap: 4,
   },
+  slotTime: {
+    color: colors.ink,
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: '700',
+    paddingHorizontal: 2,
+    paddingTop: 1,
+  },
+  backdrop: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  menu: {
+    zIndex: 1,
+    width: '100%',
+    maxWidth: 280,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: colors.card,
+  },
+  menuTitle: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    textAlign: 'center',
+    color: colors.muted,
+  },
+  menuRow: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   popup: {
     position: 'absolute',
     zIndex: 5,

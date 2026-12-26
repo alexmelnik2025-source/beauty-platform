@@ -15,6 +15,9 @@ export type GridItem = Span & {
   whole: boolean;
 };
 
+/** Suffix of the row for the cleanup time that follows a visit. */
+export const BUFFER = '-buffer';
+
 export function minutes(clock: string) {
   const [h, m] = clock.split(':').map(Number);
   return h! * 60 + m!;
@@ -57,13 +60,27 @@ export function visitConflicts(
     false
   );
 }
-export function selectRange(anchor: number, cursor: number, step: number, free: Span): Span {
-  const snap = (n: number) => Math.round(n / step) * step;
-  const point = Math.max(free.start, Math.min(free.end - step, snap(anchor)));
-  const other = Math.max(free.start, Math.min(free.end, snap(cursor)));
-  if (other === point)
-    return { start: point, end: Math.min(free.end, point + (cursor === anchor ? 60 : step)) };
-  return { start: Math.min(point, other), end: Math.max(point, other) };
+/** Length of the block that a hold on a free place lifts. */
+const SLOT_MINUTES = 60;
+/**
+ * Keep the new block inside one free range: the one under `start`, else the nearest (the earlier
+ * of two equally near). A range shorter than the block shortens it.
+ */
+export function placeSlot(gaps: Span[], start: number, step: number): Span | null {
+  const at = Math.round(start / step) * step;
+  let best: Span | null = null;
+  let nearest = Infinity;
+  for (const gap of gaps) {
+    // The end is exclusive, so the last start in a range is one step before it.
+    const distance = Math.max(gap.start - at, at - (gap.end - step), 0);
+    if (distance >= nearest) continue;
+    nearest = distance;
+    best = gap;
+  }
+  if (!best) return null;
+  const length = Math.min(SLOT_MINUTES, best.end - best.start);
+  const from = Math.max(best.start, Math.min(best.end - length, at));
+  return { start: from, end: from + length };
 }
 export function shiftStart(span: Span, start: number): Span {
   const duration = span.end - span.start;
@@ -179,7 +196,7 @@ export function gridItems(
     });
     if (Date.parse(visit.blockedUntil) > Date.parse(visit.end))
       add(visit.end, visit.blockedUntil, {
-        id: visit.id + '-buffer',
+        id: visit.id + BUFFER,
         title: blockLabel,
         kind: 'busy',
       });
@@ -198,6 +215,57 @@ export function gridItems(
       add(off.start, off.end, { id: off.id, title: absenceLabel, kind: 'busy' });
   }
   return items;
+}
+
+export type Lane = { index: number; count: number };
+/**
+ * Overlapping items share the column in equal lanes, blocked time first and visits after it.
+ * The cleanup buffer stays in the lane of its visit. The order of `items` does not change.
+ */
+export function layoutLanes<T extends Pick<GridItem, 'id' | 'kind' | 'visit'> & Span>(items: T[]) {
+  const lanes = new Map<T, Lane>();
+  const units: (Span & { items: T[]; right: boolean })[] = [];
+  const owner = (item: T) =>
+    item.id.endsWith(BUFFER)
+      ? items.find((o) => o.visit && o.id + BUFFER === item.id && o.end === item.start)
+      : undefined;
+  for (const item of items) {
+    if (owner(item)) continue;
+    const buffer = items.find((other) => owner(other) === item);
+    units.push({
+      start: item.start,
+      end: buffer?.end ?? item.end,
+      items: buffer ? [item, buffer] : [item],
+      right: !!item.visit || item.id.endsWith(BUFFER),
+    });
+  }
+  units.sort((a, b) => a.start - b.start || b.end - a.end);
+  let group: typeof units = [];
+  let until = -Infinity;
+  function close() {
+    const placed: { item: T; index: number }[] = [];
+    let count = 0;
+    for (const right of [false, true]) {
+      const ends: number[] = [];
+      for (const unit of group) {
+        if (unit.right !== right) continue;
+        const free = ends.findIndex((end) => end <= unit.start);
+        const index = free < 0 ? ends.length : free;
+        ends[index] = unit.end;
+        for (const item of unit.items) placed.push({ item, index: count + index });
+      }
+      count += ends.length;
+    }
+    for (const { item, index } of placed) lanes.set(item, { index, count });
+    group = [];
+  }
+  for (const unit of units) {
+    if (unit.start >= until) close();
+    group.push(unit);
+    until = Math.max(until, unit.end);
+  }
+  close();
+  return lanes;
 }
 
 /** Gaps are exclusive at the end. Merge overlapping busy ranges before offering a start. */

@@ -5,8 +5,8 @@ import {
   freeRanges,
   gridEditRange,
   gridItems,
+  placeSlot,
   resizeEnd,
-  selectRange,
   shiftStart,
   skippedMinutes,
 } from '../src/calendarTouch';
@@ -56,11 +56,14 @@ it.each([5, 10, 15])(
   },
 );
 
-it.each([5, 10, 15])('keeps a release outside the last %i-minute slot on the same day', (step) => {
-  const [last] = freeRanges([{ start: 0, end: 1440 }], [{ start: 0, end: 1440 - step }], step);
-  for (const cursor of [-50, 1440 - step, 1500]) {
-    expect(selectRange(1439, cursor, step, last!)).toEqual({ start: 1440 - step, end: 1440 });
-  }
+it.each([5, 10, 15, 30])('keeps a %i-minute step block inside the same day', (step) => {
+  const day = [{ start: 0, end: 1440 }];
+  for (const start of [-50, 0]) expect(placeSlot(day, start, step)).toEqual({ start: 0, end: 60 });
+  for (const start of [1380, 1439, 1500])
+    expect(placeSlot(day, start, step)).toEqual({ start: 1380, end: 1440 });
+  const last = freeRanges(day, [{ start: 0, end: 1440 - step }], step);
+  for (const start of [-50, 1440 - step, 1439, 1500])
+    expect(placeSlot(last, start, step)).toEqual({ start: 1440 - step, end: 1440 });
 });
 
 it('treats local midnight as an exclusive end and clips an overnight block on both dates', () => {
@@ -83,6 +86,10 @@ it('excludes the spring gap from free slots in Warsaw and preserves valid times 
     { start: 90, end: 120 },
     { start: 180, end: 210 },
   ]);
+  const day = freeRanges([{ start: 0, end: 360 }], [gap!], 15);
+  expect(placeSlot(day, 105, 15)).toEqual({ start: 60, end: 120 });
+  expect(placeSlot(day, 135, 15)).toEqual({ start: 60, end: 120 });
+  expect(placeSlot(day, 165, 15)).toEqual({ start: 180, end: 240 });
   expect(project(date, date + 'T01:45:00+01:00', date + 'T03:15:00+02:00')).toEqual([
     ['01:45', '03:15', false],
   ]);

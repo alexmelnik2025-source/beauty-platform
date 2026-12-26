@@ -662,7 +662,6 @@ export function DayScreen(props: {
         headers={headers}
         detailed={!!staffId || !canBrowseSalon || cal.staff.length === 1}
         dayVisits={weekOpen ? undefined : dayVisitsById}
-        viewport={calendarViewport}
         calendar={cal}
         date={day}
         salon={salon}
