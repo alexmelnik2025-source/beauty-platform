@@ -103,7 +103,7 @@ export function ClientsScreen(props: {
   const submitted = useRef('');
   const pendingSearch = useRef(false);
   const saving = useRef(false);
-  const uncertain = useRef<NewCustomer | null>(null);
+  const creation = useRef<{ payload: string; key: string; uncertain: Set<string> } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   /** Task 332: the new client being written, what to fix, and a client already there. */
   const [adding, setAdding] = useFormDraft<ContactsForm | null>('clients.adding', null);
@@ -344,13 +344,21 @@ export function ClientsScreen(props: {
       ...checked.body,
       ...(allowDuplicatePhone ? { allowDuplicatePhone: true } : {}),
     };
+    const payload = JSON.stringify(checked.body);
+    if (creation.current?.payload !== payload) {
+      creation.current = {
+        payload,
+        key: `client-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+        uncertain: new Set(),
+      };
+    }
+    // The duplicate warning offers two different POST bodies for the same form.
+    const attempt = creation.current;
+    const key = allowDuplicatePhone ? attempt.key + '-shared' : attempt.key;
     try {
-      const recovered =
-        uncertain.current && JSON.stringify(uncertain.current) === JSON.stringify(body)
-          ? await findCreated(body)
-          : undefined;
-      const created = recovered ?? (await api.createCustomer(salon.orgId, body));
-      uncertain.current = null;
+      const recovered = attempt.uncertain.has(key) ? await findCreated(body) : undefined;
+      const created = recovered ?? (await api.createCustomer(salon.orgId, body, key));
+      creation.current = null;
       setFormOpen(false);
       setAdding(null);
       setExists(null);
@@ -358,7 +366,7 @@ export function ClientsScreen(props: {
       dirty.current = true;
       setOpenId(created.id);
     } catch (e) {
-      if (e instanceof OfflineError) uncertain.current = body;
+      if (e instanceof OfflineError) attempt.uncertain.add(key);
       const there = existingClient(e);
       const problem = contactFieldProblem(e);
       if (there) setExists(there);
@@ -445,6 +453,18 @@ export function ClientsScreen(props: {
     [adding, setAdding, addProblem, exists],
   );
 
+  const onErased = useCallback(() => {
+    // Drop the previous page and its retry before refreshing with an empty query.
+    pages.cancel();
+    pendingSearch.current = false;
+    setList(null);
+    setQuery('');
+    setSearched('');
+    submitted.current = '';
+    dirty.current = false;
+    setRevision((value) => value + 1);
+  }, [pages]);
+
   if (openId) {
     return (
       <ClientScreen
@@ -456,6 +476,7 @@ export function ClientsScreen(props: {
         reads={reads}
         initialClient={list?.find((row) => row.id === openId)}
         onWrite={markDirty}
+        onErased={onErased}
         timeZone={props.timeZone}
         notice={notice}
         onBack={() => {
@@ -595,7 +616,7 @@ export function ClientsScreen(props: {
               disabled={addBusy}
               label={t.clientCard.cancel}
               onPress={() => {
-                uncertain.current = null;
+                creation.current = null;
                 setFormOpen(false);
                 setAdding(null);
                 setExists(null);

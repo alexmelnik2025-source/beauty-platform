@@ -186,6 +186,7 @@ export function ClientScreen(props: {
   initialClient?: Pick<CustomerDetail, 'name' | 'version'>;
   reads?: Reads;
   onWrite?: () => void;
+  onErased?: () => void;
   onBack: () => void;
 }) {
   const { api, t, salon, id, onBack } = props;
@@ -215,10 +216,19 @@ export function ClientScreen(props: {
   /** Task 333: the name, phone, email and language being changed, and what to fix. */
   const [contacts, setContacts] = useFormDraft<ContactsForm | null>(`client.${id}.contacts`, null);
   const clearClientDrafts = useClearFormDraft(`client.${id}.`);
+  const erased = useRef(false);
+  const notifyErased = useCallback(() => {
+    if (erased.current) return;
+    erased.current = true;
+    props.onErased?.();
+  }, [props.onErased]);
   // Another device may have erased this client since the draft was saved.
   useEffect(() => {
-    if (client?.anonymizedAt) clearClientDrafts();
-  }, [client?.anonymizedAt, clearClientDrafts]);
+    if (client?.anonymizedAt) {
+      clearClientDrafts();
+      notifyErased();
+    }
+  }, [client?.anonymizedAt, clearClientDrafts, notifyErased]);
   const [contactsError, setContactsError] = useState('');
   const [contactsProblem, setContactsProblem] = useState<ClientProblem | null>(null);
   const [duplicate, setDuplicate] = useState<ReturnType<typeof existingClient>>(null);
@@ -474,8 +484,9 @@ export function ClientScreen(props: {
     setPrivacyNote(null);
     try {
       const result = await api.anonymizeCustomer(salon.orgId, id, client.version);
-      if (!mounted.current) return;
       clearClientDrafts();
+      notifyErased();
+      if (!mounted.current) return;
       setClient(null);
       setError('');
       setInfo(fill(t.clientPrivacy.erased, { n: String(result.visitsKept) }));
