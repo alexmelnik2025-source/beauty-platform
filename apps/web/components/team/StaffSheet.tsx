@@ -3,6 +3,7 @@ import { PortfolioEditor } from '@/components/ProfileImages';
 
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, newIdempotencyKey } from '@/lib/api';
+import { todayIn } from '@/lib/time';
 import { useSubmitLock } from '@/lib/submit-lock';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { PHOTO_ACCEPT, shrinkPhoto, STAFF_PHOTO_SIDE } from '@/lib/photos';
@@ -80,6 +81,7 @@ export function StaffSheet({
     serviceIds: staff?.serviceIds ?? services.filter((s) => s.active).map((s) => s.id),
   });
   const [week, setWeek] = useState<Interval[][] | null>(staff ? null : defaultWeek());
+  const weekEdited = useRef(false);
   const [timeOff, setTimeOff] = useState<TimeOff[]>([]);
   const [absence, setAbsence] = useState({ start: '', end: '', note: '' });
   const [specials, setSpecials] = useState<SpecialDay[]>([]);
@@ -142,12 +144,15 @@ export function StaffSheet({
       ),
       api<TimeOff[]>(`${base}/staff/${staff.id}/time-off`),
     ]);
-    setWeek(
-      Array.from(
-        { length: 7 },
-        (_, i) => hours.weekly.find((d) => d.weekday === i + 1)?.intervals ?? [],
-      ),
-    );
+    // Refreshing overrides or time off must not replace unsaved weekly edits.
+    if (!weekEdited.current) {
+      setWeek(
+        Array.from(
+          { length: 7 },
+          (_, i) => hours.weekly.find((d) => d.weekday === i + 1)?.intervals ?? [],
+        ),
+      );
+    }
     setSpecials(hours.overrides);
     setTimeOff(off);
   }, [base, staff]);
@@ -172,6 +177,18 @@ export function StaffSheet({
           found[`${day}.${i}`] = { field: 'end', text: t.onboarding.fieldRequired };
         else if (interval.end <= interval.start) {
           found[`${day}.${i}`] = { field: 'end', text: t.team.specialBadTime };
+        } else if (
+          intervals
+            .slice(0, i)
+            .some(
+              (other) =>
+                other.start &&
+                other.start < other.end &&
+                interval.start < other.end &&
+                other.start < interval.end,
+            )
+        ) {
+          found[`${day}.${i}`] = { field: 'start', text: t.team.hoursOverlap };
         }
       }),
     );
@@ -269,7 +286,7 @@ export function StaffSheet({
     setSpecialNote('');
     const found: DayProblems = {};
     if (!special.date) found.date = t.onboarding.fieldRequired;
-    else if (special.date < today()) found.date = t.errors.IN_THE_PAST;
+    else if (special.date < todayIn(location.timezone)) found.date = t.errors.IN_THE_PAST;
     if (!special.start) found.start = t.onboarding.fieldRequired;
     if (!special.end) found.end = t.onboarding.fieldRequired;
     else if (special.start && special.end <= special.start) found.end = t.team.specialBadTime;
@@ -347,6 +364,7 @@ export function StaffSheet({
   }
 
   const setDay = (day: number, intervals: Interval[]) => {
+    weekEdited.current = true;
     setWeek((w) => w && w.map((d, i) => (i === day ? intervals : d)));
     // Task 698: the day's intervals changed (or moved up) — their errors go away.
     if (Object.keys(hoursProblems).some((key) => key.startsWith(`${day}.`))) {
@@ -644,7 +662,7 @@ export function StaffSheet({
                 <input
                   type="date"
                   required
-                  min={today()}
+                  min={todayIn(location.timezone)}
                   name="date"
                   value={special.date}
                   {...invalid(specialProblems, 'date', 'special')}
@@ -841,7 +859,6 @@ function defaultWeek(): Interval[][] {
   return Array.from({ length: 7 }, (_, i) => (i < 5 ? [{ start: '09:00', end: '18:00' }] : []));
 }
 
-/** Today in this browser, YYYY-MM-DD — special days start from today (task 336). */
 type DayField = 'date' | 'start' | 'end';
 /** Task 823: a refused action — `ADD` for the add form, else the date / absence id removed. */
 type RowError = { key: string; text: string };
@@ -867,8 +884,4 @@ function invalid(problems: DayProblems, field: DayField, form: 'special' | 'abse
     'aria-invalid': problems[field] ? true : undefined,
     'aria-describedby': problems[field] ? `${form}-${field}-error` : undefined,
   };
-}
-
-function today(): string {
-  return new Intl.DateTimeFormat('en-CA').format(new Date());
 }

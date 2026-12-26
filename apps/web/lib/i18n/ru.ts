@@ -1601,6 +1601,7 @@ export const ru: Dict = {
     specialSave: 'Сохранить особый день',
     specialSaved: 'Особый день сохранён.',
     specialRemoved: 'Обычные часы этого дня возвращены.',
+    hoursOverlap: 'Рабочие интервалы пересекаются.',
     specialBadTime: 'Время «До» должно быть позже «От».',
     account: 'Аккаунт',
     linked: 'Есть аккаунт: {email}',

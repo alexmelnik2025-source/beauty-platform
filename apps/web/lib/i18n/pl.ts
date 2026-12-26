@@ -1593,6 +1593,7 @@ export const pl = {
     specialSave: 'Zapisz dzień specjalny',
     specialSaved: 'Dzień specjalny zapisany.',
     specialRemoved: 'Przywrócono zwykłe godziny tego dnia.',
+    hoursOverlap: 'Godziny pracy nakładają się.',
     specialBadTime: 'Godzina „Do” musi być późniejsza niż „Od”.',
     account: 'Konto',
     linked: 'Ma konto: {email}',

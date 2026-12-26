@@ -1599,6 +1599,7 @@ export const en: Dict = {
     specialSave: 'Save the special day',
     specialSaved: 'Special day saved.',
     specialRemoved: 'The usual hours of that day are back.',
+    hoursOverlap: 'Working hours overlap.',
     specialBadTime: '“To” must be later than “From”.',
     account: 'Account',
     linked: 'Has an account: {email}',

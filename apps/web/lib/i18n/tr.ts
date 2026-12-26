@@ -7,6 +7,7 @@ import type { Dict } from './pl';
  */
 export const tr: Dict = {
   ...en,
+  team: { ...en.team, hoursOverlap: 'Çalışma saatleri çakışıyor.' },
   salonCountry: {
     location: 'Salonun ülkesi',
     company: 'Şirketin kayıtlı olduğu ülke',
