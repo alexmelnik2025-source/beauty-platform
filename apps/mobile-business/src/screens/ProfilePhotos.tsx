@@ -268,7 +268,9 @@ export function ServiceImage({
   );
 }
 
-export function Portfolio(props: Props & { staffId: string; editable: boolean }) {
+type PortfolioProps = Props & { staffId: string; editable: boolean; serviceIds?: string[] };
+
+export function Portfolio(props: PortfolioProps) {
   const [open, setOpen] = useState(false);
   return (
     <Card>
@@ -288,13 +290,7 @@ export function Portfolio(props: Props & { staffId: string; editable: boolean })
   );
 }
 
-function PortfolioGallery({
-  api,
-  t,
-  salon,
-  staffId,
-  editable,
-}: Props & { staffId: string; editable: boolean }) {
+function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: PortfolioProps) {
   const [rows, setRows] = useState<PortfolioPhotos | null>(null);
   const [services, setServices] = useState<ServiceList | null>(null);
   const [service, setService] = useState('');
@@ -338,9 +334,12 @@ function PortfolioGallery({
       active = false;
     };
   }, [api, salon, staffId, attempt, t]);
+  // Refresh assignments after a profile save without remounting the upload form.
+  const assignments = JSON.stringify(serviceIds);
   useEffect(() => {
     if (!editable) return;
     let active = true;
+    setServices(null);
     setServiceError('');
     api
       .services(salon.orgId, salon.locationId)
@@ -353,7 +352,7 @@ function PortfolioGallery({
     return () => {
       active = false;
     };
-  }, [api, salon, staffId, editable, serviceAttempt, t]);
+  }, [api, salon, staffId, editable, assignments, serviceAttempt, t]);
   const chosen = services?.find((s) => s.id === service) ?? services?.[0];
   const args = [salon.orgId, salon.locationId, staffId] as const;
   async function add(file: Upload) {

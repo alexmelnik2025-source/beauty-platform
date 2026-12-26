@@ -251,6 +251,7 @@ export function StaffProfileSection(props: {
 
   /** Task 339: a square photo from the gallery replaces the old one. */
   async function pickPhoto() {
+    setRemovingPhoto(false);
     setError('');
     setInfo('');
     const signal = lifetime.current?.signal;
@@ -328,6 +329,7 @@ export function StaffProfileSection(props: {
     );
 
   const offered = services?.filter((s) => s.active);
+  const assignedCount = offered?.filter((s) => staff.serviceIds.includes(s.id)).length;
   const specialtyText = [
     ...staff.specialties.map((c) => p.names[c]),
     ...(staff.customSpecialty ? [staff.customSpecialty] : []),
@@ -344,6 +346,7 @@ export function StaffProfileSection(props: {
         salon={salon}
         t={t}
         staffId={staffId}
+        serviceIds={staff.serviceIds}
         editable={salon.role !== 'staff' || !!props.ownProfile}
       />
       {error ? <ErrorText>{error}</ErrorText> : null}
@@ -405,10 +408,10 @@ export function StaffProfileSection(props: {
             ) : null}
             <Text style={styles.value}>{specialtyText || p.noSpecialty}</Text>
             <Text style={styles.muted}>{staff.bio ?? p.noBio}</Text>
-            {!offered ? null : staff.serviceIds.length > 0 ? (
+            {!offered ? null : assignedCount ? (
               <Text style={styles.muted}>
                 {fill(p.servicesCount, {
-                  count: String(staff.serviceIds.length),
+                  count: String(assignedCount),
                   all: String(offered.length),
                 })}
               </Text>
