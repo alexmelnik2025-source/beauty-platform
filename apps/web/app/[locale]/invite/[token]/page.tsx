@@ -35,6 +35,7 @@ export default function InvitePage() {
   /** Task 658: a wrong or expired code, under the code field; typing takes it away. */
   const [codeError, setCodeError] = useState('');
 
+  const [signedInFor, setSignedInFor] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [loadError, setLoadError] = useState<unknown>();
   useEffect(() => {
@@ -43,6 +44,11 @@ export default function InvitePage() {
       const p = await api<Preview>(`/v1/invitations/${token}`, { auth: false });
       if (cancelled) return;
       setPreview(p);
+      // A successful sign-in alone does not mean this invitation was still pending.
+      if (signedInFor === token && p.status === 'accepted') {
+        setState('joined');
+        return;
+      }
       if (p.status !== 'pending') {
         setState('invalid');
         return;
@@ -61,7 +67,7 @@ export default function InvitePage() {
     return () => {
       cancelled = true;
     };
-  }, [token, attempt]);
+  }, [token, attempt, signedInFor]);
 
   async function accept() {
     setBusy(true);
@@ -116,7 +122,8 @@ export default function InvitePage() {
         body: { email: preview.email, code: code.trim(), clientType: 'web', locale },
       });
       setAccessToken(res.accessToken);
-      setState('joined');
+      setState('loading');
+      setSignedInFor(token);
     } catch (err) {
       if (err instanceof ApiError && CODE_ERRORS.has(err.code)) setCodeError(errorText(t, err));
       else setError({ on: 'accept', text: errorText(t, err) });

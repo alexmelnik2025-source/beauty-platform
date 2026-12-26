@@ -265,6 +265,7 @@ export const pl = {
     SMS_UNAVAILABLE: 'Kod przez SMS jest teraz niedostępny. Wybierz e-mail.',
   },
   auth: {
+    confirmEmail: 'Potwierdź adres e-mail',
     loginTitle: 'Panel salonu',
     loginLead: 'Kalendarz, klienci i rezerwacje online w jednym miejscu.',
     email: 'E-mail',

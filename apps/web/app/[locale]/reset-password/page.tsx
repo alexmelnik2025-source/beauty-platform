@@ -34,7 +34,7 @@ export default function ResetPasswordPage() {
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!token) return;
+    if (!token || busy) return;
     setSaveError('');
     const own: Partial<Record<Field, string>> = {};
     if (!password) own.password = t.onboarding.fieldRequired;
@@ -109,6 +109,7 @@ export default function ResetPasswordPage() {
               type="password"
               name="password"
               autoComplete="new-password"
+              readOnly={busy}
               minLength={10}
               required
               value={password}
@@ -127,6 +128,7 @@ export default function ResetPasswordPage() {
               type="password"
               name="repeat"
               autoComplete="new-password"
+              readOnly={busy}
               required
               value={repeat}
               {...invalid('repeat')}
@@ -146,6 +148,9 @@ export default function ResetPasswordPage() {
             {t.auth.resetSave}
           </button>
           <FieldError id="reset-save-error" text={saveError} />
+          {saveError ? (
+            <Link href={`/${locale}/forgot-password`}>{t.auth.requestNewLink}</Link>
+          ) : null}
         </form>
       ) : null}
     </AuthPage>
