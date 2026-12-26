@@ -34,6 +34,8 @@ export interface BookingWindow {
 export interface ComputeOptions {
   /** Ignore this appointment's own time (used when moving it). */
   excludeAppointmentId?: string;
+  /** Time blocks do not count (a visit already under a block changes its length). */
+  ignoreBlocks?: boolean;
   /** Step between start times; defaults to the location's slot step. */
   stepMinutes?: number;
   now?: number;
@@ -297,7 +299,7 @@ export class AvailabilityService {
         ...appointments
           .filter((a) => a.staffId === staffId)
           .map((a) => ({ start: a.startAt.getTime(), end: a.blockedUntil.getTime() })),
-        ...blocks
+        ...(options.ignoreBlocks ? [] : blocks)
           .filter((b) => b.staffId === staffId || b.staffId === null)
           .map((b) => ({ start: b.startAt.getTime(), end: b.endAt.getTime() })),
       ];

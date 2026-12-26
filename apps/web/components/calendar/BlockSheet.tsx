@@ -25,6 +25,7 @@ export function ReservationSheet({
   staffList,
   draft,
   block,
+  conflict = null,
   onClose,
   onSaved,
   onCheckCalendar,
@@ -34,6 +35,8 @@ export function ReservationSheet({
   staffList: Staff[];
   draft: Draft;
   block?: TimeBlock;
+  /** The block was stretched over visits in the calendar: ask at once. */
+  conflict?: { count?: number } | null;
   onClose: () => void;
   onSaved: (date: string) => void;
   onCheckCalendar?: (date: string) => void;
@@ -76,12 +79,20 @@ export function ReservationSheet({
       ? (block.staffId ?? '')
       : ((allowedStaff.find((s) => s.id === draft.staffId) ?? allowedStaff[0])?.id ?? ''),
   );
+  const mayCheckVisits =
+    manager ||
+    session.permissions.viewAllAppointments ||
+    staffList.find((s) => s.id === staffId)?.userId === session.me.user.id;
   const [reason, setReason] = useState(block?.reason ?? '');
   const [repeat, setRepeat] = useState(false);
   const [weeks, setWeeks] = useState(8);
   const [skipped, setSkipped] = useState<TimeBlockSeries | null>(null);
   const [wholeDay, setWholeDay] = useState(false);
   const [confirm, setConfirm] = useState<'one' | 'series' | null>(null);
+  // "There are visits here": the time is blocked over them only after this warning.
+  const [visits, setVisits] = useState(conflict);
+  // Exactly what was agreed to; a retry after a lost answer repeats it, any change asks again.
+  const agreed = useRef('');
   const [problem, setProblem] = useState<{ at: string; text: string } | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const { busy, lock, unlock } = useSubmitLock();
@@ -111,8 +122,9 @@ export function ReservationSheet({
         ?.focus();
     });
   }
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  async function save(e?: FormEvent) {
+    e?.preventDefault();
+    const anyway = !e;
     if (!editable || skipped) return;
     if (!start.date) return fail('start', t.onboarding.fieldRequired);
     if (!wholeDay && !end.date) return fail('end', t.onboarding.fieldRequired);
@@ -126,6 +138,10 @@ export function ReservationSheet({
     if (!staffId && (!manager || absence)) return fail('staff', t.onboarding.fieldRequired);
     if (!lock()) return;
     setProblem(null);
+    setVisits(null);
+    const content = JSON.stringify([from, until, wholeDay, staffId, reason, repeat && weeks]);
+    if (anyway) agreed.current = content;
+    const allow = agreed.current === content;
     try {
       if (absence) {
         const local = (m: Moment) => m.date + 'T' + minutesToClock(m.minute);
@@ -136,6 +152,7 @@ export function ReservationSheet({
             start: wholeDay ? start.date + 'T00:00' : local(start),
             end: wholeDay ? addDays(start.date, 1) + 'T00:00' : local(end),
             note: reason || undefined,
+            ...(mayCheckVisits && !allow ? { checkAppointments: true } : {}),
           },
         });
       } else {
@@ -143,6 +160,7 @@ export function ReservationSheet({
           staffId: staffId || null,
           start: new Date(from).toISOString(),
           end: new Date(until).toISOString(),
+          ...(allow ? { allowAppointments: true } : {}),
         };
         if (block)
           await api(`${base}/time-blocks/${block.id}`, {
@@ -169,6 +187,10 @@ export function ReservationSheet({
       onSaved(start.date);
     } catch (err) {
       if (!block && failed(err, start.date)) return;
+      if (err instanceof ApiError && err.code === 'APPOINTMENTS_IN_THE_WAY') {
+        setVisits({ count: err.affectedCount });
+        return;
+      }
       setProblem({ at: 'save', text: calendarErrorText(t, err) });
     } finally {
       unlock();
@@ -256,7 +278,7 @@ export function ReservationSheet({
         <fieldset
           className="form"
           style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
-          disabled={!editable || busy || !!skipped}
+          disabled={!editable || busy || !!skipped || !!visits}
         >
           {absence && (
             <label className="check">
@@ -366,7 +388,27 @@ export function ReservationSheet({
             </label>
           )}
         </fieldset>
-        {skipped ? (
+        {visits && !busy ? (
+          <div className="note stack" role="alertdialog" aria-labelledby="block-visits">
+            <strong id="block-visits">{t.reservation.visitsTitle}</strong>
+            <p>
+              {visits.count
+                ? fill(t.reservation.visitsText, { count: String(visits.count) })
+                : t.reservation.visitsTextUnknown}
+            </p>
+            <button type="button" className="btn" onClick={() => void save()}>
+              {t.reservation.blockAnyway}
+            </button>
+            <button
+              type="button"
+              className="btn btn--quiet"
+              autoFocus
+              onClick={() => setVisits(null)}
+            >
+              {t.reservation.goBack}
+            </button>
+          </div>
+        ) : skipped ? (
           <div className="note" role="status">
             {fill(t.appointment.skippedWeeks, {
               count: String(skipped.items.length),

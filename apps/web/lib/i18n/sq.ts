@@ -104,6 +104,11 @@ export const sq: Dict = {
     irreversible: 'Ky veprim nuk mund të zhbëhet.',
     resize: 'Ndrysho orën e përfundimit',
     wholeDay: 'Gjithë ditën',
+    visitsTitle: 'Këtu ka tashmë takime',
+    visitsText: 'Takime në këtë kohë: {count}. Do të mbeten në kalendar pa ndryshime.',
+    visitsTextUnknown: 'Në këtë kohë ka takime. Do të mbeten në kalendar pa ndryshime.',
+    blockAnyway: 'Blloko gjithsesi',
+    goBack: 'Kthehu',
   },
   reminders: {
     birthday: 'Ditëlindja e klientit',

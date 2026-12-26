@@ -103,6 +103,11 @@ export const tr: Dict = {
     irreversible: 'Bu işlem geri alınamaz.',
     resize: 'Bitiş saatini değiştir',
     wholeDay: 'Tüm gün',
+    visitsTitle: 'Burada zaten randevular var',
+    visitsText: 'Bu saatlerdeki randevu sayısı: {count}. Takvimde değişmeden kalacaklar.',
+    visitsTextUnknown: 'Bu saatlerde randevular var. Takvimde değişmeden kalacaklar.',
+    blockAnyway: 'Yine de engelle',
+    goBack: 'Geri',
   },
   reminders: {
     birthday: 'Müşterinin doğum günü',

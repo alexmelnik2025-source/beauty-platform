@@ -247,8 +247,8 @@ test('changing the end date clears a block overlap and resubmits the corrected r
   await reason.fill('Szkolenie');
   const save = button(page, pl.blocks.save);
   await doubleTap(save);
-  await expect(end).toHaveAccessibleDescription('! ' + pl.blocks.inTheWay);
-  await expectAuditTextFits(end.getByRole('alert'));
+  await expectAuditTextFits(page.getByText(pl.blocks.visitsTextUnknown, { exact: true }));
+  await button(page, pl.blocks.goBack).click();
   await button(page, pl.touch.end + ' · ' + pl.schedule.earlier).click();
   await expect(end).toHaveAttribute('aria-invalid', 'false');
   await expect(end.getByRole('alert')).toHaveCount(0);

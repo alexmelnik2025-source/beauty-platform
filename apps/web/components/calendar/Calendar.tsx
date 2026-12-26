@@ -145,6 +145,8 @@ export function Calendar() {
     return wanted && /^[0-9a-f-]{36}$/i.test(wanted) ? wanted : null;
   });
   const [openBlock, setOpenBlock] = useState<TimeBlock | null>(null);
+  // A block stretched over visits opens with its new end and the question "block anyway?".
+  const [conflict, setConflict] = useState<{ count?: number } | null>(null);
   const [draft, setDraft] = useState<NewItemDraft | null>(null);
   const [absence, setAbsence] = useState<Omit<NewItemDraft, 'kind'> | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -874,13 +876,21 @@ export function Calendar() {
                           }
                           name={b.reason || t.calendar.blocked}
                           save={async (minute) => {
-                            await api(`${base}/time-blocks/${b.id}`, {
-                              method: 'PATCH',
-                              body: {
-                                version: b.version,
-                                end: new Date(zonedToInstant(day, minute, tz)).toISOString(),
-                              },
-                            });
+                            const end = new Date(zonedToInstant(day, minute, tz)).toISOString();
+                            try {
+                              await api(`${base}/time-blocks/${b.id}`, {
+                                method: 'PATCH',
+                                body: { version: b.version, end },
+                              });
+                            } catch (err) {
+                              if (
+                                !(err instanceof ApiError) ||
+                                err.code !== 'APPOINTMENTS_IN_THE_WAY'
+                              )
+                                throw err;
+                              setConflict({ count: err.affectedCount });
+                              setOpenBlock({ ...b, end });
+                            }
                           }}
                           refresh={() => currentLoad.current(true)}
                         >
@@ -889,7 +899,10 @@ export function Calendar() {
                               type="button"
                               className="block"
                               style={{ top, height }}
-                              onClick={() => setOpenBlock(b)}
+                              onClick={() => {
+                                setConflict(null);
+                                setOpenBlock(b);
+                              }}
                             >
                               {b.reason ?? t.calendar.blocked}
                               {b.staffId === null ? ' · ' + t.calendar.wholeSalon : ''}
@@ -1113,6 +1126,7 @@ export function Calendar() {
       {openBlock && (
         <ReservationSheet
           block={openBlock}
+          conflict={conflict}
           draft={{ ...toLocal(openBlock.start, tz), staffId: openBlock.staffId, kind: 'block' }}
           base={base}
           staffList={staffList}

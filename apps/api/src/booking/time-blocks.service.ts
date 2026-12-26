@@ -20,6 +20,13 @@ const fiveMinuteInstant = z.iso
   .transform((value) => Date.parse(value))
   .refine((ms) => ms % (5 * MINUTE_MS) === 0, 'must be on a 5-minute mark');
 
+const allowAppointments = z
+  .boolean()
+  .optional()
+  .describe(
+    'Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).',
+  );
+
 /** Same range rules as the appointment list: local dates, at most 42 days. */
 export const listBlocksSchema = listAppointmentsSchema;
 export type ListBlocksQuery = z.infer<typeof listBlocksSchema>;
@@ -36,6 +43,7 @@ export const createBlockSchema = z
     start: fiveMinuteInstant,
     end: fiveMinuteInstant,
     reason: z.string().trim().max(200).optional(),
+    allowAppointments,
   })
   .refine(blockRange, 'end must be after start, at most 31 days later');
 export type CreateBlockInput = z.infer<typeof createBlockSchema>;
@@ -48,6 +56,7 @@ export const createBlockSeriesSchema = z
     end: fiveMinuteInstant,
     reason: z.string().trim().max(200).optional(),
     weeks: z.number().int().min(2).max(26),
+    allowAppointments,
   })
   .refine(
     (b) => b.start < b.end && b.end - b.start <= 24 * 60 * MINUTE_MS,
@@ -62,25 +71,29 @@ export const updateBlockSchema = z
     start: fiveMinuteInstant.optional(),
     end: fiveMinuteInstant.optional(),
     reason: z.string().trim().max(200).nullable().optional(),
+    allowAppointments,
   })
   .refine(blockRange, 'end must be after start, at most 31 days later');
 export type UpdateBlockInput = z.infer<typeof updateBlockSchema>;
 
 export type { TimeBlockResponse, TimeBlockSeriesResponse } from './booking.responses';
 
-const appointmentsInTheWay = (ids: string[]): AppException =>
+/** `count` is left out when the person may not see the visits. */
+const appointmentsInTheWay = (ids: string[], count: number | null): AppException =>
   new AppException(
     HttpStatus.CONFLICT,
     'APPOINTMENTS_IN_THE_WAY',
     'There are appointments in this time. Move or cancel them first',
-    ids.map((id) => ({ path: 'appointmentId', message: id })),
+    ids.slice(0, 20).map((id) => ({ path: 'appointmentId', message: id })),
+    count === null ? undefined : { affectedCount: count },
   );
 
 /**
  * Time blocks in the calendar. Owners and managers: any staff member or the whole
  * location. Staff: only their own time, and only with the blockOwnTime permission.
- * A block never overlaps a live appointment, and an appointment never lands on a
- * block (AppointmentWriter checks blocks under the same locks).
+ * A block covers live appointments only with `allowAppointments` (the person was warned);
+ * they stay as they are. An appointment never lands on a block (AppointmentWriter checks
+ * blocks under the same locks).
  */
 @Injectable()
 export class TimeBlocksService {
@@ -121,8 +134,13 @@ export class TimeBlocksService {
   ): Promise<TimeBlockResponse> {
     const location = await this.access.readable(m, locationId);
     await this.assertMayBlock(m, userId, locationId, input.staffId);
+    const mayCount = await this.maySeeVisits(m, userId, locationId, input.staffId);
     const block = await this.prisma.$transaction(async (tx) => {
-      await this.lockAndCheck(tx, location, input.staffId, input.start, input.end);
+      await this.lock(tx, location, input.staffId);
+      if (!input.allowAppointments) {
+        const ids = await this.inTheWay(tx, location, input.staffId, input.start, input.end);
+        if (ids.length > 0) throw appointmentsInTheWay(ids, mayCount ? ids.length : null);
+      }
       return tx.timeBlock.create({
         data: {
           locationId,
@@ -140,7 +158,8 @@ export class TimeBlocksService {
   /**
    * The same local time every week for `weeks` weeks (summer/winter time is followed). Weeks
    * where appointments are already in the way are left free and listed in skippedDates; when no
-   * week is free, nothing is made (409 APPOINTMENTS_IN_THE_WAY).
+   * week is free, nothing is made (409 APPOINTMENTS_IN_THE_WAY). With `allowAppointments` every
+   * week is blocked.
    */
   async createSeries(
     m: MembershipContext,
@@ -150,6 +169,7 @@ export class TimeBlocksService {
   ): Promise<TimeBlockSeriesResponse> {
     const location = await this.access.readable(m, locationId);
     await this.assertMayBlock(m, userId, locationId, input.staffId);
+    const mayCount = await this.maySeeVisits(m, userId, locationId, input.staffId);
     const tz = location.timezone;
     const first = instantToLocal(input.start, tz);
     const duration = input.end - input.start;
@@ -159,12 +179,16 @@ export class TimeBlocksService {
       await this.lock(tx, location, input.staffId);
       const made: TimeBlock[] = [];
       let firstInTheWay: string[] = [];
+      let affected = 0;
       for (let week = 0; week < input.weeks; week++) {
         const date = addDays(first.date, 7 * week);
         const start = week === 0 ? input.start : zonedToInstant(date, first.minute, tz);
         const end = start + duration;
-        const inTheWay = await this.inTheWay(tx, location, input.staffId, start, end);
+        const inTheWay = input.allowAppointments
+          ? []
+          : await this.inTheWay(tx, location, input.staffId, start, end);
         if (inTheWay.length > 0) {
+          affected += inTheWay.length;
           skippedDates.push(date);
           if (firstInTheWay.length === 0) firstInTheWay = inTheWay;
           continue;
@@ -183,7 +207,7 @@ export class TimeBlocksService {
           }),
         );
       }
-      if (made.length === 0) throw appointmentsInTheWay(firstInTheWay);
+      if (made.length === 0) throw appointmentsInTheWay(firstInTheWay, mayCount ? affected : null);
       return made;
     });
     return { seriesId, items: blocks.map((b) => toResponse(b, location)), skippedDates };
@@ -243,8 +267,14 @@ export class TimeBlocksService {
     if (!blockRange({ start, end })) {
       throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'end must be after start');
     }
+    const mayCount = await this.maySeeVisits(m, userId, locationId, staffId);
     const block = await this.prisma.$transaction(async (tx) => {
-      await this.lockAndCheck(tx, location, staffId, start, end);
+      await this.lock(tx, location, staffId);
+      if (!input.allowAppointments) {
+        // Visits this block already covers were agreed to before: only new ones are in the way.
+        const ids = await this.inTheWay(tx, location, staffId, start, end, current);
+        if (ids.length > 0) throw appointmentsInTheWay(ids, mayCount ? ids.length : null);
+      }
       const result = await tx.timeBlock.updateMany({
         where: { id: blockId, version: input.version, deletedAt: null },
         data: {
@@ -280,19 +310,6 @@ export class TimeBlocksService {
 
   // ── Helpers ───────────────────────────────────────────
 
-  /** Takes the calendar locks, then refuses if a live appointment is in the way. */
-  private async lockAndCheck(
-    tx: Prisma.TransactionClient,
-    location: Location,
-    staffId: string | null,
-    start: number,
-    end: number,
-  ): Promise<void> {
-    await this.lock(tx, location, staffId);
-    const inTheWay = await this.inTheWay(tx, location, staffId, start, end);
-    if (inTheWay.length > 0) throw appointmentsInTheWay(inTheWay);
-  }
-
   /** The staff member's calendar lock, or the whole location's for a location-wide block. */
   private async lock(
     tx: Prisma.TransactionClient,
@@ -317,6 +334,7 @@ export class TimeBlocksService {
     staffId: string | null,
     start: number,
     end: number,
+    covering?: Pick<TimeBlock, 'staffId' | 'startAt' | 'endAt'>,
   ): Promise<string[]> {
     const rows = await tx.appointment.findMany({
       where: {
@@ -328,10 +346,18 @@ export class TimeBlocksService {
           { status: { in: BUSY_STATUSES } },
           { status: 'held', holdExpiresAt: { gt: new Date() } },
         ],
+        ...(covering
+          ? {
+              NOT: {
+                ...(covering.staffId ? { staffId: covering.staffId } : {}),
+                startAt: { lt: covering.endAt },
+                blockedUntil: { gt: covering.startAt },
+              },
+            }
+          : {}),
       },
       select: { id: true },
       orderBy: { startAt: 'asc' },
-      take: 20,
     });
     return rows.map((a) => a.id);
   }
@@ -352,6 +378,17 @@ export class TimeBlocksService {
   ): Promise<string[] | null> {
     if (m.role !== 'staff' || m.permissions.viewAllAppointments) return null;
     return this.ownStaffIds(userId, locationId);
+  }
+
+  /** The same visits the person sees in the calendar: how many are in the way is no secret. */
+  private async maySeeVisits(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    staffId: string | null,
+  ): Promise<boolean> {
+    const visible = await this.visibleStaffIds(m, userId, locationId);
+    return visible === null || (staffId !== null && visible.includes(staffId));
   }
 
   private async assertMayBlock(

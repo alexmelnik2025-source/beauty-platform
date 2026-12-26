@@ -48,7 +48,12 @@ test('keeps the calendar absence draft through overlap and a lost POST response'
     if (route.request().method() === 'GET') return route.fulfill({ json: existing });
     posts++;
     const body = route.request().postDataJSON();
-    expect(body).toEqual({ start: date + 'T12:00', end: date + 'T13:00', note: 'Urlop' });
+    expect(body).toEqual({
+      start: date + 'T12:00',
+      end: date + 'T13:00',
+      note: 'Urlop',
+      checkAppointments: true,
+    });
     existing = [{ ...body, id: 'saved', startsAt: date + 'T11:00Z', endsAt: date + 'T12:00Z' }];
     return route.abort('connectionreset');
   });

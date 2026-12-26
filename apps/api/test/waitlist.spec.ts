@@ -193,6 +193,28 @@ describe('waiting list', () => {
     ).toBe(1);
   });
 
+  it('a visit cancelled under a block frees no time for the waiting client', async () => {
+    const day = dayAhead(2);
+    const visit = await fillDay(day);
+    await join(day).expect(201);
+    const { body: block } = await ctx
+      .http()
+      .post(`${base}/time-blocks`)
+      .set(owner.auth)
+      .send({
+        staffId,
+        start: new Date(zonedToInstant(day, 540, TZ)).toISOString(),
+        end: new Date(zonedToInstant(day, 600, TZ)).toISOString(),
+        allowAppointments: true,
+      })
+      .expect(201);
+    expect(await waitlist.sweep()).toBe(0);
+    await cancelVisit(visit);
+    expect(await waitlist.sweep()).toBe(0);
+    await ctx.http().delete(`${base}/time-blocks/${block.id}`).set(owner.auth).expect(204);
+    expect(await waitlist.sweep()).toBe(1);
+  });
+
   it('parallel joins for the same day create one entry and one email', async () => {
     const day = dayAhead(2);
     await fillDay(day);

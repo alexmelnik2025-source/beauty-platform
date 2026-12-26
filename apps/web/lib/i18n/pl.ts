@@ -127,6 +127,11 @@ export const pl = {
     irreversible: 'Tej operacji nie można cofnąć.',
     resize: 'Zmień koniec',
     wholeDay: 'Cały dzień',
+    visitsTitle: 'Tu są już wizyty',
+    visitsText: 'W tym czasie są umówione wizyty: {count}. Zostaną w kalendarzu bez zmian.',
+    visitsTextUnknown: 'W tym czasie są umówione wizyty. Zostaną w kalendarzu bez zmian.',
+    blockAnyway: 'Zablokuj mimo to',
+    goBack: 'Wróć',
   },
   reminders: {
     birthday: 'Urodziny klienta',

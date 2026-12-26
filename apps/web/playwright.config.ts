@@ -44,6 +44,7 @@ const mockedApps = [
   'bj-business-day-reports-till-check',
   'bk-client-salon-tabs-push-check',
   'bl-business-notices-drinks-statement-check',
+  'block-over-visits',
   'bm-client-home-check',
   'bn-client-booking-steps-check',
   'bo-business-week-filters-forms-check',

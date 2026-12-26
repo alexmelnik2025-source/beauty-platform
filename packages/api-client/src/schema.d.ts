@@ -1833,7 +1833,7 @@ export interface paths {
         put?: never;
         /**
          * Block time for one staff member or (staffId: null) the whole location
-         * @description Refused with 409 APPOINTMENTS_IN_THE_WAY when live appointments overlap (their ids are in details). Staff members need the blockOwnTime permission and may block only their own time.
+         * @description Refused with 409 APPOINTMENTS_IN_THE_WAY when live appointments overlap (their ids are in details, their number in affectedCount) unless allowAppointments is true: then the time is blocked and the visits stay as they are. Staff members need the blockOwnTime permission and may block only their own time.
          */
         post: operations["TimeBlocksController_create"];
         delete?: never;
@@ -1853,7 +1853,7 @@ export interface paths {
         put?: never;
         /**
          * Block the same time every week, for 2–26 weeks (e.g. while moving from Booksy)
-         * @description start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free.
+         * @description start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true every week is blocked and the visits stay as they are.
          */
         post: operations["TimeBlocksController_createSeries"];
         delete?: never;
@@ -1893,7 +1893,10 @@ export interface paths {
         delete: operations["TimeBlocksController_remove"];
         options?: never;
         head?: never;
-        /** Move, resize or re-assign a block. Send the version you read */
+        /**
+         * Move, resize or re-assign a block. Send the version you read
+         * @description Refused with 409 APPOINTMENTS_IN_THE_WAY when the change covers more live appointments, unless allowAppointments is true. Visits the block already covers are not in the way.
+         */
         patch: operations["TimeBlocksController_update"];
         trace?: never;
     };
@@ -15621,6 +15624,8 @@ export interface operations {
                     /** Format: date-time */
                     end: string;
                     reason?: string;
+                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    allowAppointments?: boolean;
                 };
             };
         };
@@ -15654,6 +15659,8 @@ export interface operations {
                     end: string;
                     reason?: string;
                     weeks: number;
+                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    allowAppointments?: boolean;
                 };
             };
         };
@@ -15728,6 +15735,8 @@ export interface operations {
                     /** Format: date-time */
                     end?: string;
                     reason?: string | null;
+                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    allowAppointments?: boolean;
                 };
             };
         };

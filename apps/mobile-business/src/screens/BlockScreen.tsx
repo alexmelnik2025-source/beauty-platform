@@ -65,7 +65,8 @@ function fieldError(field: BlockField, message?: string) {
 
 /**
  * Block time on one day: whose time (a specialist, or the whole salon for an owner or manager),
- * from–to in 15-minute steps and a reason. The server refuses when visits are in the way.
+ * from–to in 15-minute steps and a reason. When visits are in the way the server refuses first;
+ * after a warning the time is blocked over them and they stay as they are (owner 26.12.2026).
  * Task 342: "Powtarzaj co tydzień" — the same time for 2–26 weeks; days with visits stay free
  * and are named after saving.
  */
@@ -179,6 +180,12 @@ export function BlockScreen(props: {
   const reasonError = !touch && submitted && !reason.trim() ? b.reasonRequired : fields.reason;
   const [busy, setBusy] = useState(false);
 
+  /** The warning "there are visits here"; null = closed. */
+  const [visits, setVisits] = useState<{ count?: number } | null>(null);
+  // What the person agreed to block over visits. A retry of exactly this after a lost answer
+  // sends the same request again; any change of the form asks again.
+  const agreed = useRef('');
+
   const attempts = useRef(new Map<string, { before: Set<string>; requestKey: string }>());
   const currentEdit = useRef(edit);
   const checkEdit = useRef(false);
@@ -199,16 +206,13 @@ export function BlockScreen(props: {
       const next = { ...previous };
       delete next[field];
       if (field === 'start' && previous.end === b.badRange) delete next.end;
-      if (
-        (field === 'start' || field === 'staffId') &&
-        (previous.end === b.inTheWay || previous.end === t.touch.overlap)
-      )
+      if ((field === 'start' || field === 'staffId') && previous.end === t.touch.overlap)
         delete next.end;
       return next;
     });
   }
 
-  async function save() {
+  async function save(anyway = false) {
     if (saving.current) return;
     setSubmitted(true);
     setError('');
@@ -222,6 +226,10 @@ export function BlockScreen(props: {
         ...range,
         reason: reason.trim(),
       };
+      const form = JSON.stringify([body, weekly && weeks]);
+      if (anyway) agreed.current = form;
+      const allow = agreed.current === form;
+      const allowed = allow ? { allowAppointments: true } : {};
       let message = touch ? t.touch.saved : b.added;
       if (absence && staffId) {
         const start = first + 'T' + (wholeDay ? '00:00' : from);
@@ -234,10 +242,13 @@ export function BlockScreen(props: {
           return;
         }
         if (status === 'available') {
-          await api.addTimeOff(salon.orgId, salon.locationId, staffId, offBody);
+          await api.addTimeOff(salon.orgId, salon.locationId, staffId, {
+            ...offBody,
+            ...(allow ? {} : { checkAppointments: true }),
+          });
         }
       } else if (edit) {
-        const changes = { ...body, reason: body.reason || null };
+        const changes = { ...body, reason: body.reason || null, ...allowed };
         const reconcile = async () => {
           const previous = currentEdit.current ?? edit;
           const dates = new Set([first, todayIn(props.timeZone, new Date(previous.start))]);
@@ -282,7 +293,7 @@ export function BlockScreen(props: {
         }
       } else {
         const count = weekly ? weeks : 1;
-        const intent = JSON.stringify([salon.orgId, salon.locationId, body, count]);
+        const intent = JSON.stringify([salon.orgId, salon.locationId, body, count, allow]);
         const previous = attempts.current.get(intent);
         const rows = await readBlockWeeks(api, salon.orgId, salon.locationId, first, count);
         if (!previous || !newBlockExists(rows, previous.before, body, count, props.timeZone)) {
@@ -300,11 +311,18 @@ export function BlockScreen(props: {
                 {
                   ...body,
                   weeks,
+                  ...allowed,
                 },
                 attempt.requestKey,
               );
               message = seriesDoneText(made, t);
-            } else await api.addTimeBlock(salon.orgId, salon.locationId, body, attempt.requestKey);
+            } else
+              await api.addTimeBlock(
+                salon.orgId,
+                salon.locationId,
+                { ...body, ...allowed },
+                attempt.requestKey,
+              );
           } catch (e) {
             if (
               !unconfirmedWrite(e) &&
@@ -320,7 +338,7 @@ export function BlockScreen(props: {
       props.onSaved(message);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'APPOINTMENTS_IN_THE_WAY') {
-        setFields({ end: b.inTheWay });
+        setVisits({ count: e.affectedCount });
       } else if (e instanceof ApiError && e.code === 'VALIDATION_ERROR') {
         const issues: FieldErrors = {};
         for (const { path } of e.details) {
@@ -728,7 +746,7 @@ export function BlockScreen(props: {
           <FormButton
             label={absence ? t.schedule.save : edit ? t.salon.save : b.save}
             busy={busy}
-            onPress={save}
+            onPress={() => save()}
           />
           <Button
             kind="secondary"
@@ -741,6 +759,30 @@ export function BlockScreen(props: {
           />
         </View>
       </FormSection>
+      {visits && (
+        <Modal visible transparent animationType="slide" onRequestClose={() => setVisits(null)}>
+          <View style={styles.overlay}>
+            <View style={styles.sheet} role="alertdialog" aria-label={b.visitsTitle}>
+              <Text accessibilityRole="header" style={styles.dialogTitle}>
+                {b.visitsTitle}
+              </Text>
+              <Text style={styles.dialogText}>
+                {visits.count
+                  ? fill(b.visitsText, { count: String(visits.count) })
+                  : b.visitsTextUnknown}
+              </Text>
+              <Button
+                label={b.blockAnyway}
+                onPress={() => {
+                  setVisits(null);
+                  void save(true);
+                }}
+              />
+              <Button kind="secondary" label={b.goBack} onPress={() => setVisits(null)} />
+            </View>
+          </View>
+        </Modal>
+      )}
       {edit &&
         (confirmRemove ? (
           <View style={styles.stepper}>
@@ -780,6 +822,8 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
   },
+  dialogTitle: { fontSize: 20, fontWeight: '700', color: colors.ink },
+  dialogText: { fontSize: 16, lineHeight: 22, color: colors.ink },
   choice: {
     maxWidth: '100%',
     minHeight: 48,

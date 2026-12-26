@@ -122,6 +122,40 @@ export async function blockedAt(
   return (rows[0]?.n ?? 0) > 0;
 }
 
+type Taken = Pick<Times, 'startAt' | 'blockedUntil'>;
+
+/**
+ * The time a changed visit takes that it did not have before. A block may lie over a visit
+ * (owner 26.12.2026), so a visit that only gets shorter takes nothing new, a longer one takes
+ * just the added part, and a visit at another time or with another specialist takes all of it.
+ */
+export function newlyTaken(
+  current: Pick<Appointment, 'startAt' | 'endAt' | 'staffId'>,
+  staffId: string,
+  next: Times,
+): Taken[] {
+  const all: Taken[] = [{ startAt: next.startAt, blockedUntil: next.blockedUntil }];
+  if (staffId !== current.staffId) return all;
+  const earlier = next.startAt < current.startAt;
+  const longer = next.endAt > current.endAt;
+  if (!earlier && !longer) return [];
+  // Shifted, not resized: an end moved the same way as the start.
+  if (earlier ? next.endAt < current.endAt : next.startAt > current.startAt) return all;
+  return [
+    ...(earlier ? [{ startAt: next.startAt, blockedUntil: current.startAt }] : []),
+    ...(longer ? [{ startAt: current.endAt, blockedUntil: next.blockedUntil }] : []),
+  ];
+}
+
+export async function anyBlocked(
+  tx: Prisma.TransactionClient,
+  staffId: string,
+  ranges: Taken[],
+): Promise<boolean> {
+  for (const range of ranges) if (await blockedAt(tx, staffId, range)) return true;
+  return false;
+}
+
 /**
  * The only place that writes appointment times. The database guarantees that a
  * staff member's held/confirmed appointments never overlap (exclusion constraint
@@ -155,17 +189,19 @@ export class AppointmentWriter {
    * Runs `write` in a transaction after releasing expired holds; an overlap with
    * another booking becomes SLOT_TAKEN (409). The second of two simultaneous
    * requests waits for the first to commit and then gets the violation.
+   * `taken`: the part of `times` that must be free of blocks (all of it unless a visit is resized).
    */
   async write<T>(
     staffId: string,
     times: Times,
     write: (tx: Prisma.TransactionClient) => Promise<T>,
+    taken: Taken[] = [times],
   ): Promise<T> {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await lockStaff(tx, staffId);
         await this.releaseExpiredHolds(tx, staffId, times);
-        if (await blockedAt(tx, staffId, times)) throw slotTaken();
+        if (await anyBlocked(tx, staffId, taken)) throw slotTaken();
         return write(tx);
       });
     } catch (error) {
@@ -205,7 +241,7 @@ export class AppointmentWriter {
     expectedVersion: number,
     after: (tx: Prisma.TransactionClient, newVersion: number) => Promise<void>,
   ): Promise<number> {
-    return this.write(staffId, times, async (tx) => {
+    const write = async (tx: Prisma.TransactionClient): Promise<number> => {
       const result = await tx.appointment.updateMany({
         where: { id: appointment.id, version: expectedVersion, status: 'confirmed' },
         data: {
@@ -223,7 +259,8 @@ export class AppointmentWriter {
       const newVersion = expectedVersion + 1;
       await after(tx, newVersion);
       return newVersion;
-    });
+    };
+    return this.write(staffId, times, write, newlyTaken(appointment, staffId, times));
   }
 
   /** Records an appointment event and, in the same transaction, the in-app notifications. */

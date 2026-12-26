@@ -343,7 +343,7 @@ export function StaffSheet({
       await loadSchedule();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'APPOINTMENTS_IN_THE_WAY') {
-        const count = (err.details as { affectedCount?: number } | undefined)?.affectedCount;
+        const count = err.affectedCount;
         if (count && Number.isSafeInteger(count) && count > 0) {
           setAffectedCount(count);
           return;
