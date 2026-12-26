@@ -65,6 +65,25 @@ export function replaceVoucher(list: GiftVoucherList, next: GiftVoucher): GiftVo
 // Returning to the screen must not read the ledger before the previous write settles.
 const writes = new PendingVisitWrites();
 
+// Keep the key alongside the form across navigation and stale ledger reads.
+function useVoucherRetry(field: string) {
+  const [attempt, setAttempt, clearAttempt] = useFormDraft<{ request: string; key: string } | null>(
+    field,
+    null,
+  );
+  function begin(body: object) {
+    const request = JSON.stringify(body);
+    if (attempt?.request === request) return attempt.key;
+    const key = `voucher-${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+    setAttempt({ request, key });
+    return key;
+  }
+  function finish(key: string) {
+    setAttempt((current) => (current?.key === key ? null : current));
+  }
+  return { begin, finish, clearAttempt };
+}
+
 function VoucherHint({ label, text }: { label: string; text: string }) {
   const [expanded, setExpanded] = useState(false);
   return (
@@ -190,6 +209,11 @@ function VoucherCard(props: {
     `voucher.${voucher.id}.pending`,
     null,
   );
+  const {
+    begin: beginPayment,
+    finish: finishPayment,
+    clearAttempt: clearPayment,
+  } = useVoucherRetry(`voucher.${voucher.id}.retry`);
   const beforePayment = useRef<GiftVoucherDetails | null>(null);
   const busy = saving || props.refreshing || !!pending;
   const [undoError, setUndoError] = useState('');
@@ -232,6 +256,7 @@ function VoucherCard(props: {
   useEffect(() => {
     if (!pending || beforePayment.current?.uses === details.uses) return;
     if (hasCounterPayment(details.uses, pending)) {
+      clearPayment();
       clearAmount();
       clearNote();
       setPaymentError('');
@@ -245,7 +270,17 @@ function VoucherCard(props: {
       setPaymentError(v.checkPayment);
     }
     clearPending();
-  }, [pending, details, clearAmount, clearNote, clearPending, v, salon.currency, locale]);
+  }, [
+    pending,
+    details,
+    clearPayment,
+    clearAmount,
+    clearNote,
+    clearPending,
+    v,
+    salon.currency,
+    locale,
+  ]);
 
   async function undo(useId: string, amountGrosze: number) {
     if (writing.current || busy) return;
@@ -310,6 +345,7 @@ function VoucherCard(props: {
     if (grosze === null) return setPaymentError(v.wrongAmount);
     writing.current = true;
     setSaving(true);
+    const key = beginPayment({ amountGrosze: grosze, note: note.trim().slice(0, 120) });
     try {
       const next = await api.redeemGiftVoucher(
         salon.orgId,
@@ -317,7 +353,10 @@ function VoucherCard(props: {
         voucher.id,
         grosze,
         note,
+        undefined,
+        key,
       );
+      finishPayment(key);
       props.onChange(next);
       clearAmount();
       clearNote();
@@ -566,6 +605,7 @@ export function VouchersScreen(props: {
   const [saleOpen, setSaleOpen] = useState(false);
   const [saleOffline, setSaleOffline] = useState(false);
   const [reviewSale, setReviewSale, clearReview] = useFormDraft('vouchers.reviewSale', false);
+  const { begin: beginSale, finish: finishSale } = useVoucherRetry('vouchers.saleRetry');
   const sellingRef = useRef(false);
   const [selling, setSelling] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -726,14 +766,17 @@ export function VouchersScreen(props: {
     sellingRef.current = true;
     setSelling(true);
     setReviewSale(true);
+    const body = {
+      amountGrosze: grosze,
+      validUntil: until,
+      recipient: recipient.trim() || null,
+      note: note.trim() || null,
+      ...(payment ? { paymentMethod: payment } : {}),
+    };
+    const key = beginSale(body);
     try {
-      const voucher = await api.sellGiftVoucher(salon.orgId, salon.locationId, {
-        amountGrosze: grosze,
-        validUntil: until,
-        recipient: recipient.trim() || null,
-        note: note.trim() || null,
-        ...(payment ? { paymentMethod: payment } : {}),
-      });
+      const voucher = await api.sellGiftVoucher(salon.orgId, salon.locationId, body, key);
+      finishSale(key);
       setReviewSale(false);
       setSold(voucher);
       setList((current) => (current?.vouchers.length ? current : null));
