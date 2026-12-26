@@ -7,7 +7,11 @@ import type { MembershipContext } from '../common/request-context';
 import type { Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { CLIENT_NO_SHOW_REBOOK, type NoShowRebookPayload } from './no-show-offer';
+import {
+  canOfferRebooking,
+  CLIENT_NO_SHOW_REBOOK,
+  type NoShowRebookPayload,
+} from './no-show-offer';
 
 export const rebookOfferSchema = responseSchema(
   'RebookOffer',
@@ -42,14 +46,14 @@ export class NoShowOfferService {
     appointmentId: string,
   ): Promise<RebookOfferResponse> {
     const visit = await this.visit(m, userId, locationId, appointmentId);
-    const [settings, queued] = await Promise.all([
+    const [settings, queued, available] = await Promise.all([
       this.prisma.staffAlertSettings.findUnique({ where: { locationId } }),
       this.prisma.notificationOutbox.findUnique({ where: { dedupeKey: key(appointmentId) } }),
+      canOfferRebooking(this.prisma, visit),
     ]);
     return {
       enabled: settings?.noShowRebookOffer ?? false,
-      available:
-        visit.status === 'no_show' && !!visit.customer?.email && !visit.customer.anonymizedAt,
+      available,
       sentAt: queued?.createdAt.toISOString() ?? null,
     };
   }
@@ -131,4 +135,5 @@ export class NoShowOfferService {
   }
 }
 
-const key = (appointmentId: string) => `${CLIENT_NO_SHOW_REBOOK}:${appointmentId}`;
+// PostgreSQL UUIDs are case-insensitive, but the outbox key is text.
+const key = (appointmentId: string) => `${CLIENT_NO_SHOW_REBOOK}:${appointmentId.toLowerCase()}`;
