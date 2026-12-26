@@ -2,6 +2,7 @@ import type { BusinessNetwork } from '../network';
 import { useSyncExternalStore, type ComponentProps } from 'react';
 import { TextInput } from 'react-native';
 import type { Location } from '../api';
+import { sameSelection } from '../profile';
 import { LEGAL_KEYS, salonForm, type SalonForm, type LegalKey } from '../salon';
 
 type Values = SalonForm & { email: string };
@@ -22,6 +23,21 @@ type TextKey =
 
 export function settingsForm(location: Location): Values {
   return { ...salonForm(location), email: location.email ?? '' };
+}
+
+function sameField(key: keyof Values, current: Values, saved: Values) {
+  if (key === 'languages' || key === 'drinks') return sameSelection(current[key], saved[key]);
+  if (key === 'drinkMenu') {
+    // Editing a name creates a new row object, even when restoring the original text.
+    return (
+      current.drinkMenu.length === saved.drinkMenu.length &&
+      current.drinkMenu.every((row, i) => {
+        const original = saved.drinkMenu[i]!;
+        return row.id === original.id && row.name === original.name && row.photo === original.photo;
+      })
+    );
+  }
+  return current[key] === saved[key];
 }
 
 // Keep one draft across sections. Inputs subscribe to their own value, while the screen
@@ -68,12 +84,7 @@ export class SalonDraft {
   }
 
   private track(key: keyof Values) {
-    const value = this.values[key];
-    const saved = this.saved[key];
-    const same =
-      Array.isArray(value) && Array.isArray(saved)
-        ? value.length === saved.length && value.every((item, i) => item === saved[i])
-        : value === saved;
+    const same = sameField(key, this.values, this.saved);
     if (same) this.changed.delete(key);
     else this.changed.add(key);
   }
