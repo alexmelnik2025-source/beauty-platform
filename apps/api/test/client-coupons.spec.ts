@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { sampleImage } from './profile-image';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
@@ -247,6 +248,55 @@ describe('coupons on my upcoming visit', () => {
       .set(anna)
       .expect(200);
     expect(removed.body).toMatchObject({ discountGrosze: 0, coupons: [] });
+  });
+
+  it('rejects another salon’s visit, photo and coupon without changing either visit', async () => {
+    const first = await setupSalon('first@example.com', 'First');
+    const second = await setupSalon('second@example.com', 'Second');
+    await saveProgram(second, {});
+    const mine = await upcoming(first);
+    const other = await upcoming(second, BOB);
+    const couponId = await coupon(second, other.customerId, {
+      name: 'Rabat 10%',
+      kind: 'discount_percent',
+      discountPercent: 10,
+    });
+    const visits = () => ctx.prisma.appointment.findMany({ orderBy: { id: 'asc' } });
+    const before = await visits();
+    const data = await sampleImage('png');
+    const photo = await ctx.prisma.visitPhoto.create({
+      data: {
+        appointmentId: other.id,
+        locationId: before.find((visit) => visit.id === other.id)!.locationId,
+        contentType: 'image/png',
+        sizeBytes: data.length,
+        data,
+      },
+    });
+    const anna = await signIn(ANNA);
+    await ctx
+      .http()
+      .post(`${visitUrl(other.id)}/cancel`)
+      .set(anna)
+      .send({})
+      .expect(404);
+    await ctx
+      .http()
+      .delete(`${visitUrl(mine.id)}/photos/${photo.id}`)
+      .set(anna)
+      .expect(404);
+    await ctx
+      .http()
+      .post(`${visitUrl(mine.id)}/coupons`)
+      .set(anna)
+      .send({ couponId })
+      .expect(404);
+    expect(await visits()).toEqual(before);
+    expect(await ctx.prisma.visitPhoto.findUnique({ where: { id: photo.id } })).toEqual(photo);
+    expect(await ctx.prisma.loyaltyCoupon.findUnique({ where: { id: couponId } })).toMatchObject({
+      status: 'active',
+      usedAppointmentId: null,
+    });
   });
 
   it('cancelling my visit gives the coupon back', async () => {
