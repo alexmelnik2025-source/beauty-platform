@@ -141,11 +141,14 @@ export const sq: Dict = {
   },
   errors: {
     ...en.errors,
+    INVALID_CREDENTIALS: 'Emaili ose fjalëkalimi është i gabuar.',
+    EMAIL_NOT_VERIFIED: 'Konfirmoni fillimisht adresën e emailit përmes lidhjes në mesazhin tonë.',
     PORTFOLIO_FULL: 'Mund të shtoni deri në 20 punë.',
     OFFER_GONE: 'Ky orar nuk mbahet më për ju. Zgjidhni një tjetër në faqen e sallonit.',
     PHONE_REQUIRED: 'Shkruani numrin e telefonit.',
     SLOTS_AVAILABLE: 'Atë ditë ka orare të lira — zgjidhni një prej tyre.',
-    WAITLIST_LIMIT: 'Mund të prisni për më shumë 3 ditë në këtë sallon njëkohësisht.',
+    WAITLIST_LIMIT:
+      'Në këtë sallon mund të jeni njëkohësisht në listën e pritjes për maksimumi 3 ditë.',
     WAITLIST_DATE: 'Zgjidhni një ditë nga sot deri në ditën e fundit që salloni pranon rezervime.',
     generic: 'Diçka shkoi keq. Provoni përsëri.',
     network: 'Serveri nuk arrihet. Kontrolloni lidhjen dhe provoni përsëri.',
@@ -174,8 +177,24 @@ export const sq: Dict = {
     LOYALTY_DISABLED: 'Programi i besnikërisë është i çaktivizuar.',
     SMS_UNAVAILABLE: 'Kodet me SMS nuk janë të disponueshme tani. Zgjidhni emailin.',
   },
+  onboarding: {
+    ...en.onboarding,
+    fieldRequired: 'Plotësoni këtë fushë.',
+  },
   auth: {
     ...en.auth,
+    password: 'Fjalëkalimi',
+    forgotLink: 'Harruat fjalëkalimin?',
+    noAccount: 'Nuk keni ende llogari?',
+    codeSignIn: 'Hyr me kod nga emaili',
+    codeLead: 'Do t’ju dërgojmë një kod njëpërdorimësh me email. Nuk nevojitet fjalëkalim.',
+    sendCode: 'Dërgo kodin',
+    codeSent:
+      'Nëse kjo adresë ka qasje në panel, kemi dërguar një kod në {email}. Kodi vlen për 10 minuta.',
+    code: 'Kodi nga emaili',
+    resendCode: 'Dërgo kodin përsëri',
+    codeTooMany: 'Shumë kode të gabuara. Kërkoni një kod të ri.',
+    usePassword: 'Hyr me fjalëkalim',
     confirmEmail: 'Konfirmo adresën e emailit',
     loginTitle: 'Paneli i sallonit',
     loginLead: 'Kalendari, klientët dhe rezervimet online në një vend.',
@@ -659,6 +678,7 @@ export const sq: Dict = {
   },
   profile: {
     ...en.profile,
+    description: 'Rreth sallonit',
     map: 'Shfaq në hartë',
     hours: 'Orari',
     today: 'sot',
