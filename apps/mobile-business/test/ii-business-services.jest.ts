@@ -13,10 +13,12 @@ jest.mock('react-native', () => ({
   BackHandler: { addEventListener: jest.fn() },
   FlatList: ({
     ListHeaderComponent,
+    ListFooterComponent,
     data,
     renderItem,
   }: {
     ListHeaderComponent: ReactNode;
+    ListFooterComponent: ReactNode;
     data: unknown[];
     renderItem: (row: { item: unknown }) => ReactNode;
   }) =>
@@ -24,6 +26,7 @@ jest.mock('react-native', () => ({
       React.Fragment,
       null,
       ListHeaderComponent,
+      ListFooterComponent,
       ...data.map((item) => renderItem({ item })),
     ),
 }));
@@ -74,7 +77,8 @@ function screen(initial: ServiceList = []) {
     serviceCategories: jest.fn(async () => []),
     staff: jest.fn(async () => []),
     staffPrices: jest.fn(async () => ({ prices: [], durations: [] })),
-    createService: jest.fn(async () => saved),
+    createService: jest.fn<BusinessApi['createService']>(async () => saved),
+    createServiceCategory: jest.fn<BusinessApi['createServiceCategory']>(),
   };
   const buttons = jest.spyOn(ui, 'Button');
   const inputs = jest.spyOn(fields, 'FormField');
@@ -205,7 +209,7 @@ it('saves normalized values and reloads the list with the new service', async ()
   await s.draft();
   s.api.services.mockResolvedValue([saved]);
   const list = await s.press(u.save);
-  expect(s.api.createService).toHaveBeenCalledWith('org', 'loc', body);
+  expect(s.api.createService).toHaveBeenCalledWith('org', 'loc', body, expect.any(String));
   expect(s.api.createService).toHaveBeenCalledTimes(1);
   expect(list).toContain(fill(u.copied, { name: saved.name }));
   expect(list).toContain('aria-label="Masaż"');
@@ -236,4 +240,42 @@ it('keeps the draft after a lost reply and reconciles the saved row without a se
   expect(list).toContain('aria-label="Masaż"');
   expect(list).not.toContain(t.error.network);
   expect(s.api.createService).toHaveBeenCalledTimes(1);
+});
+
+it('reuses the service key while the list is stale and starts a new key for another service', async () => {
+  const s = screen();
+  await s.draft();
+  s.api.createService.mockRejectedValueOnce(new TypeError('offline'));
+  await s.press(u.save);
+  s.api.createService.mockRejectedValueOnce(new ApiError(409, 'busy', 'REQUEST_IN_PROGRESS'));
+  await s.press(u.save);
+  await s.press(u.save);
+  await s.press(u.addService);
+  s.change(u.name, 'Masaż');
+  s.change(price, '90,50');
+  s.change(u.duration, '45');
+  await s.press(u.save);
+  const [first, busy, retry, next] = s.api.createService.mock.calls;
+  expect(busy).toEqual(first);
+  expect(first![3]).toMatch(/^[A-Za-z0-9_-]{8,100}$/);
+  expect(retry).toEqual(first);
+  expect(next![3]).toBeTruthy();
+  expect(next![3]).not.toBe(first![3]);
+});
+
+it('reuses the category key on a stale read and changes it for a different name', async () => {
+  const s = screen();
+  await s.load();
+  await s.press(t.navigation.serviceCategories + ' ▸');
+  s.api.createServiceCategory.mockRejectedValue(new TypeError('offline'));
+  s.change(u.newCategory, 'Spa');
+  await s.press(u.addCategory);
+  await s.press(u.addCategory);
+  s.change(u.newCategory, 'Broda');
+  await s.press(u.addCategory);
+  const [first, retry, next] = s.api.createServiceCategory.mock.calls;
+  expect(first![3]).toMatch(/^[A-Za-z0-9_-]{8,100}$/);
+  expect(retry).toEqual(first);
+  expect(next![3]).toBeTruthy();
+  expect(next![3]).not.toBe(first![3]);
 });

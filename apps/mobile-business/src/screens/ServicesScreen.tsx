@@ -75,6 +75,23 @@ type Resource = (typeof resources)[number];
 const noNotice = () => null;
 const noSubscription = () => () => {};
 
+function createRetryKey() {
+  return (
+    globalThis.crypto?.randomUUID?.() ??
+    `catalog-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  );
+}
+
+function rejectedCreate(e: unknown) {
+  return (
+    e instanceof ApiError &&
+    e.status >= 400 &&
+    e.status < 500 &&
+    e.status !== 409 &&
+    e.status !== 408
+  );
+}
+
 function uncertain(e: unknown) {
   return !(e instanceof ApiError) || e.status >= 500 || e.code === 'VERSION_CONFLICT';
 }
@@ -193,7 +210,11 @@ export function ServicesScreen(props: {
   const writing = useRef(false);
   // A dropped POST response leaves the draft open. Only reconcile a retry of the same
   // request, and never reuse a service that was already listed before the first attempt.
-  const pendingCreate = useRef<{ key: string; known: Set<string> } | null>(null);
+  const [pendingCreate, setPendingCreate] = useFormDraft<{
+    known: string[];
+    retryKey: string;
+    body: NewService;
+  } | null>('services.pendingCreate', null);
   function serviceKey(service: NewService) {
     const {
       name,
@@ -223,27 +244,37 @@ export function ServicesScreen(props: {
 
   async function createService(body: NewService) {
     const key = serviceKey(body);
-    const pending = pendingCreate.current;
-    if (pending?.key === key) {
+    const pending = pendingCreate && serviceKey(pendingCreate.body) === key ? pendingCreate : null;
+    if (pending) {
       const current = await checkServiceRead((signal) =>
         api.services(salon.orgId, salon.locationId, signal),
       );
-      const matches = current.filter(
-        (row) => !pending.known.has(row.id) && serviceKey(row) === key,
-      );
+      const known = new Set(pending.known);
+      const matches = current.filter((row) => !known.has(row.id) && serviceKey(row) === key);
       if (matches.length > 1) throw new ApiError(409, 'Ambiguous service creation');
       if (matches[0]) {
-        pendingCreate.current = null;
+        setPendingCreate(null);
         return matches[0];
       }
     }
-    pendingCreate.current = { key, known: new Set(services?.map((row) => row.id)) };
+    // The server compares the exact JSON, including the order of the staff ids.
+    const request = pending ?? {
+      known: services?.map((row) => row.id) ?? [],
+      retryKey: createRetryKey(),
+      body,
+    };
+    setPendingCreate(request);
     try {
-      const result = await api.createService(salon.orgId, salon.locationId, body);
-      pendingCreate.current = null;
+      const result = await api.createService(
+        salon.orgId,
+        salon.locationId,
+        request.body,
+        request.retryKey,
+      );
+      setPendingCreate(null);
       return result;
     } catch (e) {
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500) pendingCreate.current = null;
+      if (rejectedCreate(e)) setPendingCreate(null);
       throw e;
     }
   }
@@ -505,7 +536,7 @@ export function ServicesScreen(props: {
 
   /** Task 310: "Duplikuj" — the copy's form, filled as the service. Nothing is created yet. */
   function duplicate(service: Service) {
-    pendingCreate.current = null;
+    setPendingCreate(null);
     clearEdit();
     clearNew();
     setCopyDraft({ id: service.id, fields: {} });
@@ -669,7 +700,7 @@ export function ServicesScreen(props: {
 
   /** Task 313: an empty form of a new service. */
   function startNew() {
-    pendingCreate.current = null;
+    setPendingCreate(null);
     clearEdit();
     clearCopy();
     setNewDraft({ fields: {}, more: false });
@@ -880,6 +911,7 @@ export function ServicesScreen(props: {
   const [pendingCategory, setPendingCategory] = useFormDraft<{
     name: string;
     known: string[];
+    retryKey: string;
   } | null>('services.pendingCategory', null);
   async function createCategory(name: string) {
     const args = [salon.orgId, salon.locationId] as const;
@@ -896,14 +928,16 @@ export function ServicesScreen(props: {
         return matches[0];
       }
     }
-    setPendingCategory({ name, known: before.map((row) => row.id) });
+    const retryKey =
+      (pendingCategory?.name === name && pendingCategory.retryKey) || createRetryKey();
+    setPendingCategory({ name, known: before.map((row) => row.id), retryKey });
     try {
-      const created = await api.createServiceCategory(...args, name);
+      const created = await api.createServiceCategory(...args, name, retryKey);
       setPendingCategory(null);
       setCategories([...before, created]);
       return created;
     } catch (e) {
-      if (!uncertain(e)) setPendingCategory(null);
+      if (rejectedCreate(e)) setPendingCategory(null);
       throw e;
     }
   }
