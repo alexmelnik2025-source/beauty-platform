@@ -274,7 +274,7 @@ export const tr: Dictionary = {
     speaksAll: 'Herkes',
     pickTime: 'Bir saat seçin',
     badName: 'Adınızı ve soyadınızı girin.',
-    badPhone: 'Bir telefon numarası girin, ör. 532 100 20 00.',
+    badPhone: 'Bir telefon numarası girin, ör. +90 532 100 20 00.',
     badEmail: 'Bir e-posta adresi girin, ör. ayse@example.com.',
     termsNeeded: 'Rezervasyon koşullarını kabul ettiğinizi işaretleyin.',
     noCodeNeeded: 'Giriş yaptınız — kod gerekmez.',
