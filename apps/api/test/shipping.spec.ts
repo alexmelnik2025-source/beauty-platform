@@ -700,6 +700,23 @@ describe('pickup without an appointment', () => {
     }
   });
 
+  it('offers no pickup on a day off or when the earliest arrival is exactly at closing', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(instant(630)));
+    try {
+      expect((await schedule()).body.days).toEqual([]);
+      expect((await create(instant(660)).expect(409)).body.error.code).toBe('INVALID_PICKUP_TIME');
+      clock.mockReturnValue(Date.parse(instant(540)));
+      await ctx.prisma.workingHoursOverride.deleteMany({
+        where: { staffId, date: new Date(date) },
+      });
+      expect((await schedule()).body.days).toEqual([]);
+      expect((await create().expect(409)).body.error.code).toBe('INVALID_PICKUP_TIME');
+      expect(await ctx.prisma.shopOrder.count()).toBe(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('holds stock, lists the order on both sides and shows only a time in the calendar until a single handover', async () => {
     const key = crypto.randomUUID();
     const order = (await create(instant(615), 2, key).expect(201)).body;
@@ -819,6 +836,19 @@ describe('pickup without an appointment', () => {
       .send({ pickupAt: instant(615) })
       .expect(404);
     await change(order.id, { status: 'accepted' }).expect(200);
+    await ctx
+      .http()
+      .post(foreign + '/' + order.id + '/status')
+      .set(owner.auth)
+      .send({ status: 'delivered' })
+      .expect(404);
+    expect(await ctx.prisma.productSale.count()).toBe(0);
+    expect(await ctx.prisma.shopOrder.findUniqueOrThrow({ where: { id: order.id } })).toMatchObject(
+      {
+        status: 'accepted',
+        deliveredAt: null,
+      },
+    );
     const edit = (body: object) => ctx.http().patch(url).set(buyer).send(body);
     await edit({ status: 'delivered' }).expect(400);
     await edit({ pickupAt: instant(601) }).expect(409);
@@ -934,6 +964,26 @@ describe('pickup without an appointment', () => {
           .set(owner.auth)
       ).body.orders[0],
     ).not.toHaveProperty('editToken');
+  });
+
+  it.each([
+    ['2024-03-09T10:00:00-05:00', '2024-03-10T10:00:00-04:00'],
+    ['2024-11-02T10:00:00-04:00', '2024-11-03T10:00:00-05:00'],
+  ])('expires pickup at the same local hour one day after %s', async (pickupAt, due) => {
+    const { id } = (await create().expect(201)).body;
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { timezone: 'America/New_York', shopReservationDays: 1 },
+    });
+    await ctx.prisma.shopOrder.update({ where: { id }, data: { pickupAt: new Date(pickupAt) } });
+    const service = ctx.app.get(ReservationsService);
+    expect(await service.expireOverdue(new Date(Date.parse(due) - 1))).toBe(0);
+    expect(await service.expireOverdue(new Date(due))).toBe(1);
+    expect(await service.expireOverdue(new Date(due))).toBe(0);
+    expect(await ctx.prisma.shopOrder.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      status: 'cancelled',
+      cancelledAt: new Date(due),
+    });
   });
 
   it('requires a verified email for guests, releases cancelled and overdue pickups and allows simultaneous arrivals', async () => {
