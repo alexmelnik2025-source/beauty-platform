@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
 import { api, ApiError, apiResponse } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { formatPrice } from '@/lib/time';
+import { currencyLabel, formatPrice } from '@/lib/time';
 import { orderText, toOrderNames } from '@/lib/to-order';
 import { parseBarcode } from '@/lib/barcode';
 import type { Product, ProductList, StockHistory } from '@/lib/types';
@@ -573,7 +573,7 @@ export function useShopInventory(base: string) {
             value={draft.price}
             onChange={(e) => editRow(x.id, { ...draft, price: e.target.value })}
           />
-          <span aria-hidden="true">{location.currency}</span>
+          <span aria-hidden="true">{currencyLabel(location.currency)}</span>
         </span>
         <span className="commission-row__input">
           <input
@@ -584,7 +584,7 @@ export function useShopInventory(base: string) {
             value={draft.cost}
             onChange={(e) => editRow(x.id, { ...draft, cost: e.target.value })}
           />
-          <span aria-hidden="true">{location.currency}</span>
+          <span aria-hidden="true">{currencyLabel(location.currency)}</span>
         </span>
         <input
           aria-label={`${p.supplier} — ${x.name}`}
@@ -1123,7 +1123,7 @@ export function useShopInventory(base: string) {
         </label>
         <label className="field">
           <span>
-            {p.price} ({location.currency})
+            {p.price} ({currencyLabel(location.currency)})
           </span>
           <input
             inputMode="decimal"
@@ -1181,7 +1181,7 @@ export function useShopInventory(base: string) {
                 : costHasVat
                   ? fill(p.costNewVat, { percent: `${vat.toLocaleString(LOCALE_TAGS[locale])}%` })
                   : p.costNewNet}{' '}
-              ({location.currency})
+              ({currencyLabel(location.currency)})
             </span>
             <input
               inputMode="decimal"

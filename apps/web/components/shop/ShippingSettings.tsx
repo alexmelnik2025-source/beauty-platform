@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, type FormEvent } from 'react';
+import { currencyLabel } from '@/lib/time';
 import { api } from '@/lib/api';
 import { can } from '@/lib/access';
 import { errorText, useI18n } from '@/lib/i18n';
@@ -105,7 +106,7 @@ export function ShippingSettings({
       {enabled && (
         <>
           <label className="field">
-            {s.price} ({loc.currency})
+            {s.price} ({currencyLabel(loc.currency)})
             <input
               id="shipping-price"
               inputMode="decimal"
@@ -122,7 +123,7 @@ export function ShippingSettings({
             />
           </label>
           <label className="field">
-            {s.threshold} ({loc.currency})
+            {s.threshold} ({currencyLabel(loc.currency)})
             <input
               id="shipping-threshold"
               inputMode="decimal"

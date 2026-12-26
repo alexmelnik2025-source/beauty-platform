@@ -185,7 +185,7 @@ test('a cash movement keeps its draft on disconnect and blocks a concurrent coun
   await expect(till.getByText(pl.day.tillMoves + ' (0)')).toBeVisible();
   await button(page, pl.day.tillMove).click();
   const form = till.getByTestId('till-move-form');
-  const amount = form.getByLabel(fill(pl.day.tillMoveAmount, { currency: 'PLN' }));
+  const amount = form.getByLabel(fill(pl.day.tillMoveAmount, { currency: 'zł' }));
   const note = form.getByLabel(pl.day.tillMoveNote);
   const save = form.getByRole('button', { name: pl.day.tillSave });
   await save.click();

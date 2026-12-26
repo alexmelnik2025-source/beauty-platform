@@ -104,7 +104,7 @@ for (const width of [320, 1280]) {
       await search.fill('ŻYW');
       await button(name).click();
       await button(fill(p.changeFor, { name })).click();
-      const price = field(fill(p.priceIn, { currency: 'PLN' }));
+      const price = field(fill(p.priceIn, { currency: 'zł' }));
       const stock = field(p.stockIn);
       await price.fill('');
       await expect(price).toHaveAccessibleDescription('! ' + p.priceInvalid);

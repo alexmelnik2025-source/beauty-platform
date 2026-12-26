@@ -76,7 +76,7 @@ test('service drafts keep typed fields across navigation and reset on save or ca
 }) => {
   const s = pl.services;
   const name = field(page, s.name);
-  const price = field(page, fill(s.price, { currency: 'PLN' }));
+  const price = field(page, fill(s.price, { currency: 'zł' }));
   const service = {
     id: 'cut',
     name: 'Strzyżenie',

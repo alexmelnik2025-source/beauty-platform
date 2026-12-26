@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { currencySign } from '../common/currency';
 import { z } from 'zod';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
@@ -340,12 +341,14 @@ export class CustomersExportService {
       })),
     );
     // One currency in the network: a plain number the spreadsheet can add up ("80,00");
-    // several: each with its currency ("80,00 PLN + 20,00 EUR"), the biggest first.
+    // several: each with its currency ("80,00 zł + 20,00 EUR"), the biggest first.
     const moneyCell = (by: Map<string, Map<string, number>>, customerId: string): string => {
       const sums = [...(by.get(customerId) ?? [])].sort((a, b) => b[1] - a[1]);
       if (sums.length === 0) return oneCurrency ? amount(0, query.lang) : '';
       if (oneCurrency) return amount(sums[0]![1], query.lang);
-      return sums.map(([currency, sum]) => `${amount(sum, query.lang)} ${currency}`).join(' + ');
+      return sums
+        .map(([currency, sum]) => `${amount(sum, query.lang)} ${currencySign(currency)}`)
+        .join(' + ');
     };
     const stars = new Map<string, { sum: number; count: number }>();
     for (const r of reviews) {

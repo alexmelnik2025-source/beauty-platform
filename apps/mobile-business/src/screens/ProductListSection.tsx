@@ -1,4 +1,5 @@
 import { simpleShopWords } from './simpleShopWords';
+import { currencySign } from '../money';
 import { formWords } from './productFormWords';
 import { ProductForm } from './ProductForm';
 import { FormView, FormCard, FormButton, renderFormScroll } from '../FormScrollView';
@@ -768,7 +769,7 @@ export function ProductListSection(props: {
             />
             <FormField
               error={draftPrice === null ? p.priceInvalid : undefined}
-              accessibilityLabel={fill(p.priceIn, { currency: salon.currency })}
+              accessibilityLabel={fill(p.priceIn, { currency: currencySign(salon.currency) })}
               keyboardType="decimal-pad"
               value={draft.price}
               onChangeText={(price) => setDraft({ ...draft, price })}
@@ -777,8 +778,10 @@ export function ProductListSection(props: {
             {vat ? <Text style={[styles.muted, { marginTop: 8 }]}>{costLabel}</Text> : null}
             <FormField
               error={draftCost === undefined ? p.priceInvalid : undefined}
-              accessibilityLabel={vat ? costLabel : `${p.costNew} (${salon.currency})`}
-              placeholder={`${p.costNew} (${salon.currency})`}
+              accessibilityLabel={
+                vat ? costLabel : `${p.costNew} (${currencySign(salon.currency)})`
+              }
+              placeholder={`${p.costNew} (${currencySign(salon.currency)})`}
               placeholderTextColor={colors.placeholder}
               keyboardType="decimal-pad"
               value={draft.cost}

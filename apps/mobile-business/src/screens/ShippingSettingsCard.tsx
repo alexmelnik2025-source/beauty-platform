@@ -1,4 +1,5 @@
 import { money } from '../loyalty';
+import { currencySign } from '../money';
 import { simpleShopWords } from './simpleShopWords';
 import { useScreenLifetime } from './HistoryScreen';
 import { matchesSettings, useInlineError } from './SalonDraft';
@@ -219,10 +220,15 @@ export function ShippingSettingsCard({
         <>
           {(
             [
-              ['shippingPriceGrosze', s.price + ' (' + salon.currency + ')', price, setPrice],
+              [
+                'shippingPriceGrosze',
+                s.price + ' (' + currencySign(salon.currency) + ')',
+                price,
+                setPrice,
+              ],
               [
                 'freeShippingFromGrosze',
-                s.threshold + ' (' + salon.currency + ')',
+                s.threshold + ' (' + currencySign(salon.currency) + ')',
                 threshold,
                 setThreshold,
               ],

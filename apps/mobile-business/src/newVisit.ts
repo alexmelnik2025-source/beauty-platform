@@ -8,6 +8,7 @@ import {
   type ServiceList,
   type StaffList,
 } from './api';
+import { moneyLocale } from './money';
 import { localToIso } from './blocks';
 import { clock, freeRanges, gridItems, minutes } from './calendarTouch';
 import { addDays, amountDigits, isScheduleDate, salonFormatter } from './day';
@@ -49,12 +50,12 @@ export function activeServices(services: ServiceList): ServiceList {
 
 /** Zloty prices read "120 zł" in every language, as in the client app. */
 export function priceLocale(currency: string, locale: Locale): Locale {
-  return currency === 'PLN' ? 'pl' : locale;
+  return moneyLocale(currency, locale) === locale ? locale : 'pl';
 }
 
 /** "120 zł" in the list of services: whole amounts without the cents. */
 export function shortPrice(grosze: number, currency: string, locale: Locale): string {
-  return new Intl.NumberFormat(priceLocale(currency, locale), {
+  return new Intl.NumberFormat(moneyLocale(currency, locale), {
     style: 'currency',
     currency,
     ...amountDigits(grosze),

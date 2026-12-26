@@ -132,7 +132,7 @@ for (const width of [320, 390]) {
       const button = (name: string) => till.getByRole('button', { name, exact: true });
       await page.getByRole('button', { name: pl.day.tillClose, exact: true }).click();
       await till
-        .getByRole('textbox', { name: fill(pl.day.tillCounted, { currency: 'PLN' }) })
+        .getByRole('textbox', { name: fill(pl.day.tillCounted, { currency: 'zł' }) })
         .fill('1234,07');
       const card = till.getByRole('textbox', { name: pl.tillCheck.card, exact: false });
       await card.fill('5,345');

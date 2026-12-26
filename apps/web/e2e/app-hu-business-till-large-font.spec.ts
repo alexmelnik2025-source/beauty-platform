@@ -208,7 +208,7 @@ test('terminal warning and recount fit at 320px and 200%', async ({ page }) => {
   const recount = button(page, pl.day.tillRecount);
   await fits(recount);
   await recount.click();
-  const field = page.getByLabel(pl.tillCheck.card + ' (PLN)', { exact: true });
+  const field = page.getByLabel(pl.tillCheck.card + ' (zł)', { exact: true });
   await fits(field);
   await field.fill('100,00');
   await expect(field).toHaveValue('100,00');

@@ -1,4 +1,5 @@
 import { reservationAction } from '../orderSales';
+import { currencySign } from '../money';
 import { HandoverSheet, orderTime } from './OrderSheet';
 import { visitProductsWords } from '../visitProductsWords';
 import { screenRead } from '../network';
@@ -212,7 +213,7 @@ export function ToHandSection(props: {
   const handed = data.reservations.filter((r) => r.status === 'handed');
   if (waiting.length === 0 && handed.length === 0) return null;
 
-  const priceLabel = fill(p.priceIn, { currency: salon.currency });
+  const priceLabel = fill(p.priceIn, { currency: currencySign(salon.currency) });
   const showTotal =
     waiting.length > 0 &&
     validAmount(data.toHandGrosze) &&

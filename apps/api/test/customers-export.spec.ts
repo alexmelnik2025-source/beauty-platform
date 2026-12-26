@@ -401,7 +401,7 @@ describe('clients CSV export', () => {
 
     const res = await ctx.http().get(exportUrl()).set(owner.auth).expect(200);
     const [header, petr] = rows(res.text);
-    expect(petr![header!.indexOf('Zapłacono łącznie')]).toBe('750,50 CZK + 80,00 PLN');
+    expect(petr![header!.indexOf('Zapłacono łącznie')]).toBe('750,50 CZK + 80,00 zł');
     expect(petr![header!.indexOf('Następna wizyta')]).toBe('');
     expect(petr![header!.indexOf('Napiwki łącznie')]).toBe('20,00 CZK');
     // Task 309: no discounts — an empty cell when the salons use several currencies.

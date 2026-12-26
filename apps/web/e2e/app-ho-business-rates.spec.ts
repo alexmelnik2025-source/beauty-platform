@@ -62,7 +62,7 @@ test('team rates and thresholds fit at 200% on 320px', async ({ page }) => {
   await fits(page.getByLabel('Z usług %', { exact: true }), '45,5');
   await expectAuditTextFits(button('Według obrotu'));
   await button('Według obrotu').click();
-  await fits(page.getByLabel('od PLN 2'), '13000,50');
+  await fits(page.getByLabel('od zł 2'), '13000,50');
   await fits(page.getByLabel('Z usług % 2'), '55,5');
   await expectAuditTextFits(button('+ Dodaj próg'));
   await button('+ Dodaj próg').click();

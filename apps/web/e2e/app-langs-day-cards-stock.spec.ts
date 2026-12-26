@@ -315,7 +315,7 @@ for (const [locale, tag] of [
         await page.getByTestId('report-open-team').click();
         const section = page.getByTestId('report-commissions');
         const money = (amount: number) =>
-          new Intl.NumberFormat(tag, { style: 'currency', currency: 'PLN' }).format(amount);
+          new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(amount);
         const percent = new Intl.NumberFormat(tag).format(62.5);
         const row = page.getByTestId(/^report-payout-/).filter({ hasText: specialist });
         await expect(row.getByText(specialist, { exact: true })).toBeVisible();

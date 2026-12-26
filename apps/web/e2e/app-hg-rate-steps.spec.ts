@@ -35,16 +35,16 @@ test('the owner can compare both methods, save steps and restore a fixed service
   await button('Z usług 45%').click();
   await button('Według obrotu').click();
   const field = (name: string) => page.getByRole('textbox', { name, exact: true });
-  await field('od PLN 2').fill('13 000');
+  await field('od zł 2').fill('13 000');
   await field('Z usług % 2').fill('50');
   await button('+ Dodaj próg').click();
-  await field('od PLN 3').fill('16000');
+  await field('od zł 3').fill('16000');
   await field('Z usług % 3').fill('55');
-  await expect(page.getByText(/8\s?800 PLN/)).toBeVisible();
+  await expect(page.getByText(/8\s?800 zł/)).toBeVisible();
   await page.getByRole('radio', { name: /Tylko od nadwyżki/ }).click();
-  await expect(page.getByText(/7\s?350 PLN/)).toBeVisible();
+  await expect(page.getByText(/7\s?350 zł/)).toBeVisible();
   await button('Zapisz').click();
-  await expect(page.getByText(/Jeszcze 1\s?500 PLN do 55%/)).toBeVisible();
+  await expect(page.getByText(/Jeszcze 1\s?500 zł do 55%/)).toBeVisible();
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '90');
   expect(writes).toEqual([
     {
@@ -60,7 +60,7 @@ test('the owner can compare both methods, save steps and restore a fixed service
   ]);
   await button('Z usług 45–55%').click();
   await button('Usuń próg 3').click();
-  await expect(field('od PLN 3')).toHaveCount(0);
+  await expect(field('od zł 3')).toHaveCount(0);
   await button('Stały').click();
   await button('Zapisz').click();
   await expect(button('Z usług 45%')).toBeVisible();
@@ -128,7 +128,7 @@ test('a specialist sees only personal progress and the top-up without editing ra
   });
   await page.goto(url());
   await openBusinessMenu(page, 'Mój profil');
-  await expect(page.getByText(/Jeszcze 1\s?500 PLN do 55%/)).toBeVisible();
+  await expect(page.getByText(/Jeszcze 1\s?500 zł do 55%/)).toBeVisible();
   await expect(page.getByRole('button', { name: /Z usług/ })).toHaveCount(0);
   await page.reload();
   await page.getByTestId('calendar-summary-action').click();

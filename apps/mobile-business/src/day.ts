@@ -1,4 +1,5 @@
 import type { AppointmentDetail, Calendar, StaffList, TimeOff, WorkingHours } from './api';
+import { moneyLocale } from './money';
 
 /** Dates of the day calendar: always the salon's local date, YYYY-MM-DD. */
 
@@ -181,11 +182,12 @@ export function visitActions(
   return { came: live, noShow: live, pay: done && !visit.paidAt, unpay: done && !!visit.paidAt };
 }
 
-/** "45,00 zł", "€45.00" — prices come in hundredths of the salon's currency (launch task L5). */
+/** "45,00 zł" in every language, "€45.00" — prices come in hundredths of the salon's currency (launch task L5). */
 export function formatPrice(hundredths: number, currency: string, locale: DayLocale): string {
-  return new Intl.NumberFormat(INTL_LOCALE[locale], { style: 'currency', currency }).format(
-    hundredths / 100,
-  );
+  return new Intl.NumberFormat(moneyLocale(currency, INTL_LOCALE[locale]), {
+    style: 'currency',
+    currency,
+  }).format(hundredths / 100);
 }
 
 /** Lets a large amount wrap before the currency or between thousands, never inside a group. */

@@ -111,7 +111,7 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('salon orders (%s)', (locale) =
         items,
         client,
         when: '16:15',
-        amount: '40 PLN',
+        amount: '40 zł',
         onHand,
         onClose,
         onCancel,
@@ -125,7 +125,7 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('salon orders (%s)', (locale) =
         client,
         'Balm',
         fill(o.quantity, { n: '2' }),
-        '40 PLN',
+        '40 zł',
       ]),
     );
     expect(texts()).not.toContain(o.visit);

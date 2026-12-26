@@ -139,7 +139,7 @@ for (const locale of ['pl', 'ru'] as const) {
             await expect(group.getByRole('radio', { name: categories[0] })).toBeChecked();
             for (const [i, member] of staff.entries()) {
               await expectAuditTextFits(label(fill(u.ownHint, { name: member })));
-              const price = field(fill(u.ownPrice, { name: member, currency: 'PLN' }));
+              const price = field(fill(u.ownPrice, { name: member, currency: 'zł' }));
               await expect(price).toHaveValue(i === 0 ? '1299,50' : '349');
               expect(
                 await price.evaluate((el) => el.scrollWidth - el.clientWidth),

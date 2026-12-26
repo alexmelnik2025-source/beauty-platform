@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { currencySign } from '../money';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type PromoCodeList } from '../api';
 import { namesText } from '../happyHours';
@@ -214,7 +215,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                                 { fontWeight: '700', color: active ? colors.card : colors.ink },
                               ]}
                             >
-                              {percent ? '%' : currency === 'PLN' ? 'zł' : currency}
+                              {percent ? '%' : currencySign(currency)}
                             </Text>
                           </Pressable>
                         );

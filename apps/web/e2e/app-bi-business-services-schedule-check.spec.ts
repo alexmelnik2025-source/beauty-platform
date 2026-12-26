@@ -68,7 +68,7 @@ for (const locale of LOCALES)
         const name = 'Studio ' + 'A'.repeat(90);
         await page.getByRole('textbox', { name: u.name, exact: true }).fill(name);
         const price = page.getByRole('textbox', {
-          name: fill(u.price, { currency: 'PLN' }),
+          name: fill(u.price, { currency: 'zł' }),
           exact: true,
         });
         await price.fill('80');

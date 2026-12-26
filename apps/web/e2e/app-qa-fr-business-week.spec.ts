@@ -386,7 +386,7 @@ async function closeDay(
       form.getByText('W tym produkty sprzedane przy wizytach: ' + money(goods) + '.'),
     ).toBeVisible();
   await expectAuditTextFits(form.getByRole('button', { name: 'Zapisz', exact: true }));
-  await form.getByLabel('Gotówka w kasie (PLN)').fill(String(total));
+  await form.getByLabel('Gotówka w kasie (zł)').fill(String(total));
   await form.getByRole('button', { name: 'Zapisz', exact: true }).click();
   await expect(till.getByTestId('till-diff')).toHaveText('Zgadza się');
   const report = await json<TillClose>(

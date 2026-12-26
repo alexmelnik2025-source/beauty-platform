@@ -1,7 +1,8 @@
 import { publishMarket } from './country-fixture';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { OutboxService } from '../src/booking/outbox.service';
-import { formatMoney } from '../src/common/currency';
+import { currencySign, formatMoney } from '../src/common/currency';
+import { bonusReceipt } from '../src/loyalty/bonus-mail';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
   createOrgWithLocation,
@@ -179,5 +180,29 @@ describe('currency of a location', () => {
     expect(formatMoney(4500, 'EUR', 'en-GB')).toBe('€45.00');
     expect(formatMoney(50000, 'TRY', 'en-GB')).toContain('500.00');
     expect(formatMoney(4500, 'UAH', 'uk-UA')).toContain('45,00');
+  });
+
+  // Owner 26.12: zloty reads "zł" in every interface language, never "PLN".
+  it.each(['pl-PL', 'en-GB', 'uk-UA', 'ru-RU', 'sq-AL', 'tr-TR'])(
+    'writes zloty the Polish way for a %s reader',
+    (tag) => {
+      const plain = (s: string) => s.replace(/\s/g, ' ');
+      expect(plain(formatMoney(4500, 'PLN', tag))).toBe('45,00 zł');
+      expect(plain(formatMoney(3995, 'PLN', tag))).toBe('39,95 zł');
+      expect(plain(formatMoney(1234550, 'PLN', tag))).toBe('12 345,50 zł');
+      expect(formatMoney(3995, 'PLN', tag)).not.toContain('PLN');
+    },
+  );
+
+  it('keeps other currencies in the reader’s format and signs a bare number', () => {
+    const plain = (s: string) => s.replace(/\s/g, ' ');
+    expect(formatMoney(123450, 'EUR', 'en-GB')).toBe('€1,234.50');
+    expect(plain(formatMoney(4500, 'EUR', 'pl-PL'))).toBe('45,00 €');
+    expect(currencySign('PLN')).toBe('zł');
+    expect(currencySign('CZK')).toBe('CZK');
+    expect(bonusReceipt('en', 'Studio', 400, 1250)).toBe(
+      'You earned 4,00\u00a0zł in bonuses at Studio. Your balance is 12,50\u00a0zł.',
+    );
+    expect(bonusReceipt('ru', 'Studio', 400, 1250)).toContain('4,00\u00a0zł бонусами');
   });
 });

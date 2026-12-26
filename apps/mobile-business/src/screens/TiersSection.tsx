@@ -1,4 +1,5 @@
 import { FieldError, FormField } from '../formFields';
+import { currencySign } from '../money';
 import { useFormDraft } from '../formDrafts';
 import { loyaltySections, useLoyaltyLoad } from './useLoyaltyLoad';
 import { useRef, useState } from 'react';
@@ -204,7 +205,7 @@ export function TiersSection(props: {
               );
             const thresholdLabel =
               basis === 'spend'
-                ? fill(l.tierThresholdSpend, { ...n, currency: salon.currency })
+                ? fill(l.tierThresholdSpend, { ...n, currency: currencySign(salon.currency) })
                 : fill(l.tierThresholdVisits, n);
             return (
               <View key={key} style={styles.tier}>

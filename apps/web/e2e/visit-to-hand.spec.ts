@@ -322,7 +322,7 @@ test('"Do wydania klientowi": the owner hands over a product put aside for the v
       const row = rows.filter({ hasText: name });
       await expect(
         row.getByRole('alert', {
-          name: `${name}, Cena produktu (PLN). Coś poszło nie tak. Spróbuj ponownie.`,
+          name: `${name}, Cena produktu (zł). Coś poszło nie tak. Spróbuj ponownie.`,
         }),
       ).toHaveText('! Coś poszło nie tak. Spróbuj ponownie.');
       await expect(row.getByRole('button', { name: `Wydaj — ${name}` })).toBeDisabled();

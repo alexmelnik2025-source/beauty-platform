@@ -1,4 +1,5 @@
 import { memo, useMemo, useCallback, useEffect, useRef, useState } from 'react';
+import { moneyLocale } from '../money';
 import { BackHandler, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { BusinessApi, Checkout, DaySettlement, Locale, Shift, TillClose } from '../api';
 import { screenRead } from '../network';
@@ -58,7 +59,7 @@ export function SettlementEntry(
   if (day.controlled) return <Button label={title(props)} onPress={props.open} />;
   if (!day.staff.length) return null;
   const money = (amount: number) =>
-    new Intl.NumberFormat(locale, {
+    new Intl.NumberFormat(moneyLocale(salon.currency, locale), {
       style: 'currency',
       currency: salon.currency,
       ...amountDigits(amount),
