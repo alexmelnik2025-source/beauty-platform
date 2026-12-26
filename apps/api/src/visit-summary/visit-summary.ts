@@ -35,10 +35,7 @@ export interface VisitSummaryNotification {
   appointmentId: string;
 }
 
-type Db = Pick<
-  PrismaService,
-  'appointment' | 'consentRecord' | 'reviewSettings' | 'appointmentAccessToken' | 'person'
->;
+type Db = Pick<PrismaService, 'appointment' | 'consentRecord' | 'reviewSettings' | 'person'>;
 
 /** Hours after the visit's end when the summary goes (the "How was it?" delay of the salon). */
 async function delayHours(db: Db, locationId: string): Promise<number> {
@@ -96,6 +93,7 @@ export async function visitSummaryCandidate(
               name: true,
               priceGrosze: true,
               sortOrder: true,
+              variantPhotoId: true,
               catalogProduct: { select: { photo: { select: { id: true } } } },
             },
           },
@@ -127,7 +125,7 @@ export async function visitSummaryCovers(db: Db, appointmentId: string): Promise
 
 /** The email and the push of a queued summary, or null when it should no longer go. */
 export async function visitSummaryMessages(
-  db: Db,
+  db: Db & Pick<PrismaService, '$transaction'>,
   config: { APP_WEB_URL: string },
   payload: VisitSummaryNotification,
   now = new Date(),
@@ -144,20 +142,29 @@ export async function visitSummaryMessages(
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
   // Only token hashes are stored, so the email gets a fresh link to the visit page.
   const token = generateToken();
-  await db.appointmentAccessToken.create({
-    data: {
-      appointmentId: visit.id,
-      tokenHash: hashToken(token),
-      expiresAt,
-    },
+  const { customer } = visit;
+  const issued = await db.$transaction(async (tx) => {
+    // Erasure updates the customer before revoking links. Hold the same row until
+    // this link is stored, or skip it if erasure or an email change won the race.
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM customer
+      WHERE id = ${customer.id}::uuid AND anonymized_at IS NULL AND email = ${customer.email}
+      FOR SHARE`;
+    if (!rows.length) return false;
+    await tx.appointmentAccessToken.create({
+      data: { appointmentId: visit.id, tokenHash: hashToken(token), expiresAt },
+    });
+    return true;
   });
+  if (!issued) return null;
   const link = `${config.APP_WEB_URL}/${locale}/m/${token}#used-products-title`;
-  const items = products.map((p) => ({
-    line: productLine(locale, p, visit.location.currency),
-    imageUrl: p.catalogProduct?.photo
-      ? `${config.APP_WEB_URL}/v1/public/photos/${p.catalogProduct.photo.id}`
-      : null,
-  }));
+  const items = products.map((p) => {
+    const photoId = p.variantPhotoId ?? p.catalogProduct?.photo?.id;
+    return {
+      line: productLine(locale, p, visit.location.currency),
+      imageUrl: photoId ? `${config.APP_WEB_URL}/v1/public/photos/${photoId}` : null,
+    };
+  });
   const text = [
     w.intro(visit.location.name, visit.service.name, visit.staff.displayName),
     items.map((i) => i.line).join('\n'),
