@@ -27127,6 +27127,10 @@
                         "type": "string",
                         "description": "Local wall-clock time at the salon, HH:MM"
                       },
+                      "timezone": {
+                        "description": "IANA time zone of the visit location",
+                        "type": "string"
+                      },
                       "start": {
                         "type": "string",
                         "description": "Instant, ISO 8601 UTC"

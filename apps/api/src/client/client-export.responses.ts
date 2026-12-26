@@ -24,6 +24,7 @@ const exportVisitSchema = z.strictObject({
   salon: z.string().describe('The salon place (location) name'),
   date: z.string().describe('Local date at the salon, YYYY-MM-DD'),
   time: z.string().describe('Local wall-clock time at the salon, HH:MM'),
+  timezone: z.string().optional().describe('IANA time zone of the visit location'),
   start: z.string().describe('Instant, ISO 8601 UTC'),
   durationMinutes: z.number().int(),
   service: z.string(),

@@ -3,6 +3,7 @@ import { exportOrder } from '../shop/order-export';
 import { orderRows, owned } from '../shop/shipping.service';
 import { readChoice } from './client-market';
 import { Injectable } from '@nestjs/common';
+import { RateLimiterService } from '../common/rate-limiter.service';
 import { sameText } from '../common/same-text';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
@@ -20,9 +21,14 @@ const VISITS = ['confirmed', 'cancelled', 'completed', 'no_show'] as const;
  */
 @Injectable()
 export class ClientExportService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly limiter: RateLimiterService,
+  ) {}
 
   async export(auth: ClientAuth, now = new Date()): Promise<ClientExportResponse> {
+    // Each download reads the full history. Share the limit across the client's devices.
+    this.limiter.hit(`client-export:${auth.personId}`, 5, 60_000);
     const person = await this.prisma.person.findUniqueOrThrow({
       where: { id: auth.personId },
       include: {
@@ -80,7 +86,9 @@ export class ClientExportService {
         where: { email: sameText(auth.email) },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         include: {
-          location: { select: { name: true, organizationId: true } },
+          location: {
+            select: { name: true, organizationId: true, organization: { select: { name: true } } },
+          },
           service: { select: { name: true } },
           staff: { select: { displayName: true } },
         },
@@ -147,6 +155,7 @@ export class ClientExportService {
           salon: a.location.name,
           date: local.date,
           time: local.time,
+          timezone: a.location.timezone,
           start: a.startAt.toISOString(),
           durationMinutes: a.durationMinutes,
           service: a.service.name,
@@ -209,7 +218,7 @@ export class ClientExportService {
       const first = entries[0]!;
       salons.push({
         salon: first.location.name,
-        company: first.location.name,
+        company: first.location.organization.name,
         client: null,
         consents: [],
         visits: [],
