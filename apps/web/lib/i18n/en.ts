@@ -1477,6 +1477,8 @@ export const en: Dict = {
     released: 'Block lifted.',
   },
   happyHours: {
+    conflict:
+      'Someone changed the promotions. Your changes were not saved. Review the current list.',
     title: 'Promotions',
     add: 'Add a promotion',
     edit: 'Change',
