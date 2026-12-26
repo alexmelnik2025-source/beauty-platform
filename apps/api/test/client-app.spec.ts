@@ -267,6 +267,15 @@ describe('client app: sign in with an email code', () => {
       .expect(401);
   });
 
+  it('signing out on one phone leaves the other phone signed in', async () => {
+    const phone = await signIn(ANNA);
+    const other = await signIn(ANNA);
+    await ctx.http().post('/v1/client/auth/logout').set(phone).expect(204);
+    await ctx.http().get('/v1/client/me').set(phone).expect(401);
+    const me = await ctx.http().get('/v1/client/me').set(other).expect(200);
+    expect(me.body.email).toBe(ANNA);
+  });
+
   it('expired sessions do not work', async () => {
     const auth = await signIn(ANNA);
     await ctx.prisma.clientSession.updateMany({ data: { expiresAt: new Date(Date.now() - 1) } });

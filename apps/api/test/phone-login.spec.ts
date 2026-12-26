@@ -263,6 +263,7 @@ describe('sign-in by phone with an SMS gateway', () => {
     await inviteKasia();
     await requestCode({ phone: PHONE }).expect(202);
     const code = smsCode();
+    expectError((await verify({ phone: '+48600100201', code }).expect(400)).body, 'CODE_NOT_SENT');
     expectError(
       (await verify({ email: 'kasia@example.com', code }).expect(400)).body,
       'CODE_NOT_SENT',
