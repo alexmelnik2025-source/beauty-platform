@@ -7,6 +7,7 @@ import {
 } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
+import { openClientTab } from './client-tabs';
 import { serveApp } from './mobile-app';
 import { auditLocales, enlargeText, expectFits } from './app-audit-client-fixture';
 
@@ -200,7 +201,7 @@ for (const locale of auditLocales) {
       await enlargeText(heading('Market'));
       await expect(page.getByRole('status')).toHaveText(t.shop.empty);
       await expectFits(page.getByRole('status'));
-      await button(t.salon.back).click();
+      await openClientTab(page, 'home');
       await page.getByRole('tab', { name: t.navigation.market, exact: true }).click();
       const search = page.getByLabel(t.shop.search, { exact: true });
       await search.fill(product.name);

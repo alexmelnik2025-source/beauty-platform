@@ -224,8 +224,10 @@ for (const width of [320, 390]) {
         await openClientTab(page, 'market');
         const tab = (n: number) =>
           page.getByRole('tab', { name: 'Zamówienia (' + n + ')', exact: true });
+        const entry = button('Zamówienia (1)');
+        await expectAuditTextFits(entry);
+        await entry.click();
         await expectAuditTextFits(tab(1));
-        await tab(1).click();
         await expectAuditTextFits(page.getByText('Aktywne', { exact: true }));
         const ready = page.getByRole('button', { name: /Studio DR.*Gotowe do odbioru/ });
         await expectAuditTextFits(ready);

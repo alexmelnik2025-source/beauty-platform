@@ -104,9 +104,6 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('Market %s', (locale) => {
         h(FilterScreen, {
           locale,
           t,
-          brands: ['A'],
-          salons: new Map(),
-          all: 'All',
           selection: initial,
           range: undefined,
           count: (filters) => (filters.available ? 0 : 2),
@@ -127,7 +124,9 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('Market %s', (locale) => {
     controls.get(t.catalog.clearLanguages)!.onPress();
     draw();
     expect(controls.get(words.available)?.value).toBe(false);
-    expect(controls.has(words.brand)).toBe(true);
+    // The brand, the order and the salon are chosen above the list, not here again.
+    for (const name of [words.brand, words.sort, words.price, words.salon])
+      expect(controls.has(name)).toBe(false);
     expect(onChange).toHaveBeenCalledTimes(1);
     controls.get(fill(words.show, { count: productCount(locale, 2) }))!.onPress();
     expect(onChange).toHaveBeenLastCalledWith(emptyMarketSelection);

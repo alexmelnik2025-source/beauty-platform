@@ -91,6 +91,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         }
         await open(page, width, t.navigation.market);
         const button = (name: string) => page.getByRole('button', { name, exact: true });
+        await button(t.shop.all).click();
         await target(button(w.filters));
         await button(w.filters).click();
         const low = page.getByRole('slider', { name: w.price + ' ' + w.min });
@@ -196,6 +197,7 @@ test('Retry keeps the open product and basket across failure and missing stock',
   await expect(heading).toBeVisible();
   await button(t.shop.backToShop).click();
   await expect(button(t.retry)).toBeVisible();
+  await button(t.shop.all).click();
   await button(w.filters).click();
   await page.getByRole('slider', { name: w.price + ' ' + w.max }).press('Home');
   await button(fill(w.show, { count: productCount('pl', 1) })).click();
@@ -213,6 +215,7 @@ test('One price needs no slider', async ({ page }) => {
   await page.route('**/v1/**', (r) => r.fulfill({ status: 404, json: {} }));
   await page.route(stock('park'), (r) => r.fulfill({ json: salonStock([oil]) }));
   await open(page, 390, DICTIONARIES.pl.navigation.market);
+  await page.getByRole('button', { name: DICTIONARIES.pl.shop.all, exact: true }).click();
   await page.getByRole('button', { name: marketWords.pl.filters, exact: true }).click();
   await expect(page.getByRole('switch', { name: marketWords.pl.available })).toBeVisible();
   await expect(page.getByRole('slider')).toHaveCount(0);

@@ -427,9 +427,10 @@ for (const locale of auditLocales) {
       await screen('shop', page.getByText(t.shop.empty, { exact: true }));
       await info.attach('audit', { body: findings.join('\n'), contentType: 'text/plain' });
       await expect.poll(() => orderReads).toEqual(['GET']);
+      // Without orders the Market home has no way to them.
       await expect(
-        page.getByRole('tab', { name: visitCopy[locale].ordersTab + ' (0)', exact: true }),
-      ).toBeVisible();
+        page.getByRole('button', { name: visitCopy[locale].ordersTab + ' (0)', exact: true }),
+      ).toHaveCount(0);
       expect(unexpected).toEqual([]);
       expect(findings).toEqual([]);
     });
