@@ -37,6 +37,7 @@ export function useRecentDetails(
   }, [recent, recommended, nearby]);
 
   useEffect(() => {
+    setDetails((old) => (old.size ? new Map() : old));
     const requests = pending.current;
     return () => {
       for (const request of requests.values()) request.controller.abort();
@@ -54,24 +55,21 @@ export function useRecentDetails(
       request.controller.abort();
       requests.delete(name);
     }
-    if (!names.length) {
-      setDetails((old) => (old.size ? new Map() : old));
-      return;
-    }
-    let current = true;
-    const results = names.map(async (name) => {
-      const request = requests.get(name) ?? search(api, locale, name);
+    setDetails((old) => {
+      const kept = new Map([...old].filter(([name]) => names.includes(name)));
+      return kept.size === old.size ? old : kept;
+    });
+    // A slow search must not hold back the other cards.
+    for (const name of names) {
+      if (requests.has(name)) continue;
+      const request = search(api, locale, name);
       requests.set(name, request);
-      return [name, await request.result] as const;
-    });
-    void Promise.all(results).then((entries) => {
-      if (!current) return;
-      requests.clear();
-      setDetails(new Map(entries));
-    });
-    return () => {
-      current = false;
-    };
+      void request.result.then((items) => {
+        if (requests.get(name) !== request) return;
+        requests.delete(name);
+        setDetails((old) => new Map(old).set(name, items));
+      });
+    }
   }, [api, locale, ready, key]);
   return details;
 }
