@@ -57,8 +57,11 @@ async function add({ marketOfferId }: Offer, quantity = 1, auth = anna) {
 }
 const confirm = (version: string | undefined, auth = anna) =>
   ctx.http().post(`${PATH}/confirm`).set(auth).send({ version });
-const merge = (items: { marketOfferId: string; quantity: number }[], mergeId = randomUUID()) =>
-  ctx.http().post(`${PATH}/merge`).set(anna).send({ mergeId, items });
+const merge = (
+  items: { marketOfferId: string; quantity: number }[],
+  mergeId = randomUUID(),
+  auth = anna,
+) => ctx.http().post(`${PATH}/merge`).set(auth).send({ mergeId, items });
 const slots = (salon: Salon) => pickupSlots(ctx, salon);
 async function choose(salon: Salon) {
   const { revision } = await read();
@@ -91,6 +94,7 @@ const reasons = (basket: MarketBasketResponse) => basket.unavailable.map((u) => 
 
 beforeAll(async () => {
   ctx = await createTestApp();
+  await ctx.app.listen(0, '127.0.0.1');
 });
 afterAll(async () => {
   await ctx.app.close();
@@ -141,12 +145,27 @@ describe('the calculation', () => {
         .set(anna)
         .send({ quantity: 1, revision: 0, ...extra })
         .expect(400);
-    for (const quantity of [-1, 1.5, 1000]) await put(comb.marketOfferId, quantity, 0).expect(400);
+    for (const quantity of [-1, 1.5, 1000, 1_000_000])
+      await put(comb.marketOfferId, quantity, 0).expect(400);
     expect(await ctx.prisma.marketBasketItem.count()).toBe(0);
   });
 });
 
 describe('what may be added', () => {
+  it('excludes a three-decimal currency from the Polish total', async () => {
+    await add(comb, 2);
+    await add(brush);
+    await ctx.prisma.product.update({ where: { id: brush.id }, data: { currency: 'KWD' } });
+    const fresh = await read();
+    expect(fresh.unavailable).toMatchObject([
+      { marketOfferId: brush.marketOfferId, reason: 'not_offered' },
+    ]);
+    expect(fresh.totalGrosze).toBe(7000);
+    expect(fresh.totalGrosze).toBe(
+      fresh.parts.flatMap((p) => p.items).reduce((sum, i) => sum + i.totalGrosze, 0),
+    );
+  });
+
   it('takes only offers published in the Polish Market by a verified seller', async () => {
     const salonOnly = await offer(north, 'Salon only', 1000, { inMarketplace: false });
     await put(salonOnly.marketOfferId, 1, 0).expect(404);
@@ -233,6 +252,73 @@ describe('what may be added', () => {
 });
 
 describe('two devices and repeated requests', () => {
+  it(
+    'handles ten parallel +1 edits, then refuses more than the remaining stock',
+    { timeout: 15_000 },
+    async () => {
+      const clips = await offer(north, 'Clips', 101, { stockQuantity: 11 });
+      const first = await add(clips);
+      // Each tap builds on the previous local edit. PUT takes the new quantity, not a delta.
+      const taps = Array.from({ length: 10 }, (_, i) => ({
+        quantity: i + 2,
+        revision: first.revision + i,
+      }));
+      const send = ({ quantity, revision }: (typeof taps)[number]) =>
+        put(clips.marketOfferId, quantity, revision);
+      const results = await Promise.all(taps.map(send));
+      for (const [i, response] of results.entries()) {
+        // A request that arrived before its predecessor must be retried after that edit.
+        if (response.status === 409) {
+          expectConflict(response, 'BASKET_CHANGED');
+          await send(taps[i]!).expect(200);
+        } else {
+          expect(response.status).toBe(200);
+        }
+      }
+      const last = await read();
+      expect(last).toMatchObject({
+        revision: first.revision + 10,
+        parts: [{ items: [{ quantity: 11 }] }],
+        totalGrosze: 1111,
+      });
+      const extra = await Promise.all(
+        Array.from({ length: 10 }, () => put(clips.marketOfferId, 12, last.revision)),
+      );
+      for (const response of extra) expect(expectConflict(response, 'OUT_OF_STOCK')).toEqual(last);
+      expect(await read()).toEqual(last);
+    },
+  );
+
+  it('refuses an increase when the salon is selling the last spare piece', async () => {
+    const before = await add(comb, 1);
+    const [result] = await ctx.prisma.$transaction(async (tx) => {
+      // Hold the write until the new stock is committed, even if the request read old stock.
+      await tx.product.update({ where: { id: comb.id }, data: { stockQuantity: 1 } });
+      await tx.$queryRaw`SELECT person_id FROM market_basket_item
+        WHERE market_offer_id = ${comb.marketOfferId}::uuid FOR UPDATE`;
+      const pending = put(comb.marketOfferId, 2, before.revision).then((response) => response);
+      await expect
+        .poll(
+          async () => {
+            const rows = await tx.$queryRaw<unknown[]>`
+              SELECT DISTINCT pid FROM pg_locks
+              WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))`;
+            return rows.length;
+          },
+          { timeout: 3000 },
+        )
+        .toBe(1);
+      return [pending] as const;
+    });
+    const fresh = expectConflict(await result, 'OUT_OF_STOCK');
+    expect(fresh).toMatchObject({
+      revision: before.revision,
+      parts: [{ items: [{ quantity: 1 }] }],
+      unavailable: [],
+    });
+    expect(await read()).toEqual(fresh);
+  });
+
   it('rejects an edit of an older basket with the fresh one, and accepts a repeat', async () => {
     const first = await put(comb.marketOfferId, 2, 0).expect(200);
     // The answer was lost: the same request again changes nothing.
@@ -289,6 +375,12 @@ describe('pickup times', () => {
 });
 
 describe('confirming', () => {
+  it('keeps the confirmation when the remaining stock still covers the order', async () => {
+    const before = await confirmed();
+    await ctx.prisma.product.update({ where: { id: comb.id }, data: { stockQuantity: 2 } });
+    expect(await read()).toEqual(before);
+  });
+
   it('reports a conflict if the salon ends a promotion during confirmation', async () => {
     const stock = `/v1/organizations/${north.orgId}/locations/${north.locationId}/shop/stock/products/${comb.id}`;
     const { body } = await ctx.http().get(stock).set(owner.auth).expect(200);
@@ -462,6 +554,56 @@ describe('confirming', () => {
 });
 
 describe('taking over a guest basket', () => {
+  it('takes 50 of 200 published offers and reports each excess line once', async () => {
+    const { catalogProductId } = await ctx.prisma.product.findUniqueOrThrow({
+      where: { id: comb.id },
+    });
+    const items = Array.from({ length: 200 }, () => ({ marketOfferId: randomUUID(), quantity: 1 }));
+    await ctx.prisma.product.createMany({
+      data: items.map(({ marketOfferId }, index) => ({
+        marketOfferId,
+        catalogProductId,
+        locationId: north.locationId,
+        name: 'Comb ' + index,
+        variantLabel: String(index),
+        country: 'PL',
+        currency: 'PLN',
+        priceGrosze: 101,
+        inSalonShop: true,
+        inMarketplace: true,
+      })),
+    });
+    const { body } = await merge(items).expect(200);
+    expectShape('MergedMarketBasket', body);
+    expect(body.skipped).toEqual(
+      items.slice(50).map(({ marketOfferId }) => ({ marketOfferId, reason: 'basket_full' })),
+    );
+    expect(body.basket.parts[0].items).toHaveLength(50);
+    expect(body.basket.totalGrosze).toBe(5050);
+    await merge([...items, { marketOfferId: brush.marketOfferId, quantity: 1 }]).expect(400);
+    expect(await read()).toEqual(body.basket);
+  });
+
+  it('scopes a guest merge to its owner even after 30 days', async () => {
+    const mergeId = randomUUID();
+    const items = [{ marketOfferId: comb.marketOfferId, quantity: 2 }];
+    const phone = await login(ANNA);
+    const send = (auth: Auth) => merge(items, mergeId, auth).expect(200);
+    const [one, two] = await Promise.all([send(anna), send(phone)]);
+    expect(two.body).toEqual(one.body);
+    expect(one.body.basket.revision).toBe(1);
+    expect(await ctx.prisma.marketBasketMerge.count()).toBe(1);
+    const mine = await add(brush);
+    await ctx.prisma.marketBasketMerge.updateMany({
+      data: { createdAt: new Date(Date.now() - 31 * 86_400_000) },
+    });
+    const other = await login(EWA);
+    const guest = await send(other);
+    expect(guest.body.basket).toMatchObject({ revision: 1, totalGrosze: 7000 });
+    expect(guest.body.basket.parts).toHaveLength(1);
+    expect(await read()).toEqual(mine);
+  });
+
   it('does not increase a withdrawn line from a guest basket or change it on retry', async () => {
     await add(comb);
     await ctx.prisma.product.update({ where: { id: comb.id }, data: { inMarketplace: false } });
@@ -551,6 +693,8 @@ describe('privacy', () => {
   it('keeps the baskets of two clients apart', async () => {
     const ewa = await login(EWA);
     const mine = await confirmed();
+    const person = await ctx.prisma.person.findUniqueOrThrow({ where: { email: ANNA } });
+    await ctx.http().get(`${PATH}/${person.id}`).set(ewa).expect(404);
     expect(await read(ewa)).toMatchObject({ revision: 0, parts: [], unavailable: [] });
     expectConflict(await confirm(mine.calculation?.version, ewa), 'BASKET_CHANGED');
     await put(comb.marketOfferId, 0, mine.revision, ewa).expect(200);
