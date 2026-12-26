@@ -6,8 +6,11 @@
  * minimalism): it is one small row, closes with one tap and then stays away for a month.
  */
 
+import { installMode } from './pwa';
+
 /** When the client closed the banner, it stays hidden on this device for this long. */
 export const HIDE_DAYS = 30;
+const hideDuration = HIDE_DAYS * 24 * 3600_000;
 const HIDDEN_KEY = 'bp_install_banner_hidden';
 
 /** How long "continue the booking" is offered after the app was installed. */
@@ -94,7 +97,9 @@ export function smartAppBannerContent(stores: StoreLinks, pageUrl: string): stri
 export function bannerHidden(now = Date.now()): boolean {
   try {
     const until = Number(window.localStorage.getItem(HIDDEN_KEY) ?? '0');
-    return Number.isFinite(until) && until > now;
+    if (until > now && until <= now + hideDuration) return true;
+    if (until) window.localStorage.removeItem(HIDDEN_KEY);
+    return false;
   } catch {
     return false;
   }
@@ -103,7 +108,7 @@ export function bannerHidden(now = Date.now()): boolean {
 /** Remembers that the client closed the banner. */
 export function hideBanner(now = Date.now()): void {
   try {
-    window.localStorage.setItem(HIDDEN_KEY, String(now + HIDE_DAYS * 24 * 60 * 60 * 1000));
+    window.localStorage.setItem(HIDDEN_KEY, String(now + hideDuration));
   } catch {
     // Blocked storage: the banner simply comes back next time.
   }
@@ -111,12 +116,14 @@ export function hideBanner(now = Date.now()): void {
 
 interface SavedPlace extends BookingPlace {
   savedAt: number;
+  resumeId: string;
 }
 
 /** Keeps where the client was, for the app to continue there after it is installed. */
 export function saveBookingPlace(place: BookingPlace, now = Date.now()): void {
   try {
-    const saved: SavedPlace = { ...place, savedAt: now };
+    const saved: SavedPlace = { ...place, savedAt: now, resumeId: crypto.randomUUID() };
+    window.sessionStorage.setItem(RESUME_KEY, saved.resumeId);
     window.localStorage.setItem(RESUME_KEY, JSON.stringify(saved));
   } catch {
     // Blocked storage: the app starts from "My visits" as usual.
@@ -130,7 +137,20 @@ export function loadBookingPlace(now = Date.now()): BookingPlace | null {
     if (!raw) return null;
     const value = JSON.parse(raw) as Partial<SavedPlace>;
     if (typeof value.slug !== 'string' || typeof value.salonName !== 'string') return null;
-    if (typeof value.savedAt !== 'number' || now - value.savedAt > RESUME_HOURS * 3600_000) {
+    if (
+      typeof value.savedAt !== 'number' ||
+      value.savedAt > now ||
+      now - value.savedAt >= RESUME_HOURS * 3600_000
+    ) {
+      clearBookingPlace();
+      return null;
+    }
+    // Only the installed app needs to resume across windows. A new browser tab
+    // on a shared computer must not offer the previous visitor's salon.
+    if (
+      installMode() !== 'installed' &&
+      (!value.resumeId || window.sessionStorage.getItem(RESUME_KEY) !== value.resumeId)
+    ) {
       return null;
     }
     if (!/^[a-z0-9-]{1,80}$/.test(value.slug)) return null;
@@ -149,6 +169,7 @@ export function loadBookingPlace(now = Date.now()): BookingPlace | null {
 export function clearBookingPlace(): void {
   try {
     window.localStorage.removeItem(RESUME_KEY);
+    window.sessionStorage.removeItem(RESUME_KEY);
   } catch {
     // Nothing to forget.
   }
