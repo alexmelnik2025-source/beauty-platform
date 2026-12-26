@@ -66,7 +66,11 @@ export function weekLoad(calendar: Calendar, from: string, today: string): LoadD
       );
       // A schedule can have changed since a historical visit took place.
       if (past) {
-        for (const visit of items) available.push(...freeRanges([visit], available, 1));
+        // A past visit can extend a shift, but the spring gap never existed.
+        for (const visit of items) {
+          const excluded = skipped ? [...available, skipped] : available;
+          available.push(...freeRanges([visit], excluded, 1));
+        }
       }
       if (!available.length) continue;
       working++;
