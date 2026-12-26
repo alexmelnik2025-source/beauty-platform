@@ -47,25 +47,30 @@ export function visitMethods(
   },
   tender: ReturnType<typeof visitTender>,
 ) {
-  const received: Tender[] = [];
-  if (tender.received > visit.splitCashGrosze) received.push(visit.paymentMethod ?? 'unknown');
-  if (visit.splitCashGrosze && !received.includes('cash')) received.push('cash');
+  // Match the till: split cash covers the service first, then the products.
+  const serviceDue = tender.received - tender.productTender;
+  const serviceCash = Math.min(serviceDue, visit.splitCashGrosze);
   const all = visit.checkoutMethod === 'voucher' && tender.voucher > 0;
-  const by = (voucher: boolean, bonus: number, money: number) => [
-    ...(money > 0 ? received : []),
-    ...(voucher ? (['voucher'] as const) : []),
-    ...(bonus ? (['bonus'] as const) : []),
-  ];
+  const by = (voucher: boolean, bonus: number, money: number, cash: number) => {
+    const methods: Tender[] = [];
+    if (money > cash) methods.push(visit.paymentMethod ?? 'unknown');
+    if (cash > 0 && !methods.includes('cash')) methods.push('cash');
+    if (voucher) methods.push('voucher');
+    if (bonus) methods.push('bonus');
+    return methods;
+  };
   return {
     service: by(
       all ? tender.service > visit.bonusServiceGrosze : tender.voucher > 0,
       visit.bonusServiceGrosze,
-      tender.received - tender.productTender,
+      serviceDue,
+      serviceCash,
     ),
     products: by(
       all && tender.products > visit.bonusProductGrosze,
       visit.bonusProductGrosze,
       tender.productTender,
+      visit.splitCashGrosze - serviceCash,
     ),
   };
 }

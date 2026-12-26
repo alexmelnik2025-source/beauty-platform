@@ -670,6 +670,119 @@ describe('CO1 – visit completion, payment and reserved bonuses', () => {
       payoutGrosze: 500,
     });
   });
+  it('C01 attributes mixed tender to the same lines as the till, down to one grosz', async () => {
+    const { id, auth, worker, visit, read } = await setup();
+    const reserve = (amountGrosze: number) =>
+      ctx
+        .http()
+        .put('/v1/client/appointments/' + id + '/bonus')
+        .set(auth)
+        .send({ amountGrosze })
+        .expect(200);
+    await reserve(0);
+    const voucher = (
+      await ctx
+        .http()
+        .post(base + '/gift-vouchers')
+        .set(owner.auth)
+        .send({ amountGrosze: 1001 })
+        .expect(201)
+    ).body;
+    await ctx
+      .http()
+      .post(base + '/gift-vouchers/' + voucher.id + '/redeem')
+      .set(owner.auth)
+      .send({ amountGrosze: 1001, appointmentId: id })
+      .expect(200);
+    await reserve(2400);
+    const a = await past(id);
+    await worker.run(new Date(+a.endAt + COMPLETION_DELAY));
+    const url = base + '/appointments/' + id;
+    const product = (
+      await ctx
+        .http()
+        .post(base + '/products')
+        .set(owner.auth)
+        .send({ name: 'Serum', priceGrosze: 1501, stockQuantity: 3 })
+        .expect(201)
+    ).body;
+    const sale = await ctx
+      .http()
+      .post(url + '/products')
+      .set(owner.auth)
+      .send({ productId: product.id, quantity: 2 })
+      .expect(201);
+    const stock = async () =>
+      (await ctx.prisma.product.findUniqueOrThrow({ where: { id: product.id } })).stockQuantity;
+    const date = localToday(+a.startAt, TZ);
+    const report = async (name: string) =>
+      (
+        await ctx
+          .http()
+          .get(base + '/reports/' + name)
+          .query({ date })
+          .set(owner.auth)
+          .expect(200)
+      ).body;
+    const pay = (version: number, checkout?: object) =>
+      ctx
+        .http()
+        .post(url + '/payment')
+        .set(owner.auth)
+        .send({ version, paid: !!checkout, checkout });
+    // Service 8000 - 499 discount - 1001 voucher - 2400 bonus = 4100. Products 3002.
+    const split = {
+      method: 'mixed',
+      cashGrosze: 4100,
+      discountGrosze: 499,
+      tipGrosze: 101,
+      payTipNow: false,
+      totalGrosze: 7203,
+    };
+    const { version } = await visit();
+    await pay(version, { ...split, totalGrosze: 7202 }).expect(409);
+    await pay(version, { ...split, cashGrosze: 7103 }).expect(409);
+    await pay(version, split).expect(200);
+    expect(await stock()).toBe(1);
+    expect(await report('till-close')).toMatchObject({
+      visitsCashGrosze: 4100,
+      visitsProductsGrosze: 0,
+      otherPayments: [{ method: 'card', productsGrosze: 3002, totalGrosze: 3103 }],
+    });
+    const net = await report('day-net');
+    expect(net.revenueGrosze).toBe(10503);
+    expect(net.payments).toHaveLength(4);
+    expect(net.payments).toEqual(
+      expect.arrayContaining([
+        { method: 'cash', amountGrosze: 4100 },
+        { method: 'card', amountGrosze: 3002 },
+        { method: 'voucher', amountGrosze: 1001 },
+        { method: 'bonus', amountGrosze: 2400 },
+      ]),
+    );
+    expect(net.services.lines[0].methods).toEqual(['cash', 'voucher', 'bonus']);
+    expect(net.products.lines[0].methods).toEqual(['card']);
+
+    await pay((await visit()).version).expect(200);
+    expect((await read()).balance).toBe(3000);
+    // The earlier voucher redemption and the sale are independent of checkout.
+    expect(await stock()).toBe(1);
+    const resplit = { ...split, totalGrosze: 9603, cashGrosze: 6501 };
+    await pay((await visit()).version, resplit).expect(200);
+    const again = await report('day-net');
+    expect(again.payments).toContainEqual({ method: 'card', amountGrosze: 3001 });
+    expect(again.services.lines[0].methods).toEqual(['cash', 'voucher']);
+    expect(again.products.lines[0].methods).toEqual(['card', 'cash']);
+    expect(await stock()).toBe(1);
+    await pay((await visit()).version).expect(200);
+    await ctx
+      .http()
+      .delete(url + '/products/' + sale.body.sales[0].id)
+      .set(owner.auth)
+      .expect(200);
+    expect(await stock()).toBe(3);
+  });
+
   it('charges only a valid salon voucher and reverses the checkout use with the payment', async () => {
     const { id, worker, visit } = await setup();
     const a = await past(id);

@@ -116,9 +116,11 @@ export async function checkout(
   if (ask !== (input.payTipNow !== undefined)) throw versionConflict();
   if (method === 'voucher' && input.totalGrosze) {
     if (!input.voucherCode) throw versionConflict();
-    const voucher = await tx.giftVoucher.findUnique({
-      where: { locationId_code: { locationId: visit.locationId, code: input.voucherCode } },
-    });
+    // Waiting for another payment can cross midnight on the voucher's last day.
+    const [voucher] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM gift_voucher
+      WHERE location_id = ${visit.locationId}::uuid AND code = ${input.voucherCode}
+      FOR UPDATE`;
     const today = new Date(localToday(Date.now(), visit.location.timezone));
     if (
       !voucher ||
