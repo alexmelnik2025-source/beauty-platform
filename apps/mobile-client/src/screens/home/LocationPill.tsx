@@ -45,6 +45,9 @@ export const LocationPill = memo(function LocationPill(props: Props) {
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<string[]>([]);
   const [message, setMessage] = useState('');
+  useEffect(() => {
+    if (gps) setMessage((current) => (current === t.catalog.locationFailed ? '' : current));
+  }, [gps, t.catalog.locationFailed]);
   const term = query.trim();
   const open = top !== undefined;
   useEffect(() => {

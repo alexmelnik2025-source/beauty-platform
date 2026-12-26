@@ -46,7 +46,7 @@ export const SalonMap = memo(function SalonMap(props: {
   const heading = useRef<ComponentRef<typeof View>>(null);
   const [width, setWidth] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
-  const [freeToday, setFreeToday] = useState<boolean | null>(null);
+  const [availability, setAvailability] = useState<{ slug: string; free: boolean } | null>(null);
   const [tiles, setTiles] = useState<{ attempt: number; failed: string[] }>({
     attempt: 0,
     failed: [],
@@ -73,13 +73,17 @@ export const SalonMap = memo(function SalonMap(props: {
   }, [salon?.slug]);
 
   const activeSlug = props.visible ? salon?.slug : undefined;
+  const freeToday = availability && availability.slug === activeSlug ? availability.free : null;
   useEffect(() => {
-    setFreeToday(null);
+    setAvailability(null);
     if (!activeSlug) return;
     const controller = new AbortController();
     props.api
       .freeToday(activeSlug, { locale: props.locale, signal: controller.signal })
-      .then((res) => !controller.signal.aborted && setFreeToday(res.staffIds.length > 0))
+      .then((res) => {
+        if (!controller.signal.aborted)
+          setAvailability({ slug: activeSlug, free: res.staffIds.length > 0 });
+      })
       .catch(() => undefined);
     return () => controller.abort();
   }, [props.api, props.locale, activeSlug]);
