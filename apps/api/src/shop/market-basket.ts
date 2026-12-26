@@ -137,7 +137,7 @@ async function checkOffers(
       return [id, { offer, offered: shown && reason !== 'not_offered', lots, reason }];
     }),
   );
-  return { market, checked, freeStock };
+  return { market, checked };
 }
 
 /** The chosen time while the salon is still open then; a passed or closed time is not. */
@@ -152,7 +152,7 @@ async function possiblePickup(db: Db, location: Offer['location'], at: Date) {
 }
 
 async function calculate(db: Db, basket: BasketRow) {
-  const { market, checked, freeStock } = await checkOffers(db, basket.personId, basket.items);
+  const { market, checked } = await checkOffers(db, basket.personId, basket.items);
   const groups = new Map<string, { item: MarketBasketItem; offer: Offer; lots?: Plan | null }[]>();
   const unavailable: MarketBasketResponse['unavailable'] = [];
   for (const item of basket.items) {
@@ -227,7 +227,6 @@ async function calculate(db: Db, basket: BasketRow) {
           offer.catalogProductId,
           offer.sellerOffer!.variantId,
           offer.variantLabel,
-          freeStock(offer),
           item.quantity,
           offer.priceGrosze,
         ]),

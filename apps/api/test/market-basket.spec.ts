@@ -289,29 +289,6 @@ describe('pickup times', () => {
 });
 
 describe('confirming', () => {
-  it('refuses the old calculation when another buyer holds a piece even if enough remain', async () => {
-    const before = await confirmed();
-    const ewa = await login(EWA);
-    await ctx
-      .http()
-      .post(`/v1/client/locations/${north.slug}/shop/pickups`)
-      .set(ewa)
-      .send({
-        locale: 'pl',
-        pickupAt: before.parts[0]!.pickup.at,
-        items: [{ productId: comb.marketOfferId, quantity: 1 }],
-      })
-      .expect(201);
-    const fresh = expectConflict(await confirm(before.calculation?.version), 'BASKET_CHANGED');
-    expect(fresh).toMatchObject({
-      totalGrosze: before.totalGrosze,
-      unavailable: [],
-      calculation: { confirmed: false },
-    });
-    expect(await read()).toEqual(fresh);
-    await confirm(fresh.calculation?.version).expect(200);
-  });
-
   it('reports a conflict if the salon ends a promotion during confirmation', async () => {
     const stock = `/v1/organizations/${north.orgId}/locations/${north.locationId}/shop/stock/products/${comb.id}`;
     const { body } = await ctx.http().get(stock).set(owner.auth).expect(200);

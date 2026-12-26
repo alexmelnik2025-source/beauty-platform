@@ -273,7 +273,6 @@ describe('only what the client confirmed', () => {
     ['price', product({ priceGrosze: 3600 })],
     ['lower price', product({ priceGrosze: 3400 })],
     ['stock', product({ stockQuantity: 1 })],
-    ['stock with enough left', product({ stockQuantity: 4 })],
     ['variant at the same price', product({ variantLabel: 'Large' })],
     [
       'catalogue product at the same price',
