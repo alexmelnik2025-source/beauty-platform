@@ -5,6 +5,7 @@ import {
   createOrgWithLocation,
   createTestApp,
   LEGAL_TEXTS,
+  LOCATION,
   resetState,
   signUp,
   type SignedInUser,
@@ -277,7 +278,18 @@ it('corrects expiry per offer without blocking another seller or bypassing a sha
   const path = base + '/shop/stock/products/' + item.body.id;
   const readOther = async () => (await ctx.http().get(path).set(other.auth).expect(200)).body;
   const correction = { action: 'label', lotId, expiresOn: '2099-12-31', paoMonths: null };
-  const { version } = await readOther();
+  const otherStock = await readOther();
+  const { version } = otherStock;
+  for (const target of [path, stock.replace(productId, item.body.id)]) {
+    await ctx
+      .http()
+      .patch(target)
+      .set(owner.auth)
+      .send({ ...add, version })
+      .expect(404);
+  }
+  expect(await readOther()).toEqual(otherStock);
+  expect(await read()).toEqual(first);
   await ctx
     .http()
     .patch(path)
@@ -312,3 +324,114 @@ it('corrects expiry per offer without blocking another seller or bypassing a sha
   expect((await read()).lots[0].status).toBe('recalled');
   expect((await readOther()).lots[0]).toMatchObject({ status: 'recalled', paoMonths: 9 });
 });
+
+it('checks current branch access even on a replay of a successful LOT edit', async () => {
+  const { organizationId } = await ctx.prisma.location.findUniqueOrThrow({
+    where: { id: locationId },
+  });
+  const branch = await ctx
+    .http()
+    .post('/v1/organizations/' + organizationId + '/locations')
+    .set(owner.auth)
+    .send(LOCATION)
+    .expect(201);
+  const manager = await signUp(ctx, 'manager@example.org');
+  const { id: membershipId } = await ctx.prisma.membership.create({
+    data: {
+      organizationId,
+      userId: manager.userId,
+      role: 'manager',
+      locations: { create: { locationId } },
+    },
+  });
+  const { version } = await read();
+  const edit = (quantity: number) =>
+    ctx
+      .http()
+      .patch(stock)
+      .set(manager.auth)
+      .set('Idempotency-Key', 'stock-manager')
+      .send({ ...add, version, quantity });
+  const first = (await edit(2).expect(200)).body;
+  expect((await edit(2).expect(200)).body).toEqual(first);
+  expect((await edit(1).expect(422)).body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+  await ctx.prisma.membershipLocation.update({
+    where: { membershipId_locationId: { membershipId, locationId } },
+    data: { locationId: branch.body.id },
+  });
+  await ctx.http().get(stock).set(manager.auth).expect(404);
+  await ctx
+    .http()
+    .patch(stock)
+    .set(manager.auth)
+    .send({ ...add, code: 'L28', version: first.version, quantity: 1 })
+    .expect(404);
+  await edit(2).expect(404);
+  expect(await read()).toEqual(first);
+});
+
+it('rejects invalid LOT quantities and allows clearing an unreserved LOT', async () => {
+  const start = await read();
+  for (const quantity of [-1, 0, 1.5, 1_000_000])
+    await write(start.version, { ...add, quantity }).expect(400);
+  const added = (await write(start.version, add).expect(200)).body;
+  const count = (quantity: number) =>
+    write(added.version, { action: 'count', lotId: added.lots[0].id, quantity });
+  for (const quantity of [-1, 1.5, 1_000_000]) await count(quantity).expect(400);
+  expect(await read()).toEqual(added);
+  expect((await count(0).expect(200)).body).toMatchObject({
+    stockQuantity: 3,
+    pending: 3,
+    lots: [],
+  });
+});
+
+it('keeps all ten concurrent deliveries and reconciles 100 mixed actions with the journals', async () => {
+  const move = (action: string, quantity: number) =>
+    ctx
+      .http()
+      .post(product + '/' + action)
+      .set(owner.auth)
+      .send({ quantity })
+      .expect(200);
+  const deliveries = Array.from({ length: 10 }, (_, index) => index + 1);
+  await Promise.all(deliveries.map((quantity) => move('restock', quantity)));
+  let expected = 3 + deliveries.reduce((sum, n) => sum + n, 0);
+  expect(await read()).toMatchObject({ stockQuantity: expected, pending: expected });
+  // Seed the sequence so a failure can be replayed.
+  let seed = 68;
+  const random = (limit: number) => {
+    seed = (seed * 16807) % 2147483647;
+    return seed % limit;
+  };
+  for (let i = 0; i < 100; i++) {
+    const action = random(3);
+    const quantity = 1 + random(5);
+    if (action === 0 || expected < quantity) {
+      await move('restock', quantity);
+      expected += quantity;
+    } else if (action === 1) {
+      await move('write-off', quantity);
+      expected -= quantity;
+    } else {
+      const current: ShopStock = await read();
+      const lot = current.lots[0];
+      await write(
+        current.version,
+        lot ? { action: 'count', lotId: lot.id, quantity } : { ...add, quantity },
+      ).expect(200);
+    }
+  }
+  const final: ShopStock = await read();
+  const movements = await ctx.prisma.stockMovement.aggregate({
+    where: { productId },
+    _sum: { change: true },
+  });
+  const lots = await ctx.prisma.lotMovement.findMany({ where: { productId } });
+  expect(final.stockQuantity).toBe(expected);
+  expect(movements._sum.change).toBe(expected);
+  expect(final.lots.reduce((sum, lot) => sum + lot.quantity, final.pending!)).toBe(expected);
+  expect(
+    lots.reduce((sum, row) => sum + (row.quantityAfter ?? 0) - (row.quantityBefore ?? 0), 0),
+  ).toBe(expected);
+}, 30_000);

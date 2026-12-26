@@ -1016,3 +1016,78 @@ it('uses the salon calendar for the last usable day of a LOT', async () => {
   await place(await guest()).expect(409);
   await submit(lotId, 2).expect(409);
 });
+
+it('keeps the Market reservation when a visit sale clears the LOT breakdown', async () => {
+  await enableChecks();
+  lotId = await batch('A', 3);
+  await approve();
+  const order = (await place(await guest(2)).expect(201)).body;
+  const stock = base + '/shop/stock/products/' + productId;
+  const read = async () => (await ctx.http().get(stock).set(owner.auth).expect(200)).body;
+  const before = await read();
+  expect(before.lots).toMatchObject([{ id: lotId, held: 2 }]);
+  const { visit, url } = await makeVisit();
+  await ctx.prisma.appointment.update({ where: { id: visit.id }, data: { status: 'completed' } });
+  const [sale, count] = await Promise.all([
+    ctx
+      .http()
+      .post(url + '/products')
+      .set(owner.auth)
+      .send({ productId, quantity: 1 }),
+    ctx
+      .http()
+      .patch(stock)
+      .set(owner.auth)
+      .send({ action: 'count', lotId, quantity: 2, version: before.version }),
+  ]);
+  expect(sale.status).toBe(201);
+  if (count.status === 409) expect(count.body.error.code).toBe('VERSION_CONFLICT');
+  else expect(count.status).toBe(200);
+  const review = await read();
+  expect(review).toMatchObject({ stockQuantity: 4, pending: 4, held: 2, lots: [] });
+  const recount = (quantity: number) =>
+    ctx.http().patch(stock).set(owner.auth).send({
+      action: 'add',
+      manufacturer: 'Lab',
+      code: 'A',
+      expiresOn: null,
+      paoMonths: 6,
+      quantity,
+      version: review.version,
+    });
+  const refused = await recount(1).expect(409);
+  expect(refused.body.error.code).toBe('OUT_OF_STOCK');
+  expect(await read()).toEqual(review);
+  expect((await recount(2).expect(200)).body.lots).toMatchObject([
+    { id: lotId, quantity: 2, held: 2 },
+  ]);
+  await change(order.id, { status: 'accepted' }).expect(200);
+  await change(order.id, ship).expect(200);
+});
+
+it('does not allocate the same LOT piece to a visit and a Market order', async () => {
+  await enableChecks();
+  lotId = await batch('A', 1);
+  const complianceId = await approve();
+  const { token, url } = await makeVisit();
+  await ctx
+    .http()
+    .post('/v1/public/appointments/' + token + '/products')
+    .send({ productId })
+    .expect(200);
+  const { id: reservationId } = await ctx.prisma.productReservation.findFirstOrThrow({
+    where: { productId },
+  });
+  await ctx.prisma.lotAllocation.create({ data: { reservationId, complianceId, quantity: 1 } });
+  const request = await guest();
+  const refused = await place(request).expect(409);
+  expect(refused.body.error.code).toBe('COMPLIANCE_REQUIRED');
+  expect(await holds()).toEqual([{ source: 'visit', quantity: 1 }]);
+  await ctx
+    .http()
+    .post(url + '/reservations/' + reservationId + '/cancel')
+    .set(owner.auth)
+    .expect(200);
+  await place(request).expect(201);
+  expect(await holds()).toEqual([{ source: 'order', quantity: 1 }]);
+});
