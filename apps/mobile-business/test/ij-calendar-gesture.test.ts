@@ -67,3 +67,20 @@ it('uses the final touch position outside the grid and unlocks scrolling', () =>
   expect(handlers.onTap).not.toHaveBeenCalled();
   dispose();
 });
+
+it('keeps a captured mouse drag independent of a touch on the same appointment', () => {
+  const { handlers, dispose, emit, pointer } = mount();
+  pointer('pointerdown', 120);
+  pointer('pointermove', 140);
+  const touches = [{ clientX: 45, clientY: 155 }];
+  emit('touchstart', { touches });
+  emit('touchmove', { touches });
+  emit('touchend', { changedTouches: touches });
+  pointer('pointerup', 160);
+  expect(handlers.onTap).not.toHaveBeenCalled();
+  expect(handlers.onDrag.mock.calls).toEqual([
+    [20, 20, false, 15],
+    [20, 40, true, 15],
+  ]);
+  dispose();
+});
