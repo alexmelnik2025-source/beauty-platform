@@ -1,6 +1,10 @@
 import type { Response } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
+import type { NotificationResponse } from '../src/common/system.responses';
+import { addDays } from '../src/scheduling/time';
+import { StaffAlertsJobs } from '../src/staff-alerts/staff-alerts.jobs';
+import { at, dayAhead } from './audit-notif-helpers';
 import {
   createOrgWithLocation,
   createTestApp,
@@ -52,8 +56,8 @@ async function member(user: SignedInUser, role: 'manager' | 'staff', locationId:
   });
 }
 
-/** A visit two hours ago, booked in the client app, "came" and paid (earns points). */
-async function pastPaidVisit(): Promise<string> {
+/** A visit two hours ago, booked in the client app, marked as "came". */
+async function pastVisit(): Promise<{ id: string; version: number }> {
   const res = await ctx
     .http()
     .post(`${base}/appointments`)
@@ -69,13 +73,18 @@ async function pastPaidVisit(): Promise<string> {
     .expect(201);
   // Owner's rule 30.11.2026: only a visit confirmed in the client app (signed in) earns.
   await ctx.prisma.appointment.update({ where: { id: res.body.id }, data: { bookedInApp: true } });
+  return res.body;
+}
+
+async function pastPaidVisit(): Promise<string> {
+  const visit = await pastVisit();
   await ctx
     .http()
-    .post(`${base}/appointments/${res.body.id}/payment`)
+    .post(`${base}/appointments/${visit.id}/payment`)
     .set(owner.auth)
-    .send({ version: res.body.version, paid: true })
+    .send({ version: visit.version, paid: true })
     .expect(200);
-  return res.body.id;
+  return visit.id;
 }
 
 /** A visit in three days. */
@@ -213,22 +222,187 @@ describe('client data export (GDPR access request)', () => {
 });
 
 describe('client data erasure (GDPR)', () => {
+  it('does not replay the original card when a lost create response is retried after erasure', async () => {
+    const create = () =>
+      ctx
+        .http()
+        .post(customersBase)
+        .set(owner.auth)
+        .set('Idempotency-Key', 'add-client-retry')
+        .send({
+          name: 'Ola Nowak',
+          phone: '+48600000003',
+          email: 'ola@example.com',
+          note: 'Private note',
+          tags: ['private-tag'],
+          birthday: '03-12',
+        });
+    const { body: created } = await create().expect(201);
+    expect(created.name).toBe('Ola Nowak');
+    const erased = await ctx
+      .http()
+      .post(`${customersBase}/${created.id}/anonymize`)
+      .set(owner.auth)
+      .send({ version: created.version })
+      .expect(200);
+    const replay = await create().expect(201);
+    expectShape('CustomerDetail', replay.body);
+    expect(replay.body).toMatchObject({
+      id: created.id,
+      name: '—',
+      phone: '',
+      email: null,
+      note: null,
+      tags: [],
+      birthday: null,
+      anonymizedAt: erased.body.anonymizedAt,
+    });
+    const search = await ctx
+      .http()
+      .get(customersBase)
+      .query({ search: 'ola@example.com' })
+      .set(owner.auth)
+      .expect(200);
+    expect(search.body).toEqual([]);
+    expect(await ctx.prisma.customer.count({ where: { organizationId: orgId } })).toBe(2);
+  });
+
+  it('removes the client from staff summaries without changing another visit or day totals', async () => {
+    const day = dayAhead(-1);
+    const visit = async (
+      hour: number,
+      drink: string,
+      person: { customerId: string } | { customer: { name: string; phone: string } },
+    ) => {
+      const { body } = await ctx
+        .http()
+        .post(`${base}/appointments`)
+        .set(owner.auth)
+        .send({
+          serviceId: haircutId,
+          staffId,
+          start: at(day, hour),
+          alreadyHappened: true,
+          ...person,
+        })
+        .expect(201);
+      await ctx.prisma.appointment.update({
+        where: { id: body.id },
+        data: { wishMood: 'quiet', wishDrinkName: drink },
+      });
+      return body.id as string;
+    };
+    const first = await visit(10, 'Espresso', { customerId });
+    const second = await visit(11, 'Tea', { customer: { name: 'Ola', phone: '+48600000003' } });
+    const jobs = ctx.app.get(StaffAlertsJobs);
+    await jobs.run(new Date(at(day, 8, 30)));
+    await jobs.run(new Date(at(day, 22)));
+    const feed = async (user: SignedInUser) =>
+      (await ctx.http().get('/v1/me/notifications').set(user.auth).expect(200))
+        .body as NotificationResponse[];
+    const before = await feed(kasia);
+    expect(
+      before.find((n) => n.type === 'summary.morning')?.data.summary?.wishes[0]?.customerName,
+    ).toBe('Jan Nowak');
+    expect(before.find((n) => n.type === 'visits.unclosed')?.data.visits?.[0]?.customerName).toBe(
+      'Jan Nowak',
+    );
+
+    await anonymize(1).expect(200);
+    for (const user of [kasia, owner, manager]) {
+      const after = await feed(user);
+      expect.soft(after.find((n) => n.type === 'summary.morning')?.data.summary).toMatchObject({
+        visits: 2,
+        wishes: [{ customerName: 'Ola', drink: 'Tea' }],
+      });
+      expect.soft(after.find((n) => n.type === 'visits.unclosed')?.data.visits).toMatchObject([
+        { appointmentId: first, customerName: '—' },
+        { appointmentId: second, customerName: 'Ola' },
+      ]);
+      expect.soft(JSON.stringify(after)).not.toContain('Jan Nowak');
+    }
+  });
+
+  it('serializes two erasures of the same card and records one erasure', async () => {
+    const results = await Promise.all([anonymize(1), anonymize(1)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expectError(results.find((r) => r.status === 409)!.body, 'CUSTOMER_ANONYMIZED');
+    expect(
+      await ctx.prisma.auditLog.count({
+        where: { action: 'customer.anonymized', entityId: customerId },
+      }),
+    ).toBe(1);
+  });
+
+  const waitingForLock = (table: string) =>
+    ctx.prisma.$queryRaw<unknown[]>`
+        SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+          AND wait_event_type = 'Lock' AND query LIKE ${'%' + table + '%'}`;
+
+  it('finishes erasure during the first payment that opens a loyalty account', async () => {
+    const visit = await pastVisit();
+    let payment!: Promise<Response>;
+    let erase!: Promise<Response>;
+    await ctx.prisma.$transaction(
+      async (tx) => {
+        // Hold the payment after it has updated the visit, before the account references the card.
+        await tx.$executeRaw`LOCK TABLE loyalty_account IN SHARE MODE`;
+        payment = ctx
+          .http()
+          .post(`${base}/appointments/${visit.id}/payment`)
+          .set(owner.auth)
+          .send({ version: visit.version, paid: true })
+          .then((r) => r);
+        await expect
+          .poll(() => waitingForLock('loyalty_account'), { timeout: 3000 })
+          .toHaveLength(1);
+        erase = anonymize(1).then((r) => r);
+        await expect.poll(() => waitingForLock('appointment'), { timeout: 3000 }).toHaveLength(1);
+      },
+      { timeout: 10000 },
+    );
+    const results = await Promise.all([payment, erase]);
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    const after = await ctx
+      .http()
+      .get(`${base}/appointments/${visit.id}`)
+      .set(owner.auth)
+      .expect(200);
+    expect(after.body).toMatchObject({ paidAt: expect.any(String), priceGrosze: 8000, note: null });
+    expect(after.text).not.toContain('Jan Nowak');
+    for (const days of [0, 6]) {
+      const calendar = await ctx
+        .http()
+        .get(`${base}/calendar`)
+        .set(owner.auth)
+        .query({ from: after.body.date, to: addDays(after.body.date, days) })
+        .expect(200);
+      expect(calendar.body.appointments).toMatchObject([
+        { id: visit.id, customer: { name: '—', phone: '', email: null }, note: null },
+      ]);
+      expect(calendar.text).not.toContain('Lubi krótko po bokach');
+    }
+    expect(
+      await ctx.prisma.loyaltyTransaction.count({
+        where: { appointmentId: visit.id, type: 'earn' },
+      }),
+    ).toBe(1);
+  });
+
   it('refuses erasure when a parallel booking is committing for this card', async () => {
     // Stop the booking after the appointment insert (FK holds a key-share lock on the card).
     // Only let it commit once erasure is also waiting for the card.
-    const waiting = async (table: string) =>
-      ctx.prisma.$queryRaw<unknown[]>`
-        SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
-          AND wait_event_type = 'Lock' AND query LIKE ${'%' + table + '%'}`;
     let booking!: ReturnType<typeof futureVisit>;
     let erase!: Promise<Response>;
     await ctx.prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`LOCK TABLE appointment_event IN SHARE MODE`;
         booking = futureVisit();
-        await expect.poll(() => waiting('appointment_event'), { timeout: 3000 }).toHaveLength(1);
+        await expect
+          .poll(() => waitingForLock('appointment_event'), { timeout: 3000 })
+          .toHaveLength(1);
         erase = anonymize(1).then((res) => res);
-        await expect.poll(() => waiting('customer'), { timeout: 3000 }).toHaveLength(1);
+        await expect.poll(() => waitingForLock('customer'), { timeout: 3000 }).toHaveLength(1);
       },
       { timeout: 10000 },
     );

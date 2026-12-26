@@ -208,6 +208,11 @@ export class CustomerPrivacyService {
     input: AnonymizeCustomerInput,
   ): Promise<AnonymizedCustomerResponse> {
     return this.prisma.$transaction(async (tx) => {
+      // A first payment updates the visit before referencing the card to open a loyalty
+      // account. Take the same locks in the same order, otherwise both requests can deadlock.
+      await tx.$executeRaw`SELECT a.id FROM appointment a JOIN location l ON l.id = a.location_id
+        WHERE a.customer_id = ${customerId}::uuid AND l.organization_id = ${m.organizationId}::uuid
+          AND a.status = 'completed' ORDER BY a.id FOR NO KEY UPDATE OF a`;
       // Wait for bookings already referencing this card (FK key-share lock). Count in
       // a separate statement so READ COMMITTED sees the visit that just committed.
       await tx.$executeRaw`SELECT id FROM customer
@@ -226,22 +231,25 @@ export class CustomerPrivacyService {
           [{ path: 'upcoming', message: String(upcoming) }],
         );
       }
+      const erasedCard = {
+        name: ANONYMIZED_NAME,
+        phone: '',
+        email: null,
+        note: null,
+        tags: [],
+        birthday: null,
+        anonymizedAt: now,
+        version: customer.version + 1,
+      };
       const result = await tx.customer.updateMany({
         where: { id: customerId, organizationId: m.organizationId, version: input.version },
         data: {
-          name: ANONYMIZED_NAME,
-          phone: '',
-          email: null,
-          note: null,
-          tags: [],
-          birthday: null,
+          ...erasedCard,
           wishMood: null,
           wishDrink: null,
           wishDrinkId: null,
           wishDrinkName: null,
           wishNote: null,
-          anonymizedAt: now,
-          version: { increment: 1 },
         },
       });
       if (result.count !== 1) {
@@ -287,7 +295,7 @@ export class CustomerPrivacyService {
         // Free text the client or staff typed when cancelling, also in the queued e-mails.
         await tx.$executeRaw`UPDATE appointment_event SET data = data - 'reason' WHERE appointment_id = ANY(${ids}::uuid[]) AND data ? 'reason'`;
         await tx.$executeRaw`UPDATE notification_outbox SET payload = payload - 'reason' WHERE payload ? 'reason' AND payload->>'appointmentId' = ANY(${ids})`;
-        await tx.$executeRaw`UPDATE notification SET data = jsonb_set(data, '{customerName}', ${JSON.stringify(ANONYMIZED_NAME)}::jsonb) WHERE appointment_id = ANY(${ids}::uuid[]) AND data ? 'customerName'`;
+        await this.redactNotifications(tx, m.organizationId, customer.name, ids);
         await tx.appointmentAccessToken.deleteMany({ where: { appointmentId: { in: ids } } });
         // Task 80b: the client's example photos.
         await tx.visitPhoto.deleteMany({ where: { appointmentId: { in: ids } } });
@@ -306,6 +314,10 @@ export class CustomerPrivacyService {
         await forgetBasketPart(tx, customer.email, m.organizationId);
         kept.push(...(await forgetOrders(tx, customer.email, m.organizationId)));
       }
+      // A retry of POST /customers must still return a valid card, even if it had no visits.
+      await tx.$executeRaw`UPDATE idempotency_key
+        SET response_body = response_body || ${JSON.stringify(erasedCard)}::jsonb
+        WHERE response_body->>'id' = ${customer.id} AND response_body ? 'anonymizedAt'`;
       // The answers kept for a day for repeated requests hold the contact too. The rows stay, so
       // a late repeat still does nothing twice; it gets an empty answer.
       await tx.$executeRaw`UPDATE idempotency_key SET response_body = 'null'::jsonb
@@ -362,6 +374,49 @@ export class CustomerPrivacyService {
       );
       return { id: customerId, anonymizedAt: now.toISOString(), visitsKept: ids.length };
     });
+  }
+
+  private async redactNotifications(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    customerName: string,
+    ids: string[],
+  ) {
+    const name = JSON.stringify(ANONYMIZED_NAME);
+    // Unlike individual alerts, the evening list stores the appointment id inside each row.
+    await tx.$executeRaw`
+      UPDATE notification SET data = jsonb_set(data, '{visits}', (
+        SELECT jsonb_agg(CASE WHEN visit->>'appointmentId' = ANY(${ids})
+          THEN jsonb_set(visit, '{customerName}', ${name}::jsonb) ELSE visit END ORDER BY n)
+        FROM jsonb_array_elements(data->'visits') WITH ORDINALITY AS visits(visit, n)))
+      WHERE organization_id = ${organizationId}::uuid AND type = 'visits.unclosed'
+        AND EXISTS (SELECT FROM jsonb_array_elements(data->'visits') visit
+                    WHERE visit->>'appointmentId' = ANY(${ids}))`;
+
+    // Morning wishes have no id. Match the salon, local slot, specialist and client together.
+    // Individual alerts also give us the original slot/name if the visit has since moved.
+    await tx.$executeRaw`
+      WITH slots AS (
+        SELECT a.location_id::text AS location, to_char(a.start_at AT TIME ZONE l.timezone, 'YYYY-MM-DD') AS day,
+          to_char(a.start_at AT TIME ZONE l.timezone, 'HH24:MI') AS time, s.display_name AS staff, ${customerName}::text AS client
+        FROM appointment a JOIN location l ON l.id = a.location_id JOIN staff_member s ON s.id = a.staff_id
+        WHERE a.id = ANY(${ids}::uuid[])
+        UNION
+        SELECT data->>'locationId', data->>'date', data->>'time', data->>'staffName', data->>'customerName'
+        FROM notification WHERE organization_id = ${organizationId}::uuid AND appointment_id = ANY(${ids}::uuid[])
+      )
+      UPDATE notification alert SET data = jsonb_set(data, '{summary,wishes}', (
+        SELECT coalesce(jsonb_agg(wish ORDER BY n), '[]'::jsonb)
+        FROM jsonb_array_elements(data #> '{summary,wishes}') WITH ORDINALITY AS items(wish, n)
+        WHERE NOT EXISTS (
+          SELECT FROM slots WHERE slots.location = alert.data->>'locationId' AND slots.day = alert.data->>'date'
+            AND slots.time = wish->>'time' AND slots.staff = wish->>'staffName' AND slots.client = wish->>'customerName'
+        )))
+      WHERE organization_id = ${organizationId}::uuid AND type = 'summary.morning'
+        AND (data->>'locationId', data->>'date') IN (SELECT location, day FROM slots)
+        AND jsonb_array_length(data #> '{summary,wishes}') > 0`;
+    await tx.$executeRaw`UPDATE notification SET data = jsonb_set(data, '{customerName}', ${name}::jsonb)
+      WHERE organization_id = ${organizationId}::uuid AND appointment_id = ANY(${ids}::uuid[]) AND data ? 'customerName'`;
   }
 
   // Adjustments and voucher payments return a history. Keep its amounts and order on
