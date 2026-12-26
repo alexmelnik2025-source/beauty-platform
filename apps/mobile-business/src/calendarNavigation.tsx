@@ -55,7 +55,12 @@ export function useCalendarJump(calendar: Calendar | null, date: string, staffId
   const { fontScale } = useWindowDimensions();
   useLayoutEffect(() => {
     const target = jump.current;
-    if (calendar?.from !== date || !target || target.date !== date) return;
+    if (!target) return;
+    if (target.date !== date) {
+      jump.current = null;
+      return;
+    }
+    if (calendar?.from !== date) return;
     let active = true;
     const frame = requestAnimationFrame(() => {
       const view = target.viewport.current;

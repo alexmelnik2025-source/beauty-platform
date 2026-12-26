@@ -48,7 +48,7 @@ export function MonthCalendar(props: {
       </View>
       <View aria-hidden style={styles.week}>
         {days.map((i) => (
-          <Text key={i} numberOfLines={1} style={styles.weekday}>
+          <Text key={i} adjustsFontSizeToFit numberOfLines={1} style={styles.weekday}>
             {weekdayName(i + 1, locale, 'short')}
           </Text>
         ))}
@@ -77,7 +77,11 @@ export function MonthCalendar(props: {
                   on && (date === to || i === 6) && styles.last,
                 ]}
               >
-                <Text style={[styles.number, past && styles.past, on && styles.numberOn]}>
+                <Text
+                  adjustsFontSizeToFit
+                  numberOfLines={1}
+                  style={[styles.number, past && styles.past, on && styles.numberOn]}
+                >
                   {Number(date.slice(-2))}
                 </Text>
               </Pressable>
@@ -106,7 +110,7 @@ const styles = StyleSheet.create({
   on: { backgroundColor: colors.ink },
   first: { borderTopLeftRadius: 12, borderBottomLeftRadius: 12 },
   last: { borderTopRightRadius: 12, borderBottomRightRadius: 12 },
-  number: { fontSize: 16, color: colors.ink },
+  number: { maxWidth: '100%', fontSize: 16, color: colors.ink },
   numberOn: { color: colors.card, fontWeight: '700' },
   past: { color: colors.muted, opacity: 0.5 },
 });
