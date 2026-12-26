@@ -6,6 +6,9 @@ import styles from './calendar-tools.module.css';
 export function ResizableItem({
   start,
   end,
+  startLabel = minutesToClock(start),
+  endLabel = minutesToClock,
+  normalizeEnd,
   minEnd,
   maxEnd,
   top,
@@ -19,6 +22,9 @@ export function ResizableItem({
 }: {
   start: number;
   end: number;
+  startLabel?: string;
+  normalizeEnd?: (minute: number) => number;
+  endLabel?: (minute: number) => string;
   minEnd: number;
   maxEnd: number;
   top: number;
@@ -42,8 +48,11 @@ export function ResizableItem({
   } | null>(null);
   const shown = preview ?? end;
   const height = ((shown - start) * hourPx) / 60;
-  const snap = (minute: number) =>
-    Math.min(maxEnd, Math.max(minEnd, Math.round(minute / step) * step));
+  const snap = (minute: number) => {
+    const next = Math.min(maxEnd, Math.max(minEnd, Math.round(minute / step) * step));
+    const valid = normalizeEnd?.(next) ?? next;
+    return valid < minEnd || valid > maxEnd ? end : valid;
+  };
   async function commit(next: number) {
     if (pending.current) return;
     if (next === end) {
@@ -76,7 +85,7 @@ export function ResizableItem({
           aria-valuemin={minEnd}
           aria-valuemax={Math.max(end, maxEnd)}
           aria-valuenow={shown}
-          aria-valuetext={minutesToClock(shown > 1440 ? shown % 1440 : shown)}
+          aria-valuetext={endLabel(shown)}
           className={styles.handle}
           style={{ top: top + height }}
           onPointerDown={(e) => {
@@ -114,7 +123,7 @@ export function ResizableItem({
       )}
       {preview !== null && (
         <output className={styles.feedback} style={{ top: top + height }}>
-          {minutesToClock(start)}–{minutesToClock(shown > 1440 ? shown % 1440 : shown)}
+          {startLabel}–{endLabel(shown)}
         </output>
       )}
       {error && (
