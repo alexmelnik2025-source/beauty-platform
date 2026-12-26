@@ -1,6 +1,12 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OutboxService } from '../src/booking/outbox.service';
-import { createTestApp, resetState, signUp, type TestContext } from './helpers';
+import {
+  createOrgWithLocation,
+  createTestApp,
+  resetState,
+  signUp,
+  type TestContext,
+} from './helpers';
 import {
   at,
   bookInSalon,
@@ -92,6 +98,105 @@ describe('N-BOOK online booking by a guest', () => {
     expect(
       after.filter((r) => r.type.startsWith('client_reminder')).every((r) => r.status === 'sent'),
     ).toBe(true);
+  });
+
+  it('does not send a booking to a specialist who now belongs only to another salon', async () => {
+    await bookOnline(ctx, salon, at(day, 10));
+    await createOrgWithLocation(ctx, salon.kasia, 'Other');
+    await ctx.prisma.membership.deleteMany({
+      where: { userId: salon.kasia.userId, organizationId: salon.orgId },
+    });
+    ctx.mail.clear();
+    await drainNow(ctx);
+    expect(subjects(ctx, 'kasia@example.com')).toEqual([]);
+    expect(subjects(ctx, 'owner@example.com')).toHaveLength(1);
+  });
+
+  it('excludes a deactivated specialist even if their account is still linked', async () => {
+    await bookOnline(ctx, salon, at(day, 10));
+    await ctx.prisma.staffMember.update({ where: { id: salon.staffId }, data: { active: false } });
+    ctx.mail.clear();
+    await drainNow(ctx);
+    expect(subjects(ctx, 'kasia@example.com')).toEqual([]);
+  });
+
+  it('keeps a slow delivery claimed when another worker polls after a minute', async () => {
+    await bookInSalon(ctx, salon, at(day, 10));
+    const outbox = ctx.app.get(OutboxService);
+    const send = ctx.mail.send.bind(ctx.mail);
+    let claimedBySecondWorker: number | undefined;
+    const spy = vi.spyOn(ctx.mail, 'send').mockImplementationOnce(async (message, options) => {
+      // Advance the lease by 61 seconds while the first send is still in flight.
+      await ctx.prisma.$executeRaw`UPDATE notification_outbox
+        SET locked_until = locked_until - interval '61 seconds' WHERE locked_until IS NOT NULL`;
+      claimedBySecondWorker = await outbox.drain();
+      return send(message, options);
+    });
+    try {
+      await outbox.drain();
+      expect(claimedBySecondWorker).toBe(0);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('retries the missing recipient even if a manager leaves between attempts', async () => {
+    await bookOnline(ctx, salon, at(day, 10));
+    ctx.mail.clear();
+    const send = ctx.mail.send.bind(ctx.mail);
+    const spy = vi.spyOn(ctx.mail, 'send').mockImplementation(async (message, options) => {
+      if (message.to === 'kasia@example.com') throw new Error('Temporary outage');
+      return send(message, options);
+    });
+    try {
+      await ctx.app.get(OutboxService).drain();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(subjects(ctx, 'kasia@example.com')).toEqual([]);
+    await ctx.prisma.membership.deleteMany({
+      where: { userId: salon.manager.userId, organizationId: salon.orgId },
+    });
+    await drainNow(ctx);
+    for (const email of ['owner@example.com', 'manager@example.com', 'kasia@example.com'])
+      expect(subjects(ctx, email), email).toHaveLength(1);
+  });
+
+  it('does not announce a new booking after the client has cancelled it', async () => {
+    const { manageToken } = await bookOnline(ctx, salon, at(day, 10));
+    ctx.mail.clear();
+    await ctx.http().post(`/v1/public/appointments/${manageToken}/cancel`).send({}).expect(200);
+    await drainNow(ctx);
+    expect(subjects(ctx, 'owner@example.com')).toEqual(['Klient odwołał wizytę — Barber Centrum']);
+  });
+
+  it('skips queued visit emails after the customer is erased', async () => {
+    const { appointmentId, manageToken } = await bookOnline(ctx, salon, at(day, 10));
+    await ctx
+      .http()
+      .post(`/v1/public/appointments/${manageToken}/cancel`)
+      .send({ reason: 'Private' })
+      .expect(200);
+    const { customer } = await ctx.prisma.appointment.findUniqueOrThrow({
+      where: { id: appointmentId },
+      include: { customer: true },
+    });
+    await ctx
+      .http()
+      .post(`/v1/organizations/${salon.orgId}/customers/${customer!.id}/anonymize`)
+      .set(salon.owner.auth)
+      .send({ version: customer!.version })
+      .expect(200);
+    ctx.mail.clear();
+    await drainNow(ctx);
+    for (const email of [
+      CLIENT.email,
+      'owner@example.com',
+      'manager@example.com',
+      'kasia@example.com',
+    ])
+      expect(subjects(ctx, email), email).toEqual([]);
   });
 
   it('N-FEED-01 / N-PUSH-01: in-app feed "appointment.booked" for owner, manager and the specialist; web push to their subscribed devices', async () => {

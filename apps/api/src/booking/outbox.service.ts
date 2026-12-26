@@ -304,7 +304,9 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
             });
           }
           for (const [index, message] of messages.entries()) {
-            await this.mail.send(message, { idempotencyKey: `${row.id}-${index}` });
+            // Salon membership can change between attempts, shifting recipient indices.
+            const recipient = row.type.startsWith('salon_') ? hashToken(message.to) : index;
+            await this.mail.send(message, { idempotencyKey: `${row.id}-${recipient}` });
           }
           options.afterSend?.();
           await this.finish(row.id, 'sent');
@@ -684,11 +686,17 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
               : false,
         location: true,
         service: true,
-        staff: { include: { user: true } },
+        staff: true,
         customer: true,
       },
     });
-    if (!appointment) return null;
+    if (!appointment || appointment.customer?.anonymizedAt) return null;
+
+    if (
+      (kind === 'client_awaiting_approval' || kind === 'salon_approval_needed') &&
+      (appointment.status !== 'confirmed' || !appointment.approvalRequestedAt)
+    )
+      return null;
 
     const change = row.payload.change;
     if (
@@ -722,7 +730,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     if (
       (kind === 'client_confirmation' ||
         kind === 'client_rescheduled' ||
-        kind === 'client_awaiting_approval') &&
+        kind === 'salon_new_booking') &&
       appointment.status !== 'confirmed'
     ) {
       return null;
@@ -830,42 +838,30 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     }
 
     // Salon notifications: owners, managers of this location and the staff member.
+    const specialist = appointment.staff;
     const memberships = await this.prisma.membership.findMany({
       where: {
         organizationId: appointment.location.organizationId,
         status: 'active',
+        user: { emailVerifiedAt: { not: null } },
         OR: [
           { role: 'owner' },
           { role: 'manager', locations: { some: { locationId: appointment.locationId } } },
+          ...(specialist.active &&
+          specialist.locationId === appointment.locationId &&
+          specialist.userId
+            ? [{ role: 'staff' as const, userId: specialist.userId }]
+            : []),
         ],
       },
-      include: { user: true },
+      include: { user: true, staffCategory: true },
+      orderBy: { role: 'asc' },
     });
-    const users = [...memberships.map((m) => m.user), appointment.staff.user].filter(
-      (u): u is NonNullable<typeof u> => u !== null && u.emailVerifiedAt !== null,
-    );
-    const unique = [...new Map(users.map((u) => [u.email, u])).values()];
-    if (unique.length === 0) return null;
-    // Task 623: the specialist sees the client's phone only with "Widzi kontakty klientów",
-    // as in the calendar (owners and managers always).
-    const managers = new Set(memberships.map((m) => m.userId));
-    let specialistSeesPhone = true;
-    const specialist = appointment.staff.user;
-    if (specialist && !managers.has(specialist.id)) {
-      const membership = await this.prisma.membership.findUnique({
-        where: {
-          userId_organizationId: {
-            userId: specialist.id,
-            organizationId: appointment.location.organizationId,
-          },
-        },
-        include: { staffCategory: true },
-      });
-      specialistSeesPhone =
-        membership?.status === 'active' && membershipPermissions(membership).viewClientContacts;
-    }
-    return unique.map((user) => {
-      const showPhone = managers.has(user.id) || specialistSeesPhone;
+    if (memberships.length === 0) return null;
+    return memberships.map((membership) => {
+      const { user } = membership;
+      const showPhone =
+        membership.role !== 'staff' || membershipPermissions(membership).viewClientContacts;
       const { subject, text } = renderAppointmentEmail(
         kind,
         user.locale,
