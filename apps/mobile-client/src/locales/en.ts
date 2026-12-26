@@ -316,7 +316,7 @@ export const en: Dictionary = {
     changeTime: 'Change',
     stepService: 'Service',
     otherServices: 'Other',
-    HOLD_EXPIRED: 'Ten minutes have passed and the time was released. Choose a time again.',
+    HOLD_EXPIRED: 'This time is no longer held for you. Choose a time again.',
     TOO_MANY_ATTEMPTS: 'Too many attempts. Choose a time again.',
     TOO_MANY_CODES: 'Three codes have been sent already. Choose a time again.',
   },
