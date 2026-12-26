@@ -23,12 +23,19 @@ function describeNotice(
   const day = data.date && isScheduleDate(data.date) ? dayTitle(data.date, locale) : '';
   const details = () =>
     [data.customerName, data.serviceName, data.staffName].filter(Boolean).join(' · ');
+  const prepare = () =>
+    data.products?.length ? fill(w.prepare, { list: data.products.join(', ') }) : '';
   if (kind)
     return {
       title: n.kind[kind],
       when: day,
       source: data.by === 'client' ? n.byClient : n.bySalon,
-      body: [data.customerName ?? t.day.walkIn, data.serviceName, data.staffName]
+      body: [
+        data.customerName ?? t.day.walkIn,
+        data.serviceName,
+        data.staffName,
+        kind === 'booked' ? prepare() : '',
+      ]
         .filter(Boolean)
         .join(' · '),
     };
@@ -59,7 +66,7 @@ function describeNotice(
           data.staffName ||
             s?.byStaff?.map((row) => [row.staffName, row.visits].join(' ')).join(', '),
           s?.newClients ? fill(w.newClients, { n: String(s.newClients) }) : '',
-          data.products?.length ? fill(w.prepare, { list: data.products.join(', ') }) : '',
+          prepare(),
         ]
           .filter(Boolean)
           .join(' · '),
@@ -98,12 +105,13 @@ function describeNotice(
     case 'shop.order_new':
     case 'shop.order_cancelled': {
       const pickup = data.order?.pickup;
+      const pickupDay = pickup && isScheduleDate(pickup.date) ? dayTitle(pickup.date, locale) : '';
       return {
         title: notice.type === 'shop.order_new' ? w.orderNew : w.orderCancelled,
         body: [
           data.order?.number,
           pickup
-            ? `${pickupLabel(t)}: ${dayTitle(pickup.date, locale)}, ${pickup.time}`
+            ? `${pickupLabel(t)}: ${[pickupDay, pickup.time].filter(Boolean).join(', ')}`
             : t.shipping.title,
         ]
           .filter(Boolean)
