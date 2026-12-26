@@ -34,33 +34,45 @@ export function hasAccessToken(): boolean {
   return accessToken !== null;
 }
 
-/** Gets a new access token from the refresh cookie. One request at a time. */
-export function refreshSession(): Promise<boolean> {
-  refreshing ??= (async () => {
-    try {
-      const res = await fetch('/v1/auth/refresh', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}',
-        credentials: 'same-origin',
-        // Task 204: a page load in the middle must not drop the answer - the server has already
-        // rotated the cookie, and the old one would then count as stolen (the session ends).
-        keepalive: true,
-      });
-      if (!res.ok) {
-        setAccessToken(null);
-        return false;
-      }
-      const body = (await res.json()) as { accessToken: string };
-      setAccessToken(body.accessToken);
-      return true;
-    } catch {
-      return false;
-    } finally {
-      refreshing = null;
-    }
-  })();
+async function rotateCookie(): Promise<boolean> {
+  const res = await fetch('/v1/auth/refresh', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+    credentials: 'same-origin',
+    // A navigation must not drop a response carrying the rotated cookie.
+    keepalive: true,
+  }).catch(() => {
+    throw new ApiError(0, 'NETWORK', 'Network error');
+  });
+  if (res.status === 401 || res.status === 403) {
+    setAccessToken(null);
+    return false;
+  }
+  if (!res.ok) throw await toError(res);
+  const body = (await res.json()) as { accessToken: string };
+  setAccessToken(body.accessToken);
+  return true;
+}
+
+async function refreshAcrossTabs(): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.locks) {
+    return await navigator.locks.request('bp.auth.refresh', rotateCookie);
+  }
+  return rotateCookie();
+}
+
+/** Share one request per tab and serialize cookie rotation across same-origin tabs. */
+export function restoreSession(): Promise<boolean> {
+  refreshing ??= refreshAcrossTabs().finally(() => {
+    refreshing = null;
+  });
   return refreshing;
+}
+
+/** Optional sign-in callers treat an unavailable session as anonymous. */
+export function refreshSession(): Promise<boolean> {
+  return restoreSession().catch(() => false);
 }
 
 export interface RequestOptions {

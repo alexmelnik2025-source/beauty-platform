@@ -7,7 +7,7 @@ import { LanguageSwitch, Wordmark } from './ui';
 export function AuthPage({ children, query }: { children: ReactNode; query?: string }) {
   return (
     <div className="auth-page">
-      <header>
+      <header style={{ minWidth: 0 }}>
         <Wordmark />
         <LanguageSwitch query={query} />
       </header>
