@@ -11,9 +11,6 @@ import type { ClientAuth } from './client.service';
 
 /** Held slots and expired holds are not visits: the client never confirmed them. */
 const VISITS = ['confirmed', 'cancelled', 'completed', 'no_show'] as const;
-/** A safety net, far above what one client books in one salon. */
-const VISIT_LIMIT = 2000;
-const LEDGER_LIMIT = 2000;
 
 /**
  * "Download my data" (task 40): GDPR right of access and portability (art. 15 and 20).
@@ -48,7 +45,6 @@ export class ClientExportService {
         appointments: {
           where: { status: { in: [...VISITS] } },
           orderBy: { startAt: 'desc' },
-          take: VISIT_LIMIT,
           include: {
             location: { select: { name: true, timezone: true, currency: true } },
             service: { select: { name: true } },
@@ -71,7 +67,6 @@ export class ClientExportService {
           include: {
             transactions: {
               orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-              take: LEDGER_LIMIT,
             },
             coupons: { orderBy: { createdAt: 'asc' } },
           },
@@ -84,7 +79,6 @@ export class ClientExportService {
       this.prisma.waitlistEntry.findMany({
         where: { email: sameText(auth.email) },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        take: VISIT_LIMIT,
         include: {
           location: { select: { name: true, organizationId: true } },
           service: { select: { name: true } },
@@ -111,7 +105,9 @@ export class ClientExportService {
     const waitlistBySalon = new Map<string, typeof waitlist>();
     for (const e of waitlist) {
       const key = salonOf(e.location.organizationId)?.id ?? `org:${e.location.organizationId}`;
-      waitlistBySalon.set(key, [...(waitlistBySalon.get(key) ?? []), e]);
+      const entries = waitlistBySalon.get(key);
+      if (entries) entries.push(e);
+      else waitlistBySalon.set(key, [e]);
     }
     const exportWaitlist = (entries: typeof waitlist) =>
       entries.map((e) => ({
