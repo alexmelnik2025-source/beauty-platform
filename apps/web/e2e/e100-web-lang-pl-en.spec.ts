@@ -17,15 +17,25 @@ for (const locale of ['pl', 'en']) {
     await page.addStyleTag({ content: 'html {font-size:200% !important}' });
     const text = page.getByTestId('shop-reservation-days').locator('p');
     await expect(text).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
     expect(await text.innerText()).toBe(
       locale === 'pl'
-        ? 'Liczba dni po wizycie na odbiór odłożonego produktu: 1.'
+        ? 'Dni po wizycie: 1.'
         : 'Days after the visit to collect a reserved product: 1.',
     );
     expect(
-      await text.evaluate(
-        (el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth,
-      ),
+      await text.evaluate((el) => {
+        // The full-width paragraph shares a grid track with the heading. Measure each rendered line.
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const lines = Array.from(range.getClientRects());
+        return (
+          el.scrollWidth <= el.clientWidth &&
+          el.scrollHeight <= el.clientHeight &&
+          lines.length > 0 &&
+          lines.every((line) => line.left >= 0 && line.right <= innerWidth)
+        );
+      }),
     ).toBe(true);
   });
 }
