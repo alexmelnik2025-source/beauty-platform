@@ -233,15 +233,24 @@ export function WaitlistPanel(props: {
       if (pending?.windowKey === windowKey && !confirmed) {
         const { items } = await withNetworkTimeout(api.waitlist());
         if (submitting.current !== request) return;
-        const matches = items.filter(
+        const sameDay = items.filter(
           (entry) =>
             entry.salon.slug === salon.slug &&
             entry.serviceId === props.serviceId &&
             entry.staffId === (props.staffId ?? null) &&
-            entry.date === date &&
+            entry.date === date,
+        );
+        // A previous notification can coexist with a newer active request for other hours.
+        const active = sameDay.filter(
+          (entry) => entry.status === 'waiting' || entry.status === 'offered',
+        );
+        const candidates = active.length
+          ? active
+          : sameDay.filter((entry) => entry.status === 'notified');
+        const matches = candidates.filter(
+          (entry) =>
             (entry.windowFrom ?? null) === (limited ? from : null) &&
-            (entry.windowTo ?? null) === (limited ? to : null) &&
-            ['waiting', 'offered', 'notified'].includes(entry.status),
+            (entry.windowTo ?? null) === (limited ? to : null),
         );
         if (matches.length) {
           state = savedWaitlistState(matches, salon.slug, props.serviceId, props.staffId, date);
@@ -279,6 +288,14 @@ export function WaitlistPanel(props: {
       if (submitting.current !== request) return;
       if (writing && isNetworkError(e))
         pendingReads.current.set(date, { windowKey, confirmed: false });
+      // A replacement may already have overwritten the previously selected hours.
+      if (pendingReads.current.has(date) && joinedDates[date]) {
+        setJoinedDates((dates) => {
+          const next = { ...dates };
+          delete next[date];
+          return next;
+        });
+      }
       const field = validationField(e, ['name', 'windowFrom', 'windowTo', 'date']);
       if (field === 'name') {
         focusIssue.current = field;

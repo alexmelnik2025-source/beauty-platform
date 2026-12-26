@@ -403,3 +403,38 @@ it.each([
   expect(joined).toBe(false);
   expect(buttons.has(day)).toBe(false);
 });
+
+it('stops marking the old hours after a confirmed change even if the status read fails', async () => {
+  mock.joinWaitlist
+    .mockResolvedValueOnce({ alreadyWaiting: false })
+    .mockResolvedValueOnce({ alreadyWaiting: true });
+  mock.waitlist
+    .mockRejectedValueOnce(offline)
+    .mockResolvedValueOnce({ items: [{ ...entry, windowFrom: null, windowTo: null }] });
+  const day = await start();
+  expect(joined).toBe(true);
+  await tap(() => limited(false));
+  await press(day);
+  await tap(() => limited(true));
+  expect(joined).toBe(false);
+  await tap(() => limited(false));
+  await press(day);
+  expect(joined).toBe(true);
+  expect(mock.joinWaitlist).toHaveBeenCalledTimes(2);
+});
+
+it('does not mistake an old notification for a saved change to the active window', async () => {
+  mock.joinWaitlist.mockRejectedValueOnce(offline).mockResolvedValueOnce({ alreadyWaiting: true });
+  mock.waitlist
+    .mockResolvedValueOnce({
+      items: [
+        { ...entry, status: 'notified' },
+        { ...entry, windowFrom: null, windowTo: null },
+      ],
+    })
+    .mockResolvedValueOnce({ items: [entry] });
+  await start();
+  await press('retry');
+  expect(mock.joinWaitlist).toHaveBeenCalledTimes(2);
+  expect(joined).toBe(true);
+});
