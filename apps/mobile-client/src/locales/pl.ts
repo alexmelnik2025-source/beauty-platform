@@ -316,7 +316,7 @@ export const pl = {
     changeTime: 'Zmień',
     stepService: 'Usługa',
     otherServices: 'Pozostałe',
-    HOLD_EXPIRED: 'Minęło 10 minut i termin został zwolniony. Wybierz godzinę jeszcze raz.',
+    HOLD_EXPIRED: 'Termin nie jest już zarezerwowany. Wybierz termin ponownie.',
     TOO_MANY_ATTEMPTS: 'Zbyt wiele prób. Wybierz termin jeszcze raz.',
     TOO_MANY_CODES: 'Wysłano już 3 kody. Wybierz termin jeszcze raz.',
   },
