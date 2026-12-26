@@ -138,6 +138,7 @@ describe('the .ics format', () => {
 
 let ctx: TestContext;
 let outbox: OutboxService;
+let owner: Awaited<ReturnType<typeof signUp>>;
 let slug: string;
 let serviceId: string;
 let staffId: string;
@@ -184,7 +185,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await resetState(ctx);
-  const owner = await signUp(ctx, 'owner@example.com');
+  owner = await signUp(ctx, 'owner@example.com');
   const org = await createOrgWithLocation(ctx, owner, 'Barber');
   slug = org.slug;
   const base = `/v1/organizations/${org.orgId}/locations/${org.locationId}`;
@@ -265,6 +266,72 @@ describe('"Add to calendar" for a booked visit', () => {
     await ctx.http().post(`/v1/public/appointments/${manageToken}/cancel`).send({}).expect(200);
     lines = unfold((await ics(manageToken).expect(200)).text);
     expect(lines).toContain('STATUS:CANCELLED');
+    expect(lines).toContain(`UID:${id}@beauty-platform`);
+    expect(lines.join('\n')).not.toMatch(/Kasia|Barber|Puławska|Warszawa|Strzyżenie/);
+    expect(lines.join('\n')).not.toContain(manageToken);
+  });
+
+  it('revokes the calendar link when the salon erases the customer', async () => {
+    const { manageToken } = await book(at(day, 10));
+    await ctx.http().post(`/v1/public/appointments/${manageToken}/cancel`).send({}).expect(200);
+    await ics(manageToken).expect(200);
+    const customer = await ctx.prisma.customer.findFirstOrThrow({ where: { email: CLIENT.email } });
+    await ctx
+      .http()
+      .post(`/v1/organizations/${customer.organizationId}/customers/${customer.id}/anonymize`)
+      .set(owner.auth)
+      .send({ version: customer.version })
+      .expect(200);
+    await ics(manageToken).expect(404);
+  });
+
+  it('limits requests for missing calendar links', async () => {
+    for (let i = 0; i < 60; i++) await ics(`missing-${i}`).expect(404);
+    await ics('missing-again').expect(429);
+  });
+
+  it('folds a 300-character service name and escapes special characters', async () => {
+    const { manageToken } = await book(at(day, 10));
+    const prefix = 'ż'.repeat(296);
+    await ctx.prisma.service.update({
+      where: { id: serviceId },
+      data: { name: prefix + ',;\\\n' },
+    });
+    const file = await ics(manageToken).expect(200);
+    for (const line of file.text.split('\r\n'))
+      expect(Buffer.byteLength(line)).toBeLessThanOrEqual(75);
+    expect(unfold(file.text)).toContain(`SUMMARY:${prefix}\\,\\;\\\\\\n — Barber Centrum`);
+  });
+
+  it.each([
+    // Both occurrences of 02:30 when Warsaw turns the clocks back.
+    [TZ, '2027-10-31', '20271031T003000Z', '20271031T011500Z', '02:30'],
+    [TZ, '2027-10-31', '20271031T013000Z', '20271031T021500Z', '02:30'],
+    // 23:45 to 00:30 in New York.
+    ['America/New_York', '2027-07-14', '20270715T034500Z', '20270715T043000Z', '05:45'],
+  ])('exports %s visits at %s (%s) in UTC', async (timezone, date, start, end, warsawTime) => {
+    const { id, manageToken } = await book(at(day, 10));
+    const parse = (value: string) =>
+      new Date(value.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)/, '$1-$2-$3T$4:$5:'));
+    await ctx.prisma.appointment.update({
+      where: { id },
+      data: {
+        location: { update: { timezone } },
+        startAt: parse(start),
+        endAt: parse(end),
+        blockedUntil: parse(end),
+      },
+    });
+    const file = await ics(manageToken).expect(200);
+    expect(file.headers['content-disposition']).toContain(`visit-${date}.ics`);
+    const lines = unfold(file.text);
+    expect(lines).toContain(`DTSTART:${start}`);
+    expect(lines).toContain(`DTEND:${end}`);
+    expect(
+      new Intl.DateTimeFormat('pl-PL', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }).format(
+        parse(start),
+      ),
+    ).toBe(warsawTime);
   });
 
   it('an unknown or expired link is 404', async () => {
@@ -350,6 +417,35 @@ describe('"Add to calendar" in the client app (task 22)', () => {
     await ctx.http().post(`/v1/client/appointments/${id}/calendar-link`).expect(401);
     expect(await tokens()).toBe(before);
   });
+
+  it.each([
+    ['03', 11],
+    ['10', 9],
+  ] as const)(
+    'keeps the same 168-hour lifetime as email links across the clock change in month %s',
+    async (month, expiryHour) => {
+      const { id } = await book(at(day, 10));
+      // Warsaw changes clocks on the last Sunday, between the 25th and 31st.
+      const year = new Date().getUTCFullYear() + 1;
+      const startAt = new Date(at(`${year}-${month}-24`, 10));
+      const endAt = new Date(startAt.getTime() + 45 * 60_000);
+      await ctx.prisma.appointment.update({
+        where: { id },
+        data: { startAt, endAt, blockedUntil: endAt },
+      });
+      const anna = await signIn(CLIENT.email);
+      const res = await ctx
+        .http()
+        .post(`/v1/client/appointments/${id}/calendar-link`)
+        .set(anna)
+        .expect(200);
+      const token = new URL(res.body.url).pathname.split('/').at(-2)!;
+      const link = await ctx.prisma.appointmentAccessToken.findUniqueOrThrow({
+        where: { tokenHash: hashToken(token) },
+      });
+      expect(link.expiresAt.toISOString()).toBe(at(`${year}-${month}-31`, expiryHour));
+    },
+  );
 
   it('task 617: a link to a visit from a month ago opens (for an hour); not without end', async () => {
     const { id } = await book(at(day, 10));
