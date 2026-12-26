@@ -1306,7 +1306,7 @@ export const pl = {
       'Produkt odłożony do wizyty czeka na klienta tyle dni po wizycie. Potem rezerwacja wygasa, a sztuki znowu są dostępne dla innych.',
     reservationDays: 'Dni po wizycie (1–90)',
     reservationDaysInvalid: 'Podaj liczbę dni od 1 do 90.',
-    reservationDaysNow: 'Odłożony produkt czeka {n} dni po wizycie.',
+    reservationDaysNow: 'Dni po wizycie: {n}.',
     listSearch: 'Szukaj produktu',
     filters: 'Filtry',
     filterAll: 'Wszystkie',
