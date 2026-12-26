@@ -693,6 +693,18 @@ it('returns the remaining pieces to review after a till sale without a LOT', asy
       where: { productId, lotId: { in: lots }, quantityAfter: null },
     }),
   ).toBe(2);
+  const sale = await ctx.prisma.productSale.findFirstOrThrow({ where: { productId } });
+  await ctx
+    .http()
+    .delete(url + '/products/' + sale.id)
+    .set(owner.auth)
+    .expect(200);
+  const returned = await ctx
+    .http()
+    .get(base + '/shop/stock/products/' + productId)
+    .set(owner.auth)
+    .expect(200);
+  expect(returned.body).toMatchObject({ stockQuantity: 5, pending: 5, lots: [] });
 });
 
 it('the Market basket counts only approved LOTs and follows their expiry (A19L)', async () => {
@@ -971,4 +983,29 @@ it('a Market order of many cosmetics takes as many queries as an order of one', 
   expect(await allocated(first!, 1)).toEqual([[first!.checks[1], 1]]);
   expect((await allocated(first!, 2)).sort()).toEqual(first!.checks.map((id) => [id, 1]).sort());
   for (const offer of others) expect(await allocated(offer, 2)).toEqual([[offer.checks[1], 2]]);
+});
+
+it('uses the salon calendar for the last usable day of a LOT', async () => {
+  await enableChecks();
+  lotId = await batch('Local', 1);
+  const id = await approve();
+  const now = Date.now();
+  const west = 'Pacific/Pago_Pago';
+  const east = 'Pacific/Kiritimati';
+  const expiry = localToday(now, west);
+  await ctx.prisma.lot.update({ where: { id: lotId }, data: { expiresOn: new Date(expiry) } });
+  for (const [timezone, status] of [
+    [west, 'approved'],
+    [east, 'invalid'],
+  ] as const) {
+    await ctx.prisma.location.update({ where: { id: locationId }, data: { timezone } });
+    const result = await ctx
+      .http()
+      .get(path + '/' + id)
+      .set(owner.auth)
+      .expect(200);
+    expect(result.body.status).toBe(status);
+  }
+  await place(await guest()).expect(409);
+  await submit(lotId, 2).expect(409);
 });
