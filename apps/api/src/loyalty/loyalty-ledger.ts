@@ -128,14 +128,31 @@ async function creditHistory(db: Prisma.TransactionClient, accountId: string) {
     }
     active.splice(index, 0, credit);
   }
+  /** Takes an amount from the open credits, the earliest deadline first. */
+  function take(needed: number): Portion[] {
+    const portions: Portion[] = [];
+    while (needed > 0 && active.length) {
+      const credit = active[0]!;
+      const amount = Math.min(needed, credit.remaining);
+      if (amount) portions.push({ credit, amount });
+      credit.remaining -= amount;
+      needed -= amount;
+      if (!credit.remaining) active.shift();
+    }
+    return portions;
+  }
 
   for (const entry of entries) {
     const { id, type, points, expiresAt, reversesId } = entry;
     if (type === 'reverse' && reversesId) {
       const original = credits.get(reversesId);
       if (original) {
-        original.remaining = Math.max(0, original.remaining + points);
+        // Entries written before credits were told apart could take more than was left of
+        // this one: the difference came from the client's other bonuses.
+        const own = Math.min(original.remaining, -points);
+        original.remaining -= own;
         original.reversed = true;
+        take(-points - own);
       } else {
         for (const { credit, amount } of payments.get(reversesId) ?? []) {
           if (credit.reversed) continue;
@@ -154,16 +171,7 @@ async function creditHistory(db: Prisma.TransactionClient, accountId: string) {
       credits.set(id, credit);
       activate(credit);
     } else {
-      let needed = -points;
-      const portions: Portion[] = [];
-      while (needed > 0 && active.length) {
-        const credit = active[0]!;
-        const amount = Math.min(needed, credit.remaining);
-        if (type === 'redeem' && amount) portions.push({ credit, amount });
-        credit.remaining -= amount;
-        needed -= amount;
-        if (!credit.remaining) active.shift();
-      }
+      const portions = take(-points);
       if (type === 'redeem') payments.set(id, portions);
     }
   }
@@ -461,9 +469,9 @@ export class LoyaltyLedger {
   }
 
   /**
-   * Takes back what a visit earned (refund, "did not come"). If the client has
-   * already spent part of it, only what is left is taken: the balance never goes
-   * below zero, and the note says how much could not be taken back.
+   * Takes back what a visit earned (refund, "did not come"). If part of it was already
+   * spent, expired or is held for a visit, only what is left of it is taken: other bonuses
+   * stay, the balance never goes below zero, and the note says how much was not taken back.
    * Returns how much was taken (0 = there was nothing to take back).
    */
   async reverseForVisit(
@@ -596,7 +604,9 @@ export class LoyaltyLedger {
     if (!reward) return 0;
     const [locked] = await tx.$queryRaw<{ balance: number }[]>`
       SELECT balance - reserved_grosze AS balance FROM loyalty_account WHERE id = ${reward.accountId}::uuid FOR UPDATE`;
-    const taken = Math.min(reward.points, locked?.balance ?? 0);
+    // Like a visit's cashback: only what is left of the reward itself, not other bonuses.
+    const { credits } = await creditHistory(tx, reward.accountId);
+    const taken = Math.min(credits.get(reward.id)?.remaining ?? 0, locked?.balance ?? 0);
     const updated = await tx.loyaltyAccount.update({
       where: { id: reward.accountId },
       data: { balance: { decrement: taken } },
@@ -612,7 +622,7 @@ export class LoyaltyLedger {
         actorUserId,
         note:
           taken < reward.points
-            ? `${reward.points - taken} of ${reward.points} were already spent and stay with the client`
+            ? `${reward.points - taken} of ${reward.points} were already spent, expired or reserved`
             : null,
       },
     });
