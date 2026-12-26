@@ -106,7 +106,8 @@ export function VisitProductsByLink({
 
   if (!data) return null;
   const reserved = data.reservations.filter((r) => r.status !== 'cancelled');
-  if (reserved.length === 0 && (!data.canChange || data.available.length === 0)) return null;
+  if (!error && reserved.length === 0 && (!data.canChange || data.available.length === 0))
+    return null;
   const money = (n: number) => formatPrice(n, data.currency, tag);
   const errorId = (rowId: string) => `visit-product-${rowId}-error`;
   const errorFor = (rowId: string) => (error?.id === rowId ? error.text : undefined);
