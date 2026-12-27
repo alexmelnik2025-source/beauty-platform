@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type StaffAlertSettings } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
+import { currencySign } from '../money';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { businessSetupWords } from './businessSetupWords';
@@ -260,7 +261,7 @@ export function StaffAlertSettingsSection({
                 words.tillDifference,
                 [5, 10, 20, 50, 100, settings.tillDifferenceGrosze / 100],
                 form.tillDifferenceGrosze / 100,
-                (v) => words.tillDifferenceValue.replace('{amount}', String(v)),
+                (v) => v + ' ' + currencySign(salon.currency),
                 (v) => edit({ tillDifferenceGrosze: Math.round(v * 100) }),
               )}
               <Button
