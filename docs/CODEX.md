@@ -2520,6 +2520,14 @@
    - P — клиент: `screens/MarketOrders.tsx`, `screens/ShippingOrders.tsx`; ветка `codex/p302p-orders`.
    - Q — клиент: `screens/SignInScreen.tsx`, `screens/ProfileSettings.tsx`, `screens/BirthdayRow.tsx`, `LanguageRow.tsx`; ветка `codex/p302q-profile`.
    - R — клиент: `screens/WaitlistPanel.tsx`, `screens/WaitlistOfferCard.tsx`, `screens/BonusesView.tsx`, `screens/FavoritesView.tsx`; ветка `codex/p302r-waitlist-bonuses`.
+   - S — салон: `screens/GuardScreen.tsx`; ветка `codex/p302s-guard`.
+   - T — салон: `screens/HistoryScreen.tsx`, `screens/ReferralScreen.tsx`; ветка `codex/p302t-history-referral`.
+   - U — салон: `screens/ProfileScreen.tsx`, `screens/ProfilePhotos.tsx`; ветка `codex/p302u-profile`.
+   - V — салон: `screens/MyWaitlistScreen.tsx`, `screens/WaitlistSection.tsx`; ветка `codex/p302v-waitlist`.
+   - W — салон: `screens/ShippingSettingsCard.tsx`, `screens/SellerProfileCard.tsx`, `screens/StaffAlertSettingsSection.tsx`; ветка `codex/p302w-settings-cards`.
+   - X — клиент: `WishPhotosPicker.tsx`, `WishesPicker.tsx`; ветка `codex/p302x-wishes`.
+   - Y — клиент: `SalonMap.tsx`, `screens/NearbySalons.tsx`, `OpenNow.tsx`; ветка `codex/p302y-map`.
+   - Z — клиент: `screens/ReferralCard.tsx`, `screens/UpcomingVisitCard.tsx`; ветка `codex/p302z-cards`.
 
 **Claude 27.12 ~17:45 (по решению владельца «делай, чтобы все работало»): снят затор 2. Пометка «ЗАТОР 2» в начале файла; правило «места не простаивают» и повтор застрявших чатов — в `docs/codex-zagruzka.md` (PR 1113 влит). ЗАПУЩЕНЫ заново в Codex (GPT-6.3 Astra, среда beauty-platform): «Среднее» — E057, E067, E069, E079, E080; «Высокое» — E011, E073, E077, C17 и C07 (новая формулировка). E057 уже открыл черновик 1118; E067 и E069 — «Разрешить один раз» на создание черновика нажато. E037 — готово (вошло в PR 1018). PR 818 (V19) Claude подогнал под свежий main, проверки идут; после вливания свободна B19. В работе у Codex: 10.**
 
