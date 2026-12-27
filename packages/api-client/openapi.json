@@ -35676,6 +35676,12 @@
                   "maximum": 9007199254740991,
                   "description": "RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set, in hundredths of the salon currency"
                 },
+                "monthTopUpGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Part of commissionGrosze for earlier days of the month after reaching a higher rate. Returned only when withSteps=1 and the top-up is nonzero, in hundredths of the salon currency"
+                },
                 "productCommissionPercent": {
                   "type": "number",
                   "description": "Owner 08.12.2026: \"% od sprzedaży produktów\"; 0 = none"

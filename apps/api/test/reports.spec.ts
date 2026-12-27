@@ -877,6 +877,12 @@ describe('salon report', () => {
       .query({ from, to: today })
       .set(stranger.auth)
       .expect(404);
+    await ctx
+      .http()
+      .get(`/v1/organizations/${other.orgId}/locations/${locationId}/reports/day-summary`)
+      .query({ date: today, withSteps: 1 })
+      .set(stranger.auth)
+      .expect(404);
     await report(owner.auth, { from: addDays(today, -366), to: today }).expect(400);
     await report(owner.auth, { from: today, to: from }).expect(400);
     await report(owner.auth, { from: addDays(today, -365), to: today }).expect(200);
@@ -1774,13 +1780,16 @@ describe('salon report', () => {
         .patch(url + '/' + kasiaId)
         .set(owner.auth)
         .send(body);
-    const day = (date: string, auth = owner.auth) =>
-      ctx
+    const day = async (date: string, auth = owner.auth) => {
+      const response = await ctx
         .http()
         .get(base + '/reports/day-summary')
         .set(auth)
         .query({ date, withSteps: 1 })
         .expect(200);
+      expect(registeredResponseSchema('DaySummary').safeParse(response.body).error).toBeUndefined();
+      return response;
+    };
     const first = today.slice(0, 7) + '-01';
     const previous = addDays(first, -1);
     const second = addDays(first, 1);
@@ -1836,6 +1845,7 @@ describe('salon report', () => {
       .expect(200);
     expect(registeredResponseSchema('DaySummary').safeParse(ordinary.body).success).toBe(true);
     expect(ordinary.body.staff[0].commissionGrosze).toBe(5100);
+    expect(ordinary.body.staff[0]).not.toHaveProperty('monthTopUpGrosze');
     expect((await day(previous)).body.staff[0]).toMatchObject({
       commissionPercent: 40,
       commissionGrosze: 3200,
