@@ -266,5 +266,7 @@ export async function periodRates(
       applied.size === 0 ? end.permille : applied.size === 1 ? [...applied][0]! : null;
     return { ...end, permille, commission };
   }
-  return { calculate, period, shares };
+  /** Whether the percent depends on the month's revenue: a fixed rate is a single step. */
+  const stepped = (id: string, month: string) => (history(id, month)?.length ?? 0) > 1;
+  return { calculate, period, shares, stepped };
 }

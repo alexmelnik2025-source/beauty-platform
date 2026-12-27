@@ -254,7 +254,7 @@ for (const countCash of [false, true])
       visits: [visit({ paid: true, marked: true, method: 'cash' })],
     });
     await page.getByTestId('calendar-summary-action').click();
-    await button(page, (countCash ? 'Kasa' : 'Wynik dnia') + ' · 17.12').click();
+    await button(page, countCash ? 'Zamknij kasę' : 'Wynik dnia · 17.12').click();
     const counted = page.getByLabel('Ile gotówki jest w kasie?');
     await expect(counted).toHaveCount(countCash ? 1 : 0);
     await button(page, 'Rozlicz za Anna ›').click();

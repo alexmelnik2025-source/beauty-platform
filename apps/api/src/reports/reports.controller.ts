@@ -35,12 +35,14 @@ import { CurrentMembership, MembershipGuard } from '../organizations/membership.
 import { CommissionsService } from './commissions.service';
 import {
   dayNetSchema,
+  dayReportSchema,
   daySummarySchema,
   salonReportSchema,
   staffCommissionsSchema,
   teamRatesSchema,
   tillCloseSchema,
   type DayNet,
+  type DayReport,
   type SalonReport,
   type StaffCommissionsResponse,
   type TeamRatesResponse,
@@ -185,6 +187,23 @@ export class ReportsController {
     @Query(new ZodValidationPipe(tillCloseQuerySchema)) query: TillCloseQuery,
   ): Promise<DayNet> {
     return this.reports.dayNet(m, auth.userId, locationId, query.date);
+  }
+
+  @Get('day-report')
+  @ApiOperation({
+    summary: 'A salon-local day by specialist, with the products sold without one',
+    description:
+      'The money of day-summary and day-net, each amount exactly once. Managers get no VAT, purchase costs or net; a specialist only their own day, with "own earnings" allowed.',
+  })
+  @ApiQuery({ name: 'date', example: '2026-12-26' })
+  @ApiZodResponse(dayReportSchema)
+  dayReport(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Query(new ZodValidationPipe(tillCloseQuerySchema)) query: TillCloseQuery,
+  ): Promise<DayReport> {
+    return this.reports.dayReport(m, auth.userId, locationId, query.date);
   }
 
   @Get('vat-settings')

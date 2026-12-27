@@ -260,6 +260,12 @@ describe('settling with a voucher', () => {
           { method: restMethod, amountGrosze: 4_000 },
         ]),
       );
+      const people = await report('/day-report');
+      for (const part of [people, people.staff[0]]) {
+        expect(part.revenueGrosze).toBe(12_000);
+        expect(part.payments).toHaveLength(2);
+        expect(part.payments).toEqual(expect.arrayContaining(net.payments));
+      }
       const summary = await report('/day-summary');
       expect(summary.staff).toMatchObject([{ commissionGrosze: 6_000 }]);
 
@@ -314,6 +320,14 @@ describe('settling with a voucher', () => {
         { method: 'card', amountGrosze: 2_000 },
       ]),
     );
+    const people = await report('/day-report');
+    expect(people).toMatchObject({
+      revenueGrosze: 17_000,
+      servicesGrosze: 12_000,
+      productsGrosze: 5_000,
+    });
+    expect(people.payments).toHaveLength(2);
+    expect(people.payments).toEqual(expect.arrayContaining(net.payments));
   });
 
   it('never splits the tip: a voucher short only of the tip pays the visit alone', async () => {

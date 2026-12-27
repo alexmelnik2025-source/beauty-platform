@@ -1,7 +1,5 @@
 import { expect, it } from '@jest/globals';
 import { commissionChanges } from '../src/commissions';
-import { productCommissionLabel } from '../src/daySummary';
-import { pl } from '../src/locales/pl';
 
 const rates = { commissionPercent: 40, productCommissionPercent: 10 };
 it('sends only changed rates, with the server defaults for cleared fields', () => {
@@ -27,7 +25,3 @@ it.each(['-0,1', '100,1', '0,01', 'abc'])(
     });
   },
 );
-it('shows a localized product commission only for a positive rate', () => {
-  expect(productCommissionLabel(0, 'pl', pl)).toBeNull();
-  expect(productCommissionLabel(10.5, 'pl', pl)).toBe('Prowizja od produktów 10,5%');
-});

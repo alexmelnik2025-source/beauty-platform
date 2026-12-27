@@ -1,6 +1,6 @@
 import { expect, it } from '@jest/globals';
 import type { DaySummary } from '../src/api';
-import { orderReceipts, salonShare, staffPayments } from '../src/daySummary';
+import { orderReceipts, staffPayments } from '../src/daySummary';
 
 const person = {
   id: 'a',
@@ -59,11 +59,4 @@ it('keeps shop orders out of the receipts of specialists', () => {
   const two = { ...report, totalGrosze: 21470 };
   two.payments = [{ method: 'cash', amountGrosze: 10000 }, payments[1]!];
   expect(staffPayments(two, person)).toEqual([{ method: 'cash', amountGrosze: 6000 }]);
-});
-
-it('shows the returned salon share, including zero, only in a location summary', () => {
-  expect(salonShare(report)).toBe(6000);
-  expect(salonShare({ ...report, ownerShareGrosze: 0 })).toBe(0);
-  expect(salonShare({ ...report, scope: 'own', ownerShareGrosze: null })).toBeNull();
-  expect(salonShare({ ...report, scope: 'own' })).toBeNull();
 });

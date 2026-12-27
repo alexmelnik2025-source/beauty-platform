@@ -50,7 +50,8 @@ for (const role of ['owner', 'manager', 'staff'] as const) {
       await stepCalendarDay(page, 1);
       await button('Obłożenie').click();
       const row = page.getByRole('button', { name: new RegExp('^' + dayTitle(date, 'pl')) });
-      const visits = fill(pl.week.visits, { n: role === 'staff' ? '1' : '2' });
+      // A specialist opens "all specialists" too (owner 27.12.2026), so everyone counts both visits.
+      const visits = fill(pl.week.visits, { n: '2' });
       await expect(row).toHaveAccessibleName(new RegExp(visits));
 
       const range = `**/calendar?from=${previous}&to=${addDays(previous, 6)}`;

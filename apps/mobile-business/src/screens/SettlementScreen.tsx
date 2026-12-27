@@ -7,7 +7,7 @@ import { amountDigits, formatPrice } from '../day';
 import { normalizeAmount, parseTillAmount } from '../tillCheck';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
-import { fiscalReport, quantity, settlementFailure, shiftLabel } from '../settlement';
+import { fiscalReport, settlementFailure, shiftLabel } from '../settlement';
 import { cashInput } from '../tillClose';
 import { splitMoney, splitVoucher } from '../checkout';
 import { parseTip, tipInput } from '../tip';
@@ -16,6 +16,7 @@ import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { settlementMode, shortDate } from '../settleWindow';
 import type { SalonChoice } from './SalonsScreen';
 import { type CloseInput, dayRead, matchesClose, useDayRead } from './TillCloseSection';
+import { DayCloseButton } from './DaySummaryScreen';
 import { DayNotes, PaymentNote, TipAndNote } from './PaymentNote';
 import { VisitActionLayout } from './VisitActionLayout';
 import { type RestMethod, useVoucherBalance, VoucherSplit } from './VoucherSplit';
@@ -32,7 +33,13 @@ const title = (p: Props, countCash: boolean) => {
 };
 
 export function SettlementEntry(
-  props: Props & { reload: number; canReport: boolean; open: () => void },
+  props: Props & {
+    reload: number;
+    canReport: boolean;
+    /** The cash of this day has been counted. */
+    closed: boolean;
+    open: () => void;
+  },
 ) {
   const { api, salon, date, t, locale, reload, canReport } = props;
   const [day, setDay] =
@@ -74,26 +81,18 @@ export function SettlementEntry(
   if (day.controlled)
     return (
       <>
-        <Button label={title(props, day.countCash ?? true)} onPress={props.open} />
+        <DayCloseButton
+          label={
+            salon.role !== 'staff' && (day.countCash ?? true) && !props.closed
+              ? t.day.tillClose
+              : title(props, day.countCash ?? true)
+          }
+          onPress={props.open}
+        />
         {notes}
       </>
     );
-  if (!day.staff.length) return null;
-  return (
-    <>
-      <Card>
-        <Text style={s.bold}>{t.accounting.summary}</Text>
-        {day.staff.map((r) => (
-          <Line
-            key={r.id}
-            label={r.name}
-            value={quantity(r.clients, locale, t) + ' · ' + money(r.totalGrosze)}
-          />
-        ))}
-      </Card>
-      {notes}
-    </>
-  );
+  return notes;
 }
 
 /** Tips and payment notes of everybody the caller may see. */

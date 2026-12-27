@@ -3,6 +3,8 @@
 # On failure prints the exact SQL that a new migration must contain.
 set -uo pipefail
 cd apps/api
+# A new Prisma release prints an "Update available" box, which is not a schema change.
+export PRISMA_HIDE_UPDATE_MESSAGE=1
 
 pnpm exec prisma migrate deploy >/dev/null || { echo "::error title=migrate deploy failed::see log"; exit 1; }
 

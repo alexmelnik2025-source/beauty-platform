@@ -55,7 +55,7 @@ test('closes the Warsaw till after midnight on the clock change day with Arabic 
   await page.goto(preview());
   await page.getByTestId('calendar-summary-action').click();
   const title = t.accounting.till + ' · 25.10';
-  await page.getByRole('button', { name: title, exact: true }).click();
+  await page.getByRole('button', { name: t.day.tillClose, exact: true }).click();
   const heading = page.getByRole('heading', { name: title });
   await expect(heading).toBeVisible();
   await heading.evaluate((el) => {

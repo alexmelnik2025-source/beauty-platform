@@ -2,6 +2,7 @@ import { expect, it } from '@jest/globals';
 import { fill } from '../src/i18n';
 import { dayMoneyWords } from '../src/screens/dayMoneyWords';
 import { dayNetWords } from '../src/screens/dayNetWords';
+import { dayReportWords } from '../src/screens/dayReportWords';
 import { rateStepWords } from '../src/screens/rateStepWords';
 import { shopPolicyWords, holdLabel } from '../src/screens/shopPolicyWords';
 import { usedProductsWords } from '../src/screens/usedProductsWords';
@@ -9,6 +10,7 @@ import { usedProductsWords } from '../src/screens/usedProductsWords';
 const slots = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
 for (const [name, words] of Object.entries({
   dayMoneyWords,
+  dayReportWords,
   dayNetWords,
   rateStepWords,
   shopPolicyWords,
@@ -30,21 +32,6 @@ for (const [name, words] of Object.entries({
     },
   );
 }
-
-it.each([
-  ['pl', 'Razem za dzień', 'sprzedano 0 szt.'],
-  ['en', 'Day total', 'sold: 0'],
-  ['ru', 'Всего за день', 'продано 0 шт.'],
-  ['uk', 'Усього за день', 'продано 0 шт.'],
-  ['sq', 'Gjithsej për ditën', 'shitur 0 copë'],
-  ['tr', 'Gün toplamı', '0 adet satıldı'],
-] satisfies [keyof typeof dayMoneyWords, string, string][])(
-  'shows a day without sales in %s',
-  (locale, total, sold) => {
-    expect(dayMoneyWords[locale].total).toBe(total);
-    expect(fill(dayMoneyWords[locale].sold, { n: '0' })).toBe(sold);
-  },
-);
 
 it.each([
   ['pl', 'Procent z usług: Ola', 'Jeszcze 50 do 30%', 'Gotowe · 0'],

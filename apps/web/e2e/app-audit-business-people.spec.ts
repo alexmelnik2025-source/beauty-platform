@@ -271,10 +271,13 @@ for (const locale of LOCALES) {
             route.fulfill({ json: visit }),
           );
           await page.route(path, (route) => route.fulfill({ json: detail }));
-          await failFirst(page, path);
+          // The visit reads the client on its own (what they bought before); only then disconnect.
+          const hint = page.waitForResponse(path);
           // A specialist's own rows do not repeat the specialist.
           const row = role === 'staff' ? /Anna Kowalska · Broda,/ : /Anna Kowalska · Broda · Jan,/;
           await page.getByRole('button', { name: row }).click();
+          await hint;
+          await failFirst(page, path);
           const card = button(page, t.clients.card + ': ' + customer.name);
           await card.click();
           await expectReadError(page, t);

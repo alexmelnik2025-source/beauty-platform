@@ -1,19 +1,5 @@
 import type { DayMoneyData } from './rateStepsApi';
-import type { Locale, DaySummary } from './api';
-
-import { fill, type Dictionary } from './i18n';
-import { percentOf } from './screens/dayNetWords';
-
-export function productCommissionLabel(
-  percent: number,
-  locale: Locale,
-  t: Dictionary,
-  base?: Person['productCommissionBase'],
-) {
-  return percent > 0
-    ? fill(t.day.productCommission, { percent: percentOf(percent, base, locale) ?? '' }).trim()
-    : null;
-}
+import type { DaySummary } from './api';
 
 type Person = DaySummary['staff'][number] & { payments?: DaySummary['payments'] };
 
@@ -37,10 +23,6 @@ export function staffPayments(report: DaySummary, person: Person): DaySummary['p
   const receipts = payments.filter((p) => p.method !== 'bonus' && p.method !== 'voucher');
   if (receipts.length !== 1 || person.totalGrosze === 0) return [];
   return [{ method: receipts[0]!.method, amountGrosze: person.totalGrosze }];
-}
-
-export function salonShare(report: DaySummary) {
-  return report.scope === 'location' ? report.ownerShareGrosze : null;
 }
 
 // Receipts belong to the visit. Sales and commissions belong to the credited seller.

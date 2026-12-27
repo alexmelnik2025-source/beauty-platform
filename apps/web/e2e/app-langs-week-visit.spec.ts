@@ -265,12 +265,13 @@ for (const [index, [lang, locale]] of languages.entries()) {
       await button(day.today).click();
       await stepCalendarDay(page, -1);
       await page.getByTestId('calendar-summary-action').click();
+      await expect(button(day.tillClose)).toBeVisible();
+      await page.getByTestId('day-summary-back').click();
       for (const [name, status] of [
         ['Jan', visit.status.completed],
         ['Adam', visit.status.no_show],
       ] as const) {
-        await expect(button(day.tillClose)).toBeVisible();
-        await page.getByRole('button', { name: new RegExp(` ${name} · Strzyżenie$`) }).click();
+        await page.getByRole('button', { name: new RegExp(`${name} · Strzyżenie`) }).click();
         await expect(button(visit.back)).toBeVisible();
         // The calendar keeps the same name mounted behind the visit.
         await expect(text(name).filter({ visible: true })).toBeVisible();

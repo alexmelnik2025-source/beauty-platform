@@ -206,8 +206,10 @@ test('the owner marks how the client paid; the report shows the payment methods'
       await stepCalendarDay(app, -1);
     }
     await app.getByTestId('calendar-summary-action').click();
-    await expect(appTill).toContainText(/Kasa dnia: 90,00\s*zł/);
-    await expect(appTill).toContainText(/Gotówka 90,00\s*zł/);
+    const appDay = app.getByTestId('day-money');
+    await expect(app.getByTestId('day-top')).toContainText(/Przychód[\s›]*90\s*zł/);
+    await expect(appDay).toContainText(/Gotówka\s*90\s*zł/);
+    await expect(appTill).not.toContainText('nieopłacone');
     await shot(app, '228-a-business-app-till');
     await app.getByTestId('day-summary-back').click();
     await openBusinessMenu(app, 'Raporty');

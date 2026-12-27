@@ -216,7 +216,7 @@ async function openDay(
   });
   await page.goto(preview());
   await page.getByTestId('calendar-summary-action').click();
-  await expect(page.getByTestId('day-money')).toContainText('Ilian');
+  await expect(page.getByTestId('day-top')).toBeVisible();
   return reads;
 }
 
@@ -278,34 +278,35 @@ test.describe('Russian, 390 px', () => {
     const panel = page.getByTestId('day-money');
     const text = plain(await panel.innerText());
     expect(text).toContain(
-      'Чистыми салону | 1274,50 zł | Выручка | 2775,00 zł | Терминал | 1900,00 zł | Наличные | 875,00 zł | VAT | − 275,00 zł | Мастерам | − 925,50 zł | Закупка косметики | − 300,00 zł | Чистыми салону | 1274,50 zł | Услуги | чистыми | 1136,00 zł › | Косметика | чистыми | 138,50 zł › | Чаевые 40,00 zł: целиком мастерам, в выручку не входят | По мастерам',
+      'Выручка | › | 2775 zł | Чистыми салону | 1274,50 zł | 20 | услуг | Наличные | 875 zł | Карта | 1900 zł | VAT | − 275 zł | Мастерам | − 925,50 zł | Закупка товаров | − 300 zł | Услуги | чистыми | 1136 zł › | Товары | чистыми | 138,50 zł › | Чаевые 40 zł: целиком мастерам, в выручку не входят',
     );
-    expect(text).not.toContain('Всего за день');
+    // Neither total is repeated below the card.
+    expect(text.match(/Выручка|Чистыми салону/g)).toHaveLength(2);
     await shoot(page, '1-itog-dnya');
 
-    await panel.getByRole('button', { name: /^Косметика/ }).click();
+    await panel.getByRole('button', { name: /^Товары/ }).click();
     const details = page.getByRole('dialog');
     await expect(details.getByTestId('net-products')).toBeVisible();
     expect(plain(await details.getByTestId('net-services').innerText())).toBe(
-      'Услуги | › | Пробито | 2160,00 zł | VAT 8% | − 160,00 zł | Без VAT | 2000,00 zł | Мастерам | 40% от полной цены | − 864,00 zł | Чистыми | 1136,00 zł',
+      'Услуги | › | Пробито | 2160 zł | VAT 8% | − 160 zł | Без VAT | 2000 zł | Мастерам | 40% от полной цены | − 864 zł | Чистыми | 1136 zł',
     );
     expect(plain(await details.getByTestId('net-products').innerText())).toBe(
-      'Косметика | › | Пробито | 615,00 zł | VAT 23% | − 115,00 zł | Мастерам | 10% от полной цены | − 61,50 zł | Закупка | − 300,00 zł | Чистыми | 138,50 zł',
+      'Товары | › | Пробито | 615 zł | VAT 23% | − 115 zł | Мастерам | 10% от полной цены | − 61,50 zł | Закупка | − 300 zł | Чистыми | 138,50 zł',
     );
     await shoot(page, '2-uslugi-i-kosmetika');
 
-    await details.getByRole('button', { name: 'Косметика' }).click();
-    await expect(details).toContainText('14:20 · продал Ilian · терминал');
+    await details.getByRole('button', { name: 'Товары' }).click();
+    await expect(details).toContainText('14:20 · продал Ilian · карта');
     expect(plain(await details.getByTestId('net-details').innerText())).toContain(
-      'Глина для укладки | 14:20 · продал Ilian · терминал | Пробито | 150,00 zł | VAT 23% | − 28,05 zł | Без VAT | 121,95 zł | Мастеру 10% | − 15,00 zł | Закупка | − 60,00 zł | Чистыми | 46,95 zł',
+      'Глина для укладки | 14:20 · продал Ilian · карта | Пробито | 150 zł | VAT 23% | − 28,05 zł | Без VAT | 121,95 zł | Мастеру 10% | − 15 zł | Закупка | − 60 zł | Чистыми | 46,95 zł',
     );
-    await expect(details).toContainText('терминал, BLIK');
+    await expect(details).toContainText('карта, BLIK');
     await shoot(page, '3-prodazhi-kosmetika');
 
-    await details.getByRole('button', { name: 'Косметика' }).click();
+    await details.getByRole('button', { name: 'Товары' }).click();
     await details.getByRole('button', { name: 'Услуги' }).click();
     expect(plain(await details.getByTestId('net-details').innerText())).toContain(
-      'Стрижка | 13:00 · Nazar · наличные | Пробито | 108,00 zł | VAT 8% | − 8,00 zł | Мастеру 40% | − 43,20 zł | Чистыми | 56,80 zł',
+      'Стрижка | 13:00 · Nazar · наличные | Пробито | 108 zł | VAT 8% | − 8 zł | Мастеру 40% | − 43,20 zł | Чистыми | 56,80 zł',
     );
     await shoot(page, '3-prodazhi-uslugi');
     await details.getByRole('button', { name: 'Услуги' }).click();
@@ -383,7 +384,7 @@ test.describe('Russian, 390 px', () => {
     await expect(details).not.toContainText('VAT');
     await expect(details).not.toContainText('полной цены');
     await shoot(page, '6-ne-platelshchik-vat-podrobno');
-    await details.getByRole('button', { name: 'Косметика' }).click();
+    await details.getByRole('button', { name: 'Товары' }).click();
     await expect(details).toContainText('Мастеру 10%');
     await expect(details).not.toContainText('VAT');
   });
@@ -402,8 +403,8 @@ test.describe('Russian, 390 px', () => {
     const panel = page.getByTestId('day-money');
     await expect(panel).toContainText('не указана для 1 шт.');
     await expect(panel).toContainText('Доплата за месяц');
-    await expect(panel).toContainText(/Продано сертификатов на 200,00/);
-    await expect(panel).toContainText(/Доставка 15,00/);
+    await expect(panel).toContainText(/Продано сертификатов на 200[\s\u00a0]zł/);
+    await expect(panel).toContainText(/Доставка 15[\s\u00a0]zł/);
     await panel.getByRole('button', { name: /^Услуги/ }).click();
     await expect(page.getByTestId('net-services')).toContainText('Доплата за месяц');
     await expect(page.getByTestId('net-products')).toContainText('не указана для 1 шт.');
@@ -414,10 +415,10 @@ test.describe('Russian, 390 px', () => {
     await shoot(page, '7-net-zakupochnoy-ceny');
     await page
       .getByTestId('day-money')
-      .getByRole('button', { name: /^Косметика/ })
+      .getByRole('button', { name: /^Товары/ })
       .click();
     const details = page.getByRole('dialog');
-    await details.getByRole('button', { name: 'Косметика' }).click();
+    await details.getByRole('button', { name: 'Товары' }).click();
     await expect(details).toContainText('не указана');
     await shoot(page, '7-net-zakupochnoy-ceny-prodazha');
   });
@@ -481,22 +482,20 @@ test.describe('Russian, 390 px', () => {
       ...summary,
       staff: summary.staff.map((p) => ({ ...p, ...base, commissionGrosze: 40000 })),
     });
-    const panel = page.getByTestId('day-money');
-    await page.getByRole('button', { name: 'Итоги дня' }).click();
-    await expect(page.getByText('Комиссия (40% от цены без VAT) · 400,00')).toHaveCount(2);
-    await expect(page.getByText('Комиссия с товаров 10% от цены без VAT')).toHaveCount(2);
-    await expect(page.getByText(/^Терминал · 1/)).toBeVisible();
+    await expect(page.getByTestId('day-top')).toContainText('Чистыми салону');
+    await expect(page.getByTestId('day-money')).toContainText(/Карта\s*1/);
     await expect(page.getByText(/Оста[её]тся/)).toHaveCount(0);
-    await panel.getByRole('button', { name: /^Nazar/ }).click();
-    const person = page.getByRole('dialog');
-    await expect(person).toContainText('40% от цены без VAT');
-    await expect(person).toContainText('10% от цены без VAT');
-    await expect(person).not.toContainText('Остаётся');
+    await page.getByTestId('day-top').click();
+    await page.getByTestId('day-staff-nazar').click();
+    const person = page.getByTestId('day-person-screen');
+    await expect(person).toContainText('С услуг, 40% от цены без VAT');
+    await expect(person).toContainText('С товаров, 10% от цены без VAT');
+    await expect(person).toContainText(/400\s*zł/);
     await shoot(page, '8-master-procent-bez-vat');
   });
 });
 
-test('a manager and an older server keep the earlier day summary', async ({ page }) => {
+test('a manager and an older server see what stays with the salon before VAT', async ({ page }) => {
   expect(await openDay(page, day, 'pl', 'manager')).toEqual([]);
   const panel = page.getByTestId('day-money');
   await expect(panel).toContainText('Zostaje w salonie');

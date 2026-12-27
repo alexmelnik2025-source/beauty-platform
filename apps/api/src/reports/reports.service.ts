@@ -3,6 +3,7 @@ import { forbidden } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import { cameOnce, dueToComeBack, missedVisits } from '../booking/customers.service';
 import { creditedStaff, ownSales } from '../booking/sale-staff';
+import { worksWithAllVisits } from '../organizations/permissions';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -19,13 +20,22 @@ import type { InstantRange, LocalInterval } from '../scheduling/slots';
 import { commissionGrosze, permilleToPercent } from './commissions.service';
 import { periodRates, sumBase, type Paid } from './rate-steps';
 import { dayNet, type DayLine, type DayPay } from './day-net';
+import { dayReport, type OpenVisit } from './day-report';
+import { readShifts } from './settlement';
+import { staffSettles } from './settlement-mode';
 import { counterSales } from './counter-sales';
 import { deliveredOrders } from './shop-orders';
 import { payBase, vatHistory, type VatHistory } from './vat';
 import { occupancy, occupancyPercent } from './occupancy';
 import { ownerEarnings, payouts, servicesRanking, timeSeries } from './earnings';
-import { splitVoucherService, visitMethods, visitTender } from './visit-tender';
-import type { DayNet, DaySummary, DayMoneyResponse, SalonReport } from './reports.responses';
+import { splitVoucherService, spreadParts, visitParts, visitTender } from './visit-tender';
+import type {
+  DayNet,
+  DayReport,
+  DaySummary,
+  DayMoneyResponse,
+  SalonReport,
+} from './reports.responses';
 import type { ReportQuery } from './reports.schemas';
 import { payoutCsv } from './payout-csv';
 import { productsCsv } from './products-csv';
@@ -2166,12 +2176,16 @@ export class ReportsService {
   ): Promise<DayNet> {
     const location = await this.access.readable(m, locationId);
     if (m.role !== 'owner') throw forbidden();
-    const { lines, pays, monthTopUp, deliveryFees, payments, tips, rules, period } = await this.day(
-      m,
-      userId,
-      locationId,
-      date,
-    );
+    return this.netOf(location, date, await this.day(m, userId, locationId, date));
+  }
+
+  private async netOf(
+    { id: locationId, currency }: Location,
+    date: string,
+    day: Awaited<ReturnType<ReportsService['day']>>,
+  ): Promise<DayNet> {
+    const { lines, pays, monthTopUp, deliveryFees, tips, rules, period } = day;
+    const payments = new Map(day.payments);
     const vouchers = await this.prisma.giftVoucher.aggregate({
       where: { locationId, cancelledAt: null, createdAt: period },
       _sum: { amountGrosze: true },
@@ -2179,13 +2193,90 @@ export class ReportsService {
     const vouchersSold = vouchers._sum.amountGrosze ?? 0;
     // Couriers collect the delivery with the products; it is not revenue.
     if (deliveryFees) payments.set('other', (payments.get('other') ?? 0) - deliveryFees);
-    const { currency } = location;
     return dayNet(
       { date, currency, tips, vouchersSold, deliveryFees, monthTopUp, payments },
       rules,
       lines,
       pays,
     );
+  }
+
+  /** The day taken apart by specialist; the owner also gets the net of it. */
+  async dayReport(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    date: string,
+  ): Promise<DayReport> {
+    const location = await this.access.readable(m, locationId);
+    const own = m.role === 'staff';
+    const day = await this.day(m, userId, locationId, date, true);
+    const settles = staffSettles(location);
+    const [open, shifts, net] = await Promise.all([
+      this.openVisits(location, day.period, own ? userId : undefined),
+      settles ? readShifts(this.prisma, location, date, own ? userId : undefined) : null,
+      m.role === 'owner' ? this.netOf(location, date, day) : null,
+    ]);
+    const time = (at: Date) => instantToLocal(at.getTime(), location.timezone).time;
+    return dayReport({
+      ...day,
+      currency: location.currency,
+      settles,
+      net,
+      open,
+      shifts: shifts?.day.staff.map((shift) => {
+        const at = shift.settled ? shifts.settledAt.get(shift.id) : undefined;
+        return { ...shift, settledAt: at ? time(at) : null };
+      }),
+      // Whose visit it was says nothing to a specialist who does not work with their colleagues' visits.
+      hidden: (visitStaffUserId) =>
+        own && visitStaffUserId !== userId && !worksWithAllVisits(m.permissions),
+    });
+  }
+
+  /** Visits that took place and are not paid: in the counts and the lists, in no amount. */
+  private async openVisits(
+    location: Location,
+    startAt: { gte: Date; lt: Date },
+    userId?: string,
+  ): Promise<OpenVisit[]> {
+    const visits = await this.prisma.appointment.findMany({
+      where: {
+        locationId: location.id,
+        status: 'completed',
+        paidAt: null,
+        startAt,
+        ...(userId ? { staff: { userId } } : {}),
+      },
+      select: {
+        id: true,
+        startAt: true,
+        staff: { select: { id: true, displayName: true } },
+        service: { select: { name: true } },
+        customerId: true,
+        customer: { select: { name: true } },
+        paymentNote: true,
+        priceGrosze: true,
+        discountGrosze: true,
+        productSales: {
+          select: { name: true, quantity: true, unitPriceGrosze: true },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        },
+      },
+    });
+    return visits.map((visit) => ({
+      id: visit.id,
+      at: visit.startAt.getTime(),
+      time: instantToLocal(visit.startAt.getTime(), location.timezone).time,
+      staff: visit.staff,
+      customerId: visit.customerId,
+      customerName: visit.customer?.name ?? null,
+      note: visit.paymentNote,
+      items: [{ name: visit.service.name, quantity: 1 }, ...visit.productSales],
+      amount:
+        Math.max(0, visit.priceGrosze - visit.discountGrosze) +
+        visit.productSales.reduce((sum, sale) => sum + sale.quantity * sale.unitPriceGrosze, 0),
+    }));
   }
 
   private async day(
@@ -2243,6 +2334,9 @@ export class ReportsService {
         tipPaidOut: true,
         tipMethod: true,
         tipGrosze: true,
+        customerId: true,
+        customer: { select: { name: true } },
+        paymentNote: true,
         productSales: {
           select: {
             id: true,
@@ -2253,6 +2347,7 @@ export class ReportsService {
             withoutStaff: true,
             saleStaff: specialist,
           },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         },
         voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true, checkout: true } },
       },
@@ -2290,10 +2385,23 @@ export class ReportsService {
     });
     for (const visit of visits) {
       const tender = visitTender(visit);
-      const methods = visitMethods(visit, tender);
+      const parts = visitParts(visit, tender);
+      const productParts = spreadParts(
+        parts.products,
+        visit.productSales.map((sale) => sale.quantity * sale.unitPriceGrosze),
+      );
+      const from = {
+        kind: 'visit',
+        visitId: visit.id,
+        staffId: visit.staff.id,
+        note: visit.paymentNote,
+        staffUserId: visit.staff.userId,
+        customerId: visit.customerId,
+        customerName: visit.customer?.name ?? null,
+      } as const;
       // Sales earn commission independently of the service. Receipts and payment methods
       // still describe the actual visit bill, including voucher, split and bonus payments.
-      for (const sale of visit.productSales) {
+      for (const [index, sale] of visit.productSales.entries()) {
         const seller = creditedStaff(sale, visit.staff);
         const amount = sale.quantity * sale.unitPriceGrosze;
         if (!own || seller?.userId === userId) {
@@ -2305,8 +2413,10 @@ export class ReportsService {
             name: sale.name,
             quantity: sale.quantity,
             staff: seller,
-            methods: amount ? methods.products : [],
+            methods: amount ? parts.products.map((part) => part.method) : [],
             cost: sale.unitCostGrosze === null ? null : sale.quantity * sale.unitCostGrosze,
+            tenders: productParts[index]!,
+            from,
           });
         }
         if (!seller) {
@@ -2327,8 +2437,10 @@ export class ReportsService {
         name: visit.service.name,
         quantity: 1,
         staff: visit.staff,
-        methods: methods.service,
+        methods: parts.service.map((part) => part.method),
         cost: null,
+        tenders: parts.service,
+        from,
       });
       let service = row.services.find((item) => item.id === visit.service.id);
       if (!service) {
@@ -2360,6 +2472,9 @@ export class ReportsService {
       own ? { lines: { some: { saleStaff: { userId } } } } : {},
     );
     for (const sale of counter.sales) {
+      // To a specialist an owner may credit a sale to a client who is not theirs.
+      const known = !own || sale.createdByUserId === userId || worksWithAllVisits(m.permissions);
+      const customerName = known ? (sale.customer?.name ?? null) : null;
       for (const line of sale.lines) {
         const amount = line.quantity * line.unitPriceGrosze;
         lines.push({
@@ -2372,6 +2487,7 @@ export class ReportsService {
           staff: line.saleStaff,
           methods: amount ? [sale.paymentMethod] : [],
           cost: line.unitCostGrosze === null ? null : line.quantity * line.unitCostGrosze,
+          from: { kind: 'counter', customerName },
         });
         if (!line.saleStaff) {
           unassignedProductsGrosze += amount;
@@ -2410,6 +2526,7 @@ export class ReportsService {
             staff: null,
             methods: unitPriceGrosze ? ['other'] : [],
             cost: cost === null ? null : quantity * cost,
+            from: { kind: order.pickupAt ? 'pickup' : 'courier' },
           });
         }
       if (ordersGrosze) payments.set('other', (payments.get('other') ?? 0) + ordersGrosze);
@@ -2426,6 +2543,7 @@ export class ReportsService {
       history,
     );
     const pays: DayPay[] = [];
+    const stepped = new Set<string>();
     let monthTopUp = 0;
     const rows = [...staff.values()]
       .sort((a, b) => a.name.localeCompare(b.name))
@@ -2444,6 +2562,7 @@ export class ReportsService {
         const productCommission = commissionGrosze(sumBase(products), productPermille) ?? 0;
         const share = (paid: Paid[], permille: number | null) =>
           paid.map(({ base }) => ({ weight: base * (permille ?? 0), permille }));
+        if (rateFor.stepped(row.id, date.slice(0, 7))) stepped.add(row.id);
         const topUp = pay?.topUp ?? 0;
         monthTopUp += topUp;
         pays.push(
@@ -2490,7 +2609,18 @@ export class ReportsService {
       payments: [...payments].map(([method, amountGrosze]) => ({ method, amountGrosze })),
     };
     const tips = rows.reduce((sum, row) => sum + row.tipsGrosze, 0);
-    return { summary, lines, pays, monthTopUp, deliveryFees, payments, tips, rules, period };
+    return {
+      summary,
+      lines,
+      pays,
+      stepped,
+      monthTopUp,
+      deliveryFees,
+      payments,
+      tips,
+      rules,
+      period,
+    };
   }
 
   private async scope(
