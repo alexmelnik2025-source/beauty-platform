@@ -1,5 +1,5 @@
 import { FormGroup } from '../FormScrollView';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Image, Platform, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import type { BusinessApi } from '../api';
@@ -28,14 +28,20 @@ export function DrinkMenuEditor({
   inlineError?: (message: string) => string;
   errors: Record<string, string>;
 }) {
-  const { fontScale } = useWindowDimensions();
-  const wrap = Platform.OS === 'web' || fontScale >= 1.5;
+  const { width, fontScale } = useWindowDimensions();
+  const wrap = Platform.OS === 'web' || width <= 320 || fontScale >= 1.5;
   const menu = draft.values.drinkMenu;
   const [confirm, setConfirm] = useState('');
+  const picking = useRef(false);
   const [pickerError, setPickerError] = useState('');
   const s = t.salon;
   function update(key: string, change: Partial<DrinkDraft>) {
-    if (change.photo !== undefined && errors[key] === s.drinkPhotoFormat) {
+    if (
+      change.photo !== undefined &&
+      (errors[key] === s.drinkPhotoFormat ||
+        (errors[key] === t.error.network &&
+          menu.some((row) => row.key === key && row.photo !== undefined)))
+    ) {
       const corrected = correctedPhotos.get(errors) ?? new Set<string>();
       corrected.add(key);
       correctedPhotos.set(errors, corrected);
@@ -51,6 +57,8 @@ export function DrinkMenuEditor({
     draft.change('drinkMenu', next);
   }
   async function pick(key: string) {
+    if (picking.current) return;
+    picking.current = true;
     setPickerError('');
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -61,6 +69,8 @@ export function DrinkMenuEditor({
       if (asset) update(key, { photo: { uri: asset.uri, mimeType: asset.mimeType } });
     } catch {
       setPickerError(key);
+    } finally {
+      picking.current = false;
     }
   }
   return (
@@ -74,10 +84,12 @@ export function DrinkMenuEditor({
         const error = correctedPhotos.get(errors)?.has(row.key) ? undefined : errors[row.key];
         const photoOffline = error === t.error.network;
         const photoLabel = (photo ? s.changeDrinkPhoto : s.photoAdd) + ' · ' + name;
+        const accessError = pickerError === row.key && s.photoNoAccess;
+        const formatError = error === s.drinkPhotoFormat;
+        const photoIssue = accessError || (formatError && error);
+        const photoHint = accessError || (photoOffline && t.error.network);
         const issue =
-          validate && !row.name.trim()
-            ? s.drinkNameError
-            : (!photoOffline && error) || (pickerError === row.key && s.photoNoAccess);
+          validate && !row.name.trim() ? s.drinkNameError : !photoOffline && !formatError && error;
         return (
           <View key={row.key} style={{ gap: 4 }}>
             {photo ? (
@@ -97,7 +109,7 @@ export function DrinkMenuEditor({
                 scrollEnabled={!wrap}
                 maxLength={30}
                 aria-invalid={Boolean(issue)}
-                aria-describedby={issue ? errorId : undefined}
+                aria-describedby={issue || (formatError && !accessError) ? errorId : undefined}
                 accessibilityHint={issue || undefined}
                 value={row.name}
                 onChangeText={(name) => update(row.key, { name: name.replace(/[\r\n]+/g, ' ') })}
@@ -113,13 +125,16 @@ export function DrinkMenuEditor({
               />
               {issue ? <ErrorText nativeID={errorId}>! {issue}</ErrorText> : null}
             </FormGroup>
+            {photoIssue ? (
+              <ErrorText nativeID={issue ? undefined : errorId}>! {photoIssue}</ErrorText>
+            ) : null}
             {photoOffline ? <ErrorText>{inlineError(t.error.network)}</ErrorText> : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
               <Button
                 kind="secondary"
                 disabled={busy}
                 label={photo ? s.changeDrinkPhoto : s.photoAdd}
-                a11yLabel={photoOffline ? photoLabel + '. ' + t.error.network : photoLabel}
+                a11yLabel={photoHint ? photoLabel + '. ' + photoHint : photoLabel}
                 onPress={() => pick(row.key)}
               />
               {photo ? (
@@ -187,12 +202,14 @@ export function DrinkMenuEditor({
         kind="secondary"
         label={s.addDrink}
         disabled={busy || menu.length >= 12}
-        onPress={() =>
-          draft.change('drinkMenu', [
-            ...menu,
-            { key: 'new-' + ++nextKey, name: '', photoUrl: null },
-          ])
-        }
+        onPress={() => {
+          // Browser drafts can outlive the module counter.
+          let key: string;
+          do {
+            key = 'new-' + ++nextKey;
+          } while (menu.some((row) => row.key === key));
+          draft.change('drinkMenu', [...menu, { key, name: '', photoUrl: null }]);
+        }}
       />
     </View>
   );
