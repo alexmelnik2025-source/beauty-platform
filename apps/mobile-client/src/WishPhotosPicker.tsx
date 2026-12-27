@@ -18,7 +18,7 @@ import { formatDate } from './format';
 import { fill, type Dictionary } from './i18n';
 import { recentReads } from './shop';
 import { tokenStore } from './storage';
-import { Button, colors } from './ui';
+import { Button, colors, ErrorText } from './ui';
 import { photoType, readWishPhoto, remainingWishUploads, selectedWishPhotos } from './wishes';
 
 const holdLists = recentReads<VisitPhotoList>();
@@ -303,14 +303,22 @@ const PhotoPreview = memo(function PhotoPreview({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const retry = () => {
-    setAttempt((n) => n + 1);
+    setAttempt(attempt + 1);
     setFailed(false);
   };
   if (failed) {
     return (
       <View style={styles.item}>
         <Text>{alt}</Text>
-        <FormFeedback failure={{ message: t.error.network, retry }} retryLabel={t.retry} />
+        <View style={{ gap: 4 }}>
+          <ErrorText>{t.error.network}</ErrorText>
+          <Button
+            kind="secondary"
+            label={t.retry}
+            a11yLabel={`${t.retry}: ${alt}`}
+            onPress={retry}
+          />
+        </View>
       </View>
     );
   }
@@ -401,7 +409,8 @@ function VisitPhotoCard(props: VisitPhotoProps) {
             setFailure(null);
             retryLoad((attempt) => attempt + 1);
           });
-          if (failure.retry) setFailure(failure);
+          if (failure.retry || (error instanceof ApiError && error.status === 429))
+            setFailure(failure);
         },
       );
     return () => {
