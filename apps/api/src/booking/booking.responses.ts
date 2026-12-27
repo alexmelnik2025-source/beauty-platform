@@ -210,6 +210,23 @@ export type CustomerResponse = z.infer<typeof customerSchema>;
 
 export const customerListSchema = responseSchema('CustomerList', z.array(customerSchema));
 
+/** «Мои клиенты»: who came to this specialist. Contacts are never part of the list. */
+export const myClientListSchema = responseSchema(
+  'MyClientList',
+  z.strictObject({
+    total: z.number().int().describe('All clients found, not only this page'),
+    items: z.array(
+      z.strictObject({
+        id: z.string(),
+        name: z.string(),
+        visits: z.number().int().describe('Visits with this specialist that took place'),
+        lastVisitAt: z.string().describe('Start of the latest of these visits'),
+      }),
+    ),
+  }),
+);
+export type MyClientListResponse = z.infer<typeof myClientListSchema>;
+
 /** Task 224: the labels the salon gave its clients, to filter the client list by one. */
 export const customerTagsSchema = responseSchema(
   'CustomerTags',

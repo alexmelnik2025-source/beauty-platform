@@ -57,9 +57,11 @@ import {
   customerListSchema,
   customerSegmentsSchema,
   customerTagsSchema,
+  myClientListSchema,
   visitCouponsSchema,
   type CustomerSegmentsResponse,
   type CustomerTagsResponse,
+  type MyClientListResponse,
 } from './booking.responses';
 import {
   approveSchema,
@@ -68,6 +70,7 @@ import {
   createCustomerSchema,
   listAppointmentsSchema,
   listCustomersSchema,
+  listMyClientsSchema,
   rescheduleSchema,
   setStatusSchema,
   updateCustomerSchema,
@@ -77,6 +80,7 @@ import {
   type CreateCustomerInput,
   type ListAppointmentsQuery,
   type ListCustomersQuery,
+  type ListMyClientsQuery,
   type RescheduleInput,
   type SetStatusInput,
   type UpdateCustomerInput,
@@ -350,6 +354,36 @@ export class AppointmentsController {
       couponId,
       body,
     );
+  }
+}
+
+/** «Мои клиенты»: a specialist's own clients. There is no staffId: it is always the caller. */
+@ApiTags('customers')
+@ApiBearerAuth()
+@Controller('organizations/:orgId/locations/:locationId/my-clients')
+@UseGuards(MembershipGuard)
+export class MyClientsController {
+  constructor(private readonly customers: CustomersService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'Clients who came to the signed-in specialist here, the latest visit first',
+    description:
+      'Name, number of visits and the date of the latest one; cancelled visits, no-shows and ' +
+      'visits ahead do not count. Erased clients are not listed. Contacts are not returned and ' +
+      'the search looks at the name only.',
+  })
+  @ApiQuery({ name: 'search', required: false, description: 'Part of the name' })
+  @ApiQuery({ name: 'limit', required: false })
+  @ApiQuery({ name: 'offset', required: false })
+  @ApiZodResponse(myClientListSchema)
+  list(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Query(new ZodValidationPipe(listMyClientsSchema)) query: ListMyClientsQuery,
+  ): Promise<MyClientListResponse> {
+    return this.customers.listMine(m, auth.userId, locationId, query);
   }
 }
 

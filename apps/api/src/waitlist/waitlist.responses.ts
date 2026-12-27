@@ -82,6 +82,32 @@ export const salonWaitlistSchema = responseSchema(
 );
 export type SalonWaitlistResponse = z.infer<typeof salonWaitlistSchema>;
 
+/** «Ждут места ко мне»: the clients one specialist can take, without the salon's whole list. */
+export const myWaitlistSchema = responseSchema(
+  'MyWaitlist',
+  z.strictObject({
+    items: z.array(
+      z.strictObject({
+        id: z.string(),
+        date: z.string().describe('YYYY-MM-DD in the salon time zone'),
+        serviceId: z.string(),
+        serviceName: z.string(),
+        anyStaff: z.boolean().describe('true = any specialist; false = asked for the caller'),
+        firstName: z.string(),
+        phone: z.string().nullable().describe('null when the caller may not see client contacts'),
+        email: z.string().nullable().describe('null when the caller may not see client contacts'),
+        status: waitlistStatusSchema,
+        createdAt: z.string(),
+        ...windowResponseFields,
+        needsPhone: z
+          .boolean()
+          .describe('The client left no phone, so POST …/appointments cannot book them by entry'),
+      }),
+    ),
+  }),
+);
+export type MyWaitlistResponse = z.infer<typeof myWaitlistSchema>;
+
 /** Task 51: the signed-in client's own waiting lists in the app (no other clients, no contacts). */
 export const clientWaitlistEntrySchema = responseSchema(
   'ClientWaitlistEntry',
