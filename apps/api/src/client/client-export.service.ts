@@ -8,6 +8,7 @@ import { sameText } from '../common/same-text';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
 import type { ClientExportResponse, ClientExportSalon } from './client-export.responses';
+import { toClientOrder } from '../vouchers/voucher-orders.service';
 import { ClientVouchersService } from './client-vouchers.service';
 import type { ClientAuth } from './client.service';
 
@@ -83,7 +84,7 @@ export class ClientExportService {
     });
 
     // Task 617: the waiting list keeps the client by e-mail, favorites and sessions by person.
-    const [waitlist, favorites, sessions, orders, vouchers] = await Promise.all([
+    const [waitlist, favorites, sessions, orders, vouchers, voucherOrders] = await Promise.all([
       this.prisma.waitlistEntry.findMany({
         where: { email: sameText(auth.email) },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -110,6 +111,11 @@ export class ClientExportService {
         orderBy: { createdAt: 'asc' },
       }),
       this.vouchers.list(auth),
+      this.prisma.giftVoucherOrder.findMany({
+        where: { personId: auth.personId },
+        include: { location: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
     ]);
     const salonOf = (organizationId: string) =>
       customers.find((c) => c.organizationId === organizationId);
@@ -249,12 +255,26 @@ export class ClientExportService {
         validUntil: v.validUntil,
         soldDate: v.soldDate,
         status: v.status,
+        gift: v.gift,
         payments: v.uses.map((u) => ({
           date: u.date,
           amountGrosze: u.amountGrosze,
           service: u.serviceName,
         })),
       })),
+      voucherOrders: voucherOrders.map((o) => {
+        const { salonName, number, status, amountGrosze, currency, gift } = toClientOrder(o);
+        return {
+          salon: salonName,
+          number,
+          name: o.buyerName,
+          status,
+          amountGrosze,
+          currency,
+          gift,
+          orderedAt: o.createdAt.toISOString(),
+        };
+      }),
       favorites: favorites.map((f) => ({
         salon: f.location.name,
         since: f.createdAt.toISOString(),

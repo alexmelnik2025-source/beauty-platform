@@ -187,6 +187,22 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
       </>
     );
   }
+  if (n.type === 'voucher.order_new' && d.voucherOrder) {
+    const { amountGrosze, currency } = d.voucherOrder;
+    return (
+      <>
+        <span>
+          {fill(w.voucherOrder, {
+            name: d.customerName ?? '',
+            amount: formatPrice(amountGrosze, currency, tag),
+          })}
+        </span>
+        <NoticeLink notice={n} href={`/${locale}/app/vouchers`}>
+          {t.vouchers.title}
+        </NoticeLink>
+      </>
+    );
+  }
   // appointment.awaiting_approval
   return (
     <>
@@ -212,6 +228,7 @@ const ALERT_TYPES = new Set([
   'shop.low_stock',
   'shop.order_new',
   'shop.order_cancelled',
+  'voucher.order_new',
   'appointment.awaiting_approval',
   'summary.monthly',
   'statement.monthly',

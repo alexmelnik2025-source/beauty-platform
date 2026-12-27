@@ -208,6 +208,20 @@ export const noticeIcons: Record<Exclude<Notice['type'], 'visits.unclosed'>, Out
   },
   'shop.order_new': bag,
   'shop.order_cancelled': plus(bag, cross(11, 13)),
+  // A gift card with a ribbon.
+  'voucher.order_new': {
+    rounds: [[2, 4, 18, 14, 3]],
+    lines: [
+      [
+        [8, 5],
+        [8, 17],
+      ],
+      [
+        [3, 11],
+        [19, 11],
+      ],
+    ],
+  },
   'summary.monthly': chart,
   'statement.monthly': chart,
 };

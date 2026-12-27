@@ -228,6 +228,9 @@ describe('adding a voucher by its code', () => {
         validUntil: '2099-12-27',
         status: 'active',
         soldDate: localToday(Date.now(), 'Europe/Warsaw'),
+        orderId: null,
+        gift: null,
+        canGive: false,
         uses: [],
       },
     });

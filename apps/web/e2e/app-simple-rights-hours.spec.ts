@@ -39,7 +39,7 @@ const person = (id: string, name: string, more: Partial<Member> = {}) =>
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'pl-PL' });
 
 /** The rights screen with these people; returns the bodies of every save. */
-async function openRights(page: Page, members: Member[]) {
+async function openRights(page: Page, members: Member[], grants: string[] = []) {
   await installAuditSession(page, 'owner');
   const permissions = [
     'createOwnAppointments',
@@ -49,7 +49,7 @@ async function openRights(page: Page, members: Member[]) {
   ].map((key, i) => ({ key, default: i < 2 }));
   const sections = ['manageShop', 'manageServices', 'manageTeam', 'viewReports', 'manageSettings'];
   const all = Object.fromEntries(
-    [...permissions.map(({ key }) => key), ...sections].map((key) => [key, true]),
+    [...permissions.map(({ key }) => key), ...sections, ...grants].map((key) => [key, true]),
   );
   await page.route(org + '/permissions', (route) =>
     route.fulfill({ json: { permissions, sections, me: { role: 'owner', permissions: all } } }),
@@ -112,6 +112,38 @@ test('"Pro" opens nothing by itself; the owner opens each section', async ({ pag
       overrides: { manageShop: true },
     },
   ]);
+});
+
+test('selling vouchers is given and taken back next to the level', async ({ page }) => {
+  const saves = await openRights(page, [person('anna', 'Anna')], ['sellVouchers']);
+  const sell = page.getByRole('checkbox', { name: r.names.sellVouchers, exact: true });
+  await button(page, r.change + ': Anna').click();
+  await expect(sell).not.toBeChecked();
+  // Ticked and unticked: nothing to save.
+  await sell.click();
+  await sell.click();
+  await expect(button(page, r.cancel)).toHaveCount(0);
+  await sell.click();
+  await level(page, r.levels.reception).click();
+  await expect(sell).toBeChecked();
+  await button(page, r.save).click();
+  await expect(page.getByText(r.saved, { exact: true })).toBeVisible();
+
+  await button(page, r.change + ': Anna').click();
+  await expect(level(page, r.levels.reception)).toBeChecked();
+  await sell.click();
+  await button(page, r.save).click();
+  await expect
+    .poll(() => saves)
+    .toEqual([
+      {
+        version: 1,
+        access: 'reception',
+        staffCategoryId: null,
+        overrides: { sellVouchers: true },
+      },
+      { version: 2, staffCategoryId: null, overrides: { sellVouchers: false } },
+    ]);
 });
 
 test('rights set one by one are shown as such and stay unless the owner changes them', async ({

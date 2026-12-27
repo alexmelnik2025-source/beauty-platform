@@ -3,7 +3,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppointmentsService } from '../booking/appointments.service';
 import { AppException, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
-import type { GiftVoucher, Location } from '../generated/prisma/client';
+import type { GiftVoucher, Location, PaymentMethod, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CsvLocale } from '../reports/visits-csv';
@@ -54,7 +54,7 @@ export function statusOf(v: GiftVoucher, today: string): GiftVoucherResponse['st
  * systems: the money is taken as for a visit). The client pays with the voucher in parts until
  * nothing is left; every payment is written down with who and when.
  *
- * Owners and managers sell, list and cancel vouchers. Everyone in the salon may look a voucher up
+ * Owners and managers sell, list and cancel vouchers; staff with the right "sellVouchers" sell. Everyone in the salon may look a voucher up
  * by its code and take a payment with it (at the till). A payment is taken in one step, so two at
  * the same moment never use more than is left.
  */
@@ -209,7 +209,7 @@ export class VouchersService {
     locationId: string,
     input: CreateGiftVoucherInput,
   ): Promise<GiftVoucherResponse> {
-    const location = await this.access.writable(m, locationId);
+    const location = await this.access.writable(m, locationId, 'sellVouchers');
     if (input.validUntil && input.validUntil < localToday(Date.now(), location.timezone)) {
       throw new AppException(
         HttpStatus.BAD_REQUEST,
@@ -217,22 +217,54 @@ export class VouchersService {
         'The voucher cannot end before today',
       );
     }
+    const voucher = await this.withNewCode((code) =>
+      this.record(this.prisma, code, { ...input, locationId, userId }),
+    );
+    return this.toVoucher(voucher, location, await this.names([userId]));
+  }
+
+  /**
+   * The sale itself, at the till or of a voucher ordered in the client app: this row is what the
+   * day's till, reports and exports count.
+   */
+  record(
+    db: Prisma.TransactionClient,
+    code: string,
+    sale: {
+      locationId: string;
+      userId: string;
+      amountGrosze: number;
+      validUntil?: string | null;
+      recipient?: string | null;
+      note?: string | null;
+      paymentMethod?: PaymentMethod;
+      /** The account of the client who bought it in the app. */
+      personId?: string | null;
+      soldAt?: Date;
+    },
+  ): Promise<GiftVoucher> {
+    return db.giftVoucher.create({
+      data: {
+        locationId: sale.locationId,
+        code,
+        amountGrosze: sale.amountGrosze,
+        balanceGrosze: sale.amountGrosze,
+        validUntil: sale.validUntil ? dateValue(sale.validUntil) : null,
+        recipient: sale.recipient ?? null,
+        note: sale.note ?? null,
+        paymentMethod: sale.paymentMethod ?? null,
+        createdByUserId: sale.userId,
+        personId: sale.personId ?? null,
+        ...(sale.soldAt && { createdAt: sale.soldAt }),
+      },
+    });
+  }
+
+  /** Runs `sell` (a whole transaction, if it has one) with a new code, again if it was taken. */
+  async withNewCode<T>(sell: (code: string) => Promise<T>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       try {
-        const voucher = await this.prisma.giftVoucher.create({
-          data: {
-            locationId,
-            code: newVoucherCode(),
-            amountGrosze: input.amountGrosze,
-            balanceGrosze: input.amountGrosze,
-            validUntil: input.validUntil ? dateValue(input.validUntil) : null,
-            recipient: input.recipient ?? null,
-            note: input.note ?? null,
-            paymentMethod: input.paymentMethod ?? null,
-            createdByUserId: userId,
-          },
-        });
-        return this.toVoucher(voucher, location, await this.names([userId]));
+        return await sell(newVoucherCode());
       } catch (error) {
         // Two vouchers of the salon with the same code: try another (31^8 codes, very rare).
         if (!isUniqueViolation(error) || attempt >= 4) throw error;

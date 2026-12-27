@@ -1,0 +1,50 @@
+import type { ClientVoucher, Locale, PublicLocation } from './api';
+import { formatPrice, LOCALE_TAGS } from './format';
+import { fill } from './i18n';
+import { buyWords } from './screens/voucher/buyWords';
+import type { ShareMessage } from './share';
+
+/** The parts of buying a gift voucher that need no screen. */
+
+export type VoucherOffer = NonNullable<PublicLocation['voucherOffer']>;
+export type VoucherSalon = { slug: string; name: string; currency: string; offer: VoucherOffer };
+
+/** "27.12.2027": a day in the salon's own time, whatever the phone's zone. */
+export function voucherDay(date: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+    timeZone: 'UTC',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(new Date(`${date}T00:00:00Z`));
+}
+
+/** A typed amount in hundredths; null = not a whole amount the salon sells. */
+export function typedAmount(input: string, offer: VoucherOffer): number | null {
+  const digits = input.replace(/\s/g, '');
+  if (!/^\d{1,7}$/.test(digits)) return null;
+  const amount = Number(digits) * 100;
+  const offered = offer.presetsGrosze.includes(amount);
+  return offered || (amount >= offer.minGrosze && amount <= offer.maxGrosze) ? amount : null;
+}
+
+/** "JQXV KCDZ" */
+export const spacedCode = (code: string) => code.replace(/(.{4})(?=.)/g, '$1 ');
+
+/** What the person who gets the gift reads in the message. */
+export function voucherShare(voucher: ClientVoucher, locale: Locale): ShareMessage {
+  const words = buyWords[locale];
+  const { gift } = voucher;
+  const amount = formatPrice(voucher.amountGrosze, voucher.currency, locale);
+  const lines = [
+    `${words.gift} ${amount} · ${voucher.salonName}`,
+    gift && fill(words.forName, { name: gift.to }),
+    gift?.message,
+    gift?.from && fill(words.fromName, { name: gift.from }),
+    fill(words.shareCode, {
+      code: spacedCode(voucher.code),
+      date: voucher.validUntil ? voucherDay(voucher.validUntil, locale) : '—',
+    }),
+  ];
+  return { message: lines.filter(Boolean).join('\n'), url: '', title: words.gift };
+}

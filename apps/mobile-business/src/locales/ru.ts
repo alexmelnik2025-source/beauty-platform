@@ -1720,6 +1720,7 @@ export const ru: Dictionary = {
       viewAllAppointments: 'Видит записи других мастеров',
       manageAllAppointments: 'Меняет записи других мастеров',
       viewOwnEarnings: 'Видит цены и «Мой анализ»',
+      sellVouchers: 'Может продавать сертификаты',
     },
   },
   salon: {
@@ -2576,7 +2577,7 @@ export const ru: Dictionary = {
     wrongAmount: 'Введите сумму, например 120 или 49,50.',
     uses: 'Оплаты сертификатом',
     noUses: 'Сертификатом ещё не платили.',
-    newTitle: 'Новый сертификат',
+    newTitle: '+ Продать сертификат',
     amount: 'Сумма сертификата',
     validUntilField: 'Действует до (ГГГГ-ММ-ДД, необязательно)',
     recipient: 'Для кого (необязательно)',

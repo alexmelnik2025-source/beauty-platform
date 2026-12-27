@@ -180,7 +180,7 @@ export type InboxDestination =
   | { screen: 'visit'; id: string }
   | { screen: 'settlement'; date: string }
   | { screen: 'day'; date: string }
-  | { screen: 'stock' | 'orders' | 'shopSettings' };
+  | { screen: 'stock' | 'orders' | 'shopSettings' | 'vouchers' };
 
 export function noticeDestination(n: Notice, canOpenShop: boolean): InboxDestination | null {
   if (opensVisit(n) && n.appointmentId) return { screen: 'visit', id: n.appointmentId };
@@ -195,6 +195,8 @@ export function noticeDestination(n: Notice, canOpenShop: boolean): InboxDestina
     case 'shop.order_new':
     case 'shop.order_cancelled':
       return canOpenShop ? { screen: 'orders' } : null;
+    case 'voucher.order_new':
+      return { screen: 'vouchers' };
     case 'shop.sync_failed':
       return canOpenShop ? { screen: 'shopSettings' } : null;
     default:

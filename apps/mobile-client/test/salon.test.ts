@@ -39,6 +39,7 @@ const salon = (name: string, city: string, addressLine = 'ul. Prosta 1'): Direct
 
 const location = (patch: Partial<PublicLocation> = {}): PublicLocation => ({
   slug: 'gestalt',
+  voucherOffer: null,
   name: 'Gestalt Barbershop',
   addressLine: 'ul. Józefa Bema 91',
   city: 'Warszawa',

@@ -1720,6 +1720,7 @@ export const en: Dictionary = {
       viewAllAppointments: 'Sees other specialists’ appointments',
       manageAllAppointments: 'Changes other specialists’ appointments',
       viewOwnEarnings: 'Sees prices and “My analysis”',
+      sellVouchers: 'Can sell gift vouchers',
     },
   },
   salon: {
@@ -2579,7 +2580,7 @@ export const en: Dictionary = {
     wrongAmount: 'Enter an amount, e.g. 120 or 49.50.',
     uses: 'Payments with the voucher',
     noUses: 'Nothing paid with this voucher yet.',
-    newTitle: 'New voucher',
+    newTitle: '+ Sell a voucher',
     amount: 'Voucher amount',
     validUntilField: 'Valid until (YYYY-MM-DD, optional)',
     recipient: 'For whom (optional)',

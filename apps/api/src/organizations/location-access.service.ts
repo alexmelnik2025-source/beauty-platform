@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import type { Location } from '../generated/prisma/client';
-import type { Section } from './permissions';
+import type { OwnerGrant, Section } from './permissions';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -29,12 +29,13 @@ export class LocationAccessService {
 
   /**
    * Owners and the location's managers may change its settings, services, staff and schedules.
-   * A "Specjalista Pro" may too, in the one `section` the call belongs to, when it is switched on.
+   * A "Specjalista Pro" may too, in the one `section` the call belongs to, when it is switched on;
+   * so may a staff member with the owner's grant the call needs.
    */
   async writable(
     membership: MembershipContext,
     locationId: string,
-    section?: Section,
+    section?: Section | OwnerGrant,
   ): Promise<Location> {
     const location = await this.readable(membership, locationId);
     if (membership.role === 'staff' && !(section && membership.permissions[section])) {

@@ -21,6 +21,7 @@ export const NOTIFICATION_TYPES = [
   'shop.low_stock',
   'shop.order_new',
   'shop.order_cancelled',
+  'voucher.order_new',
   'appointment.awaiting_approval',
   'summary.monthly',
   'statement.monthly',
@@ -90,7 +91,11 @@ export const notificationDataSchema = z
       .string()
       .optional()
       .describe('Appointment kinds; summary.morning / visits.unclosed: the one specialist'),
-    customerName: z.string().nullable().optional().describe('Appointment kinds only'),
+    customerName: z
+      .string()
+      .nullable()
+      .optional()
+      .describe('Appointment kinds; voucher.order_new: who ordered it'),
     by: z.enum(['client', 'salon']).optional().describe('Appointment kinds: who made the change'),
     products: z
       .array(z.string())
@@ -135,6 +140,15 @@ export const notificationDataSchema = z
       })
       .optional()
       .describe('shop.order_new / shop.order_cancelled: the order of this salon'),
+    voucherOrder: z
+      .strictObject({
+        id: z.string(),
+        number: z.number().int(),
+        amountGrosze: z.number().int(),
+        currency: z.string(),
+      })
+      .optional()
+      .describe('voucher.order_new: a gift voucher ordered in the client app, to be paid here'),
     waitingHours: z
       .number()
       .int()
@@ -168,7 +182,7 @@ export const notificationSchema = responseSchema(
     type: z
       .enum(NOTIFICATION_TYPES)
       .describe(
-        'booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)',
+        'booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)',
       ),
     appointmentId: z.string().nullable(),
     data: notificationDataSchema,

@@ -76,6 +76,8 @@ export type {
   GiftVoucher,
   GiftVoucherDetails,
   GiftVoucherList,
+  GiftVoucherOrder,
+  GiftVoucherOrderList,
   HappyHours,
   Hold,
   Invitation,

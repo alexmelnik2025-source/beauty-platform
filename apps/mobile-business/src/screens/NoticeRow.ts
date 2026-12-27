@@ -4,6 +4,7 @@ import type { Locale } from '../api';
 import { dayLabel, formatPrice, isScheduleDate, monthTitle } from '../day';
 import { fill, type Dictionary } from '../i18n';
 import { pickupLabel } from '../pickupWords';
+import { orderWords, voucherMoney } from '../voucherOrders';
 import {
   noticeDestination,
   noticeKind,
@@ -125,6 +126,17 @@ function describeNotice(
         ]
           .filter(Boolean)
           .join(' · '),
+      };
+    }
+    case 'voucher.order_new': {
+      const order = data.voucherOrder;
+      const words = orderWords[locale];
+      return {
+        title: words.newOrder,
+        body: fill(words.newOrderBody, {
+          name: data.customerName ?? words.client,
+          amount: order ? voucherMoney(order.amountGrosze, order.currency, locale) : '',
+        }),
       };
     }
     case 'appointment.awaiting_approval':

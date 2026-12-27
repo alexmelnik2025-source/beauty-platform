@@ -2,13 +2,14 @@ import type { Locale } from '../generated/prisma/client';
 import type { NotificationData } from '../common/system.responses';
 import { firstName, personField, pushBody, pushTitle, serviceField } from '../push/push-fit';
 import type { PushMessage } from '../push/push.sender';
-import { formatMoney } from '../common/currency';
+import { formatMoney, formatWholeMoney } from '../common/currency';
 import {
   SETTLEMENT_WORDS,
   ALERT_WORDS,
   fill,
   MONTHLY_WORDS,
   ORDER_WORDS,
+  VOUCHER_ORDER_WORDS,
 } from './staff-alert-texts';
 
 /** The automation kinds (owner 08.12.2026); see NOTIFICATION_TYPES. */
@@ -20,6 +21,7 @@ export const ALERT_TYPES = [
   'shop.low_stock',
   'shop.order_new',
   'shop.order_cancelled',
+  'voucher.order_new',
   'appointment.awaiting_approval',
   'summary.monthly',
   'statement.monthly',
@@ -135,6 +137,22 @@ export function alertPushMessage(
         url: `/${locale}/app/shop/orders`,
         // A cancellation replaces the «new order» still on the screen.
         tag: `shop.order:${order?.id ?? ''}`,
+      };
+    }
+    case 'voucher.order_new': {
+      const words = VOUCHER_ORDER_WORDS[locale];
+      const order = data.voucherOrder;
+      return {
+        title: words.title,
+        body: [
+          firstName(data.customerName),
+          order && formatWholeMoney(order.amountGrosze, order.currency, locale),
+          words.waiting,
+        ]
+          .filter(Boolean)
+          .join(', '),
+        url: `/${locale}/app/vouchers`,
+        tag: `voucher.order:${order?.id ?? ''}`,
       };
     }
     case 'summary.monthly': {

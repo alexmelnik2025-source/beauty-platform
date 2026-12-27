@@ -44,6 +44,7 @@ const salon: PublicLocation = {
   codeChannels: ['email'],
   categories: [{ id: 'hair', name: 'Hair' }],
   services: [],
+  voucherOffer: null,
   staff: [],
 };
 const statusAt = (location: PublicLocation, instant: string) =>

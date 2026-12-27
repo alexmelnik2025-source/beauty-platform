@@ -749,6 +749,8 @@ model Location {
   catalogProducts     CatalogProduct[]
   shopIntegrations    ShopIntegration[]
   giftVouchers        GiftVoucher[]
+  giftVoucherOrders   GiftVoucherOrder[]
+  giftVoucherSettings GiftVoucherSettings?
   shopFeedUploads     ShopFeedUpload[]
   oldSlugs            LocationSlugHistory[]
 
@@ -1420,6 +1422,8 @@ model Person {
   basket      MarketBasket?
   pushDevices ClientPushDevice[]
   vouchers    GiftVoucher[]
+
+  voucherOrders GiftVoucherOrder[]
 
   @@map("person")
 }
@@ -2671,12 +2675,73 @@ model GiftVoucher {
   location Location         @relation(fields: [locationId], references: [id], onDelete: Cascade)
   person   Person?          @relation(fields: [personId], references: [id], onDelete: SetNull)
   uses     GiftVoucherUse[]
+  order    GiftVoucherOrder?
 
   @@unique([locationId, code])
   @@index([personId])
   @@index([code])
   @@index([locationId, createdAt])
   @@map("gift_voucher")
+}
+
+/// Owner 27.12.2026: selling gift vouchers in the client app, one row per salon. No row = off, with
+/// the default amounts.
+model GiftVoucherSettings {
+  locationId    String   @id @map("location_id") @db.Uuid
+  enabled       Boolean  @default(false)
+  /// The amounts offered as buttons, in hundredths of the salon currency.
+  presetsGrosze Int[]    @default([10000, 20000, 30000, 40000]) @map("presets_grosze")
+  /// The limits of an amount the client types.
+  minGrosze     Int      @default(5000) @map("min_grosze")
+  maxGrosze     Int      @default(200000) @map("max_grosze")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@map("gift_voucher_settings")
+}
+
+enum GiftVoucherOrderStatus {
+  waiting
+  paid
+  cancelled
+  expired
+}
+
+/// Owner 27.12.2026: a gift voucher a client ordered in the app and pays for at the salon. Not a
+/// voucher yet: it has no code. The voucher is made when the salon takes the money.
+model GiftVoucherOrder {
+  id           String                 @id @default(uuid(7)) @db.Uuid
+  locationId   String                 @map("location_id") @db.Uuid
+  /// The client account that ordered it; null = the account or its data was erased.
+  personId     String?                @map("person_id") @db.Uuid
+  /// What the client says at the till. Unique among the waiting orders of the salon (a partial
+  /// index in the migration).
+  number       Int
+  status       GiftVoucherOrderStatus @default(waiting)
+  amountGrosze Int                    @map("amount_grosze")
+  buyerName    String                 @map("buyer_name")
+  gift         Boolean
+  /// The card of a gift: only for the buyer and whoever adds the voucher. Never shown to the salon.
+  giftTo       String?                @map("gift_to")
+  giftMessage  String?                @map("gift_message")
+  giftFrom     String?                @map("gift_from")
+  createdAt    DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt    DateTime               @map("expires_at") @db.Timestamptz(3)
+  /// When it was paid, cancelled or expired.
+  closedAt     DateTime?              @map("closed_at") @db.Timestamptz(3)
+  voucherId    String?                @unique @map("voucher_id") @db.Uuid
+  /// When somebody else added the gift by its code. It moves from the buyer once.
+  claimedAt    DateTime?              @map("claimed_at") @db.Timestamptz(3)
+
+  location Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  person   Person?      @relation(fields: [personId], references: [id], onDelete: SetNull)
+  voucher  GiftVoucher? @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+
+  @@index([locationId, status, createdAt])
+  @@index([personId])
+  @@index([status, expiresAt])
+  @@map("gift_voucher_order")
 }
 
 /// Task 490: one payment with a gift voucher.

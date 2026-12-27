@@ -24,7 +24,7 @@ export interface MemberDraft {
   /** A level was picked: start from it alone, without the saved category and exceptions. */
   level?: StaffLevel;
   categoryId?: string | null;
-  exceptions?: Partial<Record<PermissionKey | SectionKey, Exception>>;
+  exceptions?: Partial<Record<PermissionKey | SectionKey | OwnerGrant, Exception>>;
 }
 type Member = MemberList[number];
 type Category = StaffCategoryList[number];
@@ -61,7 +61,7 @@ export type Exception = 'category' | 'yes' | 'no';
 
 export function exceptionOf(
   overrides: Member['overrides'],
-  key: PermissionKey | SectionKey,
+  key: PermissionKey | SectionKey | OwnerGrant,
 ): Exception {
   const value = overrides[key];
   return value === undefined ? 'category' : value ? 'yes' : 'no';
@@ -81,7 +81,7 @@ export function withException(
 /** Apply the editor's changes once, retaining stored exceptions outside the current catalog. */
 export function applyExceptionDraft(
   saved: Member['overrides'],
-  catalog: { key: PermissionKey | SectionKey; default?: boolean }[],
+  catalog: { key: PermissionKey | SectionKey | OwnerGrant; default?: boolean }[],
   changes?: MemberDraft['exceptions'],
 ): Member['overrides'] {
   if (!changes) return saved;
@@ -138,6 +138,16 @@ export function memberRights(member: Member): MemberRights {
   };
 }
 
+/** Rights the owner gives apart from the levels; they stay when another level is picked. */
+export const OWNER_GRANTS = ['sellVouchers'] as const;
+export type OwnerGrant = (typeof OWNER_GRANTS)[number];
+
+function keptGrants(overrides: Member['overrides']): Member['overrides'] {
+  const kept: Member['overrides'] = {};
+  for (const key of OWNER_GRANTS) if (overrides[key] !== undefined) kept[key] = overrides[key];
+  return kept;
+}
+
 /** The person's rights with the choices that are not saved yet. */
 export function draftRights(
   member: Member,
@@ -145,13 +155,18 @@ export function draftRights(
   draft: MemberDraft | null,
 ): MemberRights {
   const saved = memberRights(member);
-  const base = draft?.level ? { access: draft.level, categoryId: null, overrides: {} } : saved;
+  const base = draft?.level
+    ? { access: draft.level, categoryId: null, overrides: keptGrants(saved.overrides) }
+    : saved;
   return {
     access: base.access,
     categoryId: draft?.categoryId === undefined ? base.categoryId : draft.categoryId,
     overrides: applyExceptionDraft(
       base.overrides,
-      [...catalog.permissions, ...(catalog.sections ?? []).map((key) => ({ key }))],
+      [
+        ...catalog.permissions,
+        ...[...(catalog.sections ?? []), ...OWNER_GRANTS].map((key) => ({ key })),
+      ],
       draft?.exceptions,
     ),
   };
