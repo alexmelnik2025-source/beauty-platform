@@ -32,7 +32,7 @@ import type {
 import { BaseOrdersService } from './base-orders.service';
 import { MAX_PRICE } from './feed-parser';
 import { SecretBox } from './secret-box';
-import { closeRun, lockConnection, notConnected } from './sync-runs';
+import { closeRun, importRun, lockConnection, notConnected } from './sync-runs';
 import { attachImportedPhotos, type CardPicture } from './product-photos';
 import {
   cut,
@@ -45,6 +45,10 @@ import {
 } from './seller-products';
 
 const EMPTY_CATALOGUE = 'Base returned an empty catalogue';
+const RUN_TIMEOUT_MS = 30 * 60_000;
+
+const staleSettings = () =>
+  new AppException(HttpStatus.CONFLICT, 'VERSION_CONFLICT', 'Reload the Base settings');
 
 const notConfigured = (): AppException =>
   new AppException(
@@ -174,20 +178,20 @@ export class ShopIntegrationsService {
     input: ConnectBaseInput,
   ): Promise<BaseIntegrationResponse> {
     await this.access.writable(m, locationId);
+    const previous = await this.find(locationId);
     await this.base.inventories(input.token);
-    const sealed = this.box.seal(input.token);
-    const hint = input.token.slice(-4);
-    const integration = await this.prisma.shopIntegration.upsert({
-      where: { locationId_provider: { locationId, provider: 'base' } },
-      create: {
-        locationId,
-        provider: 'base',
-        tokenCiphertext: sealed,
-        tokenHint: hint,
-        createdByUserId: userId,
-      },
-      update: { tokenCiphertext: sealed, tokenHint: hint },
-    });
+    // Validation waits for Base. A concurrent connect or disconnect must win over a late reply.
+    const data = { tokenCiphertext: this.box.seal(input.token), tokenHint: input.token.slice(-4) };
+    const [integration] = previous
+      ? await this.prisma.shopIntegration.updateManyAndReturn({
+          where: { id: previous.id, tokenCiphertext: previous.tokenCiphertext },
+          data,
+        })
+      : await this.prisma.shopIntegration.createManyAndReturn({
+          data: { locationId, provider: 'base', createdByUserId: userId, ...data },
+          skipDuplicates: true,
+        });
+    if (!integration) throw staleSettings();
     return this.toStatus(locationId, integration);
   }
 
@@ -201,7 +205,10 @@ export class ShopIntegrationsService {
   /** Step 2: catalogues, price groups and warehouses of the seller's Base. */
   async options(m: MembershipContext, locationId: string): Promise<BaseOptionsResponse> {
     const location = await this.access.writable(m, locationId);
-    const token = this.token(await this.find(locationId));
+    return this.loadOptions(this.token(await this.find(locationId)), location.currency);
+  }
+
+  private async loadOptions(token: string, currency: string): Promise<BaseOptionsResponse> {
     const [inventories, priceGroups, warehouses] = await Promise.all([
       this.base.inventories(token),
       this.base.priceGroups(token),
@@ -211,7 +218,7 @@ export class ShopIntegrationsService {
       inventories,
       priceGroups: priceGroups.map((g) => ({
         ...g,
-        matchesSalon: g.currency === location.currency.toUpperCase(),
+        matchesSalon: g.currency === currency.toUpperCase(),
       })),
       warehouses,
     };
@@ -222,7 +229,10 @@ export class ShopIntegrationsService {
     locationId: string,
     input: ConfigureBaseInput,
   ): Promise<BaseIntegrationResponse> {
-    const options = await this.options(m, locationId);
+    const location = await this.access.writable(m, locationId);
+    const previous = await this.find(locationId);
+    if (!previous) throw notConnected();
+    const options = await this.loadOptions(this.token(previous), location.currency);
     const inventory = options.inventories.find((i) => i.id === input.inventoryId);
     if (!inventory) throw invalidChoice('inventoryId', 'No such catalogue in this Base');
     const group = options.priceGroups.find((g) => g.id === input.priceGroupId);
@@ -241,8 +251,8 @@ export class ShopIntegrationsService {
     ) {
       throw invalidChoice('warehouseId', 'This warehouse is not in the chosen catalogue');
     }
-    const integration = await this.prisma.shopIntegration.update({
-      where: { locationId_provider: { locationId, provider: 'base' } },
+    const [integration] = await this.prisma.shopIntegration.updateManyAndReturn({
+      where: { id: previous.id, tokenCiphertext: previous.tokenCiphertext },
       data: {
         inventoryId: input.inventoryId,
         priceGroupId: input.priceGroupId,
@@ -251,6 +261,7 @@ export class ShopIntegrationsService {
         ...(input.syncEveryMinutes ? { syncEveryMinutes: input.syncEveryMinutes } : {}),
       },
     });
+    if (!integration) throw staleSettings();
     return this.toStatus(locationId, integration);
   }
 
@@ -291,8 +302,8 @@ export class ShopIntegrationsService {
         }
       }
     }
-    const updated = await this.prisma.shopIntegration.update({
-      where: { id: integration.id },
+    const [updated] = await this.prisma.shopIntegration.updateManyAndReturn({
+      where: { id: integration.id, tokenCiphertext: integration.tokenCiphertext },
       data: {
         ordersEnabled: input.enabled,
         orderStatusNewId: chosen.newStatusId,
@@ -300,6 +311,7 @@ export class ShopIntegrationsService {
         orderStatusCancelledId: chosen.cancelledStatusId,
       },
     });
+    if (!updated) throw staleSettings();
     return this.toStatus(locationId, updated);
   }
 
@@ -381,7 +393,10 @@ export class ShopIntegrationsService {
       data: { integrationId: integration.id, trigger: 'import', checked: input.items.length },
     });
     try {
-      const result = await this.importItems(userId, locationId, integration, input);
+      const result = await importRun.run(
+        { runId: run.id, tokenCiphertext: integration.tokenCiphertext },
+        () => this.importItems(userId, locationId, integration, input),
+      );
       await this.finish(run.id, {
         changed: result.created + result.updated,
         missing: result.skipped.filter((s) => s.reason === 'NOT_IN_BASE').length,
@@ -503,7 +518,7 @@ export class ShopIntegrationsService {
     await this.ensureConnected(integration);
     result.photosAdded = await attachImportedPhotos(this.prisma, locationId, pictures);
     const updated = await this.prisma.shopIntegration.updateMany({
-      where: { id: integration.id },
+      where: { id: integration.id, tokenCiphertext: integration.tokenCiphertext },
       data: { lastImportAt: new Date() },
     });
     if (!updated.count) throw notConnected();
@@ -544,6 +559,11 @@ export class ShopIntegrationsService {
    * older than its `syncEveryMinutes` and that has imported products. Returns how many ran.
    */
   async syncDue(now = new Date()): Promise<number> {
+    // A worker can die even during a first import, before there is anything to renew.
+    await this.prisma.shopSyncRun.updateMany({
+      where: { finishedAt: null, startedAt: { lt: new Date(now.getTime() - RUN_TIMEOUT_MS) } },
+      data: { finishedAt: now, errorCode: 'INTERNAL', errorMessage: 'Base run interrupted' },
+    });
     const candidates = await this.prisma.shopIntegration.findMany({
       where: {
         provider: 'base',
@@ -592,12 +612,13 @@ export class ShopIntegrationsService {
       const claimed = await tx.shopIntegration.updateMany({
         where: {
           id: integration.id,
+          tokenCiphertext: integration.tokenCiphertext,
           lastSyncAt: integration.lastSyncAt,
           runs: {
             none: {
               trigger: { in: ['manual', 'schedule'] },
               finishedAt: null,
-              startedAt: { gte: new Date(now.getTime() - 30 * 60_000) },
+              startedAt: { gte: new Date(now.getTime() - RUN_TIMEOUT_MS) },
             },
           },
         },
@@ -697,7 +718,10 @@ export class ShopIntegrationsService {
         // The network round trip may have taken minutes. Compare with the
         // latest salon values under the same row lock as manual corrections.
         const write = this.prisma.$transaction(async (tx) => {
-          await lockConnection(tx, integration.id);
+          await lockConnection(tx, integration.id, {
+            runId: run.id,
+            tokenCiphertext: integration.tokenCiphertext,
+          });
           await tx.$queryRaw`SELECT id FROM product WHERE id = ${product.id}::uuid FOR UPDATE`;
           const current = await tx.product.findFirst({
             where: {

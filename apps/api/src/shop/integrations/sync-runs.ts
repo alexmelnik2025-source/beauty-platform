@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { AppException } from '../../common/app-exception';
 import type { Prisma, ShopSyncRun } from '../../generated/prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
@@ -5,10 +6,25 @@ import type { PrismaService } from '../../prisma/prisma.service';
 export const notConnected = () =>
   new AppException(409, 'BASE_NOT_CONNECTED', 'Connect Base with its API token first');
 
-// Disconnect deletes this row. Hold it only for the local write, never over HTTP.
-export async function lockConnection(tx: Prisma.TransactionClient, integrationId: string) {
+type RunSource = { runId: string; tokenCiphertext: string };
+
+// The shared product writer passes only the integration id. Carry the original run
+// through its transaction retries, separately for each concurrent import.
+export const importRun = new AsyncLocalStorage<RunSource>();
+
+// Lock only for the local write. Neither a replaced token nor a timed-out run
+// may apply a late Base reply, even if the integration id is still the same.
+export async function lockConnection(
+  tx: Prisma.TransactionClient,
+  integrationId: string,
+  source = importRun.getStore(),
+) {
+  if (!source) throw notConnected();
   const rows = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM shop_integration WHERE id = ${integrationId}::uuid FOR SHARE`;
+    SELECT i.id FROM shop_integration i JOIN shop_sync_run r ON r.integration_id = i.id
+    WHERE i.id = ${integrationId}::uuid AND i.token_ciphertext = ${source.tokenCiphertext}
+      AND r.id = ${source.runId}::uuid AND r.finished_at IS NULL
+    FOR SHARE`;
   if (!rows.length) throw notConnected();
 }
 
@@ -24,7 +40,7 @@ export async function closeRun(
 ): Promise<ShopSyncRun | null> {
   const failed = error === undefined ? null : error;
   const [run] = await prisma.shopSyncRun.updateManyAndReturn({
-    where: { id: runId },
+    where: { id: runId, finishedAt: null },
     data: {
       ...counts,
       finishedAt: new Date(),
@@ -34,8 +50,8 @@ export async function closeRun(
         : null,
     },
   });
-  // Disconnect cascades to runs, including ones waiting for Base.
-  if (!run) return null;
+  // Preserve a timeout recorded by another worker. Disconnect cascades to runs.
+  if (!run) return prisma.shopSyncRun.findUnique({ where: { id: runId } });
   const old = await prisma.shopSyncRun.findMany({
     where: { integrationId: run.integrationId },
     orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
