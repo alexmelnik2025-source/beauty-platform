@@ -228,3 +228,62 @@ for (const locale of ['ru', 'pl', 'en', 'uk'] as const) {
     });
   });
 }
+
+test.describe('B19', () => {
+  test.use({ locale: 'ru', isMobile: true, viewport: { width: 320, height: 844 } });
+  test('unlocks a stalled Base import and retries only unconfirmed products', async ({ page }) => {
+    const t = DICTIONARIES.ru;
+    const w = importWords.ru;
+    await page.clock.install();
+    await installAuditSession(page, 'owner');
+    await page.route(root + 'base', (route) =>
+      route.fulfill({
+        json: {
+          connected: true,
+          tokenReadable: true,
+          inventoryId: '1',
+          tokenHint: '1234',
+          importedProducts: 0,
+        },
+      }),
+    );
+    const rows = Array.from({ length: 1000 }, (_, i) => ({
+      externalId: String(i),
+      name: 'Wax ' + i,
+      priceGrosze: i ? 1000 : null,
+      stock: 1,
+    }));
+    await page.route(root + 'base/products?*', (route) =>
+      route.fulfill({ json: { page: 1, hasMore: false, products: rows } }),
+    );
+    const sent: string[][] = [];
+    await page.route(root + 'base/import', (route) => {
+      const ids = route
+        .request()
+        .postDataJSON()
+        .items.map((item: { externalId: string }) => item.externalId);
+      sent.push(ids);
+      if (sent.length === 2) return;
+      const skipped = ids.includes('0') ? [{ externalId: '0', reason: 'NO_PRICE' }] : [];
+      return route.fulfill({ json: { created: ids.length - skipped.length, updated: 0, skipped } });
+    });
+    await page.goto(url());
+    await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
+    await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+    await openImport(page, 'ru');
+    await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: w.next }).click();
+    await dialog.getByRole('button', { name: fill(w.submit, { n: '1000' }) }).click();
+    await expect.poll(() => sent.length).toBe(2);
+    await page.clock.fastForward(61_000);
+    await expect(dialog.getByText(w.loaded + ' · 199')).toBeVisible({ timeout: 3000 });
+    await expectAuditTextFits(dialog);
+    expect(sent).toHaveLength(2);
+    await dialog.getByRole('button', { name: t.retry, exact: true }).click();
+    await expect(dialog.getByText(w.loaded + ' · 999')).toBeVisible();
+    await expect(dialog.getByText(w.NO_PRICE + ' · 1')).toBeVisible();
+    expect(sent[2]).toEqual(sent[1]);
+    expect([sent[0], ...sent.slice(2)].flat()).toEqual(rows.map((row) => row.externalId));
+  });
+});
