@@ -885,17 +885,20 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             )}
         </View>
       ) : null}
-      {profile && !wallet && (
-        <ProfileSettings
-          api={api}
-          t={t}
-          locale={locale}
-          onLocale={props.onLocale}
-          onSignOut={props.onSignOut}
-          onSessionEnded={onSessionEnded}
-          busy={busy}
-          runAction={runAction}
-        />
+      {profile && (
+        // Kept while the wallet is open: coming back must not read the account again.
+        <View style={wallet ? { display: 'none' } : undefined}>
+          <ProfileSettings
+            api={api}
+            t={t}
+            locale={locale}
+            onLocale={props.onLocale}
+            onSignOut={props.onSignOut}
+            onSessionEnded={onSessionEnded}
+            busy={busy}
+            runAction={runAction}
+          />
+        </View>
       )}
     </>
   );

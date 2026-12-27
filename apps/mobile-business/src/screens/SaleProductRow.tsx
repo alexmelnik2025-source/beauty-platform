@@ -29,8 +29,14 @@ function readPhoto(api: BusinessApi, salon: SalonChoice, cardId: string) {
   return photo;
 }
 
-function ProductPhoto(props: { api: BusinessApi; salon: SalonChoice; cardId: string | null }) {
+export function ProductPhoto(props: {
+  api: BusinessApi;
+  salon: SalonChoice;
+  cardId: string | null;
+  large?: boolean;
+}) {
   const { api, salon, cardId } = props;
+  const frame = [styles.photo, props.large && styles.large];
   const [loaded, setPhoto] = useState<{
     salon: SalonChoice;
     cardId: string;
@@ -50,11 +56,11 @@ function ProductPhoto(props: { api: BusinessApi; salon: SalonChoice; cardId: str
     };
   }, [api, salon, cardId]);
   return (
-    <View style={styles.photo}>
+    <View style={frame}>
       {photo ? (
         <Image
           accessible={false}
-          style={styles.photo}
+          style={frame}
           source={{ uri: api.absoluteUrl('/v1/public/photos/' + encodeURIComponent(photo.id)) }}
           onError={() => {
             // A late error from another row must not evict a newer request.
@@ -171,6 +177,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  large: { width: 48, height: 48, borderRadius: 12 },
   cap: { width: 8, height: 3, marginBottom: 1, backgroundColor: colors.muted },
   bottle: {
     width: 14,

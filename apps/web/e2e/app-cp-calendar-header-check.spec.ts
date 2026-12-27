@@ -134,7 +134,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             await expect(page.getByTestId('calendar-column-s9')).toBeVisible();
           } else {
             await expect(filter).toHaveCount(0);
-            await expect(page.getByTestId('calendar-visit-v1')).toHaveCount(0);
+            // A colleague's visit is in the calendar, but not in the person's own day.
+            await expect(page.getByTestId('calendar-scope')).toBeVisible();
+            await expect(page.getByTestId('calendar-visit-v1')).toBeVisible();
             await expect(summary).not.toContainText('999');
           }
           await expectAuditTextFits(header);
@@ -155,7 +157,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await expectAuditTextFits(screen);
           if (role === 'staff') {
             await expect(screen.getByText('Client 0', { exact: true })).toBeVisible();
-            await expect(page.getByText('Client 1', { exact: true })).toHaveCount(0);
+            await expect(screen.getByText('Client 1', { exact: true })).toHaveCount(0);
             await expect(screen).not.toContainText('2700');
             await expect(page.getByTestId('till')).toHaveCount(0);
             expect(reads).toEqual([]);
@@ -176,7 +178,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await expect(page.getByRole('alert').filter({ hasText: t.error.generic })).toHaveCount(0);
           await expect(action).toBeVisible();
           await expect(screen).toHaveCount(0);
-          await expect(page.getByTestId(/^calendar-column-/)).toHaveCount(1);
+          await expect(page.getByTestId(/^calendar-column-/)).toHaveCount(
+            role === 'owner' ? 1 : 10,
+          );
           if (role === 'owner')
             await expect(filter.getByRole('button', { pressed: true })).toHaveAccessibleName(
               new RegExp(longName),

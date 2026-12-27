@@ -5,6 +5,7 @@ import { hashToken } from '../common/crypto';
 import type { MembershipContext } from '../common/request-context';
 import type { Appointment, Prisma, ReviewSettings, VisitReview } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
+import { worksWithAllVisits } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { csvCell } from '../booking/customers-export';
 import { instantToLocal } from '../scheduling/time';
@@ -170,8 +171,8 @@ export class ReviewsService {
   // ── The cabinet ──────────────────────────────────────
 
   /**
-   * Reviews of the location, newest first. Staff without "all appointments" see only reviews
-   * of their own visits (like their calendar).
+   * Reviews of the location, newest first. Staff who do not work with everyone's
+   * appointments see only reviews of their own visits.
    */
   async listForSalon(
     m: MembershipContext,
@@ -183,7 +184,7 @@ export class ReviewsService {
     const settings = await this.settings(locationId);
     const visible: Prisma.VisitReviewWhereInput = {
       locationId,
-      ...(m.role === 'staff' && !m.permissions.viewAllAppointments ? { staff: { userId } } : {}),
+      ...(m.role === 'staff' && !worksWithAllVisits(m.permissions) ? { staff: { userId } } : {}),
       // «Prywatna wiadomość»: only owners and managers.
       ...(seesPrivateReviews(m) ? {} : { private: false }),
     };

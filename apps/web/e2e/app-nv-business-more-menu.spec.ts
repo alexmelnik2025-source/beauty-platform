@@ -16,13 +16,18 @@ for (const width of [320, 390]) {
         await page.goto(preview());
         await page.getByRole('tab', { name: pl.navigation.more }).click();
         const share = page.getByRole('button', { name: pl.businessMenu.share, exact: true });
-        await expect(page.getByRole('heading', { name: pl.appTitle, exact: true })).toBeVisible();
-        await expect(
-          page.getByRole('heading', { name: pl.businessMenu.clientsAndSales }),
-        ).toBeVisible();
+        const titles =
+          role === 'staff'
+            ? [pl.mySpace.work, pl.mySpace.clients]
+            : [pl.appTitle, pl.businessMenu.clientsAndSales];
+        for (const name of titles)
+          await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
         if (role === 'staff') {
           await expect(share).toHaveCount(0);
-          await expect(page.getByRole('button', { name: pl.bookingLink.open })).toHaveCount(0);
+          // The salon's link is the owner's; a specialist has only their own.
+          await expect(
+            page.getByRole('button', { name: pl.bookingLink.open, exact: true }),
+          ).toHaveCount(0);
           return;
         }
         await share.click();

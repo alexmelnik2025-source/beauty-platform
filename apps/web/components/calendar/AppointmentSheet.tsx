@@ -195,6 +195,8 @@ export function AppointmentSheet({
     (a.staff.id === ownStaffId
       ? session.permissions.changeOwnAppointments === true
       : session.permissions.manageAllAppointments === true);
+  /** A colleague's visit the person may only look at: no products, payments, photos or booking. */
+  const lookOnly = !canChange && a.staff.id !== ownStaffId;
 
   const end = minutesToClock(clockToMinutes(a.time) + a.durationMinutes);
   /** Task 695: editing a field takes its error away; the props tie it to the error under it. */
@@ -447,7 +449,7 @@ export function AppointmentSheet({
 
       <ErrorBox>{error}</ErrorBox>
       {/* AU-C8: «Wyślij propozycję nowego terminu» (only when the salon switched it on). */}
-      {mode === 'view' && a.status === 'no_show' ? (
+      {mode === 'view' && !lookOnly && a.status === 'no_show' ? (
         <RebookOffer base={base} appointmentId={a.id} />
       ) : null}
       {mode === 'view' && canChange && a.awaitingApproval ? (
@@ -503,7 +505,10 @@ export function AppointmentSheet({
           {t.appointment.tip}: {money(a.tipGrosze)}
         </p>
       ) : null}
-      {mode === 'view' && !checkout && (a.status === 'confirmed' || a.status === 'completed') ? (
+      {mode === 'view' &&
+      !lookOnly &&
+      !checkout &&
+      (a.status === 'confirmed' || a.status === 'completed') ? (
         // Task Q3 (screen D): products the client put aside for this visit.
         <VisitToHand
           base={base}
@@ -528,7 +533,9 @@ export function AppointmentSheet({
           currency={session.location.currency}
         />
       ) : null}
-      {mode === 'view' && (a.status === 'completed' || (canChange && a.status === 'confirmed')) ? (
+      {mode === 'view' &&
+      !lookOnly &&
+      (a.status === 'completed' || (canChange && a.status === 'confirmed')) ? (
         // Task 395: products the client bought at the visit.
         <ProductSales
           completed={a.status === 'completed'}
@@ -539,7 +546,7 @@ export function AppointmentSheet({
           canChange={canChange}
         />
       ) : null}
-      {mode === 'view' && a.status === 'completed' ? (
+      {mode === 'view' && !lookOnly && a.status === 'completed' ? (
         // Task 541: the client pays the visit (or a part) with a gift voucher.
         <VisitVouchers
           base={base}
@@ -622,7 +629,11 @@ export function AppointmentSheet({
                 <div className="small muted">{t.appointment.contactsHidden}</div>
               ) : null}
               {a.customer?.email ? <div className="small">{a.customer.email}</div> : null}
-              {onBookAgain && a.customer && a.status !== 'held' && a.status !== 'expired' ? (
+              {onBookAgain &&
+              !lookOnly &&
+              a.customer &&
+              a.status !== 'held' &&
+              a.status !== 'expired' ? (
                 <div className="row" style={{ marginTop: 8 }}>
                   <button
                     type="button"

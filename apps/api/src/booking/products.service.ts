@@ -3,7 +3,7 @@ import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { sameText } from '../common/same-text';
-import type { Prisma, Product, StockMovementKind } from '../generated/prisma/client';
+import type { Prisma, Product } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -16,6 +16,7 @@ import { heldQuantities } from '../shop/put-aside';
 import { instantToLocal, localToday } from '../scheduling/time';
 import { AppointmentsService } from './appointments.service';
 import { creditedStaff, saleStaffSelect, saleStaffView } from './sale-staff';
+import { movement, returnStock, takeStock } from './sale-stock';
 import { stockCsv, toOrder } from './stock-csv';
 import { vatHistory } from '../reports/vat';
 import type { CsvLocale } from '../reports/visits-csv';
@@ -66,21 +67,6 @@ function afterDelivery(stock: number | null, quantity: number) {
     );
   }
   return total;
-}
-
-/** Task 440: writes down one change of the pieces in stock. */
-function movement(
-  tx: Prisma.TransactionClient,
-  productId: string,
-  kind: StockMovementKind,
-  change: number,
-  quantityAfter: number | null,
-  userId: string,
-  note: string | null = null,
-) {
-  return tx.stockMovement.create({
-    data: { productId, kind, change, quantityAfter, createdByUserId: userId, note },
-  });
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -779,6 +765,15 @@ export class ProductsService {
     reservationId?: string,
   ): Promise<VisitProductSalesResponse> {
     if (input.saleStaffId !== undefined && m.role !== 'owner') throw forbidden();
+    await this.saleVisit(m, userId, locationId, appointmentId);
+    await this.prisma.$transaction((tx) =>
+      this.sellAtVisit(tx, m, userId, locationId, appointmentId, input, reservationId),
+    );
+    return this.view(appointmentId, m, userId);
+  }
+
+  /** The visit a product can be sold at by this member. */
+  async saleVisit(m: MembershipContext, userId: string, locationId: string, appointmentId: string) {
     const visit = await this.appointments.changeable(m, userId, locationId, appointmentId);
     if (visit.status !== 'completed') {
       throw new AppException(
@@ -787,114 +782,101 @@ export class ProductsService {
         'Products can be sold only at a visit marked as "came"',
       );
     }
-    await this.prisma.$transaction(async (tx) => {
-      // Task 622: the visit and the product are read again under row locks, so a parallel
-      // "did not come" or a stocktake that starts counting the product cannot slip in between.
-      const [current] = await tx.$queryRaw<{ status: string }[]>`
-        SELECT status::text AS status FROM appointment WHERE checkout_method IS NULL AND id = ${appointmentId}::uuid FOR UPDATE`;
-      if (current?.status !== 'completed') {
+    return visit;
+  }
+
+  /** One product added to the bill of the visit; the caller checked who may (`saleVisit`). */
+  async sellAtVisit(
+    tx: Prisma.TransactionClient,
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    appointmentId: string,
+    input: AddProductSaleInput,
+    reservationId?: string,
+  ): Promise<string> {
+    // Task 622: the visit and the product are read again under row locks, so a parallel
+    // "did not come" or a stocktake that starts counting the product cannot slip in between.
+    const [current] = await tx.$queryRaw<{ status: string; staff_id: string }[]>`
+      SELECT status::text AS status, staff_id FROM appointment WHERE checkout_method IS NULL AND id = ${appointmentId}::uuid FOR UPDATE`;
+    if (current?.status !== 'completed') {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'NOT_COMPLETED',
+        'Products can be sold only at a visit marked as "came"',
+      );
+    }
+    await tx.$queryRaw`SELECT id FROM product WHERE id = ${input.productId}::uuid AND location_id = ${locationId}::uuid FOR UPDATE`;
+    const product = await tx.product.findFirst({
+      where: { id: input.productId, locationId, active: true },
+    });
+    if (!product) throw notFound('Product');
+    // A reservation already agreed the price in the product's original market.
+    if (!reservationId) requireMatchingMarket(product, await requirePurchaseMarket(tx, locationId));
+    if (!product.country || !product.currency)
+      throw new AppException(409, 'MARKET_UNAVAILABLE', 'Unknown product market');
+    if (input.saleStaffId !== undefined)
+      await this.validateChoice(tx, locationId, input.saleStaffId);
+    let recommendedById: string | null = null;
+    let reservedPrice: number | undefined;
+    if (reservationId) {
+      const claim = await tx.productReservation.updateMany({
+        where: {
+          id: reservationId,
+          appointmentId,
+          locationId,
+          productId: product.id,
+          status: 'reserved',
+          quantity: input.quantity,
+        },
+        data: { status: 'handed' },
+      });
+      if (claim.count !== 1)
         throw new AppException(
           HttpStatus.CONFLICT,
-          'NOT_COMPLETED',
-          'Products can be sold only at a visit marked as "came"',
+          'NOT_RESERVED',
+          'This product is no longer waiting for the client',
         );
-      }
-      await tx.$queryRaw`SELECT id FROM product WHERE id = ${input.productId}::uuid AND location_id = ${locationId}::uuid FOR UPDATE`;
-      const product = await tx.product.findFirst({
-        where: { id: input.productId, locationId, active: true },
+      const reservation = await tx.productReservation.findUniqueOrThrow({
+        where: { id: reservationId },
       });
-      if (!product) throw notFound('Product');
-      // A reservation already agreed the price in the product's original market.
-      if (!reservationId)
-        requireMatchingMarket(product, await requirePurchaseMarket(tx, locationId));
-      if (!product.country || !product.currency)
-        throw new AppException(409, 'MARKET_UNAVAILABLE', 'Unknown product market');
-      if (input.saleStaffId !== undefined)
-        await this.validateChoice(tx, locationId, input.saleStaffId);
-      let recommendedById: string | null = null;
-      let reservedPrice: number | undefined;
-      if (reservationId) {
-        const claim = await tx.productReservation.updateMany({
-          where: {
-            id: reservationId,
-            appointmentId,
-            locationId,
-            productId: product.id,
-            status: 'reserved',
-            quantity: input.quantity,
-          },
-          data: { status: 'handed' },
-        });
-        if (claim.count !== 1)
-          throw new AppException(
-            HttpStatus.CONFLICT,
-            'NOT_RESERVED',
-            'This product is no longer waiting for the client',
-          );
-        const reservation = await tx.productReservation.findUniqueOrThrow({
-          where: { id: reservationId },
-        });
-        reservedPrice = reservation.unitPriceGrosze;
-        recommendedById = reservation.recommendedById;
-      }
-      const stockTaken = product.stockQuantity !== null;
-      if (product.stockQuantity !== null) {
-        const held = await heldQuantities(tx, [product.id]);
-        if (product.stockQuantity - (held.get(product.id) ?? 0) < input.quantity)
-          throw new AppException(
-            HttpStatus.CONFLICT,
-            'OUT_OF_STOCK',
-            'Not enough available pieces',
-          );
-        // Only if there are enough pieces at this moment.
-        const taken = await tx.product.updateMany({
-          where: { id: product.id, stockQuantity: { gte: input.quantity } },
-          data: { stockQuantity: { decrement: input.quantity } },
-        });
-        if (taken.count !== 1) {
-          throw new AppException(
-            HttpStatus.CONFLICT,
-            'OUT_OF_STOCK',
-            `Only ${product.stockQuantity} in stock`,
-          );
-        }
-        const left = await tx.product.findUniqueOrThrow({ where: { id: product.id } });
-        await movement(tx, product.id, 'sale', -input.quantity, left.stockQuantity, userId);
-      }
-      const sale = await tx.productSale.create({
-        data: {
-          locationId,
-          appointmentId,
-          saleStaffId: input.saleStaffId === undefined ? recommendedById : input.saleStaffId,
-          withoutStaff: input.saleStaffId === null,
-          productId: product.id,
-          name: product.name,
-          quantity: input.quantity,
-          country: product.country,
-          currency: product.currency,
-          marketSource: 'product',
-          unitPriceGrosze: reservedPrice ?? product.priceGrosze,
-          unitCostGrosze: product.purchasePriceGrosze,
-          stockTaken,
-          createdByUserId: userId,
-        },
-      });
-      if (input.saleStaffId !== undefined)
-        await this.recordChoice(
-          tx,
-          m,
-          userId,
-          sale.id,
-          recommendedById ?? visit.staffId,
-          input.saleStaffId,
-        );
-      if (reservationId)
-        await tx.productReservation.update({
-          where: { id: reservationId },
-          data: { saleId: sale.id },
-        });
+      reservedPrice = reservation.unitPriceGrosze;
+      recommendedById = reservation.recommendedById;
+    }
+    const stockTaken = await takeStock(tx, product, input.quantity, userId);
+    const sale = await tx.productSale.create({
+      data: {
+        locationId,
+        appointmentId,
+        saleStaffId: input.saleStaffId === undefined ? recommendedById : input.saleStaffId,
+        withoutStaff: input.saleStaffId === null,
+        productId: product.id,
+        name: product.name,
+        quantity: input.quantity,
+        country: product.country,
+        currency: product.currency,
+        marketSource: 'product',
+        unitPriceGrosze: reservedPrice ?? product.priceGrosze,
+        unitCostGrosze: product.purchasePriceGrosze,
+        stockTaken,
+        createdByUserId: userId,
+      },
     });
-    return this.view(appointmentId, m, userId);
+    if (input.saleStaffId !== undefined)
+      await this.recordChoice(
+        tx,
+        m,
+        userId,
+        sale.id,
+        recommendedById ?? current.staff_id,
+        input.saleStaffId,
+      );
+    if (reservationId)
+      await tx.productReservation.update({
+        where: { id: reservationId },
+        data: { saleId: sale.id },
+      });
+    return sale.id;
   }
 
   async removeSale(
@@ -936,25 +918,7 @@ export class ProductsService {
         where: { id: saleId, appointmentId, locationId },
       });
       if (!sale || result.count !== 1) throw notFound('Product sale');
-      // The pieces go back to stock if the sale took them (task 622: not when the product
-      // started counting only after the sale) and the product still counts them.
-      if (sale.productId && sale.stockTaken) {
-        const back = await tx.product.updateMany({
-          where: { id: sale.productId, stockQuantity: { not: null } },
-          data: { stockQuantity: { increment: sale.quantity } },
-        });
-        if (back.count === 1) {
-          const after = await tx.product.findUniqueOrThrow({ where: { id: sale.productId } });
-          await movement(
-            tx,
-            sale.productId,
-            'sale_removed',
-            sale.quantity,
-            after.stockQuantity,
-            userId,
-          );
-        }
-      }
+      await returnStock(tx, sale, userId);
     });
     return this.view(appointmentId, m, userId);
   }

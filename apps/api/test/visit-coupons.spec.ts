@@ -547,7 +547,8 @@ describe('who may use coupons', () => {
     const olas = await booked({ staffId: olaStaffId });
     const quarter = await coupon(own.customerId, { discountPercent: 25 });
     await list(own, kasia.auth).expect(200);
-    await apply(olas, { version: olas.version, couponId: quarter.id }, kasia.auth).expect(404);
+    await apply(olas, { version: olas.version, couponId: quarter.id }, kasia.auth).expect(403);
+    await list(olas, kasia.auth).expect(403);
     const used = await apply(
       own,
       { version: own.version, couponId: quarter.id },

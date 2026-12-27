@@ -25,6 +25,8 @@ interface Props extends DayWaitlistProps {
   canReport: boolean;
   canWait: boolean;
   mineId: string | null;
+  /** The day is about this person only (a specialist), not the whole salon. */
+  ownDay: boolean;
 }
 
 function Tile(props: {
@@ -49,7 +51,7 @@ function Tile(props: {
 }
 
 export function DayOverview(props: Props) {
-  const { api, salon, date, today, calendar, t, locale, mineId } = props;
+  const { api, salon, date, today, calendar, t, locale, mineId, ownDay } = props;
   const network = useContext(BusinessNetworkContext);
   const [services, setServices] = useState<ServiceList | null>(null);
   const [expanded, setExpanded] = useState<'windows' | 'waiting' | null>(null);
@@ -83,7 +85,7 @@ export function DayOverview(props: Props) {
     calendar.appointments,
     date,
     props.canReport && !staff,
-    staff ? mineId : undefined,
+    ownDay ? mineId : undefined,
   );
   // The remaining gaps change even when no calendar request is made.
   const [now, setNow] = useState(() => new Date());
@@ -96,10 +98,10 @@ export function DayOverview(props: Props) {
     () =>
       !hasShifts || date < today
         ? []
-        : services && (!staff || mineId)
-          ? dayWindows(calendar, services, date, staff ? mineId : null, now)
+        : services && (!ownDay || mineId)
+          ? dayWindows(calendar, services, date, ownDay ? mineId : null, now)
           : null,
-    [calendar, services, date, staff, mineId, hasShifts, today, now],
+    [calendar, services, date, ownDay, mineId, hasShifts, today, now],
   );
   const waiting = !staff && date >= today && props.canWait;
   const currency = calendar.location.currency ?? salon.currency;

@@ -180,19 +180,20 @@ it('keeps a colleague’s visit, tip and client separate while allowing own repe
     .expect(200);
   const url = a.appointments + '/' + visit.id;
   const before = await snapshot();
-  await ctx.http().get(url).set(specialist.auth).expect(404);
+  // The visit is in the calendar to look at; nothing of it can be changed.
+  await ctx.http().get(url).set(specialist.auth).expect(200);
   await ctx
     .http()
     .post(url + '/reschedule')
     .set(specialist.auth)
     .send({ version: visit.version, staffId: a.staffId, start: at(13) })
-    .expect(404);
+    .expect(403);
   await ctx
     .http()
     .put(a.appointments + '/' + done.id + '/tip')
     .set(specialist.auth)
     .send({ version: done.version, tipGrosze: 500 })
-    .expect(404);
+    .expect(403);
   const repeat = (customerId: string) =>
     a.book(
       { customer: undefined, customerId, start: at(14), allowOutsideHours: false },
@@ -203,7 +204,7 @@ it('keeps a colleague’s visit, tip and client separate while allowing own repe
   await repeat(own.customer.id).expect(201);
 });
 
-it('intersects the calendar staff filter with the specialist’s own visits', async () => {
+it('intersects the calendar staff filter with the visits the specialist may see', async () => {
   const specialist = await member('staff');
   const staffId = await a.staff('Kasia');
   await a.book({ staffId }).expect(201);
@@ -215,6 +216,15 @@ it('intersects the calendar staff filter with the specialist’s own visits', as
       .query({ from: day, to: day, staffId: id })
       .set(specialist.auth)
       .expect(200);
+  expect((await filter(a.staffId)).body.appointments).toMatchObject([{ id: own.id }]);
+  expect((await filter(staffId)).body).toMatchObject({
+    staff: [{ id: staffId }],
+    appointments: [{ staff: { id: staffId } }],
+  });
+  await ctx.prisma.membership.updateMany({
+    where: { userId: specialist.userId },
+    data: { permissionOverrides: { viewAllAppointments: false } },
+  });
   expect((await filter(a.staffId)).body.appointments).toMatchObject([{ id: own.id }]);
   expect((await filter(staffId)).body).toMatchObject({ staff: [], appointments: [] });
 });

@@ -12,6 +12,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type {
@@ -27,21 +28,23 @@ import type {
 } from '../api';
 import { BusinessTabPager, type MainTab } from '../BusinessTabPager';
 import { gridId } from '../usePagerDrag';
-import { calendarCards, calendarFilters, calendarForTeam } from '../calendarColumns';
+import { calendarCards, calendarFilters, calendarForTeam, onlyColumn } from '../calendarColumns';
+import { readOwnCalendar, saveOwnCalendar } from '../storage';
 import { useColumnHeaders } from '../CalendarColumnHeader';
 import { CalendarGrid } from '../CalendarGrid';
 import { clock, type CalendarAction, type CalendarSelection } from '../calendarTouch';
-import { activeServices, mayAddVisits, type MyRights } from '../newVisit';
+import { activeServices, mayAddVisits, mayInColumn, type MyRights } from '../newVisit';
 import { blockTargets } from '../blocks';
 import { dayTitle, formatPrice, myStaffId, todayIn } from '../day';
 import { CalendarHeader } from './CalendarHeader';
+import { CalendarScope } from './CalendarScope';
 import { calendarVisit } from '../calendarVisit';
 import { dayVisitLabel, useDayList } from './useDayList';
 import { calendarHeaderWords, visitCount } from './calendarHeaderWords';
 import { DayReport } from './DayReport';
 import { hiddenLayer } from './DaySummaryScreen';
 import { useCalendarJump } from '../calendarNavigation';
-import { overview, summaryAppointments } from '../dayOverview';
+import { overview } from '../dayOverview';
 import { tillOf } from '../till';
 import { dayPlanText } from '../dayPlan';
 import { shareText, type TextShareTools } from '../share';
@@ -77,7 +80,10 @@ import { TeamScreen } from './TeamScreen';
 import { VatSettingsScreen } from './VatSettingsScreen';
 import { HistoryScreen } from './HistoryScreen';
 import { ReviewsScreen } from './ReviewsScreen';
-import { BookingLinkScreen } from './BookingLinkScreen';
+import { BookingLinkScreen, MyLinkScreen } from './BookingLinkScreen';
+import { useWaitingCount } from '../waitingCount';
+import { MyClientsScreen } from './MyClientsScreen';
+import { MyWaitlistScreen } from './MyWaitlistScreen';
 import { GuardScreen } from './GuardScreen';
 import { VouchersScreen } from './VouchersScreen';
 import { MyShopScreen } from './MyShopScreen';
@@ -139,7 +145,7 @@ export function dayActions() {
   };
 }
 
-/** One day of the salon's calendar; a specialist sees their own visits (the server decides). */
+/** One day of the salon's calendar; a specialist's own column comes first (the server decides whose they see). */
 export function DayScreen(props: {
   api: BusinessApi;
   t: Dictionary;
@@ -201,19 +207,32 @@ export function DayScreen(props: {
   const [info, setInfo] = useState('');
   const [canChange, setCanChange] = useState(salon.role !== 'staff');
   const [userId, setUserId] = useState<string | null>(null);
+  const [userName, setUserName] = useState('');
+  /** A specialist's own screen opened from «Ещё». */
+  const [mine, setMine] = useState<'clients' | 'waitlist' | 'link' | null>(null);
   const mineId = userId ? myStaffId(staffList, userId) : null;
   const [filterId, setStaffId] = useState(() => calendarFilters.get(salon) ?? null);
+  // A specialist's day (counts, money, plan to share) stays about their own visits.
+  const ownDay = salon.role === 'staff' && !myPerms?.permissions.frontDesk;
+  const seesAll = salon.role !== 'staff' || !!myPerms?.permissions.viewAllAppointments;
+  /** "My calendar" kept on this device; null until it is read. */
+  const [ownOnly, setOwnOnly] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void readOwnCalendar(userId, salon.locationId).then((own) => {
+      if (active) setOwnOnly(own);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId, salon.locationId]);
+  // Without a specialist's profile there is no own column to narrow the calendar to.
+  const unlinked = staffList.length > 0 && !!userId && !mineId;
+  const canBrowse = seesAll && (!ownDay || ownOnly === false || unlinked);
   const calendar = useMemo(
-    () =>
-      dayResponse &&
-      calendarForTeam(
-        dayResponse,
-        staffList,
-        salon,
-        mineId,
-        myPerms?.permissions.viewAllAppointments,
-      ),
-    [dayResponse, staffList, salon, mineId, myPerms],
+    () => dayResponse && calendarForTeam(dayResponse, staffList, salon, mineId, canBrowse),
+    [dayResponse, staffList, salon, mineId, canBrowse],
   );
   const [rights, setRights] = useState<MyRights | null>(null);
   const [adding, setAdding] = useState(false);
@@ -263,7 +282,10 @@ export function DayScreen(props: {
     );
     const stopProfile = setup(
       (signal) => boundedRead(network, signal, () => api.me()),
-      (me) => setUserId(me.user.id),
+      (me) => {
+        setUserId(me.user.id);
+        setUserName(me.user.name);
+      },
     );
     const stopStaff = setup(
       (signal) => boundedRead(network, signal, () => api.staff(salon.orgId, salon.locationId)),
@@ -282,6 +304,7 @@ export function DayScreen(props: {
   const startBlocks = useDayRead();
   const startUnread = useDayRead();
   const activeDate = useRef(date);
+  const dayHeight = useRef(0);
   const load = useCallback(async () => {
     if (activeDate.current !== date) return;
     function readBlocks() {
@@ -399,26 +422,43 @@ export function DayScreen(props: {
       ? tillOf(dayReport.report, date, dayReport.close)
       : null;
 
-  const canBrowseSalon = salon.role !== 'staff';
   const access = businessMenuAccess(salon.role, myPerms?.permissions);
+  const waiting = useWaitingCount(
+    api,
+    salon,
+    tab === 'more' && !mine && !!mineId && access.specialist,
+  );
   const filterStaff = calendar?.staff ?? staffList.filter((person) => person.active);
   const selectedStaff = filterStaff.find((staff) => staff.id === filterId);
-  const staffId = canBrowseSalon ? (selectedStaff?.id ?? null) : null;
-  const { visits, working, dayBlocks } = useDayList(
+  const staffId = canBrowse ? (selectedStaff?.id ?? null) : null;
+  const summaryCalendar = useMemo(
+    () => (ownDay ? dayResponse && onlyColumn(dayResponse, mineId) : calendar),
+    [calendar, dayResponse, ownDay, mineId],
+  );
+  const listedBlocks =
+    blocks?.date === date ? blocks.list : calendar?.from === date ? calendar.blocks : null;
+  const list = useDayList(
     calendar,
     date,
-    canBrowseSalon ? staffId : null,
-    blocks?.date === date ? blocks.list : calendar?.from === date ? calendar.blocks : null,
+    staffId,
+    listedBlocks,
     staffList,
     props.timeZone,
     staffId,
   );
+  const { visits } = list;
+  const ownList = useDayList(
+    ownDay ? summaryCalendar : null,
+    date,
+    null,
+    listedBlocks,
+    staffList,
+    props.timeZone,
+    mineId ?? 'none',
+  );
+  const plan = ownDay ? ownList : list;
 
-  useCalendarJump(weekOpen ? null : calendar, date, canBrowseSalon ? staffId : mineId);
-  const summaryCalendar = useMemo(() => {
-    if (!calendar || canBrowseSalon) return calendar;
-    return { ...calendar, appointments: summaryAppointments(calendar.appointments, mineId) };
-  }, [calendar, canBrowseSalon, mineId]);
+  useCalendarJump(weekOpen ? null : calendar, date, canBrowse ? staffId : mineId);
   const summary = useMemo(() => {
     if (summaryCalendar?.from !== date) return '';
     const locale = props.locale;
@@ -427,7 +467,7 @@ export function DayScreen(props: {
       summaryCalendar.appointments,
       date,
       canReport,
-      canBrowseSalon ? undefined : mineId,
+      ownDay ? mineId : undefined,
     );
     const parts = [visitCount(totals.visits, locale)];
     const report = dayReport?.report;
@@ -435,7 +475,7 @@ export function DayScreen(props: {
       canReport &&
       report?.from === date &&
       report.to === date &&
-      (canBrowseSalon || report.scope === 'own')
+      (!ownDay || report.scope === 'own')
     ) {
       parts.push(
         formatPrice(
@@ -444,7 +484,7 @@ export function DayScreen(props: {
           locale,
         ),
       );
-      if (canBrowseSalon && report.scope === 'location' && dayReport?.close?.date === date)
+      if (!ownDay && report.scope === 'location' && dayReport?.close?.date === date)
         parts.push(dayReport.close.close ? words.tillClosed : words.tillOpen);
     } else if (date > today && totals.expected != null) {
       parts.push(
@@ -459,7 +499,7 @@ export function DayScreen(props: {
     today,
     props.locale,
     canReport,
-    canBrowseSalon,
+    ownDay,
     mineId,
     dayReport,
     till?.revenueGrosze,
@@ -540,6 +580,8 @@ export function DayScreen(props: {
                 shop: access.shop ? (
                   <MyShopScreen
                     canEdit={access.settings}
+                    timeZone={props.timeZone}
+                    mayFindClients={access.clients}
                     api={api}
                     t={t}
                     locale={props.locale}
@@ -658,15 +700,14 @@ export function DayScreen(props: {
       <CalendarGrid
         key={day}
         headers={headers}
-        detailed={!!staffId || !canBrowseSalon || cal.staff.length === 1}
+        detailed={!!staffId || !canBrowse || cal.staff.length === 1}
         dayVisits={weekOpen ? undefined : dayVisitsById}
-        viewport={calendarViewport}
         calendar={cal}
         date={day}
         salon={salon}
         t={t}
         api={api}
-        filter={canBrowseSalon ? staffId : mineId}
+        filter={canBrowse ? staffId : mineId}
         mine={mineId}
         rights={rights}
         targets={targets}
@@ -728,6 +769,18 @@ export function DayScreen(props: {
   // Keep the calendar and an active settlement mounted across reminder refreshes.
   if (summaryDetail && !summaryOpen) return summaryDetail;
 
+  const scope =
+    ownDay && seesAll && mineId && ownOnly !== null ? (
+      <CalendarScope
+        t={t}
+        own={ownOnly}
+        onChange={(own) => {
+          setOwnOnly(own);
+          if (userId) void saveOwnCalendar(userId, salon.locationId, own);
+        }}
+      />
+    ) : undefined;
+
   if (weekOpen) {
     return (
       <WeekScreen
@@ -739,6 +792,8 @@ export function DayScreen(props: {
         today={today}
         viewport={calendarViewport}
         renderGrid={renderGrid}
+        scope={scope}
+        onlyStaffId={scope && ownOnly ? mineId : null}
         onOpenDay={(day) => {
           setDate(day);
           setWeekOpen(false);
@@ -1017,6 +1072,24 @@ export function DayScreen(props: {
     );
   }
 
+  if (mine && mineId) {
+    const own = { api, t, salon, onBack: () => setMine(null) };
+    if (mine === 'link')
+      return <MyLinkScreen {...own} staff={staffList.find((person) => person.id === mineId)!} />;
+    if (mine === 'clients')
+      return <MyClientsScreen {...own} locale={props.locale} timeZone={props.timeZone} />;
+    return (
+      <MyWaitlistScreen
+        {...own}
+        locale={props.locale}
+        timeZone={props.timeZone}
+        staffId={mineId}
+        canBook={!!myPerms?.permissions.createOwnAppointments}
+        onBooked={() => void load()}
+      />
+    );
+  }
+
   if (linkOpen) {
     return <BookingLinkScreen api={api} t={t} salon={salon} onBack={() => setLinkOpen(false)} />;
   }
@@ -1026,6 +1099,7 @@ export function DayScreen(props: {
       <MenuDetail
         {...props}
         page={page}
+        mayFindClients={access.clients}
         date={date < today ? today : date}
         today={today}
         reload={reloads}
@@ -1089,11 +1163,12 @@ export function DayScreen(props: {
     const openVisit = calendar?.appointments.find((visit) => visit.id === openId);
     const mayChangeOpenVisit =
       salon.role !== 'staff' ||
-      (!!myPerms &&
-        !!openVisit &&
-        (openVisit.staff.id === mineId
-          ? myPerms.permissions.changeOwnAppointments
-          : myPerms.permissions.manageAllAppointments));
+      (!!openVisit && mayInColumn(myPerms, mineId, openVisit.staff?.id, 'changeOwnAppointments'));
+    const lookOnly =
+      salon.role === 'staff' &&
+      !!openVisit &&
+      openVisit.staff?.id !== mineId &&
+      !myPerms?.permissions.manageAllAppointments;
     summaryDetail = (
       <VisitScreen
         api={api}
@@ -1103,6 +1178,8 @@ export function DayScreen(props: {
         id={openId}
         timeZone={props.timeZone}
         canChange={mayChangeOpenVisit}
+        lookOnly={lookOnly}
+        ownStaffId={mineId}
         onBack={() => setOpenId(null)}
         onChanged={() => void load()}
         onBookAgain={
@@ -1119,12 +1196,18 @@ export function DayScreen(props: {
     );
     if (!summaryOpen) return summaryDetail;
   }
-  /** Task 351: the day as text for the team chat or printing — the list as it is on the screen. */
+  /** Task 351: the day as text for the team chat or printing; a specialist's holds their own visits. */
   async function sharePlan() {
-    if (!visits) return;
+    if (!plan.visits) return;
     const title = dayTitle(date, props.locale);
     const message = dayPlanText(
-      { salon: salonName, title, visits, working, blocks: dayBlocks },
+      {
+        salon: salonName,
+        title,
+        visits: plan.visits,
+        working: plan.working,
+        blocks: plan.dayBlocks,
+      },
       {
         working: t.day.working,
         nobodyWorks: t.day.nobodyWorks,
@@ -1145,7 +1228,11 @@ export function DayScreen(props: {
       schedule: () => setScheduleOpen(true),
       analysis: () => setAnalysisOpen(true),
       services: () => setServicesOpen(true),
+      shop: () => setDetail('shop'),
       link: () => setLinkOpen(true),
+      myClients: () => setMine('clients'),
+      myWaitlist: () => setMine('waitlist'),
+      myLink: () => setMine('link'),
       guard: () => setGuardOpen(true),
       happy: () => setHappyOpen(true),
       vouchers: () => setVouchersOpen(true),
@@ -1165,8 +1252,10 @@ export function DayScreen(props: {
       <BusinessMenu
         {...props}
         salonName={salonName}
+        personName={staffList.find((person) => person.id === mineId)?.displayName || userName}
         access={access}
         hasProfile={!!mineId}
+        waiting={waiting}
         unread={unread}
         open={(destination) => destinations[destination]()}
       />
@@ -1176,7 +1265,7 @@ export function DayScreen(props: {
   // Keep unassigned visits and visits returned without a matching staff column reachable.
   const gridStaff = new Set(
     (calendar?.from === date ? calendar.staff : [])
-      .filter((person) => canBrowseSalon || person.id === mineId)
+      .filter((person) => canBrowse || person.id === mineId)
       .map((person) => person.id),
   );
 
@@ -1227,7 +1316,7 @@ export function DayScreen(props: {
     </>
   );
   // Combine the salon's shifts, retaining breaks when nobody is scheduled.
-  const intervals = (calendar?.from === date ? calendar.staff : [])
+  const intervals = (summaryCalendar?.from === date ? summaryCalendar.staff : [])
     .flatMap((person) => person.days.find((d) => d.date === date)?.intervals ?? [])
     .sort((a, b) => a.start.localeCompare(b.start));
   const open: { start: string; end: string }[] = [];
@@ -1238,6 +1327,9 @@ export function DayScreen(props: {
     } else open.push({ ...interval });
   }
   const hours = open.map((i) => i.start + '–' + i.end).join(', ');
+  // Until the new day arrives, keep the height of the last one, so the page does not jump. The
+  // error of the last day is cleared together with the start of the new read.
+  const pending = calendar?.from !== date && (!error || activeDate.current !== date);
   const refreshProps: ScrollViewProps = {
     ...(Platform.OS === 'web' && {
       onTouchStart: (event) => {
@@ -1274,6 +1366,7 @@ export function DayScreen(props: {
     <FormScrollView
       ref={calendarViewport}
       testID="day-scroll"
+      style={noAnchor}
       onScroll={headers.onScroll}
       onContentSizeChange={headers.measure}
       {...refreshProps}
@@ -1356,7 +1449,8 @@ export function DayScreen(props: {
         t={t}
         hours={hours}
         onDate={setDate}
-        canFilter={canBrowseSalon}
+        canFilter={canBrowse && !ownDay}
+        scope={scope}
         staff={filterStaff}
         staffId={staffId}
         onStaff={(id) => {
@@ -1370,12 +1464,22 @@ export function DayScreen(props: {
       {settle && (
         <SettleStrip settle={settle} t={t} onSettle={() => setSettlementDate(settle.date)} />
       )}
-      {calendar?.from === date &&
-        (calendar.staff.length > 0 ||
-          calendar.blocks?.some((block) => !block.deleted && !block.staffId)) && (
-          <View nativeID={gridId}>{renderGrid(calendar, date, load, lockGrid)}</View>
-        )}
-      {visitCards}
+      <View
+        testID="calendar-day"
+        style={{ gap: 8, minHeight: pending ? dayHeight.current : undefined }}
+        onLayout={({ nativeEvent }) => {
+          if (calendar?.from === date && nativeEvent.layout.height > 0)
+            dayHeight.current = nativeEvent.layout.height;
+        }}
+      >
+        {calendar?.from === date &&
+          (calendar.staff.length > 0 ||
+            calendar.blocks?.some((block) => !block.deleted && !block.staffId)) && (
+            <View nativeID={gridId}>{renderGrid(calendar, date, load, lockGrid)}</View>
+          )}
+        {visitCards}
+        {pending && <LoadingCards label={t.loading} />}
+      </View>
       {error ? <ErrorText>{error}</ErrorText> : null}
       {info ? <Text style={styles.info}>{info}</Text> : null}
 
@@ -1407,7 +1511,6 @@ export function DayScreen(props: {
           }}
         />
       ) : null}
-      {!visits && loading && !error && <LoadingCards label={t.loading} />}
     </FormScrollView>,
   );
 
@@ -1469,6 +1572,7 @@ export function DayScreen(props: {
               canWait={!!rights}
               canReport={canReport}
               mineId={mineId}
+              ownDay={ownDay}
               onBook={(entry) => {
                 setSummaryOpen(false);
                 setPreset(presetFromEntry(entry));
@@ -1524,6 +1628,10 @@ function textShareTools(): TextShareTools {
     copy: nav?.clipboard ? (text) => nav.clipboard.writeText(text) : undefined,
   };
 }
+
+// The grid and the summary are replaced on every new day. A browser must not hold the scroll
+// position to them.
+const noAnchor = Platform.OS === 'web' && ({ overflowAnchor: 'none' } as ViewStyle);
 
 const styles = StyleSheet.create({
   shell: { flex: 1 },

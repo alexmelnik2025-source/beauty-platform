@@ -36,10 +36,18 @@ for (const language of ['pl', 'en'] as const) {
           const tab = (name: string) => page.getByRole('tab', { name, exact: true });
           const button = (name: string) => page.getByRole('button', { name, exact: true });
           await tab(t.navigation.more).click();
-          await expect(page.getByRole('heading', { name: 'Studio DR', exact: true })).toBeVisible();
-          await expect(page.getByRole('heading', { name: t.appTitle, exact: true })).toHaveCount(
+          // The team's menu starts with the person and their work, the owner's with the salon.
+          const heading = (name: string) => page.getByRole('heading', { name, exact: true });
+          await expect(heading(level === 'owner' ? 'Studio DR' : 'Anna')).toBeVisible();
+          if (level !== 'owner')
+            await expect(
+              page.getByText(`${t.salons.role.staff} · Studio DR`, { exact: true }),
+            ).toBeVisible();
+          await expect(heading(level === 'owner' ? t.appTitle : t.mySpace.work)).toHaveCount(
             level === 'reception' ? 0 : 1,
           );
+          // The owner has the shop as a tab; everybody else looks at it and sells from here.
+          await expect(button(t.shop.open)).toHaveCount(level === 'owner' ? 0 : 1);
           await expect(button(`${t.notifications.open} (3)`)).toBeVisible();
           await expect(tab(t.clients.open)).toHaveCount(level === 'specialist' ? 0 : 1);
           await expect(button(t.schedule.open)).toHaveCount(level === 'specialist' ? 1 : 0);
@@ -47,7 +55,7 @@ for (const language of ['pl', 'en'] as const) {
           await expect(button(t.navigation.inventory)).toHaveCount(0);
           await expect(button(t.navigation.products)).toHaveCount(0);
           await expect(
-            page.getByRole('heading', { name: m.clientsAndSales, exact: true }),
+            heading(level === 'owner' ? m.clientsAndSales : t.mySpace.clients),
           ).toBeVisible();
           await expect(button(m.orders.title)).toHaveCount(level === 'owner' ? 1 : 0);
           expect(

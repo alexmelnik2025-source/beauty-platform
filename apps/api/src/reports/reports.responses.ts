@@ -104,6 +104,16 @@ export const salonReportSchema = responseSchema(
     cashOnDeliveryGrosze: money(
       'Courier collections for delivered orders, including shipping',
     ).optional(),
+    counterSales: z
+      .strictObject({
+        sales: z.number().int(),
+        totalGrosze: money('Products sold over the counter; also in `products`'),
+        payments: z.array(
+          z.strictObject({ method: paymentMethodSchema, amountGrosze: money('Paid this way') }),
+        ),
+      })
+      .optional()
+      .describe('Products sold without a visit or an order; left out when there were none'),
     payments: z
       .array(
         z.strictObject({
@@ -797,13 +807,16 @@ export const tillCloseSchema = responseSchema(
       'What should be in the till now: cash visits plus gift vouchers sold for cash plus cash put in minus cash taken out',
     ),
     visitsCashGrosze: money(
-      'What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them)',
+      'What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them), plus counter sales paid in cash',
     ),
+    counterSalesCashGrosze: money(
+      'The part of visitsCashGrosze and visitsProductsGrosze sold over the counter',
+    ).optional(),
     visitsVoucherGrosze: money(
       'Task 546: the part of the cash visits paid with gift vouchers — not in the till (the salon took that money when it sold the voucher)',
     ),
     visitsProductsGrosze: money(
-      'Task 615: the part of visitsCashGrosze that is products sold at those visits (paid with the visit)',
+      'Task 615: the part of visitsCashGrosze that is products sold at those visits (paid with the visit) and over the counter',
     ),
     vouchersCashGrosze: money('Task 547: gift vouchers sold that day for cash (not cancelled)'),
     bonusesGrosze: z
@@ -822,6 +835,9 @@ export const tillCloseSchema = responseSchema(
           productsGrosze: money(
             'Task 615: the part of visitsGrosze that is products sold at those visits',
           ),
+          counterSalesGrosze: money(
+            'Sold over the counter; in productsGrosze and totalGrosze, not in visitsGrosze',
+          ).optional(),
           cashOnDeliveryGrosze: money('Collected by couriers, including shipping').optional(),
           vouchers: z.number().int().describe('Gift vouchers sold that day paid this way'),
           vouchersGrosze: money('What those vouchers brought (not cancelled)'),
@@ -950,7 +966,7 @@ export const daySummarySchema = responseSchema(
       }),
     ),
     totalGrosze: money(
-      'Visit receipts across specialists and, for the location, shop orders handed over that day',
+      'Visit receipts and counter sales across specialists and, for the location, sales of the salon and shop orders handed over that day',
     ),
     unassignedProductsGrosze: money(
       'Products without commission attribution, with the shop orders handed over that day; location summary only',

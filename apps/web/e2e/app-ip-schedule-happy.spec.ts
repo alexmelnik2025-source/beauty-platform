@@ -71,7 +71,12 @@ test('checks new leave against the latest absences, including the repeated hour'
     if (route.request().method() === 'GET') return route.fulfill({ json: saved });
     posts++;
     const body = route.request().postDataJSON();
-    expect(body).toEqual({ start: existing.start, end: existing.end, note: 'Przerwa' });
+    expect(body).toEqual({
+      start: existing.start,
+      end: existing.end,
+      note: 'Przerwa',
+      checkAppointments: true,
+    });
     saved.push({
       ...body,
       id: 'first-hour',

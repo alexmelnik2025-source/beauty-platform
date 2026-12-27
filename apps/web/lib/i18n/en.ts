@@ -128,6 +128,12 @@ export const en: Dict = {
     irreversible: 'This action cannot be undone.',
     resize: 'Change end time',
     wholeDay: 'All day',
+    visitsTitle: 'There are already visits here',
+    visitsText: 'Visits booked at this time: {count}. They will stay in the calendar unchanged.',
+    visitsTextUnknown:
+      'There are visits booked at this time. They will stay in the calendar unchanged.',
+    blockAnyway: 'Block anyway',
+    goBack: 'Go back',
   },
   reminders: {
     birthday: 'Client birthday',
@@ -1066,6 +1072,8 @@ export const en: Dict = {
     system: 'System',
     day: 'day: {date}',
     actions: {
+      'counter_sale.created': 'Sale without a visit',
+      'counter_sale.cancelled': 'Sale without a visit cancelled',
       'seller.status_changed': 'Seller verification status changed',
       'organization.created': 'Business created',
       'organization.updated': 'Business details changed',
@@ -1636,8 +1644,9 @@ export const en: Dict = {
     accessHint: {
       reception:
         'All specialists’ calendars, bookings, clients and handing products over. No settings, reports or earnings.',
-      specialist_pro: 'Own calendar and clients, plus the sections switched on below.',
-      specialist: 'Own calendar and own clients.',
+      specialist_pro:
+        'Own appointments and clients, colleagues’ calendar to view, plus the sections switched on below.',
+      specialist: 'Own appointments and clients. Colleagues’ calendar is view only.',
     },
     sections: 'Sections',
     permCategory: 'Permission category',
@@ -2271,7 +2280,7 @@ export const en: Dict = {
     historyFor: 'Stock history — {name}',
     historyEmpty: 'No stock changes yet.',
     historyKinds: {
-      sale: 'Sold at a visit',
+      sale: 'Sale',
       sale_removed: 'Sale removed',
       delivery: 'Delivery',
       correction: 'Changed by hand',
@@ -2562,6 +2571,7 @@ export const en: Dict = {
     tillClosesTotal: 'Total difference: {sum}',
     tillClosesHint:
       'Days whose till was closed in "Till": the cash counted and what should have been there (visits paid in cash plus cash in minus cash out). Minus — cash was missing.',
+    counterSale: 'Sale without a visit',
     paymentsUnknown: 'Not given',
     paymentsHint:
       'Paid visits by the payment method marked with "Paid". "Not given" — visits without a method.',

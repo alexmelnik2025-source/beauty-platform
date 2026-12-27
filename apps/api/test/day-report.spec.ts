@@ -364,6 +364,120 @@ describe('the day by specialist', () => {
     ]);
   });
 
+  it('takes the sales over the counter once: to their specialist or to "Sprzedaż", as the till', async () => {
+    await vat();
+    const { nazar } = await mixedDay();
+    const user = await join('staff', { viewOwnEarnings: true });
+    await ctx.prisma.staffMember.update({ where: { id: nazar }, data: { userId: user.userId } });
+    const before = await reportOf();
+    const sell = (
+      minute: number,
+      paymentMethod: 'cash' | 'card' | 'blik',
+      by: string | null,
+      items: Sale[],
+      more: Partial<Prisma.CounterSaleUncheckedCreateInput> = {},
+    ) => {
+      const createdAt = new Date(zonedToInstant(date, minute, tz));
+      return ctx.prisma.counterSale.create({
+        data: {
+          locationId,
+          paymentMethod,
+          createdByUserId: owner.userId,
+          createdAt,
+          lines: {
+            create: items.map((item) => ({
+              locationId,
+              name: item.name!,
+              quantity: item.quantity ?? 1,
+              unitPriceGrosze: item.price,
+              unitCostGrosze: item.cost ?? null,
+              saleStaffId: by,
+              withoutStaff: !by,
+              createdAt,
+            })),
+          },
+          ...more,
+        },
+      });
+    };
+    const customerId = await client('Maria');
+    await sell(735, 'cash', null, [{ name: 'Olejek', price: 4501, cost: 2000, quantity: 2 }]);
+    await sell(
+      880,
+      'blik',
+      null,
+      [
+        { name: 'Pasta matowa', price: 12000, cost: 5000 },
+        { name: 'Szczotka', price: 1999 },
+      ],
+      { customerId },
+    );
+    await sell(900, 'card', nazar, [{ name: 'Glina', price: 8001, cost: 3000 }], { customerId });
+    await sell(910, 'cash', null, [{ name: 'Oddane', price: 7777 }], {
+      cancelledAt: new Date(),
+      cancelledByUserId: owner.userId,
+    });
+
+    const report = await reportOf();
+    expectWhole(report);
+    expect(report.net).toEqual(await get('day-net'));
+    const salon = 9002 + 13999;
+    expect(report.revenueGrosze).toBe(before.revenueGrosze + salon + 8001);
+    expect(report.sale!.revenueGrosze).toBe(before.sale!.revenueGrosze + salon);
+    expect([report.clients, report.services]).toEqual([before.clients, before.services]);
+    const was = byMethod([before]);
+    expect(byMethod([report])).toEqual({
+      ...was,
+      cash: was.cash! + 9002,
+      blik: was.blik! + 13999,
+      card: was.card! + 8001,
+    });
+    // Nobody but Nazar changed.
+    const others = (r: DayReport) => r.staff.filter((p) => p.id !== nazar);
+    expect(others(report)).toEqual(others(before));
+    const of = (r: DayReport) => r.staff.find((p) => p.id === nazar)!;
+    expect(of(report).revenueGrosze).toBe(of(before).revenueGrosze + 8001);
+    expect(of(report).productCommissionGrosze).toBeGreaterThan(of(before).productCommissionGrosze);
+    const credited = { source: 'counter', customer: 'Maria', visitId: null, methods: ['card'] };
+    expect(of(report).rows.at(-1)).toMatchObject({ ...credited, amountGrosze: 8001 });
+    const counter = report.sale!.rows.filter((r) => r.source === 'counter');
+    expect(counter.map((r) => [r.time, r.items[0], r.amountGrosze, r.customer, r.methods])).toEqual(
+      [
+        ['12:15', { name: 'Olejek', quantity: 2 }, 9002, null, ['cash']],
+        ['14:40', { name: 'Pasta matowa', quantity: 1 }, 12000, 'Maria', ['blik']],
+        ['14:40', { name: 'Szczotka', quantity: 1 }, 1999, 'Maria', ['blik']],
+      ],
+    );
+
+    // The till counts the same money. What it cannot know: vouchers, bonuses, no method given.
+    const till = await get('till-close');
+    const inTill: Record<string, number> = { cash: till.visitsCashGrosze };
+    for (const p of till.otherPayments) inTill[p.method] = p.totalGrosze;
+    inTill.other! -= report.net!.deliveryFeesGrosze;
+    const { voucher, bonus, unknown, ...money } = byMethod([report]);
+    expect(money).toEqual(inTill);
+    expect(sum([voucher!, bonus!, unknown!]) + sum(Object.values(inTill))).toBe(
+      report.revenueGrosze,
+    );
+    // So does the list of the day's sales without a visit; it adds the delivery to an order.
+    const { sales, totalGrosze } = (
+      await ctx.http().get(`${base}/day-sales`).query({ date }).set(owner.auth).expect(200)
+    ).body;
+    expect(sales).toHaveLength(5);
+    const withoutVisit = report.sale!.rows.filter((r) => r.source !== 'visit');
+    expect(totalGrosze - report.net!.deliveryFeesGrosze).toBe(
+      sum(withoutVisit.map((r) => r.amountGrosze)) + 8001,
+    );
+
+    // The specialist: only the sale credited to them, and not the name of somebody else's client.
+    const own = await reportOf(user.auth);
+    expectWhole(own);
+    expect(own.sale).toBeNull();
+    expect(own.revenueGrosze).toBe(of(report).revenueGrosze);
+    expect(own.staff[0]!.rows.at(-1)).toMatchObject({ ...credited, customer: null });
+    expect(JSON.stringify(own)).not.toMatch(/Maria|Pasta matowa|Oddane/);
+  });
+
   it('adds up without VAT, with the percent from the price without VAT, and on an empty day', async () => {
     await mixedDay();
     const plain = await reportOf();
@@ -422,13 +536,13 @@ describe('the day by specialist', () => {
         purchaseCostGrosze: null,
         productsWithoutCost: null,
         netGrosze: null,
-        // Sold at a colleague's visit, which this specialist may not see.
+        // Sold at a colleague's visit, which this specialist sees in the calendar only.
         rows: [{ ...pasta, visitId: null, customer: null }, ...rest],
       },
     ]);
     expect(JSON.stringify(own)).not.toContain('Ilian');
 
-    const seeing = await join('staff', { viewOwnEarnings: true, viewAllAppointments: true });
+    const seeing = await join('staff', { viewOwnEarnings: true, manageAllAppointments: true });
     await ctx.prisma.staffMember.update({ where: { id: nazar }, data: { userId: seeing.userId } });
     expect((await reportOf(seeing.auth)).staff[0]!.rows).toEqual(mine.rows);
   });

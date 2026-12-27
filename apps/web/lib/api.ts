@@ -10,6 +10,8 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly details?: unknown,
+    /** 409 APPOINTMENTS_IN_THE_WAY: how many visits, when this person may know it. */
+    readonly affectedCount?: number,
   ) {
     super(message);
   }
@@ -124,12 +126,14 @@ async function toError(res: Response): Promise<ApiError> {
   try {
     const body = (await res.json()) as {
       error?: { code?: string; message?: string; details?: unknown };
+      affectedCount?: number;
     };
     return new ApiError(
       res.status,
       body.error?.code ?? 'INTERNAL_ERROR',
       body.error?.message ?? res.statusText,
       body.error?.details,
+      body.affectedCount,
     );
   } catch {
     return new ApiError(res.status, 'INTERNAL_ERROR', res.statusText);

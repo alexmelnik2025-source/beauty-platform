@@ -374,7 +374,14 @@ export function NotificationsScreen(props: {
     );
   }
   if (destination?.screen === 'stock')
-    return <MyShopScreen {...props} canEdit={access.settings} onBack={closeDestination} />;
+    return (
+      <MyShopScreen
+        {...props}
+        canEdit={access.settings}
+        mayFindClients={access.clients}
+        onBack={closeDestination}
+      />
+    );
   if (destination?.screen === 'orders')
     return <ShopOrdersScreen {...props} onBack={closeDestination} />;
   if (destination?.screen === 'shopSettings')
@@ -423,7 +430,9 @@ export function NotificationsScreen(props: {
             <Button kind="link" label={n.back} onPress={onBack} />
           </View>
           <View style={styles.top}>
-            <Heading>{n.title}</Heading>
+            <View style={styles.title}>
+              <Heading>{n.title}</Heading>
+            </View>
             {unread ? (
               <Button
                 kind="link"
@@ -531,6 +540,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     columnGap: 8,
   },
+  // At double text size the word is wider than a small phone: it breaks instead of running out.
+  title: { flexShrink: 1 },
   group: {
     color: colors.muted,
     fontSize: 14,

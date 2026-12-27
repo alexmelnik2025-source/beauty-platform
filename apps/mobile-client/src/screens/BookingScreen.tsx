@@ -1106,7 +1106,7 @@ export function BookingScreen(props: {
               </View>
             ) : null}
             {salon.services.length === 0 ? <Text style={styles.muted}>{b.salonClosed}</Text> : null}
-            {serviceGroups(salon).map((g) => (
+            {serviceGroups(salon, qrStaff?.serviceIds).map((g) => (
               <View key={g.id ?? 'other'} style={{ gap: 8 }}>
                 {salon.categories.length > 0 ? (
                   <Text style={styles.group}>{g.name ?? t.salon.uncategorized}</Text>

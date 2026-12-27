@@ -108,7 +108,7 @@ for (const [start, end] of [
       return body.checkAppointments
         ? route.fulfill({
             status: 409,
-            json: { error: { code: 'APPOINTMENTS_IN_THE_WAY', details: { affectedCount: 5 } } },
+            json: { affectedCount: 5, error: { code: 'APPOINTMENTS_IN_THE_WAY' } },
           })
         : route.fulfill({ json: {} });
     });

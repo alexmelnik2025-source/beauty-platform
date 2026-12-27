@@ -34,6 +34,23 @@ function setup(os: string) {
 }
 
 describe.each(['web', 'ios', 'android'])('%s storage', (os) => {
+  it('remembers "my calendar" per person and salon, also after signing out', async () => {
+    const { tokenStore, readOwnCalendar, saveOwnCalendar, data } = setup(os);
+    expect(await readOwnCalendar('anna', 'salon')).toBe(false);
+    await saveOwnCalendar('anna', 'salon', true);
+    expect(await readOwnCalendar('anna', 'salon')).toBe(true);
+    // Another salon, and another person on the same phone, start with everyone.
+    expect(await readOwnCalendar('anna', 'other')).toBe(false);
+    await tokenStore.set(null);
+    expect(await readOwnCalendar('ola', 'salon')).toBe(false);
+    expect(await readOwnCalendar('anna', 'salon')).toBe(true);
+    // SecureStore accepts only these characters in a key.
+    expect([...data.keys()].every((key) => /^[\w.-]+$/.test(key))).toBe(true);
+    await saveOwnCalendar('anna', 'salon', false);
+    expect(await readOwnCalendar('anna', 'salon')).toBe(false);
+    expect(data.size).toBe(0);
+  });
+
   it('keeps the locale when signing out and rejects damaged tokens', async () => {
     const { tokenStore, readLocale, saveLocale, data, secure } = setup(os);
     expect(await tokenStore.get()).toBeNull();

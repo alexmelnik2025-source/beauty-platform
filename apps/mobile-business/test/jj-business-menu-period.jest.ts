@@ -44,12 +44,16 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('business screens (%s)', (local
   const labels = {
     team: t.businessMenu.teamAndHours,
     schedule: t.schedule.open,
+    shop: t.shop.open,
     services: t.services.open,
     guard: t.guard.open,
     history: t.history.open,
     settings: t.navigation.settings,
     messages: t.messages.open,
     waitlist: t.waitlist.title,
+    myClients: t.mySpace.myClients,
+    myWaitlist: t.mySpace.myWaitlist,
+    myLink: t.mySpace.myLink,
     reviews: t.reviews.open,
     happy: t.happyHours.open,
     vouchers: t.vouchers.open,
@@ -60,6 +64,7 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('business screens (%s)', (local
     changeSalon: t.changeSalon,
   };
   type Row = keyof typeof labels;
+  const own: Row[] = ['myClients', 'myWaitlist', 'myLink'];
   type Scenario = {
     role: 'owner' | 'manager' | 'staff';
     permissions?: Parameters<typeof businessMenuAccess>[1];
@@ -79,7 +84,7 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('business screens (%s)', (local
       role: 'staff',
       profile: true,
       switchSalon: false,
-      rows: ['schedule', 'reviews', 'vouchers', 'profile'],
+      rows: ['schedule', ...own, 'reviews', 'vouchers', 'shop', 'profile'],
     },
     {
       role: 'staff',
@@ -93,7 +98,7 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('business screens (%s)', (local
       profile: true,
       switchSalon: true,
       permissions: { frontDesk: true, manageServices: true },
-      rows: ['services', 'reviews', 'vouchers', 'profile', 'changeSalon'],
+      rows: [...own, 'reviews', 'vouchers', 'shop', 'services', 'profile', 'changeSalon'],
     },
   ];
   it.each(scenarios)(

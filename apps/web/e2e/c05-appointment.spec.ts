@@ -2,7 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 const id = '11111111-1111-4111-8111-111111111111';
 
-async function openVisit(page: Page, status = 'completed') {
+const ownerRights = { role: 'owner', access: 'owner', permissions: {} };
+
+async function openVisit(page: Page, status = 'completed', me: object = ownerRights) {
   const staff = { id: 's', displayName: 'Anna', active: true, serviceIds: ['cut'] };
   const visit = {
     id,
@@ -39,7 +41,7 @@ async function openVisit(page: Page, status = 'completed') {
       refresh: { accessToken: 'test' },
       me: { user: { id: 'owner', name: 'Owner' }, organizations: [{ id: 'org' }] },
       locations: [{ id: 'loc', name: 'Salon', timezone: 'Europe/Warsaw', currency: 'PLN' }],
-      permissions: { me: { role: 'owner', access: 'owner', permissions: {} } },
+      permissions: { me },
       staff: [staff],
       services: [],
       [id]: visit,
@@ -68,6 +70,29 @@ test('retry a move after losing the response, then change the time', async ({ pa
   await save.click();
   await expect.poll(() => keys.length).toBe(3);
   expect(keys[2]).not.toBe(keys[1]);
+});
+
+test('a colleague’s visit is only looked at: nothing is asked for that the server refuses', async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname;
+    if (path.includes(`/appointments/${id}/`)) asked.push(path.split('/').pop()!);
+  });
+  await openVisit(page, 'completed', {
+    role: 'staff',
+    access: 'specialist',
+    permissions: { changeOwnAppointments: true, viewAllAppointments: true },
+  });
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Anna');
+  for (const part of ['payment-method', 'tip-field', 'visit-products', 'visit-to-hand'])
+    await expect(page.getByTestId(part)).toHaveCount(0);
+  for (const name of ['Przenieś', 'Odwołaj', 'Umów ponownie', 'Nie przyszedł'])
+    await expect(dialog.getByRole('button', { name })).toHaveCount(0);
+  // The photos are read together with the card; a refusal just shows none.
+  expect(asked.filter((part) => part !== 'photos')).toEqual([]);
 });
 
 test('refresh shows another employee’s payment and preserves unfinished tips', async ({ page }) => {

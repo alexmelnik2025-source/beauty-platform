@@ -5,11 +5,14 @@ import type { MembershipContext } from '../common/request-context';
 import { hasText, likeText } from '../common/same-text';
 import { serializable } from '../common/serializable';
 import type { Customer, PaymentMethod, Prisma } from '../generated/prisma/client';
+import { LocationAccessService } from '../organizations/location-access.service';
+import { worksWithAllVisits } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
 import type {
   CreateCustomerInput,
   ListCustomersQuery,
+  ListMyClientsQuery,
   UpdateCustomerInput,
 } from './booking.schemas';
 import type {
@@ -17,6 +20,7 @@ import type {
   CustomerResponse,
   CustomerSegmentsResponse,
   CustomerTagsResponse,
+  MyClientListResponse,
 } from './booking.responses';
 
 export type { CustomerDetailResponse, CustomerResponse } from './booking.responses';
@@ -64,18 +68,72 @@ export const customerAnonymized = (): AppException =>
  * Clients belong to the organization. Owners see all of them; managers see
  * clients who have (had) appointments in their locations. Staff members see the
  * card of a client they have (had) an appointment with — or anyone in their
- * location with viewAllAppointments — and only the parts their permissions allow.
+ * location when they also work with everyone's visits — and only the parts their permissions allow.
  */
 @Injectable()
 export class CustomersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly access: LocationAccessService,
   ) {}
 
   async list(m: MembershipContext, query: ListCustomersQuery): Promise<CustomerResponse[]> {
     const rows = await this.matching(m, query, { offset: query.offset, limit: query.limit });
     return rows.map((c) => toCustomer(c, m));
+  }
+
+  /**
+   * «Мои клиенты»: the clients who came to the caller at this location, the latest visit first.
+   * The specialist is always the caller's own profile, never a parameter. A visit counts once it
+   * has started; cancelled visits and no-shows are not visits. The search looks at the name only,
+   * so it cannot be used to check a phone or an email, and no contacts are returned.
+   */
+  async listMine(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    query: ListMyClientsQuery,
+  ): Promise<MyClientListResponse> {
+    await this.access.readable(m, locationId);
+    const visit = {
+      locationId,
+      staff: { userId, locationId },
+      status: { in: ['confirmed', 'completed'] },
+      startAt: { lte: new Date() },
+    } satisfies Prisma.AppointmentWhereInput;
+    const client: Prisma.CustomerWhereInput = {
+      organizationId: m.organizationId,
+      anonymizedAt: null,
+      ...(query.search ? { name: hasText(query.search) } : {}),
+    };
+    const [total, groups] = await Promise.all([
+      this.prisma.customer.count({ where: { ...client, appointments: { some: visit } } }),
+      this.prisma.appointment.groupBy({
+        by: ['customerId'],
+        where: { ...visit, customer: client },
+        _count: { _all: true },
+        _max: { startAt: true },
+        // The id keeps clients with the same latest visit in one order from page to page.
+        orderBy: [{ _max: { startAt: 'desc' } }, { customerId: 'asc' }],
+        skip: query.offset,
+        take: query.limit,
+      }),
+    ]);
+    const cards = await this.prisma.customer.findMany({
+      where: { id: { in: groups.flatMap((g) => g.customerId ?? []) } },
+      select: { id: true, name: true },
+    });
+    const names = new Map(cards.map((c) => [c.id, c.name]));
+    return {
+      total,
+      items: groups.map((g) => ({
+        id: g.customerId!,
+        name: names.get(g.customerId!) ?? '',
+        visits: g._count._all,
+        lastVisitAt: g._max.startAt!.toISOString(),
+      })),
+    };
   }
 
   /**
@@ -457,7 +515,20 @@ export class CustomersService {
         take: 100,
       }),
       this.summary(where, m.role !== 'staff'),
-      this.products(where),
+      this.products(where, {
+        customerId,
+        location: { organizationId: m.organizationId },
+        ...(m.role === 'owner' ? {} : { locationId: { in: m.locationIds } }),
+        // Without the client's history a specialist sees only what they sold themselves.
+        ...(ownStaff
+          ? {
+              OR: [
+                { createdByUserId: userId },
+                { lines: { some: { saleStaffId: { in: ownStaff } } } },
+              ],
+            }
+          : {}),
+      }),
     ]);
     return {
       ...toCustomer(customer, m),
@@ -477,24 +548,30 @@ export class CustomersService {
 
   /**
    * Task 424: "Kupione produkty" — what the client bought at the visits the caller may see
-   * (task 394: name and price as at the time of the sale), latest visit first, with the totals.
+   * (task 394: name and price as at the time of the sale) and over the counter, latest first, with
+   * the totals.
    */
   private async products(
     where: Prisma.AppointmentWhereInput,
+    counter: Prisma.CounterSaleWhereInput,
   ): Promise<CustomerDetailResponse['products']> {
     const sales = await this.prisma.productSale.findMany({
-      where: { appointment: where },
+      where: { OR: [{ appointment: where }, { counterSale: counter }] },
       select: {
         appointmentId: true,
+        createdAt: true,
         name: true,
         quantity: true,
         unitPriceGrosze: true,
         appointment: { select: { startAt: true } },
         location: { select: { currency: true } },
       },
-      orderBy: [{ appointment: { startAt: 'desc' } }, { createdAt: 'asc' }, { id: 'asc' }],
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 2000,
     });
+    const soldAt = (s: (typeof sales)[number]) => s.appointment?.startAt ?? s.createdAt;
+    // Stable: the products of one visit stay in the order they were sold.
+    sales.reverse().sort((a, b) => soldAt(b).getTime() - soldAt(a).getTime());
     const totals = new Map<string, { amountGrosze: number; quantity: number }>();
     for (const s of sales) {
       const sum = totals.get(s.location.currency) ?? { amountGrosze: 0, quantity: 0 };
@@ -505,8 +582,8 @@ export class CustomersService {
     }
     return {
       purchases: sales.slice(0, 50).map((s) => ({
-        appointmentId: s.appointmentId!,
-        start: s.appointment!.startAt.toISOString(),
+        appointmentId: s.appointmentId,
+        start: soldAt(s).toISOString(),
         name: s.name,
         quantity: s.quantity,
         totalGrosze: s.quantity * s.unitPriceGrosze,
@@ -848,7 +925,7 @@ export class CustomersService {
     userId: string | null,
   ): Promise<Prisma.CustomerWhereInput> {
     if (m.role === 'owner') return { organizationId: m.organizationId };
-    if (m.role === 'manager' || m.permissions.viewAllAppointments) {
+    if (m.role === 'manager' || worksWithAllVisits(m.permissions)) {
       return {
         organizationId: m.organizationId,
         appointments: { some: { locationId: { in: m.locationIds } } },
@@ -859,6 +936,14 @@ export class CustomersService {
       organizationId: m.organizationId,
       appointments: { some: { staffId: { in: own } } },
     };
+  }
+
+  /** A client this member finds in the client list; an erased one is gone. */
+  async requireListed(m: MembershipContext, customerId: string): Promise<void> {
+    const found = await this.prisma.customer.count({
+      where: { AND: [{ id: customerId, anonymizedAt: null }, await this.visibleTo(m, null)] },
+    });
+    if (!found) throw notFound('Customer');
   }
 
   private async findVisible(

@@ -8,6 +8,7 @@ import type { Location, Prisma } from '../generated/prisma/client';
 import { localDateSchema } from '../scheduling/scheduling.schemas';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
 import { settlesShifts, staffSettles } from './settlement-mode';
+import { counterSales } from './counter-sales';
 import { deliveredOrders } from './shop-orders';
 import { visitTender } from './visit-tender';
 
@@ -288,9 +289,11 @@ export async function readShifts(
       if (noteLocked.has(v.id)) v.noteLocked = true;
     }
   }
-  // The fiscal report of the day has the shop orders too. They belong to no shift.
+  // The fiscal report of the day has the shop orders and counter sales too. They belong to no shift.
   if (controlled && !ownUserId)
-    productsGrosze += (await deliveredOrders(db, locationId, period)).productsGrosze;
+    productsGrosze +=
+      (await deliveredOrders(db, locationId, period)).productsGrosze +
+      (await counterSales(db, locationId, period)).totalGrosze;
   const result: DaySettlement = {
     date,
     scope: ownUserId ? 'own' : 'location',

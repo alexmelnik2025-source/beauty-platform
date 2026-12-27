@@ -180,6 +180,15 @@ function validBody(route: Route): object {
   if (p.endsWith('/appointments/:appointmentId/picks'))
     return { marketOfferIds: [currentIds?.marketOfferId] };
   if (p.endsWith('/appointments/:appointmentId/used-products/:productId')) return { used: true };
+  if (p.endsWith('/counter-sales/:saleId/cancel')) return {};
+  if (p.endsWith('/counter-sales')) {
+    return {
+      items: [
+        { productId: currentIds?.productId, quantity: 1, unitPriceGrosze: 1, available: null },
+      ],
+      paymentMethod: 'cash',
+    };
+  }
   if (p.endsWith('/appointments/:appointmentId/products/:saleId')) return { saleStaffId: null };
   if (p.endsWith('/appointments/:appointmentId/products')) {
     return { productId: currentIds?.productId };
@@ -334,7 +343,8 @@ function urlFor(route: Route, ids: Ids): string {
     path.endsWith('/reports/day-summary') ||
     path.endsWith('/reports/day-net') ||
     path.endsWith('/reports/day-report') ||
-    path.endsWith('/till-check')
+    path.endsWith('/till-check') ||
+    path.endsWith('/day-sales')
   )
     return `${path}?date=${DATE}`;
   if (path.endsWith('/my-statement')) return `${path}?month=2027-01`;
@@ -1032,11 +1042,20 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations',
     'GET /v1/organizations/:orgId/locations/:locationId/availability',
     'GET /v1/organizations/:orgId/locations/:locationId/calendar',
+    // Owner 27.12.2026: everyone who works in the salon sells its products over the counter.
+    'GET /v1/organizations/:orgId/locations/:locationId/counter-sales/clients',
+    'GET /v1/organizations/:orgId/locations/:locationId/counter-sales/products',
+    // A specialist gets only the sales they recorded (counter-sales.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/day-sales',
     'GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId',
     'GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/code/:code',
     'GET /v1/organizations/:orgId/locations/:locationId/happy-hours',
+    // «Мои клиенты»: one's own only, no contacts (specialist-clients.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/my-clients',
     // AU-C10: one's own statement only (another specialist's → 403, monthly-reports.spec.ts).
     'GET /v1/organizations/:orgId/locations/:locationId/my-statement',
+    // «Ждут места ко мне»: one's own only (specialist-clients.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/waitlist/mine',
     'GET /v1/organizations/:orgId/locations/:locationId/photos',
     'GET /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId',
     'GET /v1/organizations/:orgId/locations/:locationId/photos/profile',
@@ -1058,6 +1077,9 @@ describe('role separation inside own salon (audit 08.12)', () => {
   ];
   /** Their own visit (changeOwnAppointments, on by default) and their own profile. */
   const VISIT_WRITES = [
+    // Only their own sales can be cancelled (counter-sales.spec.ts).
+    'POST /v1/organizations/:orgId/locations/:locationId/counter-sales',
+    'POST /v1/organizations/:orgId/locations/:locationId/counter-sales/:saleId/cancel',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/approve',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/cancel',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reschedule',

@@ -1380,7 +1380,7 @@ describe('appointments in the salon', () => {
     );
   });
 
-  it('a staff member sees and manages only their own appointments', async () => {
+  it("a staff member sees the team's appointments and manages only their own", async () => {
     const kasia = await signUp(ctx, 'kasia@example.com');
     await ctx.prisma.membership.create({
       data: {
@@ -1403,8 +1403,21 @@ describe('appointments in the salon', () => {
       .query({ from: day, to: day })
       .set(kasia.auth)
       .expect(200);
-    expect(list.body.map((a: { id: string }) => a.id)).toEqual([own.body.id]);
-    await ctx.http().get(`${base}/appointments/${other.body.id}`).set(kasia.auth).expect(404);
+    expect(list.body.map((a: { id: string }) => a.id).sort()).toEqual(
+      [own.body.id, other.body.id].sort(),
+    );
+    const seen = await ctx
+      .http()
+      .get(`${base}/appointments/${other.body.id}`)
+      .set(kasia.auth)
+      .expect(200);
+    expect(seen.body.customer).toMatchObject({ phone: null, email: null });
+    await ctx
+      .http()
+      .post(`${base}/appointments/${other.body.id}/cancel`)
+      .set(kasia.auth)
+      .send({ version: 1, reason: 'x' })
+      .expect(403);
     await manual({ staffId: staffIds[1], start: at(day, 15) }, kasia.auth).expect(403);
     await manual({ start: at(day, 15) }, kasia.auth).expect(201);
   });

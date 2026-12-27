@@ -3,6 +3,7 @@ import { forbidden } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import { cameOnce, dueToComeBack, missedVisits } from '../booking/customers.service';
 import { creditedStaff, ownSales } from '../booking/sale-staff';
+import { worksWithAllVisits } from '../organizations/permissions';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -22,6 +23,7 @@ import { dayNet, type DayLine, type DayPay } from './day-net';
 import { dayReport, type OpenVisit } from './day-report';
 import { readShifts } from './settlement';
 import { staffSettles } from './settlement-mode';
+import { counterSales } from './counter-sales';
 import { deliveredOrders } from './shop-orders';
 import { payBase, vatHistory, type VatHistory } from './vat';
 import { occupancy, occupancyPercent } from './occupancy';
@@ -52,10 +54,11 @@ function salesInPeriod(
   to: Date,
 ): Prisma.ProductSaleWhereInput {
   const period = { gte: from, lt: to };
-  const visit = { appointment: { startAt: period } };
-  return staffIds
-    ? { locationId, ...visit, ...ownSales(staffIds) }
-    : { locationId, OR: [visit, { appointmentId: null, createdAt: period }] };
+  return {
+    locationId,
+    OR: [{ appointment: { startAt: period } }, { appointmentId: null, createdAt: period }],
+    ...(staffIds ? { AND: ownSales(staffIds) } : {}),
+  };
 }
 
 /** Task 227: a payment method, or "unknown" when the staff did not say. */
@@ -607,6 +610,7 @@ export class ReportsService {
               )._sum.totalGrosze ?? 0,
           }
         : {}),
+      ...(await this.counterReport(locationId, staffIds, { gte: rangeStart, lt: rangeEnd })),
       ...(bonusPayment.paid ? { bonusPayment } : {}),
       payments: [...payments.values()].sort(
         (x, y) =>
@@ -1442,6 +1446,7 @@ export class ReportsService {
         unitPriceGrosze: true,
         unitCostGrosze: true,
         appointment: { select: { startAt: true, staff: staffName } },
+        counterSale: { select: { paymentMethod: true } },
       },
       orderBy: [{ appointment: { startAt: 'asc' } }, { createdAt: 'asc' }, { id: 'asc' }],
     });
@@ -1461,6 +1466,7 @@ export class ReportsService {
           unitPriceGrosze: s.unitPriceGrosze,
           unitCostGrosze: s.unitCostGrosze,
           vatGrosze: rules(local.date).products.vat(s.quantity * s.unitPriceGrosze),
+          counterMethod: s.counterSale?.paymentMethod ?? null,
         };
       }),
       locale,
@@ -1799,6 +1805,30 @@ export class ReportsService {
       ),
     };
     return { products, paid };
+  }
+
+  /** Products sold over the counter by payment method; a specialist's report has only their own. */
+  private async counterReport(
+    locationId: string,
+    staffIds: string[] | null,
+    period: { gte: Date; lt: Date },
+  ): Promise<Pick<SalonReport, 'counterSales'>> {
+    const { sales, byMethod, totalGrosze } = await counterSales(
+      this.prisma,
+      locationId,
+      period,
+      staffIds ? { lines: { some: { saleStaffId: { in: staffIds } } } } : {},
+    );
+    if (!sales.length) return {};
+    return {
+      counterSales: {
+        sales: sales.length,
+        totalGrosze,
+        payments: [...byMethod]
+          .map(([method, amountGrosze]) => ({ method, amountGrosze }))
+          .sort((a, b) => b.amountGrosze - a.amountGrosze),
+      },
+    };
   }
 
   /** Task 446: "Odpisy z magazynu" — pieces written off in the period, at today's prices. */
@@ -2184,9 +2214,9 @@ export class ReportsService {
         const at = shift.settled ? shifts.settledAt.get(shift.id) : undefined;
         return { ...shift, settledAt: at ? time(at) : null };
       }),
-      // Whose visit it was says nothing to a specialist who may not see their colleagues' visits.
+      // Whose visit it was says nothing to a specialist who does not work with their colleagues' visits.
       hidden: (visitStaffUserId) =>
-        own && visitStaffUserId !== userId && !m.permissions.viewAllAppointments,
+        own && visitStaffUserId !== userId && !worksWithAllVisits(m.permissions),
     });
   }
 
@@ -2418,6 +2448,49 @@ export class ReportsService {
         if (amount) payments.set(method, (payments.get(method) ?? 0) + amount);
       }
     }
+    // Counter sales were paid on the spot. The credited specialist brought that money; without one
+    // it is the salon's.
+    let counterGrosze = 0;
+    const counter = await counterSales(
+      this.prisma,
+      locationId,
+      period,
+      own ? { lines: { some: { saleStaff: { userId } } } } : {},
+    );
+    for (const sale of counter.sales) {
+      // To a specialist an owner may credit a sale to a client who is not theirs.
+      const known = !own || sale.createdByUserId === userId || worksWithAllVisits(m.permissions);
+      const customerName = known ? (sale.customer?.name ?? null) : null;
+      for (const line of sale.lines) {
+        const amount = line.quantity * line.unitPriceGrosze;
+        lines.push({
+          ...rules.product(amount),
+          ...moment(sale.createdAt),
+          kind: 'product',
+          id: line.id,
+          name: line.name,
+          quantity: line.quantity,
+          staff: line.saleStaff,
+          methods: amount ? [sale.paymentMethod] : [],
+          cost: line.unitCostGrosze === null ? null : line.quantity * line.unitCostGrosze,
+          from: { kind: 'counter', customerName },
+        });
+        if (!line.saleStaff) {
+          unassignedProductsGrosze += amount;
+          counterGrosze += amount;
+          continue;
+        }
+        const row = rowFor(line.saleStaff);
+        row.productsQuantity += line.quantity;
+        row.productsGrosze += amount;
+        row.totalGrosze += amount;
+      }
+      if (sale.totalGrosze)
+        payments.set(
+          sale.paymentMethod,
+          (payments.get(sale.paymentMethod) ?? 0) + sale.totalGrosze,
+        );
+    }
     // Shop orders are the salon's: no specialist sees or earns them. Paid as the till counts them.
     let ordersGrosze = 0;
     let deliveryFees = 0;
@@ -2516,7 +2589,7 @@ export class ReportsService {
       date,
       scope: own ? 'own' : 'location',
       staff: rows,
-      totalGrosze: rows.reduce((sum, row) => sum + row.totalGrosze, ordersGrosze),
+      totalGrosze: rows.reduce((sum, row) => sum + row.totalGrosze, ordersGrosze + counterGrosze),
       ownerShareGrosze: own ? null : ownerShare,
       ...(!own ? { unassignedProductsGrosze } : {}),
       payments: [...payments].map(([method, amountGrosze]) => ({ method, amountGrosze })),

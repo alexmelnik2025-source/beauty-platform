@@ -836,6 +836,37 @@ describe('salon report', () => {
     expect(result).toEqual({ workMinutes: 7 * 60, bookedMinutes: 90 + 30 });
   });
 
+  it('occupancy: a block over visits takes that time away once and never below zero', () => {
+    const day = '2026-11-02'; // Monday
+    const at = (hour: number) => zonedToInstant(day, hour * 60, TZ);
+    const count = (away: [number, number][]) =>
+      occupancy(
+        {
+          weekly: new Map([[1, [{ startMinute: 9 * 60, endMinute: 17 * 60 }]]]),
+          overrides: new Map(),
+          away: away.map(([start, end]) => ({ start: at(start), end: at(end) })),
+        },
+        [
+          { start: at(12), end: at(13) },
+          { start: at(15), end: at(16) },
+        ],
+        day,
+        day,
+        TZ,
+      );
+    expect(count([])).toEqual({ workMinutes: 480, bookedMinutes: 120 });
+    // The covered visit is neither working time nor booked time.
+    expect(count([[12, 14]])).toEqual({ workMinutes: 360, bookedMinutes: 60 });
+    // The specialist's block and the salon's over the same visit count once.
+    expect(
+      count([
+        [12, 14],
+        [11, 13],
+      ]),
+    ).toEqual({ workMinutes: 300, bookedMinutes: 60 });
+    expect(count([[8, 18]])).toEqual({ workMinutes: 0, bookedMinutes: 0 });
+  });
+
   it('other salons and organizations do not exist; long or reversed periods are refused', async () => {
     const stranger = await signUp(ctx, 'other@example.com');
     const other = await createOrgWithLocation(ctx, stranger, 'Inny');
@@ -2268,7 +2299,7 @@ describe('salon report', () => {
       registeredResponseSchema('VisitProductSales').safeParse(first.body).error,
     ).toBeUndefined();
     expect(first.body.totalGrosze).toBe(9000);
-    // Kasia notes a sale at her own visit; Ola's visit is not hers to see.
+    // Kasia notes a sale at her own visit; Ola's visit is only to look at.
     await ctx
       .http()
       .post(sales(kasiaVisit))
@@ -2280,7 +2311,7 @@ describe('salon report', () => {
       .post(sales(olaVisit))
       .set(kasiaUser.auth)
       .send({ productId: shampoo.id })
-      .expect(404);
+      .expect(403);
     const olaSale = await ctx
       .http()
       .post(sales(olaVisit))

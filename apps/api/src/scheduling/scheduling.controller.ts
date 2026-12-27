@@ -435,11 +435,12 @@ export class StaffController {
   @ApiOperation({ summary: 'Current and future time off' })
   @ApiZodResponse(timeOffListSchema)
   listTimeOff(
+    @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', uuid('Location')) locationId: string,
     @Param('staffId', uuid('Staff member')) staffId: string,
   ): Promise<TimeOffResponse[]> {
-    return this.schedule.listTimeOff(m, locationId, staffId);
+    return this.schedule.listTimeOff(m, auth.userId, locationId, staffId);
   }
 
   @Post(':staffId/time-off')
