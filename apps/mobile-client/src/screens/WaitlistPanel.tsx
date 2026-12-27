@@ -21,13 +21,7 @@ import {
 } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type PublicLocation } from '../api';
 import { waitlistWords } from './waitlistWords';
-import {
-  errorText,
-  formFailure,
-  isNetworkError,
-  validationField,
-  type FormFailure,
-} from '../errors';
+import { errorText, formFailure, isNetworkError, validationField } from '../errors';
 import { FieldGroup, FormFeedback } from '../FormFeedback';
 import { dayChip, formatDay } from '../format';
 import { fill, type Dictionary } from '../i18n';
@@ -37,11 +31,7 @@ import { savedWaitlistState, type JoinedState } from '../waitlist';
 
 /** The waiting list's words for the API's refusals (task 50 rules). */
 function waitlistErrorText(error: unknown, t: Dictionary): string {
-  if (error instanceof ApiError) {
-    if (error.code === 'WAITLIST_LIMIT') return t.waitlist.tooMany;
-    if (error.code === 'SLOTS_AVAILABLE') return t.waitlist.slotsAvailable;
-    if (error.code === 'WAITLIST_DATE') return t.waitlist.badDay;
-  }
+  if (error instanceof ApiError && error.code === 'WAITLIST_LIMIT') return t.waitlist.tooMany;
   return errorText(error, t);
 }
 
@@ -104,6 +94,7 @@ const TimeChoice = memo(function TimeChoice(props: {
               accessibilityRole="button"
               accessibilityLabel={props.label + ' ' + time}
               aria-pressed={props.value === time}
+              accessibilityState={{ selected: props.value === time, disabled: props.disabled }}
               style={styles.day}
               disabled={props.disabled}
               onPress={() => {
@@ -160,13 +151,16 @@ export function WaitlistPanel(props: {
       focusIssue.current = null;
     }
   }, [busy]);
-  const [nameError, setNameError] = useState('');
+  const [nameError, setNameError] = useState(false);
   const [joinedDates, setJoinedDates] = useState<
     Record<string, { windowKey: string; state: JoinedState }>
   >({});
   const [lastDate, setLastDate] = useState<string | null>(null);
-  const [failure, setFailure] = useState<FormFailure | null>(null);
-  const [dateError, setDateError] = useState<{ date: string; message: string } | null>(null);
+  const [failure, setFailure] = useState<{ date: string; cause: unknown } | null>(null);
+  const [dateError, setDateError] = useState<{
+    date: string;
+    key: 'badDay' | 'slotsAvailable';
+  } | null>(null);
   useEffect(() => {
     setBusy(null);
     setJoinedDates((dates) => (Object.keys(dates).length ? {} : dates));
@@ -220,7 +214,7 @@ export function WaitlistPanel(props: {
     if (submitting.current) return;
     setFailure(null);
     setDateError(null);
-    setNameError('');
+    setNameError(false);
     setWindowError(undefined);
     if (!pendingReads.current.has(date) && joinedDates[date]?.windowKey === windowKey) {
       setLastDate(date);
@@ -228,7 +222,7 @@ export function WaitlistPanel(props: {
     }
     setLastDate(null);
     if (!name.trim()) {
-      setNameError(w.nameNeeded);
+      setNameError(true);
       nameInput.current?.focus();
       return;
     }
@@ -315,7 +309,7 @@ export function WaitlistPanel(props: {
       const field = validationField(e, ['name', 'windowFrom', 'windowTo', 'date']);
       if (field === 'name') {
         focusIssue.current = field;
-        setNameError(w.nameNeeded);
+        setNameError(true);
       } else if (field === 'windowFrom' || field === 'windowTo') {
         setWindowError(field);
         focusIssue.current = field;
@@ -323,8 +317,11 @@ export function WaitlistPanel(props: {
         field === 'date' ||
         (e instanceof ApiError && ['WAITLIST_DATE', 'SLOTS_AVAILABLE'].includes(e.code ?? ''))
       ) {
-        setDateError({ date, message: field === 'date' ? w.badDay : waitlistErrorText(e, t) });
-      } else setFailure(formFailure(e, t, () => void join(date), waitlistErrorText(e, t)));
+        setDateError({
+          date,
+          key: e instanceof ApiError && e.code === 'SLOTS_AVAILABLE' ? 'slotsAvailable' : 'badDay',
+        });
+      } else setFailure({ cause: e, date });
     } finally {
       if (submitting.current === request) {
         submitting.current = null;
@@ -392,7 +389,7 @@ export function WaitlistPanel(props: {
               navigator.maxTouchPoints === 0
             }
             placeholderTextColor={colors.muted}
-            error={nameError}
+            error={nameError ? w.nameNeeded : undefined}
             accessibilityLabel={t.book.name}
             placeholder={t.book.name}
             editable={busy === null}
@@ -400,13 +397,13 @@ export function WaitlistPanel(props: {
             onChangeText={(value) => {
               setName(value);
               setFailure(null);
-              setNameError('');
+              setNameError(false);
             }}
             maxLength={100}
             autoComplete="name"
             style={styles.input}
           />
-          <FieldGroup error={dateError?.message} errorId={dateErrorId}>
+          <FieldGroup error={dateError ? w[dateError.key] : undefined} errorId={dateErrorId}>
             <ScrollView
               keyboardShouldPersistTaps="handled"
               horizontal
@@ -415,7 +412,7 @@ export function WaitlistPanel(props: {
             >
               {days.map(({ date, chip, label }) => {
                 const on = joinedDates[date]?.windowKey === windowKey;
-                const error = dateError?.date === date ? dateError.message : undefined;
+                const error = dateError?.date === date ? w[dateError.key] : undefined;
                 return (
                   <Pressable
                     key={date}
@@ -457,7 +454,19 @@ export function WaitlistPanel(props: {
               })}
         </Text>
       ) : null}
-      <FormFeedback failure={failure} retryLabel={t.retry} busy={busy !== null} />
+      <FormFeedback
+        failure={
+          failure &&
+          formFailure(
+            failure.cause,
+            t,
+            () => void join(failure.date),
+            waitlistErrorText(failure.cause, t),
+          )
+        }
+        retryLabel={t.retry}
+        busy={busy !== null}
+      />
     </View>
   );
 }

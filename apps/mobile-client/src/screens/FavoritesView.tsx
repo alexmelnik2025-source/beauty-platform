@@ -2,8 +2,8 @@ import { wrapText } from './profile/text';
 import { errorText } from '../errors';
 import { favoriteLabel } from './clientAccessibility';
 import { ProfileEmpty } from './ProfileEmpty';
-import { memo, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, memo, useMemo, useRef, useState } from 'react';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { ApiError, type ClientApi, type FavoriteSalon, type Locale } from '../api';
 import { distinctFavoriteSalons } from '../favorite';
@@ -97,7 +97,7 @@ export const FavoritesView = memo(function FavoritesView(props: {
             ) : (
               <Text style={styles.paused}>{t.favorites.notBookable}</Text>
             )}
-            <Disclosure label={t.catalog.more}>
+            <FavoriteActions label={t.catalog.more} salon={salon.name}>
               {salon.bookable ? (
                 <Button
                   kind="link"
@@ -115,13 +115,38 @@ export const FavoritesView = memo(function FavoritesView(props: {
                 disabled={removing !== null && removing !== salon.slug}
                 onPress={() => void remove(salon.slug)}
               />
-            </Disclosure>
+            </FavoriteActions>
           </Card>
         </View>
       ))}
     </View>
   );
 });
+
+function FavoriteActions({
+  label,
+  salon,
+  children,
+}: {
+  label: string;
+  salon: string;
+  children: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  if (Platform.OS === 'web') return <Disclosure label={label}>{children}</Disclosure>;
+  return (
+    <View style={{ gap: 8 }}>
+      <Button
+        kind="link"
+        label={`${label} ${expanded ? '▾' : '▸'}`}
+        a11yLabel={`${label}: ${salon}`}
+        expanded={expanded}
+        onPress={() => setExpanded((open) => !open)}
+      />
+      {expanded && <View style={{ gap: 8 }}>{children}</View>}
+    </View>
+  );
+}
 
 const FavoriteInfo = memo(function FavoriteInfo({
   salon,
