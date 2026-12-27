@@ -187,6 +187,9 @@ function validBody(route: Route): object {
   if (p.endsWith('/gift-vouchers/:voucherId/cancel')) return {};
   if (p.endsWith('/gift-vouchers/:voucherId/uses/:useId/undo')) return {};
   if (p.endsWith('/gift-vouchers/:voucherId')) return { recipient: 'Jan' };
+  if (p.endsWith('/gift-voucher-orders/:orderId/pay')) return { paymentMethod: 'cash' };
+  if (p.endsWith('/gift-voucher-settings'))
+    return { enabled: true, presetsGrosze: [100], minGrosze: 100, maxGrosze: 100 };
   if (p.endsWith('/gift-vouchers')) return { amountGrosze: 10000 };
   if (p.endsWith('/products/stocktake')) {
     return { counts: [{ productId: currentIds?.productId, quantity: 7 }] };
@@ -714,6 +717,20 @@ async function seedLocation(
   const promo = await ctx.prisma.promoCode.create({
     data: { locationId: org.locationId, code: 'ZIMA20', percent: 20, serviceIds: [] },
   });
+  // A voucher ordered in the client app. It shares the id of the shop order: another table, and
+  // both addresses have :orderId.
+  await ctx.prisma.giftVoucherOrder.create({
+    data: {
+      id: order.id,
+      locationId: org.locationId,
+      number: 4821,
+      amountGrosze: 10000,
+      buyerName: 'Jan',
+      gift: false,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    },
+  });
+  await ctx.prisma.giftVoucherSettings.create({ data: { locationId: org.locationId } });
   return {
     promoId: promo.id,
     orgId: org.orgId,
@@ -820,6 +837,12 @@ async function snapshotOf(ids: Ids) {
     giftVouchers: await ctx.prisma.giftVoucher.findMany({
       where: { locationId: ids.locationId },
       include: { uses: true },
+    }),
+    giftVoucherOrders: await ctx.prisma.giftVoucherOrder.findMany({
+      where: { locationId: ids.locationId },
+    }),
+    giftVoucherSettings: await ctx.prisma.giftVoucherSettings.findMany({
+      where: { locationId: ids.locationId },
     }),
   };
 }

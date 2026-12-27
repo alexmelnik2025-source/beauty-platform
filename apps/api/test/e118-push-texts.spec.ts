@@ -8,6 +8,7 @@ import {
   type PushText,
   referralRewardPushText,
   visitSummaryPushText,
+  voucherPaidPushText,
   waitlistOfferPushText,
 } from '../src/client-push/client-push.texts';
 import { pushMessage } from '../src/push/push-texts';
@@ -41,6 +42,7 @@ const data = {
   },
   statement: { month: '2026-06', visits: 2, payoutGrosze: 100000, currency: 'PLN' },
   order: { id: 'o', number: 'ABC', pickup: visit },
+  voucherOrder: { id: 'v', number: 4821, amountGrosze: 20000, currency: 'PLN' },
 };
 const staff = (type: string, fields: object = data, locale: (typeof locales)[number] = 'pl') =>
   pushMessage(locale, { type, appointmentId: null, data: fields });
@@ -73,6 +75,13 @@ const ownTexts: Record<OwnTextPushType, (locale: (typeof locales)[number]) => Pu
     }),
   referral_reward: (locale) =>
     referralRewardPushText(locale, { salonName: 'Studio', rewardGrosze: 2000, currency: 'PLN' }),
+  voucher_paid: (locale) =>
+    voucherPaidPushText(locale, {
+      salonName: 'Studio',
+      amountGrosze: 20000,
+      currency: 'PLN',
+      gift: true,
+    }),
 };
 it.each(locales)('client notifications in %s use salon time and fit the lock screen', (locale) => {
   for (const type of CLIENT_PUSH_TYPES) {
@@ -80,8 +89,8 @@ it.each(locales)('client notifications in %s use salon time and fit the lock scr
       ? appointmentPushText(type, locale, visit)
       : ownTexts[type](locale);
     check(message);
-    // The summary of a past visit, the birthday gift and the referral reward have no visit time.
-    if (type !== 'visit_summary' && type !== 'birthday_gift' && type !== 'referral_reward')
+    // The summary of a past visit, the birthday gift, the referral reward and a paid voucher have no visit.
+    if (!['visit_summary', 'birthday_gift', 'referral_reward', 'voucher_paid'].includes(type))
       expect.soft(message.body).toMatch(/00:30|12:30 (AM|p\.d\.)/i);
   }
 });

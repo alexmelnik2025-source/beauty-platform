@@ -1,6 +1,5 @@
 import {
   Body,
-  type CanActivate,
   Controller,
   Get,
   HttpCode,
@@ -26,11 +25,12 @@ import { CurrentAuth } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
-import type { AppRequest, AuthContext, MembershipContext } from '../common/request-context';
+import type { AuthContext, MembershipContext } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
   CurrentMembership,
   MembershipGuard,
+  RequireGrant,
   RequireRoles,
 } from '../organizations/membership.guard';
 import { CSV_LOCALES } from '../reports/visits-csv';
@@ -53,25 +53,10 @@ import {
   type VouchersCsvQuery,
   vouchersCsvQuerySchema,
 } from './vouchers.schemas';
+import { voucherLocationGuard } from './voucher-location.guard';
 import { VouchersService } from './vouchers.service';
 
 const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFound(what) });
-
-// A replay returns before the service runs. Check the current location assignment
-// from MembershipGuard before the idempotency interceptor can return voucher details.
-const voucherLocationGuard: CanActivate = {
-  canActivate(context) {
-    const { membership, params } = context.switchToHttp().getRequest<AppRequest>();
-    if (
-      !membership ||
-      typeof params.locationId !== 'string' ||
-      (membership.role !== 'owner' && !membership.locationIds.includes(params.locationId))
-    ) {
-      throw notFound('Location');
-    }
-    return true;
-  },
-};
 
 /** Task 490: "Bony podarunkowe" — gift vouchers sold at the salon's till. */
 @ApiTags('gift-vouchers')
@@ -98,11 +83,11 @@ export class VouchersController {
   @Post()
   @UseGuards(voucherLocationGuard)
   @Idempotent()
-  @RequireRoles('owner', 'manager')
+  @RequireGrant('sellVouchers')
   @ApiOperation({
     summary: '"Nowy bon": a gift voucher sold at the salon’s till',
     description:
-      'Task 490. Owners and managers. The code (8 letters and digits) is made by the server. A last day before today → 400 VOUCHER_DATE_PAST.',
+      'Task 490. Owners, managers and staff with the right "sellVouchers". The code (8 letters and digits) is made by the server. A last day before today → 400 VOUCHER_DATE_PAST.',
   })
   @ApiZodBody(createGiftVoucherSchema)
   @ApiZodResponse(giftVoucherSchema, HttpStatus.CREATED)

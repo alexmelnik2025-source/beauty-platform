@@ -11,7 +11,7 @@ import { forbidden, notFound } from '../common/app-exception';
 import type { AppRequest, MembershipContext } from '../common/request-context';
 import type { MembershipRole } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { accessLevel, membershipPermissions, type Section } from './permissions';
+import { accessLevel, membershipPermissions, type OwnerGrant, type Section } from './permissions';
 
 const ROLES = 'membershipRoles';
 const SECTION = 'membershipSection';
@@ -27,6 +27,10 @@ export const RequireRoles = (...roles: MembershipRole[]): MethodDecorator & Clas
  */
 export const RequireSection = (section: Section): MethodDecorator & ClassDecorator =>
   applyDecorators(SetMetadata(ROLES, ['owner', 'manager']), SetMetadata(SECTION, section));
+
+/** Owners and managers, or a staff member the owner gave this right. Everyone else gets 403. */
+export const RequireGrant = (grant: OwnerGrant): MethodDecorator & ClassDecorator =>
+  applyDecorators(SetMetadata(ROLES, ['owner', 'manager']), SetMetadata(SECTION, grant));
 
 /** Owners, managers and reception ("frontDesk"): the client list. */
 export const RequireFrontDesk = (): MethodDecorator & ClassDecorator =>
@@ -74,10 +78,9 @@ export class MembershipGuard implements CanActivate {
       context.getHandler(),
       context.getClass(),
     ]);
-    const section = this.reflector.getAllAndOverride<Section | 'frontDesk' | undefined>(SECTION, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
+    const section = this.reflector.getAllAndOverride<
+      Section | OwnerGrant | 'frontDesk' | undefined
+    >(SECTION, [context.getHandler(), context.getClass()]);
     const permissions = membershipPermissions(membership);
     if (roles && !roles.includes(membership.role) && !(section && permissions[section])) {
       throw forbidden();

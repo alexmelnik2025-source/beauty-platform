@@ -379,3 +379,13 @@ export const ORDER_WORDS: Record<
     shipping: 'Dërgesa',
   },
 };
+
+/** Owner 27.12.2026: «Новый сертификат: Adam, 200 zł, ждёт оплаты» (the first name only). */
+export const VOUCHER_ORDER_WORDS: Record<Locale, { title: string; waiting: string }> = {
+  pl: { title: 'Nowy bon podarunkowy', waiting: 'czeka na płatność' },
+  en: { title: 'New gift voucher', waiting: 'waiting for payment' },
+  uk: { title: 'Новий сертифікат', waiting: 'чекає на оплату' },
+  ru: { title: 'Новый сертификат', waiting: 'ждёт оплаты' },
+  tr: { title: 'Yeni hediye çeki', waiting: 'ödeme bekliyor' },
+  sq: { title: 'Kupon i ri dhuratë', waiting: 'pret pagesën' },
+};

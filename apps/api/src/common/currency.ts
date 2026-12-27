@@ -55,6 +55,11 @@ export function formatMoney(hundredths: number, currency: string, localeTag: str
   }).format(hundredths / 100);
 }
 
+/** The same without ",00": for amounts that are always whole, like an ordered gift voucher. */
+export function formatWholeMoney(hundredths: number, currency: string, localeTag: string): string {
+  return formatMoney(hundredths, currency, localeTag).replace(/[.,]00(?!\d)/, '');
+}
+
 /** The currency next to a bare number (a CSV cell): "zł" for zloty, otherwise the ISO code. */
 export function currencySign(currency: string): string {
   return isZloty(currency) ? 'zł' : currency;

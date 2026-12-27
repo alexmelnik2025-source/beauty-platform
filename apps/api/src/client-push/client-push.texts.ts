@@ -1,6 +1,14 @@
+import { formatWholeMoney } from '../common/currency';
 import { clientSubject, formatPrice, LOCALE_TAGS } from '../booking/booking-templates';
 import type { Locale } from '../generated/prisma/client';
-import { fitList, PUSH_BODY_MAX, pushBody, serviceField, shorten } from '../push/push-fit';
+import {
+  fitList,
+  PUSH_BODY_MAX,
+  PUSH_TITLE_MAX,
+  pushBody,
+  serviceField,
+  shorten,
+} from '../push/push-fit';
 import { pushLocale } from '../push/push-texts';
 import { visitChangeTitle } from '../mail/visit-change';
 
@@ -31,7 +39,8 @@ export function shortWhen(date: Date, timeZone: string, locale: Locale): string 
  * waiting list in "Moje wizyty" with the held time to confirm or decline.
  * `birthday_gift` (owner 26.12.2026) carries `organizationId`: the app opens "Moje bonusy",
  * where the coupon of that salon is. `referral_reward` ("Refer a friend") carries the same and
- * opens the same screen, where the bonuses are.
+ * opens the same screen, where the bonuses are. `voucher_paid` (owner 27.12.2026) opens the
+ * vouchers of the wallet: one ordered in the app has been paid for at the salon.
  */
 export const CLIENT_PUSH_TYPES = [
   'client_confirmation',
@@ -45,6 +54,7 @@ export const CLIENT_PUSH_TYPES = [
   'waitlist_offer',
   'birthday_gift',
   'referral_reward',
+  'voucher_paid',
 ] as const;
 export type ClientPushType = (typeof CLIENT_PUSH_TYPES)[number];
 
@@ -66,6 +76,7 @@ export const OWN_TEXT_PUSH_TYPES = [
   'waitlist_offer',
   'birthday_gift',
   'referral_reward',
+  'voucher_paid',
 ] as const satisfies readonly ClientPushType[];
 export type OwnTextPushType = (typeof OWN_TEXT_PUSH_TYPES)[number];
 export type AppointmentPushType = Exclude<ClientPushType, OwnTextPushType>;
@@ -322,5 +333,51 @@ export function referralRewardPushText(
   return {
     title: reward.salonName,
     body: words(formatPrice(reward.rewardGrosze, reward.currency, locale)),
+  };
+}
+
+/** Owner 27.12.2026: «Сертификат на 200 zł оплачен. Можно тратить!» */
+const VOUCHER_PAID_WORDS: Record<
+  Locale,
+  { paid: (amount: string) => string; mine: string; gift: string }
+> = {
+  pl: { paid: (a) => `Bon na ${a} opłacony.`, mine: 'Można korzystać!', gift: 'Można podarować!' },
+  en: {
+    paid: (a) => `The ${a} voucher is paid.`,
+    mine: 'Ready to spend!',
+    gift: 'Ready to give!',
+  },
+  uk: {
+    paid: (a) => `Сертифікат на ${a} оплачено.`,
+    mine: 'Можна витрачати!',
+    gift: 'Можна дарувати!',
+  },
+  ru: { paid: (a) => `Сертификат на ${a} оплачен.`, mine: 'Можно тратить!', gift: 'Можно дарить!' },
+  tr: {
+    paid: (a) => `${a} tutarındaki hediye çeki ödendi.`,
+    mine: 'Kullanabilirsiniz!',
+    gift: 'Hediye edebilirsiniz!',
+  },
+  sq: {
+    paid: (a) => `Kuponi prej ${a} u pagua.`,
+    mine: 'Mund ta përdorni!',
+    gift: 'Mund ta dhuroni!',
+  },
+};
+
+/** The push of a paid order: the salon and the amount; never the code, the names or the wish. */
+export function voucherPaidPushText(
+  locale: Locale,
+  order: { salonName: string; amountGrosze: number; currency: string; gift: boolean },
+): PushText {
+  const words = VOUCHER_PAID_WORDS[pushLocale(locale)];
+  const amount = formatWholeMoney(
+    order.amountGrosze,
+    order.currency,
+    LOCALE_TAGS[pushLocale(locale)],
+  );
+  return {
+    title: shorten(order.salonName, PUSH_TITLE_MAX),
+    body: `${words.paid(amount)} ${order.gift ? words.gift : words.mine}`,
   };
 }

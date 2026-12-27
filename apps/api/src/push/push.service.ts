@@ -10,6 +10,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Locale, Prisma } from '../generated/prisma/client';
 import { reminderStillPending } from '../reports/shift-reminders';
 import { PrismaService } from '../prisma/prisma.service';
+import { voucherOrderStillWaiting } from '../staff-alerts/voucher-order-alerts';
 import { newOrderStillOpen } from '../staff-alerts/order-alerts';
 import { isPushServiceEndpoint } from './push-hosts';
 import { pushMessage } from './push-texts';
@@ -267,6 +268,11 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     )
       return true;
     if (row.type === 'shop.order_new' && !(await newOrderStillOpen(this.prisma, row.data)))
+      return true;
+    if (
+      row.type === 'voucher.order_new' &&
+      !(await voucherOrderStillWaiting(this.prisma, row.data))
+    )
       return true;
     const user = await this.prisma.user.findUnique({
       where: { id: row.user_id },

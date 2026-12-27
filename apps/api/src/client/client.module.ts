@@ -7,6 +7,7 @@ import { BookingModule } from '../booking/booking.module';
 import { LoyaltyModule } from '../loyalty/loyalty.module';
 import { ReviewsModule } from '../reviews/reviews.module';
 import { ShopModule } from '../shop/shop.module';
+import { VouchersModule } from '../vouchers/vouchers.module';
 import { WaitlistModule } from '../waitlist/waitlist.module';
 import { ClientGuard } from './client-auth';
 import { ClientCalendarController } from './client-calendar.controller';
@@ -21,11 +22,19 @@ import { ClientExportService } from './client-export.service';
 import { ClientLoyaltyService } from './client-loyalty.service';
 import { ClientService } from './client.service';
 import { ClientVouchersController } from './client-vouchers.controller';
+import { ClientVoucherOrdersController } from './client-voucher-orders.controller';
 import { ClientVouchersService } from './client-vouchers.service';
 
 /** "My visits" — the client app across salons. */
 @Module({
-  imports: [BookingModule, LoyaltyModule, WaitlistModule, ReviewsModule, ShopModule],
+  imports: [
+    BookingModule,
+    LoyaltyModule,
+    WaitlistModule,
+    ReviewsModule,
+    ShopModule,
+    VouchersModule,
+  ],
   controllers: [
     ClientBasketController,
     ClientOrdersController,
@@ -39,6 +48,7 @@ import { ClientVouchersService } from './client-vouchers.service';
     ClientShopController,
     ClientPushController,
     ClientVouchersController,
+    ClientVoucherOrdersController,
   ],
   providers: [
     ClientService,

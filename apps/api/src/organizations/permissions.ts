@@ -73,15 +73,32 @@ export type Section = keyof typeof SECTIONS;
 export const DERIVED = { frontDesk: false } as const satisfies Record<string, boolean>;
 export type Derived = keyof typeof DERIVED;
 
-export type AnyPermission = Permission | Section | Derived;
+/**
+ * Personal rights only the owner gives, to a staff member of any level (off by default):
+ * "sellVouchers" (owner 27.12.2026) — sell gift vouchers at the till, see the ones ordered in the
+ * client app that wait for payment, and take that payment.
+ */
+export const OWNER_GRANTS = { sellVouchers: false } as const satisfies Record<string, boolean>;
+export type OwnerGrant = keyof typeof OWNER_GRANTS;
+
+export type AnyPermission = Permission | Section | Derived | OwnerGrant;
 export type Permissions = Record<AnyPermission, boolean>;
 
 export const PERMISSION_KEYS = Object.keys(PERMISSIONS) as Permission[];
 export const SECTION_KEYS = Object.keys(SECTIONS) as Section[];
+export const OWNER_GRANT_KEYS = Object.keys(OWNER_GRANTS) as OwnerGrant[];
+/** What a person's own exceptions may hold. */
+type OverrideKey = Permission | Section | OwnerGrant;
+const OVERRIDE_KEYS: readonly OverrideKey[] = [
+  ...PERMISSION_KEYS,
+  ...SECTION_KEYS,
+  ...OWNER_GRANT_KEYS,
+];
 export const ALL_PERMISSION_KEYS = [
   ...PERMISSION_KEYS,
   ...SECTION_KEYS,
   ...(Object.keys(DERIVED) as Derived[]),
+  ...OWNER_GRANT_KEYS,
 ] as AnyPermission[];
 
 /** What reception may do (fixed: categories and personal exceptions do not apply). */
@@ -112,18 +129,15 @@ const boolMap = <K extends string>(keys: readonly K[]) =>
 /** { permission: boolean } with only known keys; used for categories. */
 export const permissionMapSchema = boolMap(PERMISSION_KEYS);
 
-/** Personal exceptions: the permissions above plus the sections of "Specjalista Pro". */
-export const overrideMapSchema = boolMap<Permission | Section>([
-  ...PERMISSION_KEYS,
-  ...SECTION_KEYS,
-]);
+/** Personal exceptions: the permissions above, "Specjalista Pro" sections and the owner's grants. */
+export const overrideMapSchema = boolMap<OverrideKey>(OVERRIDE_KEYS);
 
-export type PermissionMap = Partial<Record<Permission | Section, boolean>>;
+export type PermissionMap = Partial<Record<OverrideKey, boolean>>;
 
 /** Reads a stored JSON map defensively: unknown keys and non-booleans are ignored. */
 export function readPermissionMap(
   value: unknown,
-  keys: readonly (Permission | Section)[] = [...PERMISSION_KEYS, ...SECTION_KEYS],
+  keys: readonly OverrideKey[] = OVERRIDE_KEYS,
 ): PermissionMap {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
   const map: PermissionMap = {};
@@ -154,6 +168,7 @@ export function effectivePermissions(
   for (const key of SECTION_KEYS) {
     result[key] = staffAccess === 'specialist_pro' ? (overrides[key] ?? SECTIONS[key]) : false;
   }
+  for (const key of OWNER_GRANT_KEYS) result[key] = overrides[key] ?? OWNER_GRANTS[key];
   result.frontDesk = staffAccess === 'reception';
   return result;
 }

@@ -36,7 +36,7 @@ export class ClientVouchersController {
   @ApiOperation({
     summary: 'My gift vouchers in all salons',
     description:
-      'Vouchers added by code and those that paid for one of my visits. Payments for other people show only the date and the amount.',
+      'Vouchers added by code and those that paid for one of my visits. Payments for other people show only the date and the amount. `orders` are the vouchers I ordered in the app and have not paid for yet: no code until then.',
   })
   @ApiZodResponse(clientVoucherListSchema)
   list(@CurrentClient() client: ClientAuth): Promise<ClientVoucherListResponse> {
@@ -48,7 +48,7 @@ export class ClientVouchersController {
   @ApiOperation({
     summary: 'Add a gift voucher to my account by its code',
     description:
-      'Adding my own voucher again changes nothing. 404 for an unknown code and, just the same, for a voucher in another account. The salon still takes the code from anyone. At most 10 tries an hour for an account; tries also count to the 20 checks an hour from one address of "Sprawdź bon" (429 RATE_LIMITED).',
+      'Adding my own voucher again changes nothing. 404 for an unknown code and, just the same, for a voucher in another account; only a voucher bought in the app as a gift moves from its buyer, once. The salon still takes the code from anyone. At most 10 tries an hour for an account; tries also count to the 20 checks an hour from one address of "Sprawdź bon" (429 RATE_LIMITED).',
   })
   @ApiZodBody(addClientVoucherSchema)
   @ApiZodResponse(clientVoucherAddedSchema)

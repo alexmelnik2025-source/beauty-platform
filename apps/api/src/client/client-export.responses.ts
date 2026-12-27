@@ -11,6 +11,7 @@ import { loyaltyTransactionTypeSchema } from '../loyalty/loyalty.responses';
 import { visitDrinkSchema, visitMoodSchema } from '../booking/visit-wishes';
 import { exportedOrder } from '../shop/order-export';
 import { RESERVATION_STATUSES } from '../shop/shop.schemas';
+import { giftCardSchema, VOUCHER_ORDER_STATUSES } from '../vouchers/voucher-orders.schemas';
 import { GIFT_VOUCHER_STATUSES } from '../vouchers/vouchers.schemas';
 import { waitlistStatusSchema } from '../waitlist/waitlist.responses';
 
@@ -179,6 +180,7 @@ export const clientExportSchema = responseSchema(
           validUntil: z.string().nullable(),
           soldDate: z.string(),
           status: z.enum(GIFT_VOUCHER_STATUSES),
+          gift: giftCardSchema.nullable(),
           payments: z.array(
             z.strictObject({
               date: z.string(),
@@ -189,6 +191,20 @@ export const clientExportSchema = responseSchema(
         }),
       )
       .describe('Gift vouchers in the client’s account, as in the "Wallet" of the app'),
+    voucherOrders: z
+      .array(
+        z.strictObject({
+          salon: z.string(),
+          number: z.number().int(),
+          name: z.string().describe('The name the salon saw'),
+          status: z.enum(VOUCHER_ORDER_STATUSES),
+          amountGrosze: z.number().int(),
+          currency: z.string(),
+          gift: giftCardSchema.nullable(),
+          orderedAt: z.string(),
+        }),
+      )
+      .describe('Gift vouchers I ordered in the app, paid or not'),
     favorites: z
       .array(z.strictObject({ salon: z.string(), since: z.string() }))
       .describe('Task 617: salons the client marked as favorite'),

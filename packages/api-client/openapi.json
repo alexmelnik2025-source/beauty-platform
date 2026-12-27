@@ -2169,7 +2169,7 @@
     },
     "/v1/organizations/{orgId}/members/{membershipId}/permissions": {
       "put": {
-        "description": "Access level: specialist, specialist_pro (with the sections switched on in `overrides`) or reception. A manager — for the people of their own locations. Takes effect on the staff member’s next request, without signing in again.",
+        "description": "Access level: specialist, specialist_pro (with the sections switched on in `overrides`) or reception. A manager — for the people of their own locations. Only the owner may change `sellVouchers` (403); left out, it stays as it was. Takes effect on the staff member’s next request, without signing in again.",
         "operationId": "PermissionsController_setMemberPermissions",
         "parameters": [
           {
@@ -2263,6 +2263,9 @@
                         "type": "boolean"
                       },
                       "manageSettings": {
+                        "type": "boolean"
+                      },
+                      "sellVouchers": {
                         "type": "boolean"
                       }
                     },
@@ -15271,7 +15274,7 @@
     },
     "/v1/client/gift-vouchers": {
       "get": {
-        "description": "Vouchers added by code and those that paid for one of my visits. Payments for other people show only the date and the amount.",
+        "description": "Vouchers added by code and those that paid for one of my visits. Payments for other people show only the date and the amount. `orders` are the vouchers I ordered in the app and have not paid for yet: no code until then.",
         "operationId": "ClientVouchersController_list",
         "parameters": [],
         "responses": {
@@ -15297,7 +15300,7 @@
         ]
       },
       "post": {
-        "description": "Adding my own voucher again changes nothing. 404 for an unknown code and, just the same, for a voucher in another account. The salon still takes the code from anyone. At most 10 tries an hour for an account; tries also count to the 20 checks an hour from one address of \"Sprawdź bon\" (429 RATE_LIMITED).",
+        "description": "Adding my own voucher again changes nothing. 404 for an unknown code and, just the same, for a voucher in another account; only a voucher bought in the app as a gift moves from its buyer, once. The salon still takes the code from anyone. At most 10 tries an hour for an account; tries also count to the 20 checks an hour from one address of \"Sprawdź bon\" (429 RATE_LIMITED).",
         "operationId": "ClientVouchersController_add",
         "parameters": [],
         "requestBody": {
@@ -15344,6 +15347,176 @@
           }
         ],
         "summary": "Add a gift voucher to my account by its code",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/gift-voucher-salons": {
+      "get": {
+        "operationId": "ClientVoucherOrdersController_salons",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientVoucherSalonList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Salons I know (visited or favourite) that sell gift vouchers",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/gift-voucher-orders": {
+      "post": {
+        "description": "The voucher and its code are made when the salon takes the money; unpaid orders are kept 14 days and are in GET client/gift-vouchers. Salon that does not sell in the app → 404; amount not offered → 400 VOUCHER_AMOUNT; no salon knows my name → 400 VOUCHER_NAME_REQUIRED (send buyerName); a fourth unpaid order in the salon → 409 VOUCHER_ORDERS_LIMIT. At most 10 an hour (429 RATE_LIMITED).",
+        "operationId": "ClientVoucherOrdersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "amountGrosze": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 10000000,
+                    "multipleOf": 100
+                  },
+                  "gift": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "to": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "message": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "from": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 60
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "buyerName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "slug",
+                  "amountGrosze"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientVoucherOrder"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Order a gift voucher to pay for at the salon",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/gift-voucher-orders/{orderId}/cancel": {
+      "post": {
+        "description": "Again: nothing changes. Already paid → 409 VOUCHER_ORDER_PAID.",
+        "operationId": "ClientVoucherOrdersController_cancel",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientVoucherOrder"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel my unpaid order",
         "tags": [
           "client app"
         ]
@@ -19940,6 +20113,923 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers": {
+      "get": {
+        "description": "Task 490. Owners and managers. With what is left on the ones still to be used.",
+        "operationId": "VouchersController_list",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftVoucherList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The salon’s gift vouchers, newest first",
+        "tags": [
+          "gift-vouchers"
+        ]
+      },
+      "post": {
+        "description": "Task 490. Owners, managers and staff with the right \"sellVouchers\". The code (8 letters and digits) is made by the server. A last day before today → 400 VOUCHER_DATE_PAST.",
+        "operationId": "VouchersController_create",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amountGrosze": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 10000000
+                  },
+                  "validUntil": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "recipient": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "note": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "paymentMethod": {
+                    "type": "string",
+                    "enum": [
+                      "cash",
+                      "card",
+                      "blik",
+                      "transfer",
+                      "other"
+                    ]
+                  }
+                },
+                "required": [
+                  "amountGrosze"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftVoucher"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Nowy bon\": a gift voucher sold at the salon’s till",
+        "tags": [
+          "gift-vouchers"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/export.csv": {
+      "get": {
+        "description": "Task 494. Owners and managers. One line per voucher, oldest first — code, sold on, sold by, for whom, amount, used, left, valid until, status, note. Same file format as visits-csv.",
+        "operationId": "VouchersController_csv",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "pl",
+                "uk",
+                "ru",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The CSV file",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"CSV bonów\": every gift voucher of the salon, for the accountant",
+        "tags": [
+          "gift-vouchers"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/uses.csv": {
+      "get": {
+        "description": "Task 533. Owners and managers. One line per payment, oldest first — date, time, voucher code, for whom, amount, paid for, taken by, the day it was undone (empty if not); task 543: the visit it paid for (date and time) and its specialist, empty for a payment at the till. Same file format as visits-csv.",
+        "operationId": "VouchersController_usesCsv",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "pl",
+                "uk",
+                "ru",
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The CSV file",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"CSV płatności bonami\": every payment with the salon’s gift vouchers",
+        "tags": [
+          "gift-vouchers"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/code/{code}": {
+      "get": {
+        "description": "Task 490. Everyone in the salon. Letter case, spaces and dashes do not matter. Unknown code → 404.",
+        "operationId": "VouchersController_byCode",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftVoucherDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Sprawdź bon\": a voucher by the code the client shows, with its payments",
+        "tags": [
+          "gift-vouchers"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}": {
+      "get": {
+        "operationId": "VouchersController_get",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "voucherId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftVoucherDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A gift voucher with its payments (everyone in the salon)",
+        "tags": [
+          "gift-vouchers"
+        ]
+      },
+      "patch": {
+        "description": "Task 498. Owners and managers. Not the amount. A field left out stays; null clears it. A last day before today → 400 VOUCHER_DATE_PAST; a cancelled voucher → 409 VOUCHER_CANCELLED.",
+        "operationId": "VouchersController_update",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "voucherId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "validUntil": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "recipient": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "note": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "paymentMethod": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "cash",
+                          "card",
+                          "blik",
+                          "transfer",
+                          "other"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftVoucher"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Zmień bon\": the last day, who it is for, the note",
+        "tags": [
+          "gift-vouchers"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/redeem": {
+      "post": {
+        "description": "Task 490. Everyone in the salon. In one step, so two payments at the same moment never use more than is left. Cancelled → 409 VOUCHER_CANCELLED; past its last day → 409 VOUCHER_EXPIRED; more than is left → 409 VOUCHER_BALANCE. Task 540: with `appointmentId` the payment belongs to that visit (one the member may see, else 404).",
+        "operationId": "VouchersController_redeem",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "voucherId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amountGrosze": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000000
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "appointmentId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "amountGrosze"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftVoucherDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Zapłać bonem\": take a payment from what is left",
+        "tags": [
+          "gift-vouchers"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/uses/{useId}/undo": {
+      "post": {
+        "description": "Task 530. Owners and managers. What the payment took goes back to the voucher; the payment stays in the list, marked as undone. Undoing it again changes nothing. A cancelled voucher → 409 VOUCHER_CANCELLED.",
+        "operationId": "VouchersController_undoUse",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "voucherId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftVoucherDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Cofnij płatność\": undo a payment with the voucher noted by mistake",
+        "tags": [
+          "gift-vouchers"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/cancel": {
+      "post": {
+        "description": "Task 490. Owners and managers. It cannot be used afterwards; its payments stay.",
+        "operationId": "VouchersController_cancel",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "voucherId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftVoucher"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a gift voucher (sold by mistake, money returned)",
+        "tags": [
+          "gift-vouchers"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-voucher-settings": {
+      "get": {
+        "operationId": "VoucherOrdersController_settings",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftVoucherSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Sell in the app\": the switch and the amounts clients are offered",
+        "tags": [
+          "gift-vouchers"
+        ]
+      },
+      "put": {
+        "description": "Switching it off only stops new orders; the ones already waiting can still be paid. Amounts are whole units of the currency; a button may be outside the limits of a typed amount.",
+        "operationId": "VoucherOrdersController_saveSettings",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "presetsGrosze": {
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 100,
+                      "maximum": 10000000,
+                      "multipleOf": 100
+                    }
+                  },
+                  "minGrosze": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 10000000,
+                    "multipleOf": 100
+                  },
+                  "maxGrosze": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 10000000,
+                    "multipleOf": 100
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "presetsGrosze",
+                  "minGrosze",
+                  "maxGrosze"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftVoucherSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change \"Sell in the app\" (owner)",
+        "tags": [
+          "gift-vouchers"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-voucher-orders": {
+      "get": {
+        "description": "Owners, managers and staff with the right \"sellVouchers\". No code: the voucher does not exist until it is paid for.",
+        "operationId": "VoucherOrdersController_list",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftVoucherOrderList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Gift vouchers ordered in the app that wait for payment",
+        "tags": [
+          "gift-vouchers"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-voucher-orders/{orderId}/pay": {
+      "post": {
+        "description": "Makes the voucher (a usual sale at the till, in the day of the payment) and puts it into the buyer’s account; they get a push. Once: a second payment → 409 VOUCHER_ORDER_PAID, cancelled by the client → 409 VOUCHER_ORDER_CANCELLED, not paid in 14 days → 409 VOUCHER_ORDER_EXPIRED.",
+        "operationId": "VoucherOrdersController_pay",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "paymentMethod": {
+                    "type": "string",
+                    "enum": [
+                      "cash",
+                      "card",
+                      "blik"
+                    ]
+                  }
+                },
+                "required": [
+                  "paymentMethod"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftVoucherOrder"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The client paid for the ordered voucher",
+        "tags": [
+          "gift-vouchers"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/gift-voucher-payments": {
+      "get": {
+        "description": "Task 540. Oldest first, undone ones included (marked); the total leaves them out. A payment belongs to a visit when \"Zapłać bonem\" was given its appointmentId.",
+        "operationId": "VisitVouchersController_visitPayments",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitVoucherPayments"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Payments with gift vouchers for the visit (whoever sees the visit)",
+        "tags": [
+          "gift-vouchers"
+        ]
+      }
+    },
+    "/v1/public/locations/{slug}/gift-vouchers/{code}": {
+      "get": {
+        "description": "Task 536. Letter case, spaces and dashes do not matter. Unknown code or salon → 404. At most 20 checks an hour from one address (429 RATE_LIMITED).",
+        "operationId": "PublicVouchersController_get",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicGiftVoucher"
+                }
+              }
+            }
+          }
+        },
+        "summary": "\"Sprawdź bon\": what is left on a gift voucher, by its code",
+        "tags": [
+          "public"
+        ]
+      }
+    },
     "/v1/me/push-subscriptions/public-key": {
       "get": {
         "operationId": "PushController_publicKey",
@@ -21726,701 +22816,6 @@
         "summary": "Who changed what in the salon, newest first (owner only)",
         "tags": [
           "organizations"
-        ]
-      }
-    },
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers": {
-      "get": {
-        "description": "Task 490. Owners and managers. With what is left on the ones still to be used.",
-        "operationId": "VouchersController_list",
-        "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GiftVoucherList"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "The salon’s gift vouchers, newest first",
-        "tags": [
-          "gift-vouchers"
-        ]
-      },
-      "post": {
-        "description": "Task 490. Owners and managers. The code (8 letters and digits) is made by the server. A last day before today → 400 VOUCHER_DATE_PAST.",
-        "operationId": "VouchersController_create",
-        "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "amountGrosze": {
-                    "type": "integer",
-                    "minimum": 100,
-                    "maximum": 10000000
-                  },
-                  "validUntil": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "date",
-                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "recipient": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 80
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "note": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 200
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "paymentMethod": {
-                    "type": "string",
-                    "enum": [
-                      "cash",
-                      "card",
-                      "blik",
-                      "transfer",
-                      "other"
-                    ]
-                  }
-                },
-                "required": [
-                  "amountGrosze"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GiftVoucher"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "\"Nowy bon\": a gift voucher sold at the salon’s till",
-        "tags": [
-          "gift-vouchers"
-        ]
-      }
-    },
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/export.csv": {
-      "get": {
-        "description": "Task 494. Owners and managers. One line per voucher, oldest first — code, sold on, sold by, for whom, amount, used, left, valid until, status, note. Same file format as visits-csv.",
-        "operationId": "VouchersController_csv",
-        "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "locale",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "enum": [
-                "pl",
-                "uk",
-                "ru",
-                "en"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The CSV file",
-            "content": {
-              "text/csv": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "\"CSV bonów\": every gift voucher of the salon, for the accountant",
-        "tags": [
-          "gift-vouchers"
-        ]
-      }
-    },
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/uses.csv": {
-      "get": {
-        "description": "Task 533. Owners and managers. One line per payment, oldest first — date, time, voucher code, for whom, amount, paid for, taken by, the day it was undone (empty if not); task 543: the visit it paid for (date and time) and its specialist, empty for a payment at the till. Same file format as visits-csv.",
-        "operationId": "VouchersController_usesCsv",
-        "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "locale",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "enum": [
-                "pl",
-                "uk",
-                "ru",
-                "en"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The CSV file",
-            "content": {
-              "text/csv": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "\"CSV płatności bonami\": every payment with the salon’s gift vouchers",
-        "tags": [
-          "gift-vouchers"
-        ]
-      }
-    },
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/code/{code}": {
-      "get": {
-        "description": "Task 490. Everyone in the salon. Letter case, spaces and dashes do not matter. Unknown code → 404.",
-        "operationId": "VouchersController_byCode",
-        "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "code",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GiftVoucherDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "\"Sprawdź bon\": a voucher by the code the client shows, with its payments",
-        "tags": [
-          "gift-vouchers"
-        ]
-      }
-    },
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}": {
-      "get": {
-        "operationId": "VouchersController_get",
-        "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "voucherId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GiftVoucherDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "A gift voucher with its payments (everyone in the salon)",
-        "tags": [
-          "gift-vouchers"
-        ]
-      },
-      "patch": {
-        "description": "Task 498. Owners and managers. Not the amount. A field left out stays; null clears it. A last day before today → 400 VOUCHER_DATE_PAST; a cancelled voucher → 409 VOUCHER_CANCELLED.",
-        "operationId": "VouchersController_update",
-        "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "voucherId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "validUntil": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "date",
-                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "recipient": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 80
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "note": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 200
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "paymentMethod": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "cash",
-                          "card",
-                          "blik",
-                          "transfer",
-                          "other"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GiftVoucher"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "\"Zmień bon\": the last day, who it is for, the note",
-        "tags": [
-          "gift-vouchers"
-        ]
-      }
-    },
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/redeem": {
-      "post": {
-        "description": "Task 490. Everyone in the salon. In one step, so two payments at the same moment never use more than is left. Cancelled → 409 VOUCHER_CANCELLED; past its last day → 409 VOUCHER_EXPIRED; more than is left → 409 VOUCHER_BALANCE. Task 540: with `appointmentId` the payment belongs to that visit (one the member may see, else 404).",
-        "operationId": "VouchersController_redeem",
-        "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "voucherId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "amountGrosze": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 10000000
-                  },
-                  "note": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 120
-                  },
-                  "appointmentId": {
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                  }
-                },
-                "required": [
-                  "amountGrosze"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GiftVoucherDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "\"Zapłać bonem\": take a payment from what is left",
-        "tags": [
-          "gift-vouchers"
-        ]
-      }
-    },
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/uses/{useId}/undo": {
-      "post": {
-        "description": "Task 530. Owners and managers. What the payment took goes back to the voucher; the payment stays in the list, marked as undone. Undoing it again changes nothing. A cancelled voucher → 409 VOUCHER_CANCELLED.",
-        "operationId": "VouchersController_undoUse",
-        "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "voucherId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "useId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GiftVoucherDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "\"Cofnij płatność\": undo a payment with the voucher noted by mistake",
-        "tags": [
-          "gift-vouchers"
-        ]
-      }
-    },
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/cancel": {
-      "post": {
-        "description": "Task 490. Owners and managers. It cannot be used afterwards; its payments stay.",
-        "operationId": "VouchersController_cancel",
-        "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "voucherId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GiftVoucher"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Cancel a gift voucher (sold by mistake, money returned)",
-        "tags": [
-          "gift-vouchers"
-        ]
-      }
-    },
-    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/gift-voucher-payments": {
-      "get": {
-        "description": "Task 540. Oldest first, undone ones included (marked); the total leaves them out. A payment belongs to a visit when \"Zapłać bonem\" was given its appointmentId.",
-        "operationId": "VisitVouchersController_visitPayments",
-        "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "appointmentId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VisitVoucherPayments"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Payments with gift vouchers for the visit (whoever sees the visit)",
-        "tags": [
-          "gift-vouchers"
-        ]
-      }
-    },
-    "/v1/public/locations/{slug}/gift-vouchers/{code}": {
-      "get": {
-        "description": "Task 536. Letter case, spaces and dashes do not matter. Unknown code or salon → 404. At most 20 checks an hour from one address (429 RATE_LIMITED).",
-        "operationId": "PublicVouchersController_get",
-        "parameters": [
-          {
-            "name": "slug",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "code",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicGiftVoucher"
-                }
-              }
-            }
-          }
-        },
-        "summary": "\"Sprawdź bon\": what is left on a gift voucher, by its code",
-        "tags": [
-          "public"
         ]
       }
     },
@@ -28010,6 +28405,29 @@
                     "cancelled"
                   ]
                 },
+                "gift": {
+                  "nullable": true,
+                  "type": "object",
+                  "properties": {
+                    "to": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "from": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "to",
+                    "message",
+                    "from"
+                  ],
+                  "additionalProperties": false
+                },
                 "payments": {
                   "type": "array",
                   "items": {
@@ -28047,11 +28465,87 @@
                 "validUntil",
                 "soldDate",
                 "status",
+                "gift",
                 "payments"
               ],
               "additionalProperties": false
             },
             "description": "Gift vouchers in the client’s account, as in the \"Wallet\" of the app"
+          },
+          "voucherOrders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "salon": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The name the salon saw"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "waiting",
+                    "paid",
+                    "cancelled",
+                    "expired"
+                  ]
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "gift": {
+                  "nullable": true,
+                  "type": "object",
+                  "properties": {
+                    "to": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "from": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "to",
+                    "message",
+                    "from"
+                  ],
+                  "additionalProperties": false
+                },
+                "orderedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "salon",
+                "number",
+                "name",
+                "status",
+                "amountGrosze",
+                "currency",
+                "gift",
+                "orderedAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Gift vouchers I ordered in the app, paid or not"
           },
           "favorites": {
             "type": "array",
@@ -28300,6 +28794,7 @@
           "person",
           "salons",
           "vouchers",
+          "voucherOrders",
           "favorites",
           "basket",
           "orders",
@@ -29534,6 +30029,39 @@
                 "type": "string",
                 "description": "YYYY-MM-DD in the salon’s own time"
               },
+              "orderId": {
+                "nullable": true,
+                "description": "My order it was made from; null = not ordered by me",
+                "type": "string"
+              },
+              "gift": {
+                "nullable": true,
+                "description": "The card of a voucher ordered as a gift, for the buyer and whoever added it",
+                "type": "object",
+                "properties": {
+                  "to": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "from": {
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "to",
+                  "message",
+                  "from"
+                ],
+                "additionalProperties": false
+              },
+              "canGive": {
+                "type": "boolean",
+                "description": "I bought it as a gift and nobody else has added it: send the code"
+              },
               "uses": {
                 "type": "array",
                 "items": {
@@ -29579,6 +30107,9 @@
               "validUntil",
               "status",
               "soldDate",
+              "orderId",
+              "gift",
+              "canGive",
               "uses"
             ],
             "additionalProperties": false
@@ -29663,6 +30194,39 @@
                   "type": "string",
                   "description": "YYYY-MM-DD in the salon’s own time"
                 },
+                "orderId": {
+                  "nullable": true,
+                  "description": "My order it was made from; null = not ordered by me",
+                  "type": "string"
+                },
+                "gift": {
+                  "nullable": true,
+                  "description": "The card of a voucher ordered as a gift, for the buyer and whoever added it",
+                  "type": "object",
+                  "properties": {
+                    "to": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "from": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "to",
+                    "message",
+                    "from"
+                  ],
+                  "additionalProperties": false
+                },
+                "canGive": {
+                  "type": "boolean",
+                  "description": "I bought it as a gift and nobody else has added it: send the code"
+                },
                 "uses": {
                   "type": "array",
                   "items": {
@@ -29708,11 +30272,268 @@
                 "validUntil",
                 "status",
                 "soldDate",
+                "orderId",
+                "gift",
+                "canGive",
                 "uses"
               ],
               "additionalProperties": false
             },
             "description": "Those that may be used first, then newest"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "salonName": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Say it at the till"
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "To pay at the salon, in hundredths of the salon currency"
+                },
+                "currency": {
+                  "type": "string",
+                  "description": "ISO 4217"
+                },
+                "gift": {
+                  "nullable": true,
+                  "description": "null = for myself",
+                  "type": "object",
+                  "properties": {
+                    "to": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "from": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "to",
+                    "message",
+                    "from"
+                  ],
+                  "additionalProperties": false
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "waiting",
+                    "paid",
+                    "cancelled",
+                    "expired"
+                  ]
+                },
+                "createdDate": {
+                  "type": "string",
+                  "description": "YYYY-MM-DD in the salon’s own time"
+                },
+                "expiresDate": {
+                  "type": "string",
+                  "description": "Kept until this day, YYYY-MM-DD in the salon’s own time"
+                }
+              },
+              "required": [
+                "id",
+                "salonName",
+                "number",
+                "amountGrosze",
+                "currency",
+                "gift",
+                "status",
+                "createdDate",
+                "expiresDate"
+              ],
+              "additionalProperties": false
+            },
+            "description": "My orders waiting for payment, newest first"
+          }
+        },
+        "required": [
+          "items",
+          "orders"
+        ],
+        "additionalProperties": false
+      },
+      "ClientVoucherOrder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "salonName": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Say it at the till"
+          },
+          "amountGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "To pay at the salon, in hundredths of the salon currency"
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217"
+          },
+          "gift": {
+            "nullable": true,
+            "description": "null = for myself",
+            "type": "object",
+            "properties": {
+              "to": {
+                "type": "string"
+              },
+              "message": {
+                "nullable": true,
+                "type": "string"
+              },
+              "from": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "to",
+              "message",
+              "from"
+            ],
+            "additionalProperties": false
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "paid",
+              "cancelled",
+              "expired"
+            ]
+          },
+          "createdDate": {
+            "type": "string",
+            "description": "YYYY-MM-DD in the salon’s own time"
+          },
+          "expiresDate": {
+            "type": "string",
+            "description": "Kept until this day, YYYY-MM-DD in the salon’s own time"
+          }
+        },
+        "required": [
+          "id",
+          "salonName",
+          "number",
+          "amountGrosze",
+          "currency",
+          "gift",
+          "status",
+          "createdDate",
+          "expiresDate"
+        ],
+        "additionalProperties": false
+      },
+      "ClientVoucherSalonList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slug": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "city": {
+                  "type": "string"
+                },
+                "currency": {
+                  "type": "string",
+                  "description": "ISO 4217"
+                },
+                "visited": {
+                  "type": "boolean",
+                  "description": "true = I have been there; false = only a favourite"
+                },
+                "rating": {
+                  "nullable": true,
+                  "description": "Average stars; null = no reviews",
+                  "type": "number"
+                },
+                "offer": {
+                  "type": "object",
+                  "properties": {
+                    "presetsGrosze": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "An amount offered as a button, in hundredths of the salon currency"
+                      }
+                    },
+                    "minGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "The smallest amount to type, in hundredths of the salon currency"
+                    },
+                    "maxGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "The largest amount to type, in hundredths of the salon currency"
+                    },
+                    "validMonths": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "How long the voucher may be used, from the payment"
+                    }
+                  },
+                  "required": [
+                    "presetsGrosze",
+                    "minGrosze",
+                    "maxGrosze",
+                    "validMonths"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "slug",
+                "name",
+                "city",
+                "currency",
+                "visited",
+                "rating",
+                "offer"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Only salons I visited or marked as favourite that sell gift vouchers in the app"
           }
         },
         "required": [
@@ -31166,6 +31987,60 @@
             },
             "description": "Gift vouchers of this company in the client’s account in the app"
           },
+          "voucherOrders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "place": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "waiting",
+                    "paid",
+                    "cancelled",
+                    "expired"
+                  ]
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "gift": {
+                  "type": "boolean"
+                },
+                "orderedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "place",
+                "number",
+                "name",
+                "status",
+                "amountGrosze",
+                "currency",
+                "gift",
+                "orderedAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Gift vouchers the client ordered in the app; the card of a gift is theirs alone"
+          },
           "orders": {
             "type": "array",
             "items": {
@@ -31308,6 +32183,7 @@
           "visits",
           "loyalty",
           "vouchers",
+          "voucherOrders",
           "orders"
         ],
         "additionalProperties": false
@@ -32885,6 +33761,171 @@
           "vouchers",
           "activeBalanceGrosze",
           "expiringSoon"
+        ],
+        "additionalProperties": false
+      },
+      "GiftVoucherOrder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "What the client says at the till"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "amountGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "To take from the client, in hundredths of the salon currency"
+          },
+          "gift": {
+            "type": "boolean",
+            "description": "true = as a gift; who it is for and the wish stay with the client"
+          },
+          "date": {
+            "type": "string",
+            "description": "The day it was ordered, YYYY-MM-DD in the salon’s own time"
+          },
+          "time": {
+            "type": "string",
+            "description": "HH:MM in the salon’s own time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "paid",
+              "cancelled",
+              "expired"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "clientName",
+          "amountGrosze",
+          "gift",
+          "date",
+          "time",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "GiftVoucherOrderList": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "What the client says at the till"
+                },
+                "clientName": {
+                  "type": "string"
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "To take from the client, in hundredths of the salon currency"
+                },
+                "gift": {
+                  "type": "boolean",
+                  "description": "true = as a gift; who it is for and the wish stay with the client"
+                },
+                "date": {
+                  "type": "string",
+                  "description": "The day it was ordered, YYYY-MM-DD in the salon’s own time"
+                },
+                "time": {
+                  "type": "string",
+                  "description": "HH:MM in the salon’s own time"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "waiting",
+                    "paid",
+                    "cancelled",
+                    "expired"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "number",
+                "clientName",
+                "amountGrosze",
+                "gift",
+                "date",
+                "time",
+                "status"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Waiting for payment, newest first"
+          }
+        },
+        "required": [
+          "currency",
+          "orders"
+        ],
+        "additionalProperties": false
+      },
+      "GiftVoucherSettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Clients can order gift vouchers in the app; off by default"
+          },
+          "presetsGrosze": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "An amount offered as a button, in hundredths of the salon currency"
+            }
+          },
+          "minGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The smallest amount the client may type, in hundredths of the salon currency"
+          },
+          "maxGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The largest amount the client may type, in hundredths of the salon currency"
+          }
+        },
+        "required": [
+          "enabled",
+          "presetsGrosze",
+          "minGrosze",
+          "maxGrosze"
         ],
         "additionalProperties": false
       },
@@ -36301,6 +37342,9 @@
               },
               "manageSettings": {
                 "type": "boolean"
+              },
+              "sellVouchers": {
+                "type": "boolean"
               }
             },
             "additionalProperties": false,
@@ -36359,6 +37403,9 @@
               },
               "frontDesk": {
                 "type": "boolean"
+              },
+              "sellVouchers": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -36378,7 +37425,8 @@
               "manageTeam",
               "viewReports",
               "manageSettings",
-              "frontDesk"
+              "frontDesk",
+              "sellVouchers"
             ],
             "additionalProperties": false,
             "description": "Effective: override, else category, else default"
@@ -36517,6 +37565,9 @@
                 },
                 "manageSettings": {
                   "type": "boolean"
+                },
+                "sellVouchers": {
+                  "type": "boolean"
                 }
               },
               "additionalProperties": false,
@@ -36575,6 +37626,9 @@
                 },
                 "frontDesk": {
                   "type": "boolean"
+                },
+                "sellVouchers": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -36594,7 +37648,8 @@
                 "manageTeam",
                 "viewReports",
                 "manageSettings",
-                "frontDesk"
+                "frontDesk",
+                "sellVouchers"
               ],
               "additionalProperties": false,
               "description": "Effective: override, else category, else default"
@@ -36942,11 +37997,12 @@
               "shop.low_stock",
               "shop.order_new",
               "shop.order_cancelled",
+              "voucher.order_new",
               "appointment.awaiting_approval",
               "summary.monthly",
               "statement.monthly"
             ],
-            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
+            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
           },
           "appointmentId": {
             "nullable": true,
@@ -36979,7 +38035,7 @@
                 "type": "string"
               },
               "customerName": {
-                "description": "Appointment kinds only",
+                "description": "Appointment kinds; voucher.order_new: who ordered it",
                 "nullable": true,
                 "type": "string"
               },
@@ -37209,6 +38265,35 @@
                   "id",
                   "number",
                   "pickup"
+                ],
+                "additionalProperties": false
+              },
+              "voucherOrder": {
+                "description": "voucher.order_new: a gift voucher ordered in the client app, to be paid here",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "number": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "amountGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "currency": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "number",
+                  "amountGrosze",
+                  "currency"
                 ],
                 "additionalProperties": false
               },
@@ -37447,11 +38532,12 @@
                 "shop.low_stock",
                 "shop.order_new",
                 "shop.order_cancelled",
+                "voucher.order_new",
                 "appointment.awaiting_approval",
                 "summary.monthly",
                 "statement.monthly"
               ],
-              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
+              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
             },
             "appointmentId": {
               "nullable": true,
@@ -37484,7 +38570,7 @@
                   "type": "string"
                 },
                 "customerName": {
-                  "description": "Appointment kinds only",
+                  "description": "Appointment kinds; voucher.order_new: who ordered it",
                   "nullable": true,
                   "type": "string"
                 },
@@ -37714,6 +38800,35 @@
                     "id",
                     "number",
                     "pickup"
+                  ],
+                  "additionalProperties": false
+                },
+                "voucherOrder": {
+                  "description": "voucher.order_new: a gift voucher ordered in the client app, to be paid here",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "amountGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "currency": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "number",
+                    "amountGrosze",
+                    "currency"
                   ],
                   "additionalProperties": false
                 },
@@ -38219,6 +39334,9 @@
                   },
                   "frontDesk": {
                     "type": "boolean"
+                  },
+                  "sellVouchers": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -38238,7 +39356,8 @@
                   "manageTeam",
                   "viewReports",
                   "manageSettings",
-                  "frontDesk"
+                  "frontDesk",
+                  "sellVouchers"
                 ],
                 "additionalProperties": false
               }
@@ -40029,6 +41148,47 @@
             "description": "What the salon writes about itself",
             "type": "string"
           },
+          "voucherOffer": {
+            "nullable": true,
+            "description": "Gift vouchers a client can order in the app; null = not sold there",
+            "type": "object",
+            "properties": {
+              "presetsGrosze": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "An amount offered as a button, in hundredths of the salon currency"
+                }
+              },
+              "minGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The smallest amount to type, in hundredths of the salon currency"
+              },
+              "maxGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The largest amount to type, in hundredths of the salon currency"
+              },
+              "validMonths": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "How long the voucher may be used, from the payment"
+              }
+            },
+            "required": [
+              "presetsGrosze",
+              "minGrosze",
+              "maxGrosze",
+              "validMonths"
+            ],
+            "additionalProperties": false
+          },
           "openingHours": {
             "type": "array",
             "items": {
@@ -40450,6 +41610,7 @@
           "defaultLocale",
           "languages",
           "description",
+          "voucherOffer",
           "openingHours",
           "todayHours",
           "photos",

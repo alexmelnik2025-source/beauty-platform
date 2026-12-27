@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { responseSchema } from '../common/openapi';
+import { clientOrderSchema, giftCardSchema } from '../vouchers/voucher-orders.schemas';
 import { GIFT_VOUCHER_STATUSES, giftVoucherCodeSchema } from '../vouchers/vouchers.schemas';
 
 /**
@@ -33,6 +34,13 @@ const clientVoucherSchema = z.strictObject({
     .enum(GIFT_VOUCHER_STATUSES)
     .describe('As in "Sprawdź bon": active, used, expired or cancelled by the salon'),
   soldDate: z.string().describe('YYYY-MM-DD in the salon’s own time'),
+  orderId: z.string().nullable().describe('My order it was made from; null = not ordered by me'),
+  gift: giftCardSchema
+    .nullable()
+    .describe('The card of a voucher ordered as a gift, for the buyer and whoever added it'),
+  canGive: z
+    .boolean()
+    .describe('I bought it as a gift and nobody else has added it: send the code'),
   uses: z
     .array(
       z.strictObject({
@@ -53,6 +61,7 @@ export const clientVoucherListSchema = responseSchema(
   'ClientVoucherList',
   z.strictObject({
     items: z.array(clientVoucherSchema).describe('Those that may be used first, then newest'),
+    orders: z.array(clientOrderSchema).describe('My orders waiting for payment, newest first'),
   }),
 );
 export type ClientVoucherListResponse = z.infer<typeof clientVoucherListSchema>;
