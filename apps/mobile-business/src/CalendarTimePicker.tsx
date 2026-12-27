@@ -122,6 +122,46 @@ function Wheel({
     </View>
   );
 }
+/** The hour and minute wheels; a minute off the step stays on the list. */
+export function TimeWheels({
+  value,
+  step,
+  end,
+  label,
+  onChange,
+  t,
+}: {
+  value: string;
+  step: number;
+  end?: boolean;
+  label: string;
+  onChange: (value: string) => void;
+  t: Dictionary;
+}) {
+  const total = minutes(value),
+    hour = Math.floor(total / 60),
+    minute = total % 60;
+  const options = hour === 24 ? [0] : Array.from({ length: 60 / step }, (_, i) => i * step);
+  if (!options.includes(minute)) options.push(minute);
+  return (
+    <View style={{ flexDirection: 'row' }}>
+      <Wheel
+        field={label}
+        label={t.touch.hours}
+        values={Array.from({ length: end ? 25 : 24 }, (_, i) => i)}
+        value={hour}
+        onChange={(n) => onChange(clock(n * 60 + (n === 24 ? 0 : minute)))}
+      />
+      <Wheel
+        field={label}
+        label={t.touch.minutes}
+        values={options.sort((a, b) => a - b)}
+        value={minute}
+        onChange={(n) => onChange(clock(hour * 60 + n))}
+      />
+    </View>
+  );
+}
 export function CalendarTimePicker({
   value,
   step,
@@ -141,10 +181,8 @@ export function CalendarTimePicker({
 }) {
   const [open, setOpen] = useState(false);
   const { width } = useWindowDimensions();
-  const total = minutes(value),
-    hour = Math.floor(total / 60),
-    minute = total % 60;
   if (Platform.OS === 'web' && width >= 700) {
+    const total = minutes(value);
     const times = Array.from({ length: 1440 / step + (end ? 1 : 0) }, (_, i) => i * step);
     if (!times.includes(total)) times.push(total);
     return (
@@ -168,8 +206,6 @@ export function CalendarTimePicker({
       </View>
     );
   }
-  const options = hour === 24 ? [0] : Array.from({ length: 60 / step }, (_, i) => i * step);
-  if (!options.includes(minute)) options.push(minute);
   return (
     <View>
       <Button
@@ -180,22 +216,7 @@ export function CalendarTimePicker({
         onPress={() => setOpen(!open)}
       />
       {open && !disabled ? (
-        <View style={{ flexDirection: 'row' }}>
-          <Wheel
-            field={label}
-            label={t.touch.hours}
-            values={Array.from({ length: end ? 25 : 24 }, (_, i) => i)}
-            value={hour}
-            onChange={(n) => onChange(clock(n * 60 + (n === 24 ? 0 : minute)))}
-          />
-          <Wheel
-            field={label}
-            label={t.touch.minutes}
-            values={options.sort((a, b) => a - b)}
-            value={minute}
-            onChange={(n) => onChange(clock(hour * 60 + n))}
-          />
-        </View>
+        <TimeWheels value={value} step={step} end={end} label={label} onChange={onChange} t={t} />
       ) : null}
     </View>
   );

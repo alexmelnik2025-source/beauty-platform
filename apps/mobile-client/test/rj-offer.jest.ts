@@ -4,6 +4,7 @@ import { answerOffer, minutesLeft, offerTitle, windowLabel } from '../src/waitli
 import { createElement, type ReactElement } from 'react';
 import { WaitlistOfferCard } from '../src/screens/WaitlistOfferCard';
 import { pl } from '../src/locales/pl';
+import { DICTIONARIES } from '../src/i18n';
 
 jest.mock('react-native', () => ({ Text: 'span', View: 'div' }));
 jest.mock('../src/ui', () => ({
@@ -69,3 +70,51 @@ it('renders the offer and requests a phone only when the salon needs it', () => 
     jest.useRealTimers();
   }
 });
+
+it('keeps a booking confirmed elsewhere when declining a stale offer alongside another offer', async () => {
+  const api = new ClientApi('', { get: async () => null, set: async () => {} });
+  const other = { ...entry, id: 'other' };
+  const send = jest
+    .spyOn(api, 'respondToOffer')
+    .mockImplementation(async (id) =>
+      id === entry.id
+        ? { ...entry, status: 'booked', offer: null }
+        : { ...other, status: 'waiting', offer: null },
+    );
+  const results = await Promise.all(
+    [entry, other].map((item) => answerOffer(api, item, 'decline', '')),
+  );
+  expect(results).toEqual(['confirm', 'decline']);
+  expect(send.mock.calls).toEqual([
+    [entry.id, 'decline', undefined],
+    [other.id, 'decline', undefined],
+  ]);
+});
+
+it.each([
+  ['sq', 'Koha e mbetur: {min} min'],
+  ['ru', 'На подтверждение: {min} мин'],
+  ['uk', 'На підтвердження: {min} хв'],
+] satisfies [keyof typeof DICTIONARIES, string][])(
+  'shows the remaining confirmation time in %s',
+  (locale, label) => {
+    for (const minutes of [1, 2, 5]) {
+      jest.useFakeTimers().setSystemTime(Date.parse(expiresAt) - minutes * 60_000);
+      try {
+        const html = renderToStaticMarkup(
+          createElement(WaitlistOfferCard, {
+            entry,
+            api: new ClientApi('', { get: async () => null, set: async () => {} }),
+            t: DICTIONARIES[locale],
+            locale,
+            onResult: jest.fn(),
+            onSessionEnded: jest.fn(),
+          }),
+        );
+        expect(html).toContain(label.replace('{min}', String(minutes)));
+      } finally {
+        jest.useRealTimers();
+      }
+    }
+  },
+);

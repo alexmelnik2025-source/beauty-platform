@@ -63,7 +63,7 @@ import {
   Pressable,
 } from '../ui';
 import { ClientBonusSection } from './ClientBonusSection';
-import { ClientContactsFields } from './ClientContactsFields';
+import { ClientContactsFields, useClientLayout } from './ClientContactsFields';
 import { csvTools } from './csvTools';
 import { eraseErrorText, shareExport } from '../clientPrivacy';
 import type { SalonChoice } from './SalonsScreen';
@@ -186,9 +186,11 @@ export function ClientScreen(props: {
   initialClient?: Pick<CustomerDetail, 'name' | 'version'>;
   reads?: Reads;
   onWrite?: () => void;
+  onErased?: () => void;
   onBack: () => void;
 }) {
   const { api, t, salon, id, onBack } = props;
+  const { stacked, measure } = useClientLayout(20);
   const c = t.clients;
   const [client, setClient] = useState<CustomerDetail | null>(null);
   const retryDetail = useRef<(() => void) | null>(null);
@@ -214,6 +216,19 @@ export function ClientScreen(props: {
   /** Task 333: the name, phone, email and language being changed, and what to fix. */
   const [contacts, setContacts] = useFormDraft<ContactsForm | null>(`client.${id}.contacts`, null);
   const clearClientDrafts = useClearFormDraft(`client.${id}.`);
+  const erased = useRef(false);
+  const notifyErased = useCallback(() => {
+    if (erased.current) return;
+    erased.current = true;
+    props.onErased?.();
+  }, [props.onErased]);
+  // Another device may have erased this client since the draft was saved.
+  useEffect(() => {
+    if (client?.anonymizedAt) {
+      clearClientDrafts();
+      notifyErased();
+    }
+  }, [client?.anonymizedAt, clearClientDrafts, notifyErased]);
   const [contactsError, setContactsError] = useState('');
   const [contactsProblem, setContactsProblem] = useState<ClientProblem | null>(null);
   const [duplicate, setDuplicate] = useState<ReturnType<typeof existingClient>>(null);
@@ -469,8 +484,9 @@ export function ClientScreen(props: {
     setPrivacyNote(null);
     try {
       const result = await api.anonymizeCustomer(salon.orgId, id, client.version);
-      if (!mounted.current) return;
       clearClientDrafts();
+      notifyErased();
+      if (!mounted.current) return;
       setClient(null);
       setError('');
       setInfo(fill(t.clientPrivacy.erased, { n: String(result.visitsKept) }));
@@ -607,11 +623,13 @@ export function ClientScreen(props: {
     <ScrollView contentContainerStyle={styles.screen}>
       <View style={styles.row}>{back}</View>
       <Card>
-        <View style={styles.identity}>
+        <View style={[styles.identity, stacked && styles.stacked]}>
           <View style={styles.avatar}>
-            <Text style={styles.initials}>{clientInitials(client.name)}</Text>
+            <Text onLayout={measure} style={styles.initials}>
+              {clientInitials(client.name)}
+            </Text>
           </View>
-          <View style={styles.identityText}>
+          <View style={[styles.identityText, stacked && styles.fullDetails]}>
             <Heading>{client.name}</Heading>
             {client.summary.lastVisitAt && (
               <Text style={styles.small}>
@@ -886,7 +904,7 @@ export function ClientScreen(props: {
         <Text style={styles.label}>{c.note}</Text>
         {!notesVisible ? (
           <Text style={styles.muted}>{c.notesHidden}</Text>
-        ) : editing ? (
+        ) : editing && !client.anonymizedAt ? (
           <View style={styles.form}>
             <TextInput
               accessibilityLabel={c.note}
@@ -1210,6 +1228,8 @@ export const ClientHistory = memo(function ClientHistory({
   const byVisit = useMemo(() => {
     const groups = new Map<string, Purchase[]>();
     for (const purchase of products.purchases) {
+      // Bought over the counter, not at a visit.
+      if (!purchase.appointmentId) continue;
       const group = groups.get(purchase.appointmentId);
       if (group) group.push(purchase);
       else groups.set(purchase.appointmentId, [purchase]);
@@ -1260,7 +1280,7 @@ export const ClientHistory = memo(function ClientHistory({
             more={t.navigation.more}
             renderRow={(p, i) => (
               <PurchaseRow
-                key={p.appointmentId + '-' + i}
+                key={`${p.appointmentId}-${i}`}
                 p={p}
                 t={t}
                 locale={locale}
@@ -1356,6 +1376,8 @@ const styles = StyleSheet.create({
   ruleOption: { minHeight: 44, paddingVertical: 7, justifyContent: 'center', gap: 3 },
   screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 12 },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start' },
+  fullDetails: { flex: 0, alignSelf: 'stretch' },
   identityText: { flex: 1, minWidth: 0, gap: 4 },
   avatar: {
     minWidth: 56,

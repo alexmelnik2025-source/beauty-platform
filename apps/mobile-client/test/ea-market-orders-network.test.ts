@@ -204,3 +204,19 @@ it('offers a shipping retry, ignores the closed request and accepts only the new
   await tick();
   expect(update).not.toHaveBeenCalledWith([order]);
 });
+
+it('offers guest refresh only while a salon has an active order with a status token', () => {
+  const cancelled = { ...order, status: 'cancelled', statusToken: 'one' };
+  const second = { ...order, id: 'b', locationId: 'other', statusToken: 'two' };
+  vi.mocked(useState).mockReturnValueOnce([[cancelled, second], update]);
+  const mixed = useMarketOrders(false, t);
+  expect(mixed.count).toBe(1);
+  expect(mixed.refresh).toBeDefined();
+  vi.mocked(useState).mockReturnValueOnce([
+    [cancelled, { ...second, status: 'delivered' }],
+    update,
+  ]);
+  const closed = useMarketOrders(false, t);
+  expect(closed.count).toBe(0);
+  expect(closed.refresh).toBeUndefined();
+});

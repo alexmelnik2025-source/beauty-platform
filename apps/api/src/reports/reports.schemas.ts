@@ -70,11 +70,32 @@ export const tillMovementSchema = z.object({
 
 export type TillMovementInput = z.infer<typeof tillMovementSchema>;
 
-const percentSchema = z
+export const percentSchema = z
   .number()
   .min(0)
   .max(100)
   .refine((v) => Math.abs(v * 10 - Math.round(v * 10)) < 1e-9, 'at most one decimal place');
+
+export const ratePlanSchema = z.strictObject({
+  wholeMonth: z.boolean(),
+  steps: z
+    .array(
+      z.strictObject({
+        fromGrosze: z.number().int().min(0).max(2147483647),
+        percent: percentSchema,
+      }),
+    )
+    .min(2)
+    .refine(
+      (steps) =>
+        steps.every((step, i) =>
+          i === 0
+            ? step.fromGrosze === 0
+            : step.fromGrosze > steps[i - 1]!.fromGrosze && step.percent > steps[i - 1]!.percent,
+        ),
+      'Start at zero and increase both revenue and percent',
+    ),
+});
 
 /**
  * Task 373: the specialist's commission in percent, at most one decimal place (45 or 45.5);
@@ -92,3 +113,44 @@ export const staffCommissionSchema = z
   );
 
 export type StaffCommissionInput = z.infer<typeof staffCommissionSchema>;
+
+export const rateChangeSchema = z.union([
+  z.strictObject({ ratePlan: ratePlanSchema }),
+  staffCommissionSchema.strict(),
+]);
+export type RateChange = StaffCommissionInput & { ratePlan?: z.infer<typeof ratePlanSchema> };
+
+const fixedRule = z.strictObject({ commissionPercent: percentSchema });
+const planRule = z.strictObject({ ratePlan: ratePlanSchema });
+const productRule = z.strictObject({ productCommissionPercent: percentSchema });
+const servicesBefore = z.union([
+  z.strictObject({ commissionPercent: percentSchema.nullable() }),
+  planRule,
+]);
+/** Far above any salon's team; keeps the one transaction short. */
+export const MAX_SHARED_RULE_STAFF = 200;
+const people = <T extends z.ZodType>(before: T) =>
+  z
+    .array(
+      z.strictObject({
+        staffId: z.uuid().transform((id) => id.toLowerCase()),
+        before,
+      }),
+    )
+    .min(1)
+    .max(MAX_SHARED_RULE_STAFF)
+    .refine(
+      (staff) => new Set(staff.map((s) => s.staffId)).size === staff.length,
+      'Name each specialist once',
+    );
+
+/**
+ * One rule for several specialists: of services, or of products sold. `before` is the rule the
+ * owner was shown for each of them, so that a newer one is never overwritten unseen.
+ */
+export const sharedRuleSchema = z.union([
+  z.strictObject({ rule: z.union([fixedRule, planRule]), staff: people(servicesBefore) }),
+  z.strictObject({ rule: productRule, staff: people(productRule) }),
+]);
+export type SharedRuleInput = z.infer<typeof sharedRuleSchema>;
+export const dayMoneyQuery = tillCloseQuerySchema.extend({ withSteps: z.literal('1').optional() });

@@ -1,9 +1,11 @@
+import { money } from '../loyalty';
+import { currencySign } from '../money';
 import { simpleShopWords } from './simpleShopWords';
 import { useScreenLifetime } from './HistoryScreen';
 import { matchesSettings, useInlineError } from './SalonDraft';
 import { OfflineError } from '../network';
 import { useContext, useRef, useState } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { Switch, Text, View, useWindowDimensions } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type Location } from '../api';
 import { errorText } from '../errors';
 import { FieldError, FormField } from '../formFields';
@@ -34,6 +36,12 @@ export function shippingSwitchState(confirmed: boolean, draft: boolean | null, f
   };
 }
 
+function amountText(amount: number | null | undefined, saved?: string) {
+  if (amount == null) return '';
+  if (saved !== undefined && shippingAmount(saved) === amount) return saved;
+  return money(amount);
+}
+
 export function ShippingSettingsCard({
   locale,
   api,
@@ -54,15 +62,20 @@ export function ShippingSettingsCard({
   t: Dictionary;
 }) {
   const s = t.shipping;
+  const { fontScale } = useWindowDimensions();
   const words = simpleShopWords[locale];
   const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
   const [draft, setDraft] = useState<boolean | null>(null);
   const [expanded, setExpanded] = useState(true);
-  const [price, setPrice] = useState(String((location.shippingPriceGrosze ?? 0) / 100));
-  const [threshold, setThreshold] = useState(
-    location.freeShippingFromGrosze == null ? '' : String(location.freeShippingFromGrosze / 100),
-  );
-  const [note, setNote] = useState(location.shippingNote ?? '');
+  // Keep only local edits so a version refresh updates the other fields before retry.
+  const [priceDraft, setPrice] = useState<string>();
+  const [thresholdDraft, setThreshold] = useState<string>();
+  const [noteDraft, setNote] = useState<string>();
+  const [savedAmounts, setSavedAmounts] = useState<{ price: string; threshold: string }>();
+  const price = priceDraft ?? amountText(location.shippingPriceGrosze ?? 0, savedAmounts?.price);
+  const threshold =
+    thresholdDraft ?? amountText(location.freeShippingFromGrosze, savedAmounts?.threshold);
+  const note = noteDraft ?? location.shippingNote ?? '';
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -132,6 +145,12 @@ export function ShippingSettingsCard({
         : await api.updateLocation(salon.orgId, salon.locationId, base.version, changes);
       if (signal.aborted) return;
       setDraft(null);
+      if (enabled) {
+        setSavedAmounts({ price, threshold });
+        setPrice(undefined);
+        setThreshold(undefined);
+        setNote(undefined);
+      }
       // A partial PATCH response can omit the fulfillment modes we just saved.
       onSaved({
         ...base,
@@ -154,9 +173,16 @@ export function ShippingSettingsCard({
   }
   return (
     <>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
         <Pressable
-          style={{ flex: 1, minHeight: 48, justifyContent: 'center' }}
+          style={{
+            flexGrow: 1,
+            flexBasis: fontScale >= 1.5 ? '100%' : 0,
+            minWidth: 'auto',
+            maxWidth: '100%',
+            minHeight: 48,
+            justifyContent: 'center',
+          }}
           accessibilityRole={enabled ? 'button' : 'header'}
           accessibilityLabel={s.title}
           accessibilityState={{ expanded: enabled ? showDetails : undefined }}
@@ -194,10 +220,15 @@ export function ShippingSettingsCard({
         <>
           {(
             [
-              ['shippingPriceGrosze', s.price + ' (' + salon.currency + ')', price, setPrice],
+              [
+                'shippingPriceGrosze',
+                s.price + ' (' + currencySign(salon.currency) + ')',
+                price,
+                setPrice,
+              ],
               [
                 'freeShippingFromGrosze',
-                s.threshold + ' (' + salon.currency + ')',
+                s.threshold + ' (' + currencySign(salon.currency) + ')',
                 threshold,
                 setThreshold,
               ],

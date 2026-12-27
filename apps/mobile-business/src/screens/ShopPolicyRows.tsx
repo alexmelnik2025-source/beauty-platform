@@ -7,6 +7,7 @@ import {
   Switch,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import {
   ApiError,
@@ -45,6 +46,7 @@ export function ShopPolicyRows({
   onRefresh: () => void;
 }) {
   const confirmedDays = location.shopReservationDays ?? 14;
+  const { fontScale } = useWindowDimensions();
   const w = shopPolicyWords[locale];
   const lifetime = useScreenLifetime(salon);
   const [sheet, setSheet] = useState<'days' | 'stock' | null>(null);
@@ -89,7 +91,14 @@ export function ShopPolicyRows({
   }
   function label(title: string, hint: string) {
     return (
-      <View style={{ flex: 1 }}>
+      <View
+        style={{
+          flexGrow: 1,
+          flexBasis: fontScale >= 1.5 ? '100%' : 0,
+          minWidth: 'auto',
+          maxWidth: '100%',
+        }}
+      >
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.muted}>{hint}</Text>
       </View>
@@ -112,7 +121,7 @@ export function ShopPolicyRows({
       ).map(([id, title, hint, value]) => (
         <Pressable
           key={id}
-          style={styles.row}
+          style={[styles.row, { flexWrap: 'wrap' }]}
           accessibilityRole="button"
           accessibilityLabel={[title, hint, value].join(', ')}
           disabled={disabled}
@@ -127,7 +136,7 @@ export function ShopPolicyRows({
           <Text style={{ ...styles.muted, fontSize: 16, maxWidth: '40%' }}>{value} ›</Text>
         </Pressable>
       ))}
-      <View style={styles.row}>
+      <View style={[styles.row, { flexWrap: 'wrap' }]}>
         {label(w.pause, w.reason)}
         <Switch
           trackColor={{ true: colors.accent, false: colors.line }}

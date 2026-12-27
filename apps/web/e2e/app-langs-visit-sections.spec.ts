@@ -13,6 +13,7 @@ import { ru } from '../../mobile-business/src/locales/ru';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const ownerName = 'Alexandra Konstantynopolitańczykowianeczka-Wojciechowska';
 const customerWithoutCoupons = 'Anna Nowak';
@@ -160,7 +161,7 @@ for (const [locale, t] of [
     test('visit sections at 130% text size', async ({ page, request }) => {
       const visit = await createVisits(request);
       const money = (grosze: number) =>
-        new Intl.NumberFormat(locale, { style: 'currency', currency: 'PLN' }).format(grosze / 100);
+        new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(grosze / 100);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const w = t.waitlist;
       const c = t.visit.coupons;
@@ -296,7 +297,7 @@ for (const [locale, t] of [
         await expect(hand).toHaveCount(0);
 
         const vouchers = page.getByTestId('visit-vouchers');
-        await button(v.visitOpen).click();
+        await visitCheckout(page, locale.split('-')[0] as 'en' | 'uk' | 'ru').openVoucher();
         await expect(vouchers.getByText(v.noUses)).toBeVisible();
         const voucherCode = vouchers.getByRole('textbox', { name: v.code });
         const amount = vouchers.getByRole('textbox', { name: v.payAmount });

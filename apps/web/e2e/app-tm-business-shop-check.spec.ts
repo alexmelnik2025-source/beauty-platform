@@ -1,3 +1,4 @@
+import { saleSheet } from './sale-sheet';
 import { openImport, backToSettings } from './product-import';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, LOCALES } from '../../mobile-business/src/i18n';
@@ -7,6 +8,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { visitCheckout } from './visit-checkout';
 
 const url = useAuditPreview();
 const base = '**' + auditBase;
@@ -65,8 +67,9 @@ for (const locale of LOCALES)
         await reply(path, visit);
         await reply(path + '/reservations', { reservations: [], toHandGrosze: 0 });
         await reply(path + '/products', { sales: [], totalGrosze: 0 });
+        // The visit reads the sales first, then the checkout does.
         await page.route(path + '/products', (r) => r.fulfill({ status: 503, json: {} }), {
-          times: 1,
+          times: 2,
         });
         await reply(base + '/products', {
           products: [
@@ -84,13 +87,17 @@ for (const locale of LOCALES)
         await page.goto(url());
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
         await page.getByRole('button', { name: /Ewa · Cut/ }).click();
+        await visitCheckout(page, locale).openProducts();
         const sales = page.getByTestId('visit-products');
         await expect(sales.getByRole('alert')).toHaveText(t.error.generic);
         await doublePress(sales.getByRole('button', { name: t.retry + ': ' + t.products.sold }));
-        const code = sales.getByRole('textbox', { name: t.products.saleByCode });
-        await code.fill('TM-12345');
-        await code.press('Enter');
-        await expect(code).toHaveAccessibleDescription('! ' + t.products.outOfStock);
+        const picker = saleSheet(page, locale);
+        await picker.open.click();
+        await picker.search.fill('TM-12345');
+        await picker.search.press('Enter');
+        await expect(picker.sheet.getByRole('alert')).toHaveText(t.products.outOfStock);
+        await layout(page, picker.sheet);
+        await picker.close.click();
         await layout(page, sales);
       });
       for (const role of ['owner', 'manager', 'staff'] as const)

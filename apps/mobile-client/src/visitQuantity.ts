@@ -1,6 +1,11 @@
 import { ApiError, type ClientApi, type VisitProducts } from './api';
 import { withNetworkTimeout } from './withNetworkTimeout';
 
+/** What changing the products needs: a signed-in client's visit or the one behind a token. */
+export type VisitProductsApi = Pick<
+  ClientApi,
+  'visitProducts' | 'reserveProduct' | 'unreserveProduct'
+>;
 type Reservation = VisitProducts['reservations'][number];
 
 export function visitRows(items: Reservation[]) {
@@ -24,7 +29,7 @@ const reserved = (data: VisitProducts, id: string) =>
 
 // Only cancel the original IDs, even if a retry follows another addition.
 export async function removeReservations(
-  api: ClientApi,
+  api: VisitProductsApi,
   visitId: string,
   data: VisitProducts,
   ids: string[],
@@ -53,7 +58,7 @@ export function quantityChange(before: VisitProducts, productId: string, directi
   function done(data: VisitProducts) {
     return target ? !reserved(data, target.id) : !!created(data);
   }
-  async function apply(api: ClientApi, visitId: string, data: VisitProducts) {
+  async function apply(api: VisitProductsApi, visitId: string, data: VisitProducts) {
     if (done(data) || !data.canChange || (direction === -1 && !target)) return data;
     // Secure a smaller legacy reservation first. A failed POST must leave the original intact.
     if (quantity && !created(data)) {
@@ -83,7 +88,7 @@ export function quantityChange(before: VisitProducts, productId: string, directi
   // A timeout ends the wait, not the write. A retry can observe the completed
   // change on the server or join the same request, but cannot race a second POST.
   let pending: Promise<VisitProducts> | undefined;
-  function run(api: ClientApi, visitId: string, data: VisitProducts) {
+  function run(api: VisitProductsApi, visitId: string, data: VisitProducts) {
     if (done(data)) return Promise.resolve(data);
     pending ??= apply(api, visitId, data).finally(() => {
       pending = undefined;

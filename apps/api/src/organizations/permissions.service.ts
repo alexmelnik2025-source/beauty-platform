@@ -1,12 +1,14 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditService } from '../common/audit.service';
-import { AppException, notFound } from '../common/app-exception';
+import { AppException, forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import type { Membership, Prisma, StaffCategory, User } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   accessLevel,
+  OWNER_GRANT_KEYS,
+  OWNER_GRANTS,
   membershipPermissions,
   overrideMapSchema,
   PERMISSION_KEYS,
@@ -39,7 +41,8 @@ export const setMemberPermissionsSchema = z.object({
   staffCategoryId: z.uuid().nullable(),
   /**
    * Personal exceptions and the sections of a "Specjalista Pro"; replaces the whole map.
-   * A missing key means "as in the category" (a section: off).
+   * A missing key means "as in the category" (a section: off), but a right only the owner gives
+   * (`sellVouchers`) stays as it was.
    */
   overrides: overrideMapSchema.default({}),
 });
@@ -207,12 +210,11 @@ export class PermissionsService {
       include: { locations: { select: { locationId: true } } },
     });
     if (!member) throw notFound('Member');
-    // A manager sets the levels of the people of their own locations (as in the member list).
-    if (
-      m.role === 'manager' &&
-      !member.locations.some((l) => m.locationIds.includes(l.locationId))
-    ) {
-      throw notFound('Member');
+    if (m.role === 'manager') {
+      // A shared member is visible, but a change would affect every assigned location.
+      const own = member.locations.filter((l) => m.locationIds.includes(l.locationId));
+      if (!own.length) throw notFound('Member');
+      if (own.length !== member.locations.length) throw forbidden();
     }
     if (member.role !== 'staff') {
       throw new AppException(
@@ -222,6 +224,14 @@ export class PermissionsService {
       );
     }
     if (input.staffCategoryId) await this.findCategory(m, input.staffCategoryId);
+    // `version` below refuses the save when these were changed after this read.
+    const overrides = { ...input.overrides };
+    const saved = readPermissionMap(member.permissionOverrides);
+    for (const key of OWNER_GRANT_KEYS) {
+      const before = saved[key] ?? OWNER_GRANTS[key];
+      if (m.role !== 'owner' && (overrides[key] ?? before) !== before) throw forbidden();
+      if (overrides[key] === undefined && saved[key] !== undefined) overrides[key] = saved[key];
+    }
 
     await this.prisma.$transaction(async (tx) => {
       const result = await tx.membership.updateMany({
@@ -229,7 +239,7 @@ export class PermissionsService {
         data: {
           ...(input.access ? { staffAccess: input.access } : {}),
           staffCategoryId: input.staffCategoryId,
-          permissionOverrides: input.overrides as Prisma.InputJsonValue,
+          permissionOverrides: overrides as Prisma.InputJsonValue,
           version: { increment: 1 },
         },
       });
@@ -237,7 +247,7 @@ export class PermissionsService {
       await this.record(tx, m, actorUserId, 'membership.permissions_changed', membershipId, {
         ...(input.access ? { access: input.access } : {}),
         staffCategoryId: input.staffCategoryId,
-        overrides: input.overrides,
+        overrides,
       });
     });
     const updated = await this.prisma.membership.findUniqueOrThrow({

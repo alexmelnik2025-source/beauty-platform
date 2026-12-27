@@ -8,6 +8,7 @@ import {
   scaleAuditText,
   useAuditPreview,
 } from './audit-business';
+import { openDay } from './mobile-app';
 
 const auditUrl = useAuditPreview();
 
@@ -131,7 +132,7 @@ for (const locale of LOCALES) {
         const choice = button(page, studio.name);
         await expect(choice).toHaveAccessibleDescription(new RegExp(t.salons.role[role]));
         await expectAuditTextFits(choice);
-        await choice.dblclick();
+        await openDay(page, () => choice.dblclick());
         const more = page.getByRole('tab', { name: t.navigation.more, exact: true });
         await more.click();
         await page.route('**' + auditBase + '/staff', (route) => route.abort(), { times: 1 });

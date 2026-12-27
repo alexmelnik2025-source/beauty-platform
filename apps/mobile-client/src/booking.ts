@@ -8,10 +8,10 @@ import { normalizePhone } from './phone';
  * as the web booking page. No React Native here — tested in Vitest (test/booking.test.ts).
  */
 
-export const BOOKING_STEPS = ['staff', 'time', 'details', 'summary'] as const;
-
-export function bookingProgress(step: BookingStep | 'summary') {
-  return BOOKING_STEPS.map((key) => ({ key, current: key === step }));
+/** Only the steps this client goes through: "Step 2 of 4" counts nothing they never see. */
+export function bookingSteps(shown: { staff: boolean; details: boolean; wishes: boolean }) {
+  const steps = ['staff', 'time', 'details', 'wishes', 'summary'] as const;
+  return steps.filter((key) => key === 'time' || key === 'summary' || shown[key]);
 }
 
 export type BookingStep = 'service' | 'staff' | 'time' | 'details' | 'code' | 'done';

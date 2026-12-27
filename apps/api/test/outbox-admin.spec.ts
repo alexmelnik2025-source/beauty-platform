@@ -169,6 +169,9 @@ describe('failed emails: monitoring and manual retry', () => {
     await ctx.http().get('/v1/admin/outbox').set(owner.auth).expect(404);
     await ctx.http().post('/v1/admin/outbox/retry').set(owner.auth).send({ all: true }).expect(404);
     await ctx.http().get('/v1/admin/outbox').expect(401);
+    await ctx.http().get('/v1/admin/outbox/failed').expect(401);
+    await ctx.http().get('/v1/admin/outbox/failed').set(owner.auth).expect(404);
+    await ctx.http().post('/v1/admin/outbox/retry').send({ all: true }).expect(401);
     const me = await ctx.http().get('/v1/me').set(admin.auth).expect(200);
     expect(me.body.isPlatformAdmin).toBe(true);
     const ownerMe = await ctx.http().get('/v1/me').set(owner.auth).expect(200);

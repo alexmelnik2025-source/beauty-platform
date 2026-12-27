@@ -29,7 +29,9 @@ for (const width of [320, 390]) {
     await page.route(path, (r) => r.fulfill({ json: { products: [wax, oil], sold30Days: [] } }));
     await page.route(path + '/stocktake', (r) => {
       counts++;
-      expect(r.request().postDataJSON().counts).toEqual([{ productId: 'wax', quantity: 5 }]);
+      expect(r.request().postDataJSON().counts).toEqual([
+        { productId: 'wax', quantity: 5, expectedQuantity: 3 },
+      ]);
       wax.stockQuantity = 5;
       return r.abort('connectionreset');
     });

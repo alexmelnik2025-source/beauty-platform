@@ -9,7 +9,7 @@ import { api, apiResponse } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { addDays, formatDay, formatPrice, todayIn } from '@/lib/time';
 import type { SalonReport } from '@/lib/types';
-import { Commissions } from './Commissions';
+import { Commissions, useCommissionEditor } from './Commissions';
 
 type Period = 'today' | 'thisMonth' | 'lastMonth' | 'last30' | 'thisYear' | 'custom';
 /** RP (08.12): the presets in the order of the tabs. */
@@ -93,6 +93,12 @@ const CHANNEL_LABELS: Record<
 };
 
 export default function ReportsPage() {
+  const { orgId, location, me, role } = useSession();
+  return <Reports key={[orgId, location.id, me.user.id, role].join('/')} />;
+}
+
+function Reports() {
+  const editor = useCommissionEditor();
   const { t, locale } = useI18n();
   const channelLabel = (key: string): string => {
     const label = CHANNEL_LABELS[key];
@@ -106,7 +112,7 @@ export default function ReportsPage() {
   const today = todayIn(tz);
   const [period, setPeriod] = useState<Period>('thisMonth');
   const [custom, setCustom] = useState(() => rangeOf('thisMonth', today));
-  const [report, setReport] = useState<SalonReport | null>(null);
+  const [loaded, setLoaded] = useState<{ url: string; report: SalonReport } | null>(null);
   const [error, setError] = useState('');
   const [downloading, setDownloading] = useState(false);
   /** Task 374: read the report again after a commission is saved. */
@@ -147,19 +153,20 @@ export default function ReportsPage() {
     return () => document.documentElement.classList.remove('print-report');
   }, []);
 
+  const url = `/v1/organizations/${session.orgId}/locations/${session.location.id}/reports?from=${range.from}&to=${range.to}&granularity=${granularity}`;
+  const report = !invalid && loaded?.url === url ? loaded.report : null;
+
   useEffect(() => {
     if (invalid) return;
     let live = true;
     setError('');
-    api<SalonReport>(
-      `/v1/organizations/${session.orgId}/locations/${session.location.id}/reports?from=${range.from}&to=${range.to}&granularity=${granularity}`,
-    )
-      .then((r) => live && setReport(r))
+    api<SalonReport>(url)
+      .then((report) => live && setLoaded({ url, report }))
       .catch((err: unknown) => live && setError(errorText(t, err)));
     return () => {
       live = false;
     };
-  }, [session.orgId, session.location.id, range.from, range.to, granularity, invalid, t, reloads]);
+  }, [url, invalid, t, reloads]);
 
   /**
    * Task 30: every visit of the period as a CSV file the accountant opens in Excel.
@@ -178,7 +185,6 @@ export default function ReportsPage() {
 
   async function downloadCsv(file: CsvFile = 'visits') {
     setDownloading(true);
-    setError('');
     setCsvError(null);
     try {
       const res = await apiResponse(
@@ -355,7 +361,10 @@ export default function ReportsPage() {
           ) : null}
         </div>
       </div>
-      <div className="page report-sheet">
+      <div
+        className="page report-sheet"
+        style={{ gridTemplateColumns: 'minmax(0, 1fr)', overflowWrap: 'anywhere' }}
+      >
         {report ? (
           <h2 className="print-only" data-testid="report-print-title">
             {t.reports.title} · {report.location.name}
@@ -593,9 +602,12 @@ export default function ReportsPage() {
                           n: String(p.servicesCount),
                           revenue: money(p.revenueGrosze),
                           commission:
-                            p.commissionPercent === null
-                              ? t.reports.commissionNone
-                              : `${percentText(p.commissionPercent)} = ${money(p.commissionGrosze)}`,
+                            // No percent beside an amount that steps by monthly revenue gave.
+                            p.commissionPercent !== null
+                              ? `${percentText(p.commissionPercent)} = ${money(p.commissionGrosze)}`
+                              : p.commissionGrosze
+                                ? money(p.commissionGrosze)
+                                : t.reports.commissionNone,
                           tips: money(p.tipsGrosze),
                         })}
                         {/* Owner 08.12.2026: the commission on the products sold at the visits. */}
@@ -708,7 +720,7 @@ export default function ReportsPage() {
               </section>
             ) : null}
 
-            {report.payments.length > 0 || report.bonusPayment ? (
+            {report.payments.length > 0 || report.bonusPayment || report.counterSales ? (
               <section className="section" data-testid="report-payments">
                 <h2>{t.reports.payments}</h2>
                 <ol className="report-days">
@@ -754,6 +766,14 @@ export default function ReportsPage() {
                       </li>
                     );
                   })}
+                  {report.counterSales?.payments.map((p) => (
+                    <li key={`counter-${p.method}`}>
+                      <span className="small">
+                        {t.reports.counterSale} · {t.appointment.paymentMethods[p.method]}
+                      </span>
+                      <span className="small">{money(p.amountGrosze)}</span>
+                    </li>
+                  ))}
                 </ol>
                 <p className="small muted">{t.reports.paymentsHint}</p>
               </section>
@@ -852,12 +872,15 @@ export default function ReportsPage() {
                 {report.products.margin ? (
                   // Task 449: "Marża" — only pieces sold with a purchase price.
                   <p className="small" data-testid="report-products-margin">
-                    {fill(t.reports.margin, {
-                      amount: money(report.products.margin.marginGrosze),
-                      n: String(report.products.margin.quantity),
-                      sales: money(report.products.margin.salesGrosze),
-                      cost: money(report.products.margin.costGrosze),
-                    })}
+                    {fill(
+                      report.products.margin.withoutVat ? t.reports.marginNet : t.reports.margin,
+                      {
+                        amount: money(report.products.margin.marginGrosze),
+                        n: String(report.products.margin.quantity),
+                        sales: money(report.products.margin.salesGrosze),
+                        cost: money(report.products.margin.costGrosze),
+                      },
+                    )}
                   </p>
                 ) : null}
                 <p className="small muted">{t.reports.productsHint}</p>
@@ -1425,6 +1448,7 @@ export default function ReportsPage() {
               <>
                 <p className="note">{t.reports.empty}</p>
                 <Commissions
+                  editor={editor}
                   report={report}
                   localeTag={tag}
                   onSaved={() => setReloads((n) => n + 1)}
@@ -1455,7 +1479,9 @@ export default function ReportsPage() {
                         <table className="report-table">
                           <thead>
                             <tr>
-                              <th scope="col">{t.reports.colName}</th>
+                              <th scope="col" style={{ minWidth: '8em' }}>
+                                {t.reports.colName}
+                              </th>
                               <th scope="col">{t.reports.colCompleted}</th>
                               <th scope="col">{t.reports.colNoShow}</th>
                               <th scope="col">{t.reports.colCancelled}</th>
@@ -1498,6 +1524,7 @@ export default function ReportsPage() {
 
                 {/* Task 374: "Prowizje" — the percents' setting, after the specialists' revenue. */}
                 <Commissions
+                  editor={editor}
                   report={report}
                   localeTag={tag}
                   onSaved={() => setReloads((n) => n + 1)}
@@ -1510,7 +1537,9 @@ export default function ReportsPage() {
                       <table className="report-table">
                         <thead>
                           <tr>
-                            <th scope="col">{t.reports.colClient}</th>
+                            <th scope="col" style={{ minWidth: '8em' }}>
+                              {t.reports.colClient}
+                            </th>
                             <th scope="col">{t.reports.colCompleted}</th>
                             <th scope="col">{t.reports.colRevenue}</th>
                           </tr>

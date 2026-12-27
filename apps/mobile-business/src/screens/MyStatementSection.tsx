@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type StaffStatement } from '../api';
+import { wrapAmount } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { reportMoney } from '../reports';
 import { Button, Card, colors } from '../ui';
+import { percentOf } from './dayNetWords';
 import { statementLabels } from './myStatementLabels';
 
 type Props = {
@@ -111,24 +113,33 @@ export function StatementResult({
       </View>
     );
   if (!row) return <Text role="status">{t.loading}</Text>;
-  if (!row.visits && !row.payoutGrosze) return <Text role="status">{labels.empty}</Text>;
+  if (!row.visits && !row.productsGrosze && !row.payoutGrosze)
+    return <Text role="status">{labels.empty}</Text>;
   const money = reportMoney(row.currency, locale);
-  const percentLabel = (label: string, percent: number) =>
-    fill(label, { percent: percent.toLocaleString(locale) });
+  const percentLabel = (label: string, percent: number, base: StaffStatement['commissionBase']) => {
+    if (!base) return fill(label, { percent: percent.toLocaleString(locale) });
+    const text = percentOf(percent, base, locale);
+    return label.replace(' ({percent}%)', text ? ` (${text})` : '');
+  };
+  const payout = money(row.payoutGrosze);
   const lines = [
     [labels.visits, String(row.visits)],
     [labels.revenue, money(row.revenueGrosze)],
     [
       row.commissionPercent === null
         ? labels.commission
-        : percentLabel(labels.commissionPercent, row.commissionPercent),
+        : percentLabel(labels.commissionPercent, row.commissionPercent, row.commissionBase),
       money(row.commissionGrosze),
     ],
     [labels.products, money(row.productsGrosze)],
     ...(row.productsGrosze
       ? [
           [
-            percentLabel(labels.productCommission, row.productCommissionPercent),
+            percentLabel(
+              labels.productCommission,
+              row.productCommissionPercent,
+              row.productCommissionBase,
+            ),
             money(row.productCommissionGrosze),
           ],
         ]
@@ -137,10 +148,10 @@ export function StatementResult({
   ];
   return (
     <View style={styles.details}>
-      <Text style={styles.payout}>
-        {labels.payout} · {money(row.payoutGrosze)}
+      <Text accessibilityLabel={labels.payout + ' · ' + payout} style={styles.payout}>
+        {labels.payout} · {wrapAmount(payout)}
       </Text>
-      {lines.map(([label, amount]) => (
+      {lines.map(([label, amount = '']) => (
         <View
           key={label}
           accessible
@@ -148,7 +159,7 @@ export function StatementResult({
           style={styles.line}
         >
           <Text style={styles.label}>{label}</Text>
-          <Text style={styles.amount}>{amount}</Text>
+          <Text style={styles.amount}>{wrapAmount(amount)}</Text>
         </View>
       ))}
     </View>

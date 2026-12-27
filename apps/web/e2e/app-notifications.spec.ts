@@ -106,7 +106,7 @@ test('business app shows new bookings and keeps their read state', async ({ brow
 
     const bell = phone.getByRole('button', { name: /^Powiadomienia(?: \(\d+\))?$/ });
     const back = phone.getByRole('button', { name: '‹ Wróć', exact: true });
-    const readAll = phone.getByRole('button', { name: 'Oznacz wszystkie jako przeczytane' });
+    const readAll = phone.getByRole('button', { name: 'Przeczytaj wszystkie' });
     let release!: () => void;
     const pending = new Promise<void>((resolve) => {
       release = resolve;
@@ -134,7 +134,7 @@ test('business app shows new bookings and keeps their read state', async ({ brow
     await expect(settings).toHaveAttribute('aria-expanded', 'false');
     await expect(phone.getByRole('button')).toHaveCount(2);
     await settings.click();
-    await expect(phone.getByRole('switch')).toHaveCount(8);
+    await expect(phone.getByRole('switch')).toHaveCount(9);
     await expect(phone.getByRole('button', { name: '10 zł', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',

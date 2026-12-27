@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import type { BusinessApi, Locale, StaffCommissions, VisitReservations } from '../api';
@@ -173,13 +174,20 @@ export function OrderDetails({
   t: Dictionary;
   pickup?: boolean;
 }) {
+  const { fontScale } = useWindowDimensions();
   const o = t.businessMenu.orders;
   return (
     <>
       {items.map((item, index) => (
-        <View key={index} style={styles.product}>
+        <View
+          key={index}
+          style={[
+            styles.product,
+            fontScale >= 1.5 && { flexDirection: 'column', alignItems: 'stretch' },
+          ]}
+        >
           <OrderPhoto api={api} id={item.photoId} />
-          <View style={{ flex: 1 }}>
+          <View style={fontScale >= 1.5 ? undefined : { flex: 1 }}>
             <Text style={styles.name}>{item.name}</Text>
             <Text style={styles.note}>{fill(o.quantity, { n: String(item.quantity) })}</Text>
           </View>
@@ -478,7 +486,7 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
   },
   key: { fontSize: 16, color: colors.muted, maxWidth: '100%' },
-  value: { fontSize: 16, color: colors.ink, fontWeight: '700', maxWidth: '100%' },
+  value: { minWidth: 0, fontSize: 16, color: colors.ink, fontWeight: '700', maxWidth: '100%' },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: '#bbb' },
   checked: { borderWidth: 7, borderColor: colors.ink },
 });

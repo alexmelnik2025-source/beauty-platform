@@ -72,7 +72,7 @@ for (const width of [320, 390]) {
         await page.setViewportSize({ width, height: 420 });
         await expect(products).toBeInViewport({ ratio: 1 });
         await expect(services).toBeInViewport({ ratio: 1 });
-        await expect(page.getByText('85 PLN', { exact: true })).toBeVisible();
+        await expect(page.getByText('85 zł', { exact: true })).toBeVisible();
         const save = page.getByRole('button', { name: 'Zapisz', exact: true });
         await services.fill('101');
         await save.click();
@@ -80,7 +80,7 @@ for (const width of [320, 390]) {
         expect(writes).toEqual([]);
         await services.fill('45,5');
         await products.fill('12');
-        await expect(page.getByText('77,35 PLN', { exact: true })).toBeVisible();
+        await expect(page.getByText('77,35 zł', { exact: true })).toBeVisible();
         await save.click();
         await expect(page.getByText('45,5%', { exact: true })).toBeVisible();
         await page.getByRole('button', { name: '‹ Zespół' }).click();

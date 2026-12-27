@@ -1,3 +1,4 @@
+import { promoSnapshot } from './promo.schemas';
 import { visitWishesSchema } from './visit-wishes';
 import { z } from 'zod';
 import {
@@ -27,6 +28,7 @@ export const appointmentSchema = responseSchema(
     id: z.string(),
     locationId: z.string(),
     status: appointmentStatusSchema,
+    promoCode: promoSnapshot.optional(),
     source: appointmentSourceSchema.describe(
       'online = booked by the client, manual = by the salon',
     ),
@@ -60,7 +62,7 @@ export const appointmentSchema = responseSchema(
       .int()
       .nullable()
       .describe(
-        'What loyalty coupons take off priceGrosze (the client pays the difference); null when prices are hidden',
+        'Total discount taken off priceGrosze (the client pays the difference); null when prices are hidden',
       ),
     coupons: z
       .array(
@@ -118,6 +120,13 @@ export const appointmentSchema = responseSchema(
       .int()
       .describe(
         'Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price',
+      ),
+    paymentNote: z
+      .string()
+      .nullable()
+      .optional()
+      .describe(
+        'What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit',
       ),
     reservedProducts: z
       .array(
@@ -207,6 +216,23 @@ export const customerSchema = responseSchema(
 export type CustomerResponse = z.infer<typeof customerSchema>;
 
 export const customerListSchema = responseSchema('CustomerList', z.array(customerSchema));
+
+/** «Мои клиенты»: who came to this specialist. Contacts are never part of the list. */
+export const myClientListSchema = responseSchema(
+  'MyClientList',
+  z.strictObject({
+    total: z.number().int().describe('All clients found, not only this page'),
+    items: z.array(
+      z.strictObject({
+        id: z.string(),
+        name: z.string(),
+        visits: z.number().int().describe('Visits with this specialist that took place'),
+        lastVisitAt: z.string().describe('Start of the latest of these visits'),
+      }),
+    ),
+  }),
+);
+export type MyClientListResponse = z.infer<typeof myClientListSchema>;
 
 /** Task 224: the labels the salon gave its clients, to filter the client list by one. */
 export const customerTagsSchema = responseSchema(
@@ -380,8 +406,10 @@ export const customerDetailSchema = responseSchema(
         purchases: z
           .array(
             z.strictObject({
-              appointmentId: z.string(),
-              start: z.string().describe('Start of the visit the product was sold at'),
+              appointmentId: z.string().nullable().describe('null = sold over the counter'),
+              start: z
+                .string()
+                .describe('Start of the visit the product was sold at, or the time of the sale'),
               name: z.string().describe('The product name at the time of the sale'),
               quantity: z.number().int(),
               totalGrosze: z
@@ -403,7 +431,7 @@ export const customerDetailSchema = responseSchema(
           .describe('Everything the client bought, per currency (no limit)'),
       })
       .describe(
-        'Task 424: "Kupione produkty" — products the client bought at the visits the caller may see (the same visits as `visits`)',
+        'Task 424: "Kupione produkty" — products the client bought at the visits the caller may see (the same visits as `visits`) and over the counter',
       ),
   }),
 );
@@ -481,6 +509,16 @@ export const calendarSchema = responseSchema(
         schedule: z.array(z.strictObject({ time: z.string(), customer: z.string() })).optional(),
       })
       .optional(),
+    settle: z
+      .strictObject({
+        date: z.string(),
+        staffId: z.string(),
+        required: z.boolean().describe('The window cannot be closed'),
+        missing: z.number().int().describe('Visits not marked yet'),
+        missingGrosze: z.number().int().describe('What these visits come to'),
+      })
+      .optional()
+      .describe('A shift that is over and that this specialist has not settled yet'),
     pickupTimes: z.array(z.string()).optional(),
     staff: z.array(calendarStaffSchema),
     timeOff: z.array(

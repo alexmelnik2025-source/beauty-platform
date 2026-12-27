@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
+import { visitCardWords } from '../../mobile-client/src/screens/visitCardWords';
 import { enlargeText } from './app-audit-client-fixture';
 import { openClientTab } from './client-tabs';
 import { serveApp } from './mobile-app';
@@ -56,7 +57,11 @@ async function openVisit(page: Page, width: number, cancelled: boolean) {
   await enlargeText(page.getByRole('heading', { name: pl.visits.title, exact: true }), width);
   if (cancelled) await page.getByRole('tab', { name: 'Minione', exact: true }).click();
   await button(page, '10:00 Strzyżenie, Salon AI').click();
-  await fits(page.getByText(visit.staff.displayName, { exact: true }));
+  await fits(
+    cancelled
+      ? page.getByText(visit.staff.displayName, { exact: true })
+      : page.getByText(new RegExp(`· ${visit.staff.displayName} ·`)),
+  );
 }
 
 async function fits(target: Locator) {
@@ -104,19 +109,19 @@ for (const width of [320, 390]) {
         return window;
       };
     });
-    const calendar = button(page, pl.visit.addToCalendar);
-    const alert = calendar.locator('..').getByRole('alert');
+    const calendar = button(page, visitCardWords.pl.calendar);
+    const alert = page.getByRole('alert');
     for (const message of [pl.error.network, 'Link do kalendarza jest niedostępny.']) {
       await twice(calendar);
       await expect(alert).toHaveText(message);
-      await expect(calendar).toContainText(pl.retry);
-      await fits(calendar.locator('..'));
+      await fits(calendar);
+      await fits(alert);
       expect(await page.locator('html').getAttribute('data-opened')).toBeNull();
     }
     await twice(calendar);
     await expect(page.locator('html')).toHaveAttribute('data-opened', app.url + '/visit.ics');
     await expect(alert).toHaveCount(0);
-    await fits(calendar.locator('..').getByRole('status'));
+    await fits(page.getByRole('status'));
     expect(calls).toBe(3);
   });
 
@@ -153,8 +158,8 @@ for (const width of [320, 390]) {
         await fits(button(page, pl.visitProducts.moveBook));
         await expect(regular).toHaveCount(0);
       } else {
-        await fits(page.getByRole('status').filter({ hasText: pl.visitProducts.title + ': 0' }));
         await fits(regular);
+        await expect(page.getByText(pl.visitProducts.title)).toHaveCount(0);
         await expect(card).toHaveCount(0);
       }
       await expect(page.getByRole('alert')).toHaveCount(0);

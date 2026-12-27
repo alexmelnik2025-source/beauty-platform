@@ -72,3 +72,17 @@ it('renders a salon reply to a rating-only review and preserves the full text of
   expect(withoutReply).toContain(longText);
   expect(withoutReply).not.toContain(pl.salonReviews.salonReply);
 });
+
+it('labels a review written just before local midnight as yesterday', () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date(2026, 11, 2, 0, 5));
+    const review = { ...first, createdAt: new Date(2026, 11, 1, 23, 55).toISOString() };
+    const html = renderToStaticMarkup(
+      createElement(ReviewRow, { review, t: pl, locale: 'pl', divided: false }),
+    );
+    expect(html).toContain('wczoraj');
+  } finally {
+    vi.useRealTimers();
+  }
+});

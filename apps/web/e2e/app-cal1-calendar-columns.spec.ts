@@ -12,7 +12,7 @@ const preview = useAuditPreview();
 const date = '2026-12-15';
 
 async function openCalendar(page: Page, role: 'owner' | 'staff') {
-  await installAuditSession(page, role, { viewAllAppointments: true });
+  await installAuditSession(page, role, { viewAllAppointments: role !== 'staff' });
   await page.clock.setFixedTime(new Date(date + 'T09:00:00Z'));
   const team = ['Ilian', 'Alexandr', 'Ilya', 'Nazar', 'Inactive'].map((displayName, sortOrder) => ({
     id: displayName,
@@ -143,13 +143,15 @@ for (const width of [320, 390]) {
       await expect(filter).toHaveAccessibleName(/Wszyscy/);
       await expect(columns).toHaveCount(4);
       await page.getByText('Klient 4', { exact: true }).click();
-      await expect(page.getByText('Bez specjalisty', { exact: true })).toBeVisible();
+      await expect(page.getByText(/· Bez specjalisty$/)).toBeVisible();
       await expect(grid).toHaveCount(0);
     });
   });
 }
 
-test('staff sees only their own appointments in the grid and list', async ({ page }) => {
+test('staff without the right to see all sees only their own appointments in the grid and list', async ({
+  page,
+}) => {
   await openCalendar(page, 'staff');
   await expect(page.getByTestId(/^calendar-column-/)).toHaveCount(1);
   await expect(page.getByTestId('calendar-visit-v1')).toHaveCSS('height', '72px');
@@ -158,10 +160,12 @@ test('staff sees only their own appointments in the grid and list', async ({ pag
   await expect(page.getByTestId('calendar-filter')).toHaveCount(0);
   await expect(page.getByTestId('calendar-summary')).toContainText('1 wizyta');
   await page.getByTestId('calendar-summary-action').click();
-  await expect(
-    page.getByTestId('day-summary-screen').getByText('Klient 1', { exact: true }),
-  ).toBeVisible();
+  // The summary has no list of visits; nobody else's may appear there either.
+  await expect(page.getByTestId('day-summary-screen')).toBeVisible();
   await expect(page.getByText(/^Klient [0234]$/)).toHaveCount(0);
+  await page.getByTestId('day-summary-back').click();
+  await page.getByTestId('calendar-visit-v1').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('calendar-visit-v1')).toBeInViewport();
 });
 
 test('five specialists leave part of the next column visible on a 402px screen', async ({

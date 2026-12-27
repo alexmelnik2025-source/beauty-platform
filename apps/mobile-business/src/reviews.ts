@@ -160,12 +160,17 @@ export async function confirmedReply(
   id: string,
   value: string | null,
 ) {
+  const review = await readReview(read, id);
+  return review?.reply === value ? review : undefined;
+}
+
+export async function readReview(read: (before?: string) => Promise<SalonReviews>, id: string) {
   let before: string | undefined;
   const seen = new Set<string>();
   for (;;) {
     const page = await read(before);
     const review = page.items.find((item) => item.id === id);
-    if (review) return review.reply === value ? review : undefined;
+    if (review) return review;
     if (!page.nextBefore || seen.has(page.nextBefore)) return;
     before = page.nextBefore;
     seen.add(before);

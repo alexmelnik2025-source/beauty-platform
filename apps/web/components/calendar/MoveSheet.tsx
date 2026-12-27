@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { calendarErrorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { clockToMinutes, formatDay, minutesToClock, zonedToInstant } from '@/lib/time';
+import { formatDay, minutesToClock, toLocal, zonedToInstant } from '@/lib/time';
 import type { Appointment, Staff } from '@/lib/types';
 import { FieldError, Sheet } from '../ui';
 
@@ -59,10 +59,10 @@ export function MoveSheet({
 
   const name = (id: string) =>
     staffList.find((s) => s.id === id)?.displayName ?? a.staff.displayName;
-  const span = (minute: number) =>
-    `${minutesToClock(minute)}–${minutesToClock(minute + a.durationMinutes)}`;
-  const was = `${span(clockToMinutes(a.time))} · ${a.staff.displayName}`;
-  const will = `${span(target.minute)} · ${name(target.staffId)}`;
+  const targetStart = zonedToInstant(target.date, target.minute, tz);
+  const endTime = (start: number) => toLocal(start + a.durationMinutes * 60000, tz).time;
+  const was = `${a.time}–${endTime(Date.parse(a.start))} · ${a.staff.displayName}`;
+  const will = `${minutesToClock(target.minute)}–${endTime(targetStart)} · ${name(target.staffId)}`;
 
   async function save() {
     if (askOutside && !outside) {
@@ -78,7 +78,7 @@ export function MoveSheet({
         idempotencyKey: outside ? `${key}-outside` : key,
         body: {
           version: a.version,
-          start: new Date(zonedToInstant(target.date, target.minute, tz)).toISOString(),
+          start: new Date(targetStart).toISOString(),
           staffId: target.staffId,
           allowOutsideHours: outside,
         },

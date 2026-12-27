@@ -30,10 +30,16 @@ export function daysText(weekdays: number[], locale: Locale, everyDay: string): 
   return days.map((d) => shortWeekday(d, locale)).join(', ');
 }
 
-/** Names for the ids of a rule; empty list = everyone (`all`). Unknown ids are left out. */
-export function namesText(ids: string[], names: Map<string, string>, all: string): string {
+/** Names for the ids of a rule; empty list = everyone (`all`). Use a separate label for missing entries when supplied. */
+export function namesText(
+  ids: string[],
+  names: Map<string, string> | null,
+  all: string,
+  missing?: string,
+): string {
   if (ids.length === 0) return all;
-  const known = ids.map((id) => names.get(id)).filter((n): n is string => !!n);
+  if (!names) return '…';
+  const known = ids.map((id) => names.get(id) || missing).filter((n): n is string => !!n);
   return known.length > 0 ? known.join(', ') : all;
 }
 

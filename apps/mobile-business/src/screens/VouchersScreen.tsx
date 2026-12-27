@@ -4,16 +4,25 @@ import { OfflineError, screenRead } from '../network';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import {
+  BackHandler,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewInstance,
+  type TextStyle,
+} from 'react-native';
 import {
   ApiError,
   type BusinessApi,
   type GiftVoucher,
   type GiftVoucherDetails,
   type GiftVoucherList,
+  type GiftVoucherOrder,
   type Locale,
 } from '../api';
-import { dayTitle, formatPrice } from '../day';
+import { dayTitle, formatPrice, todayIn } from '../day';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import {
@@ -22,6 +31,10 @@ import {
   hasCounterPayment,
   uncertainVoucherWrite,
   markCancelled,
+  newestSale,
+  paymentListed,
+  saleListed,
+  type VoucherAttempt,
   parseValidUntil,
   voucherAmount,
   voucherLookupCode,
@@ -39,6 +52,8 @@ import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { invalidateVisitVoucherPayments } from './VisitVoucherSection';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 import { SalonReadCache } from './HistoryScreen';
+import { findOrders, orderDone, orderWords } from '../voucherOrders';
+import { VoucherPayment, VoucherSelling, WaitingOrders } from './VoucherOrdersSection';
 
 export const voucherLists = new SalonReadCache<GiftVoucherList>();
 
@@ -64,6 +79,37 @@ export function replaceVoucher(list: GiftVoucherList, next: GiftVoucher): GiftVo
 
 // Returning to the screen must not read the ledger before the previous write settles.
 const writes = new PendingVisitWrites();
+
+// Keep the key alongside the form across navigation, restarts and stale ledger reads — for a retry
+// of the same operation only. `body` is what the form would send now, null while it is not valid.
+function useVoucherRetry(
+  field: string,
+  body: { amountGrosze: number } | null,
+  empty: boolean,
+  busy: boolean,
+) {
+  const [attempt, setAttempt, clearAttempt] = useFormDraft<VoucherAttempt | null>(field, null);
+  const request = body && JSON.stringify(body);
+  // A cleared or edited form describes another operation, even if it is typed back later.
+  const abandoned = !!attempt && !busy && (request ? request !== attempt.request : empty);
+  useEffect(() => {
+    if (abandoned) clearAttempt();
+  }, [abandoned, clearAttempt]);
+  function begin(
+    sent: { amountGrosze: number },
+    prior: Pick<VoucherAttempt, 'priorIds' | 'priorSale'>,
+  ) {
+    const next = JSON.stringify(sent);
+    if (attempt?.request === next) return attempt.key;
+    const key = `voucher-${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+    setAttempt({ request: next, key, amountGrosze: sent.amountGrosze, ...prior });
+    return key;
+  }
+  function finish(key: string) {
+    setAttempt((current) => (current?.key === key ? null : current));
+  }
+  return { attempt, begin, finish, clearAttempt };
+}
 
 function VoucherHint({ label, text }: { label: string; text: string }) {
   const [expanded, setExpanded] = useState(false);
@@ -190,6 +236,22 @@ function VoucherCard(props: {
     `voucher.${voucher.id}.pending`,
     null,
   );
+  const paymentGrosze = voucherAmount(amount, 'payment');
+  const payment =
+    paymentGrosze === null
+      ? null
+      : { amountGrosze: paymentGrosze, note: note.trim().slice(0, 120) };
+  const {
+    attempt: paymentAttempt,
+    begin: beginPayment,
+    finish: finishPayment,
+    clearAttempt: clearPayment,
+  } = useVoucherRetry(
+    `voucher.${voucher.id}.retry`,
+    payment,
+    !amount.trim(),
+    saving || props.refreshing || !!pending,
+  );
   const beforePayment = useRef<GiftVoucherDetails | null>(null);
   const busy = saving || props.refreshing || !!pending;
   const [undoError, setUndoError] = useState('');
@@ -230,22 +292,37 @@ function VoucherCard(props: {
   }, [api, salon.orgId, salon.locationId, voucher.code]);
 
   useEffect(() => {
-    if (!pending || beforePayment.current?.uses === details.uses) return;
-    if (hasCounterPayment(details.uses, pending)) {
+    // The first read after a lost answer can be too early: keep looking in every later one.
+    const lost = pending ?? paymentAttempt;
+    if (!lost || (pending ? beforePayment.current?.uses === details.uses : busy)) return;
+    if (paymentAttempt && paymentListed(details.uses, paymentAttempt)) clearPayment();
+    if (hasCounterPayment(details.uses, { priorIds: [], ...lost })) {
       clearAmount();
       clearNote();
       setPaymentError('');
       setInfo(
         fill(v.paid, {
-          amount: formatPrice(pending.amountGrosze, salon.currency, locale),
+          amount: formatPrice(lost.amountGrosze, salon.currency, locale),
           left: formatPrice(details.voucher.balanceGrosze, salon.currency, locale),
         }),
       );
-    } else {
+    } else if (pending) {
       setPaymentError(v.checkPayment);
     }
-    clearPending();
-  }, [pending, details, clearAmount, clearNote, clearPending, v, salon.currency, locale]);
+    if (pending) clearPending();
+  }, [
+    pending,
+    paymentAttempt,
+    busy,
+    details,
+    clearPayment,
+    clearAmount,
+    clearNote,
+    clearPending,
+    v,
+    salon.currency,
+    locale,
+  ]);
 
   async function undo(useId: string, amountGrosze: number) {
     if (writing.current || busy) return;
@@ -306,10 +383,11 @@ function VoucherCard(props: {
     if (writing.current || busy) return;
     setPaymentError('');
     setInfo('');
-    const grosze = voucherAmount(amount, 'payment');
-    if (grosze === null) return setPaymentError(v.wrongAmount);
+    if (!payment) return setPaymentError(v.wrongAmount);
+    const grosze = payment.amountGrosze;
     writing.current = true;
     setSaving(true);
+    const key = beginPayment(payment, { priorIds: uses.map((use) => use.id) });
     try {
       const next = await api.redeemGiftVoucher(
         salon.orgId,
@@ -317,7 +395,10 @@ function VoucherCard(props: {
         voucher.id,
         grosze,
         note,
+        undefined,
+        key,
       );
+      finishPayment(key);
       props.onChange(next);
       clearAmount();
       clearNote();
@@ -519,17 +600,53 @@ function VoucherCard(props: {
  * Task 492: "Bony podarunkowe" in the business app, as in the cabinet (491). Everyone in the salon
  * checks a voucher by the code the client shows and takes a payment with it; owners and managers
  * also sell vouchers, see the ones sold and cancel one sold by mistake (the server checks).
+ * Vouchers ordered in the client app wait here to be paid for; a specialist sees them and may sell
+ * with the owner's right "Może sprzedawać bony" (`canSell`), without the list and the totals.
  */
 export function VouchersScreen(props: {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
+  timeZone?: string;
+  /** Owners and managers always may. */
+  canSell?: boolean;
   onBack: () => void;
 }) {
   const { api, t, locale, salon, onBack } = props;
   const v = t.vouchers;
+  const w = orderWords[locale];
   const manager = salon.role !== 'staff';
+  const canSell = manager || !!props.canSell;
+  const [orders, setOrders] = useState<GiftVoucherOrder[]>([]);
+  const [ordersFailed, setOrdersFailed] = useState(false);
+  const [paying, setPaying] = useState<GiftVoucherOrder | null>(null);
+  const [orderInfo, setOrderInfo] = useState<{ text: string; paid: boolean } | null>(null);
+  const ordersRead = useRef(0);
+  const loadOrders = useCallback(async () => {
+    if (!canSell) return;
+    const request = ++ordersRead.current;
+    try {
+      const next = await api.voucherOrders(salon.orgId, salon.locationId);
+      if (request !== ordersRead.current) return;
+      setOrders(next.orders ?? []);
+      setOrdersFailed(false);
+    } catch (e) {
+      // A server without this feature yet has nothing waiting.
+      if (request === ordersRead.current)
+        setOrdersFailed(!(e instanceof ApiError && e.status === 404));
+    }
+  }, [api, canSell, salon.orgId, salon.locationId]);
+  useEffect(() => {
+    if (paying) return;
+    void loadOrders();
+    // The client may be ordering at the counter right now.
+    const timer = setInterval(() => void loadOrders(), 15_000);
+    return () => {
+      ordersRead.current++;
+      clearInterval(timer);
+    };
+  }, [loadOrders, paying]);
   const money = (n: number) => formatPrice(n, salon.currency, locale);
   const [code, setCode] = useFormDraft('vouchers.code', '');
   const [lookup, setLookup, clearLookup] = useFormDraft<{ id: string } | { code: string } | null>(
@@ -565,9 +682,35 @@ export function VouchersScreen(props: {
   const [sold, setSold] = useState<GiftVoucher | null>(null);
   const [saleOpen, setSaleOpen] = useState(false);
   const [saleOffline, setSaleOffline] = useState(false);
-  const [reviewSale, setReviewSale, clearReview] = useFormDraft('vouchers.reviewSale', false);
+  const [reviewDraft, setReviewSale, clearReview] = useFormDraft('vouchers.reviewSale', false);
+  // Without the list there is nothing to compare: selling again with the same key is safe.
+  const reviewSale = manager && reviewDraft;
   const sellingRef = useRef(false);
   const [selling, setSelling] = useState(false);
+  const saleGrosze = voucherAmount(amount, 'sale');
+  const saleUntil = parseValidUntil(validUntil);
+  const saleBody =
+    saleGrosze === null || saleUntil === undefined
+      ? null
+      : {
+          amountGrosze: saleGrosze,
+          validUntil: saleUntil,
+          recipient: recipient.trim() || null,
+          note: note.trim() || null,
+          ...(payment ? { paymentMethod: payment } : {}),
+        };
+  const {
+    attempt: saleAttempt,
+    begin: beginSale,
+    finish: finishSale,
+    clearAttempt: clearSaleAttempt,
+  } = useVoucherRetry('vouchers.saleRetry', saleBody, !amount.trim(), selling);
+  useEffect(() => {
+    if (!list || !saleAttempt || selling || !saleListed(list, saleAttempt)) return;
+    // The next sale is a new one. If the list was already checked, it has to be looked at again.
+    clearSaleAttempt();
+    setReviewSale(true);
+  }, [list, saleAttempt, selling, clearSaleAttempt, setReviewSale]);
   const [confirm, setConfirm] = useState<string | null>(null);
   const cancellingRef = useRef(false);
   const [cancelling, setCancelling] = useState(false);
@@ -638,12 +781,13 @@ export function VouchersScreen(props: {
 
   // Android's back button closes the screen instead of the app.
   useEffect(() => {
+    if (paying) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack]);
+  }, [onBack, paying]);
 
   /**
    * Task 495: "CSV bonów" — shared or saved like the other CSV files of the app; task 535: "CSV
@@ -705,7 +849,7 @@ export function VouchersScreen(props: {
       clearLookup();
       setFound(null);
       setChecking(false);
-      setCheckError(code.trim() ? v.notFound : fill(t.salon.missing, { list: v.code }));
+      setCheckError(code.trim() ? v.notFound : fill(t.salon.missing, { list: codeLabel }));
       return;
     }
     setCheckError('');
@@ -717,30 +861,28 @@ export function VouchersScreen(props: {
     if (sellingRef.current || reviewSale) return;
     setSellError('');
     setSold(null);
-    const grosze = voucherAmount(amount, 'sale');
-    const until = parseValidUntil(validUntil);
-    setInvalidAmount(grosze === null);
-    setDateError(until === undefined ? 'wrongDate' : null);
-    if (grosze === null || until === undefined) return;
+    setInvalidAmount(saleGrosze === null);
+    setDateError(saleUntil === undefined ? 'wrongDate' : null);
+    if (!saleBody) return;
     voucherLists.clear(salon);
     sellingRef.current = true;
     setSelling(true);
     setReviewSale(true);
+    const key = beginSale(saleBody, {
+      priorSale: newestSale(ledger.current, saleBody.amountGrosze),
+    });
     try {
-      const voucher = await api.sellGiftVoucher(salon.orgId, salon.locationId, {
-        amountGrosze: grosze,
-        validUntil: until,
-        recipient: recipient.trim() || null,
-        note: note.trim() || null,
-        ...(payment ? { paymentMethod: payment } : {}),
-      });
+      const voucher = await api.sellGiftVoucher(salon.orgId, salon.locationId, saleBody, key);
+      finishSale(key);
       setReviewSale(false);
       setSold(voucher);
       setList((current) => (current?.vouchers.length ? current : null));
       clearSale();
       void load();
     } catch (e) {
-      if (e instanceof OfflineError) {
+      if (!manager && (e instanceof OfflineError || uncertainVoucherWrite(e))) {
+        setSellError(w.saleNotConfirmed);
+      } else if (e instanceof OfflineError) {
         setSaleOffline(true);
       } else if (uncertainVoucherWrite(e)) {
         void load();
@@ -753,6 +895,15 @@ export function VouchersScreen(props: {
       sellingRef.current = false;
       setSelling(false);
     }
+  }
+
+  /**
+   * "Lista sprawdzona". The key stays only when the list was compared and does not have the sale:
+   * selling again is then a retry of it (the first request may still be on its way).
+   */
+  function checkedList() {
+    clearReview();
+    if (saleAttempt?.priorSale === undefined) clearSaleAttempt();
   }
 
   /** Task 503: "Pokaż" — the voucher's card from the list, without typing the code. */
@@ -827,21 +978,50 @@ export function VouchersScreen(props: {
     [list, t, locale, salon, confirm, cancelling, show, ask, cancel],
   );
 
+  if (paying)
+    return (
+      <VoucherPayment
+        api={api}
+        t={t}
+        w={w}
+        locale={locale}
+        salon={salon}
+        order={paying}
+        onBack={() => setPaying(null)}
+        onDone={(paid, text) => {
+          setOrders((current) => current.filter((order) => order.id !== paying.id));
+          setOrderInfo({ paid, text: text ?? orderDone(paying, salon.currency, locale, w) });
+          setCode('');
+          setPaying(null);
+          voucherLists.clear(salon);
+          void load();
+        }}
+      />
+    );
+
+  // The same field finds an order by its number or name, and a voucher by its code.
+  const searching = orders.length > 0;
+  const shownOrders = findOrders(orders, code);
+  const codeLabel = searching ? w.search : v.code;
   return (
     <ScrollView
       ref={scroll}
       contentContainerStyle={styles.screen}
       keyboardShouldPersistTaps="handled"
     >
-      <Button kind="link" label={v.back} onPress={onBack} />
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Button kind="link" label={v.back} onPress={onBack} />
+      </View>
       <Heading>{v.title}</Heading>
 
-      <Text role="heading" aria-level={2} style={styles.subheading}>
-        {v.checkTitle}
-      </Text>
+      {searching ? null : (
+        <Text role="heading" aria-level={2} style={styles.subheading}>
+          {v.checkTitle}
+        </Text>
+      )}
       <Input
         error={checkError}
-        label={v.code}
+        label={codeLabel}
         value={code}
         onChange={(value) => {
           clearLookup();
@@ -850,9 +1030,11 @@ export function VouchersScreen(props: {
           setCode(value);
           setCheckError('');
         }}
-        caps
+        caps={!searching}
       />
-      <Button label={v.check} busy={checking} onPress={check} />
+      {!searching || found || checking || (code.trim() && !shownOrders.length) ? (
+        <Button label={v.check} busy={checking} onPress={check} />
+      ) : null}
 
       {checkError && lookup ? (
         <Button
@@ -883,9 +1065,44 @@ export function VouchersScreen(props: {
         />
       ) : null}
 
-      <VoucherHint label={`${t.navigation.more}: ${v.title}`} text={v.hint} />
+      {orderInfo ? (
+        orderInfo.paid ? (
+          <Text role="status" style={styles.info}>
+            {orderInfo.text}
+          </Text>
+        ) : (
+          <ErrorText>{orderInfo.text}</ErrorText>
+        )
+      ) : null}
+      {ordersFailed && !orders.length ? (
+        <>
+          <ErrorText>{w.ordersFailed}</ErrorText>
+          <Button
+            kind="link"
+            label={t.retry}
+            a11yLabel={`${t.retry}: ${w.item}`}
+            onPress={loadOrders}
+          />
+        </>
+      ) : null}
+      {searching ? (
+        <WaitingOrders
+          orders={shownOrders}
+          count={orders.length}
+          today={todayIn(props.timeZone)}
+          currency={salon.currency}
+          locale={locale}
+          w={w}
+          onPay={(order) => {
+            setOrderInfo(null);
+            setPaying(order);
+          }}
+        />
+      ) : null}
 
-      {manager ? (
+      {searching ? null : <VoucherHint label={`${t.navigation.more}: ${v.title}`} text={v.hint} />}
+
+      {canSell ? (
         <>
           <Button
             kind="secondary"
@@ -945,7 +1162,7 @@ export function VouchersScreen(props: {
                     kind="secondary"
                     label={saleOffline ? t.retry : v.checkedList}
                     disabled={!saleOffline && (!list || loadingList || !!loadError)}
-                    onPress={saleOffline ? () => void load() : clearReview}
+                    onPress={saleOffline ? () => void load() : checkedList}
                   />
                 </>
               ) : null}
@@ -964,7 +1181,13 @@ export function VouchersScreen(props: {
               {fill(v.sold, { code: sold.code })}
             </Text>
           ) : null}
-
+        </>
+      ) : null}
+      {salon.role === 'owner' ? (
+        <VoucherSelling api={api} t={t} w={w} locale={locale} salon={salon} />
+      ) : null}
+      {manager ? (
+        <>
           <Text role="heading" aria-level={2} style={styles.subheading}>
             {v.listTitle}
           </Text>
@@ -1106,7 +1329,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     color: colors.ink,
   },
-  subheading: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 8 },
+  subheading: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.ink,
+    marginTop: 8,
+    // The space at a line break must not hang outside the box in a browser.
+    ...(Platform.OS === 'web' && ({ whiteSpace: 'normal' } as TextStyle)),
+  },
   code: { fontSize: 16, fontWeight: '700', color: colors.ink, letterSpacing: 1 },
   text: { color: colors.ink, fontSize: 15 },
   muted: { color: colors.muted, fontSize: 14 },

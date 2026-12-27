@@ -73,7 +73,7 @@ for (const [locale, language] of [
           const r = t.reports;
           const labels = statementLabels[locale];
           const own = role === 'staff';
-          const amount = new Intl.NumberFormat(language, {
+          const amount = new Intl.NumberFormat('pl-PL', {
             style: 'currency',
             currency: 'PLN',
           }).format(12345678.91);

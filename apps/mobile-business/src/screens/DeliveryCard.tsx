@@ -1,6 +1,14 @@
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Platform,
+  type LayoutChangeEvent,
+  useWindowDimensions,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { ApiError, type BusinessApi, type Product, type StockDelivery } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
@@ -8,6 +16,9 @@ import { FieldError } from '../formFields';
 import { fill, type Dictionary } from '../i18n';
 import {
   checkDelivery,
+  stockSubmission,
+  stockRejected,
+  type StockDraft,
   type DeliveryLine,
   needsReorder,
   orderQuantity,
@@ -80,16 +91,28 @@ export function DeliveryCard(props: {
   onSaved: (result: StockDelivery) => void;
 }) {
   const { api, t, salon, onSaved } = props;
+  const { fontScale } = useWindowDimensions();
+  // Browser text adjustment changes the input height without changing fontScale.
+  const [largeInput, setLargeInput] = useState(false);
+  const stack = fontScale >= 1.5 || largeInput;
+  const measureInput = useCallback(
+    ({ nativeEvent }: LayoutChangeEvent) => {
+      const large = nativeEvent.layout.height > 50;
+      if (large !== largeInput) setLargeInput(large);
+    },
+    [largeInput],
+  );
   const p = t.products;
   const active = props.products.filter((x) => x.active);
   const [draft, setDraft] = useFormDraft(
     `delivery.${salon.orgId}.${salon.locationId}`,
     EMPTY_DELIVERY,
   );
-  const [unconfirmed, setUnconfirmed] = useFormDraft<DeliveryLine[] | null>(
+  const [submission, setUnconfirmed] = useFormDraft<StockDraft>(
     `delivery.${salon.orgId}.${salon.locationId}.unconfirmed`,
     null,
   );
+  const unconfirmed = Array.isArray(submission) ? submission : submission?.lines;
   const [pending, setPending] = useState(() => pendingDeliveries.get(salon));
   const busy = Boolean(pending);
   const [error, setError] = useState('');
@@ -137,28 +160,32 @@ export function DeliveryCard(props: {
   const shown = active.filter(
     (x) => supplier === '' || x.supplier?.toLocaleLowerCase() === supplier.toLocaleLowerCase(),
   );
+  // Suggested amounts can change while the app is closed. Restore the actual submission.
+  // Products of another supplier were not on the list then, so they keep their suggestion.
+  const sentWith = Array.isArray(submission) ? undefined : submission?.supplier;
+  const sameList = Boolean(unconfirmed) && (sentWith === undefined || sentWith === supplier);
+  const submitted = new Map(unconfirmed?.map((x) => [x.productId, x.quantity]));
   const parsed = shown.map((product) => {
     const value =
       draft.pieces[product.id] ??
-      (needsReorder(product)
-        ? String(orderQuantity(product, props.sold30.get(product.id) ?? 0))
-        : '');
+      (submitted.has(product.id)
+        ? String(submitted.get(product.id))
+        : !sameList && needsReorder(product)
+          ? String(orderQuantity(product, props.sold30.get(product.id) ?? 0))
+          : '');
     return { product, value, n: parseDelivery(value) };
   });
   const wrong = parsed.some((r) => r.n === undefined);
-  const items = parsed.flatMap(({ product, n }) =>
-    typeof n === 'number' ? [{ productId: product.id, quantity: n }] : [],
+  const lines = parsed.flatMap(({ product, n }) =>
+    typeof n === 'number'
+      ? [{ productId: product.id, quantity: n, before: product.stockQuantity }]
+      : [],
   );
-  const total = items.reduce((sum, i) => sum + i.quantity, 0);
+  const total = lines.reduce((sum, i) => sum + i.quantity, 0);
 
   const save = (refreshOnly = false) => {
-    if (pendingDeliveries.has(salon) || (!refreshOnly && (wrong || !items.length))) return;
+    if (pendingDeliveries.has(salon) || (!refreshOnly && (wrong || !lines.length))) return;
     setError('');
-    const lines = parsed.flatMap(({ product, n }) =>
-      typeof n === 'number'
-        ? [{ productId: product.id, quantity: n, before: product.stockQuantity }]
-        : [],
-    );
     function complete(result: StockDelivery, received: DeliveryLine[]) {
       setUnconfirmed(null);
       setDraft((current) => remainingDelivery(current, received));
@@ -187,27 +214,25 @@ export function DeliveryCard(props: {
           return { message: t.clients.bonus.changed, needsRefresh: true };
         }
         checking = false;
-        setUnconfirmed(null);
-        const submitted = new Map(unconfirmed.map((x) => [x.productId, x.quantity]));
-        const current = new Map(products.map((x) => [x.id, x.stockQuantity]));
+        if (refreshOnly) return { message: '' };
         if (
-          refreshOnly ||
           lines.length !== submitted.size ||
-          lines.some(
-            (x) =>
-              submitted.get(x.productId) !== x.quantity || current.get(x.productId) !== x.before,
-          )
-        )
+          lines.some((x) => submitted.get(x.productId) !== x.quantity)
+        ) {
+          setUnconfirmed(null);
           return { message: '' };
+        }
       }
-      setUnconfirmed(lines);
+      // A receipt adds pieces. A different balance does not change the original request.
+      const attempt = { ...stockSubmission(submission, unconfirmed ?? lines), supplier };
+      setUnconfirmed(attempt);
+      const payload = attempt.lines.map(({ productId, quantity }) => ({ productId, quantity }));
       try {
         // Keep the lock until the write settles. A read during a pending write can still show old stock.
-        const result = await api.delivery(salon.orgId, salon.locationId, items);
+        const result = await api.delivery(salon.orgId, salon.locationId, payload, attempt.key);
         return complete(result, lines);
       } catch (e) {
-        if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408)
-          setUnconfirmed(null);
+        if (stockRejected(e)) setUnconfirmed(null);
         throw e;
       }
     }
@@ -265,8 +290,10 @@ export function DeliveryCard(props: {
           </View>
         ) : null}
         {parsed.length === 0 ? <Text style={styles.muted}>{p.empty}</Text> : null}
-        {parsed.map(({ product: x, value, n }) => (
+        {parsed.map(({ product: x, value, n }, index) => (
           <DeliveryRow
+            stack={stack}
+            measure={Platform.OS === 'web' && index === 0 ? measureInput : undefined}
             key={x.id}
             product={x}
             p={p}
@@ -289,10 +316,10 @@ export function DeliveryCard(props: {
           <FormButton
             label={fill(p.deliverySave, { n: String(total) })}
             busy={busy}
-            disabled={wrong || items.length === 0 || (Boolean(unconfirmed) && needsRefresh)}
+            disabled={wrong || lines.length === 0 || (Boolean(unconfirmed) && needsRefresh)}
             onPress={() => save()}
           />
-          {draft !== EMPTY_DELIVERY ? (
+          {draft !== EMPTY_DELIVERY || unconfirmed ? (
             <Button
               kind="secondary"
               label={p.cancel}
@@ -318,6 +345,8 @@ const DeliveryRow = memo(function DeliveryRow({
   value,
   fieldError,
   hasSaveError,
+  stack,
+  measure,
   onChange,
 }: {
   product: Product;
@@ -326,6 +355,8 @@ const DeliveryRow = memo(function DeliveryRow({
   value: string;
   fieldError: string;
   hasSaveError: boolean;
+  stack: boolean;
+  measure: ((event: LayoutChangeEvent) => void) | undefined;
   onChange: (id: string, value: string) => void;
 }) {
   return (
@@ -338,8 +369,9 @@ const DeliveryRow = memo(function DeliveryRow({
             : fill(p.stocktakeWas, { n: String(x.stockQuantity) })}
         </Text>
       </View>
-      <FormGroup style={styles.quantity}>
+      <FormGroup style={[styles.quantity, stack && styles.fullWidth]}>
         <TextInput
+          onLayout={measure}
           accessibilityLabel={fill(p.deliveryCame, { name: x.name })}
           accessibilityHint={fieldError || undefined}
           editable={!busy}
@@ -386,6 +418,7 @@ const styles = StyleSheet.create({
   activeText: { color: colors.card },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 8 },
+  fullWidth: { flexBasis: '100%', width: '100%' },
   details: { flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0 },
   quantity: { flexBasis: 100, flexGrow: 1, gap: 4 },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },

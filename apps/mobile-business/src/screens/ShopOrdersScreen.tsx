@@ -28,7 +28,7 @@ import type { SalonChoice } from './SalonsScreen';
 import { invalidateVisitReservations } from './ToHandSection';
 import { invalidateSaleStock } from './ProductSalesSection';
 
-const shippingCache = new SalonReadCache<ShippingOrder[]>();
+export const shippingCache = new SalonReadCache<ShippingOrder[]>();
 // A verified status change discards the old tracking form, including after a lost response.
 const DeliveryRow = memo(function DeliveryRow(props: Parameters<typeof ShippingOrderRow>[0]) {
   return <ShippingOrderRow key={props.order.status} {...props} />;
@@ -131,7 +131,9 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
   const busy = acting || shippingBusy;
   const submitting = useRef(false);
   const scope = salon.orgId + '/' + salon.locationId;
-  const reservationRow = useMemo(rowCache, [api, salon, t, locale, data?.currency]);
+  // Browser text autosizing changes the rendered back label even when fontScale stays at 1.
+  const [largeText, setLargeText] = useState(false);
+  const reservationRow = useMemo(rowCache, [api, salon, t, locale, data?.currency, largeText]);
   const pickupRow = useMemo(rowCache, [api, salon, t, locale]);
 
   useEffect(() => {
@@ -216,6 +218,14 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
   const query = status === 'open' ? code.trim().toLowerCase() : '';
   const searching = !!query;
   const stale = reading || shippingError !== null;
+  // A cancelled pickup disappears from the open list, including its inline error.
+  // Exact code searches already report the verified status in PickupSearch.
+  const cancelledPickup =
+    actionError && !stale && status === 'open' && !isPickupCode(code)
+      ? shipping?.find(
+          (row) => row.id === actionError.id && row.pickupAt && row.status === 'cancelled',
+        )
+      : undefined;
   const match = matchPickup(shipping ?? [], code);
   const visibleShipping = (shipping ?? [])
     .filter((order) => {
@@ -456,7 +466,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             success={row.status === 'handed'}
             onPress={() => open(row.id)}
           >
-            <Text style={{ maxWidth: 80, color: colors.muted }}>
+            <Text style={{ maxWidth: largeText ? '100%' : 80, color: colors.muted }}>
               {row.visitStatus === 'completed' ? o.reserved : o.afterVisit}
             </Text>
           </OrderCard>
@@ -566,7 +576,10 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
           onPress={onBack}
           style={{ justifyContent: 'center', alignSelf: 'flex-start', maxWidth: '100%' }}
         >
-          <Text style={{ fontWeight: '700', fontSize: 15, color: colors.ink }}>
+          <Text
+            onLayout={({ nativeEvent }) => setLargeText(nativeEvent.layout.height >= 28)}
+            style={{ fontWeight: '700', fontSize: 15, color: colors.ink }}
+          >
             {canShip ? '‹ ' + t.shop.title : t.shop.back}
           </Text>
         </Pressable>
@@ -606,7 +619,10 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             close={t.shipping.back}
             canScan={canShip}
             hasMatches={
-              (!data && !isPickupCode(code)) || !!visibleVisits.length || !!visibleShipping.length
+              !!cancelledPickup ||
+              (!data && !isPickupCode(code)) ||
+              !!visibleVisits.length ||
+              !!visibleShipping.length
             }
             change={(value) => {
               close();
@@ -617,6 +633,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             }}
           />
         )}
+        {cancelledPickup && <ErrorText>{number(cancelledPickup) + ' · ' + o.cancelled}</ErrorText>}
         {notice > 0 && (
           <Text
             accessibilityLiveRegion="polite"
@@ -731,7 +748,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             busy={busy || stale}
             items={shop.items}
             client={shop.name}
-            when={pickupTime(shop) + ' (±15 min)'}
+            when={`${pickupTime(shop)} (±15 ${t.touch.minuteUnit})`}
             amount={shopAmount(shop)}
             onClose={close}
             onHand={() => void collect(shop, 'delivered')}
@@ -776,6 +793,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
               </>
             ) : (
               <DeliveryRow
+                largeText={largeText}
                 disabled={stale}
                 {...shipment}
                 api={api}

@@ -11,6 +11,7 @@ import type { SalonChoice } from './SalonsScreen';
 function section<T>(
   fetch: (signal: AbortSignal) => Promise<T>,
   afterSave?: (previous: T | null, saved: T) => void,
+  version?: (data: T) => number,
 ) {
   let value: T | null = null;
   let expires = 0;
@@ -19,6 +20,9 @@ function section<T>(
   let committed = 0;
   const onSaved = new Set<(data: T) => void>();
   const fresh = () => (Date.now() < expires ? value : null);
+  // Service overrides can change without a program version bump. Keep save ordering on ties.
+  const compareVersion = (data: T) =>
+    version && value !== null ? version(data) - version(value) : 0;
   function publish(data: T) {
     value = data;
     expires = Date.now() + 30_000;
@@ -37,7 +41,8 @@ function section<T>(
       const generation = invalidations;
       try {
         const data = await withNetworkTimeout(fetch(signal), signal);
-        if (!signal.aborted && start === committed) {
+        const order = compareVersion(data);
+        if (!signal.aborted && (order > 0 || (order === 0 && start === committed))) {
           publish(data);
           if (generation !== invalidations) expires = 0;
         }
@@ -55,6 +60,7 @@ function section<T>(
       if (start !== lastWrite) return false;
       committed = start;
       afterSave?.(value, saved);
+      if (compareVersion(saved) < 0) return true;
       publish(saved);
       onSaved.forEach((listener) => listener(saved));
       return true;
@@ -71,6 +77,7 @@ function createSections(api: BusinessApi, { orgId, locationId }: SalonChoice) {
         // Transactions can start immediately after activation, even from another device.
         if (previous?.enabled !== saved.enabled) history.invalidate();
       },
+      (program) => program.version,
     ),
     history,
     services: section(async (signal) =>

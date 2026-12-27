@@ -117,7 +117,9 @@ for (const [locale, width, role] of [
       await expect(
         products.getByText(
           fill(t.reports.products, {
-            amount: new Intl.NumberFormat(locale, { style: 'currency', currency: 'PLN' }).format(0),
+            amount: new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(
+              0,
+            ),
           }),
           { exact: true },
         ),
@@ -151,6 +153,26 @@ for (const [locale, width, role] of [
     });
   });
 }
+
+test('a typical booking lead time of one day is said in the singular', async ({ page }) => {
+  await installAuditSession(page, 'owner');
+  await page.route('**' + auditBase + '/reports?*', (route) => {
+    const base = emptyReport(new URL(route.request().url()));
+    return route.fulfill({
+      json: {
+        ...base,
+        totals: { ...base.totals, visits: 1, completed: 1 },
+        leadTime: { visits: 1, medianDays: 1, buckets: [] },
+      },
+    });
+  });
+  await page.goto(app.url);
+  const t = DICTIONARIES.pl;
+  await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
+  await page.getByRole('button', { name: t.reports.open, exact: true }).click();
+  await page.getByTestId('report-open-clients').click();
+  await expect(page.getByTestId('report-lead-time')).toContainText('· zwykle 1 dzień');
+});
 
 for (const width of [320, 1280]) {
   test.describe('Kasa ' + width, () => {
@@ -193,7 +215,7 @@ for (const width of [320, 1280]) {
       const box = page.getByTestId('till');
       await page.getByRole('button', { name: t.day.tillClose, exact: true }).click();
       const counted = box.getByRole('textbox', {
-        name: fill(t.day.tillCounted, { currency: 'PLN' }),
+        name: fill(t.day.tillCounted, { currency: 'zł' }),
       });
       const save = box.getByRole('button', { name: t.day.tillSave, exact: true });
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });

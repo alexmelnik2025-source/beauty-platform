@@ -7,6 +7,7 @@ import {
   openAuditSalon,
   useAuditPreview,
 } from './audit-business';
+import { expectHours, setHours } from './schedule-form';
 
 const url = useAuditPreview();
 const name = 'Aleksandra Kowalska-Nowak';
@@ -103,11 +104,10 @@ test('team schedule opens a readable week and accepts edits at double text size'
   await expectAuditTextFits(handle);
   expect((await handle.boundingBox())!.width).toBeGreaterThanOrEqual(44);
   await tap(button(name));
-  await expectAuditTextFits(page.getByText('09:00–17:00', { exact: true }));
-  await tap(button(pl.schedule.editWeek));
-  const field = page.getByRole('textbox', { name: 'wtorek' });
-  await field.fill('9-17');
-  await expect(field).toHaveValue('9-17');
+  for (const time of [pl.schedule.timeFrom + ' 09:00', pl.schedule.timeTo + ' 17:00'])
+    await expectAuditTextFits(button('poniedziałek: ' + time));
+  await setHours(page, 'wtorek', '09:00', '17:00');
+  await expectHours(page, 'wtorek', '09:00', '17:00');
   await expectAuditTextFits(button(pl.schedule.saveWeek));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

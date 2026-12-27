@@ -94,7 +94,7 @@ for (const locale of ['pl', 'en'] as const)
   for (const width of [320, 390]) {
     test.describe(locale + ' ' + width, () => {
       test.use({ locale, hasTouch: true, isMobile: true, viewport: { width, height: 800 } });
-      test('select a range, save a block, resize and recover from a conflict', async ({ page }) => {
+      test('hold a place, save a block, resize and recover from a conflict', async ({ page }) => {
         const t = DICTIONARIES[locale];
         const button = (name: string) => page.getByRole('button', { name, exact: true });
         let block:
@@ -139,27 +139,29 @@ for (const locale of ['pl', 'en'] as const)
           await expect(button(t.touch.absence)).toBeVisible();
           await button(t.blocks.cancel).click();
           await slide(page, free, 48, -36, width === 320);
-          await expect(page.getByText('09:10–09:40', { exact: true })).toBeVisible();
+          await expect(page.getByText('09:10–10:10', { exact: true })).toBeVisible();
           await button(t.blocks.add).click();
           await button(t.touch.start + ' · 09:10').click();
           await button(t.touch.minutes + ' 20').click();
-          await expect(button(t.touch.end + ' · 09:50')).toBeVisible();
+          await expect(button(t.touch.end + ' · 10:20')).toBeVisible();
           await button(t.blocks.save).dblclick();
           await expect(page.getByText(t.touch.saved, { exact: true })).toBeVisible();
           expect(writes).toHaveLength(1);
           expect(writes[0]).toMatchObject({
             staffId: 'staff',
             start: date + 'T09:20:00+01:00',
-            end: date + 'T09:50:00+01:00',
+            end: date + 'T10:20:00+01:00',
           });
           const handle = button(t.touch.resize + ' · ' + t.blocks.title);
           await slide(page, handle, 6, 12, width === 320);
-          await expect.poll(() => block?.end).toBe(date + 'T10:00:00+01:00');
+          await expect.poll(() => block?.end).toBe(date + 'T10:30:00+01:00');
+          // A new block version replaces the handle. Wait for the saved card, not its drag preview.
+          await expect(button(t.blocks.title + ' 09:20–10:30')).toContainText('09:20 ·');
           await slide(page, handle, 6, 12, width === 320);
-          await expect(page.getByText(t.blocks.inTheWay, { exact: true })).toBeVisible();
-          expect(writes[2]).toMatchObject({ version: 2, end: date + 'T10:10:00+01:00' });
-          await button(t.visit.close).click();
-          await expect(button(t.blocks.title + ' 09:20–10:00')).toBeVisible();
+          await expect(page.getByText(t.blocks.visitsTextUnknown, { exact: true })).toBeVisible();
+          expect(writes[2]).toMatchObject({ version: 2, end: date + 'T10:40:00+01:00' });
+          await button(t.blocks.goBack).click();
+          await expect(button(t.blocks.title + ' 09:20–10:30')).toBeVisible();
           await button(t.week.open).click();
           await expect(
             page.getByRole('button', { name: new RegExp(dayTitle(date, locale)) }),
@@ -299,7 +301,7 @@ test.describe('calendar gesture boundaries', () => {
     }
   });
 
-  test('release outside a free interval stops at a visit, break or shift boundary', async ({
+  test('release outside a free interval takes the nearest free hour and opens a centred menu', async ({
     page,
   }) => {
     await installCalendar(page);
@@ -315,25 +317,22 @@ test.describe('calendar gesture boundaries', () => {
         content: '[role="button"] [dir="auto"] { font-size: 130% !important }',
       });
       await last.evaluate((el) => el.scrollIntoView({ block: 'end' }));
-      const tapY = (await last.boundingBox())!.y + 24;
       await last.tap({ position: { x: 10, y: 24 } });
       await expect(button(t.touch.visit)).toHaveCount(0);
       await slide(page, last, 24, 0, true);
       for (const name of [t.touch.visit, t.blocks.add, t.touch.absence, t.blocks.cancel]) {
         await expect(button(name)).toBeInViewport({ ratio: 1 });
       }
-      await expect
-        .poll(async () => {
-          const cancel = (await button(t.blocks.cancel).boundingBox())!;
-          return Math.abs(tapY - (cancel.y + cancel.height));
-        })
-        .toBeLessThan(20);
+      const menu = (await page.getByTestId('slot-menu').boundingBox())!;
+      expect(Math.abs(menu.x + menu.width / 2 - 160)).toBeLessThan(1);
+      expect(Math.abs(menu.y + menu.height / 2 - 320)).toBeLessThan(1);
       await button(t.blocks.cancel).click();
       for (const [start, offset, delta, range] of [
-        ['12:30', 12, 120, '12:40–13:00'],
-        ['11:30', 12, 120, '11:40–12:00'],
-        ['11:30', 12, -120, '11:30–11:40'],
-        ['09:00', 3, -120, '09:00–09:10'],
+        ['12:30', 12, 120, '12:30–13:00'],
+        ['11:30', 12, 0, '11:30–12:00'],
+        ['11:30', 12, 120, '12:30–13:00'],
+        ['11:30', 12, -120, '09:50–10:50'],
+        ['09:00', 3, -120, '09:00–10:00'],
       ] as const) {
         await slide(page, page.getByTestId('free-' + start), offset, delta, false);
         await expect(page.getByText(range, { exact: true })).toBeVisible();

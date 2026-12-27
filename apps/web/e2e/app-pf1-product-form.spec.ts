@@ -1,3 +1,4 @@
+import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { test, expect, type Locator } from '@playwright/test';
 import { installAuditSession, auditBase } from './audit-business';
 import { serveApp } from './mobile-app';
@@ -113,8 +114,8 @@ for (const width of [320, 390]) {
         await button('Szkic · ' + card.name).click();
         await expect(field('Nazwa')).toHaveValue(card.name);
         await button('Dalej').click();
-        await field('Cena').fill('120');
-        await field('Cena zakupu').fill('66');
+        await field('Cena dla klienta').fill('120');
+        await field('Za sztukę').fill('66');
         await expect(page.getByText(/54,00.*45%/)).toBeVisible();
         await expect(page.getByRole('switch', { name: /Market/ })).toHaveCount(0);
         await page.getByRole('switch', { name: 'Wysyłka kurierem' }).click();
@@ -126,7 +127,7 @@ for (const width of [320, 390]) {
         ] as const) {
           await button('+ Dodaj wariant').click();
           await field('Pojemność / rozmiar').fill(label);
-          await field('Cena').last().fill(price);
+          await field('Cena dla klienta').last().fill(price);
           await field('Sztuk').last().fill(count);
           await field('SKU').fill('s' + count);
           if (count === '8') {
@@ -192,18 +193,21 @@ for (const width of [320, 390]) {
         await enlarge(page.getByText('Clay PF1', { exact: true }), width);
         await page.getByRole('button', { name: /^Clay PF1/ }).click();
         await page.getByRole('button', { name: '100 ml', exact: true }).click();
-        await expect(page.getByText(/^140 /)).toHaveCSS('text-decoration-line', 'line-through');
+        await expect(page.getByText(/^140 /).filter({ visible: true })).toHaveCSS(
+          'text-decoration-line',
+          'line-through',
+        );
         await page.getByRole('button', { name: /Do koszyka · 120/ }).click();
         await expect(
-          page.getByRole('dialog').getByText('Clay PF1 · 100 ml', { exact: true }),
+          page.getByRole('dialog').getByRole('button', { name: /^Clay PF1, .*100 ml, .*120/ }),
         ).toBeVisible();
         await page.getByRole('button', { name: '50 ml', exact: true }).click();
         await expect(
-          page.getByRole('dialog').getByText('Clay PF1 · 50 ml', { exact: true }),
+          page.getByRole('dialog').getByRole('button', { name: /^Clay PF1, .*50 ml, .*90/ }),
         ).toBeVisible();
         await expect(
           page
-            .getByText('Razem', { exact: true })
+            .getByText(basketParts.pl.atSalon, { exact: true })
             .locator('..')
             .getByText('90 zł', { exact: true }),
         ).toBeVisible();

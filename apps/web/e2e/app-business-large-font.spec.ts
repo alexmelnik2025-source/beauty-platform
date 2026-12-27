@@ -1,6 +1,6 @@
 import { formWords } from '../../mobile-business/src/screens/productFormWords';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { fill } from '../../mobile-business/src/i18n';
+import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import {
   auditBase,
@@ -159,10 +159,34 @@ test('day till opens the cash count with its full field label at double text siz
   const open = page.getByRole('button', { name: pl.day.tillClose, exact: true });
   await fits(open);
   await open.click();
-  const name = fill(pl.day.tillCounted, { currency: 'PLN' });
+  const name = fill(pl.day.tillCounted, { currency: 'zł' });
   await fits(till.getByText(name, { exact: true }));
   const field = till.getByRole('textbox', { name, exact: true });
   await fits(field);
   await field.fill('10');
   await expect(field).toHaveValue('10');
 });
+
+for (const [locale, t] of Object.entries(DICTIONARIES))
+  test(`${locale}: the settings heading keeps its word whole at double text size`, async ({
+    page,
+  }) => {
+    await page.evaluate((l) => localStorage.setItem('beauty.business.locale', l), locale);
+    await page.reload();
+    await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+    await tab(page, t.navigation.more).click();
+    await button(page, t.navigation.settings).click();
+    const heading = page.getByRole('heading', { name: t.navigation.settings, exact: true });
+    await fits(heading);
+    await page.screenshot({ path: `test-results/settings-${locale}.png` });
+    // One line box: a word broken in half would give two.
+    await expect
+      .poll(() =>
+        heading.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects().length;
+        }),
+      )
+      .toBe(1);
+  });

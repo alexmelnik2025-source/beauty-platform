@@ -7,6 +7,7 @@ import {
   useAuditPreview,
   expectAuditTextFits,
 } from './audit-business';
+import { chosenTime, openOtherTime } from './new-visit';
 
 const app = useAuditPreview();
 const date = '2027-01-15';
@@ -106,14 +107,16 @@ for (const width of [320, 390]) {
       await waiting.click();
       const book = button(fill(pl.waitlist.bookFor, { name: customer.name }));
       await book.click();
+      await openOtherTime(page, pl.newVisit);
       await expectAuditTextFits(button('Przed pracą'));
       await button('Przed pracą').click();
-      await expect(page.getByText('08:00 · poza godzinami pracy')).toBeVisible();
+      await expect(chosenTime(page, pl.newVisit, '08:00 · poza godzinami pracy')).toBeVisible();
+      await button(pl.newVisit.change + ': ' + pl.newVisit.time).click();
       await page.getByRole('textbox', { name: 'poza godzinami pracy' }).fill('1935');
       await expect(page.getByText('19:35 · poza godzinami pracy')).toBeVisible();
       await expectAuditTextFits(button('Po pracy'));
       await button('Po pracy').click();
-      await expect(page.getByText('18:00 · poza godzinami pracy')).toBeVisible();
+      await expect(chosenTime(page, pl.newVisit, '18:00 · poza godzinami pracy')).toBeVisible();
       await button(pl.newVisit.save + ' · 90 zł').click();
       await expect(page.getByRole('heading', { name: pl.newVisit.title })).toHaveCount(0);
       await button(pl.visit.back).click();

@@ -1,4 +1,4 @@
-import { ApiError } from './api';
+import { ApiError, type PermissionCatalog } from './api';
 
 /** A failed write may already have reached the server. Only reads wait for a retry. */
 export class OfflineError extends Error {}
@@ -28,6 +28,12 @@ type Notice = { retry?: () => void; retrying?: boolean };
 type WaitingRead = (retry: boolean) => void;
 
 export class BusinessNetwork {
+  access?: {
+    resource: string;
+    initial?: PermissionCatalog['me'];
+    refresh: () => void;
+  };
+
   private notice: Notice | null = null;
   private listeners = new Set<() => void>();
   private waiting = new Map<WaitingRead, string | undefined>();
@@ -79,6 +85,11 @@ export class BusinessNetwork {
     if (!this.waiting.size) this.publish(null);
   }
 
+  reconnect = () => {
+    if (this.notice?.retry) this.notice.retry();
+    else if (!this.notice?.retrying) this.publish(null);
+  };
+
   reset() {
     this.scope++;
     for (const resume of this.waiting.keys()) resume(false);
@@ -123,6 +134,7 @@ export class BusinessNetwork {
       this.reset();
     }
     const scope = this.scope;
+    const access = this.access;
     const screenRead = retryable && signal ? screenRetries.get(signal) : undefined;
     let offered = false;
     const offerScreenRetry = () => {
@@ -138,10 +150,21 @@ export class BusinessNetwork {
       const attempt = ++this.attempt;
       try {
         const value = await read();
+        if (access && resource === access.resource && !signal?.aborted) {
+          access.initial ??= (value as PermissionCatalog).me;
+        }
         if (!signal?.aborted && scope === this.scope) this.recovered(attempt, resource);
         return value;
       } catch (error) {
         if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) throw error;
+        if (
+          error instanceof ApiError &&
+          error.status === 403 &&
+          access &&
+          access === this.access &&
+          resource !== access.resource
+        )
+          access.refresh();
         if (scope !== this.scope) throw error instanceof ApiError ? error : new OfflineError();
         if (error instanceof ApiError) {
           this.recovered(attempt, resource);
@@ -163,4 +186,34 @@ export class BusinessNetwork {
       }
     }
   }
+}
+
+// Native React Native has no browser online event. Probe only while the banner is visible.
+export function watchConnection(baseUrl: string, reconnect: () => void) {
+  let stopped = false;
+  let delay = 3000;
+  let timer = setTimeout(check, delay);
+  let pending: AbortController | undefined;
+  async function check() {
+    pending = new AbortController();
+    const timeout = setTimeout(() => pending?.abort(), 8000);
+    let online = false;
+    try {
+      const response = await fetch(baseUrl + '/v1/health', { signal: pending.signal });
+      online = response.ok;
+    } catch {
+      // The server is still unreachable.
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (stopped) return;
+    if (online) return reconnect();
+    delay = Math.min(delay * 2, 30000);
+    timer = setTimeout(check, delay);
+  }
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    pending?.abort();
+  };
 }

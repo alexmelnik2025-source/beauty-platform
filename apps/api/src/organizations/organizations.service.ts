@@ -8,6 +8,7 @@ import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Location, MembershipRole, Organization } from '../generated/prisma/client';
+import { settlementChange, staffSettles } from '../reports/settlement-mode';
 import { PrismaService } from '../prisma/prisma.service';
 import type {
   CreateLocationInput,
@@ -17,6 +18,7 @@ import type {
 } from './organizations.schemas';
 import { BOOKING_TERMS_TEMPLATE_PL, PRIVACY_POLICY_TEMPLATE_PL } from './legal-templates';
 import { LocationAccessService } from './location-access.service';
+import { membershipPermissions } from './permissions';
 import { slugify } from './slug';
 import type {
   LegalTemplatesResponse,
@@ -90,20 +92,32 @@ function fillPlaceholders(text: string, values: Record<string, string | null>): 
   return text.replace(/\{([A-Z_]+)\}/g, (match, key: string) => values[key] ?? match);
 }
 
-function toOrganization(org: Organization, role: MembershipRole): OrganizationResponse {
+function toOrganization(
+  org: Organization,
+  role: MembershipRole,
+  canManageSettings: boolean,
+): OrganizationResponse {
   return {
     id: org.id,
     name: org.name,
-    nip: org.nip,
+    nip: canManageSettings ? org.nip : null,
     country: org.country,
     role,
     createdAt: org.createdAt.toISOString(),
   };
 }
 
-function toLocation(location: Location & { drinkMenu?: MenuRow[] }): LocationResponse {
+function toLocation(
+  location: Location & { drinkMenu?: MenuRow[] },
+  membership: MembershipContext,
+): LocationResponse {
   return {
     ...location,
+    controlledAccounting: staffSettles(location),
+    // Legal drafts can contain company details and are not yet on the booking page.
+    ...(!membership.permissions.manageSettings && !location.onlineBookingEnabled
+      ? { bookingTerms: null, privacyPolicy: null }
+      : {}),
     drinkMenu: location.drinkMenu?.map(menuItem),
     drinks: wishQuestions({ ...location, askDrink: true }).drinks,
     createdAt: location.createdAt.toISOString(),
@@ -147,23 +161,25 @@ export class OrganizationsService {
       );
       return org;
     });
-    return toOrganization(organization, 'owner');
+    return toOrganization(organization, 'owner', true);
   }
 
   async listOrganizations(userId: string): Promise<OrganizationResponse[]> {
     const memberships = await this.prisma.membership.findMany({
       where: { userId, status: 'active' },
-      include: { organization: true },
+      include: { organization: true, staffCategory: { select: { permissions: true } } },
       orderBy: { createdAt: 'asc' },
     });
-    return memberships.map((m) => toOrganization(m.organization, m.role));
+    return memberships.map((m) =>
+      toOrganization(m.organization, m.role, membershipPermissions(m).manageSettings),
+    );
   }
 
   async getOrganization(membership: MembershipContext): Promise<OrganizationResponse> {
     const org = await this.prisma.organization.findUniqueOrThrow({
       where: { id: membership.organizationId },
     });
-    return toOrganization(org, membership.role);
+    return toOrganization(org, membership.role, membership.permissions.manageSettings);
   }
 
   async updateOrganization(
@@ -190,7 +206,7 @@ export class OrganizationsService {
       );
       return updated;
     });
-    return toOrganization(org, membership.role);
+    return toOrganization(org, membership.role, membership.permissions.manageSettings);
   }
 
   async createLocation(
@@ -200,21 +216,20 @@ export class OrganizationsService {
   ): Promise<LocationResponse> {
     assertCoordinatePair(input);
     const { slug: requestedSlug, ...fields } = input;
+    const base = requestedSlug ?? slugify(input.name);
     const candidates = requestedSlug
       ? [requestedSlug]
       : [
-          ...Array.from({ length: 20 }, (_, i) =>
-            i === 0 ? slugify(input.name) : `${slugify(input.name)}-${i + 1}`,
-          ),
+          ...Array.from({ length: 20 }, (_, i) => (i === 0 ? base : `${base}-${i + 1}`)),
           // Task 258: a common name ("Barber") taken 20 times still gets a link — a random ending.
-          ...Array.from({ length: 5 }, () => `${slugify(input.name)}-${randomSuffix()}`),
+          ...Array.from({ length: 5 }, () => `${base}-${randomSuffix()}`),
         ];
 
+    let takenSlugs: Set<string> | undefined;
     for (const slug of candidates) {
+      if (takenSlugs?.has(slug)) continue;
       try {
         const location = await this.prisma.$transaction(async (tx) => {
-          // Task 625: a link another salon used before stays with it.
-          if (await tx.locationSlugHistory.findUnique({ where: { slug } })) throw slugTaken();
           const market = await locationMarket(tx, fields.country, fields.currency);
           const created = await tx.location.create({
             data: {
@@ -226,6 +241,9 @@ export class OrganizationsService {
               organizationId: membership.organizationId,
             },
           });
+          // The unique slug write waits for a concurrent rename to commit. Only then
+          // can we see its history entry and roll back a claim on the old link.
+          if (await tx.locationSlugHistory.findUnique({ where: { slug } })) throw slugTaken();
           await saveDrinkMenu(tx, created.id, undefined, fields.drinks);
           assertLegalTexts(null, created, fields);
           await this.audit.record(
@@ -240,12 +258,22 @@ export class OrganizationsService {
           );
           return created;
         });
-        return toLocation(location);
+        return toLocation(location, membership);
       } catch (error) {
         const taken =
           isUniqueViolation(error) ||
           (error instanceof AppException && error.code === 'SLUG_TAKEN');
         if (!taken) throw error;
+        // A common name should not cost one failed transaction per existing salon.
+        // This only skips known conflicts. Concurrent claims still go through the checks above.
+        if (!requestedSlug && !takenSlugs) {
+          const query = { where: { slug: { in: candidates } }, select: { slug: true } } as const;
+          const [current, history] = await Promise.all([
+            this.prisma.location.findMany(query),
+            this.prisma.locationSlugHistory.findMany(query),
+          ]);
+          takenSlugs = new Set([...current, ...history].map((row) => row.slug));
+        }
       }
     }
     throw slugTaken();
@@ -260,7 +288,7 @@ export class OrganizationsService {
       },
       orderBy: { createdAt: 'asc' },
     });
-    return locations.map(toLocation);
+    return locations.map((location) => toLocation(location, membership));
   }
 
   async getLocation(membership: MembershipContext, locationId: string): Promise<LocationResponse> {
@@ -269,7 +297,7 @@ export class OrganizationsService {
       where: { locationId },
       ...menuQuery,
     });
-    return toLocation({ ...location, drinkMenu });
+    return toLocation({ ...location, drinkMenu }, membership);
   }
 
   /** Owners, and managers of this location. Rejects stale versions instead of overwriting. */
@@ -282,10 +310,15 @@ export class OrganizationsService {
     await this.access.writable(
       membership,
       locationId,
-      input.controlledAccounting === undefined ? 'manageSettings' : undefined,
+      [input.controlledAccounting, input.settlementMode, input.countCash].every(
+        (value) => value === undefined,
+      )
+        ? 'manageSettings'
+        : undefined,
     );
 
-    const { version, drinkMenu, ...fields } = input;
+    const { version, drinkMenu, controlledAccounting, settlementMode, countCash, ...fields } =
+      input;
     assertCoordinatePair(fields);
     try {
       const location = await this.prisma.$transaction(async (tx) => {
@@ -298,6 +331,8 @@ export class OrganizationsService {
             slug: true,
             reminderDaysBefore: true,
             reminderHoursBefore: true,
+            settlementMode: true,
+            countCash: true,
           },
         });
         // Never rewrite a legacy currency when saving unrelated settings. Moving to a
@@ -307,6 +342,22 @@ export class OrganizationsService {
             tx,
             fields.country ?? before.country,
             fields.currency ?? before.currency,
+          );
+        }
+        const result = await tx.location.updateMany({
+          where: { id: locationId, organizationId: membership.organizationId, version },
+          data: {
+            ...fields,
+            ...(before &&
+              settlementChange(before, { controlledAccounting, settlementMode, countCash })),
+            version: { increment: 1 },
+          },
+        });
+        if (result.count !== 1) {
+          throw new AppException(
+            HttpStatus.CONFLICT,
+            'VERSION_CONFLICT',
+            'The location was changed by someone else. Reload and try again',
           );
         }
         // Task 625: the old link stays reserved for this salon; another salon's old link is taken.
@@ -320,17 +371,6 @@ export class OrganizationsService {
             update: {},
           });
         }
-        const result = await tx.location.updateMany({
-          where: { id: locationId, organizationId: membership.organizationId, version },
-          data: { ...fields, version: { increment: 1 } },
-        });
-        if (result.count !== 1) {
-          throw new AppException(
-            HttpStatus.CONFLICT,
-            'VERSION_CONFLICT',
-            'The location was changed by someone else. Reload and try again',
-          );
-        }
         await this.audit.record(
           {
             organizationId: membership.organizationId,
@@ -338,7 +378,7 @@ export class OrganizationsService {
             action: 'location.updated',
             entityType: 'location',
             entityId: locationId,
-            metadata: { fields: Object.keys(fields) },
+            metadata: { fields: Object.keys(input).filter((key) => key !== 'version') },
           },
           tx,
         );
@@ -362,7 +402,7 @@ export class OrganizationsService {
         }
         return after;
       });
-      return toLocation(location);
+      return toLocation(location, membership);
     } catch (error) {
       if (isUniqueViolation(error)) throw slugTaken();
       throw error;

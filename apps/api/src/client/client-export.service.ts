@@ -1,15 +1,19 @@
+import { basketOrder } from '../shop/market-basket';
+import { exportOrder } from '../shop/order-export';
+import { orderRows, owned } from '../shop/shipping.service';
 import { readChoice } from './client-market';
 import { Injectable } from '@nestjs/common';
+import { RateLimiterService } from '../common/rate-limiter.service';
+import { sameText } from '../common/same-text';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
 import type { ClientExportResponse, ClientExportSalon } from './client-export.responses';
+import { toClientOrder } from '../vouchers/voucher-orders.service';
+import { ClientVouchersService } from './client-vouchers.service';
 import type { ClientAuth } from './client.service';
 
 /** Held slots and expired holds are not visits: the client never confirmed them. */
 const VISITS = ['confirmed', 'cancelled', 'completed', 'no_show'] as const;
-/** A safety net, far above what one client books in one salon. */
-const VISIT_LIMIT = 2000;
-const LEDGER_LIMIT = 2000;
 
 /**
  * "Download my data" (task 40): GDPR right of access and portability (art. 15 and 20).
@@ -19,12 +23,21 @@ const LEDGER_LIMIT = 2000;
  */
 @Injectable()
 export class ClientExportService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly limiter: RateLimiterService,
+    private readonly vouchers: ClientVouchersService,
+  ) {}
 
   async export(auth: ClientAuth, now = new Date()): Promise<ClientExportResponse> {
+    // Each download reads the full history. Share the limit across the client's devices.
+    this.limiter.hit(`client-export:${auth.personId}`, 5, 60_000);
     const person = await this.prisma.person.findUniqueOrThrow({
       where: { id: auth.personId },
-      include: { market: true },
+      include: {
+        market: true,
+        basket: { include: { items: { orderBy: basketOrder }, pickups: true } },
+      },
     });
     const market = readChoice(person.market);
     const customers = await this.prisma.customer.findMany({
@@ -41,7 +54,6 @@ export class ClientExportService {
         appointments: {
           where: { status: { in: [...VISITS] } },
           orderBy: { startAt: 'desc' },
-          take: VISIT_LIMIT,
           include: {
             location: { select: { name: true, timezone: true, currency: true } },
             service: { select: { name: true } },
@@ -64,7 +76,6 @@ export class ClientExportService {
           include: {
             transactions: {
               orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-              take: LEDGER_LIMIT,
             },
             coupons: { orderBy: { createdAt: 'asc' } },
           },
@@ -73,13 +84,14 @@ export class ClientExportService {
     });
 
     // Task 617: the waiting list keeps the client by e-mail, favorites and sessions by person.
-    const [waitlist, favorites, sessions] = await Promise.all([
+    const [waitlist, favorites, sessions, orders, vouchers, voucherOrders] = await Promise.all([
       this.prisma.waitlistEntry.findMany({
-        where: { email: { equals: auth.email, mode: 'insensitive' } },
+        where: { email: sameText(auth.email) },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        take: VISIT_LIMIT,
         include: {
-          location: { select: { name: true, organizationId: true } },
+          location: {
+            select: { name: true, organizationId: true, organization: { select: { name: true } } },
+          },
           service: { select: { name: true } },
           staff: { select: { displayName: true } },
         },
@@ -93,13 +105,26 @@ export class ClientExportService {
         where: { personId: auth.personId, expiresAt: { gt: now } },
         orderBy: { createdAt: 'asc' },
       }),
+      this.prisma.shopOrder.findMany({
+        where: owned(auth.personId, auth.email),
+        include: orderRows,
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.vouchers.list(auth),
+      this.prisma.giftVoucherOrder.findMany({
+        where: { personId: auth.personId },
+        include: { location: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
     ]);
     const salonOf = (organizationId: string) =>
       customers.find((c) => c.organizationId === organizationId);
     const waitlistBySalon = new Map<string, typeof waitlist>();
     for (const e of waitlist) {
       const key = salonOf(e.location.organizationId)?.id ?? `org:${e.location.organizationId}`;
-      waitlistBySalon.set(key, [...(waitlistBySalon.get(key) ?? []), e]);
+      const entries = waitlistBySalon.get(key);
+      if (entries) entries.push(e);
+      else waitlistBySalon.set(key, [e]);
     }
     const exportWaitlist = (entries: typeof waitlist) =>
       entries.map((e) => ({
@@ -139,6 +164,7 @@ export class ClientExportService {
           salon: a.location.name,
           date: local.date,
           time: local.time,
+          timezone: a.location.timezone,
           start: a.startAt.toISOString(),
           durationMinutes: a.durationMinutes,
           service: a.service.name,
@@ -201,7 +227,7 @@ export class ClientExportService {
       const first = entries[0]!;
       salons.push({
         salon: first.location.name,
-        company: first.location.name,
+        company: first.location.organization.name,
         client: null,
         consents: [],
         visits: [],
@@ -216,13 +242,56 @@ export class ClientExportService {
       person: {
         email: person.email,
         locale: person.locale,
+        birthday: person.birthday,
         createdAt: person.createdAt.toISOString(),
       },
       salons,
+      vouchers: vouchers.items.map((v) => ({
+        salon: v.salonName,
+        code: v.code,
+        amountGrosze: v.amountGrosze,
+        balanceGrosze: v.balanceGrosze,
+        currency: v.currency,
+        validUntil: v.validUntil,
+        soldDate: v.soldDate,
+        status: v.status,
+        gift: v.gift,
+        payments: v.uses.map((u) => ({
+          date: u.date,
+          amountGrosze: u.amountGrosze,
+          service: u.serviceName,
+        })),
+      })),
+      voucherOrders: voucherOrders.map((o) => {
+        const { salonName, number, status, amountGrosze, currency, gift } = toClientOrder(o);
+        return {
+          salon: salonName,
+          number,
+          name: o.buyerName,
+          status,
+          amountGrosze,
+          currency,
+          gift,
+          orderedAt: o.createdAt.toISOString(),
+        };
+      }),
       favorites: favorites.map((f) => ({
         salon: f.location.name,
         since: f.createdAt.toISOString(),
       })),
+      basket: (person.basket?.items ?? []).map((item) => ({
+        product: item.name,
+        salon: item.salonName,
+        quantity: item.quantity,
+        priceGrosze: item.priceGrosze,
+        currency: item.currency,
+        addedAt: item.createdAt.toISOString(),
+        pickupAt:
+          person.basket?.pickups
+            .find((p) => p.locationId === item.locationId)
+            ?.pickupAt.toISOString() ?? null,
+      })),
+      orders: orders.map((o) => ({ orderId: o.clientOrderId ?? o.id, ...exportOrder(o) })),
       sessions: sessions.map((k) => ({
         clientType: k.clientType,
         userAgent: k.userAgent,

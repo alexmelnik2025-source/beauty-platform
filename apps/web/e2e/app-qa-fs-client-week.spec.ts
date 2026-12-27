@@ -182,10 +182,20 @@ for (const [index, locale] of auditLocales.entries()) {
         else await expect(entry).toContainText(t.visits.status[status]);
         await checkRenderedCopy(page.locator('body'));
         await entry.click();
-        await expect(
-          page.getByRole('heading', { name: item.service.name, exact: true }),
-        ).toBeVisible();
-        await expect(page.getByText(t.visits.status[status], { exact: true })).toBeVisible();
+        if (status === 'confirmed') {
+          await expect(
+            page.getByRole('heading', {
+              name: item.time + ' · ' + formatDay(item.date, locale),
+              exact: true,
+            }),
+          ).toBeVisible();
+          await expect(page.getByText(t.visits.status.confirmed, { exact: true })).toHaveCount(0);
+        } else {
+          await expect(
+            page.getByRole('heading', { name: item.service.name, exact: true }),
+          ).toBeVisible();
+          await expect(page.getByText(t.visits.status[status], { exact: true })).toBeVisible();
+        }
       }
 
       for (const [key, label] of Object.entries(labels)) {

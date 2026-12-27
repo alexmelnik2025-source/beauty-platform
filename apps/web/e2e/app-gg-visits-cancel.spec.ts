@@ -91,7 +91,7 @@ test.beforeEach(async ({ page }) => {
   await row(page).click();
 });
 
-test('the salon deadline closes both actions and explains the refusal beside the button', async ({
+test('the salon deadline closes both actions and explains the refusal in their place', async ({
   page,
 }) => {
   const cancel = button(page, t.visit.cancel);
@@ -101,13 +101,11 @@ test('the salon deadline closes both actions and explains the refusal beside the
     route.fulfill({ status: 409, json: { error: { code: 'TOO_LATE_TO_CHANGE' } } }),
   );
   await button(page, t.visit.cancelYes).click();
-  await expect(cancel).toBeDisabled();
+  await expect(cancel).toHaveCount(0);
   await expect(button(page, t.visit.move)).toHaveCount(0);
   const alert = page.getByRole('alert').filter({ hasText: t.visit.tooLate });
   await expectFits(alert);
-  const control = await cancel.boundingBox();
-  const feedback = await alert.boundingBox();
-  expect(Math.abs(feedback!.y - control!.y - control!.height)).toBeLessThan(16);
+  await expect(alert).toBeInViewport({ ratio: 1 });
 });
 
 test('a timed-out cancellation retries the same write and history offers products only for a new booking', async ({

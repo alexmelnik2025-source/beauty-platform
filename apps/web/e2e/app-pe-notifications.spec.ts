@@ -1,3 +1,4 @@
+import { todayIn } from '../../mobile-business/src/day';
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession } from './audit-business';
@@ -10,15 +11,16 @@ test.beforeAll(async () => {
 test.afterAll(() => app?.server.close());
 test.use({ viewport: { width: 320, height: 740 }, locale: 'pl-PL' });
 
-const day = '2026-12-01';
+const day = todayIn();
 const alerts = pl.notifications.alerts;
 for (const [type, title, endpoint] of [
   ['summary.morning', alerts.morning, '/calendar?from=' + day + '&to=' + day],
   ['shop.low_stock', alerts.lowStock, '/products'],
+  ['shop.order_new', alerts.orderNew, '/shop/orders'],
+  ['shop.order_cancelled', alerts.orderCancelled, '/shop/orders'],
   ['shop.sync_failed', alerts.syncFailed, '/shop/integrations/base'],
   ['appointment.product_added', alerts.productAdded, '/appointments/visit'],
   ['appointment.awaiting_approval', alerts.approval, '/appointments/visit'],
-  ['visits.unclosed', alerts.unclosed.replace('{n}', '1'), '/appointments/visit'],
 ] as const) {
   test(type + ' opens its destination from the inbox', async ({ page }) => {
     await installAuditSession(page, 'owner');
@@ -37,14 +39,6 @@ for (const [type, title, endpoint] of [
               date: day,
               time: '09:00',
               products: ['Pomada ×2'],
-              visits: [
-                {
-                  appointmentId: 'visit',
-                  time: '09:00',
-                  serviceName: 'Strzyżenie',
-                  staffName: 'Anna',
-                },
-              ],
             },
           },
         ],

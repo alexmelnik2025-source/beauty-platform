@@ -92,7 +92,7 @@ for (const width of [320, 1280]) {
 
       await button(page, u.addService).click();
       await field(page, u.name).fill(name);
-      const price = field(page, fill(u.price, { currency: 'PLN' }));
+      const price = field(page, fill(u.price, { currency: 'zł' }));
       const duration = field(page, u.duration);
       const save = button(page, u.save);
       await save.click();

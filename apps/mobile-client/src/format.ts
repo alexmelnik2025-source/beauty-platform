@@ -38,6 +38,9 @@ export function formatDay(date: string, locale: Locale): string {
   }).format(day);
 }
 
+/** Salon currencies Intl rounds to whole units, though their prices are kept in hundredths. */
+const ROUNDED_BY_INTL = new Set(['HUF', 'ALL']);
+
 /** Prices come in hundredths of the salon's currency (ISO 4217, launch task L5). */
 export function formatPrice(
   hundredths: number,
@@ -53,6 +56,10 @@ export function formatPrice(
     currency,
     currencyDisplay: zloty ? 'symbol' : currencyDisplay,
     ...(zloty && hundredths % 100 === 0 && { minimumFractionDigits: 0 }),
+    ...(ROUNDED_BY_INTL.has(currency.toUpperCase()) && {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }),
   });
   if (!Number.isSafeInteger(hundredths) || Math.abs(hundredths) <= 2 ** 32)
     return formatter.format(hundredths / 100);
@@ -67,6 +74,11 @@ export function formatPrice(
   // The supported locales use Latin digits. Replace only the trailing fractional zeros.
   const fraction = String(Math.abs(cents)).padStart(2, '0').padEnd(digits, '0');
   return formatter.format(whole).replace(/0+(?=\D*$)/, fraction);
+}
+
+/** "20%", "20 %" or "%20", as the language writes it. */
+export function formatPercent(percent: number, locale: Locale): string {
+  return new Intl.NumberFormat(LOCALE_TAGS[locale], { style: 'percent' }).format(percent / 100);
 }
 
 /**
@@ -227,7 +239,7 @@ export function nearestText(
 }
 
 /** What the client can do with a visit on its card. */
-export function visitActions(visit: ClientAppointment): {
+export function visitActions(visit: Pick<ClientAppointment, 'status' | 'canChange' | 'end'>): {
   cancel: boolean;
   /** Change the time (same rules as cancelling: confirmed and before the salon's deadline). */
   move: boolean;

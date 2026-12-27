@@ -163,8 +163,9 @@ for (const section of [t.bonuses, t.favorites]) {
 }
 test('Market order and products at 200%', async ({ page }) => {
   await openClientTab(page, 'market');
-  const tab = page.getByRole('tab', { name: 'Zamówienia (1)', exact: true });
-  // Switching from grid to list remounts the catalog header, including the orders tab.
+  // The Market home has one line that opens the orders.
+  const tab = page.getByRole('button', { name: 'Zamówienia (1)', exact: true });
+  // Switching from grid to list remounts the catalog header, including the orders line.
   await doubleText(page.getByRole('heading', { name: 'Market', exact: true }));
   await expect(page.getByLabel(t.shop.search, { exact: true })).toHaveCSS('flex-basis', '80%');
   await tap(tab);

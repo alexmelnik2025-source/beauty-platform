@@ -1,4 +1,5 @@
-import { sampleImage } from './profile-image';
+import type { Response } from 'supertest';
+import { phoneImage, sampleImage, waitForPhotoWrites } from './profile-image';
 import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { detectImageType, MAX_PHOTO_BYTES } from '../src/scheduling/photos.service';
@@ -19,18 +20,14 @@ let orgId: string;
 let locationId: string;
 let base: string;
 
-/** Smallest valid-looking files: the right first bytes plus some content. */
 let PNG: Buffer;
 let JPEG: Buffer;
-const WEBP = Buffer.concat([
-  Buffer.from('RIFF'),
-  Buffer.from([0x10, 0, 0, 0]),
-  Buffer.from('WEBPVP8 '),
-]);
+let WEBP: Buffer;
 
 beforeAll(async () => {
   PNG = await sampleImage('png', 2000);
   JPEG = await sampleImage('jpeg');
+  WEBP = await sharp(JPEG).webp().toBuffer();
   ctx = await createTestApp();
 });
 
@@ -139,6 +136,24 @@ describe('salon photos', () => {
     expect(after.body.photos).toEqual([{ id: jpeg.body.id, url: jpeg.body.url }]);
   });
 
+  it('strips phone metadata even from small gallery photos and portraits', async () => {
+    const { staffId } = await bookableStaff();
+    const source = await phoneImage();
+    const gallery = await upload(`${base}/photos`, source).expect(201);
+    const portrait = await ctx
+      .http()
+      .put(`${base}/staff/${staffId}/photo`)
+      .set(owner.auth)
+      .set('Content-Type', 'image/jpeg')
+      .send(source)
+      .expect(200);
+    for (const { body } of [gallery, portrait]) {
+      const file = await ctx.http().get(body.url).expect(200);
+      expect.soft((await sharp(file.body).metadata()).exif).toBeUndefined();
+      expect(body.sizeBytes).toBe(file.body.length);
+    }
+  });
+
   it('refuses anything that is not a JPEG, PNG or WebP picture', async () => {
     const svg = await upload(
       `${base}/photos`,
@@ -167,7 +182,10 @@ describe('salon photos', () => {
   });
 
   it('keeps at most 10 photos per salon', async () => {
-    for (let i = 0; i < 10; i++) await upload(`${base}/photos`, PNG).expect(201);
+    for (let i = 0; i < 9; i++) await upload(`${base}/photos`, PNG).expect(201);
+    const last = await Promise.all([upload(`${base}/photos`, PNG), upload(`${base}/photos`, JPEG)]);
+    expect(last.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await ctx.prisma.photo.count()).toBe(10);
     const res = await upload(`${base}/photos`, PNG).expect(409);
     expectError(res.body, 'TOO_MANY_PHOTOS');
   });
@@ -216,6 +234,14 @@ describe('salon photos', () => {
 });
 
 describe('staff photos', () => {
+  const replace = (staffId: string, image: Buffer) =>
+    ctx
+      .http()
+      .put(`${base}/staff/${staffId}/photo`)
+      .set(owner.auth)
+      .set('Content-Type', 'image/jpeg')
+      .send(image);
+
   it('sets, replaces and removes the portrait; staff list and booking page show it', async () => {
     const { staffId, slug } = await bookableStaff();
     const path = `${base}/staff/${staffId}/photo`;
@@ -252,6 +278,33 @@ describe('staff photos', () => {
     await ctx.http().delete(path).set(owner.auth).expect(404);
     const list = await ctx.http().get(`${base}/staff`).set(owner.auth).expect(200);
     expect(list.body[0].photoUrl).toBeNull();
+  });
+
+  it('keeps the previous portrait when a replacement is truncated', async () => {
+    const { staffId } = await bookableStaff();
+    const first = await replace(staffId, JPEG).expect(200);
+    expectError(
+      (await replace(staffId, JPEG.subarray(0, 8)).expect(415)).body,
+      'UNSUPPORTED_PHOTO',
+    );
+    await ctx.http().get(first.body.url).expect(200);
+  });
+
+  it('serializes simultaneous portrait replacements without losing the portrait', async () => {
+    const { staffId } = await bookableStaff();
+    const first = await replace(staffId, JPEG).expect(200);
+    let requests!: Promise<Response[]>;
+    await ctx.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM photo WHERE id=${first.body.id}::uuid FOR UPDATE`;
+      requests = Promise.all([replace(staffId, JPEG), replace(staffId, PNG)]);
+      await waitForPhotoWrites(ctx, 2);
+    });
+    const results = await requests;
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    const portraits = await ctx.prisma.photo.findMany({ where: { staffId }, select: { id: true } });
+    expect(portraits).toHaveLength(1);
+    expect(results.map((r) => r.body.id)).toContain(portraits[0]!.id);
+    await ctx.http().get(first.body.url).expect(404);
   });
 
   it('only owner and manager set portraits, only for their own staff', async () => {
@@ -327,6 +380,29 @@ describe('salon profile photos', () => {
       ),
     ).toEqual([b.body.id, a.body.id, c.body.id]);
   });
+  it('applies each concurrent gallery order as a whole', async () => {
+    const manager = await addMember('manager@example.com', 'manager');
+    const path = base + '/photos';
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) ids.push((await upload(path, JPEG).expect(201)).body.id);
+    const orders = [
+      [ids[1], ids[2], ids[0]],
+      [ids[2], ids[0], ids[1]],
+    ];
+    await Promise.all(
+      [owner, manager].map((actor, i) =>
+        ctx
+          .http()
+          .put(path + '/order')
+          .set(actor.auth)
+          .send({ ids: orders[i] })
+          .expect(204),
+      ),
+    );
+    const list = await ctx.http().get(path).set(owner.auth).expect(200);
+    expect(orders).toContainEqual(list.body.map((p: { id: string }) => p.id));
+  });
+
   it('scopes square service photos and work examples to their salon and artist', async () => {
     const { slug, staffId } = await bookableStaff();
     const service = await ctx.prisma.service.findFirstOrThrow({ where: { locationId } });

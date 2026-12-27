@@ -40,16 +40,16 @@ function verify(email: string) {
   ]);
 }
 
-async function salon(api: APIRequestContext) {
+async function salon(api: APIRequestContext, owner = OWNER) {
   await json(
     await api.post('/v1/auth/register', {
-      data: { email: OWNER, password: PASSWORD, name: 'Aleksander Owner' },
+      data: { email: owner, password: PASSWORD, name: 'Aleksander Owner' },
     }),
   );
-  verify(OWNER);
+  verify(owner);
   const login = await json<{ accessToken: string; refreshToken: string }>(
     await api.post('/v1/auth/login', {
-      data: { email: OWNER, password: PASSWORD, clientType: 'mobile' },
+      data: { email: owner, password: PASSWORD, clientType: 'mobile' },
     }),
   );
   const headers = { Authorization: `Bearer ${login.accessToken}` };
@@ -146,7 +146,7 @@ async function salon(api: APIRequestContext) {
       data: { productId: pomade.id },
     }),
   );
-  return { refreshToken: login.refreshToken, today, day };
+  return { refreshToken: login.refreshToken, today, day, base, headers, kasia };
 }
 
 async function signIn(page: Page, refreshToken: string) {
@@ -313,5 +313,70 @@ test('owner 08.12.2026: "Prowizje" are only the percents, with a separate one fo
   await expect(dialog.getByTestId('day-summary-payout')).toHaveText([/87,30\s*zł/, /2,50\s*zł/]);
   await expect(dialog.getByTestId('day-summary-owner-share')).toContainText(
     /Zostaje w salonie · 177,70\s*zł/,
+  );
+});
+
+test('V18: a specialist with steps by revenue keeps them when the cabinet saves the products percent', async ({
+  page,
+  request,
+}) => {
+  const { refreshToken, today, day, base, headers, kasia } = await salon(
+    request,
+    `reports-steps-${randomUUID()}@example.com`,
+  );
+  const ratePlan = {
+    wholeMonth: false,
+    steps: [
+      { fromGrosze: 0, percent: 45 },
+      { fromGrosze: 10000, percent: 55 },
+    ],
+  };
+  const setPlan = async () =>
+    json(
+      await request.patch(`${base}/reports/commissions/${kasia}`, { headers, data: { ratePlan } }),
+    );
+  const stored = async () =>
+    (
+      await json<{ staff: Record<string, unknown>[] }>(
+        await request.get(`${base}/reports/rate-steps`, { headers }),
+      )
+    ).staff.find((s) => s.staffId === kasia);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await signIn(page, refreshToken);
+  await page.goto('/pl/app/reports');
+  const list = page.getByTestId('commission-list');
+  const row = list.getByRole('listitem').filter({ hasText: 'Kasia' });
+  const services = row.getByRole('textbox', { name: 'Kasia Usługi' });
+  await expect(services).toHaveValue('45,5');
+
+  // The steps were set in the app while this page was open: the old percent is refused.
+  await setPlan();
+  await services.fill('50');
+  await row.getByRole('button', { name: 'Zapisz' }).click();
+  await expect(row.locator('.field-error')).toContainText('według obrotu');
+  await expect(services).toHaveCount(0);
+  await expect(row).toContainText('Usługi 45–55%');
+  expect(await stored()).toMatchObject({ ratePlan, productCommissionPercent: 0 });
+
+  await page.reload();
+  await expect(row).toContainText('Usługi 45–55%');
+  await expect(services).toHaveCount(0);
+  await row.getByRole('textbox', { name: 'Kasia Produkty' }).fill('10');
+  await row.getByRole('button', { name: 'Zapisz' }).click();
+  await expect(row.getByRole('status')).toHaveText('Zapisano.');
+  await expect(row).toContainText('Usługi 45–55%');
+  expect(await stored()).toMatchObject({ ratePlan, productCommissionPercent: 10 });
+  expect(await noSidewaysScroll(page)).toBe(true);
+  await list.screenshot({ path: 'e2e/screenshots/reports-commission-steps-320.png' });
+
+  // Steps count from the current month; on its first day the visits of yesterday have the old rate.
+  if (day.slice(0, 7) !== today.slice(0, 7)) return;
+  // 100 zł × 45% + 60 zł × 55% = 78 zł: no single percent stands next to it.
+  await page
+    .getByRole('group', { name: 'Okres' })
+    .getByRole('button', { name: 'Ten miesiąc' })
+    .click();
+  await expect(page.getByTestId('report-payouts').getByRole('listitem').first()).toContainText(
+    /prowizja 78,00\s*zł/,
   );
 });

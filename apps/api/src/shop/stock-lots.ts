@@ -78,6 +78,14 @@ export async function offerBalances(
     include: { lot: true },
     orderBy: { lotId: 'asc' },
   });
+  return sortBalances(balances, offer);
+}
+
+/** The first to expire first, by the dates on this offer's labels. Expects them in LOT order. */
+export function sortBalances<T extends { lot: Lot | null }>(
+  balances: T[],
+  offer: LabelScope | null,
+) {
   const labels = offerLabels(offer);
   for (const balance of balances) {
     if (balance.lot) balance.lot = offerLot(balance.lot, labels);

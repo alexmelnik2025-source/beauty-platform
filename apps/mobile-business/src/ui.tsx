@@ -25,8 +25,14 @@ export const BusinessNetworkContext = createContext<BusinessNetwork | null>(null
 
 /** Keep the entire control tappable without extending into neighbouring controls. */
 export function Pressable({ style, ...props }: PressableProps) {
+  // React Native Web reads individual ARIA attributes instead of accessibilityState.
+  const state = props.accessibilityState;
   return (
     <NativePressable
+      aria-busy={state?.busy}
+      aria-checked={state?.checked}
+      aria-expanded={state?.expanded}
+      aria-pressed={props.accessibilityRole === 'button' ? state?.selected : undefined}
       {...props}
       style={(state) => [styles.touchTarget, typeof style === 'function' ? style(state) : style]}
     />
@@ -141,12 +147,13 @@ export function Button(props: {
   );
 }
 
-export function Heading({ children }: { children: ReactNode }) {
+/** `compact`: a smaller letter for a long single word that would break in half at large text. */
+export function Heading({ children, compact }: { children: ReactNode; compact?: boolean }) {
   const network = useContext(BusinessNetworkContext);
   const initialTitle = useRef(children);
   useLayoutEffect(() => network?.enterScreen(initialTitle.current), [network]);
   return (
-    <Text role="heading" aria-level={1} style={styles.heading}>
+    <Text role="heading" aria-level={1} style={[styles.heading, compact && { fontSize: 18 }]}>
       {children}
     </Text>
   );
@@ -186,6 +193,7 @@ export function LoadingCards({ label }: { label: string }) {
     <View
       accessibilityLabel={label}
       accessibilityRole="progressbar"
+      aria-busy={true}
       accessibilityState={{ busy: true }}
       style={{ gap: 8 }}
     >

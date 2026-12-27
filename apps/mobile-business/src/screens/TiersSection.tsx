@@ -1,4 +1,5 @@
 import { FieldError, FormField } from '../formFields';
+import { currencySign } from '../money';
 import { useFormDraft } from '../formDrafts';
 import { loyaltySections, useLoyaltyLoad } from './useLoyaltyLoad';
 import { useRef, useState } from 'react';
@@ -37,8 +38,7 @@ export function TiersSection(props: {
     t,
     l.tiers,
   );
-  const [draft, setDraft] = useFormDraft<{
-    session: symbol;
+  const [draft, setDraft, clearSubmitted] = useFormDraft<{
     basis?: LoyaltyTiers['basis'];
     period?: string;
     rows: RuleRowChanges<TierRow>;
@@ -75,7 +75,7 @@ export function TiersSection(props: {
     )
   ) : null;
 
-  const current = draft ?? { session: Symbol(), rows: {} };
+  const current = draft ?? { rows: {} };
   const basis = draft?.basis ?? data.basis;
   const period = draft?.period ?? String(data.periodDays);
   const editor = editableRuleRows(
@@ -100,8 +100,6 @@ export function TiersSection(props: {
       ? fill(l.tiersProblem[problem], { n: String((row ?? 0) + 1) })
       : undefined;
 
-  const { session } = current;
-
   async function save() {
     if (pending.current || blocked) return;
     const checked = validate();
@@ -111,7 +109,7 @@ export function TiersSection(props: {
     setBusy(true);
     try {
       if (!(await commit(api.saveLoyaltyTiers(salon.orgId, checked.save)))) return;
-      setDraft((current) => (current?.session === session ? null : current));
+      clearSubmitted();
       setEditing([]);
       setNote({ text: l.tiersSaved, bad: false });
     } catch (e) {
@@ -158,12 +156,19 @@ export function TiersSection(props: {
           {editor.rows.map(({ key, value: row }, i) => {
             const n = { n: String(i + 1) };
 
-            const expanded = editing.includes(key) || key.startsWith('new:') || invalid?.row === i;
-            const from = threshold(
-              basis === 'spend'
-                ? Math.round(Number(row.threshold.replace(',', '.')) * 100)
-                : Number(row.threshold),
-            );
+            // A saved amount can contain cents. Keep it editable when switching to visits.
+            const expanded =
+              editing.includes(key) ||
+              !!draft?.rows[key] ||
+              invalid?.row === i ||
+              (basis === 'visits' && !/^\d+$/.test(row.threshold));
+            const from = expanded
+              ? ''
+              : threshold(
+                  basis === 'spend'
+                    ? Math.round(Number(row.threshold.replace(',', '.')) * 100)
+                    : Number(row.threshold),
+                );
             const discount =
               (Number(row.discountPercent) ? '−' : '') + (row.discountPercent || '0') + '%';
             if (!expanded)
@@ -204,7 +209,7 @@ export function TiersSection(props: {
               );
             const thresholdLabel =
               basis === 'spend'
-                ? fill(l.tierThresholdSpend, { ...n, currency: salon.currency })
+                ? fill(l.tierThresholdSpend, { ...n, currency: currencySign(salon.currency) })
                 : fill(l.tierThresholdVisits, n);
             return (
               <View key={key} style={styles.tier}>

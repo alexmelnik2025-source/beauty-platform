@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { AppException, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
+import { hasText } from '../common/same-text';
 import type { CatalogProduct, Prisma, Product } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -173,8 +174,8 @@ export class ShopService {
     const where: Prisma.CatalogProductWhereInput = q
       ? {
           OR: [
-            { name: { contains: q, mode: 'insensitive' } },
-            { brand: { contains: q, mode: 'insensitive' } },
+            { name: hasText(q) },
+            { brand: hasText(q) },
             ...(code && /^\d{8,14}$/.test(code)
               ? [{ ean: code }, { variantCodes: { has: code } }]
               : []),
@@ -318,18 +319,25 @@ export class ShopService {
     transaction?: Prisma.TransactionClient,
   ): Promise<PhotoResponse> {
     await this.access.writable(m, locationId, 'manageShop');
-    const card = await (transaction ?? this.prisma).catalogProduct.findUnique({
-      where: { id: cardId },
-      include: this.cardInclude(),
-    });
-    if (!card) throw notFound('CatalogProduct');
-    const offersHere = card.offers.some((o) => o.locationId === locationId);
-    if (!this.editable(card, locationId) && !(offersHere && !card.photo)) {
-      if (!offersHere && card.createdByLocationId !== locationId) throw notFound('CatalogProduct');
-      throw cardShared();
-    }
+    const checkAccess = async (tx: Prisma.TransactionClient) => {
+      const card = await tx.catalogProduct.findUnique({
+        where: { id: cardId },
+        include: this.cardInclude(),
+      });
+      if (!card) throw notFound('CatalogProduct');
+      const offersHere = card.offers.some((o) => o.locationId === locationId);
+      if (!this.editable(card, locationId) && !(offersHere && !card.photo)) {
+        if (!offersHere && card.createdByLocationId !== locationId)
+          throw notFound('CatalogProduct');
+        throw cardShared();
+      }
+    };
+    await checkAccess(transaction ?? this.prisma);
     const { bytes, type } = await load();
     const replace = async (tx: Prisma.TransactionClient) => {
+      // A shared card may have gained its first picture while the upload was in flight.
+      await tx.$queryRaw`SELECT id FROM catalog_product WHERE id=${cardId}::uuid FOR UPDATE`;
+      await checkAccess(tx);
       await tx.photo.deleteMany({ where: { catalogProductId: cardId } });
       return tx.photo.create({
         data: {
@@ -483,8 +491,8 @@ export class ShopService {
       ...(query.q
         ? {
             OR: [
-              { name: { contains: query.q, mode: 'insensitive' } },
-              { brand: { contains: query.q, mode: 'insensitive' } },
+              { name: hasText(query.q) },
+              { brand: hasText(query.q) },
               ...(/^\d{8,14}$/.test(query.q.replace(/[\s-]+/g, ''))
                 ? [
                     { ean: query.q.replace(/[\s-]+/g, '') },

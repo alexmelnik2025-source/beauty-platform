@@ -356,12 +356,14 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
 
   // ── The client app (web preview of apps/mobile-client): a photo from the gallery ──
   const clientApp = await serveApp('mobile-client');
+  // Use Ewa's address for both visit-link checks to isolate the per-IP limit across runs.
+  const ewaIp = freshAddress();
   const appContext = await browser.newContext({
     viewport: PHONE,
     isMobile: true,
     locale: 'pl-PL',
     timezoneId: 'Europe/Warsaw',
-    extraHTTPHeaders: freshAddress(),
+    extraHTTPHeaders: ewaIp,
   });
   try {
     const app = await appContext.newPage();
@@ -382,6 +384,7 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
     await expect(app.getByText(/^Rezerwujemy na:/)).toBeVisible();
     await app.getByRole('textbox', { name: 'Imię i nazwisko' }).fill('Ewa Kowalska');
     await app.getByRole('textbox', { name: 'Telefon' }).fill('600 300 200');
+    await app.getByRole('button', { name: 'Dalej', exact: true }).click();
     await app.getByRole('button', { name: 'Pokaż, co chcesz' }).click();
     await expect(app.getByRole('heading', { name: '📷 Pokaż, co chcesz' })).toBeVisible();
     // The gallery on a phone; in the web preview the picker opens the browser's file chooser
@@ -393,14 +396,13 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
     const inApp = app.getByRole('img', { name: 'Twoje zdjęcie 1' }).first();
     await expect(inApp).toBeVisible();
     await shot(app, '05q-client-app-wish-photos');
-    await app.getByRole('button', { name: 'Dalej', exact: true }).click();
     await app.getByRole('button', { name: 'Pomiń', exact: true }).click();
     await app.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(app.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     const ewaMail = await waitForEmail(CLIENT3, /Wizyta potwierdzona/);
     const ewaToken = /\/pl\/m\/(\S+)/.exec(ewaMail.text)![1]!;
     const ewaPhotos = await json<{ items: unknown[] }>(
-      await request.get(`/v1/public/appointments/${ewaToken}/photos`),
+      await request.get(`/v1/public/appointments/${ewaToken}/photos`, { headers: ewaIp }),
     );
     expect(ewaPhotos.items).toHaveLength(1);
 
@@ -419,7 +421,7 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
     await app.getByRole('button', { name: 'Usuń: Twoje zdjęcie 1' }).click();
     await expect(app.getByRole('img', { name: 'Twoje zdjęcie 1' })).toHaveCount(0);
     const afterRemove = await json<{ items: unknown[] }>(
-      await request.get(`/v1/public/appointments/${ewaToken}/photos`),
+      await request.get(`/v1/public/appointments/${ewaToken}/photos`, { headers: ewaIp }),
     );
     expect(afterRemove.items).toHaveLength(0);
   } finally {

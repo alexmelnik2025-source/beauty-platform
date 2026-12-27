@@ -1,8 +1,9 @@
 import type { AppointmentDetail, Calendar, StaffList, TimeOff, WorkingHours } from './api';
+import { moneyLocale } from './money';
 
 /** Dates of the day calendar: always the salon's local date, YYYY-MM-DD. */
 
-const DEFAULT_TIME_ZONE = 'Europe/Warsaw';
+export const DEFAULT_TIME_ZONE = 'Europe/Warsaw';
 
 /** A stale salon time zone can be unknown to the device's Intl database. */
 export function salonFormatter(
@@ -44,7 +45,7 @@ export function isScheduleDate(date: string): boolean {
   );
 }
 
-const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
+export const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
 export type DayLocale = keyof typeof INTL_LOCALE;
 
 /** "wtorek, 3 listopada" — the heading of the day. */
@@ -56,6 +57,36 @@ export function dayTitle(date: string, locale: DayLocale): string {
     day: 'numeric',
     month: 'long',
   }).format(new Date(Date.UTC(y, m - 1, d, 12)));
+}
+
+/** "Wt., 15 grudnia" — a chosen day on one line. */
+export function dayLabel(date: string, locale: DayLocale): string {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const text = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date(Date.UTC(y, m - 1, d, 12)));
+  return text.charAt(0).toLocaleUpperCase(INTL_LOCALE[locale]) + text.slice(1);
+}
+
+/** "20 декабря", with the year when it is not this one. */
+export function shortDay(
+  iso: string,
+  timeZone: string,
+  locale: DayLocale,
+  now: Date | number = Date.now(),
+): string {
+  const year = (at: Date | number) =>
+    new Intl.DateTimeFormat('en', { timeZone, year: 'numeric' }).format(at);
+  const at = new Date(iso);
+  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    timeZone,
+    day: 'numeric',
+    month: 'long',
+    ...(year(at) === year(now) ? {} : { year: 'numeric' }),
+  }).format(at);
 }
 
 /** A numeric date for the narrow calendar toolbar. */
@@ -169,19 +200,62 @@ export function visitActions(
   return { came: live, noShow: live, pay: done && !visit.paidAt, unpay: done && !!visit.paidAt };
 }
 
-/** "45,00 zł", "€45.00" — prices come in hundredths of the salon's currency (launch task L5). */
+/** "45,00 zł" in every language, "€45.00" — prices come in hundredths of the salon's currency (launch task L5). */
 export function formatPrice(hundredths: number, currency: string, locale: DayLocale): string {
-  return new Intl.NumberFormat(INTL_LOCALE[locale], { style: 'currency', currency }).format(
-    hundredths / 100,
-  );
+  return new Intl.NumberFormat(moneyLocale(currency, INTL_LOCALE[locale]), {
+    style: 'currency',
+    currency,
+    // Intl rounds HUF and ALL to whole units, but salon prices are always in hundredths.
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(hundredths / 100);
+}
+
+/** Lets a large amount wrap before the currency or between thousands, never inside a group. */
+export function wrapAmount(amount: string) {
+  return amount
+    .replace(/(\d)([,\u00a0\u202f])(?=\d{3})/g, '$1$2\u200b')
+    .replace(/(\d)\u00a0(?=[^\d\u200b›])/g, '$1 ');
+}
+
+/** Intl options for "100 zł" and "100,50 zł": whole amounts are written without the cents. */
+export function amountDigits(hundredths: number) {
+  return { minimumFractionDigits: hundredths % 100 ? 2 : 0, maximumFractionDigits: 2 };
 }
 
 /** "poniedziałek" … "niedziela" for ISO weekdays 1–7. */
-export function weekdayName(weekday: number, locale: DayLocale): string {
+export function weekdayName(
+  weekday: number,
+  locale: DayLocale,
+  style: 'long' | 'short' = 'long',
+): string {
   // 2026-11-02 is a Monday.
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', weekday: 'long' }).format(
+  return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', weekday: style }).format(
     new Date(Date.UTC(2026, 10, 1 + weekday, 12)),
   );
+}
+
+/** "Styczeń 2027". */
+export function monthTitle(date: string, locale: DayLocale): string {
+  const month = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    timeZone: 'UTC',
+    month: 'long',
+  }).format(new Date(date));
+  return `${month.charAt(0).toUpperCase()}${month.slice(1)} ${date.slice(0, 4)}`;
+}
+
+/** "11 stycznia", "11–15 stycznia", "30 stycznia – 2 lutego" (both days included). */
+export function dateRange(from: string, to: string, locale: DayLocale): string {
+  const format = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'long',
+  });
+  const last = format.format(new Date(to));
+  if (from === to) return last;
+  return from.slice(0, 7) === to.slice(0, 7)
+    ? `${Number(from.slice(-2))}–${last}`
+    : `${format.format(new Date(from))} – ${last}`;
 }
 
 /** Monday to Sunday with their hours, e.g. "09:00–14:00, 15:00–20:00"; null = day off. */

@@ -1,7 +1,9 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { Body, Controller, HttpCode, HttpStatus, Inject, Post, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AppException } from '../common/app-exception';
+import { hashToken } from '../common/crypto';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type { AppRequest } from '../common/request-context';
@@ -30,13 +32,14 @@ import {
   type LoginCodeSentResponse,
   type TokenResponse,
 } from './auth.responses';
-import { AuthService, type IssuedTokens } from './auth.service';
+import { AuthService, invalidRefresh, type IssuedTokens } from './auth.service';
 import { CodeLoginService } from './code-login.service';
 import { CurrentAuth, Public } from './decorators';
 import { clearRefreshCookie, readRefreshCookie, setRefreshCookie } from './refresh-cookie';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const CONCURRENT_REFRESH_WAIT_MS = 50;
 const ACCEPTED = { message: 'If the address can receive email, a message has been sent' };
 /** AU-B7: session renewals in 15 minutes — per session, per IP, and refused tokens per IP. */
 export const REFRESH_PER_SESSION = 120;
@@ -47,6 +50,10 @@ export const REFRESH_FAILED_PER_IP = 120;
 @Controller('auth')
 export class AuthController {
   private readonly secureCookies: boolean;
+  private readonly refreshLookups = new Map<
+    string,
+    { lookup: Promise<string>; concurrent: boolean }
+  >();
 
   constructor(
     private readonly auth: AuthService,
@@ -185,26 +192,34 @@ export class AuthController {
     this.limiter.check(`refresh:failed:ip:${req.ip}`, REFRESH_FAILED_PER_IP);
     const fromBody = body.refreshToken;
     const token = fromBody ?? readRefreshCookie(req);
-    if (!token) {
-      throw new AppException(
-        HttpStatus.UNAUTHORIZED,
-        'INVALID_REFRESH_TOKEN',
-        'Session expired, sign in again',
-      );
-    }
-    const sessionId = await this.auth.sessionOfRefreshToken(token);
-    if (sessionId) {
-      this.limiter.hit(`refresh:session:${sessionId}`, REFRESH_PER_SESSION, 15 * MINUTE);
-    }
+    if (!token) throw invalidRefresh();
+
+    // Share only the first lookup. Each request counts towards the session limit,
+    // but only the first may rotate the token or write the cookie.
+    const key = hashToken(token);
+    const pending = this.refreshLookups.get(key);
+    const batch = pending ?? { lookup: this.auth.sessionOfRefreshToken(token), concurrent: false };
+    if (pending) pending.concurrent = true;
+    else this.refreshLookups.set(key, batch);
+    let sessionId: string | undefined;
     try {
-      const tokens = await this.auth.refresh(token);
+      sessionId = await batch.lookup;
+      this.limiter.hit(`refresh:session:${sessionId}`, REFRESH_PER_SESSION, 15 * MINUTE);
+      if (pending) throw invalidRefresh();
+      const tokens = await this.auth.refresh(token, sessionId);
+      // Only for a burst: let queued connections arrive before sending the winner.
+      // No grace period after the response, even for an immediate replay.
+      if (batch.concurrent) await delay(CONCURRENT_REFRESH_WAIT_MS);
       return this.tokenResponse(res, tokens, fromBody ? 'mobile' : 'web');
     } catch (error) {
       if (error instanceof AppException && error.getStatus() === HttpStatus.UNAUTHORIZED) {
         this.limiter.note(`refresh:failed:ip:${req.ip}`, 15 * MINUTE);
+        // A competing tab may already have set a fresh cookie for this session.
+        if (!fromBody && !sessionId) clearRefreshCookie(res, this.secureCookies);
       }
-      if (!fromBody) clearRefreshCookie(res, this.secureCookies);
       throw error;
+    } finally {
+      if (!pending) this.refreshLookups.delete(key);
     }
   }
 

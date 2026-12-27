@@ -1,17 +1,13 @@
+import { keepPlans, readRates, type TeamRatesData } from '../rateStepsApi';
 import { useInlineError } from './SalonDraft';
-import { OfflineError } from '../network';
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useContext, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
-import {
-  ApiError,
-  type BusinessApi,
-  type Locale,
-  type SalonReport,
-  type StaffCommissions,
-} from '../api';
+import { Platform, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ApiError, type BusinessApi, type Locale, type SalonReport } from '../api';
 import {
   commissionChanges,
+  formDraft,
+  serviceRateLabel,
   rateFields,
   rateSummary,
   type RateDraft,
@@ -23,17 +19,17 @@ import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { BusinessNetworkContext, Button, colors, ErrorText } from '../ui';
-import { SalonReadCache, useScreenLifetime } from './HistoryScreen';
+import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { readSalonCard } from './SetupCard';
 import type { SalonChoice } from './SalonsScreen';
 
-type StaffEntry = StaffCommissions['staff'][number];
+type StaffEntry = TeamRatesData['staff'][number];
 function draftKey(id: string, field: keyof RateDraft) {
   return field === 'commissionPercent' ? id : `products.${id}`;
 }
 
 const initialDrafts: Record<string, string> = {};
-export const commissionsCache = new SalonReadCache<StaffCommissions>();
+export const commissionsCache = new SalonReadCache<TeamRatesData>();
 
 type CommissionProps = {
   api: BusinessApi;
@@ -129,7 +125,7 @@ function CommissionEditor({
   const r = t.reports;
   const canSet = salon.role === 'owner';
   const openLabel = canSet ? r.commissionsSet : r.commissionsView;
-  const [list, setList] = useState<StaffCommissions['staff'] | null>(null);
+  const [list, setList] = useState<TeamRatesData['staff'] | null>(null);
   const [drafts, setDrafts] = useFormDraft(
     `commissions.${salon.orgId}.${salon.locationId}`,
     initialDrafts,
@@ -191,7 +187,7 @@ function CommissionEditor({
     setError('');
     try {
       const next = await readSalonCard(commissionsCache, salon, signal, () =>
-        api.commissions(salon.orgId, salon.locationId),
+        readRates(api, salon),
       );
       if (!signal.aborted) setList(next.staff);
     } catch (e) {
@@ -203,9 +199,10 @@ function CommissionEditor({
   };
 
   const save = useCallback(
-    async (person: StaffEntry, submitted: RateDraft) => {
+    async (person: StaffEntry, draft: RateDraft) => {
       if (!canSet || pending.current) return;
       const { staffId } = person;
+      const submitted = formDraft(person, draft);
       const { invalid, change } = commissionChanges(person, submitted);
       if (invalid) {
         setFieldError({ staffId: draftKey(staffId, invalid), message: r.commissionInvalid });
@@ -219,18 +216,15 @@ function CommissionEditor({
       setSaved('');
       setError('');
       try {
-        let updated: StaffCommissions | undefined;
+        let updated: TeamRatesData | undefined;
         if (uncertain.current.has(staffId)) {
           // Older service-only reports expose the rate on the specialist's row.
           if (
             person.productCommissionPercent === undefined &&
             change.productCommissionPercent === undefined
           ) {
-            const fresh = await api.report(
-              salon.orgId,
-              salon.locationId,
-              report.to,
-              report.to,
+            const fresh = await withNetworkTimeout(
+              api.report(salon.orgId, salon.locationId, report.to, report.to, signal),
               signal,
             );
             const row = fresh.staff.find((item) => item.id === staffId);
@@ -243,7 +237,7 @@ function CommissionEditor({
                 ),
               };
           } else {
-            const fresh = await api.commissions(salon.orgId, salon.locationId);
+            const fresh = await withNetworkTimeout(readRates(api, salon), signal);
             const row = fresh.staff.find((item) => item.staffId === staffId);
             if (
               row &&
@@ -256,7 +250,12 @@ function CommissionEditor({
           if (signal.aborted) return;
           uncertain.current.delete(staffId);
         }
-        updated ??= await api.setCommission(salon.orgId, salon.locationId, staffId, change);
+        updated ??= keepPlans(
+          await withNetworkTimeout(
+            api.setCommission(salon.orgId, salon.locationId, staffId, change),
+          ),
+          list ?? [],
+        );
         for (const field of rateFields) clearStaffDraft(draftKey(staffId, field), submitted[field]);
         if (signal.aborted) {
           commissionsCache.clear(salon);
@@ -267,9 +266,21 @@ function CommissionEditor({
         setSaved(staffId);
         onSaved();
       } catch (e) {
-        if (e instanceof OfflineError || e instanceof TypeError) {
+        // A timeout or gateway error can arrive after the write was committed.
+        if (!(e instanceof ApiError) || e.status === 408 || e.status >= 500) {
           commissionsCache.clear(salon);
           uncertain.current.add(staffId);
+        }
+        if (e instanceof ApiError && e.code === 'COMMISSION_STEPS_SET') {
+          // The steps were set elsewhere after this form was opened: show them instead of the field.
+          commissionsCache.clear(salon);
+          const fresh = await withNetworkTimeout(readRates(api, salon), signal).catch(
+            () => undefined,
+          );
+          if (fresh && !signal.aborted) {
+            setList(fresh.staff);
+            clearStaffDraft(draftKey(staffId, 'commissionPercent'), submitted.commissionPercent);
+          }
         }
         if (!signal.aborted)
           setFieldError({
@@ -394,7 +405,13 @@ const CommissionField = memo(function CommissionField({
   cancel: (staffId: string, draft: string | undefined) => void;
 }) {
   const r = t.reports;
-  const submitted = { commissionPercent: draft, productCommissionPercent: productDraft };
+  const submitted = formDraft(s, {
+    commissionPercent: draft,
+    productCommissionPercent: productDraft,
+  });
+  const { fontScale } = useWindowDimensions();
+  const [tallInput, setTallInput] = useState(false);
+  const large = fontScale >= 1.5 || tallInput;
   const result = commissionChanges(s, submitted);
   const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
   return (
@@ -411,27 +428,40 @@ const CommissionField = memo(function CommissionField({
           const error = services ? message : productError;
           const errorId = `commission-error-${key}`;
           return (
-            <FormGroup key={field} style={styles.percentField}>
+            <FormGroup key={field} style={[styles.percentField, large && { width: '100%' }]}>
               <Text style={styles.muted}>{label}</Text>
-              <TextInput
-                accessibilityLabel={`${label} — ${s.displayName}`}
-                placeholder={r.commissionNone}
-                placeholderTextColor={colors.placeholder}
-                keyboardType="decimal-pad"
-                editable={!saving}
-                value={
-                  submitted[field] ??
-                  percentInput(
-                    services ? s.commissionPercent : (s.productCommissionPercent ?? 0),
-                    locale,
-                  )
-                }
-                aria-invalid={!!error}
-                accessibilityHint={error || undefined}
-                aria-describedby={inlineError(error) ? errorId : undefined}
-                onChangeText={(text) => edit(key, text)}
-                style={[styles.input, !!error && { borderColor: colors.danger }]}
-              />
+              {services && s.ratePlan ? (
+                <Text style={styles.range}>{serviceRateLabel(s, locale)}</Text>
+              ) : (
+                <TextInput
+                  accessibilityLabel={`${label} — ${s.displayName}`}
+                  placeholder={r.commissionNone}
+                  placeholderTextColor={colors.placeholder}
+                  keyboardType="decimal-pad"
+                  editable={!saving}
+                  value={
+                    submitted[field] ??
+                    percentInput(
+                      services ? s.commissionPercent : (s.productCommissionPercent ?? 0),
+                      locale,
+                    )
+                  }
+                  aria-invalid={!!error}
+                  accessibilityHint={error || undefined}
+                  aria-describedby={inlineError(error) ? errorId : undefined}
+                  onChangeText={(text) => edit(key, text)}
+                  onLayout={
+                    Platform.OS === 'web' && !services
+                      ? (e) => setTallInput(e.nativeEvent.layout.height > 48)
+                      : undefined
+                  }
+                  style={[
+                    styles.input,
+                    large && { width: '100%' },
+                    !!error && { borderColor: colors.danger },
+                  ]}
+                />
+              )}
               {inlineError(error) ? (
                 <Text
                   role="alert"
@@ -452,7 +482,7 @@ const CommissionField = memo(function CommissionField({
           disabled={locked || (result.change !== undefined && !Object.keys(result.change).length)}
           onPress={() => void save(s, submitted)}
         />
-        {draft !== undefined || productDraft !== undefined ? (
+        {rateFields.some((field) => submitted[field] !== undefined) ? (
           <Button
             kind="secondary"
             label={t.team.cancel}
@@ -481,6 +511,7 @@ const styles = StyleSheet.create({
   summaryColumn: { flexBasis: 150, flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: '100%' },
   name: { fontSize: 16, fontWeight: '600', color: colors.ink, flexShrink: 1 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 8 },
+  range: { fontSize: 16, color: colors.ink, lineHeight: 44 },
   percentField: { gap: 4, maxWidth: '100%' },
   input: {
     backgroundColor: colors.card,

@@ -124,6 +124,8 @@ export function SalonsScreen(props: {
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 14 },
   choice: {
+    minHeight: 44,
+    maxWidth: '100%',
     backgroundColor: colors.card,
     borderRadius: 14,
     borderWidth: 1,
@@ -131,6 +133,6 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 4,
   },
-  name: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  name: { maxWidth: '100%', fontSize: 18, fontWeight: '700', color: colors.ink },
   text: { color: colors.muted, fontSize: 15 },
 });

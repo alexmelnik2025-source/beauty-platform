@@ -145,7 +145,7 @@ export class PublicVisitPhotosController {
     this.limiter.hit(`public:photo:ip:${req.ip}`, 1200, MINUTE);
     const photo = await this.photos.file(photoId, exp, sig);
     res.setHeader('Content-Type', photo.contentType);
-    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'");
     res.setHeader('Referrer-Policy', 'no-referrer');

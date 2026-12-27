@@ -23,12 +23,15 @@ import {
 import type { Response } from 'express';
 import { CurrentAuth } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
+import { Idempotent } from '../common/idempotency.interceptor';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
+import { RateLimiterService } from '../common/rate-limiter.service';
 import type { AuthContext, MembershipContext } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
   CurrentMembership,
   MembershipGuard,
+  RequireGrant,
   RequireRoles,
 } from '../organizations/membership.guard';
 import { CSV_LOCALES } from '../reports/visits-csv';
@@ -46,11 +49,15 @@ import {
   type RedeemGiftVoucherInput,
   type UpdateGiftVoucherInput,
   updateGiftVoucherSchema,
+  type VisitVoucherBalanceResponse,
+  visitVoucherBalanceSchema,
   type VisitVoucherPaymentsResponse,
   visitVoucherPaymentsSchema,
   type VouchersCsvQuery,
   vouchersCsvQuerySchema,
 } from './vouchers.schemas';
+import { limitStaffVoucherChecks } from './public-vouchers.controller';
+import { voucherLocationGuard } from './voucher-location.guard';
 import { VouchersService } from './vouchers.service';
 
 const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFound(what) });
@@ -61,7 +68,10 @@ const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFo
 @Controller('organizations/:orgId/locations/:locationId/gift-vouchers')
 @UseGuards(MembershipGuard)
 export class VouchersController {
-  constructor(private readonly vouchers: VouchersService) {}
+  constructor(
+    private readonly vouchers: VouchersService,
+    private readonly limiter: RateLimiterService,
+  ) {}
 
   @Get()
   @RequireRoles('owner', 'manager')
@@ -78,11 +88,13 @@ export class VouchersController {
   }
 
   @Post()
-  @RequireRoles('owner', 'manager')
+  @UseGuards(voucherLocationGuard)
+  @Idempotent()
+  @RequireGrant('sellVouchers')
   @ApiOperation({
     summary: '"Nowy bon": a gift voucher sold at the salon’s till',
     description:
-      'Task 490. Owners and managers. The code (8 letters and digits) is made by the server. A last day before today → 400 VOUCHER_DATE_PAST.',
+      'Task 490. Owners, managers and staff with the right "sellVouchers". The code (8 letters and digits) is made by the server. A last day before today → 400 VOUCHER_DATE_PAST.',
   })
   @ApiZodBody(createGiftVoucherSchema)
   @ApiZodResponse(giftVoucherSchema, HttpStatus.CREATED)
@@ -145,14 +157,16 @@ export class VouchersController {
   @ApiOperation({
     summary: '"Sprawdź bon": a voucher by the code the client shows, with its payments',
     description:
-      'Task 490. Everyone in the salon. Letter case, spaces and dashes do not matter. Unknown code → 404.',
+      'Task 490. Everyone in the salon. Letter case, spaces and dashes do not matter. Unknown code → 404. At most 20 checks an hour for a person, together with the checks while settling a visit (429 RATE_LIMITED).',
   })
   @ApiZodResponse(giftVoucherDetailsSchema)
   byCode(
+    @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', uuid('Location')) locationId: string,
     @Param('code', new ZodValidationPipe(giftVoucherCodeSchema)) code: string,
   ): Promise<GiftVoucherDetailsResponse> {
+    limitStaffVoucherChecks(this.limiter, auth.userId);
     return this.vouchers.findByCode(m, locationId, code);
   }
 
@@ -168,6 +182,8 @@ export class VouchersController {
   }
 
   @Post(':voucherId/redeem')
+  @UseGuards(voucherLocationGuard)
+  @Idempotent()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: '"Zapłać bonem": take a payment from what is left',
@@ -246,7 +262,28 @@ export class VouchersController {
 @Controller('organizations/:orgId/locations/:locationId/appointments/:appointmentId')
 @UseGuards(MembershipGuard)
 export class VisitVouchersController {
-  constructor(private readonly vouchers: VouchersService) {}
+  constructor(
+    private readonly vouchers: VouchersService,
+    private readonly limiter: RateLimiterService,
+  ) {}
+
+  @Get('gift-voucher-balance/:code')
+  @ApiOperation({
+    summary: 'What is left on the voucher typed while settling the visit',
+    description:
+      'Whoever may settle this visit: a specialist their own (another’s → 403 or 404). Only the balance, the last day and the status. Unknown code, also one of another salon → 404. At most 20 checks an hour (429 RATE_LIMITED).',
+  })
+  @ApiZodResponse(visitVoucherBalanceSchema)
+  balance(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('appointmentId', uuid('Appointment')) appointmentId: string,
+    @Param('code', new ZodValidationPipe(giftVoucherCodeSchema)) code: string,
+  ): Promise<VisitVoucherBalanceResponse> {
+    limitStaffVoucherChecks(this.limiter, auth.userId);
+    return this.vouchers.visitBalance(m, auth.userId, locationId, appointmentId, code);
+  }
 
   @Get('gift-voucher-payments')
   @ApiOperation({

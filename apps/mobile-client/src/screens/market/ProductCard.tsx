@@ -78,6 +78,7 @@ export function productType(t: Dictionary, locale: Locale, p: ShopProduct) {
 export function ProductCard({
   product: p,
   expanded,
+  showSalon = true,
   t,
   locale,
   basket,
@@ -89,6 +90,8 @@ export function ProductCard({
 }: {
   product: ShopProduct;
   expanded?: boolean;
+  /** Without it the only salon is said by a screen reader, not written under every product. */
+  showSalon?: boolean;
   t: Dictionary;
   locale: Locale;
 
@@ -131,7 +134,9 @@ export function ProductCard({
         <ProductName name={p.name} expanded={expanded} />
         {offer && <OldPrice offer={offer} locale={locale} />}
         {!!from && <Text style={styles.price}>{from}</Text>}
-        <Text style={styles.small}>{pickup}</Text>
+        {(showSalon || !offer?.available || sellers > 1) && (
+          <Text style={styles.small}>{pickup}</Text>
+        )}
       </Pressable>
       <View pointerEvents="box-none" style={[styles.photo, styles.controls]}>
         <View style={styles.heart}>
@@ -196,8 +201,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   symbol: { fontSize: 24, lineHeight: 28, color: colors.card },
-  type: { fontSize: 11, color: colors.muted, letterSpacing: 0.5 },
-  name: { fontSize: 15, color: colors.ink, fontWeight: '700' },
-  price: { fontSize: 15, color: colors.ink },
-  small: { fontSize: 13, color: colors.muted },
+  type: { fontSize: 14, lineHeight: 17, color: colors.muted },
+  name: { fontSize: 16, color: colors.ink, fontWeight: '700' },
+  price: { fontSize: 16, color: colors.ink },
+  small: { fontSize: 14, color: colors.muted },
 });

@@ -5,6 +5,7 @@ import { ProductFormService } from './product-form.service';
 import { PublicShippingController, SalonShippingController } from './shipping.controller';
 import { ShippingService } from './shipping.service';
 import { ShippingMail } from './shipping-mail';
+import { MarketOrdersService } from './market-orders';
 import { Module } from '@nestjs/common';
 import { BookingModule } from '../booking/booking.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
@@ -45,6 +46,7 @@ import { ShopService } from './shop.service';
     ProductFormService,
     ShippingService,
     ShippingMail,
+    MarketOrdersService,
     SellersService,
     ShopService,
     ShopIntegrationsService,
@@ -55,6 +57,6 @@ import { ShopService } from './shop.service';
     ShopFeedService,
     ReservationsService,
   ],
-  exports: [ShippingService, ShopService, ReservationsService],
+  exports: [MarketOrdersService, ShippingService, ShopService, ReservationsService],
 })
 export class ShopModule {}

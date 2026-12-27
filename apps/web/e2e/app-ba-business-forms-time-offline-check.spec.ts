@@ -84,7 +84,7 @@ for (const locale of LOCALES)
         await add.click();
         const name = page.getByRole('textbox', { name: s.name, exact: true });
         const price = page.getByRole('textbox', {
-          name: fill(s.price, { currency: 'PLN' }),
+          name: fill(s.price, { currency: 'zł' }),
           exact: true,
         });
         const save = button(page, s.save);

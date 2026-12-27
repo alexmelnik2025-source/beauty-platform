@@ -190,6 +190,81 @@ describe('AU-C3 «Kontrola kasy»', () => {
     expect(res.body.card).toMatchObject({ countedGrosze: null, warning: false });
   });
 
+  it('shows changes after a close without rewriting the original count or weekly difference', async () => {
+    const visit = (await walkIn(at(10), 'cash')).body;
+    const second = (await walkIn(at(11), 'cash')).body;
+    const movement = await ctx
+      .http()
+      .post(`${base}/reports/till-movements`)
+      .set(owner.auth)
+      .send({ date: DAY, kind: 'out', amountGrosze: 2000, note: 'Bank' })
+      .expect(201);
+    await closeTill(14000);
+    await ctx
+      .http()
+      .post(`${base}/appointments/${visit.id}/payment`)
+      .set(owner.auth)
+      .send({ version: visit.version, paid: false })
+      .expect(200);
+    const checkChange = async (delta: number) => {
+      const current = await ctx
+        .http()
+        .get(`${base}/reports/till-close`)
+        .query({ date: DAY })
+        .set(owner.auth)
+        .expect(200);
+      expect(current.body.expectedCashGrosze - current.body.close.expectedCashGrosze).toBe(delta);
+      expect(current.body.close).toMatchObject({
+        expectedCashGrosze: 14000,
+        countedCashGrosze: 14000,
+        differenceGrosze: 0,
+      });
+      expect((await check().expect(200)).body).toMatchObject({
+        cash: { expectedGrosze: 14000, countedGrosze: 14000, differenceGrosze: 0 },
+        week: { cashDifferenceGrosze: 0 },
+      });
+    };
+    await checkChange(-8000);
+    const product = await ctx
+      .http()
+      .post(`${base}/products`)
+      .set(owner.auth)
+      .send({ name: 'Wosk', priceGrosze: 3501 })
+      .expect(201);
+    await ctx
+      .http()
+      .post(`${base}/appointments/${second.id}/products`)
+      .set(owner.auth)
+      .send({ productId: product.body.id, quantity: 1 })
+      .expect(201);
+    await checkChange(-4499);
+    await ctx
+      .http()
+      .delete(`${base}/reports/till-movements/${movement.body.movements[0].id}`)
+      .set(owner.auth)
+      .expect(200);
+    await checkChange(-2499);
+    expect((await closeTill(11501)).body.close).toMatchObject({
+      expectedCashGrosze: 11501,
+      differenceGrosze: 0,
+    });
+  });
+
+  it('does not expose or overwrite the terminal total through another salon', async () => {
+    await card(1234).expect(200);
+    const stranger = await signUp(ctx, 'stranger@example.com');
+    const other = await createOrgWithLocation(ctx, stranger, 'Other');
+    const path = `/v1/organizations/${other.orgId}/locations/${locationId}/till-check`;
+    await ctx.http().get(path).query({ date: DAY }).set(stranger.auth).expect(404);
+    await ctx
+      .http()
+      .put(path + '/card')
+      .send({ date: DAY, countedCardGrosze: null })
+      .set(stranger.auth)
+      .expect(404);
+    expect((await check().expect(200)).body.card.countedGrosze).toBe(1234);
+  });
+
   it('owners and managers only, like «Zamknij kasę»', async () => {
     await check(kasia.auth).expect(403);
     await card(100, kasia.auth).expect(403);

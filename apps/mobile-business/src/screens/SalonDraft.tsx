@@ -2,10 +2,15 @@ import type { BusinessNetwork } from '../network';
 import { useSyncExternalStore, type ComponentProps } from 'react';
 import { TextInput } from 'react-native';
 import type { Location } from '../api';
+import { sameSelection } from '../profile';
 import { LEGAL_KEYS, salonForm, type SalonForm, type LegalKey } from '../salon';
 
 type Values = SalonForm & { email: string };
 export type SalonEdits = Partial<Values>;
+export type StoredSalonEdits = SalonEdits & {
+  originals?: SalonEdits;
+  reviewedTerms?: Pick<Values, LegalKey>;
+};
 type TextKey =
   | 'name'
   | 'addressLine'
@@ -24,16 +29,36 @@ export function settingsForm(location: Location): Values {
   return { ...salonForm(location), email: location.email ?? '' };
 }
 
+function sameField(key: keyof Values, current: Values, saved: Values) {
+  if (key === 'languages' || key === 'drinks') return sameSelection(current[key], saved[key]);
+  if (key === 'drinkMenu') {
+    // Editing a name creates a new row object, even when restoring the original text.
+    return (
+      current.drinkMenu.length === saved.drinkMenu.length &&
+      current.drinkMenu.every((row, i) => {
+        const original = saved.drinkMenu[i]!;
+        return row.id === original.id && row.name === original.name && row.photo === original.photo;
+      })
+    );
+  }
+  return current[key] === saved[key];
+}
+
 // Keep one draft across sections. Inputs subscribe to their own value, while the screen
 // follows the save bar and the controls in the currently visible section.
 export class SalonDraft {
   private listeners = new Set<() => void>();
   private changed = new Set<keyof Values>();
 
+  get hasConflict() {
+    return Array.from(this.changed).some((key) => !sameField(key, this.original, this.saved));
+  }
+
   public values: Values;
   constructor(
     private readonly saved: Values,
     edits?: SalonEdits | null,
+    private readonly original: Values = saved,
   ) {
     this.values = { ...saved, ...edits };
     if (edits) {
@@ -45,17 +70,36 @@ export class SalonDraft {
     return Object.fromEntries(Array.from(this.changed, (key) => [key, this.values[key]]));
   }
 
-  afterConflict(location: Location) {
-    const edits = this.edits;
-    // Enabling bookings must be confirmed again if the terms changed
-    // since the owner reviewed them. Keep all typed fields.
+  get storedEdits(): StoredSalonEdits {
+    // A reopened draft will use the latest server version. Remember the
+    // baseline only for edited fields so unrelated web edits stay mergeable.
+    const originals = Object.fromEntries(
+      Array.from(this.changed, (key) => [key, this.original[key]]),
+    );
+    const edits = { ...this.edits, originals };
+    if (!edits.onlineBookingEnabled) return edits;
+    const { bookingTerms, privacyPolicy } = this.saved;
+    return { ...edits, reviewedTerms: { bookingTerms, privacyPolicy } };
+  }
+
+  static restore(location: Location, stored: StoredSalonEdits | null) {
+    const saved = settingsForm(location);
+    const { reviewedTerms, originals, ...edits } = stored ?? {};
+    // A draft of the two-way setting this one replaced.
+    delete (edits as { controlledAccounting?: boolean }).controlledAccounting;
+    // Older drafts have no record of the terms the owner reviewed.
     if (
       edits.onlineBookingEnabled &&
-      LEGAL_KEYS.some((key) => this.saved[key] !== (location[key] ?? ''))
+      LEGAL_KEYS.some((key) => reviewedTerms?.[key] !== saved[key])
     ) {
       delete edits.onlineBookingEnabled;
     }
-    return new SalonDraft(settingsForm(location), edits);
+    return new SalonDraft(saved, edits, { ...saved, ...originals });
+  }
+
+  afterConflict(location: Location) {
+    // The caller already presents the version conflict.
+    return SalonDraft.restore(location, { ...this.storedEdits, originals: undefined });
   }
 
   afterSave(submitted: Values, location: Location) {
@@ -68,12 +112,7 @@ export class SalonDraft {
   }
 
   private track(key: keyof Values) {
-    const value = this.values[key];
-    const saved = this.saved[key];
-    const same =
-      Array.isArray(value) && Array.isArray(saved)
-        ? value.length === saved.length && value.every((item, i) => item === saved[i])
-        : value === saved;
+    const same = sameField(key, this.values, this.saved);
     if (same) this.changed.delete(key);
     else this.changed.add(key);
   }
@@ -117,7 +156,7 @@ export function SalonDraftInput({
   return (
     <TextInput
       {...props}
-      style={[props.style, { maxWidth: '100%' }]}
+      style={[props.style, { minWidth: 0, maxWidth: '100%' }]}
       value={value}
       onChangeText={(text) => {
         draft.change(field, text);

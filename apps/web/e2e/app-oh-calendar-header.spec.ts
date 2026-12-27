@@ -83,11 +83,14 @@ for (const width of [320, 390]) {
         const input = await page.context().newCDPSession(page);
         const point = { x: strip.x + strip.width - 30, y: strip.y + strip.height / 2 };
         await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-        for (const dx of [20, 50, 80, 110])
+        // Past the middle, then the finger rests: a browser on a busy machine reads the speed of a
+        // quick flick at random, and turns no week or two.
+        for (const part of [0.15, 0.3, 0.45, 0.6])
           await input.send('Input.dispatchTouchEvent', {
             type: 'touchMove',
-            touchPoints: [{ ...point, x: point.x - dx }],
+            touchPoints: [{ ...point, x: point.x - strip.width * part }],
           });
+        await page.waitForTimeout(300);
         await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await input.detach();
         await expect(page.getByTestId('week-2026-12-19')).toBeVisible();
@@ -121,9 +124,10 @@ for (const width of [320, 390]) {
         await expect(page.getByTestId('day-summary-back')).toHaveText('‹ Kalendarz');
         await expectAuditTextFits(page.getByTestId('day-summary-screen'));
         await expect(page.getByTestId('calendar-visit-paid')).toBeHidden();
-        const row = page.getByRole('button', { name: /Klient paid · Strzyżenie/ });
-        await expect(row).toContainText('Matcha');
-        await expect(row).not.toContainText(/600100200|Potwierdzona|private note|Anna/);
+        // No list of visits here, so nothing private of theirs either.
+        await expect(page.getByTestId('day-summary-screen')).not.toContainText(
+          /Klient|600100200|private note/,
+        );
         await page.getByTestId('day-summary-back').click();
         await expect(page.getByTestId('calendar-visit-paid')).toBeVisible();
       } finally {

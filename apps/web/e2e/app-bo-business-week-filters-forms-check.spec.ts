@@ -8,6 +8,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openDetails, openNewClient } from './new-visit';
 
 const preview = useAuditPreview();
 const date = '2026-12-31';
@@ -189,19 +190,20 @@ for (const locale of LOCALES)
         await button(/^Cut ·/).click();
         await button('10:00').click();
         const field = (name: string) => page.getByLabel(name, { exact: true });
-        const save = button(saveVisitLabel(n.save, priceGrosze, 'PLN', locale));
+        const save = button(saveVisitLabel(n.save, priceGrosze, 'PLN', 'pl'));
+        await openDetails(page, n);
         await field(n.email).focus();
         await page.setViewportSize({ width, height: 400 });
         await expect(field(n.email)).toBeInViewport({ ratio: 1 });
         await target(save);
         await expectAuditTextFits(save);
         await save.click();
-        await expect(field(n.name)).toBeFocused();
+        await expect(field(n.search)).toBeFocused();
         await expect(page.getByText('! ' + n.pickClient, { exact: true })).toBeInViewport({
           ratio: 1,
         });
         await expect(save).toBeInViewport({ ratio: 1 });
-        await field(n.name).fill('Anna');
+        await openNewClient(page, n, 'Anna');
         await field(n.phone).fill('600100200');
         try {
           await save.evaluate((el) => {

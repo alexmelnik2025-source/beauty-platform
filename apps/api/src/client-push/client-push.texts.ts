@@ -1,10 +1,15 @@
-import {
-  clientSubject,
-  formatPrice,
-  LOCALE_TAGS,
-  type NotificationKind,
-} from '../booking/booking-templates';
+import { formatWholeMoney } from '../common/currency';
+import { clientSubject, formatPrice, LOCALE_TAGS } from '../booking/booking-templates';
 import type { Locale } from '../generated/prisma/client';
+import {
+  fitList,
+  PUSH_BODY_MAX,
+  PUSH_TITLE_MAX,
+  pushBody,
+  serviceField,
+  shorten,
+} from '../push/push-fit';
+import { pushLocale } from '../push/push-texts';
 import { visitChangeTitle } from '../mail/visit-change';
 
 /** What a push shows on the lock screen: the visit, never contacts or prices. */
@@ -13,9 +18,12 @@ export interface PushText {
   body: string;
 }
 
+/** The salon's name, in a push that would be too long with the whole of it. */
+const SALON_MAX = 30;
+
 /** "pt 12 gru, 10:00" — short enough for a lock screen. */
 export function shortWhen(date: Date, timeZone: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  return new Intl.DateTimeFormat(LOCALE_TAGS[pushLocale(locale)], {
     timeZone,
     weekday: 'short',
     day: 'numeric',
@@ -29,6 +37,10 @@ export function shortWhen(date: Date, timeZone: string, locale: Locale): string 
  * Push types the client app may receive (`data.type`); the app opens the visit `appointmentId`.
  * `waitlist_offer` (owner 08.12.2026) carries `waitlistEntryId` instead: the app opens the
  * waiting list in "Moje wizyty" with the held time to confirm or decline.
+ * `birthday_gift` (owner 26.12.2026) carries `organizationId`: the app opens "Moje bonusy",
+ * where the coupon of that salon is. `referral_reward` ("Refer a friend") carries the same and
+ * opens the same screen, where the bonuses are. `voucher_paid` (owner 27.12.2026) opens the
+ * vouchers of the wallet: one ordered in the app has been paid for at the salon.
  */
 export const CLIENT_PUSH_TYPES = [
   'client_confirmation',
@@ -40,29 +52,66 @@ export const CLIENT_PUSH_TYPES = [
   'client_cancelled',
   'visit_summary',
   'waitlist_offer',
+  'birthday_gift',
+  'referral_reward',
+  'voucher_paid',
 ] as const;
 export type ClientPushType = (typeof CLIENT_PUSH_TYPES)[number];
 
+const VISIT_TITLE: Record<Locale, string> = {
+  pl: 'Twoja wizyta',
+  uk: 'Ваш візит',
+  ru: 'Ваш визит',
+  en: 'Your appointment',
+  tr: 'Randevunuz',
+  sq: 'Takimi juaj',
+};
+
+/**
+ * Pushes that are not a visit email in short: each has a text function of its own below.
+ * A new kind of this sort is one more line here (and its sample in e118-push-texts.spec.ts).
+ */
+export const OWN_TEXT_PUSH_TYPES = [
+  'visit_summary',
+  'waitlist_offer',
+  'birthday_gift',
+  'referral_reward',
+  'voucher_paid',
+] as const satisfies readonly ClientPushType[];
+export type OwnTextPushType = (typeof OWN_TEXT_PUSH_TYPES)[number];
+export type AppointmentPushType = Exclude<ClientPushType, OwnTextPushType>;
+
+/** Does this email about a visit go to the client's phones too, with `appointmentPushText`? */
+export function isAppointmentPushType(type: string): type is AppointmentPushType {
+  return (
+    (CLIENT_PUSH_TYPES as readonly string[]).includes(type) &&
+    !(OWN_TEXT_PUSH_TYPES as readonly string[]).includes(type)
+  );
+}
+
+function appointmentTitle(type: AppointmentPushType, locale: Locale): string {
+  if (!CLIENT_PUSH_TYPES.includes(type)) return VISIT_TITLE[locale];
+  if (type === 'client_changed') return visitChangeTitle(locale);
+  if (type === 'client_awaiting_approval' && locale === 'en') {
+    return 'Booking awaiting salon confirmation';
+  }
+  return clientSubject(type === 'client_reminder_days' ? 'client_reminder' : type, locale);
+}
+
 /** The push sent with a client email about a visit, in the email's words (its subject is the title). */
 export function appointmentPushText(
-  type: Exclude<ClientPushType, 'visit_summary' | 'waitlist_offer'>,
+  type: AppointmentPushType,
   locale: Locale,
   visit: { salonName: string; serviceName: string; startAt: Date; timeZone: string },
 ): PushText {
-  const title =
-    type === 'client_changed'
-      ? visitChangeTitle(locale)
-      : clientSubject(
-          (type === 'client_reminder_days' ? 'client_reminder' : type) as NotificationKind,
-          locale,
-        );
+  locale = pushLocale(locale);
   return {
-    title,
-    body: [
+    title: appointmentTitle(type, locale),
+    body: pushBody([
       shortWhen(visit.startAt, visit.timeZone, locale),
-      visit.serviceName,
-      visit.salonName,
-    ].join(' · '),
+      serviceField(visit.serviceName),
+      { text: visit.salonName, max: SALON_MAX },
+    ]),
   };
 }
 
@@ -127,10 +176,16 @@ export function visitSummaryPushText(
   locale: Locale,
   input: { salonName: string; products: string[] },
 ): PushText {
-  const w = VISIT_SUMMARY_WORDS[locale] ?? VISIT_SUMMARY_WORDS.pl;
+  const w = VISIT_SUMMARY_WORDS[pushLocale(locale)];
+  const text = (salon: string, products: string) => `${salon}: ${products}. ${w.action}.`;
+  const full = text(input.salonName, input.products.join(', '));
+  const salon = shorten(input.salonName, SALON_MAX);
   return {
     title: w.title,
-    body: `${input.salonName}: ${input.products.join(', ')}. ${w.action}.`,
+    body:
+      full.length <= PUSH_BODY_MAX
+        ? full
+        : text(salon, fitList({ items: input.products }, PUSH_BODY_MAX - text(salon, '').length)),
   };
 }
 
@@ -179,6 +234,7 @@ export function waitlistOfferPushText(
   locale: Locale,
   offer: { salonName: string; serviceName: string; date: string; time: string; minutes: number },
 ): PushText {
+  locale = pushLocale(locale);
   const words = WAITLIST_OFFER_WORDS[locale];
   const [y, m, d] = offer.date.split('-').map(Number) as [number, number, number];
   const day = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
@@ -189,6 +245,143 @@ export function waitlistOfferPushText(
   }).format(new Date(Date.UTC(y, m - 1, d)));
   return {
     title: words.title,
-    body: `${words.body(day, offer.time, offer.minutes)} · ${offer.serviceName} · ${offer.salonName}`,
+    body: pushBody([
+      words.body(day, offer.time, offer.minutes),
+      serviceField(offer.serviceName),
+      { text: offer.salonName, max: SALON_MAX },
+    ]),
+  };
+}
+
+/** Owner 26.12.2026: «Zbliżają się Twoje urodziny! Dajemy 15% zniżki na wizytę do 23 stycznia». */
+const BIRTHDAY_GIFT_WORDS: Record<
+  Locale,
+  { soon: string; today: string; gift: (percent: number, day: string) => string }
+> = {
+  pl: {
+    soon: 'Zbliżają się Twoje urodziny!',
+    today: 'Wszystkiego najlepszego!',
+    gift: (percent, day) => `Dajemy ${percent}% zniżki na wizytę do ${day}.`,
+  },
+  en: {
+    soon: 'Your birthday is coming up!',
+    today: 'Happy birthday!',
+    gift: (percent, day) => `Here is ${percent}% off a visit, valid through ${day}.`,
+  },
+  uk: {
+    soon: 'Скоро ваш день народження!',
+    today: 'З днем народження!',
+    gift: (percent, day) => `Даруємо знижку ${percent}% на візит до ${day}.`,
+  },
+  ru: {
+    soon: 'Скоро ваш день рождения!',
+    today: 'С днём рождения!',
+    gift: (percent, day) => `Дарим скидку ${percent}% на визит до ${day}.`,
+  },
+  tr: {
+    soon: 'Doğum gününüz yaklaşıyor!',
+    today: 'Doğum gününüz kutlu olsun!',
+    gift: (percent, day) => `Randevunuzda %${percent} indirim hediyemiz, ${day} tarihine kadar.`,
+  },
+  sq: {
+    soon: 'Ditëlindja juaj po afron!',
+    today: 'Gëzuar ditëlindjen!',
+    gift: (percent, day) => `Ju dhurojmë ${percent}% zbritje për një vizitë, deri më ${day}.`,
+  },
+};
+
+/**
+ * The push of the birthday gift: the salon is the title; the body greets (before the birthday —
+ * "is coming up"), names the discount and the last day the coupon works ("23 stycznia").
+ */
+export function birthdayGiftPushText(
+  locale: Locale,
+  gift: { salonName: string; percent: number; validThrough: string; early: boolean },
+): PushText {
+  const words = BIRTHDAY_GIFT_WORDS[locale] ?? BIRTHDAY_GIFT_WORDS.pl;
+  const [y, m, d] = gift.validThrough.split('-').map(Number) as [number, number, number];
+  const day = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+  return {
+    title: gift.salonName,
+    body: `${gift.early ? words.soon : words.today} ${words.gift(gift.percent, day)}`,
+  };
+}
+
+/** "Refer a friend": «Twój znajomy przyszedł: +20,00 zł w bonusach». */
+const REFERRAL_REWARD_WORDS: Record<Locale, (amount: string) => string> = {
+  pl: (amount) => `Twój znajomy przyszedł: +${amount} w bonusach.`,
+  en: (amount) => `Your friend came: +${amount} in bonuses.`,
+  uk: (amount) => `Ваш друг прийшов: +${amount} бонусами.`,
+  ru: (amount) => `Ваш друг пришёл: +${amount} бонусами.`,
+  tr: (amount) => `Arkadaşınız geldi: +${amount} bonus.`,
+  sq: (amount) => `Miku juaj erdhi: +${amount} bonuse.`,
+};
+
+/**
+ * The push of a "Refer a friend" reward: the salon is the title, the body says how much was
+ * credited. Never the friend's name: a push may show on a locked screen.
+ */
+export function referralRewardPushText(
+  locale: Locale,
+  reward: { salonName: string; rewardGrosze: number; currency: string },
+): PushText {
+  const words = REFERRAL_REWARD_WORDS[locale] ?? REFERRAL_REWARD_WORDS.pl;
+  return {
+    title: reward.salonName,
+    body: words(formatPrice(reward.rewardGrosze, reward.currency, locale)),
+  };
+}
+
+/** Owner 27.12.2026: «Сертификат на 200 zł оплачен. Можно тратить!» */
+const VOUCHER_PAID_WORDS: Record<
+  Locale,
+  { paid: (amount: string) => string; mine: string; gift: string }
+> = {
+  pl: {
+    paid: (a) => `Karta podarunkowa na ${a} opłacona.`,
+    mine: 'Można korzystać!',
+    gift: 'Można podarować!',
+  },
+  en: {
+    paid: (a) => `The ${a} voucher is paid.`,
+    mine: 'Ready to spend!',
+    gift: 'Ready to give!',
+  },
+  uk: {
+    paid: (a) => `Сертифікат на ${a} оплачено.`,
+    mine: 'Можна витрачати!',
+    gift: 'Можна дарувати!',
+  },
+  ru: { paid: (a) => `Сертификат на ${a} оплачен.`, mine: 'Можно тратить!', gift: 'Можно дарить!' },
+  tr: {
+    paid: (a) => `${a} tutarındaki hediye çeki ödendi.`,
+    mine: 'Kullanabilirsiniz!',
+    gift: 'Hediye edebilirsiniz!',
+  },
+  sq: {
+    paid: (a) => `Kuponi prej ${a} u pagua.`,
+    mine: 'Mund ta përdorni!',
+    gift: 'Mund ta dhuroni!',
+  },
+};
+
+/** The push of a paid order: the salon and the amount; never the code, the names or the wish. */
+export function voucherPaidPushText(
+  locale: Locale,
+  order: { salonName: string; amountGrosze: number; currency: string; gift: boolean },
+): PushText {
+  const words = VOUCHER_PAID_WORDS[pushLocale(locale)];
+  const amount = formatWholeMoney(
+    order.amountGrosze,
+    order.currency,
+    LOCALE_TAGS[pushLocale(locale)],
+  );
+  return {
+    title: shorten(order.salonName, PUSH_TITLE_MAX),
+    body: `${words.paid(amount)} ${order.gift ? words.gift : words.mine}`,
   };
 }

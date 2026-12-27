@@ -2,10 +2,15 @@ name: Production Docker build
 
 on:
   pull_request:
+    # Not for drafts: they are built once they are ready for review.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       # Any change to the code can break the images, not only the Docker files.
       - '.dockerignore'
       - 'apps/**'
+      # Tests are not in the images.
+      - '!apps/*/test/**'
+      - '!apps/web/e2e/**'
       - 'packages/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
@@ -15,11 +20,14 @@ on:
       - 'deploy/**'
       - '.github/workflows/docker-build.yml'
   push:
-    branches: ['**', '!e2e-screenshots']
+    branches: [main]
     paths:
       # Any change to the code can break the images, not only the Docker files.
       - '.dockerignore'
       - 'apps/**'
+      # Tests are not in the images.
+      - '!apps/*/test/**'
+      - '!apps/web/e2e/**'
       - 'packages/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
@@ -32,8 +40,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: docker-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   build:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 30
 

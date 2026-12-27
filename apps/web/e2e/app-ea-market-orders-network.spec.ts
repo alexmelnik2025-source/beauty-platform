@@ -3,7 +3,7 @@ import { pl as t } from '../../mobile-client/src/locales/pl';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { cartText, marketText } from '../../mobile-client/src/shop';
 import { orderWords } from '../../mobile-client/src/screens/orderWords';
-import { pickupWords } from '../../mobile-client/src/screens/pickupWords';
+import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import {
   cartSlot,
   chooseCartSlot,
@@ -63,13 +63,13 @@ test('guest orders refresh independently and recover a lost cancellation', async
     for (let i = 0; i < 2; i++) {
       await button(marketText.pl.add + ': Serum, Studio EA').click();
       await button(marketText.pl.cart + ', 1').click();
-      await chooseCartSlot(page, cartText.pl.when);
+      await chooseCartSlot(page);
       await page
         .getByRole('textbox', { name: t.signIn.email, exact: true })
         .fill('jan@example.test');
       await button(t.signIn.sendCode).click();
       await page.getByRole('textbox', { name: t.signIn.code, exact: true }).fill('222222');
-      await button(pickupWords.pl.submit).click();
+      await button(basketParts.pl.order).click();
       await expect(button(orderWords.pl.cancel)).toBeVisible();
       await button(i ? visitCopy.pl.ordersTab : cartText.pl.close).click();
     }

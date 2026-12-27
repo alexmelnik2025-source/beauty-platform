@@ -29,19 +29,23 @@ async function layout(page: Page, menu: boolean) {
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         if (!node.textContent?.trim() || node.parentElement?.closest('[aria-hidden="true"]'))
           continue;
-        range.selectNodeContents(node);
-        for (const line of range.getClientRects()) {
-          const label = node.parentElement!.getBoundingClientRect();
-          if (menu && line.width && (line.left < label.left - 1 || line.right > label.right + 1))
-            issues.add('clipped label: ' + name);
-          if (
-            line.width &&
-            (line.left < box.left - 1 ||
-              line.right > box.right + 1 ||
-              line.top < box.top - 2 ||
-              line.bottom > box.bottom + 2)
-          )
-            issues.add('clipped: ' + name);
+        // The space at a line break hangs over the edge and is not seen: measure the words.
+        for (const word of node.textContent.matchAll(/\S+/g)) {
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          for (const line of range.getClientRects()) {
+            const label = node.parentElement!.getBoundingClientRect();
+            if (menu && line.width && (line.left < label.left - 1 || line.right > label.right + 1))
+              issues.add('clipped label: ' + name);
+            if (
+              line.width &&
+              (line.left < box.left - 1 ||
+                line.right > box.right + 1 ||
+                line.top < box.top - 2 ||
+                line.bottom > box.bottom + 2)
+            )
+              issues.add('clipped: ' + name);
+          }
         }
       }
       for (const sibling of control.parentElement?.children ?? []) {
@@ -234,6 +238,11 @@ for (const level of levels) {
               [t.businessMenu.teamAndHours, t.team.title, sections],
               [t.schedule.teamOpen, t.schedule.teamTitle, false],
               [t.schedule.open, t.schedule.title, !desk],
+              [t.mySpace.myClients, t.mySpace.myClients, !manages],
+              [t.mySpace.myWaitlist, t.mySpace.myWaitlist, !manages],
+              [t.mySpace.myLink, t.mySpace.linkTitle, !manages],
+              // Whoever runs the shop has it as a tab.
+              [t.shop.open, t.shop.title, !sections],
               [t.services.open, t.services.title, sections],
               [t.bookingLink.open, t.bookingLink.title, sections],
               [t.guard.open, t.guard.title, sections],
@@ -293,7 +302,10 @@ for (const level of levels) {
                 }
                 if (name === t.changeSalon) await salonChoice.click();
                 if (!(await tab(t.navigation.more).isVisible())) {
-                  await button(t.salon.back).click();
+                  // Own screens lead back to the menu by its name.
+                  await button(t.salon.back)
+                    .or(button('‹ ' + t.navigation.more))
+                    .click();
                 }
                 await menu();
               });

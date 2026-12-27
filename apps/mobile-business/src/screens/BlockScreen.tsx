@@ -21,9 +21,10 @@ import {
 import { CalendarTimePicker } from '../CalendarTimePicker';
 import { clock, minutes, updateCalendarBlock, type CalendarSelection } from '../calendarTouch';
 import { addDays, dayTitle, timeIn, todayIn } from '../day';
-import { unconfirmedWrite, writeErrorText } from '../guard';
+import { pendingRequest, type PendingRequest, unconfirmedWrite, writeErrorText } from '../guard';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
+import { VisitsInTheWay } from '../VisitsInTheWay';
 import { timeOffStatus } from '../hours';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
@@ -65,7 +66,8 @@ function fieldError(field: BlockField, message?: string) {
 
 /**
  * Block time on one day: whose time (a specialist, or the whole salon for an owner or manager),
- * from–to in 15-minute steps and a reason. The server refuses when visits are in the way.
+ * from–to in 15-minute steps and a reason. When visits are in the way the server refuses first;
+ * after a warning the time is blocked over them and they stay as they are (owner 26.12.2026).
  * Task 342: "Powtarzaj co tydzień" — the same time for 2–26 weeks; days with visits stay free
  * and are named after saving.
  */
@@ -179,7 +181,14 @@ export function BlockScreen(props: {
   const reasonError = !touch && submitted && !reason.trim() ? b.reasonRequired : fields.reason;
   const [busy, setBusy] = useState(false);
 
-  const attempts = useRef(new Map<string, Set<string>>());
+  /** The warning "there are visits here"; null = closed. */
+  const [visits, setVisits] = useState<{ count?: number } | null>(null);
+  // What the person agreed to block over visits. A retry of exactly this after a lost answer
+  // sends the same request again; any change of the form asks again.
+  const agreed = useRef('');
+
+  const attempts = useRef(new Map<string, { before: Set<string>; requestKey: string }>());
+  const absenceAttempt = useRef<PendingRequest | null>(null);
   const currentEdit = useRef(edit);
   const checkEdit = useRef(false);
   const removing = useRef(false);
@@ -199,16 +208,13 @@ export function BlockScreen(props: {
       const next = { ...previous };
       delete next[field];
       if (field === 'start' && previous.end === b.badRange) delete next.end;
-      if (
-        (field === 'start' || field === 'staffId') &&
-        (previous.end === b.inTheWay || previous.end === t.touch.overlap)
-      )
+      if ((field === 'start' || field === 'staffId') && previous.end === t.touch.overlap)
         delete next.end;
       return next;
     });
   }
 
-  async function save() {
+  async function save(anyway = false) {
     if (saving.current) return;
     setSubmitted(true);
     setError('');
@@ -222,6 +228,10 @@ export function BlockScreen(props: {
         ...range,
         reason: reason.trim(),
       };
+      const form = JSON.stringify([body, weekly && weeks]);
+      if (anyway) agreed.current = form;
+      const allow = agreed.current === form;
+      const allowed = allow ? { allowAppointments: true } : {};
       let message = touch ? t.touch.saved : b.added;
       if (absence && staffId) {
         const start = first + 'T' + (wholeDay ? '00:00' : from);
@@ -234,10 +244,22 @@ export function BlockScreen(props: {
           return;
         }
         if (status === 'available') {
-          await api.addTimeOff(salon.orgId, salon.locationId, staffId, offBody);
+          const off = { ...offBody, ...(allow ? {} : { checkAppointments: true }) };
+          const attempt = pendingRequest(absenceAttempt.current, 'off', [staffId, off]);
+          absenceAttempt.current = attempt;
+          try {
+            await api.addTimeOff(salon.orgId, salon.locationId, staffId, off, attempt.key);
+          } catch (e) {
+            if (
+              !unconfirmedWrite(e) &&
+              !(e instanceof ApiError && e.code === 'REQUEST_IN_PROGRESS')
+            )
+              absenceAttempt.current = null;
+            throw e;
+          }
         }
       } else if (edit) {
-        const changes = { ...body, reason: body.reason || null };
+        const changes = { ...body, reason: body.reason || null, ...allowed };
         const reconcile = async () => {
           const previous = currentEdit.current ?? edit;
           const dates = new Set([first, todayIn(props.timeZone, new Date(previous.start))]);
@@ -282,30 +304,52 @@ export function BlockScreen(props: {
         }
       } else {
         const count = weekly ? weeks : 1;
-        const key = JSON.stringify([body, count]);
-        const before = attempts.current.get(key);
+        const intent = JSON.stringify([salon.orgId, salon.locationId, body, count, allow]);
+        const previous = attempts.current.get(intent);
         const rows = await readBlockWeeks(api, salon.orgId, salon.locationId, first, count);
-        if (!before || !newBlockExists(rows, before, body, count, props.timeZone)) {
-          attempts.current.set(key, new Set(rows.map((row) => row.id)));
+        if (!previous || !newBlockExists(rows, previous.before, body, count, props.timeZone)) {
+          // A calendar read can lag behind a committed write or race an in-flight request.
+          const attempt = previous ?? {
+            before: new Set(rows.map((row) => row.id)),
+            requestKey: `block-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+          };
+          attempts.current.set(intent, attempt);
           try {
             if (weekly) {
-              const made = await api.addTimeBlockSeries(salon.orgId, salon.locationId, {
-                ...body,
-                weeks,
-              });
+              const made = await api.addTimeBlockSeries(
+                salon.orgId,
+                salon.locationId,
+                {
+                  ...body,
+                  weeks,
+                  ...allowed,
+                },
+                attempt.requestKey,
+              );
               message = seriesDoneText(made, t);
-            } else await api.addTimeBlock(salon.orgId, salon.locationId, body);
+            } else
+              await api.addTimeBlock(
+                salon.orgId,
+                salon.locationId,
+                { ...body, ...allowed },
+                attempt.requestKey,
+              );
           } catch (e) {
-            if (!unconfirmedWrite(e)) attempts.current.delete(key);
+            if (
+              !unconfirmedWrite(e) &&
+              !(e instanceof ApiError && e.code === 'REQUEST_IN_PROGRESS')
+            )
+              attempts.current.delete(intent);
             throw e;
           }
         }
+        attempts.current.delete(intent);
       }
       clearDraft();
       props.onSaved(message);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'APPOINTMENTS_IN_THE_WAY') {
-        setFields({ end: b.inTheWay });
+        setVisits({ count: e.affectedCount });
       } else if (e instanceof ApiError && e.code === 'VALIDATION_ERROR') {
         const issues: FieldErrors = {};
         for (const { path } of e.details) {
@@ -713,7 +757,7 @@ export function BlockScreen(props: {
           <FormButton
             label={absence ? t.schedule.save : edit ? t.salon.save : b.save}
             busy={busy}
-            onPress={save}
+            onPress={() => save()}
           />
           <Button
             kind="secondary"
@@ -726,6 +770,17 @@ export function BlockScreen(props: {
           />
         </View>
       </FormSection>
+      {visits && (
+        <VisitsInTheWay
+          t={t}
+          count={visits.count}
+          onBlock={() => {
+            setVisits(null);
+            void save(true);
+          }}
+          onBack={() => setVisits(null)}
+        />
+      )}
       {edit &&
         (confirmRemove ? (
           <View style={styles.stepper}>

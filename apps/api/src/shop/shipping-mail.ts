@@ -6,7 +6,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import type { Locale, Prisma, ShopOrderStatus } from '../generated/prisma/client';
+import type { Locale, Location, Prisma, ShopOrderStatus } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -56,6 +56,8 @@ const subjects = {
 } as const;
 export const codeSubject = (locale: Locale) => subjects[locale].code;
 
+type Salon = Pick<Location, 'email' | 'defaultLocale' | 'name' | 'organizationId'>;
+
 export async function queueOrderMail(
   tx: Prisma.TransactionClient,
   order: {
@@ -67,7 +69,7 @@ export async function queueOrderMail(
     carrier: string | null;
     trackingNumber: string | null;
   },
-  salon: { email: string | null; defaultLocale: Locale; name: string; organizationId: string },
+  salon: Salon,
   statusUrl: string,
 ) {
   if (order.status === 'delivered') return;
@@ -98,31 +100,55 @@ export async function queueOrderMail(
   ]
     .filter(Boolean)
     .join('\n');
-  await tx.shopOrderMail.create({
-    data: { orderId: order.id, recipient: order.email, locale: order.locale, subject, text },
-  });
-  if (order.status === 'new') {
-    const recipient =
-      salon.email ??
-      (
-        await tx.membership.findFirst({
-          where: { organizationId: salon.organizationId, role: 'owner', status: 'active' },
-          select: { user: { select: { email: true } } },
-          orderBy: { createdAt: 'asc' },
-        })
-      )?.user.email;
-    if (!recipient) return;
-    const salonSubject = subjects[salon.defaultLocale].new;
+  // Empty once the salon erased the client (forgetOrders).
+  if (order.email)
     await tx.shopOrderMail.create({
-      data: {
-        orderId: order.id,
-        recipient,
-        locale: salon.defaultLocale,
-        subject: salonSubject,
-        text: salonSubject + ' ' + order.id,
-      },
+      data: { orderId: order.id, recipient: order.email, locale: order.locale, subject, text },
     });
-  }
+  if (order.status === 'new') await queueSalonMail(tx, order.id, salon);
+}
+
+/** Names nothing but the salon's own order. */
+async function queueSalonMail(tx: Prisma.TransactionClient, orderId: string, salon: Salon) {
+  const recipient =
+    salon.email ??
+    (
+      await tx.membership.findFirst({
+        where: { organizationId: salon.organizationId, role: 'owner', status: 'active' },
+        select: { user: { select: { email: true } } },
+        orderBy: { createdAt: 'asc' },
+      })
+    )?.user.email;
+  if (!recipient) return;
+  const subject = subjects[salon.defaultLocale].new;
+  await tx.shopOrderMail.create({
+    data: {
+      orderId,
+      recipient,
+      locale: salon.defaultLocale,
+      subject,
+      text: subject + ' ' + orderId,
+    },
+  });
+}
+
+/** Task A21: one confirmation of the whole order to the client, and to each salon its own part. */
+export async function queueClientOrderMail(
+  tx: Prisma.TransactionClient,
+  client: { email: string; locale: Locale },
+  parts: { id: string; salon: Salon; statusUrl: string }[],
+) {
+  const subject = subjects[client.locale].new;
+  await tx.shopOrderMail.create({
+    data: {
+      orderId: parts[0]!.id,
+      recipient: client.email,
+      locale: client.locale,
+      subject,
+      text: [subject, ...parts.map((p) => p.salon.name + '\n' + p.statusUrl)].join('\n\n'),
+    },
+  });
+  for (const { id, salon } of parts) await queueSalonMail(tx, id, salon);
 }
 
 @Injectable()

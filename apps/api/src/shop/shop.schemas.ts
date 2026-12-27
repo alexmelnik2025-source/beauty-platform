@@ -309,7 +309,15 @@ export const visitReservationsSchema = responseSchema(
   'VisitReservations',
   z.strictObject({
     reservations: z
-      .array(reservation.extend({ saleId: z.uuid().nullable(), ...saleStaffFields }))
+      .array(
+        reservation.extend({
+          saleId: z.uuid().nullable(),
+          ...saleStaffFields,
+          productActive: z
+            .boolean()
+            .describe('false = no longer sold: "Wydaj i dolicz" would be refused'),
+        }),
+      )
       .describe('Oldest first, every status'),
     toHandGrosze: money('Products still waiting to be handed over'),
   }),
@@ -370,7 +378,7 @@ export const shopOrdersSchema = responseSchema(
     orders: z
       .array(shopOrder)
       .describe(
-        'open: waiting on a confirmed or "came" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first (at most 200)',
+        'open: waiting on a confirmed or "came" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first',
       ),
     openCount: z.number().int().describe('How many are waiting (the "Do wydania" tab)'),
   }),

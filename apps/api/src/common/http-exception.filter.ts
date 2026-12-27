@@ -1,3 +1,4 @@
+import { STATUS_CODES } from 'node:http';
 import {
   ArgumentsHost,
   Catch,
@@ -8,6 +9,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AppException } from './app-exception';
+import { logPath } from './request-timing';
 
 /**
  * Single error format for every client (web and mobile):
@@ -27,6 +29,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     if (exception instanceof AppException) {
       response.status(exception.getStatus()).json({
+        ...exception.data,
         error: {
           code: exception.code,
           message: exception.message,
@@ -37,22 +40,37 @@ export class HttpExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    if (exception instanceof HttpException) {
-      const status = exception.getStatus();
+    // Nest and the body reader can quote the URL, headers or part of a malformed JSON body.
+    const status = httpStatus(exception);
+    if (status !== undefined) {
       response.status(status).json({
-        error: { code: codeFor(status), message: exception.message, requestId },
+        error: { code: codeFor(status), message: STATUS_CODES[status] ?? 'HTTP error', requestId },
       });
       return;
     }
 
     this.logger.error(
-      `Unhandled error on ${request.method} ${request.path} (requestId=${requestId})`,
+      `Unhandled error on ${request.method} ${logPath(request)} (requestId=${requestId})`,
       exception instanceof Error ? exception.stack : String(exception),
     );
+    // A number that fits JavaScript but not its column (a "version" of 10 000 000 000).
+    if ((exception as { code?: string } | null)?.code === 'P2020') {
+      response.status(HttpStatus.BAD_REQUEST).json({
+        error: { code: 'VALIDATION_ERROR', message: 'A number is out of range', requestId },
+      });
+      return;
+    }
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       error: { code: 'INTERNAL_ERROR', message: 'Internal server error', requestId },
     });
   }
+}
+
+function httpStatus(exception: unknown): number | undefined {
+  if (exception instanceof HttpException) return exception.getStatus();
+  const refusal = exception as { expose?: boolean; status?: number } | null;
+  const status = refusal?.status;
+  if (refusal?.expose === true && status && status >= 400 && status < 500) return status;
 }
 
 function codeFor(status: number): string {

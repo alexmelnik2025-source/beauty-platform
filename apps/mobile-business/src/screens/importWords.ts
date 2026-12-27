@@ -12,6 +12,7 @@ export const importWords = {
     file: 'Файл с сайта',
     sites: 'из Shopify, WooCommerce и других',
     where: 'Где показывать',
+    foundOne: 'Найден {n} {products}. На следующем шаге можно убрать лишние.',
     found: 'Найдено {n} {products}. На следующем шаге можно убрать лишние.',
     next: 'Далее',
     select: 'Что загрузить',
@@ -25,6 +26,10 @@ export const importWords = {
     unreadable: 'Строки без названия, кода или с повтором кода',
     NO_NAME: 'Нет названия',
     NO_PRICE: 'Нет цены',
+    PRICE_UNCLEAR: 'Непонятная цена',
+    CARD_UNLINKED: 'Связь с карточкой каталога убрана в салоне',
+    CATALOG_REVIEW: 'Код отправлен на проверку',
+    OTHER_MARKET: 'Товар сохранён для другой страны или валюты',
     OTHER_CURRENCY: 'Другая валюта',
     NOT_IN_BASE: 'Нет в Base',
     NOT_IN_FEED: 'Нет в файле',
@@ -54,6 +59,10 @@ export const importWords = {
     unreadable: 'Рядки без назви, коду або з повтором коду',
     NO_NAME: 'Немає назви',
     NO_PRICE: 'Немає ціни',
+    PRICE_UNCLEAR: 'Незрозуміла ціна',
+    CARD_UNLINKED: 'Зв’язок із карткою каталогу прибрано в салоні',
+    CATALOG_REVIEW: 'Код надіслано на перевірку',
+    OTHER_MARKET: 'Товар збережено для іншої країни або валюти',
     OTHER_CURRENCY: 'Інша валюта',
     NOT_IN_BASE: 'Немає в Base',
     NOT_IN_FEED: 'Немає у файлі',
@@ -83,6 +92,10 @@ export const importWords = {
     unreadable: 'Wiersze bez nazwy, kodu lub z powtórzonym kodem',
     NO_NAME: 'Brak nazwy',
     NO_PRICE: 'Brak ceny',
+    PRICE_UNCLEAR: 'Niejasna cena',
+    CARD_UNLINKED: 'Salon usunął powiązanie z kartą katalogu',
+    CATALOG_REVIEW: 'Kod trafił do sprawdzenia',
+    OTHER_MARKET: 'Produkt zapisany dla innego kraju lub waluty',
     OTHER_CURRENCY: 'Inna waluta',
     NOT_IN_BASE: 'Brak w Base',
     NOT_IN_FEED: 'Brak w pliku',
@@ -112,6 +125,10 @@ export const importWords = {
     unreadable: 'Rows with a missing name or ID, or a duplicate ID',
     NO_NAME: 'Missing name',
     NO_PRICE: 'Missing price',
+    PRICE_UNCLEAR: 'Unclear price',
+    CARD_UNLINKED: 'The salon removed the catalogue link',
+    CATALOG_REVIEW: 'Code sent for review',
+    OTHER_MARKET: 'Saved for another country or currency',
     OTHER_CURRENCY: 'Different currency',
     NOT_IN_BASE: 'Missing from Base',
     NOT_IN_FEED: 'Missing from the file',
@@ -129,7 +146,9 @@ const nouns = {
 
 export function foundProducts(locale: Locale, n: number) {
   const form = pluralForm(locale, n);
-  return importWords[locale].found
+  const message =
+    locale === 'ru' && form === 'one' ? importWords.ru.foundOne : importWords[locale].found;
+  return message
     .replace('{n}', String(n))
     .replace('{products}', nouns[locale][form === 'other' ? 'many' : form]);
 }

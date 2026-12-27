@@ -1,7 +1,8 @@
+import { visitCardWords } from '../../mobile-client/src/screens/visitCardWords';
 import { visitProductsWords } from '../../mobile-client/src/screens/visitProductsWords';
 import { cartText } from '../../mobile-client/src/shop';
 import { marketWords } from '../../mobile-client/src/screens/marketWords';
-import { openClientTab } from './client-tabs';
+import { openClientTab, openVisitWishes } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -250,7 +251,7 @@ for (const { code, tag, t, name } of locales) {
       await expect(status).toHaveText(t.shop.empty);
       await enlargeText(page);
       await expectReadable(status);
-      await page.getByRole('button', { name: t.salon.back }).click();
+      await openClientTab(page, 'home');
       stock = true;
       await entry.click();
       const marketPrice = new Intl.NumberFormat(tag).format(product.priceGrosze / 100) + ' zł';
@@ -265,7 +266,10 @@ for (const { code, tag, t, name } of locales) {
       const title = page.getByRole('heading', { name: product.name });
       await expect(title).toHaveCSS('font-size', '33.8px');
       await expectReadable(title);
-      await expectReadable(page.getByText(marketPrice, { exact: true }).locator('..'));
+      // The list stays mounted, hidden, under the product.
+      await expectReadable(
+        page.getByText(marketPrice, { exact: true }).filter({ visible: true }).locator('..'),
+      );
       await expectReadable(page.getByRole('button', { name: cartText[code].pickup }));
       await page.getByRole('button', { name: t.shop.backToShop }).click();
       await page.getByLabel(t.shop.search).fill('missing');
@@ -332,6 +336,11 @@ for (const { code, tag, t, name } of locales) {
       );
       await page.goto(app.url + '/b/studio?service=' + id);
       await page.getByRole('button', { name: slot.time, exact: true }).click();
+      await page.getByLabel(t.book.name, { exact: true }).fill('Anna Nowak');
+      await page.getByLabel(t.book.phone, { exact: true }).fill('600100200');
+      await page.getByRole('button', { name: t.book.next, exact: true }).click();
+      // The salon asks nothing else, so the photos are on the summary.
+      await expect(page.getByRole('heading', { name: t.book.summary, exact: true })).toBeVisible();
       await page.getByRole('button', { name: t.wishStep.photosQ }).click();
       const photos = page.getByRole('region', { name: t.wishStep.photosQ });
       const add = photos.getByRole('button', { name: t.wishStep.photosAdd });
@@ -356,6 +365,7 @@ for (const { code, tag, t, name } of locales) {
       const visit = page.getByRole('button', { name: '10:00 Haircut, Studio Magnolia' });
       await visit.click();
       const w = t.wishStep;
+      await openVisitWishes(page);
       const wishes = page.getByRole('region', { name: w.title });
       await expect(wishes).toBeVisible();
       await enlargeText(page);
@@ -370,10 +380,16 @@ for (const { code, tag, t, name } of locales) {
       await tea.click();
       const note = wishes.getByRole('textbox', { name: w.noteQ });
       await note.fill('Sensitive scalp');
-      await page.getByRole('button', { name: w.save }).click();
+      const words = visitCardWords[code];
+      await page.getByRole('button', { name: words.save, exact: true }).click();
       await expect(note).toHaveAttribute('aria-invalid', 'true');
       await expect(note.locator('..').getByRole('alert')).toContainText(w.badNote);
       await expectReadable(wishes);
+      // The refused answers are left without saving: the question comes first.
+      await page.getByRole('button', { name: t.visit.back, exact: true }).click();
+      const question = page.getByRole('alertdialog', { name: words.unsaved });
+      await expectReadable(question);
+      await question.getByRole('button', { name: words.discard }).click();
       const photos = page.getByRole('region', { name: w.photosQ });
       const alt = w.photoAlt.replace('{n}', '1');
       await expect(photos.getByRole('img', { name: alt })).toBeVisible();

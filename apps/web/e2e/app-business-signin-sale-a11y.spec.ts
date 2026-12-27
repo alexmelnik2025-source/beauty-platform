@@ -1,3 +1,4 @@
+import { saleSheet } from './sale-sheet';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { calendarHeaderWords } from '../../mobile-business/src/screens/calendarHeaderWords';
 import { PAYMENT_METHODS } from '../../mobile-business/src/payment';
@@ -7,6 +8,7 @@ import { DICTIONARIES, fill, LANGUAGE_NAMES, LOCALES } from '../../mobile-busine
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const salon = 'Studio Fryzjerskie i Pracownia Stylizacji Włosów przy Starym Rynku';
 const product = 'Profesjonalna odżywka odbudowująca do włosów farbowanych z olejem arganowym';
@@ -211,37 +213,37 @@ for (const locale of LOCALES) {
     await expect(button(t.visit.back)).toBeVisible();
 
     const sales = page.getByTestId('visit-products');
-    const scan = sales.getByRole('textbox', { name: p.saleByCode });
-    await fits(scan);
-    await scan.fill('?');
-    await expect(scan).toHaveAccessibleDescription(`! ${p.barcodeInvalid}`);
-    const addCode = button(p.addByCode);
-    await Promise.all([expect(addCode).toBeDisabled(), fits(addCode)]);
-    await scan.fill(barcode);
-    const addProduct = button(fill(p.addSaleFor, { name: product }));
-    await fits(addProduct);
-    await addCode.click();
+    const checkout = visitCheckout(page, locale);
+    await fits(checkout.open);
+    await checkout.openProducts();
+    const picker = saleSheet(page, locale);
+    await fits(picker.open);
+    await picker.open.click();
+    await fits(picker.search);
+    await picker.search.fill('?');
+    await expect(picker.sheet.getByRole('status')).toHaveText(p.searchNone);
+    await picker.search.fill(barcode);
+    await fits(picker.product(product));
+    await picker.search.press('Enter');
+    await expect(picker.search).toHaveValue('');
+    await fits(picker.close);
+    await picker.close.click();
     const removeProduct = button(fill(p.removeSaleFor, { name: product }));
     await Promise.all([
       fits(removeProduct),
       fits(sales.getByText(product, { exact: true }), false),
     ]);
 
-    const methods = page.getByRole('radiogroup', { name: t.visit.paymentMethod, exact: true });
-    await expect(
-      methods.getByRole('radio', { name: t.visit.paymentMethods.bonusy, exact: true }),
-    ).toHaveCount(0);
-    await Promise.all(
-      PAYMENT_METHODS.map((method) =>
-        fits(methods.getByRole('radio', { name: t.visit.paymentMethods[method], exact: true })),
-      ),
-    );
-    const card = methods.getByRole('radio', { name: t.visit.paymentMethods.card, exact: true });
+    await expect(checkout.method('bonus')).toHaveCount(0);
+    await Promise.all(PAYMENT_METHODS.map((method) => fits(checkout.method(method))));
+    const card = checkout.method('card');
     await card.click();
-    await expect(card).toBeChecked();
-    await button(t.visit.markPaid).click();
+    await expect(card).toHaveAttribute('aria-pressed', 'true');
+    await checkout.pay.click();
     await expect(
-      page.getByText(`✓ ${t.visit.paid} · ${t.visit.paymentMethods.card}`, { exact: true }),
+      page.getByText(`✓ ${t.visit.paid} · ${t.visit.paymentMethods.card.toLowerCase()}`, {
+        exact: true,
+      }),
     ).toBeVisible();
 
     await button(t.visit.back).click();

@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import type { MembershipContext } from '../common/request-context';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { settleWindow } from '../reports/settle-window';
 import { addDays, datesBetween, formatClock, isoWeekday, zonedToInstant } from '../scheduling/time';
 import { AppointmentsService } from './appointments.service';
 import type { CalendarResponse } from './booking.responses';
@@ -16,7 +17,7 @@ export type { CalendarResponse, CalendarStaff } from './booking.responses';
  * ETag: a calendar that refreshes every 30 s sends it back in If-None-Match and
  * gets 304 Not Modified (no body) while nothing it can see has changed.
  * Permissions apply as everywhere else: a staff member gets their own column,
- * plus everyone's with viewAllAppointments.
+ * plus everyone's (view only) with viewAllAppointments.
  */
 @Injectable()
 export class CalendarService {
@@ -59,7 +60,7 @@ export class CalendarService {
     const rangeStart = new Date(zonedToInstant(query.from, 0, location.timezone));
     const rangeEnd = new Date(zonedToInstant(addDays(query.to, 1), 0, location.timezone));
 
-    const [timeOff, { appointments, reminder }, blocks, pickups] = await Promise.all([
+    const [timeOff, { appointments, reminder }, settle, blocks, pickups] = await Promise.all([
       this.prisma.timeOff.findMany({
         where: {
           staffId: { in: staffIds },
@@ -69,6 +70,7 @@ export class CalendarService {
         orderBy: { startsAt: 'asc' },
       }),
       this.appointments.calendarVisits(m, userId, location, query),
+      settleWindow(this.prisma, location, m, userId),
       this.blocks.list(m, userId, locationId, query),
       m.permissions.manageShop
         ? this.prisma.shopOrder.findMany({
@@ -83,6 +85,14 @@ export class CalendarService {
         : [],
     ]);
 
+    // "Control" mode: while yesterday is not settled the calendar stays closed, colleagues' too.
+    const own = new Set(staff.filter((s) => s.userId === userId).map((s) => s.id));
+    const shown = reminder?.locked ? staff.filter((s) => own.has(s.id)) : staff;
+    const visible = new Set(shown.map((s) => s.id));
+    const mayReadNotes = m.permissions.manageAllAppointments || m.permissions.manageTeam;
+    // A specialist finds their own column first, then the salon's order.
+    if (m.role === 'staff') shown.sort((a, b) => Number(own.has(b.id)) - Number(own.has(a.id)));
+
     const dates = datesBetween(query.from, query.to);
     const body: CalendarResponse = {
       location: {
@@ -94,7 +104,7 @@ export class CalendarService {
       },
       from: query.from,
       to: query.to,
-      staff: staff.map((s) => ({
+      staff: shown.map((s) => ({
         id: s.id,
         displayName: s.displayName,
         days: dates.map((date) => {
@@ -111,17 +121,22 @@ export class CalendarService {
           };
         }),
       })),
-      timeOff: timeOff.map((t) => ({
-        id: t.id,
-        staffId: t.staffId,
-        start: t.startsAt.toISOString(),
-        end: t.endsAt.toISOString(),
-        note: t.note,
-      })),
+      timeOff: timeOff
+        .filter((t) => visible.has(t.staffId))
+        .map((t) => ({
+          id: t.id,
+          staffId: t.staffId,
+          start: t.startsAt.toISOString(),
+          end: t.endsAt.toISOString(),
+          note: mayReadNotes || own.has(t.staffId) ? t.note : null,
+        })),
       ...(pickups.length ? { pickupTimes: pickups.map((p) => p.pickupAt!.toISOString()) } : {}),
       appointments,
       ...(reminder ? { reminder } : {}),
-      blocks,
+      ...(settle ? { settle } : {}),
+      blocks: reminder?.locked
+        ? blocks.filter((b) => b.staffId === null || visible.has(b.staffId))
+        : blocks,
     };
     const etag = `"${createHash('sha256').update(JSON.stringify(body)).digest('base64url').slice(0, 27)}"`;
     return { body, etag };

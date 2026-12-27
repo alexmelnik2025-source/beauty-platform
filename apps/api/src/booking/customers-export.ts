@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { currencySign } from '../common/currency';
 import { z } from 'zod';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
@@ -181,12 +182,12 @@ export class CustomersExportService {
       sold,
     ] = await Promise.all([
       this.prisma.customer.findMany({
-        where: { organizationId, ...(ids ? { id: { in: ids } } : {}) },
+        where: { organizationId, anonymizedAt: null, ...(ids ? { id: { in: ids } } : {}) },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       }),
       this.prisma.consentRecord.findMany({
         where: { type: 'marketing', customer: { organizationId } },
-        orderBy: [{ customerId: 'asc' }, { createdAt: 'desc' }],
+        orderBy: [{ customerId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
         distinct: ['customerId'],
         select: { customerId: true, granted: true },
       }),
@@ -273,8 +274,15 @@ export class CustomersExportService {
       }),
       // Task 427: the products the client bought at visits — as "Kupione produkty" in the card.
       this.prisma.productSale.findMany({
-        where: { location: { organizationId }, appointment: { customerId: { not: null } } },
+        where: {
+          location: { organizationId },
+          OR: [
+            { appointment: { customerId: { not: null } } },
+            { counterSale: { customerId: { not: null } } },
+          ],
+        },
         select: {
+          counterSale: { select: { customerId: true } },
           locationId: true,
           quantity: true,
           unitPriceGrosze: true,
@@ -334,18 +342,20 @@ export class CustomersExportService {
     );
     const productsBy = byCurrency(
       sold.map((row) => ({
-        customerId: row.appointment?.customerId ?? null,
+        customerId: row.appointment?.customerId ?? row.counterSale?.customerId ?? null,
         locationId: row.locationId,
         grosze: row.quantity * row.unitPriceGrosze,
       })),
     );
     // One currency in the network: a plain number the spreadsheet can add up ("80,00");
-    // several: each with its currency ("80,00 PLN + 20,00 EUR"), the biggest first.
+    // several: each with its currency ("80,00 zł + 20,00 EUR"), the biggest first.
     const moneyCell = (by: Map<string, Map<string, number>>, customerId: string): string => {
       const sums = [...(by.get(customerId) ?? [])].sort((a, b) => b[1] - a[1]);
       if (sums.length === 0) return oneCurrency ? amount(0, query.lang) : '';
       if (oneCurrency) return amount(sums[0]![1], query.lang);
-      return sums.map(([currency, sum]) => `${amount(sum, query.lang)} ${currency}`).join(' + ');
+      return sums
+        .map(([currency, sum]) => `${amount(sum, query.lang)} ${currencySign(currency)}`)
+        .join(' + ');
     };
     const stars = new Map<string, { sum: number; count: number }>();
     for (const r of reviews) {
@@ -394,14 +404,16 @@ export class CustomersExportService {
           .join(';'),
       );
     }
-    // Who took the client list, and when (GDPR: the salon can show it).
+    // Who took the client list, and when (GDPR: the salon can show it). The searched text can
+    // be a client's name, phone or email, so only the use of the search is kept.
+    const kept = { ...filters, ...('search' in filters ? { search: true } : {}) };
     await this.audit.record({
       organizationId,
       actorUserId: userId,
       action: 'customers.exported',
       entityType: 'organization',
       entityId: organizationId,
-      metadata: { count: customers.length, ...(filtered ? { filters } : {}) },
+      metadata: { count: customers.length, ...(filtered ? { filters: kept } : {}) },
     });
     return `\uFEFF${lines.join('\r\n')}\r\n`;
   }

@@ -1,3 +1,4 @@
+import { todayIn } from '../../mobile-business/src/day';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES, LOCALES, fill } from '../../mobile-business/src/i18n';
 import { statementLabels } from '../../mobile-business/src/screens/myStatementLabels';
@@ -11,7 +12,8 @@ import { enlargeText } from './app-audit-client-fixture';
 
 const preview = useAuditPreview();
 const base = '**' + auditBase;
-const date = '2026-12-08';
+// The plan of a day is news on that day only.
+const date = todayIn();
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 async function check(control: Locator) {
   await expectAuditTextFits(control);
@@ -46,7 +48,7 @@ for (const locale of LOCALES)
           appointmentId: null,
           type: 'summary.morning',
           read: true,
-          createdAt: '2026-12-08T08:30:00Z',
+          createdAt: `${date}T08:30:00Z`,
           data: {
             locationId: 'loc',
             date,
@@ -128,7 +130,7 @@ for (const locale of LOCALES)
         await page.getByTestId('report-open-team').click();
         const labels = statementLabels[locale];
         const card = page.getByRole('heading', { name: labels.title, exact: true }).locator('..');
-        const money = new Intl.NumberFormat(locale === 'en' ? 'en-GB' : locale, {
+        const money = new Intl.NumberFormat('pl-PL', {
           style: 'currency',
           currency: 'PLN',
         }).format(12345678901.23);

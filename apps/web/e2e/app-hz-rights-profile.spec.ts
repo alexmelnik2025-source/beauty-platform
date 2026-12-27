@@ -61,18 +61,24 @@ test('the owner can edit a specialist but cannot remove their own rights', async
   await expect(button(page, r.change + ': owner')).toHaveCount(0);
   await expect(button(page, r.change + ': manager')).toHaveCount(0);
   await button(page, r.change + ': staff').click();
+  await button(page, r.tune).click();
   const deny = page.getByRole('radio', { name: r.names.createOwnAppointments + ': ' + r.deny });
   await deny.check();
   await expect(deny).toBeChecked();
   await expectAuditTextFits(page.getByRole('status').filter({ hasText: pl.navigation.unsaved }));
-  await button(page, r.back).click();
+  // "Ustaw osobno" → the person → the list → the team.
+  for (let step = 0; step < 3; step++) await button(page, r.back).click();
   await button(page, pl.navigation.more).click();
   await button(page, r.open).click();
+  await button(page, r.change + ': staff').click();
+  await button(page, r.tune).click();
   await expect(deny).toBeChecked();
   await button(page, r.cancel).click();
   await button(page, r.change + ': staff').click();
+  await button(page, r.tune).click();
   await expect(deny).not.toBeChecked();
-  await button(page, r.cancel).click();
+  await expect(button(page, r.cancel)).toHaveCount(0);
+  for (let step = 0; step < 2; step++) await button(page, r.back).click();
   await button(page, r.addCategory).click();
   await button(page, r.save).click();
   const name = page.getByRole('textbox', { name: r.categoryName });

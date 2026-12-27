@@ -128,7 +128,7 @@ describe('a specialist’s rights (task 330)', () => {
     });
   });
 
-  it('lists active specialists of this salon with an account, by name', () => {
+  it('lists active staff of this salon with an account, by name', () => {
     const list = [
       member({
         membershipId: 'z',
@@ -139,12 +139,20 @@ describe('a specialist’s rights (task 330)', () => {
       member({ membershipId: 'o', role: 'owner' }),
       member({ membershipId: 'm', role: 'manager' }),
       member({ membershipId: 'new-role', role: 'future-role' as MemberList[number]['role'] }),
-      member({ membershipId: 'desk', access: 'reception' }),
+      member({
+        membershipId: 'desk',
+        access: 'reception',
+        user: { id: 'u4', name: 'Maja', email: 'm@x.pl' },
+      }),
       member({ membershipId: 'mismatched', access: 'owner' }),
       member({ membershipId: 'i', status: 'invited' }),
       member({ membershipId: 'x', locationIds: ['l2'] }),
     ];
-    expect(specialistsWithAccess(list, 'l1').map((m) => m.membershipId)).toEqual(['a', 'z']);
+    expect(specialistsWithAccess(list, 'l1').map((m) => m.membershipId)).toEqual([
+      'a',
+      'desk',
+      'z',
+    ]);
   });
 
   it('knows when nothing changed', () => {

@@ -1,3 +1,7 @@
+import { PromoCodesScreen } from './PromoCodesScreen';
+import { promoWords } from '../promoWords';
+import { ReferralScreen } from './ReferralScreen';
+import { referralWords } from '../referralWords';
 import { screenRead } from '../network';
 import { SalonReadCache } from './HistoryScreen';
 import { FormScrollView as ScrollView } from '../FormScrollView';
@@ -6,8 +10,8 @@ import { chipStyles } from './chipStyles';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { memo, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Locale, ServiceList, StaffList } from '../api';
+import { AppState, BackHandler, StyleSheet, Text, View } from 'react-native';
+import { ApiError, type BusinessApi, type Locale, type ServiceList, type StaffList } from '../api';
 import { errorText } from '../errors';
 import {
   canAddPromotion,
@@ -62,13 +66,15 @@ export function HappyHoursScreen(props: {
   const [rules, setRules] = useState<ReturnType<typeof promotionRows> | null>(null);
 
   const [staffNames, setStaffNames] = useState(new Map<string, string>());
-  const [serviceNames, setServiceNames] = useState(new Map<string, string>());
+  const [serviceNames, setServiceNames] = useState<Map<string, string> | null>(null);
   const [staffOrder, setStaffOrder] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [info, setInfo] = useState('');
   const [largeText, setLargeText] = useState(false);
   const [staffExpanded, setStaffExpanded] = useState(false);
+  const [codes, setCodes] = useState(false);
+  const [referral, setReferral] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [problem, setProblem] = useState<
     import('../happyHours').RuleProblem | 'lastMinuteHours' | null
@@ -121,7 +127,15 @@ export function HappyHoursScreen(props: {
       }, failed),
       read(catalogServices, (signal) => api.services(orgId, locationId, signal)).then(
         (services) => {
-          if (current) setServiceNames(new Map(services.map((s) => [s.id, s.name])));
+          if (current)
+            setServiceNames(
+              new Map(
+                services.map((s) => [
+                  s.id,
+                  s.active === false ? s.name + ' · ' + t.services.hidden : s.name,
+                ]),
+              ),
+            );
         },
         failed,
       ),
@@ -134,12 +148,20 @@ export function HappyHoursScreen(props: {
   }, [api, salon, selection, t, attempt]);
 
   useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && !saving.current) setAttempt((value) => value + 1);
+    });
+    return () => subscription?.remove();
+  }, []);
+
+  useEffect(() => {
+    if (codes) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack]);
+  }, [onBack, codes]);
 
   async function save(
     change: Parameters<typeof mergePromotion>[1],
@@ -167,7 +189,14 @@ export function HappyHoursScreen(props: {
         setError(t.error.generic);
         return;
       }
-      const saved = next ? await api.saveHappyHours(salon.orgId, salon.locationId, next) : fresh;
+      const saved = next
+        ? await api.saveHappyHours(
+            salon.orgId,
+            salon.locationId,
+            next,
+            fresh.rules.map((rule) => rule.id),
+          )
+        : fresh;
       promotionList.clear(salon);
       if (!active.current) return;
       revision.current++;
@@ -184,7 +213,24 @@ export function HappyHoursScreen(props: {
       setError('');
       onSuccess?.();
     } catch (e) {
-      setError(errorText(e, t) || t.error.network);
+      if (!active.current) return;
+      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
+        // Refresh without replaying the write or clearing the submitted draft.
+        promotionList.clear(salon);
+        try {
+          const latest = await api.happyHours(salon.orgId, salon.locationId);
+          if (!active.current) return;
+          revision.current++;
+          unconfirmed.current = null;
+          setRules(promotionRows(latest.rules));
+          setRemoveId(null);
+          setError(t.rights.changedMeanwhile);
+        } catch (readError) {
+          if (active.current) setLoadError(errorText(readError, t));
+        }
+      } else {
+        setError(errorText(e, t) || t.error.network);
+      }
     } finally {
       saving.current = false;
       setBusy(false);
@@ -215,12 +261,59 @@ export function HappyHoursScreen(props: {
     setError('');
   }
 
+  if (codes)
+    return (
+      <PromoCodesScreen
+        {...props}
+        key={salon.locationId}
+        services={serviceNames}
+        onBack={() => setCodes(false)}
+      />
+    );
+
+  if (referral)
+    return <ReferralScreen {...props} key={salon.orgId} onBack={() => setReferral(false)} />;
+
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       <View style={styles.row}>
         <Button kind="link" label={h.back} onPress={onBack} />
       </View>
       <Heading>{h.title}</Heading>
+      {!form && !choosing && (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={promoWords[props.locale].title}
+            style={[
+              styles.staffToggle,
+              { padding: 14, backgroundColor: colors.card, borderRadius: 14 },
+            ]}
+            onPress={() => setCodes(true)}
+          >
+            <Text style={[styles.name, { flexShrink: 1 }]}>{promoWords[props.locale].title}</Text>
+            <Text aria-hidden style={styles.name}>
+              ›
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={referralWords[props.locale].title}
+            style={[
+              styles.staffToggle,
+              { padding: 14, backgroundColor: colors.card, borderRadius: 14 },
+            ]}
+            onPress={() => setReferral(true)}
+          >
+            <Text style={[styles.name, { flexShrink: 1 }]}>
+              {referralWords[props.locale].title}
+            </Text>
+            <Text aria-hidden style={styles.name}>
+              ›
+            </Text>
+          </Pressable>
+        </>
+      )}
       {info ? (
         <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
           {info}
@@ -505,7 +598,7 @@ const PromotionRow = memo(
     t: Dictionary;
     locale: Locale;
     staffNames: Map<string, string>;
-    serviceNames: Map<string, string>;
+    serviceNames: Map<string, string> | null;
     select: (key: string) => void;
     children: ReactNode;
     rule: Rule;
@@ -523,7 +616,7 @@ const PromotionRow = memo(
           {`${h.staff}: ${namesText(rule.staffIds, staffNames, rule.staffIds.length ? '…' : h.allStaff)}`}
         </Text>
         <Text style={styles.muted}>
-          {`${h.services}: ${namesText(rule.serviceIds, serviceNames, rule.serviceIds.length ? '…' : h.allServices)}`}
+          {`${h.services}: ${namesText(rule.serviceIds, serviceNames, h.allServices, h.missingService)}`}
         </Text>
         {children ?? (
           <Button

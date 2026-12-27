@@ -177,7 +177,7 @@ test('retry keeps the draft after the price is saved and the staff update fails'
   await expectAuditTextFits(row);
   await row.click();
   await button(page, u.edit + ': ' + item.name).click();
-  const price = field(page, fill(u.price, { currency: 'PLN' }));
+  const price = field(page, fill(u.price, { currency: 'zł' }));
   const duration = field(page, u.duration);
   const save = button(page, u.save);
   await price.fill('');
@@ -234,7 +234,7 @@ test('an empty price list can be retried and a free service stays visible after 
   await expectAuditTextFits(page.getByRole('status').filter({ hasText: u.none }));
   await button(page, u.addService).click();
   await field(page, u.name).fill('Porada');
-  await field(page, fill(u.price, { currency: 'PLN' })).fill('0');
+  await field(page, fill(u.price, { currency: 'zł' })).fill('0');
   await button(page, u.save).click();
   const row = button(page, 'Porada');
   await expect(row).toHaveAccessibleDescription(/30 min.*0,00/);

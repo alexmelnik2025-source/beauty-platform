@@ -2,6 +2,7 @@ import { menuItemSchema } from './location-drinks';
 import { offeredDrinkSchema } from '../booking/visit-wishes';
 import { z } from 'zod';
 import { languageSchema, localeSchema, membershipRoleSchema } from '../common/enums.schemas';
+import { SETTLEMENT_MODES } from '../reports/settlement-mode';
 import { responseSchema } from '../common/openapi';
 
 export const organizationSchema = responseSchema(
@@ -38,7 +39,20 @@ export const locationCountriesSchema = responseSchema(
 export const locationSchema = responseSchema(
   'Location',
   z.strictObject({
-    controlledAccounting: z.boolean().optional(),
+    controlledAccounting: z
+      .boolean()
+      .optional()
+      .describe('For older apps: true when settlementMode is "reminder" or "required"'),
+    settlementMode: z
+      .enum(SETTLEMENT_MODES)
+      .optional()
+      .describe(
+        'Who settles the day: "managers" — specialists are never asked; "reminder" — a window that can be closed; "required" — a window that cannot',
+      ),
+    countCash: z
+      .boolean()
+      .optional()
+      .describe('Management counts the till and enters the fiscal report once the day is settled'),
     id: z.string(),
     organizationId: z.string(),
     name: z.string(),
@@ -89,6 +103,14 @@ export const locationSchema = responseSchema(
     birthdayEnabled: z.boolean().optional(),
     birthdayDiscountPercent: z.number().int().optional(),
     birthdayValidityDays: z.number().int().optional(),
+    birthdaySendDaysBefore: z
+      .number()
+      .int()
+      .nullable()
+      .optional()
+      .describe(
+        'The birthday gift goes 7 days before the birthday or on it (0); null = never chosen (sent on the birthday)',
+      ),
     winbackEnabled: z.boolean().optional(),
     winbackDays: z.number().int().optional(),
     winbackText: z.string().nullable().optional(),

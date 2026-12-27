@@ -3,7 +3,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, ClientApi } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
-import { cartText, type SellerOrder } from '../src/shop';
+import { basketParts } from '../src/locales/basketParts';
+import type { SellerOrder } from '../src/shop';
 import { PickupTime } from '../src/screens/PickupTime';
 import { pickupWords } from '../src/screens/pickupWords';
 import { NearbySalons } from '../src/screens/NearbySalons';
@@ -15,7 +16,6 @@ vi.mock('../src/screens/pickupOrder', () => ({
   orderPickup: vi.fn(),
   pickupSchedule: vi.fn(),
 }));
-vi.mock('../src/screens/market/MarketProduct', () => ({ Address: () => null }));
 vi.mock('../src/OpenNow', () => ({ OpenNow: () => null, SalonRating: () => null }));
 vi.mock('react-native', () => {
   const wrap = ({ children }: { children: ReactNode }) => children;
@@ -85,10 +85,11 @@ vi.mock('../src/ui', () => {
   };
 });
 const t = DICTIONARIES.pl;
+const words = basketParts.pl;
 const api = new ClientApi('', { get: async () => null, set: async () => {} });
 const onDone = vi.fn();
-const when = cartText.pl.when;
-const submit = pickupWords.pl.submit;
+const when = [words.when, words.choose, 'Studio'].join(', ');
+const submit = words.order;
 const first = { time: '10:00', pickupAt: '2027-01-12T09:00:00.000Z' };
 const next = { time: '10:15', pickupAt: '2027-01-12T09:15:00.000Z' };
 const schedule = (slots = [first, next]) => ({
@@ -97,7 +98,7 @@ const schedule = (slots = [first, next]) => ({
 });
 const items = [{ productId: 'sku', quantity: 1 }];
 const order = {
-  offer: { salon: { slug: 'studio' }, currency: 'PLN' },
+  offer: { salon: { slug: 'studio', name: 'Studio' }, currency: 'PLN' },
   items,
   subtotal: 1200,
   fee: 0,
@@ -177,7 +178,8 @@ it('checks the original order after an edit and never posts if the read failed o
       orders: [{ ...ticket, salonSlug: 'other' }, { ...ticket, createdAt: '2020-01-01' }, ticket],
     });
   await press(submit);
-  await press(when);
+  // The row now names the chosen time.
+  await press([...buttons.keys()].find((name) => name.startsWith(words.pickup))!);
   await press(next.time);
   await press(submit);
   expect(onDone).not.toHaveBeenCalled();
@@ -250,6 +252,7 @@ it('reloads once after INVALID_PICKUP_TIME and keeps the day open', async () => 
   expect(pickupSchedule).toHaveBeenCalledTimes(2);
   expect(errors.has(pickupWords.pl.expired)).toBe(true);
   expect(buttons.has(submit)).toBe(false);
+  expect(buttons.has(words.chooseTime)).toBe(false);
   await press(next.time);
   expect(errors.size).toBe(0);
 });

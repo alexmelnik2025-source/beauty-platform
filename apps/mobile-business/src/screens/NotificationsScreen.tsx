@@ -1,20 +1,26 @@
 import { OfflineError, onReadRetry } from '../network';
 import { memo, useMemo, useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
+import { AppState, BackHandler, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { businessMenuAccess } from '../businessMenu';
 import { type DayVisit, isScheduleDate, todayIn } from '../day';
 import { SettlementScreen } from './SettlementScreen';
 import { NoticeDayScreen } from './NoticeDayScreen';
 import { MyShopScreen } from './MyShopScreen';
+import { shippingCache, ShopOrdersScreen } from './ShopOrdersScreen';
+import { VouchersScreen } from './VouchersScreen';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
 import { StaffAlertSettingsSection } from './StaffAlertSettingsSection';
 import { NoticeRow } from './NoticeRow';
+import { OpenVisitsCard, OpenVisitsFailure, OpenVisitsScreen } from './OpenVisitsScreen';
+import { useOpenVisits } from './useOpenVisits';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import {
   type InboxDestination,
   appendInboxPage,
+  newsRows,
+  type NewsRow,
   noticesOfSalon,
   readInboxPage,
   type InboxPage,
@@ -35,22 +41,45 @@ type Load = 'initial' | 'refresh' | 'older';
 type LoadError = { action: Load; cause: unknown };
 
 const AlertSettings = memo(StaffAlertSettingsSection);
-let noticeCache = new SalonReadCache<InboxPage>();
+const noticeCache = new SalonReadCache<InboxPage>();
+const rowKey = (row: NewsRow) => ('group' in row ? row.group : row.notice.id);
 
 /**
- * The bell: new online bookings, visits added, moved or cancelled — in this salon, newest first.
+ * The bell: on top the visits still to close, below them the news of this salon by day — new
+ * online bookings, visits added, moved or cancelled, the salon's own alerts — newest first.
  * Opening one marks it read and shows the visit card. Never client contacts (the server leaves them out).
  */
-export function NotificationsScreen(props: {
+type InboxProps = {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
   timeZone: string;
   canChange: boolean;
+  /** A specialist's own name (null until known), not repeated in their rows; see `shownStaff`. */
+  ownName?: string | null;
+  /** The person works in several salons: say which one the visits to close are in. */
+  showSalon?: boolean;
   onBack: () => void;
-}) {
-  const { api, t, salon, onBack } = props;
+};
+
+export function NotificationsScreen(props: InboxProps) {
+  const { orgId, locationId } = props.salon;
+  return <Inbox key={JSON.stringify([orgId, locationId])} {...props} />;
+}
+
+function Inbox(props: InboxProps) {
+  const { api, t, salon, onBack, locale, timeZone, ownName } = props;
+  // With several choices, scope the server page before applying its limit.
+  const filter = useMemo(
+    () => (props.showSalon ? { locationId: salon.locationId } : undefined),
+    [props.showSalon, salon.locationId],
+  );
+  const visits = useOpenVisits(api, salon);
+  const { load: loadVisits } = visits;
+  const [closing, setClosing] = useState(false);
+  const listOffset = useRef(0);
+  const today = todayIn(timeZone);
   const [destination, setDestination] = useState<Exclude<
     InboxDestination,
     { screen: 'visit' }
@@ -85,9 +114,12 @@ export function NotificationsScreen(props: {
   const [pendingReads, setPendingReads] = useState(0);
   const [markingAll, setMarkingAll] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  // Unread news on pages not loaded yet: the bell counts them, so they can be read from here too.
+  const [olderUnread, setOlderUnread] = useState(false);
 
   const lifetime = useScreenLifetime(salon);
   const marking = useRef(new Set<string>());
+  const resumePending = useRef(false);
   const reading = useRef<AbortSignal | null>(null);
   const publish = useCallback(
     (next: InboxPage) => {
@@ -105,16 +137,19 @@ export function NotificationsScreen(props: {
       const cached = noticeCache.peek(salon);
       const before = action === 'older' ? shown.current?.before : undefined;
       if (action === 'older' && !before) return;
-      if (action === 'refresh') days.clear(salon);
+      if (action === 'refresh') {
+        days.clear(salon);
+        void loadVisits();
+      }
       if (action !== 'older') void refreshAccess(signal);
-      if (action === 'initial' && cached?.notices.length) return;
+      if (action === 'initial' && cached?.notices.length && !filter) return;
       onReadRetry(signal, () => void load(action === 'older' ? 'older' : 'refresh'));
       reading.current = signal;
       setLoadError(null);
       setLoading(action);
       try {
-        if (action === 'initial' && cached) {
-          const newest = await withNetworkTimeout(api.notifications(1, signal), signal);
+        if (action === 'initial' && cached && !cached.notices.length) {
+          const newest = await withNetworkTimeout(api.notifications(1, signal, filter), signal);
           const id = newest[0]?.id;
           if (signal.aborted || id === cached.newestId) return;
           // After a completely empty page, reuse the probe as a one-row page.
@@ -127,7 +162,7 @@ export function NotificationsScreen(props: {
             }
           }
         }
-        const fetchPage = () => readInboxPage(api, salon, before, signal);
+        const fetchPage = () => readInboxPage(api, salon, before, signal, { filter });
         const page =
           action === 'initial' && !cached
             ? await noticeCache.read(salon, fetchPage, undefined, signal)
@@ -143,30 +178,45 @@ export function NotificationsScreen(props: {
         if (!signal.aborted) setLoadError({ action, cause });
       } finally {
         if (reading.current === signal) reading.current = null;
-        if (!signal.aborted) setLoading(null);
+        if (!signal.aborted) {
+          setLoading(null);
+          if (resumePending.current) {
+            resumePending.current = false;
+            void load('refresh');
+          }
+        }
       }
     },
-    [api, salon, lifetime, publish, refreshAccess, days],
+    [api, salon, lifetime, publish, refreshAccess, days, loadVisits, filter],
   );
 
   useEffect(() => {
     void load('initial');
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      if (reading.current || marking.current.has('all')) resumePending.current = true;
+      else void load('refresh');
+    });
+    return () => subscription.remove();
   }, [load]);
 
   const opening = useRef(false);
   const closeDestination = useCallback(() => {
     opening.current = false;
     setDestination(null);
-  }, []);
+    // The day and the shift screens can close visits too.
+    void loadVisits();
+  }, [loadVisits]);
   useEffect(() => {
     if (openId || destination?.screen === 'stock') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (destination) closeDestination();
+      else if (closing) setClosing(false);
       else onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, openId, destination, closeDestination]);
+  }, [onBack, openId, destination, closing, closeDestination]);
 
   const markRead = useCallback(
     async (id?: string) => {
@@ -182,20 +232,41 @@ export function NotificationsScreen(props: {
       else setPendingReads((count) => count + 1);
       const signal = lifetime.current!.signal;
       try {
-        await withNetworkTimeout(api.markNotificationsRead(id ? { ids: [id] } : { all: true }));
-        // The all endpoint also marks notifications of the user's other salons.
-        if (!id) noticeCache = new SalonReadCache<InboxPage>();
-        if (signal.aborted) {
-          noticeCache.clear(salon);
-          return;
-        }
         const current = shown.current;
-        if (current) {
-          const notices = current.notices.map((item) =>
-            !item.read && (!id || item.id === id) ? { ...item, read: true } : item,
+        if (!current) return;
+        const markBatch = async (ids: string[]) => {
+          await withNetworkTimeout(api.markNotificationsRead({ ids }));
+          if (signal.aborted) noticeCache.clear(salon);
+        };
+        // Keep sending explicit IDs even to older servers. Finish unseen pages first so a
+        // failure leaves an unread row and the retry action on screen.
+        let before = id ? undefined : current.before;
+        while (before && !signal.aborted) {
+          const page = await withNetworkTimeout(
+            readInboxPage(api, salon, before, signal, { filter, unreadOnly: true }),
+            signal,
           );
-          publish({ ...current, notices });
+          const ids = page.notices
+            .filter((item) => !item.read && item.id !== before)
+            .map((item) => item.id);
+          if (ids.length) await markBatch(ids);
+          before = page.before;
         }
+        const ids = id ? [id] : current.notices.filter((item) => !item.read).map((item) => item.id);
+        for (let offset = 0; offset < ids.length; offset += 100) {
+          if (signal.aborted) return;
+          const batch = ids.slice(offset, offset + 100);
+          await markBatch(batch);
+          if (signal.aborted) return;
+          const latest = shown.current!;
+          const confirmed = new Set(batch);
+          const notices = latest.notices.map((item) =>
+            !item.read && confirmed.has(item.id) ? { ...item, read: true } : item,
+          );
+          publish({ ...latest, notices });
+        }
+        if (signal.aborted) return;
+        if (!id) setOlderUnread(false);
         setMarkErrors((failed) => {
           if (!failed.size) return failed;
           if (!id) return new Map();
@@ -208,12 +279,17 @@ export function NotificationsScreen(props: {
       } finally {
         marking.current.delete(key);
         if (!signal.aborted) {
-          if (!id) setMarkingAll(false);
-          else setPendingReads((count) => count - 1);
+          if (!id) {
+            setMarkingAll(false);
+            if (resumePending.current) {
+              resumePending.current = false;
+              void load('refresh');
+            }
+          } else setPendingReads((count) => count - 1);
         }
       }
     },
-    [api, lifetime, salon, publish],
+    [api, lifetime, salon, publish, filter, load],
   );
 
   const open = useCallback(
@@ -222,6 +298,8 @@ export function NotificationsScreen(props: {
       if (!notice.read) void markRead(notice.id);
       if (target) {
         if (target.screen !== 'day') days.clear(salon);
+        // The list kept from before may not have this order yet.
+        if (target.screen === 'orders') shippingCache.clear(salon);
         opening.current = true;
         if (target.screen === 'visit') setOpenId(target.id);
         else setDestination(target);
@@ -230,31 +308,60 @@ export function NotificationsScreen(props: {
     [markRead, days, salon],
   );
 
-  const { locale } = props;
   const renderItem = useCallback(
-    ({ item }: { item: Notice }) => (
-      <NoticeRow
-        notice={item}
-        t={t}
-        locale={locale}
-        open={open}
-        canOpenShop={
-          canOpenShop && (item.type === 'shop.low_stock' || item.type === 'shop.sync_failed')
-        }
-        error={
-          !item.read && markErrors.has(item.id)
-            ? errorText(markErrors.get(item.id), t) || t.error.network
-            : null
-        }
-        retry={markRead}
-        retryDisabled={markingAll && markErrors.has(item.id)}
-      />
-    ),
-    [t, locale, open, markErrors, markRead, markingAll, canOpenShop],
+    ({ item: row }: { item: NewsRow }) => {
+      if ('group' in row)
+        return (
+          <Text role="heading" aria-level={2} style={styles.group}>
+            {n.groups[row.group]}
+          </Text>
+        );
+      const { notice } = row;
+      return (
+        <NoticeRow
+          notice={notice}
+          t={t}
+          locale={locale}
+          ownName={ownName}
+          arrived={row.arrived}
+          first={row.first}
+          last={row.last}
+          open={open}
+          canOpenShop={canOpenShop && notice.type.startsWith('shop.')}
+          error={
+            !notice.read && markErrors.has(notice.id)
+              ? errorText(markErrors.get(notice.id), t) || t.error.network
+              : null
+          }
+          retry={markRead}
+          retryDisabled={markingAll && markErrors.has(notice.id)}
+        />
+      );
+    },
+    [t, n, locale, ownName, open, markErrors, markRead, markingAll, canOpenShop],
   );
 
   const list = inbox?.notices;
-  const unread = useMemo(() => list?.some((x) => !x.read) ?? false, [list]);
+  const rows = useMemo(
+    () => newsRows(list ?? [], today, timeZone, locale),
+    [list, today, timeZone, locale],
+  );
+  const shownUnread = useMemo(() => rows.some((x) => 'notice' in x && !x.notice.read), [rows]);
+  const unread = shownUnread || olderUnread;
+  const checkOlder = !!inbox?.before && !shownUnread;
+  useEffect(() => {
+    if (!checkOlder) return;
+    let current = true;
+    api.unreadNotifications({ locationId: salon.locationId }).then(
+      (count) => {
+        if (current) setOlderUnread(count.unread > 0);
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, salon, checkOlder]);
   const openVisit = useCallback(
     (id: string) => {
       days.clear(salon);
@@ -276,6 +383,7 @@ export function NotificationsScreen(props: {
         onBack={() => {
           opening.current = false;
           setOpenId(null);
+          void loadVisits();
         }}
         onChanged={() => undefined}
       />
@@ -297,7 +405,18 @@ export function NotificationsScreen(props: {
     );
   }
   if (destination?.screen === 'stock')
-    return <MyShopScreen {...props} canEdit={access.settings} onBack={closeDestination} />;
+    return (
+      <MyShopScreen
+        {...props}
+        canEdit={access.settings}
+        mayFindClients={access.clients}
+        onBack={closeDestination}
+      />
+    );
+  if (destination?.screen === 'vouchers')
+    return <VouchersScreen {...props} canSell={access.sellVouchers} onBack={closeDestination} />;
+  if (destination?.screen === 'orders')
+    return <ShopOrdersScreen {...props} onBack={closeDestination} />;
   if (destination?.screen === 'shopSettings')
     return (
       <ShopSettingsScreen
@@ -305,6 +424,21 @@ export function NotificationsScreen(props: {
         openImport
         canEdit={access.settings}
         onBack={closeDestination}
+      />
+    );
+
+  const salonName = props.showSalon ? salon.locationName : undefined;
+  if (closing)
+    return (
+      <OpenVisitsScreen
+        state={visits}
+        t={t}
+        locale={locale}
+        salonName={salonName}
+        showStaff={salon.role !== 'staff'}
+        offset={listOffset}
+        onVisit={openVisit}
+        onBack={() => setClosing(false)}
       />
     );
 
@@ -317,7 +451,8 @@ export function NotificationsScreen(props: {
     <FlatList
       role="list"
       accessibilityLabel={n.title}
-      data={list ?? []}
+      data={rows}
+      keyExtractor={rowKey}
       renderItem={renderItem}
       contentContainerStyle={styles.screen}
       refreshing={loading === 'refresh'}
@@ -327,18 +462,21 @@ export function NotificationsScreen(props: {
           <View style={styles.row}>
             <Button kind="link" label={n.back} onPress={onBack} />
           </View>
-          <Heading>{n.title}</Heading>
-          {unread ? (
-            <View style={styles.row}>
+          <View style={styles.top}>
+            <View style={styles.title}>
+              <Heading>{n.title}</Heading>
+            </View>
+            {unread ? (
               <Button
-                kind="secondary"
+                kind="link"
+                compact
                 label={n.readAll}
                 busy={markingAll}
                 disabled={!!loading || pendingReads > 0}
                 onPress={() => void markRead()}
               />
-            </View>
-          ) : null}
+            ) : null}
+          </View>
           {unread && markErrors.has('all') && (
             <>
               <ErrorText>{errorText(markErrors.get('all'), t) || t.error.network}</ErrorText>
@@ -351,32 +489,43 @@ export function NotificationsScreen(props: {
             </>
           )}
           {loadError && loadError.action !== 'older' && <ErrorText>{loadMessage}</ErrorText>}
-          {retryLoad ||
-          (Platform.OS === 'web' &&
-            !!list?.length &&
-            !(loadError?.cause instanceof OfflineError)) ? (
+          {retryLoad ? (
             <Button
               kind="secondary"
-              label={retryLoad ? t.retry : t.day.refresh}
+              label={t.retry}
               disabled={!!loading || markingAll}
               onPress={() => load('refresh')}
             />
-          ) : null}
+          ) : (
+            <OpenVisitsFailure state={visits} t={t} />
+          )}
+          {!!visits.list?.total && (
+            <OpenVisitsCard
+              list={visits.list}
+              t={t}
+              locale={locale}
+              salonName={salonName}
+              onOpen={() => {
+                listOffset.current = 0;
+                setClosing(true);
+              }}
+            />
+          )}
         </View>
       }
       ListEmptyComponent={
-        !inbox || loading ? (
+        !inbox || loading || (visits.loading && !visits.list) ? (
           loadError ? undefined : (
             <LoadingSkeleton label={t.loading} />
           )
-        ) : !loadError && !inbox.before ? (
+        ) : !loadError && !inbox.before && !visits.list?.total ? (
           <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
             {n.empty}
           </Text>
         ) : undefined
       }
       ListFooterComponent={
-        <>
+        <View style={styles.footer}>
           {inbox?.before ? (
             <View style={styles.header}>
               {loadError?.action === 'older' && <ErrorText>{loadMessage}</ErrorText>}
@@ -389,6 +538,15 @@ export function NotificationsScreen(props: {
               />
             </View>
           ) : null}
+          {/* A browser has no pull to refresh. */}
+          {Platform.OS === 'web' && !!list?.length && !loadError ? (
+            <Button
+              kind="secondary"
+              label={t.day.refresh}
+              disabled={!!loading || markingAll}
+              onPress={() => load('refresh')}
+            />
+          ) : null}
           {(salon.role === 'owner' || salon.role === 'manager') && (
             <AlertSettings
               key={JSON.stringify([salon.orgId, salon.locationId])}
@@ -398,7 +556,7 @@ export function NotificationsScreen(props: {
               locale={locale}
             />
           )}
-        </>
+        </View>
       }
     />
   );
@@ -406,7 +564,25 @@ export function NotificationsScreen(props: {
 
 const styles = StyleSheet.create({
   header: { gap: 12 },
-  screen: { padding: 20, gap: 12 },
+  screen: { padding: 20 },
+  footer: { gap: 12, marginTop: 16 },
+  top: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: 8,
+  },
+  // At double text size the word is wider than a small phone: it breaks instead of running out.
+  title: { flexShrink: 1 },
+  group: {
+    color: colors.muted,
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: 20,
+    marginBottom: 8,
+    paddingHorizontal: 2,
+  },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
-  muted: { fontSize: 14, color: colors.muted },
+  muted: { fontSize: 14, color: colors.muted, marginTop: 12 },
 });

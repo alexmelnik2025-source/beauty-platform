@@ -248,6 +248,132 @@ describe('"time for your next visit"', () => {
     expect(await reminders.run()).toBe(0);
   });
 
+  it('rejects a changed link and serializes parallel public opt-outs for just one salon', async () => {
+    await settings({ rebookReminderDays: 28 });
+    const id = await book(10);
+    await tookPlace(id, 29, 'completed');
+    expect(await reminders.run()).toBe(1);
+    const { customerId } = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
+    const other = await createOrgWithLocation(ctx, owner, 'Other');
+    const second = await ctx.prisma.customer.create({
+      data: {
+        organizationId: other.orgId,
+        name: ANNA.name,
+        phone: ANNA.phone,
+        email: ANNA.email,
+        consents: { create: { type: 'marketing', granted: true, version: 'v1' } },
+      },
+    });
+    const token = unsubscribeToken(process.env.JWT_ACCESS_SECRET!, customerId!);
+    const post = (value: string) =>
+      ctx.http().post('/v1/public/unsubscribe').send({ token: value });
+    await post(token.replace(customerId!, second.id)).expect(404);
+    await Promise.all(Array.from({ length: 6 }, () => post(token).expect(200)));
+    const refusals = await ctx.prisma.consentRecord.findMany({
+      where: { type: 'marketing', granted: false },
+    });
+    expect(refusals.map((r) => r.customerId)).toEqual([customerId]);
+    await ctx.app.get(OutboxService).drain();
+    expect(
+      await ctx.prisma.notificationOutbox.findUnique({
+        where: { dedupeKey: `rebook_reminder:${id}` },
+      }),
+    ).toMatchObject({ status: 'skipped' });
+  });
+
+  it('refuses a link with an extra segment without withdrawing consent', async () => {
+    const id = await book(10);
+    const { customerId } = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
+    const token = unsubscribeToken(process.env.JWT_ACCESS_SECRET!, customerId!);
+    await ctx
+      .http()
+      .post('/v1/public/unsubscribe')
+      .send({ token: token + '.extra' })
+      .expect(404);
+    expect(
+      await ctx.prisma.consentRecord.count({ where: { customerId: customerId!, granted: false } }),
+    ).toBe(0);
+  });
+
+  it('respects a longer reminder delay selected before delivery', async () => {
+    await settings({ rebookReminderDays: 28 });
+    const id = await book(10);
+    await tookPlace(id, 29, 'completed');
+    expect(await reminders.run()).toBe(1);
+    await settings({ rebookReminderDays: 35 });
+    await ctx.app.get(OutboxService).drain();
+    expect(
+      await ctx.prisma.notificationOutbox.findUnique({
+        where: { dedupeKey: `rebook_reminder:${id}` },
+      }),
+    ).toMatchObject({ status: 'skipped' });
+    // The skipped row must not block the reminder when the new date arrives.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(Date.now() + 7 * DAY_MS));
+      expect(await reminders.run()).toBe(1);
+      expect(await reminders.run()).toBe(0);
+      // PostgreSQL's clock is independent of the simulated worker clock.
+      await ctx.prisma.notificationOutbox.update({
+        where: { dedupeKey: `rebook_reminder:${id}` },
+        data: { nextAttemptAt: new Date(0) },
+      });
+      await ctx.app.get(OutboxService).drain();
+      expect(
+        ctx.mail.allTo(ANNA.email).filter((m) => m.subject.includes('pora na kolejną')),
+      ).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('skips an anonymized recipient after queueing', async () => {
+    await settings({ rebookReminderDays: 28 });
+    const id = await book(10);
+    await tookPlace(id, 29, 'completed');
+    expect(await reminders.run()).toBe(1);
+    const { customerId } = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
+    await ctx.prisma.customer.update({
+      where: { id: customerId! },
+      data: { anonymizedAt: new Date(), email: null },
+    });
+    await ctx.app.get(OutboxService).drain();
+    expect(
+      await ctx.prisma.notificationOutbox.findUnique({
+        where: { dedupeKey: `rebook_reminder:${id}` },
+      }),
+    ).toMatchObject({ status: 'skipped' });
+  });
+
+  it('ignores a later cancellation and delivers just once after a lost response', async () => {
+    await settings({ rebookReminderDays: 28 });
+    const id = await book(10, { ...ANNA, locale: 'en' });
+    await tookPlace(id, 29, 'completed');
+    const cancelled = await book(12, { ...ANNA, locale: 'en' });
+    await ctx.prisma.appointment.update({
+      where: { id: cancelled },
+      data: { status: 'cancelled' },
+    });
+    const outbox = ctx.app.get(OutboxService);
+    await outbox.drain();
+    ctx.mail.clear();
+    expect(await reminders.run()).toBe(1);
+    await outbox.drain({
+      afterSend: () => {
+        throw new Error('Lost response');
+      },
+    });
+    const where = { dedupeKey: `rebook_reminder:${id}` };
+    await ctx.prisma.notificationOutbox.update({ where, data: { nextAttemptAt: new Date(0) } });
+    await outbox.drain();
+    expect(await ctx.prisma.notificationOutbox.findUnique({ where })).toMatchObject({
+      status: 'sent',
+      attempts: 2,
+    });
+    expect(ctx.mail.allTo(ANNA.email)).toHaveLength(1);
+    expect(ctx.mail.lastTo(ANNA.email)?.text).toContain(`/en/b/${slug}?`);
+  });
+
   it('a link made for one client never works for another', () => {
     const id = '0192f000-0000-7000-8000-000000000001';
     const token = unsubscribeToken('secret-a', id);
@@ -301,6 +427,7 @@ describe('birthday and follow-up campaigns', () => {
     expect(preview.body.text).toContain('22%');
     expect(await ctx.prisma.loyaltyCoupon.count()).toBe(0);
     expect(await reminders.run(local(`${year - 1}-02-28`, 9))).toBe(0);
+    expect(await reminders.run(local(date, 0))).toBe(0);
     expect(await reminders.run(local(date, 8))).toBe(0);
     expect(await reminders.run(morning)).toBe(1);
     expect(await reminders.run(morning)).toBe(0);

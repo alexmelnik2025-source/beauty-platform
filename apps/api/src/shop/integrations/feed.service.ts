@@ -1,23 +1,33 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import {
+  HttpStatus,
+  Inject,
+  Injectable,
+  Logger,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { AppException, notFound } from '../../common/app-exception';
+import { inHundredths } from '../../common/currency';
 import type { MembershipContext } from '../../common/request-context';
+import { APP_CONFIG, type AppConfig } from '../../config/config';
 import { LocationAccessService } from '../../organizations/location-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { parseFeed, type FeedRow } from './feed-parser';
+import { cardIdsByEan } from '../catalog-ean';
+import { productMarket } from '../country-settings';
+import { detectFeed, MAX_FEED_ROWS, MAX_STOCK, parseFeed, type FeedRow } from './feed-parser';
 import type {
   FeedImportResultResponse,
   FeedPreviewResponse,
   ImportFeedInput,
 } from './feed.schemas';
 import { attachImportedPhotos, type CardPicture } from './product-photos';
-import { cut, normalEan, plainText, upsertSellerProduct } from './seller-products';
+import { cut, normalEan, plainText, productConflict, upsertSellerProduct } from './seller-products';
 
 /** The largest file a seller may send. */
 export const MAX_FEED_BYTES = 10 * 1024 * 1024;
 
-/** The most products one file may hold (more → split it). */
-export const MAX_FEED_ROWS = 5000;
+export { MAX_FEED_ROWS } from './feed-parser';
 
 /** A sent file is kept this long for the seller to tick and import from it. */
 const KEEP_MS = 24 * 60 * 60_000;
@@ -46,12 +56,46 @@ const empty = (): AppException =>
     'No product with a name and an id was found in the file',
   );
 
-/** Text of the file: UTF-8, or Windows-1250 (Polish Excel's CSV) when it is not valid UTF-8. */
+/**
+ * Text of the file: UTF-16 with its mark (Excel's "Unicode text"), UTF-8, or Windows-1250 (Polish
+ * Excel's CSV) or what the XML itself declares when it is not valid UTF-8.
+ */
 export function decodeFeed(bytes: Buffer): string {
+  const mark = bytes.toString('hex', 0, 2);
+  if (mark === 'fffe') return new TextDecoder('utf-16le').decode(bytes);
+  if (mark === 'feff') return new TextDecoder('utf-16be').decode(bytes);
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
+    const declared = /^\s*<\?xml[^>]*\sencoding\s*=\s*["']([\w-]+)["']/.exec(
+      bytes.toString('latin1', 0, 300),
+    )?.[1];
+    if (declared && !/^utf-?8$/i.test(declared)) {
+      try {
+        return new TextDecoder(declared).decode(bytes);
+      } catch {
+        // An encoding nobody knows: the usual one.
+      }
+    }
     return new TextDecoder('windows-1250').decode(bytes);
+  }
+}
+
+function checkCsvSize(text: string): void {
+  // Bound work before building cells. Shopify picture rows and WooCommerce parents
+  // are not products, so allow extra source lines in these exports.
+  let lines = 0;
+  for (let start = 0; start < text.length;) {
+    const newline = text.indexOf('\n', start);
+    const end = newline < 0 ? text.length : newline;
+    const line = text.slice(start, end);
+    if (Buffer.byteLength(line) >= 1024 * 1024) {
+      throw new AppException(413, 'FEED_TOO_LARGE', 'Each CSV line must be smaller than 1 MB');
+    }
+    if (line.trim() && ++lines > 100_000) {
+      throw new AppException(413, 'FEED_TOO_LARGE', 'Split the CSV into smaller files');
+    }
+    start = end + 1;
   }
 }
 
@@ -69,10 +113,11 @@ async function readFeedBody(req: Request): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/** null = no price; 0 is none too: nothing is imported as free (owner, 25.12.2026). */
+const hundredths = (row: FeedRow): number | null => inHundredths(row.price ?? 0) || null;
+
 const toGrosze = (row: FeedRow, salonCurrency: string): number | null =>
-  row.price === null || (row.currency !== null && row.currency !== salonCurrency.toUpperCase())
-    ? null
-    : Math.round(row.price * 100);
+  row.currency !== null && row.currency !== salonCurrency.toUpperCase() ? null : hundredths(row);
 
 /**
  * Task Q4 (part 3): "Integracje" → "Importuj z pliku" for sellers without Base: the seller sends
@@ -81,11 +126,36 @@ const toGrosze = (row: FeedRow, salonCurrency: string): number | null =>
  * by itself). The file is kept for a day. Owners and managers only.
  */
 @Injectable()
-export class ShopFeedService {
+export class ShopFeedService implements OnModuleInit, OnModuleDestroy {
+  private timer?: NodeJS.Timeout;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: LocationAccessService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
+
+  onModuleInit(): void {
+    if (this.config.OUTBOX_POLL_MS <= 0) return;
+    const sweep = () => {
+      void this.removeExpired().catch((error: unknown) =>
+        Logger.error(error, ShopFeedService.name),
+      );
+    };
+    sweep();
+    this.timer = setInterval(sweep, 60_000);
+    this.timer.unref();
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  async removeExpired(locationId?: string): Promise<void> {
+    await this.prisma.shopFeedUpload.deleteMany({
+      where: { locationId, createdAt: { lte: new Date(Date.now() - KEEP_MS) } },
+    });
+  }
 
   async upload(
     m: MembershipContext,
@@ -94,35 +164,48 @@ export class ShopFeedService {
     req: Request,
   ): Promise<FeedPreviewResponse> {
     const location = await this.access.writable(m, locationId);
-    const parsed = parseFeed(decodeFeed(await readFeedBody(req)));
+    const text = decodeFeed(await readFeedBody(req));
+    if (detectFeed(text) === 'csv') checkCsvSize(text.replace(/\r\n?/g, '\n'));
+    const parsed = parseFeed(text);
     if (parsed.rows.length === 0) throw empty();
-    if (parsed.rows.length > MAX_FEED_ROWS) throw tooLarge();
-    await this.prisma.shopFeedUpload.deleteMany({
-      where: { locationId, createdAt: { lt: new Date(Date.now() - KEEP_MS) } },
+    // Reading the request may take minutes. The guard saw membership at the start.
+    const upload = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.shopFeedUpload.create({
+        data: {
+          locationId,
+          format: parsed.format,
+          rows: parsed.rows as unknown as object[],
+          unreadable: parsed.unreadable,
+          createdByUserId: userId,
+        },
+        select: { id: true },
+      });
+      const active = await tx.membership.findFirst({
+        where: {
+          id: m.membershipId,
+          userId,
+          organizationId: m.organizationId,
+          status: 'active',
+          OR: [{ role: 'owner' }, { role: 'manager', locations: { some: { locationId } } }],
+        },
+        select: { id: true },
+      });
+      if (!active) throw notFound('Location');
+      return saved;
     });
-    const upload = await this.prisma.shopFeedUpload.create({
-      data: {
-        locationId,
-        format: parsed.format,
-        rows: parsed.rows as unknown as object[],
-        unreadable: parsed.unreadable,
-        createdByUserId: userId,
-      },
-    });
+    await this.removeExpired(locationId);
     const refs = parsed.rows.map((r) => `feed:${r.key}`);
-    const eans = [...new Set(parsed.rows.map((r) => normalEan(r.ean)).filter((e) => e !== null))];
-    const [imported, cards] = await Promise.all([
+    const [imported, cardOf] = await Promise.all([
       this.prisma.product.findMany({
         where: { locationId, externalRef: { in: refs } },
         select: { id: true, externalRef: true, catalogProductId: true },
       }),
-      this.prisma.catalogProduct.findMany({
-        where: { ean: { in: eans } },
-        select: { id: true, ean: true },
-      }),
+      cardIdsByEan(
+        this.prisma,
+        parsed.rows.map((r) => normalEan(r.ean)),
+      ),
     ]);
     const byRef = new Map(imported.map((p) => [p.externalRef, p]));
-    const cardByEan = new Map(cards.map((c) => [c.ean, c.id]));
     return {
       feedId: upload.id,
       format: parsed.format,
@@ -141,7 +224,7 @@ export class ShopFeedService {
           stock: r.stock,
           imageUrl: r.imageUrl,
           importedProductId: mine?.id ?? null,
-          catalogProductId: mine?.catalogProductId ?? (ean ? (cardByEan.get(ean) ?? null) : null),
+          catalogProductId: mine?.catalogProductId ?? cardOf(ean),
         };
       }),
     };
@@ -156,9 +239,16 @@ export class ShopFeedService {
   ): Promise<FeedImportResultResponse> {
     const location = await this.access.writable(m, locationId);
     const upload = await this.prisma.shopFeedUpload.findFirst({
-      where: { id: feedId, locationId, createdAt: { gte: new Date(Date.now() - KEEP_MS) } },
+      where: { id: feedId, locationId, createdAt: { gt: new Date(Date.now() - KEEP_MS) } },
     });
-    if (!upload) throw notFound('Feed');
+    if (!upload) {
+      await this.prisma.shopFeedUpload.deleteMany({
+        where: { id: feedId, locationId, createdAt: { lte: new Date(Date.now() - KEEP_MS) } },
+      });
+      throw notFound('Feed');
+    }
+    // No usable market in the whole salon: one error before anything is written.
+    await productMarket(this.prisma, locationId, null, location.currency);
     const rows = new Map((upload.rows as unknown as FeedRow[]).map((r) => [r.key, r]));
     const result: FeedImportResultResponse = {
       created: 0,
@@ -179,7 +269,11 @@ export class ShopFeedService {
       if (priceGrosze === null) {
         result.skipped.push({
           key: item.key,
-          reason: row.price === null ? 'NO_PRICE' : 'OTHER_CURRENCY',
+          reason: row.priceUnclear
+            ? 'PRICE_UNCLEAR'
+            : hundredths(row) === null
+              ? 'NO_PRICE'
+              : 'OTHER_CURRENCY',
         });
         continue;
       }
@@ -191,11 +285,15 @@ export class ShopFeedService {
         ean: normalEan(row.ean),
         description: plainText(row.description, 2000),
         priceGrosze,
-        stockQuantity: row.stock === null ? null : Math.min(100_000, row.stock),
+        stockQuantity: row.stock === null ? null : Math.min(MAX_STOCK, row.stock),
         inSalonShop: item.inSalonShop,
         online: item.online,
         source: 'Plik',
-      });
+      }).catch(productConflict);
+      if (typeof outcome === 'string') {
+        result.skipped.push({ key: item.key, reason: outcome });
+        continue;
+      }
       result[outcome.product] += 1;
       if (outcome.card === 'created') result.cardsCreated += 1;
       if (outcome.card === 'matched') result.cardsMatched += 1;

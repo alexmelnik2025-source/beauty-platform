@@ -2,6 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession, expectAuditTextFits } from './audit-business';
 import { serveApp } from './mobile-app';
+import { chosenTime, openDetails, openNewClient } from './new-visit';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -94,11 +95,17 @@ for (const width of [320, 1280]) {
       for (const label of [n.service, n.staff]) await touchTarget(button(n.change + ': ' + label));
       await touchTarget(button('10:00'));
       await button('10:00').click();
+      await expect(chosenTime(page, n, '10:00')).toBeVisible();
+      await expect(button('11:00')).toHaveCount(0);
+      await touchTarget(button(n.change + ': ' + n.time));
+      await openDetails(page, n);
       await field(n.note).fill('LR');
-      await field(n.name).fill('Łucja');
+      await openNewClient(page, n, 'Łucja');
+      await expect(field(n.name)).toHaveValue('Łucja');
       await button(n.save + ' · 90 zł').click();
       await expect(field(n.phone)).toHaveAccessibleDescription('! ' + n.badPhone);
       expect(writes).toHaveLength(0);
+      await button(n.changeClient).click();
       const search = field(n.search);
       await search.fill('Brak');
       await expect(page.getByText(n.noResults, { exact: true })).toBeVisible();

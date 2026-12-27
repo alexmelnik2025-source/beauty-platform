@@ -117,7 +117,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       await till.getByRole('button', { name: t.navigation.more }).click();
       await button(d.tillMove).click();
       const form = till.getByTestId('till-move-form');
-      const amount = form.getByLabel(fill(d.tillMoveAmount, { currency: 'PLN' }));
+      const amount = form.getByLabel(fill(d.tillMoveAmount, { currency: 'zł' }));
       await amount.fill('12,50');
       await form.getByLabel(d.tillMoveNote).fill('CW');
       for (const control of [
@@ -143,9 +143,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       await expect(remove.first().locator('..').getByRole('alert')).toHaveCount(0);
       await page.getByRole('button', { name: d.tillClose, exact: true }).click();
       const count = till.getByTestId('till-close-form');
-      const counted = count.getByLabel(fill(d.tillCounted, { currency: 'PLN' }));
+      const counted = count.getByLabel(fill(d.tillCounted, { currency: 'zł' }));
       await counted.fill('25');
-      const card = count.getByLabel(t.tillCheck.card + ' (PLN)');
+      const card = count.getByLabel(t.tillCheck.card + ' (zł)');
       await card.fill('10');
       await target(count.getByRole('checkbox', { name: d.tillNonCashChecked }));
       await button(d.tillSave).click();

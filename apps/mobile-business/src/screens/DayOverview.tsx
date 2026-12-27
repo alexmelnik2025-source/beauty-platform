@@ -2,7 +2,6 @@ import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native';
 import type { Calendar, Locale, ServiceList } from '../api';
 import { clock } from '../calendarTouch';
-import { DaySummaryPanel } from './DaySummaryPanel';
 import { reportMoney } from '../reports';
 import { dayWindows, overview } from '../dayOverview';
 import { fill } from '../i18n';
@@ -26,6 +25,8 @@ interface Props extends DayWaitlistProps {
   canReport: boolean;
   canWait: boolean;
   mineId: string | null;
+  /** The day is about this person only (a specialist), not the whole salon. */
+  ownDay: boolean;
 }
 
 function Tile(props: {
@@ -50,7 +51,7 @@ function Tile(props: {
 }
 
 export function DayOverview(props: Props) {
-  const { api, salon, date, today, calendar, t, locale, mineId } = props;
+  const { api, salon, date, today, calendar, t, locale, mineId, ownDay } = props;
   const network = useContext(BusinessNetworkContext);
   const [services, setServices] = useState<ServiceList | null>(null);
   const [expanded, setExpanded] = useState<'windows' | 'waiting' | null>(null);
@@ -84,7 +85,7 @@ export function DayOverview(props: Props) {
     calendar.appointments,
     date,
     props.canReport && !staff,
-    staff ? mineId : undefined,
+    ownDay ? mineId : undefined,
   );
   // The remaining gaps change even when no calendar request is made.
   const [now, setNow] = useState(() => new Date());
@@ -97,10 +98,10 @@ export function DayOverview(props: Props) {
     () =>
       !hasShifts || date < today
         ? []
-        : services && (!staff || mineId)
-          ? dayWindows(calendar, services, date, staff ? mineId : null, now)
+        : services && (!ownDay || mineId)
+          ? dayWindows(calendar, services, date, ownDay ? mineId : null, now)
           : null,
-    [calendar, services, date, staff, mineId, hasShifts, today, now],
+    [calendar, services, date, ownDay, mineId, hasShifts, today, now],
   );
   const waiting = !staff && date >= today && props.canWait;
   const currency = calendar.location.currency ?? salon.currency;
@@ -139,23 +140,26 @@ export function DayOverview(props: Props) {
           {progress}
           {totals.earned !== null && ' · ' + fill(t.day.earned, { amount: amount(totals.earned) })}
         </Text>
-        <View style={styles.row}>
-          <Tile
-            name={t.day.windows}
-            label={date === today ? t.day.windowsToday : t.day.windows}
-            count={windows?.length ?? null}
-            open={expanded === 'windows'}
-            onPress={() => setExpanded(expanded === 'windows' ? null : 'windows')}
-          />
-          {waiting && (
+        {/* A past day has no free time left to offer. */}
+        {date >= today && (
+          <View style={styles.row}>
             <Tile
-              label={t.day.waiting}
-              count={count}
-              open={expanded === 'waiting'}
-              onPress={() => setExpanded(expanded === 'waiting' ? null : 'waiting')}
+              name={t.day.windows}
+              label={date === today ? t.day.windowsToday : t.day.windows}
+              count={windows?.length ?? null}
+              open={expanded === 'windows'}
+              onPress={() => setExpanded(expanded === 'windows' ? null : 'windows')}
             />
-          )}
-        </View>
+            {waiting && (
+              <Tile
+                label={t.day.waiting}
+                count={count}
+                open={expanded === 'waiting'}
+                onPress={() => setExpanded(expanded === 'waiting' ? null : 'waiting')}
+              />
+            )}
+          </View>
+        )}
         {expanded === 'windows' &&
           (windows?.length ? (
             windows.map((w) => (
@@ -172,26 +176,7 @@ export function DayOverview(props: Props) {
       </Card>
     </>
   );
-  const overviewCard = waiting ? (
-    <WaitlistSection {...props} renderSummary={render} />
-  ) : (
-    render(null, null)
-  );
-  return props.canReport && date <= today ? (
-    <DaySummaryPanel
-      api={api}
-      salon={salon}
-      t={t}
-      locale={locale}
-      date={date}
-      currency={currency}
-      refresh={props.reload}
-    >
-      {overviewCard}
-    </DaySummaryPanel>
-  ) : (
-    overviewCard
-  );
+  return waiting ? <WaitlistSection {...props} renderSummary={render} /> : render(null, null);
 }
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

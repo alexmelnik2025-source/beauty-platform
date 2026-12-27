@@ -12,7 +12,7 @@ import {
   type VisitPhotoList,
 } from './api';
 import { API_URL } from './config';
-import { errorText, formFailure, isNetworkError, type FormFailure } from './errors';
+import { errorText, formFailure, type FormFailure } from './errors';
 import { FieldGroup, FormFeedback } from './FormFeedback';
 import { formatDate } from './format';
 import { fill, type Dictionary } from './i18n';
@@ -24,6 +24,13 @@ import { photoType, readWishPhoto, remainingWishUploads, selectedWishPhotos } fr
 const holdLists = recentReads<VisitPhotoList>();
 const visitLists = recentReads<VisitPhotoList>();
 const PHOTO_TIMEOUT_MS = 30_000;
+
+function photoListFailure(error: unknown, t: Dictionary, retry: () => void): FormFailure {
+  // A failed list read is safe to repeat even after an internal server error.
+  if (error instanceof ApiError && error.status === 500)
+    return { message: errorText(error, t), retry };
+  return formFailure(error, t, retry);
+}
 
 async function photoRequest<T>(request: Promise<T>, abort?: () => void): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -111,7 +118,7 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
         (error: unknown) => {
           if (!live) return;
           setFailure(
-            formFailure(error, tRef.current, () => {
+            photoListFailure(error, tRef.current, () => {
               setFailure(null);
               retryLoad((attempt) => attempt + 1);
             }),
@@ -389,14 +396,12 @@ function VisitPhotoCard(props: VisitPhotoProps) {
       .then(
         (photos) => live && setList(photos),
         (error: unknown) => {
-          if (live && isNetworkError(error)) {
-            setFailure(
-              formFailure(error, tRef.current, () => {
-                setFailure(null);
-                retryLoad((attempt) => attempt + 1);
-              }),
-            );
-          }
+          if (!live) return;
+          const failure = photoListFailure(error, tRef.current, () => {
+            setFailure(null);
+            retryLoad((attempt) => attempt + 1);
+          });
+          if (failure.retry) setFailure(failure);
         },
       );
     return () => {

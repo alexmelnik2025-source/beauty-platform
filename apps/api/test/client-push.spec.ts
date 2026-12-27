@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ClientPushService } from '../src/client-push/client-push.service';
 import { OutboxService } from '../src/booking/outbox.service';
 import { textToHtml } from '../src/mail/compose';
 import { visitState } from '../src/mail/visit-change';
 import { ReviewRequestService } from '../src/reviews/review-request.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
+import { visitSummaryMessages } from '../src/visit-summary/visit-summary';
 import { VisitSummaryService } from '../src/visit-summary/visit-summary.service';
 import {
   createOrgWithLocation,
@@ -189,6 +190,84 @@ async function completedWith(
 }
 
 describe('client push devices', () => {
+  it('E002: a supplied personId cannot register a phone for another client', async () => {
+    const anna = await signIn();
+    await signIn('bob@example.com');
+    const bob = await ctx.prisma.person.findUniqueOrThrow({ where: { email: 'bob@example.com' } });
+    await register(anna, { token: TOKEN, platform: 'ios', personId: bob.id });
+    const phone = await ctx.prisma.clientPushDevice.findUniqueOrThrow({
+      where: { token: TOKEN },
+      include: { person: true },
+    });
+    expect(phone.person.email).toBe(ANNA);
+
+    const otherOwner = await signUp(ctx, 'other-owner@example.com');
+    await createOrgWithLocation(ctx, otherOwner, 'Other salon');
+    await register(otherOwner.auth, { token: TOKEN, platform: 'ios', personId: bob.id }, 401);
+    expect(await ctx.prisma.clientPushDevice.findMany()).toMatchObject([{ id: phone.id }]);
+  });
+
+  it('E002: erasing the person removes devices and pending receipts and stops delivery', async () => {
+    await register(await signIn(), { token: TOKEN, platform: 'ios' });
+    await book(10);
+    await drain();
+    expect(await ctx.prisma.clientPushTicket.count()).toBe(1);
+    await ctx.prisma.person.delete({ where: { email: ANNA } });
+    expect(await ctx.prisma.clientPushDevice.count()).toBe(0);
+    expect(await ctx.prisma.clientPushTicket.count()).toBe(0);
+    await book(12);
+    await drain();
+    expect(ctx.clientPush.to(TOKEN)).toHaveLength(1);
+  });
+
+  it('E002: the eleventh phone replaces the oldest registration', async () => {
+    const auth = await signIn();
+    await register(auth, { token: TOKEN, platform: 'ios' });
+    await ctx.prisma.clientPushDevice.update({
+      where: { token: TOKEN },
+      data: { createdAt: new Date(0) },
+    });
+    const tokens = Array.from({ length: 10 }, (_, i) => `ExpoPushToken[ClientPhone${i}]`);
+    for (const token of tokens) await register(auth, { token, platform: 'ios' });
+    expect((await ctx.prisma.clientPushDevice.findMany()).map((d) => d.token).sort()).toEqual(
+      tokens,
+    );
+  });
+
+  it('C45: an expired session no longer receives visit details', async () => {
+    await register(await signIn(), { token: TOKEN, platform: 'ios' });
+    await ctx.prisma.clientSession.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+    await book(10);
+    await drain();
+    expect(ctx.clientPush.to(TOKEN)).toEqual([]);
+  });
+
+  it('C45: a late gone receipt cannot remove a new login on the same phone', async () => {
+    await register(await signIn(), { token: TOKEN, platform: 'ios' });
+    await book(10);
+    await drain();
+    expect(await ctx.prisma.clientPushTicket.count()).toBe(1);
+    await register(await signIn('bob@example.com'), { token: TOKEN, platform: 'ios' });
+    await book(12);
+    await drain();
+    // Only the original visit, never the first account's next visit.
+    expect(ctx.clientPush.to(TOKEN)).toHaveLength(1);
+    ctx.clientPush.goneLater.add(TOKEN);
+    await ctx.app.get(ClientPushService).checkReceipts(new Date(Date.now() + 16 * 60_000));
+    expect(
+      await ctx.prisma.clientPushDevice.count({ where: { person: { email: 'bob@example.com' } } }),
+    ).toBe(1);
+  });
+
+  it('C45: simultaneous registrations keep at most ten phones', async () => {
+    const auth = await signIn();
+    const add = (i: number) =>
+      register(auth, { token: `ExpoPushToken[ClientPhone${i}]`, platform: 'ios' });
+    for (let i = 0; i < 9; i++) await add(i);
+    await Promise.all([add(9), add(10), add(11), add(12)]);
+    expect(await ctx.prisma.clientPushDevice.count()).toBe(10);
+  });
+
   it('registers, dedupes by token, and unregisters own phones only', async () => {
     const anna = await signIn();
     await register(anna, { token: TOKEN, platform: 'ios', locale: 'en' });
@@ -288,7 +367,13 @@ describe('push with the client emails', () => {
     });
     const after = visitState(visit);
     const before = { ...after, start: new Date(visit.startAt.getTime() - HOUR_MS).toISOString() };
+    // "Waiting for the salon" is delivered only while the salon has yet to accept the visit.
+    const approval = (approvalRequestedAt: Date | null) =>
+      ctx.prisma.appointment.update({ where: { id }, data: { approvalRequestedAt } });
+    await approval(new Date());
     await enqueue('client_awaiting_approval', id);
+    await drain();
+    await approval(null);
     await enqueue('client_reminder_days', id, { startAt: visit.startAt.getTime() });
     await enqueue('client_reminder', id, { startAt: visit.startAt.getTime() });
     await enqueue('client_rescheduled', id);
@@ -363,6 +448,58 @@ describe('push with the client emails', () => {
 });
 
 describe('Expo receipts', () => {
+  it('E002: a missing receipt expires without resending the push or removing the phone', async () => {
+    await register(await signIn(), { token: TOKEN, platform: 'ios' });
+    await book(10);
+    await drain();
+    const ticket = await ctx.prisma.clientPushTicket.findFirstOrThrow();
+    const push = ctx.app.get(ClientPushService);
+    const spy = vi.spyOn(ctx.clientPush, 'receipts').mockResolvedValue(new Map());
+    try {
+      await push.checkReceipts(new Date(ticket.createdAt.getTime() + HOUR_MS));
+      expect(await ctx.prisma.clientPushTicket.count()).toBe(1);
+      await push.checkReceipts(new Date(ticket.createdAt.getTime() + DAY_MS + 1));
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(await ctx.prisma.clientPushTicket.count()).toBe(0);
+      expect(await ctx.prisma.clientPushDevice.count()).toBe(1);
+      expect(ctx.clientPush.to(TOKEN)).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('E002: overlapping checks remove a gone phone once and keep the delivered one', async () => {
+    const anna = await signIn();
+    await register(anna, { token: TOKEN, platform: 'ios' });
+    await register(anna, { token: TOKEN2, platform: 'android' });
+    await book(10);
+    await drain();
+    expect(await ctx.prisma.clientPushTicket.count()).toBe(2);
+    ctx.clientPush.goneLater.add(TOKEN);
+    const push = ctx.app.get(ClientPushService);
+    const now = new Date(Date.now() + 16 * 60_000);
+    const read = ctx.clientPush.receipts.bind(ctx.clientPush);
+    let release!: () => void;
+    const bothReady = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
+    const spy = vi.spyOn(ctx.clientPush, 'receipts').mockImplementation(async (ids) => {
+      const result = await read(ids);
+      if (++calls === 2) release();
+      await bothReady;
+      return result;
+    });
+    try {
+      const removed = await Promise.all([push.checkReceipts(now), push.checkReceipts(now)]);
+      expect(removed.sort()).toEqual([0, 1]);
+      expect(await ctx.prisma.clientPushTicket.count()).toBe(0);
+      expect((await ctx.prisma.clientPushDevice.findMany()).map((d) => d.token)).toEqual([TOKEN2]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('forgets a phone refused at once or later with DeviceNotRegistered', async () => {
     const anna = await signIn();
     await register(anna, { token: TOKEN, platform: 'ios' });
@@ -504,7 +641,26 @@ describe('«Czym Cię stylizowaliśmy» after the visit', () => {
     const toAnna = ctx.mail.sent.filter((m) => m.to === ANNA);
     expect(toAnna).toHaveLength(2);
     expect(toAnna.filter((m) => m.text.includes('Pomada'))).toHaveLength(1);
-    expect(toAnna.find((m) => /jak było/.test(m.subject))?.text).not.toContain('używał');
+    expect(toAnna.find((m) => /jak było/.test(m.subject))?.text).not.toMatch(
+      /używał|użyty produkt|użyte produkty/,
+    );
+  });
+
+  it('does not send a retried product list with an expired visit link', async () => {
+    const id = await book(10);
+    await completedWith(id, 3, [{ name: 'Pomada', priceGrosze: 2500 }]);
+    expect(await summaries().run()).toBe(1);
+    const where = { appointmentId: id };
+    const tokens = await ctx.prisma.appointmentAccessToken.count({ where });
+    expect(
+      await visitSummaryMessages(
+        ctx.prisma,
+        { APP_WEB_URL: 'https://example.com' },
+        where,
+        new Date(Date.now() + 30 * DAY_MS),
+      ),
+    ).toBeNull();
+    expect(await ctx.prisma.appointmentAccessToken.count({ where })).toBe(tokens);
   });
 
   it('a visit ended days ago is not summarised late', async () => {

@@ -1,3 +1,4 @@
+import { applyPromoSchema } from './promo.schemas';
 import { visitWishesInputSchema } from './visit-wishes';
 import { z } from 'zod';
 import { LOCALES } from '../auth/auth.schemas';
@@ -107,6 +108,7 @@ export const confirmSchema = z.object({
   wishes: visitWishesInputSchema.optional(),
   payNoticeAccepted,
   products: chosenProducts,
+  promoCode: applyPromoSchema.optional(),
 });
 
 /**
@@ -124,9 +126,12 @@ export const signedInConfirmSchema = z.object({
   wishes: visitWishesInputSchema.optional(),
   payNoticeAccepted,
   products: chosenProducts,
+  promoCode: applyPromoSchema.optional(),
 });
 
 export const releaseHoldSchema = z.object({ holdToken: token });
+export const holdPromoSchema = releaseHoldSchema.extend({ code: applyPromoSchema.shape.code });
+export type HoldPromoInput = z.infer<typeof holdPromoSchema>;
 
 export const attendanceSchema = z.object({ start: instant });
 
@@ -174,6 +179,12 @@ export const createAppointmentSchema = z
     /** An existing client of the organization, or a new one. */
     customerId: z.uuid().optional(),
     customer: customerInput.optional(),
+    /**
+     * «Ждут места ко мне»: a client from the waiting list, booked for the service, day and hours
+     * they asked for. The server fills in the contacts, so a specialist who may not see them never
+     * receives them; the entry becomes "booked" together with the visit.
+     */
+    waitlistEntryId: z.uuid().optional(),
     note: z.string().trim().max(500).optional(),
     /** Book outside working hours or during time off (never over another booking). */
     allowOutsideHours: z.boolean().default(false),
@@ -187,9 +198,13 @@ export const createAppointmentSchema = z
     /** Task 227: with paid, how the client paid (optional). */
     paymentMethod: paymentMethodSchema.optional(),
   })
-  .refine((v) => Boolean(v.customerId) !== Boolean(v.customer), {
+  .refine((v) => [v.customerId, v.customer, v.waitlistEntryId].filter(Boolean).length === 1, {
     message: 'give either customerId or customer',
     path: ['customer'],
+  })
+  .refine((v) => !v.waitlistEntryId || !v.alreadyHappened, {
+    message: 'a waiting client is booked for a time ahead',
+    path: ['waitlistEntryId'],
   })
   .refine((v) => !v.paid || v.alreadyHappened, {
     message: 'paid is only for a visit that already happened',
@@ -229,7 +244,7 @@ const tags = z
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /** Task 240: day and month only, "MM-DD" ("02-29" allowed); no year is stored. */
-const birthday = z
+export const birthday = z
   .string()
   .regex(/^\d{2}-\d{2}$/, 'Expected MM-DD')
   .refine((value) => {
@@ -313,6 +328,16 @@ export const listCustomersSchema = z.object({
    */
   sort: z.enum(['name', 'recent', 'visits', 'next', 'paid']).default('name'),
 });
+
+/** «Мои клиенты»: a page of the specialist's own clients, found by name only. */
+export const listMyClientsSchema = z
+  .object({
+    search: z.string().trim().max(100).optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(30),
+    offset: z.coerce.number().int().min(0).max(100_000).default(0),
+  })
+  .strict();
+export type ListMyClientsQuery = z.infer<typeof listMyClientsSchema>;
 
 export type CreateHoldInput = z.infer<typeof createHoldSchema>;
 export type SendCodeInput = z.infer<typeof sendCodeSchema>;

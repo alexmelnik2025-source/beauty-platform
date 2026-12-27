@@ -43,14 +43,13 @@ test('Market reuses both types of orders until explicit refresh', async ({ page 
     await page.goto(app.url);
     const market = page.getByRole('tab', { name: t.navigation.market, exact: true });
     await market.click();
-    const tab = page.getByRole('tab', { name: visitCopy.pl.ordersTab + ' (2)', exact: true });
+    const tab = page.getByRole('button', { name: visitCopy.pl.ordersTab + ' (2)', exact: true });
     await tab.click();
     for (const name of [/^Studio EW,/, /^Courier EW,/]) {
       await page.getByRole('button', { name }).click();
       await expect(page.getByText('Serum × 1', { exact: true })).toBeVisible();
       await page.getByRole('button', { name: '‹ ' + visitCopy.pl.ordersTab }).click();
     }
-    await tab.click();
     await page.getByRole('button', { name: t.shop.backToShop }).click();
     await tab.click();
     await page.getByRole('tab', { name: t.navigation.home, exact: true }).click();

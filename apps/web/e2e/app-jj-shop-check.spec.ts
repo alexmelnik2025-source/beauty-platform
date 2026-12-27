@@ -1,3 +1,4 @@
+import { saleSheet } from './sale-sheet';
 import { usedProductsWords } from '../../mobile-business/src/screens/usedProductsWords';
 import { formWords } from '../../mobile-business/src/screens/productFormWords';
 import { stepCalendarDay } from './calendar-day-navigation';
@@ -8,6 +9,7 @@ import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 async function json<T>(response: APIResponse): Promise<T> {
   await expect(response).toBeOK();
@@ -126,7 +128,7 @@ for (const locale of locales) {
         const name = 'Pomada JJ',
           price = 1739;
         const money = (grosze: number) =>
-          new Intl.NumberFormat(locale, { style: 'currency', currency: 'PLN' }).format(
+          new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(
             grosze / 100,
           );
         const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -206,9 +208,14 @@ for (const locale of locales) {
         const sales = page.getByTestId('visit-products');
         const total = (n: number) =>
           expect(sales.getByRole('heading')).toHaveText(fill(p.soldTotal, { amount: money(n) }));
+        const picker = saleSheet(page, locale);
+        const checkout = visitCheckout(page, locale);
+        await checkout.openProducts();
+        await picker.open.click();
         await submit(named(p.addSaleFor), visitPath + '/products');
         await total(price);
-        await expect(button(named(p.addSaleFor))).toContainText(fill(p.stockLeft, { n: '8' }));
+        await picker.close.click();
+        await checkout.close.click();
         await checkpoint(8, 0, price);
 
         const used = page.getByTestId('visit-used-products');
@@ -225,29 +232,20 @@ for (const locale of locales) {
         await openVisit();
         const hand = page.getByTestId('visit-to-hand');
         await expect(hand).toContainText(fill(p.toHandTotal, { amount: money(2 * price) }));
-        // A warm visit can retain the pre-reservation availability (see the JJ audit).
-        // Record that observation, then require a fresh session to match the actual stock.
-        const held = fill(p.stockHeld, { n: '2' });
-        const free = fill(p.stockLeft, { n: '6' });
-        const saleControl = sales.getByRole('button').filter({ hasText: name });
-        await expect(saleControl).toBeVisible();
-        const warm = await saleControl.innerText();
-        if (!warm.includes(held) || !warm.includes(free)) {
-          expect(warm).toContain(fill(p.stockLeft, { n: '8' }));
-          expect(warm).not.toContain(held);
-          test.info().annotations.push({ type: 'JJ-1', description: warm });
-          await page.reload();
-          await stepCalendarDay(page, -1);
-          await openVisit();
-        }
-        await expect(saleControl).toContainText(free);
-        await expect(saleControl).toContainText(held);
+        // Six free pieces are plenty, so the sheet says nothing about the stock.
+        await checkout.openProducts();
+        await picker.open.click();
+        await expect(picker.product(name)).toBeEnabled();
+        await expect(picker.product(name)).toHaveText(name + money(price));
+        await picker.close.click();
+        await checkout.close.click();
         await checkpoint(8, 2, price);
         await button(named(p.toHandGiveFor)).click();
         await button(o.confirmHand).click();
         await expect(hand).toContainText(p.toHandHanded);
+        await checkout.openProducts();
         await total(3 * price);
-        await expect(button(named(p.addSaleFor))).toContainText(fill(p.stockLeft, { n: '6' }));
+        await checkout.close.click();
         await checkpoint(6, 0, 3 * price);
 
         await reserve(clientPath(salon.next), 3);

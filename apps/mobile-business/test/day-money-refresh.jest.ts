@@ -2,7 +2,10 @@ import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { act, createElement, type ReactNode } from 'react';
 import { ApiError, BusinessApi, type DaySummary } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
-import { DaySummaryPanel } from '../src/screens/DaySummaryPanel';
+import * as dayNet from '../src/dayNet';
+import type { DayReport as Report } from '../src/dayReport';
+import * as rateStepsApi from '../src/rateStepsApi';
+import { DayReport } from '../src/screens/DayReport';
 import type { SalonChoice } from '../src/screens/SalonsScreen';
 
 const mockShown: { figures: number | null; error: ReactNode } = { figures: null, error: null };
@@ -29,18 +32,24 @@ jest.mock('../src/ui', () => {
     },
   };
 });
-jest.mock('../src/screens/DaySummaryMoney', () => {
+jest.mock('../src/screens/DaySummaryScreen', () => ({
+  DaySummaryScreen: ({ children }: { children: ReactNode }) => children,
+}));
+jest.mock('../src/screens/DayReportScreens', () => {
   const react = jest.requireActual<typeof import('react')>('react');
+  const Shown = ({ report }: { report: Report }) => {
+    react.useEffect(() => {
+      mockShown.figures = report.revenueGrosze;
+      return () => {
+        mockShown.figures = null;
+      };
+    });
+    return null;
+  };
   return {
-    DaySummaryMoney: ({ report, problem }: { report: DaySummary; problem: ReactNode }) => {
-      react.useEffect(() => {
-        mockShown.figures = report.totalGrosze;
-        return () => {
-          mockShown.figures = null;
-        };
-      });
-      return problem;
-    },
+    SalonDay: Shown,
+    PersonDay: ({ person }: { person: Report['staff'][number] }) =>
+      react.createElement(Shown, { report: person as unknown as Report }),
   };
 });
 
@@ -57,7 +66,22 @@ const salon: SalonChoice = {
 const day = (totalGrosze: number, scope: DaySummary['scope'] = 'location'): DaySummary => ({
   date: '2026-12-08',
   scope,
-  staff: [],
+  staff: [
+    {
+      id: 'anna',
+      name: 'Anna',
+      services: [{ id: 'cut', name: 'Cut', quantity: 1, amountGrosze: totalGrosze }],
+      productsQuantity: 0,
+      productsGrosze: 0,
+      tipsGrosze: 0,
+      totalGrosze,
+      commissionPercent: null,
+      commissionGrosze: 0,
+      productCommissionPercent: 0,
+      productCommissionGrosze: 0,
+      payoutGrosze: 0,
+    },
+  ],
   payments: [],
   totalGrosze,
   ownerShareGrosze: totalGrosze,
@@ -66,10 +90,11 @@ const day = (totalGrosze: number, scope: DaySummary['scope'] = 'location'): DayS
 let root: { render(node: ReactNode): void; unmount(): void };
 let reads: { resolve(report: DaySummary): void; reject(error: Error): void }[];
 const api = new BusinessApi('', { get: async () => null, set: async () => {} });
-let props: Parameters<typeof DaySummaryPanel>[0];
+let netRead: jest.SpiedFunction<typeof dayNet.readDayNet>;
+let props: Parameters<typeof DayReport>[0];
 const render = (change: Partial<typeof props> = {}) => {
   props = { ...props, ...change };
-  return act(async () => root.render(createElement(DaySummaryPanel, props)));
+  return act(async () => root.render(createElement(DayReport, props)));
 };
 const answer = (read: number, report: DaySummary) => act(async () => reads[read]!.resolve(report));
 
@@ -88,11 +113,29 @@ beforeEach(async () => {
   });
   reads = [];
   jest
-    .spyOn(api, 'daySummary')
+    .spyOn(rateStepsApi, 'readDayMoney')
     .mockImplementation(
       () => new Promise((resolve, reject) => void reads.push({ resolve, reject })),
     );
-  props = { api, salon, date: '2026-12-08', locale: 'pl', currency: 'PLN', t, refresh: 1 };
+  // The owner's screen also reads the net of the day.
+  netRead = jest.spyOn(dayNet, 'readDayNet').mockResolvedValue(null);
+  // A server from before the day report: its two older reports answer instead.
+  jest
+    .spyOn(api as unknown as { authed: () => Promise<unknown> }, 'authed')
+    .mockRejectedValue(new ApiError(404, 'none'));
+  props = {
+    api,
+    salon,
+    date: '2026-12-08',
+    locale: 'pl',
+    t,
+    refresh: 1,
+    enabled: true,
+    hidden: false,
+    refreshProps: {},
+    onBack: () => {},
+    onVisit: () => {},
+  };
   await render();
   await answer(0, day(100));
   expect(mockShown.figures).toBe(100);
@@ -127,4 +170,31 @@ it.each<[string, Partial<typeof props>, DaySummary]>([
   expect(mockShown.figures).toBeNull();
   await answer(2, next);
   expect(mockShown).toEqual({ figures: 300, error: null });
+});
+
+it.each(['manager', 'staff'] as const)('never asks for the net of the day as %s', async (role) => {
+  netRead.mockClear();
+  await render({ salon: { ...salon, role } });
+  await answer(1, day(300, role === 'staff' ? 'own' : 'location'));
+  expect(mockShown.figures).toBe(300);
+  expect(netRead).not.toHaveBeenCalled();
+});
+
+it('keeps the last figures together when only the net of the day fails', async () => {
+  netRead.mockRejectedValueOnce(new ApiError(500, 'failed'));
+  await render({ refresh: 2 });
+  await answer(1, day(200));
+  expect(mockShown).toEqual({ figures: 100, error: t.error.generic });
+});
+
+it('reads one report from a newer server and nothing older', async () => {
+  const seen = reads.length;
+  netRead.mockClear();
+  jest
+    .spyOn(api as unknown as { authed: () => Promise<unknown> }, 'authed')
+    .mockResolvedValue({ ...day(0), revenueGrosze: 700 });
+  await render({ refresh: 2 });
+  expect(mockShown).toEqual({ figures: 700, error: null });
+  expect(reads).toHaveLength(seen);
+  expect(netRead).not.toHaveBeenCalled();
 });

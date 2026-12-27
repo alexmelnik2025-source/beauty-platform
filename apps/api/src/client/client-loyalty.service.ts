@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { DEFAULT_CURRENCY } from '../common/currency';
 import type { LoyaltyCoupon, LoyaltyReward } from '../generated/prisma/client';
+import { availableBalance } from '../loyalty/loyalty-expiry.service';
+import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { tierStatus } from '../loyalty/loyalty-tiers';
+import { clientReferral } from '../loyalty/referral';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ClientLoyaltyCard, ClientLoyaltyResponse } from './client-loyalty.responses';
 import type { ClientAuth } from './client.service';
@@ -16,7 +19,10 @@ const HISTORY_LIMIT = 30;
  */
 @Injectable()
 export class ClientLoyaltyService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ledger: LoyaltyLedger,
+  ) {}
 
   async list(auth: ClientAuth): Promise<ClientLoyaltyResponse> {
     const now = new Date();
@@ -44,6 +50,7 @@ export class ClientLoyaltyService {
         },
         rewards: { where: { archivedAt: null }, orderBy: [{ cost: 'asc' }, { sortOrder: 'asc' }] },
         tiers: true,
+        earnRules: { select: { points: true } },
         bonusRules: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
         accounts: {
           where: { customerId: { in: customers.map((c) => c.id) } },
@@ -102,7 +109,7 @@ export class ClientLoyaltyService {
       // Keep the salon visible while it holds the client's money or an active coupon.
       if (!p.enabled && !account?.balance && !coupons.some((c) => c.status === 'active')) continue;
 
-      const balance = account ? account.balance - account.reservedGrosze : 0;
+      const balance = await availableBalance(this.prisma, this.ledger, account, now);
       const rewards = p.rewards.map((r) => ({
         id: r.id,
         name: r.name,
@@ -128,8 +135,22 @@ export class ClientLoyaltyService {
         balance: balance / 100,
         tier,
         lifetimeEarned: (account?.lifetimeEarned ?? 0) / 100,
+        // The same rules as when a visit is paid (bonusAllocation).
+        spending: p.enabled
+          ? {
+              percent: p.spendServices || p.spendProducts ? p.spendPercent : 0,
+              minimumBalance: p.minimumBalanceGrosze / 100,
+              missing: Math.max(0, p.minimumBalanceGrosze - balance) / 100,
+              partly:
+                !p.spendServices ||
+                !p.spendProducts ||
+                p.spendServiceIds.length > 0 ||
+                p.spendProductIds.length > 0,
+            }
+          : null,
         earning: {
           cashbackPercent: p.cashbackPercent,
+          cashbackVaries: p.earnRules.some((r) => r.points !== p.cashbackPercent),
           validityMonths: p.validityMonths,
           stampsPerVisit: p.stampsPerVisit,
           pointsPerUnit: p.pointsPerUnit,
@@ -164,6 +185,11 @@ export class ClientLoyaltyService {
               // A rule only for specialists who left says nothing to the client.
               .filter((b, i) => p.bonusRules[i]!.staffIds.length === 0 || b.staffNames.length > 0)
           : [],
+        // Salon bonuses are in PLN only, and so is the reward.
+        referral:
+          customerId && p.organization.locations.some((l) => l.currency === 'PLN')
+            ? await clientReferral(this.prisma, p.organizationId, customerId, account?.id)
+            : null,
         history: (account?.transactions ?? []).map((t) => ({
           id: t.id,
           type: t.type,

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, onTestFinished } from 'vitest';
 import { OutboxService } from '../src/booking/outbox.service';
 import { MASTER_PICKS } from '../src/shop/master-picks';
 import {
@@ -19,6 +19,8 @@ let client: { Authorization: string };
 let visitId: string;
 let customerId: string;
 let staffId: string;
+let orgId: string;
+let locationId: string;
 let sellerId: string;
 let base: string;
 let slug: string;
@@ -35,13 +37,13 @@ async function login(email: string) {
     .expect(200);
   return { Authorization: 'Bearer ' + res.body.token };
 }
-async function offer(path: string, catalogProductId: string, priceGrosze: number) {
+async function offer(path: string, catalogProductId: string, priceGrosze: number, name = 'Comb') {
   const { body } = await ctx
     .http()
     .post(path + '/products')
     .set(owner.auth)
     .send({
-      name: 'Comb',
+      name,
       catalogProductId,
       priceGrosze,
       stockQuantity: 5,
@@ -50,6 +52,19 @@ async function offer(path: string, catalogProductId: string, priceGrosze: number
     })
     .expect(201);
   return ctx.prisma.product.findUniqueOrThrow({ where: { id: body.id } });
+}
+async function maskOffer() {
+  const mask = await ctx.prisma.catalogProduct.create({
+    data: { name: 'Mask', category: 'hair_care' },
+  });
+  return offer(base, mask.id, 5000, mask.name);
+}
+async function requireApprovedLots() {
+  const where = { countryCode_version: { countryCode: 'PL', version: 1 } };
+  await ctx.prisma.countrySettings.update({ where, data: { requireMarketCosmetics: true } });
+  onTestFinished(async () => {
+    await ctx.prisma.countrySettings.update({ where, data: { requireMarketCosmetics: false } });
+  });
 }
 beforeAll(async () => {
   ctx = await createTestApp();
@@ -61,7 +76,7 @@ beforeEach(async () => {
   await resetState(ctx);
   owner = await signUp(ctx, 'master@example.com');
   const salon = await createOrgWithLocation(ctx, owner, 'Barber');
-  const { locationId, orgId } = salon;
+  ({ locationId, orgId } = salon);
   slug = salon.slug;
   base = '/v1/organizations/' + orgId + '/locations/' + locationId;
   const db = ctx.prisma;
@@ -156,6 +171,7 @@ it('shares once, links to the signed-in visit, and attributes the pickup line to
   await Promise.all([share().expect(201), share().expect(201)]);
   expect(await ctx.prisma.notificationOutbox.count({ where: { type: MASTER_PICKS } })).toBe(1);
   await ctx.app.get(OutboxService).drain();
+  expect(ctx.mail.sent.filter((mail) => mail.to === email)).toHaveLength(1);
   expect(ctx.mail.lastTo(email)?.text).toContain('/pl/c/' + visitId);
   expect(ctx.mail.lastTo(email)?.text).toContain('/pl/u/');
   const selection = await read();
@@ -190,6 +206,14 @@ it('does not queue marketing without consent and rejects a different buyer, chan
   expect(await ctx.prisma.shopOrder.count()).toBe(0);
 });
 
+it('keeps picks in the visit without queueing mail after an unsubscribe', async () => {
+  await consent(true);
+  await consent(false);
+  await share().expect(201);
+  expect(await ctx.prisma.notificationOutbox.count({ where: { type: MASTER_PICKS } })).toBe(0);
+  expect((await read()).items).toHaveLength(1);
+});
+
 it('checks consent again when the queued message runs', async () => {
   await consent(true);
   await share().expect(201);
@@ -199,6 +223,80 @@ it('checks consent again when the queued message runs', async () => {
   expect(
     await ctx.prisma.notificationOutbox.findFirst({ where: { type: MASTER_PICKS } }),
   ).toMatchObject({ status: 'skipped' });
+});
+
+it('keeps a private visit note out of a large selection and drops sold-out items before delivery', async () => {
+  const note = 'Private\n'.repeat(250);
+  const ids = [product.marketOfferId];
+  for (let i = 1; i < 30; i++) {
+    const card = await ctx.prisma.catalogProduct.create({
+      data: { name: 'Comb ' + i, category: 'tools' },
+    });
+    ids.push((await offer(base, card.id, 3500, card.name)).marketOfferId);
+  }
+  await consent(true);
+  await ctx.prisma.appointment.update({ where: { id: visitId }, data: { note } });
+  await ctx.http().post(path()).set(owner.auth).send({ marketOfferIds: ids, note }).expect(400);
+  expect(await ctx.prisma.recommendation.count()).toBe(0);
+  await share(ids).expect(201);
+  expect((await read()).items).toHaveLength(30);
+  await ctx.prisma.product.update({ where: { id: product.id }, data: { stockQuantity: 0 } });
+  await ctx.app.get(OutboxService).drain();
+  expect(ctx.mail.lastTo(email)?.text).toContain(visitId);
+  expect(ctx.mail.lastTo(email)?.text).not.toContain('Private');
+  const selection = await read();
+  expect(JSON.stringify(selection)).not.toContain('Private');
+  expect(selection.items).toHaveLength(29);
+  expect(selection.items).not.toContainEqual(
+    expect.objectContaining({ marketOfferId: product.marketOfferId }),
+  );
+}, 20000);
+
+it('refuses a visit linked to a different organization’s customer even with marketing consent', async () => {
+  const other = await createOrgWithLocation(ctx, owner, 'Other');
+  const foreign = await ctx.prisma.customer.create({
+    data: {
+      organizationId: other.orgId,
+      name: 'Ewa',
+      email,
+      phone: '+48600700800',
+      consents: { create: { type: 'marketing', version: '1', granted: true } },
+    },
+  });
+  await ctx.prisma.appointment.update({ where: { id: visitId }, data: { customerId: foreign.id } });
+  await ctx.http().get(path()).set(owner.auth).expect(404);
+  await share().expect(404);
+  expect(await ctx.prisma.recommendation.count()).toBe(0);
+  expect(await ctx.prisma.notificationOutbox.count({ where: { type: MASTER_PICKS } })).toBe(0);
+});
+
+it('only lets the treating specialist share when the owner tries at the same time', async () => {
+  const specialist = await signUp(ctx, 'specialist@example.com');
+  await ctx.prisma.membership.create({
+    data: {
+      userId: specialist.userId,
+      organizationId: orgId,
+      role: 'staff',
+      locations: { create: { locationId } },
+    },
+  });
+  await ctx.prisma.staffMember.update({
+    where: { id: staffId },
+    data: { userId: specialist.userId },
+  });
+  await consent(true);
+  await Promise.all([
+    share().expect(404),
+    ctx
+      .http()
+      .post(path())
+      .set(specialist.auth)
+      .send({ marketOfferIds: [product.marketOfferId] })
+      .expect(201),
+  ]);
+  expect(await ctx.prisma.recommendation.count()).toBe(1);
+  await ctx.app.get(OutboxService).drain();
+  expect(ctx.mail.sent.filter((mail) => mail.to === email)).toHaveLength(1);
 });
 
 it('rejects unfinished visits and another specialist even with owner permissions', async () => {
@@ -221,6 +319,32 @@ it('rechecks the Market flag at notification, display and checkout without falli
   expect(ctx.mail.lastTo(email)).toBeFalsy();
   await buy(id).expect(404);
   await buy(id, product.id).expect(404);
+});
+
+it('excludes cosmetics without a sellable lot but keeps tools available to the specialist', async () => {
+  const mask = await maskOffer();
+  await consent(true);
+  await requireApprovedLots();
+  const options = await ctx.http().get(path()).set(owner.auth).expect(200);
+  expect(options.body.items).toMatchObject([{ marketOfferId: product.marketOfferId }]);
+  await share([product.marketOfferId, mask.marketOfferId]).expect(404);
+  expect(await ctx.prisma.recommendation.count()).toBe(0);
+  expect(await ctx.prisma.notificationOutbox.count({ where: { type: MASTER_PICKS } })).toBe(0);
+  await share().expect(201);
+  expect((await read()).items).toMatchObject([{ marketOfferId: product.marketOfferId }]);
+});
+
+it('skips queued mail and hides a pick when its only cosmetic can no longer be bought', async () => {
+  const mask = await maskOffer();
+  await consent(true);
+  await share([mask.marketOfferId]).expect(201);
+  const { id } = await read();
+  await requireApprovedLots();
+  const order = await buy(id, mask.marketOfferId).expect(409);
+  expect(order.body.error.code).toBe('COMPLIANCE_REQUIRED');
+  await ctx.app.get(OutboxService).drain();
+  expect(ctx.mail.lastTo(email)).toBeFalsy();
+  expect(await read()).toBeNull();
 });
 
 it('does not infer the selected market from the pickup location or a submitted offer', async () => {
@@ -314,4 +438,47 @@ it('keeps ordinary items separate in a mixed Market pickup and rejects guest att
     recommendationId: id,
     sellerId,
   });
+});
+
+it('erasing the client removes the picks with the fingerprint of the e-mail', async () => {
+  await share().expect(201);
+  const selection = await read();
+  const order = await buy(selection.id).expect(201);
+  const { version } = await ctx.prisma.customer.findUniqueOrThrow({ where: { id: customerId } });
+  const erase = base.replace(/\/locations\/.*/, '/customers/' + customerId + '/anonymize');
+  await ctx.http().post(erase).set(owner.auth).send({ version }).expect(200);
+  expect(await ctx.prisma.recommendation.count()).toBe(0);
+  expect(await ctx.prisma.recommendationItem.count()).toBe(0);
+  // The sale itself stays in the shop's records.
+  expect(await ctx.prisma.shopOrderItem.count({ where: { orderId: order.body.id } })).toBe(1);
+});
+
+it('refuses another salon’s visit and drops queued mail after erasure', async () => {
+  await consent(true);
+  const other = await createOrgWithLocation(ctx, owner, 'Other');
+  const foreign =
+    '/v1/organizations/' +
+    other.orgId +
+    '/locations/' +
+    other.locationId +
+    '/appointments/' +
+    visitId +
+    '/picks';
+  await ctx.http().get(foreign).set(owner.auth).expect(404);
+  await ctx
+    .http()
+    .post(foreign)
+    .set(owner.auth)
+    .send({ marketOfferIds: [product.marketOfferId] })
+    .expect(404);
+  expect(await ctx.prisma.recommendation.count()).toBe(0);
+  expect(await ctx.prisma.notificationOutbox.count({ where: { type: MASTER_PICKS } })).toBe(0);
+  await share().expect(201);
+  expect(await ctx.prisma.notificationOutbox.count({ where: { type: MASTER_PICKS } })).toBe(1);
+  const { version } = await ctx.prisma.customer.findUniqueOrThrow({ where: { id: customerId } });
+  const erase = base.replace(/\/locations\/.*/, '/customers/' + customerId + '/anonymize');
+  await ctx.http().post(erase).set(owner.auth).send({ version }).expect(200);
+  await share().expect(404);
+  await ctx.app.get(OutboxService).drain();
+  expect(ctx.mail.lastTo(email)).toBeFalsy();
 });

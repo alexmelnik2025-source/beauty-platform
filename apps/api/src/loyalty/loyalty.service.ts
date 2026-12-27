@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
+import { customerAnonymized } from '../booking/customers.service';
 import type { MembershipContext } from '../common/request-context';
 import type {
   LoyaltyCoupon,
@@ -12,6 +13,7 @@ import type {
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { cashbackDefaults } from './salon-bonuses';
+import { availableBalance } from './loyalty-expiry.service';
 import { LoyaltyLedger } from './loyalty-ledger';
 import type {
   LoyaltyAccountResponse,
@@ -74,11 +76,11 @@ const programConflict = (): AppException =>
   );
 
 type TransactionWithCustomer = LoyaltyTransaction & {
-  account: { customer: { id: string; name: string } };
+  account: { customer: { id: string; name: string; anonymizedAt: Date | null } };
 };
 
 const withCustomer = {
-  account: { select: { customer: { select: { id: true, name: true } } } },
+  account: { select: { customer: { select: { id: true, name: true, anonymizedAt: true } } } },
 } as const;
 
 /**
@@ -237,7 +239,7 @@ export class LoyaltyService {
     return {
       customer,
       mode: program?.mode ?? DEFAULTS.mode,
-      balance: account ? (account.balance - account.reservedGrosze) / 100 : 0,
+      balance: (await availableBalance(this.prisma, this.ledger, account)) / 100,
       lifetimeEarned: (account?.lifetimeEarned ?? 0) / 100,
       transactions: (account?.transactions ?? []).map(toTransactionResponse),
       coupons: (account?.coupons ?? []).map(toCouponResponse),
@@ -250,8 +252,18 @@ export class LoyaltyService {
   // ── Tiers (10e) ────────────────────────────────────────
 
   async getTiers(m: MembershipContext): Promise<LoyaltyTiersResponse> {
-    const program = await this.prisma.loyaltyProgram.findUnique({
-      where: { organizationId: m.organizationId },
+    // Prisma reads the program and its tiers separately. Both must see the same replacement.
+    return this.prisma.$transaction((tx) => this.readTiers(tx, m.organizationId), {
+      isolationLevel: 'RepeatableRead',
+    });
+  }
+
+  private async readTiers(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+  ): Promise<LoyaltyTiersResponse> {
+    const program = await tx.loyaltyProgram.findUnique({
+      where: { organizationId },
       include: { tiers: { orderBy: { threshold: 'asc' } } },
     });
     return {
@@ -272,7 +284,7 @@ export class LoyaltyService {
     userId: string,
     input: ReplaceLoyaltyTiersInput,
   ): Promise<LoyaltyTiersResponse> {
-    await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       const program = await tx.loyaltyProgram.upsert({
         where: { organizationId: m.organizationId },
         create: {
@@ -297,8 +309,8 @@ export class LoyaltyService {
         },
         tx,
       );
+      return this.readTiers(tx, m.organizationId);
     });
-    return this.getTiers(m);
   }
 
   // ── Bonus rules by specialist and weekday (19) ─────────
@@ -536,6 +548,14 @@ export class LoyaltyService {
         create: { organizationId: m.organizationId },
         update: {},
       });
+      // A debit must not consume expired credit in place of a real correction.
+      if (input.points < 0) {
+        const account = await tx.loyaltyAccount.findUnique({
+          where: { programId_customerId: { programId: program.id, customerId } },
+          select: { id: true },
+        });
+        if (account) await this.ledger.expireDue(tx, account.id);
+      }
       await this.ledger.adjust(
         tx,
         program,
@@ -560,10 +580,12 @@ export class LoyaltyService {
   }
 
   private async findCustomer(m: MembershipContext, customerId: string): Promise<void> {
-    const found = await this.prisma.customer.count({
+    const found = await this.prisma.customer.findFirst({
       where: { id: customerId, organizationId: m.organizationId },
+      select: { anonymizedAt: true },
     });
     if (!found) throw notFound('Customer');
+    if (found.anonymizedAt) throw customerAnonymized();
   }
 
   private async findReward(m: MembershipContext, rewardId: string): Promise<LoyaltyReward> {
@@ -692,9 +714,10 @@ export class LoyaltyService {
 }
 
 function toTransactionResponse(t: TransactionWithCustomer): LoyaltyTransactionResponse {
+  const { anonymizedAt, ...customer } = t.account.customer;
   return {
     id: t.id,
-    customer: t.account.customer,
+    customer,
     type: t.type,
     points: t.points / 100,
     balanceAfter: t.balanceAfter / 100,
@@ -702,7 +725,8 @@ function toTransactionResponse(t: TransactionWithCustomer): LoyaltyTransactionRe
     reversesId: t.reversesId,
     expiresAt: t.expiresAt?.toISOString() ?? null,
     actorUserId: t.actorUserId,
-    note: t.note,
+    // The ledger is append-only: a reason typed before the erasure is still stored.
+    note: anonymizedAt ? null : t.note,
     createdAt: t.createdAt.toISOString(),
   };
 }

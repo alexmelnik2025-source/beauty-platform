@@ -6,7 +6,7 @@ import {
   checkContact,
   countdown,
   dayParts,
-  bookingProgress,
+  bookingSteps,
   filterLanguages,
   legalUrl,
   manageUrl,
@@ -115,14 +115,19 @@ describe('booking steps', () => {
     expect(speakersFirst(staff, []).map((s) => s.id)).toEqual(['kasia', 'ola', 'alex']);
   });
 
-  it('marks only the active booking step, from specialist through summary', () => {
-    for (const step of ['staff', 'time', 'details', 'summary', 'service', 'done'] as const) {
-      expect(
-        bookingProgress(step)
-          .filter((item) => item.current)
-          .map((item) => item.key),
-      ).toEqual(step === 'service' || step === 'done' ? [] : [step]);
-    }
+  it('counts only the steps the client goes through', () => {
+    const all = { staff: true, details: true, wishes: true };
+    expect(bookingSteps(all)).toEqual(['staff', 'time', 'details', 'wishes', 'summary']);
+    expect(bookingSteps({ ...all, details: false })).toEqual([
+      'staff',
+      'time',
+      'wishes',
+      'summary',
+    ]);
+    expect(bookingSteps({ staff: false, details: false, wishes: false })).toEqual([
+      'time',
+      'summary',
+    ]);
   });
 
   it('times by part of the day, without empty parts', () => {

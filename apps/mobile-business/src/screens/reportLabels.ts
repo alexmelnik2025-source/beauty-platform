@@ -12,7 +12,7 @@ export const reportLabels = {
     payments: 'Płatności i kasa',
     files: 'Pliki dla księgowości',
     staff: ['osoba', 'osoby', 'osób'],
-    paid: ['płatność', 'płatności', 'płatności'],
+    paid: ['opłacona wizyta', 'opłacone wizyty', 'opłaconych wizyt'],
     visits: ['wizyta', 'wizyty', 'wizyt'],
     showAll: 'Pokaż wszystkie',
     tap: 'Wybierz specjalistę, aby zobaczyć prowizję, wypłatę i napiwki.',
@@ -35,7 +35,7 @@ export const reportLabels = {
     topClientsHint: 'Według przychodu. Dotknij, aby otworzyć kartę.',
     rebookingHint: 'Kolejna wizyta u dowolnego specjalisty.',
     newcomersHint: 'Pierwsza wizyta w wybranym okresie.',
-    overdueClientsHint: 'Od 3 wizyt, po zwykłej przerwie, bez rezerwacji na dziś.',
+    overdueClientsHint: 'Od 3 wizyt, po zwykłej przerwie, bez kolejnej rezerwacji.',
     noShowClientsHint: 'Co najmniej jedna nieobecność w ostatnich 12 miesiącach.',
     onceClientsHint: 'Jedna wizyta 1–12 miesięcy temu, bez kolejnej rezerwacji.',
     marketingHint: 'Zgody klientów z tego okresu.',
@@ -43,7 +43,7 @@ export const reportLabels = {
     leadHint: 'Bez odwołań i wpisów po wizycie.',
     channelsHint: 'Źródła rezerwacji online.',
     ratingsHint: 'Opinie o wizytach w tym okresie.',
-    vouchersHint: 'Przychód powstaje przy sprzedaży bonu.',
+    vouchersHint: 'Przychód powstaje przy sprzedaży karty podarunkowej.',
     csvHint: 'Wizyty bez danych kontaktowych klientów.',
     productsCsvHint: 'Data, specjalista, liczba sztuk i kwota.',
     payoutCsvHint: 'Przychód, prowizje, napiwki i wypłaty.',
@@ -61,7 +61,7 @@ export const reportLabels = {
     payments: 'Payments and till',
     files: 'Files for the accountant',
     staff: ['specialist', 'specialists', 'specialists'],
-    paid: ['payment', 'payments', 'payments'],
+    paid: ['paid visit', 'paid visits', 'paid visits'],
     visits: ['visit', 'visits', 'visits'],
     showAll: 'Show all',
     tap: 'Tap a specialist for commission, payout and tips.',
@@ -110,7 +110,7 @@ export const reportLabels = {
     payments: 'Оплати й каса',
     files: 'Файли для бухгалтера',
     staff: ['майстер', 'майстри', 'майстрів'],
-    paid: ['оплата', 'оплати', 'оплат'],
+    paid: ['оплачений візит', 'оплачені візити', 'оплачених візитів'],
     visits: ['візит', 'візити', 'візитів'],
     showAll: 'Показати всі',
     tap: 'Натисніть на майстра, щоб побачити комісію, суму до виплати й чайові.',
@@ -159,7 +159,7 @@ export const reportLabels = {
     payments: 'Оплаты и касса',
     files: 'Файлы для бухгалтера',
     staff: ['мастер', 'мастера', 'мастеров'],
-    paid: ['оплата', 'оплаты', 'оплат'],
+    paid: ['оплаченный визит', 'оплаченных визита', 'оплаченных визитов'],
     visits: ['визит', 'визита', 'визитов'],
     showAll: 'Показать все',
     tap: 'Нажми на мастера: комиссия, к выплате и чаевые.',
@@ -206,12 +206,13 @@ export function reportCount(locale: Locale, key: 'staff' | 'paid' | 'visits', co
   return count + ' ' + words[form === 'one' ? 0 : form === 'few' ? 1 : 2];
 }
 
-export function reportDate(key: string, locale: Locale) {
+export function reportDate(key: string, locale: Locale, includeYear = false) {
   const month = key.length === 7;
   return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {
     timeZone: 'UTC',
     day: month ? undefined : 'numeric',
     month: 'short',
+    year: includeYear ? 'numeric' : undefined,
   })
     .format(new Date(month ? key + '-01' : key))
     .replace(/\.$/, '');

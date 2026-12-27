@@ -67,6 +67,17 @@ it('reads only the latest completed visit at the selected salon', async () => {
   expect(api.usedProducts.mock.calls).toEqual([['last']]);
 });
 
+it('asks for the catalog of the chosen country, like the other screens of the salon', async () => {
+  const api = mockApi([], [product]);
+  const { signal } = new AbortController();
+  await loadBookingProducts(api, 'salon', false, signal, 'DE');
+  await loadBookingProducts(api, 'salon', false, signal);
+  expect(api.salonProducts.mock.calls).toEqual([
+    ['salon', signal, 'DE'],
+    ['salon', signal, undefined],
+  ]);
+});
+
 it('shows only the catalog when the customer has no completed visit here', async () => {
   const api = mockApi(
     [visit('elsewhere', 2, 'other'), visit('cancelled', 3, 'salon', 'cancelled')],

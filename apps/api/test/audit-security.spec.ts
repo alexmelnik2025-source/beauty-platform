@@ -197,7 +197,20 @@ describe('one client cannot reach another client’s visit (SEC-CLI-01)', () => 
       include: { productReservations: true },
     });
 
+    await ctx
+      .http()
+      .post(base + '/promo-codes')
+      .set(owner.auth)
+      .send({ code: 'ZIMA20', percent: 20, amountGrosze: null, serviceIds: [], validUntil: null })
+      .expect(201);
+
     const calls: Record<string, () => ReturnType<ReturnType<TestContext['http']>['get']>> = {
+      'PUT /v1/client/appointments/:id/promo-code': () =>
+        ctx
+          .http()
+          .put(`/v1/client/appointments/${visit.id}/promo-code`)
+          .set(ewa)
+          .send({ code: 'ZIMA20' }),
       'GET /v1/client/appointments/:id': () =>
         ctx.http().get(`/v1/client/appointments/${visit.id}`).set(ewa),
       'POST /v1/client/appointments/:id/cancel': () =>
@@ -350,6 +363,19 @@ describe('the wrong kind of session (SEC-AUTH-01)', () => {
     await ctx.http().get('/v1/organizations').set(anna).expect(401);
     const forged = { Authorization: `${anna.Authorization.slice(0, -4)}AAAA` };
     await ctx.http().get('/v1/client/appointments').set(forged).expect(401);
+    // Task A19L: every Market basket route, with no client, a salon or a forged session.
+    const offer = '00000000-0000-7000-8000-000000000000';
+    const basket = '/v1/client/market/basket';
+    for (const session of [{}, owner.auth, forged]) {
+      await ctx.http().get(basket).set(session).expect(401);
+      await ctx.http().put(`${basket}/items/${offer}`).set(session).send({}).expect(401);
+      await ctx.http().put(`${basket}/pickups/${slug}`).set(session).send({}).expect(401);
+      await ctx.http().post(`${basket}/confirm`).set(session).send({}).expect(401);
+      await ctx.http().post(`${basket}/merge`).set(session).send({}).expect(401);
+      // Task A21: and the orders made from it.
+      await ctx.http().get('/v1/client/market/orders').set(session).expect(401);
+      await ctx.http().post('/v1/client/market/orders').set(session).send({}).expect(401);
+    }
   });
 });
 

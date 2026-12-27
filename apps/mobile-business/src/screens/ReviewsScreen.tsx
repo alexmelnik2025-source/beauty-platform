@@ -36,6 +36,7 @@ import { fill, type Dictionary } from '../i18n';
 import {
   appendReviews,
   confirmedReply,
+  readReview,
   REPLY_LIMIT,
   replyProblem,
   reviewHoursChoices,
@@ -58,7 +59,9 @@ const reviewsCache = new WeakMap<
   SalonChoice,
   Map<string, { value: SalonReviews; unansweredOnly: boolean; expires: number }>
 >();
-const pendingReplies = new WeakMap<SalonChoice, Map<string, Promise<Review>>>();
+// Drafts survive leaving the screen. Keep their retry checks for the same salon session.
+const uncertainReplies = new WeakMap<SalonChoice, Set<string>>();
+const pendingReplies = new WeakMap<SalonChoice, Map<string, Promise<Review | undefined>>>();
 function recentPages(salon: SalonChoice) {
   let pages = reviewsCache.get(salon);
   if (!pages) {
@@ -79,10 +82,12 @@ function cacheReply(salon: SalonChoice, saved: Review) {
   reviewsCache.set(salon, pages);
 }
 const settingsCache = new SalonReadCache<ReviewSettings>();
+type ReplyDraft = Pick<Review, 'updatedAt' | 'repliedAt'> & { text: string };
 type ReplyEditor = {
   editing: boolean;
   busy?: boolean;
   validateText?: boolean;
+  conflict?: boolean;
   error?: string;
 };
 
@@ -260,7 +265,16 @@ export function ReviewsScreen(props: {
   const edit = useCallback((id: string, editor?: ReplyEditor) => {
     setEditors((current) => ({ ...current, [id]: editor }));
   }, []);
-  const uncertain = useRef(new Set<string>());
+  const cancel = useCallback(
+    (review: Review) => {
+      edit(review.id);
+      const current = displayed.current;
+      if (current && displayedFilter.current.unanswered && review.reply) {
+        show({ ...current, items: current.items.filter((item) => item.id !== review.id) });
+      }
+    },
+    [edit, show],
+  );
   const screen = useScreenLifetime(salon);
   const reply = useCallback(
     async (review: Review, value: string | null, editor: ReplyEditor, onSaved: () => void) => {
@@ -270,37 +284,63 @@ export function ReviewsScreen(props: {
         pending = new Map();
         pendingReplies.set(salon, pending);
       }
+      let uncertain = uncertainReplies.get(salon);
+      if (!uncertain) {
+        uncertain = new Set();
+        uncertainReplies.set(salon, uncertain);
+      }
       const signal = screen.current!.signal;
       edit(review.id, { ...editor, busy: true, error: undefined });
       try {
+        const read = (before?: string) =>
+          withNetworkTimeout(
+            api.reviews(salon.orgId, salon.locationId, { before }, signal),
+            signal,
+          );
         const publish = async () => {
-          if (uncertain.current.has(review.id)) {
-            const found = await confirmedReply(
-              (before) =>
-                withNetworkTimeout(
-                  api.reviews(salon.orgId, salon.locationId, { before }, signal),
-                  signal,
-                ),
-              review.id,
-              value,
-            );
+          if (uncertain.has(review.id)) {
+            const found = await confirmedReply(read, review.id, value);
             if (found) return found;
           }
-          return withNetworkTimeout(
-            value === null
-              ? api.removeReviewReply(salon.orgId, salon.locationId, review.id)
-              : api.replyToReview(salon.orgId, salon.locationId, review.id, value),
-          );
+          const expectedUpdatedAt = review.updatedAt;
+          try {
+            return await withNetworkTimeout(
+              value === null
+                ? api.removeReviewReply(salon.orgId, salon.locationId, review.id, {
+                    expectedRepliedAt: review.repliedAt ?? undefined,
+                    expectedUpdatedAt,
+                  })
+                : api.replyToReview(salon.orgId, salon.locationId, review.id, value, {
+                    expectedRepliedAt: review.repliedAt,
+                    expectedUpdatedAt,
+                  }),
+            );
+          } catch (e) {
+            if (!(e instanceof ApiError && e.code === 'VERSION_CONFLICT')) throw e;
+            reviewsCache.delete(salon);
+            if (signal.aborted) throw e;
+            const latest = await readReview(read, review.id);
+            if (!latest || signal.aborted) throw e;
+            uncertain.delete(review.id);
+            cacheReply(salon, latest);
+            // Keep the editor visible even under "unanswered" until the manager chooses.
+            const current = displayed.current;
+            const updated = current && withReviewReply(current, latest, false);
+            if (updated) show(updated);
+            edit(review.id, { ...editor, busy: false, conflict: true, error: undefined });
+            return;
+          }
         };
         const write = publish().then((saved) => {
-          uncertain.current.delete(review.id);
+          if (!saved) return;
+          uncertain.delete(review.id);
           cacheReply(salon, saved);
           onSaved();
           return saved;
         });
         pending.set(review.id, write);
         const saved = await write;
-        if (signal.aborted) return;
+        if (!saved || signal.aborted) return;
         edit(review.id);
         const current = displayed.current;
         const filter = displayedFilter.current;
@@ -317,7 +357,7 @@ export function ReviewsScreen(props: {
           }
         }
       } catch (e) {
-        if (unconfirmedWrite(e)) uncertain.current.add(review.id);
+        if (unconfirmedWrite(e)) uncertain.add(review.id);
         if (!signal.aborted)
           edit(review.id, { ...editor, busy: false, error: writeErrorText(e, t) });
       } finally {
@@ -344,11 +384,12 @@ export function ReviewsScreen(props: {
         locale={locale}
         timeZone={timeZone}
         editor={editors[item.id]}
+        cancel={cancel}
         edit={edit}
         reply={reply}
       />
     ),
-    [manager, t, locale, timeZone, editors, edit, reply],
+    [manager, t, locale, timeZone, editors, edit, cancel, reply],
   );
   const summary = page;
   const count = page?.count ?? 0;
@@ -596,6 +637,7 @@ const ReviewRow = memo(function ReviewRow(props: {
   locale: Locale;
   timeZone: string;
   editor?: ReplyEditor;
+  cancel: (review: Review) => void;
   edit: (id: string, editor?: ReplyEditor) => void;
   reply: (
     review: Review,
@@ -605,14 +647,22 @@ const ReviewRow = memo(function ReviewRow(props: {
   ) => Promise<void>;
 }) {
   const { review, t } = props;
-  const [draft, setDraft, resetDraft] = useFormDraft<string | null>(
+  const [draft, setDraft, resetDraft] = useFormDraft<ReplyDraft | string | null>(
     `reviews.${review.id}.reply`,
     null,
   );
   const editor = props.editor ?? { editing: props.manager && draft !== null };
   const { busy, error } = editor;
   const editing = props.manager && editor.editing;
-  const text = draft ?? review.reply ?? '';
+  // Older app versions stored only the text. Show the current answer alongside such drafts.
+  const text = typeof draft === 'string' ? draft : (draft?.text ?? review.reply ?? '');
+  const conflict =
+    editor.conflict ||
+    (editing &&
+      draft !== null &&
+      (typeof draft === 'string' ||
+        draft.updatedAt !== review.updatedAt ||
+        draft.repliedAt !== review.repliedAt));
   const r = t.reviews;
   const line = useMemo(
     () => reviewLine(review, t, props.locale, props.timeZone),
@@ -662,7 +712,8 @@ const ReviewRow = memo(function ReviewRow(props: {
         {review.text ? <Text style={styles.text}>{review.text}</Text> : null}
         <Text style={styles.muted}>{line}</Text>
       </View>
-      {review.reply && !editing ? (
+      {conflict ? <ErrorText>{r.replyConflict}</ErrorText> : null}
+      {review.reply && (!editing || conflict) ? (
         <View
           ref={result}
           tabIndex={-1}
@@ -688,7 +739,12 @@ const ReviewRow = memo(function ReviewRow(props: {
               editable={!busy}
               value={text}
               onChangeText={(text) => {
-                setDraft(text);
+                setDraft((previous) => ({
+                  text,
+                  ...(previous && typeof previous !== 'string'
+                    ? { updatedAt: previous.updatedAt, repliedAt: previous.repliedAt }
+                    : { updatedAt: review.updatedAt, repliedAt: review.repliedAt }),
+                }));
                 if (error) props.edit(review.id, { ...editor, error: undefined });
               }}
               multiline
@@ -709,7 +765,7 @@ const ReviewRow = memo(function ReviewRow(props: {
             label={r.replyCancel}
             onPress={() => {
               setDraft(null);
-              props.edit(review.id);
+              props.cancel(review);
             }}
           />
         </FormView>

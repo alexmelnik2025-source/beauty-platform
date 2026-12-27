@@ -1,3 +1,4 @@
+import { AppException } from '../common/app-exception';
 import type { CountrySettings, Prisma, ProductReservation } from '../generated/prisma/client';
 import { matchesMarket, purchaseMarket } from './country-settings';
 
@@ -60,7 +61,7 @@ export async function putAside(
   if (!fresh || !matchesMarket(fresh, market)) return null;
   if (fresh.stockQuantity !== null) {
     const held = await heldQuantities(tx, [productId]);
-    const left = fresh.stockQuantity - (held.get(productId) ?? 0);
+    const left = fresh.stockQuantity - (held.get(productId.toLowerCase()) ?? 0);
     if (left < quantity) return { left: Math.max(0, left) };
   }
   // A deferred recommendation can also be consumed by choosing the same item while booking.
@@ -133,6 +134,24 @@ export async function putAside(
 }
 
 /**
+ * Locks the given products and those the client chose for the next visit, all by id: the one
+ * order every other writer of several products uses, so a booking cannot deadlock with an order.
+ */
+async function lockForVisit(tx: Prisma.TransactionClient, visit: Visit, productIds: string[] = []) {
+  const chosen = visit.customerId
+    ? await tx.nextVisitProduct.findMany({
+        where: { appointment: { locationId: visit.locationId, customerId: visit.customerId } },
+        select: { productId: true },
+      })
+    : [];
+  const ids = [...productIds, ...chosen.map((c) => c.productId)];
+  if (ids.length)
+    await tx.$queryRaw`SELECT id FROM product
+      WHERE id = ANY(${ids}::uuid[]) AND location_id = ${visit.locationId}::uuid
+      ORDER BY id FOR UPDATE`;
+}
+
+/**
  * Audit EJ fix (28.11.2026): a visit was just booked — what the client chose "Odłóż na następną
  * wizytę" for on an earlier visit in this salon, while they had no next one, is put aside for this
  * visit now (once each). A product sold out meanwhile, hidden from clients or no longer sold keeps
@@ -145,6 +164,7 @@ export async function moveChosenToVisit(
   if (!visit.customerId || visit.status !== 'confirmed' || visit.startAt.getTime() <= Date.now()) {
     return 0;
   }
+  await lockForVisit(tx, visit);
   const chosen = await tx.nextVisitProduct.findMany({
     where: {
       appointment: { locationId: visit.locationId, customerId: visit.customerId },
@@ -203,8 +223,7 @@ export type ChosenProductResult =
  * "Dodaj produkt do wizyty" (owner 06.12.2026): the products the client chose while booking are
  * put aside for the visit just booked, inside the booking's transaction, with the same rules as
  * "Odbiorę przy wizycie" — a product of this salon, sold and shown to clients, and enough pieces
- * left. A product that cannot be put aside never fails the booking: its result says why. The rows
- * are locked in one order (by id), so two bookings choosing the same products cannot deadlock.
+ * left. A product that cannot be put aside never fails the booking: its result says why.
  * Results come back in the order of the request.
  */
 export async function putAsideChosen(
@@ -212,6 +231,13 @@ export async function putAsideChosen(
   visit: Visit,
   items: readonly { productId: string; quantity: number }[],
 ): Promise<ChosenProductResult[]> {
+  // PostgreSQL returns lowercase UUIDs, including the keys used by heldQuantities.
+  const productIds = items.map((item) => item.productId.toLowerCase());
+  if (new Set(productIds).size !== items.length) {
+    throw new AppException(400, 'VALIDATION_ERROR', 'Request validation failed', [
+      { path: 'products', message: 'Each product only once' },
+    ]);
+  }
   const market = await purchaseMarket(tx, visit.locationId);
   if (!market) {
     return items.map(({ productId, quantity }) => ({
@@ -220,16 +246,15 @@ export async function putAsideChosen(
       status: 'not_available',
     }));
   }
-  const results = new Map<string, ChosenProductResult>();
-  const ordered = [...items].sort((a, b) => a.productId.localeCompare(b.productId));
-  for (const { productId, quantity } of ordered) {
+  await lockForVisit(tx, visit, productIds);
+  const results: ChosenProductResult[] = [];
+  for (const { productId, quantity } of items) {
     const outcome = await putAside(tx, visit, productId, quantity, market);
     if (!outcome) {
-      results.set(productId, { productId, quantity, status: 'not_available' });
+      results.push({ productId, quantity, status: 'not_available' });
       continue;
     }
-    results.set(
-      productId,
+    results.push(
       'reservation' in outcome
         ? {
             productId,
@@ -242,5 +267,5 @@ export async function putAsideChosen(
         : { productId, quantity, status: 'out_of_stock', left: outcome.left },
     );
   }
-  return items.map((item) => results.get(item.productId)!);
+  return results;
 }

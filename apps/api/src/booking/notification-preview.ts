@@ -32,13 +32,32 @@ export const previewResponse = responseSchema(
   }),
 );
 
+const sampleProduct = {
+  pl: 'Pomada',
+  en: 'Pomade',
+  uk: 'Помада',
+  ru: 'Помада',
+  tr: 'Pomad',
+  sq: 'Pomadë',
+};
+
 /** Render with the delivery templates, but never mint a token or enqueue an email. */
 export function notificationPreview(
   location: Pick<
     Location,
     'name' | 'defaultLocale' | 'addressLine' | 'postalCode' | 'city' | 'timezone' | 'currency'
   > &
-    Partial<Pick<Location, 'birthdayDiscountPercent' | 'birthdayValidityDays' | 'winbackText'>>,
+    Partial<
+      Pick<
+        Location,
+        | 'birthdayDiscountPercent'
+        | 'birthdayValidityDays'
+        | 'birthdaySendDaysBefore'
+        | 'winbackText'
+        | 'rebookReminderText'
+        | 'rebookReminderDays'
+      >
+    >,
   input: z.infer<typeof previewInput>,
 ) {
   const locale = location.defaultLocale;
@@ -67,10 +86,12 @@ export function notificationPreview(
         ? {
             percent: location.birthdayDiscountPercent ?? 10,
             code: 'DEMO-2026',
+            // The validity counts from the birthday, also when the gift goes a week earlier.
             validThrough: addDays(
               instantToLocal(Date.now(), location.timezone).date,
-              (location.birthdayValidityDays ?? 30) - 1,
+              (location.birthdaySendDaysBefore ?? 0) + (location.birthdayValidityDays ?? 30) - 1,
             ),
+            early: (location.birthdaySendDaysBefore ?? 0) > 0,
           }
         : (input.salonText ?? location.winbackText) || null;
     return marketingEmail(locale, location.name, link, link, offer);
@@ -78,9 +99,9 @@ export function notificationPreview(
   if (input.kind === 'rebook')
     return renderRebookEmail(locale, {
       ...details,
-      salonText: input.salonText || null,
+      salonText: (input.salonText ?? location.rebookReminderText) || null,
       timeZone: location.timezone,
-      lastVisit: new Date(Date.now() - 28 * 86400_000),
+      lastVisit: new Date(Date.now() - (location.rebookReminderDays || 28) * 86400_000),
       bookLink: link,
       unsubscribeLink: link,
     });
@@ -114,7 +135,7 @@ export function notificationPreview(
     manageLink: input.kind === 'client_cancelled' ? undefined : link,
     reminderStart: input.kind === 'days' ? start.toISOString() : undefined,
     calendarLink: input.kind === 'client_cancelled' ? undefined : link + '/calendar.ics',
-    products: kind === 'client_reminder' ? ['Pomade × 2'] : undefined,
+    products: kind === 'client_reminder' ? [`${sampleProduct[locale]} × 2`] : undefined,
   });
   return { subject, text };
 }

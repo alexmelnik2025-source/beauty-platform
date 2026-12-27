@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { openMessageRow } from './message-row';
+import { dayLabel } from '../../mobile-business/src/day';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
@@ -186,7 +187,7 @@ test('message controls and complete notification and history rows at 130% on a 3
     );
     await openBusinessMenu(page, n.open);
     const inbox = page.getByRole('list', { name: n.title });
-    const summary = `${n.kind.cancelled}, 10:30 Anna · ${service} · ${actor}, wtorek, 24 listopada, ${n.byClient}`;
+    const summary = `${n.kind.cancelled}, ${dayLabel('2026-11-24', 'pl')}, 10:30, Anna · ${service} · ${actor}, ${n.byClient}`;
     const unread = inbox.getByRole('button', { name: `${n.unread}: ${summary}`, exact: true });
     await expect(unread).toBeVisible();
     await expect(button(n.readAll)).toBeVisible();

@@ -45,8 +45,9 @@ export async function answerOffer(
       : undefined;
   if (number !== undefined && !/^\+[1-9]\d{6,14}$/.test(number)) return 'badPhone';
   try {
-    await withNetworkTimeout(api.respondToOffer(entry.id, action, number));
-    return action;
+    const updated = await withNetworkTimeout(api.respondToOffer(entry.id, action, number));
+    // A stale decline cannot undo a booking already confirmed from the email link.
+    return updated.status === 'booked' ? 'confirm' : action;
   } catch (error) {
     const gone =
       error instanceof ApiError &&

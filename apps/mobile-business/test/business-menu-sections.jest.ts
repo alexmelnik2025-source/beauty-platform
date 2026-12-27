@@ -1,5 +1,5 @@
 import { expect, test } from '@jest/globals';
-import { businessMenuAccess, businessMenuSections } from '../src/businessMenu';
+import { businessMenuAccess, businessMenuSections, businessMenuTitles } from '../src/businessMenu';
 import { pl } from '../src/locales/pl';
 
 test.each(['owner', 'manager', 'staff'] as const)(
@@ -22,11 +22,43 @@ test.each(['owner', 'manager', 'staff'] as const)(
       'reports',
       'orders',
     ];
-    expect(ids).toEqual(role === 'staff' ? ['schedule', 'reviews', 'vouchers'] : management);
+    expect(ids).toEqual(
+      role === 'staff'
+        ? ['schedule', 'myClients', 'myWaitlist', 'myLink', 'reviews', 'vouchers', 'shop']
+        : management,
+    );
     expect(new Set(rows.map((row) => row.label)).size).toBe(rows.length);
     if (role !== 'staff') expect(rows[0]?.label).toBe(pl.businessMenu.teamAndHours);
   },
 );
+
+test('a specialist sees work, clients, then whatever the owner opened in the salon', () => {
+  const sections = (permissions: Parameters<typeof businessMenuAccess>[1], hasProfile = true) =>
+    businessMenuSections(pl, businessMenuAccess('staff', permissions), hasProfile).map((rows) =>
+      rows.map((row) => row.id),
+    );
+  expect(businessMenuTitles(pl, true)).toEqual(['Praca', 'Klienci', 'Salon']);
+  expect(sections({})).toEqual([
+    ['schedule'],
+    ['myClients', 'myWaitlist', 'myLink', 'reviews', 'vouchers'],
+    ['shop'],
+  ]);
+  expect(
+    sections({
+      viewOwnEarnings: true,
+      manageTeam: true,
+      manageServices: true,
+      manageSettings: true,
+      manageShop: true,
+    }),
+  ).toEqual([
+    ['schedule', 'analysis', 'reports'],
+    ['myClients', 'myWaitlist', 'myLink', 'reviews', 'vouchers'],
+    ['team', 'services', 'guard', 'settings', 'happy', 'loyalty', 'orders'],
+  ]);
+  // Without a profile in the salon there is nothing of one's own to open.
+  expect(sections({}, false)).toEqual([[], ['reviews', 'vouchers'], []]);
+});
 
 test('front desk uses its orders tab, while a shop manager keeps the orders shortcut', () => {
   const rows = (manageShop: boolean) =>

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession } from './audit-business';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -77,7 +78,7 @@ test('retry reads the visit ledger after a damaged payment receipt', async ({ pa
   const section = page.getByTestId('visit-vouchers');
   const button = (name: string) => section.getByRole('button', { name, exact: true });
   const v = pl.vouchers;
-  await button(v.visitOpen).click();
+  await visitCheckout(page).openVoucher();
   await section.getByLabel(v.code, { exact: true }).fill(' abcd 1234 ');
   await button(v.pay).click();
   const amount = section.getByTestId('visit-voucher-amount');
@@ -88,6 +89,6 @@ test('retry reads the visit ledger after a damaged payment receipt', async ({ pa
   await button(v.pay).dblclick();
   await button(pl.day.refresh + ': ' + v.title).click();
   await expect(section.getByTestId('visit-voucher-left')).toContainText('14,99');
-  await expect(button(v.visitOpen)).toBeVisible();
+  await expect(visitCheckout(page).voucher).toBeVisible();
   expect({ writes, ledgerReads }).toEqual({ writes: 1, ledgerReads: 3 });
 });

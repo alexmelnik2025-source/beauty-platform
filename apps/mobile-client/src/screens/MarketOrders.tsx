@@ -19,7 +19,7 @@ import {
   editPickup,
   type Ticket,
 } from './pickupOrder';
-import { pickupMessage } from './pickupWords';
+import { pickupMessage, pickupWords } from './pickupWords';
 import { isActive, orderCode, orderWords, statusText } from './orderWords';
 import { marketWords, productCount } from './marketWords';
 import { ProductPhoto } from './market/ProductCard';
@@ -39,6 +39,10 @@ function orderError(error: unknown, t: Dictionary) {
     : errorText(error, t);
 }
 
+function canRefreshGuest(order: Ticket) {
+  return !!order.statusToken && isActive(order);
+}
+
 export function useMarketOrders(signedIn: boolean, t: Dictionary) {
   const [rows, setRows] = useState<Ticket[]>([]);
   const [failure, setFailure] = useState('');
@@ -50,7 +54,7 @@ export function useMarketOrders(signedIn: boolean, t: Dictionary) {
     if (active.current && !active.current.signal.aborted) return;
     if (!force && Date.now() < freshUntil.current) return;
     freshUntil.current = 0;
-    if (!signedIn && !guests.current.some((o) => o.statusToken && isActive(o))) return;
+    if (!signedIn && !guests.current.some(canRefreshGuest)) return;
     const request = new AbortController();
     active.current = request;
     setFailure('');
@@ -119,7 +123,7 @@ export function useMarketOrders(signedIn: boolean, t: Dictionary) {
     rows,
     loading,
     failure,
-    refresh: signedIn || rows.some((o) => o.statusToken) ? refresh : undefined,
+    refresh: signedIn || rows.some(canRefreshGuest) ? refresh : undefined,
     update,
     count: rows.filter(isActive).length,
   };
@@ -146,6 +150,32 @@ export function MarketTabs({ locale, count, selected = false, onCart, onOrders }
         },
       )}
     </View>
+  );
+}
+
+/** The only way to the orders from the Market home. The basket opens from its bag icon. */
+export function OrdersRow({
+  locale,
+  count,
+  onPress,
+}: {
+  locale: Locale;
+  count: number;
+  onPress: () => void;
+}) {
+  const label = visitCopy[locale].ordersTab + ' (' + count + ')';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={s.ordersRow}
+    >
+      <Text style={s.ordersLabel}>{label}</Text>
+      <Text aria-hidden style={s.ordersArrow}>
+        ›
+      </Text>
+    </Pressable>
   );
 }
 
@@ -398,15 +428,17 @@ function TicketForm({
         {o.pickupAt ? (
           <>
             <Text style={s.date}>{when(o, locale)}</Text>
-            {receipt && o.status !== 'cancelled' ? (
-              <Text role="status" style={[s.muted, s.center]}>
-                {pickupMessage(o, locale)}
-              </Text>
-            ) : (
-              <Text style={[s.muted, s.center]}>±15 min · {w.payment}</Text>
-            )}
             {isActive(o) && (
               <>
+                {receipt ? (
+                  <Text role="status" style={[s.muted, s.center]}>
+                    {pickupMessage(o, locale)}
+                  </Text>
+                ) : (
+                  <Text style={[s.muted, s.center]}>
+                    {pickupWords[locale].margin} · {w.payment}
+                  </Text>
+                )}
                 <QrView text={code} label={w.show + ' ' + code} module={5} />
                 <Text selectable style={s.code}>
                   {code.slice(0, 4)} {code.slice(4)}
@@ -580,6 +612,18 @@ function TicketForm({
 }
 const s = StyleSheet.create({
   list: { padding: 16, gap: 16, paddingBottom: 50, backgroundColor: colors.background },
+  ordersRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 48,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: colors.background,
+  },
+  ordersLabel: { ...wrapText, flex: 1, fontSize: 16, fontWeight: '600', color: colors.ink },
+  ordersArrow: { fontSize: 20, fontWeight: '600', color: colors.ink },
   tabs: { flexDirection: 'row', backgroundColor: colors.soft, padding: 4, borderRadius: 14 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 11, padding: 4 },
   selected: { backgroundColor: colors.card },

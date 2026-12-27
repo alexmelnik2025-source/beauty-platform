@@ -1,12 +1,17 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { AppException, notFound } from '../common/app-exception';
+import { isDeepStrictEqual } from 'node:util';
+import { lockStaff } from '../booking/appointment-writer';
+import { isWriteConflict } from '../common/serializable';
+import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { LocationAccessService } from '../organizations/location-access.service';
+import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CatalogService } from './catalog.service';
 import type { CreateTimeOffInput, OverrideInput, WeeklyHoursInput } from './scheduling.schemas';
-import { formatClock, instantToLocal, localToday, parseLocalDateTime } from './time';
+import { BUSY_STATUSES } from './slots';
+import { addDays, formatClock, instantToLocal, localToday, parseLocalDateTime } from './time';
 import type { TimeOffResponse, WorkingHoursResponse } from './scheduling.responses';
 
 export type { TimeOffResponse, WorkingHoursResponse } from './scheduling.responses';
@@ -22,6 +27,21 @@ const toInterval = (row: { startMinute: number; endMinute: number }): IntervalRe
 
 const dateValue = (date: string): Date => new Date(`${date}T00:00:00.000Z`);
 const dateString = (date: Date): string => date.toISOString().slice(0, 10);
+
+const hoursConflict = () =>
+  new AppException(
+    HttpStatus.CONFLICT,
+    'VERSION_CONFLICT',
+    'Working hours changed. Reload before saving.',
+  );
+
+const intervalRow = (i: OverrideInput['intervals'][number]) => ({
+  startMinute: i.start,
+  endMinute: i.end,
+});
+
+const weeklyRows = (days: WeeklyHoursInput['days']) =>
+  days.flatMap(({ weekday, intervals }) => intervals.map((i) => ({ weekday, ...intervalRow(i) })));
 
 @Injectable()
 export class ScheduleService {
@@ -66,6 +86,17 @@ export class ScheduleService {
     };
   }
 
+  // Concurrent delete-and-insert replacements can otherwise leave a mix of both templates.
+  // Never retry the losing edit automatically: it would overwrite the winner.
+  private async changeHours(write: (tx: Prisma.TransactionClient) => Promise<void>): Promise<void> {
+    try {
+      await this.prisma.$transaction(write, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      if (isWriteConflict(error)) throw hoursConflict();
+      throw error;
+    }
+  }
+
   /** Replaces the whole weekly template. Existing appointments are never removed by this. */
   async setWeeklyHours(
     m: MembershipContext,
@@ -76,17 +107,22 @@ export class ScheduleService {
   ): Promise<WorkingHoursResponse> {
     await this.access.writable(m, locationId, 'manageTeam');
     await this.catalog.findStaff(locationId, staffId);
-    const rows = input.days.flatMap((day) =>
-      day.intervals.map((i) => ({
-        staffId,
-        weekday: day.weekday,
-        startMinute: i.start,
-        endMinute: i.end,
-      })),
-    );
-    await this.prisma.$transaction(async (tx) => {
+    await this.changeHours(async (tx) => {
+      if (input.expectedHours) {
+        const current = await tx.workingHours.findMany({
+          where: { staffId },
+          select: { weekday: true, startMinute: true, endMinute: true },
+          orderBy: [{ weekday: 'asc' }, { startMinute: 'asc' }],
+        });
+        const expected = weeklyRows(input.expectedHours).sort(
+          (a, b) => a.weekday - b.weekday || a.startMinute - b.startMinute,
+        );
+        if (!isDeepStrictEqual(current, expected)) throw hoursConflict();
+      }
       await tx.workingHours.deleteMany({ where: { staffId } });
-      await tx.workingHours.createMany({ data: rows });
+      await tx.workingHours.createMany({
+        data: weeklyRows(input.days).map((row) => ({ staffId, ...row })),
+      });
       await this.audit.record(
         {
           organizationId: m.organizationId,
@@ -112,15 +148,22 @@ export class ScheduleService {
   ): Promise<WorkingHoursResponse> {
     await this.access.writable(m, locationId, 'manageTeam');
     await this.catalog.findStaff(locationId, staffId);
-    await this.prisma.$transaction(async (tx) => {
-      await tx.workingHoursOverride.deleteMany({ where: { staffId, date: dateValue(date) } });
+    await this.changeHours(async (tx) => {
+      const where = { staffId, date: dateValue(date) };
+      if (input.expectedHours) {
+        const current = await tx.workingHoursOverride.findMany({
+          where,
+          select: { startMinute: true, endMinute: true },
+          orderBy: { startMinute: 'asc' },
+        });
+        const expected = input.expectedHours
+          .map(intervalRow)
+          .sort((a, b) => a.startMinute - b.startMinute);
+        if (!isDeepStrictEqual(current, expected)) throw hoursConflict();
+      }
+      await tx.workingHoursOverride.deleteMany({ where });
       await tx.workingHoursOverride.createMany({
-        data: input.intervals.map((i) => ({
-          staffId,
-          date: dateValue(date),
-          startMinute: i.start,
-          endMinute: i.end,
-        })),
+        data: input.intervals.map((i) => ({ ...where, ...intervalRow(i) })),
       });
       await this.audit.record(
         {
@@ -146,7 +189,7 @@ export class ScheduleService {
   ): Promise<void> {
     await this.access.writable(m, locationId, 'manageTeam');
     await this.catalog.findStaff(locationId, staffId);
-    await this.prisma.$transaction(async (tx) => {
+    await this.changeHours(async (tx) => {
       const result = await tx.workingHoursOverride.deleteMany({
         where: { staffId, date: dateValue(date) },
       });
@@ -168,16 +211,22 @@ export class ScheduleService {
   /** Time off that has not ended yet. */
   async listTimeOff(
     m: MembershipContext,
+    userId: string,
     locationId: string,
     staffId: string,
   ): Promise<TimeOffResponse[]> {
     const location = await this.access.readable(m, locationId);
-    await this.catalog.findStaff(locationId, staffId);
+    const staff = await this.catalog.findStaff(locationId, staffId);
+    // The dates are for everyone; why a colleague is away — for them and whoever runs the team.
+    const mayReadNotes =
+      m.permissions.manageTeam || m.permissions.manageAllAppointments || staff.userId === userId;
     const rows = await this.prisma.timeOff.findMany({
       where: { staffId, endsAt: { gt: new Date() } },
       orderBy: { startsAt: 'asc' },
     });
-    return rows.map((row) => this.toTimeOff(row, location.timezone));
+    return rows.map((row) =>
+      this.toTimeOff(mayReadNotes ? row : { ...row, note: null }, location.timezone),
+    );
   }
 
   async addTimeOff(
@@ -188,7 +237,14 @@ export class ScheduleService {
     input: CreateTimeOffInput,
   ): Promise<TimeOffResponse> {
     const location = await this.access.writable(m, locationId, 'manageTeam');
-    await this.catalog.findStaff(locationId, staffId);
+    const staff = await this.catalog.findStaff(locationId, staffId);
+    if (
+      input.checkAppointments &&
+      !m.permissions.viewAllAppointments &&
+      staff.userId !== actorUserId
+    ) {
+      throw forbidden();
+    }
     const startsAt = parseLocalDateTime(input.start, location.timezone);
     const endsAt = parseLocalDateTime(input.end, location.timezone);
     if (startsAt === null || endsAt === null || endsAt <= startsAt) {
@@ -199,12 +255,39 @@ export class ScheduleService {
         [{ path: 'end', message: 'end must be a valid local time after start' }],
       );
     }
-    if (endsAt - startsAt > MAX_TIME_OFF_DAYS * 86_400_000) {
+    // Compare local calendar dates and clock times, even across a 23- or 25-hour day.
+    const start = instantToLocal(startsAt, location.timezone);
+    const end = instantToLocal(endsAt, location.timezone);
+    const lastDate = addDays(start.date, MAX_TIME_OFF_DAYS);
+    if (end.date > lastDate || (end.date === lastDate && end.minute > start.minute)) {
       throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Time off is too long', [
         { path: 'end', message: `at most ${MAX_TIME_OFF_DAYS} days` },
       ]);
     }
     const row = await this.prisma.$transaction(async (tx) => {
+      if (input.checkAppointments) {
+        await lockStaff(tx, staffId);
+        const affectedVisits = await tx.appointment.findMany({
+          where: {
+            locationId,
+            staffId,
+            status: { in: BUSY_STATUSES },
+            startAt: { lt: new Date(endsAt) },
+            blockedUntil: { gt: new Date(startsAt) },
+          },
+          select: { startAt: true, endAt: true },
+          orderBy: { startAt: 'asc' },
+        });
+        if (affectedVisits.length) {
+          throw new AppException(
+            HttpStatus.CONFLICT,
+            'APPOINTMENTS_IN_THE_WAY',
+            'Time off overlaps existing visits.',
+            undefined,
+            { affectedCount: affectedVisits.length, affectedVisits },
+          );
+        }
+      }
       const created = await tx.timeOff.create({
         data: { staffId, startsAt: new Date(startsAt), endsAt: new Date(endsAt), note: input.note },
       });

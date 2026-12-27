@@ -1,4 +1,5 @@
 import { KeyboardSafe } from './KeyboardSafe';
+import { wrapText } from './screens/profile/text';
 import {
   Children,
   createContext,
@@ -90,7 +91,7 @@ export const switchTouchTarget = Platform.select({
   default: { minHeight: 44, minWidth: 44 },
 });
 
-// Only the Market root's back button receives the route's back action.
+// Only the Market root receives the route's back action.
 export const MarketRootContext = createContext<{
   back: () => void;
   setMounted: (mounted: boolean) => void;
@@ -103,6 +104,12 @@ function useMarketRootButton(action: () => void) {
     mark?.(true);
     return () => mark?.(false);
   }, [mark]);
+}
+
+/** Marks the Market root for the tab swipe when the screen shows no back button. */
+export function MarketRootMark({ back }: { back: () => void }) {
+  useMarketRootButton(back);
+  return null;
 }
 
 export function Button(props: {
@@ -166,6 +173,8 @@ export function Chip(props: {
   a11yLabel?: string;
   pressed: boolean;
   compact?: boolean;
+  /** Normal text with narrower sides, for a row where several must fit. */
+  tight?: boolean;
   expanded?: boolean;
   disabled?: boolean;
   onPress: () => void;
@@ -186,6 +195,7 @@ export function Chip(props: {
       style={[
         styles.chip,
         props.compact && styles.compactChip,
+        props.tight && styles.tightChip,
         props.pressed && styles.chipOn,
         props.disabled && { opacity: 0.6 },
       ]}
@@ -219,9 +229,13 @@ export function FieldInput({ error, style, ...props }: TextInputProps & { error?
   );
 }
 
-export function Heading({ children }: { children: ReactNode }) {
+export function Heading({ children, centered }: { children: ReactNode; centered?: boolean }) {
   return (
-    <Text role="heading" aria-level={1} style={styles.heading}>
+    <Text
+      role="heading"
+      aria-level={1}
+      style={[styles.heading, centered && { maxWidth: '100%', textAlign: 'center' }]}
+    >
       {children}
     </Text>
   );
@@ -276,6 +290,8 @@ export function LoadingCards({ label }: { label: string }) {
       // Let the stable parent keep the gesture if data replaces these cards mid-swipe.
       pointerEvents="none"
       accessibilityLabel={label}
+      accessible
+      aria-busy={true}
       accessibilityRole="progressbar"
       accessibilityState={{ busy: true }}
       style={{ gap: 8 }}
@@ -335,11 +351,12 @@ const styles = StyleSheet.create({
   },
   compactChip: { paddingHorizontal: 7, paddingVertical: 4 },
   compactChipText: { fontSize: 12 },
+  tightChip: { paddingHorizontal: 9 },
   invalid: { borderColor: colors.danger, borderWidth: 1 },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   heading: { fontSize: 26, fontWeight: '700', color: colors.ink },
-  error: { color: colors.danger, fontSize: 15 },
+  error: { ...wrapText, color: colors.danger, fontSize: 15 },
   card: {
     backgroundColor: colors.card,
     borderRadius: 14,

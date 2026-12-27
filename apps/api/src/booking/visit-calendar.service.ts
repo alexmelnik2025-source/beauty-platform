@@ -6,12 +6,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
 import { renderCalendarEvent } from './booking-templates';
 import { buildIcs } from './ics';
+import { manageLinkExpiry } from './manage-link';
 
 /** The client's calendar reminds them an hour before the visit. */
 const ALARM_MINUTES_BEFORE = 60;
-/** Like the manage links in the emails: valid until a week after the visit. */
-const LINK_DAYS_AFTER_VISIT = 7;
-const DAY_MS = 86_400_000;
 /** Task 617: a link to an older visit still opens, but only for an hour. */
 const LINK_MIN_HOURS = 1;
 const HOUR_MS = 3_600_000;
@@ -43,6 +41,7 @@ export class VisitCalendarService {
         customer: { email },
         status: { notIn: ['held', 'expired'] },
       },
+      include: { location: { select: { timezone: true } } },
     });
     if (!appointment) throw notFound('Appointment');
     const token = generateToken();
@@ -52,7 +51,7 @@ export class VisitCalendarService {
         tokenHash: hashToken(token),
         expiresAt: new Date(
           Math.max(
-            appointment.startAt.getTime() + LINK_DAYS_AFTER_VISIT * DAY_MS,
+            manageLinkExpiry(appointment.startAt, appointment.location.timezone).getTime(),
             Date.now() + LINK_MIN_HOURS * HOUR_MS,
           ),
         ),

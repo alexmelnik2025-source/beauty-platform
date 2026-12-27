@@ -9,6 +9,7 @@ export const alertSettingsWords = {
     after: 'Przypomnij po',
     hours: '{n} godz.',
     lowStock: 'Kończy się produkt (próg ustawiasz przy produkcie)',
+    shopOrders: 'Nowe zamówienie w sklepie i zamówienie anulowane przez klienta',
     syncFailure: 'Synchronizacja z Base nie działa 2 razy z rzędu (właściciel, także e-mail)',
     monthlySummary:
       'Podsumowanie miesiąca 1. dnia o 9:00 — przychód, wypłaty, nieobecności (właściciel, także e-mail)',
@@ -31,6 +32,7 @@ export const alertSettingsWords = {
     after: 'Remind after',
     hours: '{n} h',
     lowStock: 'A product is running low (set the level on the product)',
+    shopOrders: 'A new shop order, and an order cancelled by the client',
     syncFailure: 'Sync with Base failed twice in a row (owner, also by e-mail)',
     monthlySummary:
       'Summary of the month on the 1st at 9:00 — revenue, payouts, no-shows (owner, also by e-mail)',
@@ -53,6 +55,7 @@ export const alertSettingsWords = {
     after: 'Нагадати через',
     hours: '{n} год.',
     lowStock: 'Закінчується товар (поріг задається в товарі)',
+    shopOrders: 'Нове замовлення в магазині та замовлення, скасоване клієнтом',
     syncFailure: 'Синхронізація з Base не вдалася 2 рази поспіль (власник, також e-mail)',
     monthlySummary:
       'Підсумки місяця 1-го числа о 9:00 — виручка, виплати, неявки (власник, також e-mail)',
@@ -75,6 +78,7 @@ export const alertSettingsWords = {
     after: 'Напомнить через',
     hours: '{n} ч.',
     lowStock: 'Заканчивается товар (порог задаётся в товаре)',
+    shopOrders: 'Новый заказ в магазине и заказ, отменённый клиентом',
     syncFailure: 'Синхронизация с Base не удалась 2 раза подряд (владелец, также e-mail)',
     monthlySummary:
       'Итоги месяца 1-го числа в 9:00 — выручка, выплаты, неявки (владелец, также e-mail)',

@@ -26,6 +26,7 @@ export function PaymentMethodPicker({
       </span>
       <span
         className="seg seg--wide"
+        style={{ flexWrap: 'wrap' }}
         role="group"
         aria-labelledby={labelId}
         data-testid="payment-method"
@@ -33,6 +34,7 @@ export function PaymentMethodPicker({
         {PAYMENT_METHODS.map((method) => (
           <button
             key={method}
+            style={{ flexBasis: 'auto', overflowWrap: 'anywhere' }}
             type="button"
             aria-pressed={value === method}
             disabled={disabled}

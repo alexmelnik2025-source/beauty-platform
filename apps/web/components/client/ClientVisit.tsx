@@ -3,7 +3,7 @@
 import type { StoreLinks } from '@/lib/install-banner';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { ClientAppointment, VisitCoupons } from '@/lib/types';
@@ -16,8 +16,10 @@ import { bookAgainHref, SignIn } from './ClientVisits';
 /** One visit in the "My visits" app: move, cancel, coupons, book again. */
 export function ClientVisit({ id, stores }: { id: string; stores: StoreLinks }) {
   const { t, locale } = useI18n();
+  const [revision, setRevision] = useState(0);
   return (
     <AppointmentManager<ClientAppointment>
+      key={revision}
       stores={stores}
       endpoint={`/v1/client/appointments/${id}`}
       title={t.visits.title}
@@ -41,6 +43,13 @@ export function ClientVisit({ id, stores }: { id: string; stores: StoreLinks }) 
         return (
           <>
             {a.status === 'completed' ? <MyMasterPicks key={a.id} id={a.id} /> : null}
+            {a.status === 'confirmed' ? (
+              <CheckCancellation
+                id={a.id}
+                onCancelled={update}
+                onExpired={() => setRevision((n) => n + 1)}
+              />
+            ) : null}
             <VisitCouponsPicker appointment={a} onChanged={update} />
             {href ? (
               <Link className="btn btn--quiet btn--block" href={href}>
@@ -175,4 +184,42 @@ function VisitCouponsPicker({
       ) : null}
     </section>
   );
+}
+
+// Only replace a confirmed visit on cancellation. A background read must not undo local changes.
+function CheckCancellation({
+  id,
+  onCancelled,
+  onExpired,
+}: {
+  id: string;
+  onCancelled: (a: ClientAppointment) => void;
+  onExpired: () => void;
+}) {
+  useEffect(() => {
+    let live = true;
+    let pending = false;
+    async function check() {
+      if (pending || document.hidden) return;
+      pending = true;
+      try {
+        const visit = await api<ClientAppointment>('/v1/client/appointments/' + id, {
+          auth: false,
+        });
+        if (live && visit.status === 'cancelled') onCancelled(visit);
+      } catch (err) {
+        if (live && err instanceof ApiError && err.status === 401) onExpired();
+      } finally {
+        pending = false;
+      }
+    }
+    const timer = setInterval(check, 60000);
+    window.addEventListener('focus', check);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', check);
+    };
+  }, [id, onCancelled, onExpired]);
+  return null;
 }

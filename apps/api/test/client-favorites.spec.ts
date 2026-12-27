@@ -129,6 +129,45 @@ describe('client app: favourite salons', () => {
     await ctx.http().delete('/v1/client/favorites/no-such-salon').set(anna).expect(204);
   });
 
+  it('accepts concurrent taps on the same favourite only once', async () => {
+    const anna = await signIn(ANNA);
+    const add = () => ctx.http().put(`/v1/client/favorites/${first.slug}`).set(anna);
+    const results = await Promise.all([add(), add()]);
+    expect(results.map((r) => r.status)).toEqual([204, 204]);
+    expect((await list(anna)).body.items).toHaveLength(1);
+  });
+
+  it('admits only one of two simultaneous additions to the last free slot', async () => {
+    const anna = await signIn(ANNA);
+    const { id: personId } = await ctx.prisma.person.findUniqueOrThrow({ where: { email: ANNA } });
+    const { organizationId } = await ctx.prisma.location.findUniqueOrThrow({
+      where: { slug: first.slug },
+    });
+    const saved = await ctx.prisma.location.createManyAndReturn({
+      data: Array.from({ length: 99 }, (_, i) => ({
+        organizationId,
+        name: 'Saved salon',
+        slug: `saved-${i}`,
+        country: 'PL',
+        city: 'Warszawa',
+        addressLine: 'Test 1',
+        postalCode: '00-001',
+      })),
+      select: { id: true },
+    });
+    await ctx.prisma.clientFavorite.createMany({
+      data: saved.map(({ id }) => ({ personId, locationId: id })),
+    });
+    const results = await Promise.all(
+      [first, second].map((salon) =>
+        ctx.http().put(`/v1/client/favorites/${salon.slug}`).set(anna),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([204, 409]);
+    expectError(results.find((r) => r.status === 409)!.body, 'TOO_MANY_FAVORITES');
+    expect(await ctx.prisma.clientFavorite.count({ where: { personId } })).toBe(100);
+  });
+
   it('adding twice keeps one entry with the first date', async () => {
     const anna = await signIn(ANNA);
     await ctx.http().put(`/v1/client/favorites/${first.slug}`).set(anna).expect(204);

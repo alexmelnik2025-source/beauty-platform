@@ -1,6 +1,7 @@
-import { openClientTab } from './client-tabs';
+import { openClientTab, openVisitWishes } from './client-tabs';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
+import { visitCardWords } from '../../mobile-client/src/screens/visitCardWords';
 import { serveApp } from './mobile-app';
 
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true, locale: 'pl-PL' });
@@ -132,7 +133,6 @@ test('booking keeps the failed upload and wishes, and retries only the missing p
   await button(w.drink.tea).click();
   await expect(page.getByRole('heading', { name: pl.book.summary })).toBeVisible();
   await button(pl.book.back).click();
-  await button(pl.book.back).click();
   await button(w.photosQ).click();
   const photos = page.getByRole('region', { name: w.photosQ });
   const chooser = page.waitForEvent('filechooser');
@@ -188,7 +188,6 @@ test('booking keeps the failed upload and wishes, and retries only the missing p
   await expect(photos.getByRole('button', { name: /^Usuń:/ })).toHaveCount(2);
   expect(await paths()).toEqual([items[0]!.url, items[2]!.url]);
   expect(deletes).toBe(2);
-  await button(pl.book.next).click();
   await expect(button(w.bookingMood.quiet)).toHaveAttribute('aria-pressed', 'true');
   await expect(button(w.drink.tea)).toHaveAttribute('aria-pressed', 'true');
   await expect(note).toHaveValue('Wrażliwa skóra');
@@ -284,13 +283,19 @@ test('a visit recovers from a stalled list, broken thumbnail and lost delete res
   await retry.click();
   await expect(photos.getByRole('img', { name: 'Twoje zdjęcie 1' })).toBeVisible();
   await expect(photos.getByRole('alert')).toHaveCount(0);
+  await openVisitWishes(page);
   const checkWishes = await chooseWishes(page);
-  await page.getByRole('button', { name: w.save }).click();
+  await page.getByRole('button', { name: visitCardWords.pl.save, exact: true }).click();
   await expect(page.getByText(pl.error.network, { exact: true })).toBeVisible();
   await checkWishes();
   await page.getByRole('button', { name: pl.retry }).click();
   await expect(page.getByText(w.saved, { exact: true })).toBeVisible();
+  await openVisitWishes(page);
   await checkWishes();
+  await page.getByRole('button', { name: pl.visit.back, exact: true }).click();
+  // Back on the visit the photos are read again, and the thumbnail is still broken.
+  await expect(photos.getByRole('alert')).toHaveText(pl.error.network);
+  await retry.click();
   await photos.getByRole('button', { name: 'Usuń: Twoje zdjęcie 1' }).click();
   await expect(photos.getByRole('alert')).toHaveText(pl.error.network);
   await expect(photos.getByRole('img', { name: 'Twoje zdjęcie 1' })).toBeVisible();

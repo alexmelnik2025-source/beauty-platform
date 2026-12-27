@@ -4,12 +4,15 @@ import { ApiError, type BusinessApi, type Locale, type VisitVoucherPayments } fr
 import { screenRead } from '../network';
 import { formatPrice } from '../day';
 import { useFormDraft } from '../formDrafts';
+import { pendingRequest, type PendingRequest } from '../guard';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors, ErrorText } from '../ui';
 import {
   type VoucherPaymentAttempt,
   hasNewVoucherPayment,
+  isVoucherPaymentListed,
   printedCode,
+  uncertainVoucherWrite,
   visitVoucherAmount,
   visitVoucherLeft,
   voucherAmount,
@@ -20,7 +23,8 @@ import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 import { PendingVisitWrites, VisitReadError } from './VisitCouponsSection';
 
-type UnconfirmedPayment = VoucherPaymentAttempt & { clearDraft: () => void };
+/** Kept with its key until the visit's list shows the payment: a retry never takes money twice. */
+type UnconfirmedPayment = VoucherPaymentAttempt & PendingRequest & { clearDraft: () => void };
 const unconfirmedPayments = new WeakMap<SalonChoice, Map<string, UnconfirmedPayment>>();
 const voucherCache = new SalonReadCache<VisitVoucherPayments>();
 export function invalidateVisitVoucherPayments(salon: SalonChoice) {
@@ -39,6 +43,12 @@ interface Props {
   /** The visit price after discounts; null when the price is hidden. */
   toPayGrosze: number | null;
   serviceName: string;
+  /** The button that opens the form (default: "does the client pay with a voucher?"). */
+  openLabel?: string;
+  /** What vouchers have already paid for this visit. */
+  onTotal?: (grosze: number) => void;
+  /** Whether the form is open. */
+  onOpen?: (open: boolean) => void;
 }
 
 /**
@@ -69,7 +79,13 @@ function VoucherPayments(props: Props) {
   const { api, t, salon, appointmentId } = props;
   const v = t.vouchers;
   const [payments, setPayments] = useState<VisitVoucherPayments | null>(null);
+  const { onTotal } = props;
+  useEffect(() => {
+    if (payments) onTotal?.(payments.totalGrosze);
+  }, [payments, onTotal]);
   const [open, setOpen] = useState(false);
+  const { onOpen } = props;
+  useEffect(() => onOpen?.(open), [open, onOpen]);
   const [draft, setDraft, clearSubmittedDraft] = useFormDraft(
     `visitVoucher.${appointmentId}.payment`,
     emptyDraft,
@@ -111,7 +127,7 @@ function VoucherPayments(props: Props) {
           setOpen(false);
           setError(null);
         }
-        attempts?.delete(appointmentId);
+        if (attempt && isVoucherPaymentListed(data, attempt)) attempts?.delete(appointmentId);
         setPayments(data);
         setLoadFailure(null);
       } catch (cause) {
@@ -144,6 +160,7 @@ function VoucherPayments(props: Props) {
       }
     }
     let field: 'code' | 'amount' = 'code';
+    let uncertain = false;
     submitting.current = true;
     setBusy(true);
     try {
@@ -159,6 +176,24 @@ function VoucherPayments(props: Props) {
         lookup.abort();
       });
       if (signal.aborted) return;
+      const attempts = unconfirmedPayments.get(salon) ?? new Map<string, UnconfirmedPayment>();
+      unconfirmedPayments.set(salon, attempts);
+      const previous = attempts.get(appointmentId);
+      if (
+        previous?.voucherId === found.voucher.id &&
+        previous.amountGrosze === grosze &&
+        (found.uses ?? []).some(
+          (use) =>
+            use.appointmentId === appointmentId &&
+            use.amountGrosze === grosze &&
+            !previous.priorUseIds.has(use.id),
+        )
+      ) {
+        // The unanswered payment went through: show it instead of paying again.
+        voucherCache.clear(salon);
+        await load(signal);
+        return;
+      }
       if (found.voucher.status === 'used') {
         setError({ field: 'code', text: v.statusUsed });
         return;
@@ -181,6 +216,7 @@ function VoucherPayments(props: Props) {
         });
         return;
       }
+      const sent = pendingRequest(previous, 'visit-voucher', [found.voucher.id, grosze]);
       const next = await pendingVoucherWrites.track(
         salon,
         appointmentId,
@@ -192,29 +228,28 @@ function VoucherPayments(props: Props) {
             grosze,
             props.serviceName,
             appointmentId,
+            sent.key,
           )
           .then((result) => {
+            attempts.delete(appointmentId);
             clearSubmittedDraft();
             return result;
           })
           .catch((cause: unknown) => {
             // A truncated success receipt still represents a possibly committed payment.
-            if (
-              !(cause instanceof ApiError) ||
-              cause.status < 400 ||
-              cause.status === 408 ||
-              cause.status >= 500
-            ) {
-              const attempts =
-                unconfirmedPayments.get(salon) ?? new Map<string, UnconfirmedPayment>();
+            uncertain = uncertainVoucherWrite(cause);
+            if (uncertain) {
               attempts.set(appointmentId, {
+                ...sent,
                 voucherId: found.voucher.id,
                 amountGrosze: grosze,
-                priorUseIds: new Set((found.uses ?? payments?.payments ?? []).map((use) => use.id)),
+                priorUseIds:
+                  previous?.key === sent.key
+                    ? previous.priorUseIds
+                    : new Set((found.uses ?? payments?.payments ?? []).map((use) => use.id)),
                 clearDraft: clearSubmittedDraft,
               });
-              unconfirmedPayments.set(salon, attempts);
-            }
+            } else attempts.delete(appointmentId);
             throw cause;
           })
           .finally(() => voucherCache.clear(salon)),
@@ -235,7 +270,7 @@ function VoucherPayments(props: Props) {
       )
         setError({ field: 'code', text });
       else setError(text ? { field, text } : null);
-      if (unconfirmedPayments.get(salon)?.has(appointmentId)) await load(signal);
+      if (uncertain) await load(signal);
     } finally {
       submitting.current = false;
       if (!signal.aborted) setBusy(false);
@@ -328,7 +363,7 @@ function VoucherPayments(props: Props) {
       ) : (
         <Button
           kind="link"
-          label={v.visitOpen}
+          label={props.openLabel ?? v.visitOpen}
           expanded={false}
           disabled={busy}
           onPress={() => {

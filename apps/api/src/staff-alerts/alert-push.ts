@@ -1,8 +1,16 @@
 import type { Locale } from '../generated/prisma/client';
 import type { NotificationData } from '../common/system.responses';
+import { firstName, personField, pushBody, pushTitle, serviceField } from '../push/push-fit';
 import type { PushMessage } from '../push/push.sender';
-import { formatMoney } from '../common/currency';
-import { SETTLEMENT_WORDS, ALERT_WORDS, fill, MONTHLY_WORDS } from './staff-alert-texts';
+import { formatMoney, formatWholeMoney } from '../common/currency';
+import {
+  SETTLEMENT_WORDS,
+  ALERT_WORDS,
+  fill,
+  MONTHLY_WORDS,
+  ORDER_WORDS,
+  VOUCHER_ORDER_WORDS,
+} from './staff-alert-texts';
 
 /** The automation kinds (owner 08.12.2026); see NOTIFICATION_TYPES. */
 export const ALERT_TYPES = [
@@ -11,6 +19,9 @@ export const ALERT_TYPES = [
   'settlement.reminder',
   'shop.sync_failed',
   'shop.low_stock',
+  'shop.order_new',
+  'shop.order_cancelled',
+  'voucher.order_new',
   'appointment.awaiting_approval',
   'summary.monthly',
   'statement.monthly',
@@ -23,7 +34,7 @@ export function isAlertType(type: string): type is AlertType {
 
 /**
  * The push of an automation feed row, in the user's language. A tap opens the page the feed row
- * opens: the day in the calendar, the visit, the shop or its Base settings.
+ * opens: the day in the calendar, the visit, the shop, its orders or its Base settings.
  */
 export function alertPushMessage(
   locale: Locale,
@@ -41,12 +52,15 @@ export function alertPushMessage(
       const manager = shift?.kind === 'manager';
       const end = shift?.kind === 'end';
       const values = {
-        name: data.staffName ?? '',
         date: data.date ? data.date.slice(8) + '.' + data.date.slice(5, 7) : '',
         n: shift?.missing ?? 0,
       };
       return {
-        title: fill(manager ? words.manager : end ? words.end : words.remind, values),
+        title: pushTitle(
+          (name) =>
+            fill(manager ? words.manager : end ? words.end : words.remind, { ...values, name }),
+          data.staffName ?? '',
+        ),
         body: fill(
           manager ? words.cover : end || !shift?.missing ? words.review : words.missing,
           values,
@@ -57,17 +71,15 @@ export function alertPushMessage(
     }
     case 'summary.morning': {
       const s = data.summary;
-      const body = [
+      const body = pushBody([
         `${w.visits}: ${s?.visits ?? 0}`,
         // A specialist's own day lists the times; the salon's day — who works how much.
         data.staffName
           ? null
-          : (s?.byStaff ?? []).map((row) => `${row.staffName} ${row.visits}`).join(', '),
+          : { items: (s?.byStaff ?? []).map((row) => `${row.staffName} ${row.visits}`) },
         s?.newClients ? `${w.newClients}: ${s.newClients}` : null,
-        data.products?.length ? `${w.prepare}: ${data.products.join(', ')}` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ');
+        { label: w.prepare, items: data.products ?? [] },
+      ]);
       return {
         title: data.staffName ? w.morningMineTitle : w.morningTitle,
         body,
@@ -79,9 +91,14 @@ export function alertPushMessage(
       const visits = data.visits ?? [];
       return {
         title: fill(w.unclosedTitle, { count: visits.length }),
-        body: visits
-          .map((v) => [v.time, v.customerName, v.staffName].filter(Boolean).join(' '))
-          .join(' · '),
+        body: pushBody([
+          {
+            items: visits.map((v) =>
+              [v.time, firstName(v.customerName), v.staffName].filter(Boolean).join(' '),
+            ),
+            separator: ' · ',
+          },
+        ]),
         url: calendar,
         tag,
       };
@@ -89,20 +106,55 @@ export function alertPushMessage(
     case 'shop.sync_failed':
       return {
         title: w.syncFailedTitle,
-        body: fill(w.syncFailedBody, {
-          failures: data.failures ?? 2,
-          code: data.errorCode ?? '',
-        }),
+        body: pushBody([
+          fill(w.syncFailedBody, { failures: data.failures ?? 2, code: data.errorCode ?? '' }),
+        ]),
         url: `/${locale}/app/shop/settings`,
         tag: `${notification.type}:${data.locationId ?? ''}`,
       };
     case 'shop.low_stock':
       return {
-        title: fill(w.lowStockTitle, { name: data.productName ?? '' }),
+        title: pushTitle((name) => fill(w.lowStockTitle, { name }), data.productName ?? ''),
         body: fill(w.lowStockBody, { stock: data.stock ?? 0, threshold: data.threshold ?? 0 }),
         url: `/${locale}/app/shop`,
         tag: `${notification.type}:${data.productId ?? ''}`,
       };
+    case 'shop.order_new':
+    case 'shop.order_cancelled': {
+      const words = ORDER_WORDS[locale];
+      const order = data.order;
+      const pickup = order?.pickup;
+      return {
+        title: notification.type === 'shop.order_new' ? words.new : words.cancelled,
+        body: [
+          order?.number,
+          pickup
+            ? `${words.pickup}: ${pickup.date.slice(8)}.${pickup.date.slice(5, 7)} ${pickup.time}`
+            : words.shipping,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        url: `/${locale}/app/shop/orders`,
+        // A cancellation replaces the «new order» still on the screen.
+        tag: `shop.order:${order?.id ?? ''}`,
+      };
+    }
+    case 'voucher.order_new': {
+      const words = VOUCHER_ORDER_WORDS[locale];
+      const order = data.voucherOrder;
+      return {
+        title: words.title,
+        body: [
+          firstName(data.customerName),
+          order && formatWholeMoney(order.amountGrosze, order.currency, locale),
+          words.waiting,
+        ]
+          .filter(Boolean)
+          .join(', '),
+        url: `/${locale}/app/vouchers`,
+        tag: `voucher.order:${order?.id ?? ''}`,
+      };
+    }
     case 'summary.monthly': {
       const m = MONTHLY_WORDS[locale];
       const s = data.monthly;
@@ -136,15 +188,13 @@ export function alertPushMessage(
       const when = data.date ? `${data.date.slice(8, 10)}.${data.date.slice(5, 7)}` : '';
       return {
         title: w.approvalTitle,
-        body: [
+        body: pushBody([
           [when, data.time].filter(Boolean).join(' '),
-          data.customerName,
-          data.serviceName,
-          data.staffName,
+          firstName(data.customerName),
+          serviceField(data.serviceName),
+          personField(data.staffName),
           fill(w.approvalBody, { hours: data.waitingHours ?? 0 }),
-        ]
-          .filter(Boolean)
-          .join(' · '),
+        ]),
         url: `${calendar}${notification.appointmentId ? `${day ? '&' : '?'}visit=${notification.appointmentId}` : ''}`,
         tag: notification.appointmentId ?? tag,
       };

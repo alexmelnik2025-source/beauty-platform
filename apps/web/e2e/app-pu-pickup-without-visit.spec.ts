@@ -1,3 +1,4 @@
+import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { expect, test, type Locator } from '@playwright/test';
 import { auditBase, expectAuditTextFits, installAuditSession } from './audit-business';
 import { openClientTab } from './client-tabs';
@@ -132,18 +133,22 @@ for (const width of [320, 390]) {
         if (twoSalons) await button('Dodaj do koszyka: Olej PU, Salon B').click();
         await button(twoSalons ? 'Koszyk, 2' : 'Koszyk, 1').click();
         if (twoSalons)
-          await expect(page.getByRole('heading', { name: 'Sprzedawca · Salon B' })).toBeVisible();
+          await expect(page.getByRole('heading', { name: 'Salon B', exact: true })).toBeVisible();
         const seller = page
-          .getByRole('heading', { name: 'Sprzedawca · Studio DR' })
-          .locator('../..');
-        await seller.getByRole('button', { name: 'Kiedy odbiorę' }).click();
+          .getByRole('dialog')
+          .getByRole('heading', { name: 'Studio DR', exact: true })
+          .locator('../../..');
+        await seller.getByRole('button', { name: basketParts.pl.when }).click();
         await expect(
           page.getByText(/Zapisz się i odbierz|wymaga rezerwacji wizyty|potrzebna jest wizyta/),
         ).toHaveCount(0);
         await page.getByRole('button', { name: /12 sty/ }).click();
         await expect(button('10:00')).toBeVisible();
         await button('10:15').click();
-        const submit = seller.getByRole('button', { name: 'Zamów · odbiorę w punkcie' });
+        const submit = (twoSalons ? seller : page).getByRole('button', {
+          name: basketParts.pl.order,
+          exact: true,
+        });
         await expectAuditTextFits(submit);
         await submit.click();
         await expectAuditTextFits(
@@ -205,7 +210,8 @@ for (const width of [320, 390]) {
         await expect(desk.getByRole('button', { name: 'Wydaj · 1' })).toBeVisible();
         await expectAuditTextFits(desk.getByText('Maska PU', { exact: true }));
         await expectAuditTextFits(desk.getByText(/10:15 · /));
-        const card = desk.getByRole('button', { name: /#ABC12345/ });
+        // The action button names the order too; the card also carries the client.
+        const card = desk.getByRole('button', { name: /#ABC12345 · Anna/ });
         await card.click();
         await expectAuditTextFits(desk.getByText(/10:15 .*±15 min/));
         await desk.getByRole('button', { name: 'Gotowe do odbioru' }).click();
@@ -218,8 +224,10 @@ for (const width of [320, 390]) {
         await openClientTab(page, 'market');
         const tab = (n: number) =>
           page.getByRole('tab', { name: 'Zamówienia (' + n + ')', exact: true });
+        const entry = button('Zamówienia (1)');
+        await expectAuditTextFits(entry);
+        await entry.click();
         await expectAuditTextFits(tab(1));
-        await tab(1).click();
         await expectAuditTextFits(page.getByText('Aktywne', { exact: true }));
         const ready = page.getByRole('button', { name: /Studio DR.*Gotowe do odbioru/ });
         await expectAuditTextFits(ready);

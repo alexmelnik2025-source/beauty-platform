@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { basePreview, importSelected } from '../src/productImport';
+import { basePreview, importSelected, startProgress } from '../src/productImport';
 import { checkRequests } from './support/apiRequests';
 
 const root = '/v1/organizations/a%2Fb/locations/c%20d/shop/integrations';
@@ -135,4 +135,44 @@ it('stops after a failed batch without reporting success or retrying writes', as
     ),
   ).rejects.toThrow('lost');
   expect(fromBase).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the count of loaded products after a failed batch and retries only the rest', async () => {
+  const fromBase = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ...result,
+      created: 199,
+      skipped: [{ externalId: '0', reason: 'CATALOG_REVIEW' }],
+    })
+    .mockRejectedValueOnce(new Error('lost'))
+    // The lost batch was saved after all: the server renews those products.
+    .mockResolvedValueOnce({ ...result, created: 0, updated: 200 })
+    .mockResolvedValueOnce({ ...result, created: 103 });
+  const progress = startProgress(2);
+  const run = () =>
+    importSelected(
+      { fromFile: vi.fn(), fromBase, page: vi.fn(), preview: vi.fn() },
+      { feedId: null, unreadable: 2, products },
+      selected,
+      channels,
+      signal,
+      progress,
+    );
+  await expect(run()).rejects.toThrow('lost');
+  expect(progress.summary).toMatchObject({ loaded: 199, skipped: 3 });
+  const summary = await run();
+  const sent = fromBase.mock.calls.map(([items]) =>
+    (items as typeof baseItems).map((item) => item.externalId),
+  );
+  expect(sent[2]).toEqual(sent[1]);
+  expect([...sent[0]!, ...sent[2]!, ...sent[3]!]).toEqual([...selected]);
+  expect(summary).toEqual({
+    loaded: 502,
+    skipped: 3,
+    reasons: new Map([
+      ['unreadable', 2],
+      ['CATALOG_REVIEW', 1],
+    ]),
+  });
 });

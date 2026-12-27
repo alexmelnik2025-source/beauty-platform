@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type StaffAlertSettings } from '../api';
-import { submittedFieldsMatch } from '../messages';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
@@ -14,11 +13,26 @@ const switches = [
   'unclosedVisits',
   'awaitingApproval',
   'lowStock',
+  'shopOrders',
   'syncFailure',
   'monthlySummary',
   'masterStatement',
   'noShowRebookOffer',
 ] as const;
+
+function pendingChanges(
+  settings: StaffAlertSettings,
+  draft: Partial<StaffAlertSettings>,
+  edited = draft,
+  invalid: string[] = [],
+) {
+  const next = { ...draft };
+  for (const key of Object.keys(edited) as (keyof StaffAlertSettings)[]) {
+    // Corrections to rejected fields must be sent back for validation.
+    if (!invalid.includes(key) && next[key] === settings[key]) delete next[key];
+  }
+  return next;
+}
 
 export function StaffAlertSettingsSection({
   api,
@@ -51,10 +65,11 @@ export function StaffAlertSettingsSection({
       setSettings(current);
       setNeedsRefresh(false);
       if (settings) {
-        const matches = submittedFieldsMatch(current, changes);
+        const pending = pendingChanges(current, changes);
+        setChanges(pending);
+        const matches = Object.keys(pending).length === 0;
         setConflict(!matches);
         if (matches) {
-          setChanges({});
           setSaved(true);
         }
       }
@@ -78,7 +93,7 @@ export function StaffAlertSettingsSection({
       if (patch.awaitingApproval === false && invalid.includes('awaitingApprovalHours')) {
         delete next.awaitingApprovalHours;
       }
-      return next;
+      return settings ? pendingChanges(settings, next, patch, invalid) : next;
     });
     setError('');
     setConflict(false);
@@ -230,7 +245,7 @@ export function StaffAlertSettingsSection({
                     choices(
                       'awaitingApprovalHours',
                       words.after,
-                      [1, 2, 3, 4, 6, 8, 12, 24],
+                      [1, 2, 3, 4, 6, 8, 12, 24, settings.awaitingApprovalHours],
                       form.awaitingApprovalHours,
                       (v) => words.hours.replace('{n}', String(v)),
                       (v) => edit({ awaitingApprovalHours: v }),
@@ -243,7 +258,7 @@ export function StaffAlertSettingsSection({
               {choices(
                 'tillDifferenceGrosze',
                 words.tillDifference,
-                [5, 10, 20, 50, 100],
+                [5, 10, 20, 50, 100, settings.tillDifferenceGrosze / 100],
                 form.tillDifferenceGrosze / 100,
                 (v) => words.tillDifferenceValue.replace('{amount}', String(v)),
                 (v) => edit({ tillDifferenceGrosze: Math.round(v * 100) }),

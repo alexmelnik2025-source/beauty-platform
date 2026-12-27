@@ -22,6 +22,7 @@ export function offerRows(card: ShopProduct, country?: string): StockItem[] {
 }
 
 export type Filters = MarketSelection & {
+  salonName?: string;
   available?: boolean;
   currency?: string;
   min?: number;

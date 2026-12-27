@@ -136,10 +136,11 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 8,
   },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { flex: 1, fontSize: 18, fontWeight: '700', color: colors.ink },
+  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  title: { flexGrow: 1, maxWidth: '100%', fontSize: 18, fontWeight: '700', color: colors.ink },
   label: { fontSize: 16, color: colors.ink },
   input: {
+    minWidth: 0,
     minHeight: 44,
     fontSize: 16,
     color: colors.ink,

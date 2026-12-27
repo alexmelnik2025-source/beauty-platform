@@ -50,6 +50,7 @@ type Ids = Record<
   | 'photoId'
   | 'drinkId'
   | 'rewardId'
+  | 'promoId'
   | 'couponId'
   | 'entryId'
   | 'reviewId'
@@ -163,15 +164,31 @@ function validBody(route: Route): object {
   if (p.endsWith('/appointments/:appointmentId/approve')) return { version: 1 };
   if (p.endsWith('/appointments/:appointmentId/payment')) return { version: 1, paid: true };
   if (p.endsWith('/appointments/:appointmentId/tip')) return { version: 1, tipGrosze: 1000 };
+  if (p.endsWith('/appointments/:appointmentId/payment-note')) return { paymentNote: 'x' };
   if (p.endsWith('/reports/settlement/reminder'))
     return { date: DATE, staffId: currentIds?.staffId, action: 'unlock' };
   if (p.endsWith('/reports/settlement'))
     return { date: DATE, staffId: currentIds?.staffId, snapshot: '0'.repeat(64) };
   if (p.endsWith('/reports/till-close')) return { date: DATE, countedCashGrosze: 1000 };
+  if (p.endsWith('/reports/vat-settings')) return { vatPayer: false };
+  if (p.endsWith('/reports/commissions'))
+    return {
+      rule: { commissionPercent: 99 },
+      staff: [{ staffId: currentIds?.staffId, before: { commissionPercent: null } }],
+    };
   if (p.endsWith('/reports/commissions/:staffId')) return { commissionPercent: 99 };
   if (p.endsWith('/appointments/:appointmentId/picks'))
     return { marketOfferIds: [currentIds?.marketOfferId] };
   if (p.endsWith('/appointments/:appointmentId/used-products/:productId')) return { used: true };
+  if (p.endsWith('/counter-sales/:saleId/cancel')) return {};
+  if (p.endsWith('/counter-sales')) {
+    return {
+      items: [
+        { productId: currentIds?.productId, quantity: 1, unitPriceGrosze: 1, available: null },
+      ],
+      paymentMethod: 'cash',
+    };
+  }
   if (p.endsWith('/appointments/:appointmentId/products/:saleId')) return { saleStaffId: null };
   if (p.endsWith('/appointments/:appointmentId/products')) {
     return { productId: currentIds?.productId };
@@ -180,6 +197,9 @@ function validBody(route: Route): object {
   if (p.endsWith('/gift-vouchers/:voucherId/cancel')) return {};
   if (p.endsWith('/gift-vouchers/:voucherId/uses/:useId/undo')) return {};
   if (p.endsWith('/gift-vouchers/:voucherId')) return { recipient: 'Jan' };
+  if (p.endsWith('/gift-voucher-orders/:orderId/pay')) return { paymentMethod: 'cash' };
+  if (p.endsWith('/gift-voucher-settings'))
+    return { enabled: true, presetsGrosze: [100], minGrosze: 100, maxGrosze: 100 };
   if (p.endsWith('/gift-vouchers')) return { amountGrosze: 10000 };
   if (p.endsWith('/products/stocktake')) {
     return { counts: [{ productId: currentIds?.productId, quantity: 7 }] };
@@ -227,6 +247,8 @@ function validBody(route: Route): object {
       marketplaceEnabled: true,
     };
   }
+  if (p.endsWith('/loyalty/referral'))
+    return { version: 0, enabled: false, friendPercent: 90, rewardGrosze: 99900 };
   if (p.endsWith('/staff/:staffId/languages')) return { languages: ['pl'] };
   if (p.endsWith('/loyalty/tiers')) {
     return {
@@ -249,6 +271,7 @@ function validBody(route: Route): object {
   if (p.endsWith('/notification-preview')) return { kind: 'days' };
   if (p.endsWith('/review-settings')) return { version: 0, enabled: true, requestHours: 2 };
   if (p.endsWith('/staff-alert-settings')) return { version: 0, morningSummary: false };
+  if (p.endsWith('/my-analysis/goal')) return { version: 0, amountGrosze: 800_000 };
   if (p.endsWith('/rebook-offer')) return {};
   if (p.endsWith('/till-check/card')) return { date: DATE, countedCardGrosze: 100 };
   if (p.endsWith('/reviews/:reviewId/reply')) return { text: 'Hacked' };
@@ -266,6 +289,16 @@ function validBody(route: Route): object {
     };
   }
   if (p.endsWith('/services/:serviceId/staff-durations')) return { durations: [] };
+  if (p.endsWith('/promo-codes/:promoId/stop')) return { version: 1 };
+  if (p.endsWith('/promo-codes') || p.endsWith('/promo-codes/:promoId'))
+    return {
+      code: 'HACK',
+      percent: 100,
+      amountGrosze: null,
+      serviceIds: [],
+      validUntil: null,
+      ...(route.method === 'put' ? { version: 1 } : {}),
+    };
   if (p.endsWith('/happy-hours')) {
     return { rules: [{ weekdays: [1], start: '10:00', end: '12:00', discountPercent: 50 }] };
   }
@@ -311,7 +344,10 @@ function urlFor(route: Route, ids: Ids): string {
     path.endsWith('/till-close') ||
     path.endsWith('/reports/settlement') ||
     path.endsWith('/reports/day-summary') ||
-    path.endsWith('/till-check')
+    path.endsWith('/reports/day-net') ||
+    path.endsWith('/reports/day-report') ||
+    path.endsWith('/till-check') ||
+    path.endsWith('/day-sales')
   )
     return `${path}?date=${DATE}`;
   if (path.endsWith('/my-statement')) return `${path}?month=2027-01`;
@@ -502,7 +538,7 @@ async function seedLocation(
     .put(`${staffUrl}/photo`)
     .set(user.auth)
     .set('Content-Type', 'image/png')
-    .send(PNG)
+    .send(await sampleImage('png'))
     .expect(200);
   await ctx
     .http()
@@ -691,7 +727,25 @@ async function seedLocation(
     .set(user.auth)
     .send({ country: 'PL', lotId: lot.id, version: 0, dossier })
     .expect(201);
+  const promo = await ctx.prisma.promoCode.create({
+    data: { locationId: org.locationId, code: 'ZIMA20', percent: 20, serviceIds: [] },
+  });
+  // A voucher ordered in the client app. It shares the id of the shop order: another table, and
+  // both addresses have :orderId.
+  await ctx.prisma.giftVoucherOrder.create({
+    data: {
+      id: order.id,
+      locationId: org.locationId,
+      number: 4821,
+      amountGrosze: 10000,
+      buyerName: 'Jan',
+      gift: false,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    },
+  });
+  await ctx.prisma.giftVoucherSettings.create({ data: { locationId: org.locationId } });
   return {
+    promoId: promo.id,
     orgId: org.orgId,
     sellerId: seller.id,
     lotId: lot.id,
@@ -739,6 +793,7 @@ async function snapshotOf(ids: Ids) {
       include: { locations: true, profile: true, countries: true },
     }),
     location: await ctx.prisma.location.findUnique({ where: { id: ids.locationId } }),
+    promoCodes: await ctx.prisma.promoCode.findMany({ where: { locationId: ids.locationId } }),
     services: await ctx.prisma.service.findMany({ where: { locationId: ids.locationId } }),
     staff: await ctx.prisma.staffMember.findMany({
       where: { locationId: ids.locationId },
@@ -795,6 +850,12 @@ async function snapshotOf(ids: Ids) {
     giftVouchers: await ctx.prisma.giftVoucher.findMany({
       where: { locationId: ids.locationId },
       include: { uses: true },
+    }),
+    giftVoucherOrders: await ctx.prisma.giftVoucherOrder.findMany({
+      where: { locationId: ids.locationId },
+    }),
+    giftVoucherSettings: await ctx.prisma.giftVoucherSettings.findMany({
+      where: { locationId: ids.locationId },
     }),
   };
 }
@@ -853,7 +914,7 @@ describe('tenant isolation', () => {
       name: "B's services and staff under A's own location",
       ids: () => ({ ...bobIds, orgId: aliceIds.orgId, locationId: aliceIds.locationId }),
       applies: (r) =>
-        /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|drinkId|rewardId|couponId|entryId|movementId|productId|saleId|orderId)/.test(
+        /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|drinkId|rewardId|couponId|promoId|entryId|movementId|productId|saleId|orderId)/.test(
           r.path,
         ) || r.path.endsWith('/availability'),
     },
@@ -996,6 +1057,8 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'GET /v1/organizations/:orgId/locations/:locationId/appointments',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons',
+    // Only for a visit they may settle themselves, see voucher-topup.spec.ts.
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-balance/:code',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-payments',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/photos',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products',
@@ -1004,11 +1067,20 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations',
     'GET /v1/organizations/:orgId/locations/:locationId/availability',
     'GET /v1/organizations/:orgId/locations/:locationId/calendar',
+    // Owner 27.12.2026: everyone who works in the salon sells its products over the counter.
+    'GET /v1/organizations/:orgId/locations/:locationId/counter-sales/clients',
+    'GET /v1/organizations/:orgId/locations/:locationId/counter-sales/products',
+    // A specialist gets only the sales they recorded (counter-sales.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/day-sales',
     'GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId',
     'GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/code/:code',
     'GET /v1/organizations/:orgId/locations/:locationId/happy-hours',
+    // «Мои клиенты»: one's own only, no contacts (specialist-clients.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/my-clients',
     // AU-C10: one's own statement only (another specialist's → 403, monthly-reports.spec.ts).
     'GET /v1/organizations/:orgId/locations/:locationId/my-statement',
+    // «Ждут места ко мне»: one's own only (specialist-clients.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/waitlist/mine',
     'GET /v1/organizations/:orgId/locations/:locationId/photos',
     'GET /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId',
     'GET /v1/organizations/:orgId/locations/:locationId/photos/profile',
@@ -1030,12 +1102,16 @@ describe('role separation inside own salon (audit 08.12)', () => {
   ];
   /** Their own visit (changeOwnAppointments, on by default) and their own profile. */
   const VISIT_WRITES = [
+    // Only their own sales can be cancelled (counter-sales.spec.ts).
+    'POST /v1/organizations/:orgId/locations/:locationId/counter-sales',
+    'POST /v1/organizations/:orgId/locations/:locationId/counter-sales/:saleId/cancel',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/approve',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/cancel',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reschedule',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/status',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/payment',
     'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tip',
+    'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/payment-note',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/rebook-offer',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons/:couponId/remove',
@@ -1046,7 +1122,7 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/used-products/:productId',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations/:reservationId/hand-over',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations/:reservationId/cancel',
-    // "Zapłać bonem" — everyone in the salon (task 490).
+    // "Zapłać kartą podarunkową" — everyone in the salon (task 490).
     'POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId/redeem',
   ];
   const ALLOWED = {

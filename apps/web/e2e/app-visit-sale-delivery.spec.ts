@@ -1,3 +1,4 @@
+import { saleSheet } from './sale-sheet';
 import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
@@ -10,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const PASSWORD = randomUUID();
 const ADDRESS = freshAddress();
@@ -127,44 +129,46 @@ test('business app records a visit sale, payment and stock delivery at 320 px', 
     await page.getByRole('button', { name: /Jan Nowak/ }).click();
 
     const products = page.getByTestId('visit-products');
-    const code = products.getByRole('textbox', { name: 'Kod kreskowy produktu' });
-    const addCode = products.getByRole('button', { name: '+ Dodaj po kodzie' });
-    const addProduct = products.getByRole('button', { name: `Dodaj produkt — ${productName}` });
-    await expect(addCode).toBeDisabled();
+    const picker = saleSheet(page);
+    const checkout = visitCheckout(page);
+    await checkout.openProducts();
+    await fitsOnPhone(picker.open);
+    await picker.open.click();
+    const code = picker.search;
+    const addProduct = picker.product(productName);
     await fitsOnPhone(code);
-    await fitsOnPhone(addCode);
     await fitsOnPhone(addProduct);
-    await code.fill('??');
-    await expect(addCode).toBeDisabled();
-    await expect(products.getByRole('alert')).toContainText('Kod: 3–32');
     await code.fill('UNKNOWN');
-    await addCode.click();
-    await expect(products.getByRole('alert')).toContainText('Nie ma produktu z kodem UNKNOWN');
+    await code.press('Enter');
+    await expect(picker.sheet.getByRole('status')).toContainText('Nic nie znaleziono');
+    await code.fill('');
 
     await addProduct.click();
     await expect(products).toContainText(/PRODUKTY: 59,00\s*zł/);
+    await picker.close.click();
     await fitsOnPhone(products.getByText(productName, { exact: true }));
+    await picker.open.click();
     await code.fill(barcode);
-    await addCode.click();
+    await code.press('Enter');
     await expect(code).toHaveValue('');
     await expect(products).toContainText(/PRODUKTY: 118,00\s*zł/);
     await expect(addProduct).toBeDisabled();
     await code.fill(barcode);
     await code.press('Enter');
-    await expect(products.getByRole('alert')).toContainText('Za mało sztuk w magazynie');
+    await expect(picker.sheet.getByRole('alert')).toContainText('Za mało sztuk w magazynie');
     await expect(code).toHaveValue(barcode);
+    await picker.close.click();
 
-    const methods = page.getByRole('radiogroup', { name: 'Sposób płatności' });
-    const card = methods.getByRole('radio', { name: 'Karta' });
+    const card = checkout.method('card');
     await fitsOnPhone(card);
-    const cash = methods.getByRole('radio', { name: 'Gotówka' });
+    const cash = checkout.method('cash');
     await cash.click();
-    await expect(cash).toBeChecked();
+    await expect(cash).toHaveAttribute('aria-pressed', 'true');
     await card.click();
-    await expect(cash).not.toBeChecked();
-    await expect(card).toBeChecked();
-    await page.getByRole('button', { name: 'Opłacono', exact: true }).click();
-    await expect(page.getByText('✓ Opłacono · Karta', { exact: true })).toBeVisible();
+    await expect(cash).not.toHaveAttribute('aria-pressed', 'true');
+    await expect(card).toHaveAttribute('aria-pressed', 'true');
+    await checkout.pay.click();
+    await expect(page.getByText('✓ Opłacono · karta', { exact: true })).toBeVisible();
     const savedVisit = await json<{ paymentMethod: string }>(
       await request.get(`${base}/appointments/${visit.id}`, { headers: owner }),
     );

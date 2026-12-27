@@ -119,7 +119,7 @@ export class PermissionsController {
   @ApiOperation({
     summary: "Set a staff member's access level, category and personal exceptions (owner, manager)",
     description:
-      'Access level: specialist, specialist_pro (with the sections switched on in `overrides`) or reception. A manager — for the people of their own locations. Takes effect on the staff member’s next request, without signing in again.',
+      'Access level: specialist, specialist_pro (with the sections switched on in `overrides`) or reception. A manager — for the people of their own locations. Only the owner may change `sellVouchers` (403); left out, it stays as it was. Takes effect on the staff member’s next request, without signing in again.',
   })
   @ApiZodBody(setMemberPermissionsSchema)
   @ApiZodResponse(memberSchema)

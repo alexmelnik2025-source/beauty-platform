@@ -54,13 +54,14 @@ export const PhotoThumbnail = memo(function PhotoThumbnail({
       <View
         style={[
           styles[size],
+          size === 'work' && { height: 'auto', minHeight: styles.work.height },
           width !== undefined && { width },
           { alignItems: 'center', justifyContent: 'center' },
         ]}
       >
         <Text
           accessibilityLabel={label ? label + ', ' + unavailable : undefined}
-          style={{ textAlign: 'center' }}
+          style={{ width: '100%', textAlign: 'center' }}
         >
           {unavailable}
         </Text>
@@ -173,11 +174,13 @@ export const StaffPortfolio = memo(function StaffPortfolio({
                 />
               )}
             </View>
-            <Text accessibilityLiveRegion="polite">
-              {[photo.caption, photo.serviceName, `${active + 1}/${works.length}`]
-                .filter(Boolean)
-                .join(' · ')}
-            </Text>
+            <ScrollView key={photo.id} style={{ maxHeight: '35%', flexGrow: 0 }}>
+              <Text accessibilityLiveRegion="polite">
+                {[photo.caption, photo.serviceName, `${active + 1}/${works.length}`]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+            </ScrollView>
             {works.length > 1 ? (
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Button

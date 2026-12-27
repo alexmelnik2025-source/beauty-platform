@@ -142,14 +142,18 @@ test('business app: permissions fit at 320 px with large text', async ({ browser
     await expect(page.getByText('Kategoria zapisana.')).toBeVisible();
 
     await page.getByRole('button', { name: `Zmień: ${memberName}`, exact: true }).click();
+    await page.getByRole('button', { name: 'Ustaw osobno', exact: true }).click();
     const category = page.getByRole('button', { name: categoryName, exact: true });
     await expectWrapped(category.getByText(categoryName));
     await expectTarget(category);
     await category.click();
     await expect(category).toHaveAttribute('aria-pressed', 'true');
-    const group = page.getByRole('radiogroup', { name: 'Widzi ceny i swoje wyniki' });
+    const group = page.getByRole('radiogroup', { name: 'Widzi ceny i „Moją analizę”' });
     for (const option of await group.getByRole('radio').all()) await expectTarget(option);
-    const allow = group.getByRole('radio', { name: 'Widzi ceny i swoje wyniki: Tak', exact: true });
+    const allow = group.getByRole('radio', {
+      name: 'Widzi ceny i „Moją analizę”: Tak',
+      exact: true,
+    });
     await allow.click();
     await expect(allow).toBeChecked();
   } finally {

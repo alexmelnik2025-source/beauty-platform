@@ -2,20 +2,43 @@ import { HttpStatus } from '@nestjs/common';
 import { z } from 'zod';
 import { AppException } from '../common/app-exception';
 import { Prisma, type Appointment, type Location } from '../generated/prisma/client';
+import { visitPrice } from '../scheduling/happy-hours';
 import { localToday } from '../scheduling/time';
+import { linkVoucherToVisitClient } from '../vouchers/voucher-owner';
 import { versionConflict } from './appointment-writer';
 
 const amount = z.number().int().min(0).max(10_000_000);
-export const checkoutSchema = z.strictObject({
-  method: z.enum(['cash', 'card', 'blik', 'voucher', 'mixed']),
-  cashGrosze: amount.default(0),
-  voucherCode: z.string().trim().toUpperCase().max(32).optional(),
-  serviceIds: z.array(z.uuid()).max(20).default([]),
-  discountGrosze: amount.default(0),
-  tipGrosze: amount,
-  payTipNow: z.boolean().optional(),
-  totalGrosze: z.number().int().nonnegative(),
-});
+export const checkoutSchema = z
+  .strictObject({
+    method: z.enum(['cash', 'card', 'blik', 'voucher', 'mixed']),
+    cashGrosze: amount.default(0),
+    voucherCode: z.string().trim().toUpperCase().max(32).optional(),
+    voucherGrosze: amount
+      .min(1)
+      .optional()
+      .describe(
+        'With method "voucher": what the screen said the voucher pays. Another balance meanwhile → 409 VOUCHER_BALANCE_CHANGED and nothing is taken',
+      ),
+    restMethod: z
+      .enum(['cash', 'card', 'blik'])
+      .optional()
+      .describe(
+        'How the client pays the rest (with the whole tip) when the voucher has too little',
+      ),
+    serviceIds: z.array(z.uuid()).max(20).default([]),
+    discountGrosze: amount.default(0),
+    tipGrosze: amount,
+    payTipNow: z.boolean().optional(),
+    totalGrosze: z.number().int().nonnegative(),
+  })
+  .refine((v) => v.voucherGrosze === undefined || v.method === 'voucher', {
+    path: ['voucherGrosze'],
+    message: 'Only for a voucher',
+  })
+  .refine(
+    (v) => (v.restMethod !== undefined) === (v.voucherGrosze ?? v.totalGrosze) < v.totalGrosze,
+    { path: ['restMethod'], message: 'Needed exactly when the voucher leaves something to pay' },
+  );
 type Visit = Appointment & { location: Location; staff: { displayName: string } };
 type Tx = Prisma.TransactionClient;
 
@@ -76,6 +99,76 @@ async function movement(
   });
 }
 
+const sumOf = (services: { priceGrosze: number }[]) =>
+  services.reduce((sum, service) => sum + service.priceGrosze, 0);
+
+/** The price before happy hours once the services added at checkout come off again. */
+function listPriceWithout(visit: Visit, extrasGrosze: number) {
+  if (visit.listPriceGrosze === null) return null;
+  const listPriceGrosze = visit.listPriceGrosze - extrasGrosze;
+  const booked = visitPrice(listPriceGrosze, visit.happyHourPercent).priceGrosze;
+  // A visit paid before the added services were counted in this price keeps it as it is.
+  return booked === visit.priceGrosze - extrasGrosze ? listPriceGrosze : visit.listPriceGrosze;
+}
+
+const voucherRefused = (code: string, message: string) =>
+  new AppException(HttpStatus.CONFLICT, code, message);
+
+/**
+ * Takes the voucher's part of the bill. With `voucherGrosze` the screen has shown
+ * the split: a voucher with too little pays the bill as far as it goes, never a part of the tip.
+ * Without it (older apps) the voucher pays all or nothing.
+ */
+async function takeVoucher(
+  tx: Tx,
+  visit: Visit,
+  { voucherCode, voucherGrosze, totalGrosze }: z.infer<typeof checkoutSchema>,
+  due: number,
+  userId: string,
+): Promise<void> {
+  if (!voucherCode) throw versionConflict();
+  // Waiting for another payment can cross midnight on the voucher's last day.
+  const [voucher] = await tx.$queryRaw<
+    { id: string; balance: number; validUntil: Date | null; cancelled: boolean }[]
+  >`
+    SELECT id, balance_grosze AS balance, valid_until AS "validUntil",
+      cancelled_at IS NOT NULL AS cancelled
+    FROM gift_voucher
+    WHERE location_id = ${visit.locationId}::uuid AND code = ${voucherCode}
+    FOR UPDATE`;
+  const today = new Date(localToday(Date.now(), visit.location.timezone));
+  const expired = !!voucher?.validUntil && voucher.validUntil < today;
+  // A bill with products can exceed the Int column. Compare under the lock before decrementing.
+  const enough = !!voucher && voucher.balance >= totalGrosze;
+  if (voucherGrosze === undefined || !voucher) {
+    if (!enough || expired || voucher.cancelled)
+      throw voucherRefused('VOUCHER_BALANCE', 'Check voucher code, expiry and balance');
+  } else {
+    if (voucher.cancelled) throw voucherRefused('VOUCHER_CANCELLED', 'The voucher was cancelled');
+    if (expired) throw voucherRefused('VOUCHER_EXPIRED', 'The voucher has expired');
+    if (voucherGrosze !== (enough ? totalGrosze : Math.min(voucher.balance, due)))
+      throw voucherRefused(
+        'VOUCHER_BALANCE_CHANGED',
+        'The voucher has another balance than the one shown',
+      );
+  }
+  const amountGrosze = voucherGrosze ?? totalGrosze;
+  await tx.giftVoucher.update({
+    where: { id: voucher.id },
+    data: { balanceGrosze: { decrement: amountGrosze } },
+  });
+  await tx.giftVoucherUse.create({
+    data: {
+      appointmentId: visit.id,
+      voucherId: voucher.id,
+      checkout: true,
+      amountGrosze,
+      createdByUserId: userId,
+    },
+  });
+  await linkVoucherToVisitClient(tx, voucher.id, visit.id);
+}
+
 /** Called after the versioned payment update has locked the visit. Recompute the amount on the server. */
 export async function checkout(
   tx: Tx,
@@ -83,14 +176,19 @@ export async function checkout(
   input: z.infer<typeof checkoutSchema>,
   userId: string,
 ) {
+  if (visit.promoCodeText && input.discountGrosze)
+    throw new AppException(HttpStatus.CONFLICT, 'PROMO_NOT_COMBINABLE', 'One discount per visit');
   const services = await extraServices(tx, visit, input.serviceIds);
   if (services.length !== input.serviceIds.length) throw versionConflict();
-  const priceGrosze = visit.priceGrosze + services.reduce((s, p) => s + p.priceGrosze, 0);
+  const extrasGrosze = sumOf(services);
+  const priceGrosze = visit.priceGrosze + extrasGrosze;
   const discountGrosze = visit.discountGrosze + input.discountGrosze;
   const { productsGrosze, voucherGrosze } = await checkoutLines(tx, visit.id);
   const serviceDue = priceGrosze - discountGrosze - visit.bonusServiceGrosze - voucherGrosze;
   const due = serviceDue + productsGrosze;
-  const { method, tipGrosze, cashGrosze } = input;
+  const { tipGrosze, cashGrosze } = input;
+  // The voucher's part is a voucher payment of its own; the visit keeps how the rest was paid.
+  const method = input.restMethod ?? input.method;
   if (serviceDue < 0 || due + tipGrosze !== input.totalGrosze || priceGrosze > 10_000_000)
     throw versionConflict();
   if (method === 'mixed' ? cashGrosze <= 0 || cashGrosze >= due : cashGrosze !== 0)
@@ -98,41 +196,8 @@ export async function checkout(
   const paymentMethod = method === 'mixed' ? 'card' : method === 'voucher' ? 'other' : method;
   const ask = tipGrosze > 0 && method !== 'cash';
   if (ask !== (input.payTipNow !== undefined)) throw versionConflict();
-  if (method === 'voucher' && input.totalGrosze) {
-    if (!input.voucherCode) throw versionConflict();
-    const voucher = await tx.giftVoucher.findUnique({
-      where: { locationId_code: { locationId: visit.locationId, code: input.voucherCode } },
-    });
-    const today = new Date(localToday(Date.now(), visit.location.timezone));
-    if (
-      !voucher ||
-      !(
-        await tx.giftVoucher.updateMany({
-          where: {
-            id: voucher.id,
-            cancelledAt: null,
-            OR: [{ validUntil: null }, { validUntil: { gte: today } }],
-            balanceGrosze: { gte: input.totalGrosze },
-          },
-          data: { balanceGrosze: { decrement: input.totalGrosze } },
-        })
-      ).count
-    )
-      throw new AppException(
-        HttpStatus.CONFLICT,
-        'VOUCHER_BALANCE',
-        'Check voucher code, expiry and balance',
-      );
-    await tx.giftVoucherUse.create({
-      data: {
-        appointmentId: visit.id,
-        voucherId: voucher.id,
-        checkout: true,
-        amountGrosze: input.totalGrosze,
-        createdByUserId: userId,
-      },
-    });
-  }
+  if (input.method === 'voucher' && input.totalGrosze)
+    await takeVoucher(tx, visit, input, due, userId);
   if (input.payTipNow) await movement(tx, visit, userId, tipGrosze, 'out');
   const data = {
     priceGrosze,
@@ -146,34 +211,38 @@ export async function checkout(
     tipMethod: tipGrosze ? paymentMethod : null,
     tipPaidOut: !!input.payTipNow,
   } as const;
-  await tx.appointment.update({ where: { id: visit.id }, data });
+  // Happy hours cover only the booked service: added ones cost the same before and after them,
+  // so what happy hours took off stays the difference between the two prices.
+  const listPriceGrosze =
+    visit.listPriceGrosze === null ? null : visit.listPriceGrosze + extrasGrosze;
+  await tx.appointment.update({ where: { id: visit.id }, data: { ...data, listPriceGrosze } });
   return data;
 }
 
 export async function undoCheckout(tx: Tx, visit: Visit, userId: string) {
   if (!visit.checkoutMethod) return;
-  if (visit.checkoutMethod === 'voucher') {
-    const use = await tx.giftVoucherUse.findFirst({
-      where: { appointmentId: visit.id, checkout: true, undoneAt: null },
+  // The voucher paid all of it, or a part next to another method.
+  const use = await tx.giftVoucherUse.findFirst({
+    where: { appointmentId: visit.id, checkout: true, undoneAt: null },
+  });
+  if (use) {
+    const changed = await tx.giftVoucherUse.updateMany({
+      where: { id: use.id, undoneAt: null },
+      data: { undoneAt: new Date(), undoneByUserId: userId },
     });
-    if (use) {
-      const changed = await tx.giftVoucherUse.updateMany({
-        where: { id: use.id, undoneAt: null },
-        data: { undoneAt: new Date(), undoneByUserId: userId },
+    if (changed.count)
+      await tx.giftVoucher.update({
+        where: { id: use.voucherId },
+        data: { balanceGrosze: { increment: use.amountGrosze } },
       });
-      if (changed.count)
-        await tx.giftVoucher.update({
-          where: { id: use.voucherId },
-          data: { balanceGrosze: { increment: use.amountGrosze } },
-        });
-    }
   }
   if (visit.tipPaidOut) await movement(tx, visit, userId, visit.tipGrosze, 'in');
-  const extras = visit.checkoutServices as { priceGrosze: number }[];
+  const extrasGrosze = sumOf(visit.checkoutServices as { priceGrosze: number }[]);
   await tx.appointment.update({
     where: { id: visit.id },
     data: {
-      priceGrosze: { decrement: extras.reduce((s, p) => s + p.priceGrosze, 0) },
+      priceGrosze: { decrement: extrasGrosze },
+      listPriceGrosze: listPriceWithout(visit, extrasGrosze),
       discountGrosze: { decrement: visit.checkoutDiscountGrosze },
       checkoutServices: Prisma.DbNull,
       checkoutMethod: null,

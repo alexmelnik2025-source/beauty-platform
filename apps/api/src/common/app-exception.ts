@@ -15,6 +15,8 @@ export class AppException extends HttpException {
     readonly code: string,
     message: string,
     readonly details?: ErrorDetail[],
+    /** Sent next to `error`, e.g. the current state after a conflict. */
+    readonly data?: Record<string, unknown>,
   ) {
     super(message, status);
   }

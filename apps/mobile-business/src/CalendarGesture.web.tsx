@@ -35,6 +35,7 @@ export function listenToCalendarGesture(
       }, 500);
   }
   function clear() {
+    node.ownerDocument?.removeEventListener('touchstart', checkMultiTouch, true);
     clearTimeout(timer);
     gesture = null;
     pointerId = undefined;
@@ -77,16 +78,30 @@ export function listenToCalendarGesture(
   const up = (e: PointerEvent) => {
     if (pointerId === e.pointerId) move(e, true);
   };
+  function checkMultiTouch(e: TouchEvent) {
+    if (e.touches.length > 1) cancel();
+  }
+  function cancelTouch() {
+    if (pointerId === undefined) cancel();
+  }
   const touch = (e: TouchEvent) => {
-    if (e.touches.length === 1) start(e.touches[0]!, false);
-    else cancel();
+    if (pointerId !== undefined) return;
+    if (e.touches.length !== 1) return cancel();
+    // A second finger can land outside this slot, even in a different column.
+    node.ownerDocument?.addEventListener('touchstart', checkMultiTouch, {
+      capture: true,
+      passive: true,
+    });
+    start(e.touches[0]!, false);
   };
   const slide = (e: TouchEvent) => {
+    if (pointerId !== undefined) return;
     if (gesture?.armed && e.cancelable) e.preventDefault();
     if (e.touches[0]) move(e.touches[0], false);
   };
   const lift = (e: TouchEvent) => {
     // Suppress the compatibility click when a hold reveals the slot menu under the finger.
+    if (pointerId !== undefined) return;
     if (gesture?.armed && e.cancelable) e.preventDefault();
     if (e.changedTouches[0]) move(e.changedTouches[0], true);
   };
@@ -101,8 +116,9 @@ export function listenToCalendarGesture(
   node.addEventListener('touchstart', touch, { passive: true });
   node.addEventListener('touchmove', slide, { passive: false });
   node.addEventListener('touchend', lift, { passive: false });
-  node.addEventListener('touchcancel', cancel);
+  node.addEventListener('touchcancel', cancelTouch);
   return () => {
+    node.ownerDocument?.removeEventListener('touchstart', checkMultiTouch, true);
     clearTimeout(timer);
     if (gesture?.armed) handlers.current.onLock(false);
     node.removeEventListener('pointerdown', down);
@@ -113,7 +129,7 @@ export function listenToCalendarGesture(
     node.removeEventListener('touchstart', touch);
     node.removeEventListener('touchmove', slide);
     node.removeEventListener('touchend', lift);
-    node.removeEventListener('touchcancel', cancel);
+    node.removeEventListener('touchcancel', cancelTouch);
   };
 }
 

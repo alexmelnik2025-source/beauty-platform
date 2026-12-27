@@ -39,9 +39,13 @@ export type ServiceGroup = {
   services: PublicLocation['services'];
 };
 
-/** Price list in the salon's order of groups; services without a group come last. */
+/**
+ * Price list in the salon's order of groups; services without a group come last. `preferred` are
+ * the services of the specialist whose link was opened: they and their groups are listed first.
+ */
 export function serviceGroups(
   salon: Pick<PublicLocation, 'services' | 'categories'>,
+  preferred: string[] = [],
 ): ServiceGroup[] {
   const groups = new Map<string, ServiceGroup>();
   for (const { id, name } of salon.categories) groups.set(id, { id, name, services: [] });
@@ -51,7 +55,11 @@ export function serviceGroups(
     const group = categoryId == null ? other : (groups.get(categoryId) ?? other);
     group.services.push(service);
   }
-  return [...groups.values(), other].filter((group) => group.services.length > 0);
+  const list = [...groups.values(), other].filter((group) => group.services.length > 0);
+  if (!preferred.length) return list;
+  const later = (service: { id: string }) => Number(!preferred.includes(service.id));
+  for (const group of list) group.services.sort((a, b) => later(a) - later(b));
+  return list.sort((a, b) => later(a.services[0]!) - later(b.services[0]!));
 }
 
 export function weekdayName(weekday: number, locale: Locale): string {

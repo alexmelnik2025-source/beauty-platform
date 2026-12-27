@@ -1,3 +1,4 @@
+import { recheckMovedPromo, promoSnapshotFields } from './visit-promo';
 import { checkout, checkoutLines, extraServices, undoCheckout } from './checkout';
 import { completionCutoffs } from './auto-complete.service';
 import { toWishes } from './visit-wishes';
@@ -17,6 +18,7 @@ import type {
   ApplyVisitCouponInput,
   RemoveVisitCouponInput,
   SetPaidInput,
+  SetPaymentNoteInput,
   SetTipInput,
 } from '../loyalty/loyalty.schemas';
 import {
@@ -26,11 +28,21 @@ import {
   type CouponVisit,
 } from '../loyalty/visit-coupons';
 import { LocationAccessService } from '../organizations/location-access.service';
+import { worksWithAllVisits } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { shiftReminder } from '../reports/shift-reminders';
 import { AvailabilityService } from '../scheduling/availability.service';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
-import { AppointmentWriter, slotTaken, timesFor, versionConflict } from './appointment-writer';
+import {
+  AppointmentWriter,
+  anyBlocked,
+  lockStaff,
+  newlyTaken,
+  slotTaken,
+  timesFor,
+  versionConflict,
+  type Times,
+} from './appointment-writer';
 import type {
   ApproveInput,
   CancelInput,
@@ -55,7 +67,8 @@ export type {
 import { BUSY_STATUSES } from '../scheduling/slots';
 import { offerFor } from '../scheduling/staff-prices';
 import { moveChosenToVisit } from '../shop/put-aside';
-import { birthdayWindow } from './customers.service';
+import { inWindow } from '../waitlist/waitlist-rules';
+import { birthdayWindow, customerAnonymized } from './customers.service';
 
 type Loaded = Appointment & {
   location: Location;
@@ -183,6 +196,9 @@ export class AppointmentsService {
   ) {
     const locationId = location.id;
     const ownStaffIds = await this.visibleStaffIds(m, userId, locationId);
+    const lookedAt = m.permissions.manageAllAppointments
+      ? null
+      : await this.ownStaffIds(m, userId, locationId);
     const from = zonedToInstant(query.from, 0, location.timezone);
     const to = zonedToInstant(addDays(query.to, 1), 0, location.timezone);
     const rows = await this.prisma.appointment.findMany({
@@ -193,16 +209,17 @@ export class AppointmentsService {
           { status: { in: ['confirmed', 'completed', 'no_show', 'cancelled'] } },
           { status: 'held', holdExpiresAt: { gt: new Date() } },
         ],
-        ...(query.staffId ? { staffId: query.staffId } : {}),
-        ...(ownStaffIds ? { staffId: { in: ownStaffIds } } : {}),
+        staffId: { equals: query.staffId, in: ownStaffIds ?? undefined },
+        // A colleague's cancelled visit is no longer part of the calendar.
+        ...(lookedAt ? { NOT: { status: 'cancelled', staffId: { notIn: lookedAt } } } : {}),
       },
       include,
       orderBy: [{ startAt: 'asc' }, { staffId: 'asc' }],
     });
     const firsts = await this.firstCompleted(rows);
     const coupons = await this.visitCoupons.usedOn(this.prisma, rows);
-    const mayChange = await this.mayChangeRule(m, userId, locationId);
-    return rows.map((row) => this.toResponse(row, m, firsts, coupons, mayChange));
+    const rights = await this.visitRights(m, userId, locationId);
+    return rows.map((row) => this.toResponse(row, m, firsts, coupons, rights));
   }
 
   async get(
@@ -227,13 +244,13 @@ export class AppointmentsService {
     }
     const firsts = await this.firstCompleted([appointment]);
     const coupons = await this.visitCoupons.usedOn(this.prisma, [appointment]);
-    const mayChange = await this.mayChangeRule(m, userId, locationId);
+    const rights = await this.visitRights(m, userId, locationId);
     return {
-      ...this.toResponse(appointment, m, firsts, coupons, mayChange),
+      ...this.toResponse(appointment, m, firsts, coupons, rights),
       ...(appointment.autoCompletedAt
         ? { autoCompletedAt: appointment.autoCompletedAt.toISOString() }
         : {}),
-      ...(appointment.status === 'completed' && showsPrices(m, appointment, mayChange)
+      ...(appointment.status === 'completed' && showsPrices(m, appointment, rights)
         ? {
             paidBonusGrosze: appointment.bonusServiceGrosze + appointment.bonusProductGrosze,
             ...(appointment.tipMethod
@@ -268,10 +285,10 @@ export class AppointmentsService {
         appointment.status === 'completed' &&
         !appointment.paidAt &&
         !appointment.bonusServiceGrosze &&
-        showsPrices(m, appointment, mayChange)
+        showsPrices(m, appointment, rights)
           ? await this.ledger.availableForVisit(this.prisma, appointment)
           : 0,
-      history: events.map((e) => ({
+      history: (rights.full(appointment.staffId) ? events : []).map((e) => ({
         ...toHistory(e),
         ...(e.actorUserId && authors.has(e.actorUserId)
           ? { actorName: authors.get(e.actorUserId) }
@@ -332,7 +349,6 @@ export class AppointmentsService {
       }
     }
 
-    const customer = await this.resolveCustomer(location, input);
     // The specialist's own price and duration of the service, if any (tasks 62, 70).
     const offer = await offerFor(this.prisma, staff.id, service);
     const durationMinutes = input.durationMinutes ?? offer.durationMinutes;
@@ -344,37 +360,35 @@ export class AppointmentsService {
       start: input.start,
       listPriceGrosze: offer.priceGrosze,
     });
-    if (input.alreadyHappened) {
-      const walkIn = await this.writer.write(staff.id, times, async (tx) => {
-        // "Came" visits are outside the no-overlap constraint, so check them here (the staff
-        // member's lock is held).
-        const overlapping = await tx.appointment.count({
-          where: {
-            staffId: staff.id,
-            status: 'completed',
-            startAt: { lt: times.blockedUntil },
-            blockedUntil: { gt: times.startAt },
-          },
-        });
-        if (overlapping > 0) throw slotTaken();
-        // Inserted as "confirmed" so the constraint also checks unmarked bookings, then "came".
-        const appointment = await tx.appointment.create({
-          data: {
-            locationId,
-            staffId: staff.id,
-            serviceId: service.id,
-            customerId: customer.id,
-            status: 'confirmed',
-            source: 'manual',
-            ...times,
-            ...price,
-            durationMinutes,
-            bufferMinutes: service.bufferMinutes,
-            note: input.note ?? null,
-            locale: customer.locale,
-            createdByUserId: userId,
-          },
-        });
+    const created = await this.writer.write(staff.id, times, async (tx) => {
+      // The exclusion constraint covers held and confirmed visits only. Check completed
+      // visits under the same staff lock, even when working hours are overridden.
+      await this.assertSlotFree(tx, staff.id, times);
+      const customer = input.waitlistEntryId
+        ? await this.takeFromWaitlist(tx, m, userId, location, input, durationMinutes)
+        : await this.resolveCustomer(tx, m, userId, input);
+      const appointment = await tx.appointment.create({
+        data: {
+          locationId,
+          staffId: staff.id,
+          serviceId: service.id,
+          customerId: customer.id,
+          status: 'confirmed',
+          source: 'manual',
+          ...times,
+          ...price,
+          durationMinutes,
+          bufferMinutes: service.bufferMinutes,
+          note: input.note ?? null,
+          locale: customer.locale,
+          createdByUserId: userId,
+        },
+      });
+      // The insert now holds the FK lock. Erasure may have committed since the card was read.
+      if (input.customerId || input.customer?.email || input.waitlistEntryId) {
+        await this.checkBookedCustomer(tx, location.organizationId, customer.id);
+      }
+      if (input.alreadyHappened) {
         const now = new Date();
         const done = await tx.appointment.update({
           where: { id: appointment.id },
@@ -409,27 +423,7 @@ export class AppointmentsService {
         }
         // No emails: the client was there and the visit is over.
         return done;
-      });
-      return this.get(m, userId, locationId, walkIn.id);
-    }
-    const created = await this.writer.write(staff.id, times, async (tx) => {
-      const appointment = await tx.appointment.create({
-        data: {
-          locationId,
-          staffId: staff.id,
-          serviceId: service.id,
-          customerId: customer.id,
-          status: 'confirmed',
-          source: 'manual',
-          ...times,
-          ...price,
-          durationMinutes,
-          bufferMinutes: service.bufferMinutes,
-          note: input.note ?? null,
-          locale: customer.locale,
-          createdByUserId: userId,
-        },
-      });
+      }
       await this.writer.event(tx, appointment.id, 'created', 'staff', userId, {
         outsideHours: input.allowOutsideHours,
       });
@@ -471,18 +465,8 @@ export class AppointmentsService {
       throw new AppException(HttpStatus.BAD_REQUEST, 'IN_THE_PAST', 'This time has already passed');
     }
     const durationMinutes = input.durationMinutes ?? appointment.durationMinutes;
-    if (!input.allowOutsideHours) {
-      await this.assertWithinHours(
-        appointment.location,
-        appointment.serviceId,
-        staffId,
-        input.start,
-        appointment.id,
-        durationMinutes,
-      );
-    }
     // Keep the service's current buffer, the same one the
-    // free-time check above used.
+    // free-time check below uses.
     const { bufferMinutes } = await this.prisma.service.findUniqueOrThrow({
       where: { id: appointment.serviceId },
       select: { bufferMinutes: true },
@@ -492,7 +476,26 @@ export class AppointmentsService {
       durationMinutes,
       bufferMinutes,
     };
+    if (!input.allowOutsideHours) {
+      // A block over the visit is no reason to refuse a change that takes no more blocked time.
+      const taken = newlyTaken(appointment, staffId, times);
+      await this.assertWithinHours(
+        appointment.location,
+        appointment.serviceId,
+        staffId,
+        input.start,
+        appointment.id,
+        durationMinutes,
+        !(await anyBlocked(this.prisma, staffId, taken)),
+      );
+    }
     await this.writer.move(appointment, staffId, times, input.version, async (tx, version) => {
+      // The move is still uncommitted and holds the destination staff lock.
+      if (appointment.customerId) {
+        await this.checkBookedCustomer(tx, m.organizationId, appointment.customerId);
+      }
+      await this.assertSlotFree(tx, staffId, times, appointment.id);
+      await recheckMovedPromo(tx, appointment, staffId, input.start, this.happyHours, this.ledger);
       await this.writer.event(tx, appointment.id, 'rescheduled', 'staff', userId, {
         from: appointment.startAt.toISOString(),
         to: times.startAt.toISOString(),
@@ -628,6 +631,11 @@ export class AppointmentsService {
       );
     }
     await this.prisma.$transaction(async (tx) => {
+      if (appointment.status === 'no_show' && input.status === 'completed') {
+        // A no-show freed this time. Another visit may have taken it since.
+        await lockStaff(tx, appointment.staffId);
+        await this.assertSlotFree(tx, appointment.staffId, appointment);
+      }
       // A visit that is no longer "came" is no longer paid either: what it earned is taken back.
       const unpay = input.status !== 'completed' && appointment.paidAt !== null;
       const result = await tx.appointment.updateMany({
@@ -684,6 +692,7 @@ export class AppointmentsService {
         });
       }
       const taken = unpay ? await this.ledger.reverseForVisit(tx, appointment.id, userId) : 0;
+      if (unpay) await this.ledger.reverseReferral(tx, appointment.id, userId);
       if (unpay) await this.ledger.refundBonuses(tx, appointment.id, userId);
       // "Did not come": the coupons were not used after all, the client gets them back.
       const couponsReturned =
@@ -749,11 +758,20 @@ export class AppointmentsService {
       )
         throw versionConflict();
       // Task 227: a paid visit keeps its loyalty; only how it was paid changes.
-      if (input.paid && input.method !== undefined && input.method !== appointment.paymentMethod) {
+      const changed = input.method !== undefined && input.method !== appointment.paymentMethod;
+      if (input.paid && !changed && input.paymentNote !== undefined)
+        return this.setPaymentNote(m, userId, locationId, appointmentId, {
+          paymentNote: input.paymentNote,
+        });
+      if (input.paid && changed) {
         await this.prisma.$transaction(async (tx) => {
           const result = await tx.appointment.updateMany({
             where: { id: appointment.id, version: input.version, paidAt: { not: null } },
-            data: { paymentMethod: input.method ?? null, version: { increment: 1 } },
+            data: {
+              paymentMethod: input.method ?? null,
+              paymentNote: input.paymentNote,
+              version: { increment: 1 },
+            },
           });
           if (result.count !== 1) throw versionConflict();
           await this.writer.event(tx, appointment.id, 'payment_method', 'staff', userId, {
@@ -778,6 +796,8 @@ export class AppointmentsService {
           bonusProductGrosze: 0,
           paidByUserId: input.paid ? userId : null,
           paymentMethod: input.paid ? (input.method ?? null) : null,
+          // undefined keeps the note: a payment taken back and made again is the same story.
+          paymentNote: input.paymentNote,
           version: { increment: 1 },
         },
       });
@@ -815,6 +835,8 @@ export class AppointmentsService {
           },
           userId,
         );
+        // "Refer a friend": the client whose code is on this visit gets the promised bonuses.
+        await this.ledger.rewardReferral(tx, appointment.id, userId);
         await this.writer.event(tx, appointment.id, 'paid', 'staff', userId, {
           loyaltyEarned: earned,
           ...(appointment.autoCompletedAt ? { from: null, to: input.method ?? 'paid' } : {}),
@@ -834,6 +856,7 @@ export class AppointmentsService {
       } else {
         await undoCheckout(tx, appointment, userId);
         const taken = await this.ledger.reverseForVisit(tx, appointment.id, userId);
+        await this.ledger.reverseReferral(tx, appointment.id, userId);
         await this.ledger.refundBonuses(tx, appointment.id, userId);
         await this.writer.event(tx, appointment.id, 'unpaid', 'staff', userId, {
           loyaltyTakenBack: taken,
@@ -884,6 +907,39 @@ export class AppointmentsService {
     return this.get(m, userId, locationId, appointmentId);
   }
 
+  /**
+   * The note about the payment. It changes no amount, so the version stays: the specialist's
+   * finished shift is confirmed together with the versions of its visits.
+   */
+  async setPaymentNote(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    appointmentId: string,
+    { paymentNote }: SetPaymentNoteInput,
+  ): Promise<AppointmentDetailResponse> {
+    const appointment = await this.findVisible(m, userId, locationId, appointmentId);
+    await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    if (appointment.paidAt) assertCorrection(m, appointment);
+    await this.prisma.$transaction(async (tx) => {
+      const result = await tx.appointment.updateMany({
+        where: { id: appointment.id, status: 'completed' },
+        data: { paymentNote },
+      });
+      if (result.count !== 1) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'NOT_COMPLETED',
+          'Only a visit marked as "came" can have a payment note',
+        );
+      }
+      // The text itself is personal data, so the history only tells that it changed.
+      if (paymentNote !== appointment.paymentNote)
+        await this.writer.event(tx, appointment.id, 'payment_note', 'staff', userId);
+    });
+    return this.get(m, userId, locationId, appointmentId);
+  }
+
   // ── Loyalty coupons on a visit (task 10d) ─────────────
 
   /** Coupons used on the visit and the client's other unused coupons, with what each would take off. */
@@ -899,7 +955,7 @@ export class AppointmentsService {
     return this.visitCoupons.overview(
       this.prisma,
       toCouponVisit(appointment, appointment.version),
-      showsPrices(m, appointment, () => true),
+      showsPrices(m, appointment, { mayChange: () => true, full: () => true }),
     );
   }
 
@@ -928,7 +984,10 @@ export class AppointmentsService {
         code: coupon.code,
         name: coupon.name,
         ...(appointment.autoCompletedAt
-          ? { from: appointment.discountGrosze, to: appointment.discountGrosze + discountGrosze }
+          ? {
+              from: appointment.discountGrosze,
+              to: appointment.discountGrosze - appointment.promoDiscountGrosze + discountGrosze,
+            }
           : {}),
         discountGrosze,
       });
@@ -990,7 +1049,9 @@ export class AppointmentsService {
       await this.writer.event(tx, appointment.id, 'tier_discount_applied', 'staff', userId, {
         name: tier.name,
         discountPercent: tier.discountPercent,
-        ...(appointment.autoCompletedAt ? { from: 0, to: tier.discountGrosze } : {}),
+        ...(appointment.autoCompletedAt
+          ? { from: appointment.promoDiscountGrosze, to: tier.discountGrosze }
+          : {}),
         discountGrosze: tier.discountGrosze,
       });
     });
@@ -1105,7 +1166,7 @@ export class AppointmentsService {
 
   /**
    * Fix 3 (28.11.2026, "Zamówienia"): the same rules as `visible` and `changeable`, for a list of
-   * many visits read in one query: whose visits the member may see (null = everyone's at the
+   * many visits read in one query: whose visits the member works with (null = everyone's at the
    * location) and whether they may change a visit of a given specialist.
    */
   async visitScope(
@@ -1115,27 +1176,35 @@ export class AppointmentsService {
   ): Promise<{ staffIds: string[] | null; mayChange: (staffId: string) => boolean }> {
     await this.access.readable(m, locationId);
     const own = await this.ownStaffIds(m, userId, locationId);
-    const staffIds = m.permissions.viewAllAppointments ? null : own;
+    const staffIds = worksWithAllVisits(m.permissions) ? null : own;
     return { staffIds, mayChange: mayChangeOf(m, own) };
   }
 
-  /** Whether this member may change a visit of a given specialist (the rule of `changeable`). */
-  private async mayChangeRule(
+  /** What this member may do with a visit of a given specialist, for the answers of this service. */
+  private async visitRights(
     m: MembershipContext,
     userId: string,
     locationId: string,
-  ): Promise<(staffId: string) => boolean> {
-    return mayChangeOf(m, await this.ownStaffIds(m, userId, locationId));
+  ): Promise<VisitRights> {
+    const own = await this.ownStaffIds(m, userId, locationId);
+    return { mayChange: mayChangeOf(m, own), full: fullOf(m, own) };
   }
 
-  /** Task 80b: the visit if this member may see it (same rule as the visit card), else 404. */
-  visible(
+  /**
+   * Task 80b: the visit if this member may see everything about it (photos, products, payments):
+   * their own, or anyone's with "manageAllAppointments". 404 when it is not in their calendar,
+   * 403 for a colleague's visit they may only look at.
+   */
+  async visible(
     m: MembershipContext,
     userId: string,
     locationId: string,
     appointmentId: string,
   ): Promise<Appointment> {
-    return this.findVisible(m, userId, locationId, appointmentId);
+    const appointment = await this.findVisible(m, userId, locationId, appointmentId);
+    const own = await this.ownStaffIds(m, userId, locationId);
+    if (!fullOf(m, own)(appointment.staffId)) throw forbidden();
+    return appointment;
   }
 
   private async findVisible(
@@ -1152,6 +1221,10 @@ export class AppointmentsService {
     if (!appointment) throw notFound('Appointment');
     const visible = await this.visibleStaffIds(m, userId, locationId);
     if (visible && !visible.includes(appointment.staffId)) throw notFound('Appointment');
+    if (appointment.status === 'cancelled' && !visible) {
+      const own = await this.ownStaffIds(m, userId, locationId);
+      if (!fullOf(m, own)(appointment.staffId)) throw notFound('Appointment');
+    }
     const block = await shiftReminder(this.prisma, location, m, userId);
     if (block && localToday(+appointment.startAt, location.timezone) !== block.date)
       throw forbidden();
@@ -1166,13 +1239,32 @@ export class AppointmentsService {
     start: number,
     excludeAppointmentId?: string,
     keepDurationMinutes?: number,
+    ignoreBlocks = false,
   ): Promise<void> {
     const service = await this.prisma.service.findUniqueOrThrow({ where: { id: serviceId } });
     // A moved visit keeps its own length; a new one takes the specialist's (task 70).
     const durationMinutes =
       keepDurationMinutes ?? (await offerFor(this.prisma, staffId, service)).durationMinutes;
     const times = timesFor(start, { ...service, durationMinutes });
-    const overlapping = await this.prisma.appointment.count({
+    await this.assertSlotFree(this.prisma, staffId, times, excludeAppointmentId);
+    const free = await this.availability.staffFreeAt(
+      location,
+      serviceId,
+      staffId,
+      start,
+      this.availability.staffWindow(Date.now()),
+      { stepMinutes: 5, excludeAppointmentId, durationMinutes: keepDurationMinutes, ignoreBlocks },
+    );
+    if (!free.includes(staffId)) throw outsideHours();
+  }
+
+  private async assertSlotFree(
+    tx: Prisma.TransactionClient,
+    staffId: string,
+    times: Times,
+    excludeAppointmentId?: string,
+  ): Promise<void> {
+    const overlapping = await tx.appointment.count({
       where: {
         staffId,
         startAt: { lt: times.blockedUntil },
@@ -1184,49 +1276,125 @@ export class AppointmentsService {
         ...(excludeAppointmentId ? { id: { not: excludeAppointmentId } } : {}),
       },
     });
-    if (overlapping > 0) {
-      throw new AppException(HttpStatus.CONFLICT, 'SLOT_TAKEN', 'This time is already booked');
+    if (overlapping > 0) throw slotTaken();
+  }
+
+  /** Keep the client active until commit. Erasure locks the card before updating visits.
+   * We already hold the visit, so never wait for that lock in the reverse order. */
+  private async checkBookedCustomer(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    customerId: string,
+  ): Promise<void> {
+    const [card] = await tx.$queryRaw<{ erased: boolean }[]>`
+      SELECT anonymized_at IS NOT NULL AS erased FROM customer
+      WHERE id = ${customerId}::uuid AND organization_id = ${organizationId}::uuid
+      FOR KEY SHARE SKIP LOCKED`;
+    if (!card) throw versionConflict();
+    if (card.erased) throw customerAnonymized();
+  }
+
+  /**
+   * «Ждут места ко мне»: the waiting client whose entry this visit answers. The entry must be for
+   * this specialist or anyone, and the visit for the service, day and hours the client asked for —
+   * nobody asks them again. The entry is marked in the same transaction, so two people cannot book
+   * one client and an offer sent meanwhile is not overwritten.
+   */
+  private async takeFromWaitlist(
+    tx: Prisma.TransactionClient,
+    m: MembershipContext,
+    userId: string,
+    location: Location,
+    input: CreateAppointmentInput,
+    durationMinutes: number,
+  ): Promise<Customer> {
+    const own = await this.ownStaffIds(m, userId, location.id);
+    const entry = await tx.waitlistEntry.findFirst({
+      where: {
+        id: input.waitlistEntryId,
+        locationId: location.id,
+        OR: [{ staffId: input.staffId }, { staffId: null }],
+      },
+    });
+    // A specialist takes clients into their own column only, whatever else they may book.
+    if (!entry || (own && !own.includes(input.staffId))) throw notFound('Waiting list entry');
+    const { date, time } = instantToLocal(input.start, location.timezone);
+    if (
+      entry.serviceId !== input.serviceId ||
+      entry.date.toISOString().slice(0, 10) !== date ||
+      inWindow(entry, [{ start: '', time }], durationMinutes).length === 0
+    ) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'WAITLIST_TIME',
+        'The client waits for another service, day or hours',
+      );
     }
-    const free = await this.availability.staffFreeAt(
-      location,
-      serviceId,
-      staffId,
-      start,
-      this.availability.staffWindow(Date.now()),
-      { stepMinutes: 5, excludeAppointmentId, durationMinutes: keepDurationMinutes },
-    );
-    if (!free.includes(staffId)) throw outsideHours();
+    if (!entry.phone) {
+      throw new AppException(HttpStatus.BAD_REQUEST, 'PHONE_REQUIRED', 'The client left no phone');
+    }
+    const taken = await tx.waitlistEntry.updateMany({
+      where: { id: entry.id, status: { in: ['waiting', 'notified'] } },
+      data: { status: 'booked' },
+    });
+    if (taken.count === 0) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'WAITLIST_CHANGED',
+        'The client is no longer waiting. Reload the list',
+      );
+    }
+    return this.customerByContacts(tx, m.organizationId, {
+      name: entry.name,
+      phone: entry.phone,
+      email: entry.email,
+      locale: entry.locale,
+    });
   }
 
   private async resolveCustomer(
-    location: Location,
+    tx: Prisma.TransactionClient,
+    m: MembershipContext,
+    userId: string,
     input: CreateAppointmentInput,
   ): Promise<Customer> {
+    const { organizationId } = m;
     if (input.customerId) {
-      const existing = await this.prisma.customer.findFirst({
-        where: { id: input.customerId, organizationId: location.organizationId },
+      // Match CustomersService.visibleTo before this booking itself makes the card visible.
+      const existing = await tx.customer.findFirst({
+        where: {
+          id: input.customerId,
+          organizationId,
+          appointments:
+            m.role === 'owner'
+              ? undefined
+              : {
+                  some: {
+                    locationId: { in: m.locationIds },
+                    staff: worksWithAllVisits(m.permissions) ? undefined : { userId },
+                  },
+                },
+        },
       });
       if (!existing) throw notFound('Customer');
+      if (existing.anonymizedAt) throw customerAnonymized();
       return existing;
     }
-    const c = input.customer!;
-    if (c.email) {
-      const customer = await this.prisma.customer.upsert({
-        where: {
-          organizationId_email: { organizationId: location.organizationId, email: c.email },
-        },
-        create: { organizationId: location.organizationId, ...c },
-        update: { name: c.name, phone: c.phone },
-      });
-      return customer;
-    }
-    return this.prisma.customer.create({
-      data: {
-        organizationId: location.organizationId,
-        name: c.name,
-        phone: c.phone,
-        locale: c.locale,
-      },
+    return this.customerByContacts(tx, organizationId, input.customer!);
+  }
+
+  private async customerByContacts(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    c: NonNullable<CreateAppointmentInput['customer']>,
+  ): Promise<Customer> {
+    if (!c.email) return tx.customer.create({ data: { organizationId, ...c } });
+
+    // A booking is not a card edit. Concurrent bookings with the same new email
+    // can share the winning insert without overwriting its contact details.
+    await tx.customer.createMany({ data: [{ organizationId, ...c }], skipDuplicates: true });
+    return tx.customer.findUniqueOrThrow({
+      where: { organizationId_email: { organizationId, email: c.email } },
     });
   }
 
@@ -1265,11 +1433,13 @@ export class AppointmentsService {
     m: MembershipContext,
     firstCompleted: Map<string, number>,
     coupons: Map<string, LoyaltyCoupon[]>,
-    mayChange: (staffId: string) => boolean,
+    rights: VisitRights,
   ): AppointmentResponse {
-    const prices = showsPrices(m, a, mayChange);
+    // A colleague's visit is only looked at: who, when and for what, nothing private or paid.
+    const full = rights.full(a.staffId);
+    const prices = showsPrices(m, a, rights);
     const local = instantToLocal(a.startAt.getTime(), a.location.timezone);
-    const contacts = m.permissions.viewClientContacts;
+    const contacts = full && m.permissions.viewClientContacts;
     return {
       id: a.id,
       locationId: a.locationId,
@@ -1296,12 +1466,13 @@ export class AppointmentsService {
         : null,
       priceGrosze: prices ? a.priceGrosze : null,
       discountGrosze: prices ? a.discountGrosze : null,
-      coupons: (coupons.get(a.id) ?? []).map((c) => ({
+      ...(prices ? promoSnapshotFields(a) : {}),
+      coupons: (full ? (coupons.get(a.id) ?? []) : []).map((c) => ({
         ...visitCouponFields(c),
         discountGrosze: prices ? (c.discountGrosze ?? 0) : null,
       })),
       tierDiscount:
-        a.tierDiscountGrosze > 0
+        full && a.tierDiscountGrosze > 0
           ? {
               name: a.tierName ?? '',
               discountPercent: a.tierDiscountPercent ?? 0,
@@ -1310,23 +1481,26 @@ export class AppointmentsService {
           : null,
       staffChosenByClient: a.staffChosenByClient,
       firstVisit:
+        full &&
         a.customerId !== null &&
         (firstCompleted.get(a.customerId) ?? Infinity) >= a.startAt.getTime(),
       durationMinutes: a.durationMinutes,
       bufferMinutes: a.bufferMinutes,
-      note: a.note,
-      wishes: toWishes(a),
+      note: full ? a.note : null,
+      wishes: toWishes(full ? a : NO_WISHES),
       holdExpiresAt: a.holdExpiresAt?.toISOString() ?? null,
       clientConfirmedAt: a.clientConfirmedAt?.toISOString() ?? null,
       awaitingApproval: a.status === 'confirmed' && a.approvalRequestedAt !== null,
-      owedGrosze: a.owedGrosze,
+      owedGrosze: full ? a.owedGrosze : null,
       cancelledAt: a.cancelledAt?.toISOString() ?? null,
       cancelledBy: a.cancelledBy,
       cancelReason: a.cancelReason,
-      paidAt: a.paidAt?.toISOString() ?? null,
-      paymentMethod: a.paidAt ? a.paymentMethod : null,
-      tipGrosze: a.tipGrosze,
-      reservedProducts: a.productReservations.map((r) => ({
+      paidAt: (full && a.paidAt?.toISOString()) || null,
+      paymentMethod: full && a.paidAt ? a.paymentMethod : null,
+      tipGrosze: full ? a.tipGrosze : 0,
+      paymentNote:
+        full && (m.role !== 'staff' || rights.mayChange(a.staffId)) ? a.paymentNote : null,
+      reservedProducts: (full ? a.productReservations : []).map((r) => ({
         id: r.id,
         productId: r.productId,
         name: r.name,
@@ -1347,6 +1521,19 @@ function mayChangeOf(m: MembershipContext, own: string[] | null): (staffId: stri
       : m.permissions.manageAllAppointments;
 }
 
+const NO_WISHES = { wishMood: null, wishDrink: null, wishNote: null };
+
+/** What a member may do with a specialist's visit: change it, and see everything about it. */
+interface VisitRights {
+  mayChange: (staffId: string) => boolean;
+  full: (staffId: string) => boolean;
+}
+
+/** Everything about own visits; about others' with "manageAllAppointments"; own = null: all. */
+function fullOf(m: MembershipContext, own: string[] | null): VisitRights['full'] {
+  return (staffId) => own === null || own.includes(staffId) || m.permissions.manageAllAppointments;
+}
+
 /**
  * Whether the visit's price and discounts are shown. Reception sees them to take the payment (not
  * the earnings: no reports for it). D-02 (owner 08.12.2026): a specialist takes the payment of a
@@ -1355,12 +1542,13 @@ function mayChangeOf(m: MembershipContext, own: string[] | null): (staffId: stri
 function showsPrices(
   m: MembershipContext,
   a: { status: string; staffId: string },
-  mayChange: (staffId: string) => boolean,
+  rights: VisitRights,
 ): boolean {
   return (
-    m.permissions.viewOwnEarnings ||
-    m.permissions.frontDesk ||
-    (a.status === 'completed' && mayChange(a.staffId))
+    rights.full(a.staffId) &&
+    (m.permissions.viewOwnEarnings ||
+      m.permissions.frontDesk ||
+      (a.status === 'completed' && rights.mayChange(a.staffId)))
   );
 }
 
@@ -1375,6 +1563,8 @@ function toCouponVisit(a: Loaded, version: number): CouponVisit {
     serviceId: a.serviceId,
     customerId: a.customerId,
     priceGrosze: a.priceGrosze,
+    promoDiscountGrosze: a.promoDiscountGrosze,
+    replacedHappyHourPercent: a.replacedHappyHourPercent,
     tierDiscountGrosze: a.tierDiscountGrosze,
     tierName: a.tierName,
     tierDiscountPercent: a.tierDiscountPercent,

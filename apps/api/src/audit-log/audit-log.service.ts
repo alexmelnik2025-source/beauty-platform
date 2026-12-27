@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
+import { notFound } from '../common/app-exception';
 import { responseSchema } from '../common/openapi';
 import type { MembershipContext } from '../common/request-context';
 import { PrismaService } from '../prisma/prisma.service';
@@ -67,13 +68,26 @@ export class AuditLogService {
 
   async list(m: MembershipContext, query: AuditLogQuery): Promise<AuditLogResponse> {
     const organizationId = m.organizationId;
+    // A long transaction may write its UUID after a newer event. Page by the displayed
+    // timestamp, using the UUID only to break ties within the same millisecond.
+    const cursor = query.before
+      ? await this.prisma.auditLog.findUnique({
+          where: { id: query.before, organizationId },
+          select: { createdAt: true, id: true },
+        })
+      : null;
+    if (query.before && !cursor) throw notFound('Audit entry');
     const rows = await this.prisma.auditLog.findMany({
       where: {
         organizationId,
-        ...(query.before ? { id: { lt: query.before } } : {}),
+        ...(cursor && {
+          OR: [
+            { createdAt: { lt: cursor.createdAt } },
+            { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+          ],
+        }),
       },
-      // uuid v7 ids grow with time: the id is a stable cursor for "older than".
-      orderBy: { id: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
     });
     const page = rows.slice(0, query.limit);
@@ -111,7 +125,7 @@ export class AuditLogService {
       ...new Set(rows.filter((r) => r.entityType === type && r.entityId).map((r) => r.entityId!)),
     ];
     const inOrg = { location: { organizationId } };
-    const [services, staff, customers, locations, rewards, serviceCats, staffCats, members, offs] =
+    const [services, staff, customers, locations, rewards, svcCats, staffCats, members, offs, org] =
       await Promise.all([
         this.prisma.service.findMany({ where: { id: { in: ids('service') }, ...inOrg } }),
         this.prisma.staffMember.findMany({ where: { id: { in: ids('staff_member') }, ...inOrg } }),
@@ -134,14 +148,21 @@ export class AuditLogService {
           where: { id: { in: ids('time_off') }, staff: inOrg },
           include: { staff: { select: { displayName: true } } },
         }),
+        ids('organization').length
+          ? this.prisma.organization.findUnique({
+              where: { id: organizationId },
+              select: { id: true, name: true },
+            })
+          : null,
       ]);
     const map = new Map<string, string>();
+    if (org) map.set(`organization:${org.id}`, org.name);
     for (const s of services) map.set(`service:${s.id}`, s.name);
     for (const s of staff) map.set(`staff_member:${s.id}`, s.displayName);
     for (const c of customers) map.set(`customer:${c.id}`, c.name);
     for (const l of locations) map.set(`location:${l.id}`, l.name);
     for (const r of rewards) map.set(`loyalty_reward:${r.id}`, r.name);
-    for (const c of serviceCats) map.set(`service_category:${c.id}`, c.name);
+    for (const c of svcCats) map.set(`service_category:${c.id}`, c.name);
     for (const c of staffCats) map.set(`staff_category:${c.id}`, c.name);
     for (const mm of members) map.set(`membership:${mm.id}`, mm.user.name);
     for (const t of offs) map.set(`time_off:${t.id}`, t.staff.displayName);

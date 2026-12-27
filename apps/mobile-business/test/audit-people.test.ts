@@ -13,6 +13,7 @@ const actions = [
   'customer.guard_released',
   'customer.guard_rule_set',
   'staff.commission_set',
+  'location.vat_set',
   'loyalty.bonus_rules.replaced',
   'service.reordered',
   'service_category.reordered',

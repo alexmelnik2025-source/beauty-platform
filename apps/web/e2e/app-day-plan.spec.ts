@@ -116,7 +116,7 @@ test('business app: the owner shares tomorrow’s day plan', async ({ browser, r
     const notificationsReady = new Promise<void>((resolve) => {
       releaseNotifications = resolve;
     });
-    await phone.route('**/v1/me/notifications/unread-count', async (route) => {
+    await phone.route('**/v1/me/notifications/unread-count*', async (route) => {
       await notificationsReady;
       await route.continue();
     });

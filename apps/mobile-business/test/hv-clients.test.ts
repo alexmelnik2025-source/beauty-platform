@@ -9,6 +9,8 @@ describe('client list searches', () => {
     [' +48\u00a0600 100‑200 ', '+48600100200'],
     ['VIP  2–3', 'VIP  2–3'],
     ['100 20', '10020'],
+    ['100–20', '10020'],
+    ['600—100', '600100'],
     [' ola+48@example.org ', 'ola+48@example.org'],
     [' \t ', ''],
   ])('prepares %j for the customer endpoint', (input, query) => {

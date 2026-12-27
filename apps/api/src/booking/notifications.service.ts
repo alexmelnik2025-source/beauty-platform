@@ -1,13 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import type { Prisma } from '../generated/prisma/client';
+import { notFound } from '../common/app-exception';
+import { Prisma } from '../generated/prisma/client';
 import type {
   NotificationData,
   NotificationResponse,
   NOTIFICATION_TYPES,
+  OpenVisitsResponse,
 } from '../common/system.responses';
 import { PrismaService } from '../prisma/prisma.service';
-import { instantToLocal } from '../scheduling/time';
+import { instantToLocal, zonedToInstant } from '../scheduling/time';
+import { alertMembership } from '../staff-alerts/alert-membership';
+import { openVisitWhere } from '../staff-alerts/open-visits';
 
 /** Appointment events that people in the salon are told about. */
 const KINDS = {
@@ -18,7 +22,13 @@ const KINDS = {
   product_added: 'appointment.product_added',
 } as const satisfies Record<string, (typeof NOTIFICATION_TYPES)[number]>;
 
-export const listNotificationsSchema = z.object({
+export const notificationFilterSchema = z.object({
+  organizationId: z.uuid().optional(),
+  locationId: z.uuid().optional(),
+});
+export type NotificationFilter = z.infer<typeof notificationFilterSchema>;
+
+export const listNotificationsSchema = notificationFilterSchema.extend({
   unreadOnly: z
     .enum(['true', 'false'])
     .default('false')
@@ -29,9 +39,15 @@ export const listNotificationsSchema = z.object({
 });
 export type ListNotificationsQuery = z.infer<typeof listNotificationsSchema>;
 
+export const openVisitsQuerySchema = z.object({
+  locationId: z.uuid(),
+  limit: z.coerce.number().int().min(1).max(1000).default(100),
+});
+export type OpenVisitsQuery = z.infer<typeof openVisitsQuerySchema>;
+
 export const markReadSchema = z.union([
-  z.object({ ids: z.array(z.uuid()).min(1).max(100) }),
-  z.object({ all: z.literal(true) }),
+  notificationFilterSchema.extend({ ids: z.array(z.uuid()).min(1).max(100) }),
+  notificationFilterSchema.extend({ all: z.literal(true) }),
 ]);
 export type MarkReadInput = z.infer<typeof markReadSchema>;
 
@@ -152,46 +168,149 @@ export class NotificationsService {
     ]);
   }
 
-  async list(userId: string, query: ListNotificationsQuery): Promise<NotificationResponse[]> {
-    const rows = await this.prisma.notification.findMany({
-      where: {
-        userId,
-        ...(query.unreadOnly ? { readAt: null } : {}),
-        ...(query.before ? { id: { lt: query.before } } : {}),
-        // Only organizations the user still works in.
-        organization: { memberships: { some: { userId, status: 'active' } } },
-      },
-      orderBy: { id: 'desc' },
-      take: query.limit,
-    });
-    return rows.map((n) => ({
-      id: n.id,
-      organizationId: n.organizationId,
-      // Written only by onAppointmentEvent above, always in this shape.
-      type: n.type as NotificationResponse['type'],
-      appointmentId: n.appointmentId,
-      data: n.data as NotificationData,
-      read: n.readAt !== null,
-      createdAt: n.createdAt.toISOString(),
-    }));
+  /**
+   * locationId lives in the JSON snapshot. Check it against current access in the
+   * read/update itself, before pagination, including for callers without filters.
+   */
+  private async feedWhere(userId: string, { organizationId, locationId }: NotificationFilter) {
+    // A linked specialist also receives their own appointment events without a
+    // location assignment (as in mayStillBeTold), but no other salon alerts.
+    const assigned = Prisma.sql`m.role = 'owner' OR ml.location_id IS NOT NULL`;
+    const salons = Prisma.sql`
+      FROM membership m
+      JOIN location l ON l.organization_id = m.organization_id
+      LEFT JOIN membership_location ml ON ml.membership_id = m.id AND ml.location_id = l.id
+      LEFT JOIN staff_member s ON s.location_id = l.id AND s.user_id = m.user_id AND s.active
+      WHERE m.user_id = ${userId}::uuid AND m.status = 'active'
+        AND (${assigned} OR s.id IS NOT NULL)
+        ${organizationId ? Prisma.sql`AND m.organization_id = ${organizationId}::uuid` : Prisma.empty}
+        ${locationId ? Prisma.sql`AND l.id = ${locationId}::uuid` : Prisma.empty}`;
+
+    let news = Prisma.empty;
+    if (locationId) {
+      const [location] = await this.prisma.$queryRaw<{ timezone: string }[]>`
+        SELECT l.timezone ${salons}`;
+      if (!location) throw notFound('Location');
+      const today = instantToLocal(Date.now(), location.timezone).date;
+      news = Prisma.sql`AND n.type <> 'visits.unclosed'
+        AND (n.type <> 'summary.morning' OR n.data->>'date' = ${today})`;
+    } else if (organizationId) {
+      const member = await this.prisma.membership.findFirst({
+        where: { userId, organizationId, status: 'active' },
+        select: { id: true },
+      });
+      if (!member) throw notFound('Organization');
+    }
+
+    return Prisma.sql`n.user_id = ${userId}::uuid ${news}
+      AND EXISTS (
+        SELECT 1 ${salons}
+          AND m.organization_id = n.organization_id AND l.id::text = n.data->>'locationId'
+          AND (${assigned} OR n.type IN (${Prisma.join(Object.values(KINDS))}))
+      )`;
   }
 
-  async unreadCount(userId: string): Promise<{ unread: number }> {
-    const unread = await this.prisma.notification.count({
+  async list(userId: string, query: ListNotificationsQuery): Promise<NotificationResponse[]> {
+    const where = await this.feedWhere(userId, query);
+    const rows = await this.prisma.$queryRaw<
+      (Omit<NotificationResponse, 'createdAt'> & { createdAt: Date })[]
+    >`
+      SELECT n.id, n.organization_id AS "organizationId", n.type, n.appointment_id AS "appointmentId",
+             n.data, n.read_at IS NOT NULL AS "read", n.created_at AS "createdAt"
+      FROM notification n WHERE ${where}
+        ${query.unreadOnly ? Prisma.sql`AND n.read_at IS NULL` : Prisma.empty}
+        ${query.before ? Prisma.sql`AND n.id < ${query.before}::uuid` : Prisma.empty}
+      ORDER BY n.id DESC LIMIT ${query.limit}`;
+    return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+  }
+
+  async unreadCount(userId: string, filter: NotificationFilter = {}): Promise<{ unread: number }> {
+    const where = await this.feedWhere(userId, filter);
+    const [result] = await this.prisma.$queryRaw<{ unread: number }[]>`
+      SELECT count(*)::int AS unread FROM notification n WHERE ${where} AND n.read_at IS NULL`;
+    return result!;
+  }
+
+  /** The days of the person's visits.unclosed rows, with what is open there now. */
+  async openVisits(userId: string, query: OpenVisitsQuery): Promise<OpenVisitsResponse> {
+    const { locationId, limit } = query;
+    const location = await this.prisma.location.findUnique({
+      where: { id: locationId },
+      select: { organizationId: true, timezone: true },
+    });
+    const member =
+      location &&
+      (await this.prisma.membership.findFirst({
+        where: { userId, ...alertMembership(location.organizationId, locationId) },
+        select: { role: true },
+      }));
+    if (!location || !member) throw notFound('Location');
+    const reminded = await this.prisma.$queryRaw<{ date: string }[]>`
+      SELECT DISTINCT data->>'date' AS date FROM notification
+      WHERE user_id = ${userId}::uuid AND type = 'visits.unclosed'
+        AND data->>'locationId' = ${locationId}
+      ORDER BY date`;
+    if (reminded.length === 0) return { total: 0, days: [], visits: [] };
+    const dates = new Set(reminded.map((row) => row.date));
+    const { timezone } = location;
+    const now = new Date();
+    const open = openVisitWhere(now);
+    const rows = await this.prisma.appointment.findMany({
       where: {
-        userId,
-        readAt: null,
-        organization: { memberships: { some: { userId, status: 'active' } } },
+        ...open,
+        locationId,
+        startAt: { ...open.startAt, gte: new Date(zonedToInstant(reminded[0]!.date, 0, timezone)) },
+        ...(member.role === 'staff' ? { staff: { userId } } : {}),
+      },
+      select: { id: true, startAt: true },
+      orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
+    });
+    const byDay = new Map<string, { id: string; time: string }[]>();
+    for (const { id, startAt } of rows) {
+      const { date, time } = instantToLocal(startAt.getTime(), timezone);
+      if (!dates.has(date)) continue;
+      const day = byDay.get(date);
+      if (day) day.push({ id, time });
+      else byDay.set(date, [{ id, time }]);
+    }
+    const days = [...byDay].reverse();
+    const listed = days
+      .flatMap(([date, visits]) => visits.map((visit) => ({ ...visit, date })))
+      .slice(0, limit);
+    const details = await this.prisma.appointment.findMany({
+      where: { id: { in: listed.map((visit) => visit.id) } },
+      select: {
+        id: true,
+        staff: { select: { displayName: true } },
+        service: { select: { name: true } },
+        customer: { select: { name: true } },
       },
     });
-    return { unread };
+    const detail = new Map(details.map((row) => [row.id, row]));
+    return {
+      total: days.reduce((sum, [, visits]) => sum + visits.length, 0),
+      days: days.map(([date, visits]) => ({ date, count: visits.length })),
+      visits: listed.flatMap(({ id, date, time }) => {
+        const row = detail.get(id);
+        if (!row) return [];
+        return {
+          appointmentId: id,
+          date,
+          time,
+          staffName: row.staff.displayName,
+          serviceName: row.service.name,
+          customerName: row.customer?.name ?? null,
+        };
+      }),
+    };
   }
 
   async markRead(userId: string, input: MarkReadInput): Promise<{ updated: number }> {
-    const result = await this.prisma.notification.updateMany({
-      where: { userId, readAt: null, ...('ids' in input ? { id: { in: input.ids } } : {}) },
-      data: { readAt: new Date() },
-    });
-    return { updated: result.count };
+    const where = await this.feedWhere(userId, input);
+    const ids = 'ids' in input ? Prisma.sql`AND n.id = ANY(${input.ids}::uuid[])` : Prisma.empty;
+    const updated = await this.prisma.$executeRaw`
+      UPDATE notification n SET read_at = NOW()
+      WHERE ${where} AND n.read_at IS NULL ${ids}`;
+    return { updated };
   }
 }

@@ -1,3 +1,6 @@
+import { checkScanRetry } from './stock-retries';
+import { saleSheet } from './sale-sheet';
+import { visitCheckout } from './visit-checkout';
 import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
@@ -477,6 +480,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   await codeSold.scrollIntoViewIfNeeded();
   await shot(page, '524-owner-sale-by-code');
   await shot(page, '673-visit-product-code-error');
+  await checkScanRetry(page);
   await page.keyboard.press('Escape');
   await page.goto('/pl/app/shop');
   await openRow('Pomada matowa');
@@ -720,7 +724,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   expect(historyFile).toMatch(/;Zestaw;Dostawa;\+4;4;[^;\r\n]+;\r\n/);
   expect(historyFile).toMatch(/;Zestaw;Odpis;-1;3;[^;\r\n]+;uszkodzone\r\n/);
   expect(historyFile).toMatch(/;Zestaw;Inwentaryzacja;-1;2;[^;\r\n]+;\r\n/);
-  expect(historyFile).toMatch(/;Pomada matowa;Sprzedaż przy wizycie;-2;0;/);
+  expect(historyFile).toMatch(/;Pomada matowa;Sprzedaż;-2;0;/);
   await page.getByRole('button', { name: 'CSV historii magazynu' }).scrollIntoViewIfNeeded();
   await shot(page, '455-report-stock-history-csv');
 
@@ -766,13 +770,13 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await appList.getByRole('button', { name: '+ Dodaj produkt', exact: true }).click();
     await appList.getByLabel('Nazwa', { exact: true }).fill('Wosk');
     await appList.getByRole('button', { name: 'Dalej', exact: true }).click();
-    await appList.getByLabel('Cena', { exact: true }).fill('25');
+    await appList.getByLabel('Cena dla klienta', { exact: true }).fill('25');
     // Task 431: five pieces in stock.
     await appList.getByLabel('Sztuk', { exact: true }).fill('5');
     // Task 435: five waxes are already few for this salon.
     await appList.getByLabel('Kończy się przy').fill('5');
     // Task 448: "Cena zakupu" from the phone.
-    await appList.getByLabel('Cena zakupu').last().fill('10');
+    await appList.getByLabel('Za sztukę', { exact: true }).fill('10');
     // Task 464: "Dostawca" from the phone.
     await appList.getByLabel('Dostawca').last().fill('Barber Hurt');
     // Task 522: "Kod kreskowy" from the phone — spaces dropped, capital letters.
@@ -875,29 +879,36 @@ test('the owner sells a product at a visit; the report counts it apart', async (
       await app.waitForTimeout(800);
     }
     await jan.click();
+    // The visit shows the sum of the products; the list and the sale are in "Rozlicz".
+    const appCheckout = visitCheckout(app);
+    await appCheckout.openProducts();
     const appSold = app.getByTestId('visit-products');
     await expect(appSold).toContainText(/Pomada matowa × 2/);
-    await appSold.getByRole('button', { name: 'Dodaj produkt — Szampon' }).click();
+    const picker = saleSheet(app);
+    await picker.open.click();
+    await picker.product('Szampon').click();
     await expect(appSold).toContainText(/PRODUKTY: 128,50\s*zł/);
+    await picker.close.click();
     await appSold.scrollIntoViewIfNeeded();
     await shot(app, '396-business-app-visit-products');
-    // Task 431: the pieces left are on the buttons; a sold-out product cannot be added.
-    await expect(
-      appSold.getByRole('button', { name: 'Dodaj produkt — Pomada matowa' }),
-    ).toBeDisabled();
-    await expect(appSold).toContainText(/Wosk · 25,00\s*zł · zostało 5 szt\. · Kończy się/);
-    await expect(appSold).toContainText(/Szampon · 30,50\s*zł · zostało 2 szt\. · Kończy się/);
+    // Task 431: a few pieces left are said under the name; a sold-out product cannot be added.
+    await picker.open.click();
+    await expect(picker.product('Pomada matowa')).toBeDisabled();
+    await expect(picker.product('Pomada matowa')).toContainText('brak w magazynie');
+    await expect(picker.product('Wosk')).toContainText('zostało 5 szt.');
+    await expect(picker.product('Szampon')).toContainText('zostało 2 szt.');
     await shot(app, '431-business-app-stock');
     // Task 524: the code typed in the visit card — the pomade is sold out, nothing is added.
-    await appSold.getByTestId('visit-products-code').fill('5901234123457');
-    await appSold.getByRole('button', { name: '+ Dodaj po kodzie' }).click();
-    await expect(appSold).toContainText('Za mało sztuk w magazynie');
-    await appSold.getByTestId('visit-products-code').fill('abc123');
-    await appSold.getByRole('button', { name: '+ Dodaj po kodzie' }).click();
-    await expect(appSold).toContainText('Nie ma produktu z kodem ABC123');
-    await expect(appSold).toContainText(/PRODUKTY: 128,50\s*zł/);
-    await appSold.scrollIntoViewIfNeeded();
+    await picker.search.fill('5901234123457');
+    await picker.search.press('Enter');
+    await expect(picker.sheet.getByRole('alert')).toContainText('Za mało sztuk w magazynie');
     await shot(app, '524-a-business-app-sale-by-code');
+    await picker.search.fill('abc123');
+    await picker.search.press('Enter');
+    await expect(picker.sheet.getByRole('status')).toContainText('Nic nie znaleziono');
+    await picker.close.click();
+    await expect(appSold).toContainText(/PRODUKTY: 128,50\s*zł/);
+    await appCheckout.close.click();
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await openBusinessMenu(app, 'Raporty');
     await app.getByRole('button', { name: 'Własny', exact: true }).click();
@@ -958,7 +969,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await appList.getByRole('button', { name: 'Historia magazynu — Pomada matowa' }).click();
     const appHistory = appList.getByTestId('stock-history');
     await expect(appHistory).toContainText(/Dostawa · \+6 szt\. → 6/);
-    await expect(appHistory).toContainText(/Sprzedaż przy wizycie · -2 szt\. → 0/);
+    await expect(appHistory).toContainText(/Sprzedaż · -2 szt\. → 0/);
     await expect(appHistory).toContainText(/Zmiana ręczna · \+2 szt\. → 2/);
     await appHistory.scrollIntoViewIfNeeded();
     await shot(app, '441-business-app-stock-history');

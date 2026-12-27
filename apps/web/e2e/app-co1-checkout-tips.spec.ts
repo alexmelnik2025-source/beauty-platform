@@ -80,7 +80,6 @@ for (const width of [320, 390]) {
       await button('Rozlicz').click();
       await expect(page.getByText('Bonusy', { exact: true })).toBeVisible();
       await button('5%').click();
-      await button(/190,00.*Dalej/).click();
       await button('Karta · terminal').click();
       const pay = button(/190,00.*Rozlicz/);
       await expect(pay).toBeDisabled();
@@ -88,7 +87,7 @@ for (const width of [320, 390]) {
       await button('Tak, teraz').click();
       await expect(pay).toBeInViewport({ ratio: 1 });
       await pay.click();
-      await expect(page.getByText(/Napiwki wypłacone z kasy.*Anna.*10,00/)).toBeVisible();
+      await expect(page.getByText(/Napiwki wypłacone z kasy.*Anna.*10\s*zł/)).toBeVisible();
       expect(writes).toEqual([
         {
           version: 2,
@@ -148,8 +147,11 @@ test('the client reserves and releases a salon bonus before the visit', async ({
     await page.goto(app.url);
     await openClientTab(page, 'visits');
     await page.getByRole('button', { name: /11:00 Combo, Studio/ }).click();
-    await page.getByRole('button', { name: /Zapłać bonusami 20\s*zł/ }).click();
-    await page.getByRole('button', { name: /Cofnij wybór bonusów/ }).click();
+    const bonus = page.getByRole('switch', { name: /^Moje bonusy.*20\s*zł/ });
+    await bonus.click();
+    await expect(bonus).toBeChecked();
+    await expect(bonus).toBeEnabled();
+    await bonus.click();
     await expect.poll(() => writes).toEqual([2000, 0]);
   } finally {
     app.server.close();

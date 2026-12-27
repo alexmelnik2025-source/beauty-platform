@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   ApiError,
   ClientApi,
+  setRequestLocale,
   type ClientWaitlistEntry,
   type ClientPerson,
   type ClientDataExport,
@@ -16,7 +17,12 @@ import { WaitlistOfferCard } from '../src/screens/WaitlistOfferCard';
 import { answerOffer } from '../src/waitlistOffer';
 
 const buttons = new Map<string, () => void>();
-let toggle: { value: boolean; onValueChange: (value: boolean) => void; accessibilityHint?: string };
+let toggle: {
+  disabled: boolean;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+  accessibilityHint?: string;
+};
 let error: string;
 vi.mock('react-native', () => ({
   Platform: { OS: 'web' },
@@ -150,6 +156,49 @@ it.each(['timeout', 'unmount'])('aborts the profile transport on %s', async (rea
   });
   expect(signal.aborted).toBe(true);
 });
+it('reads the active session if another tab clears storage during the summary request', async () => {
+  const api = client();
+  vi.mocked(tokenStore.get).mockResolvedValueOnce('session').mockResolvedValueOnce(null);
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(person)));
+  vi.mocked(api.me).mockResolvedValue({ ...person, receiveVisitSummary: false });
+  await profile(api);
+  expect(toggle.disabled).toBe(false);
+  expect(toggle.value).toBe(false);
+  expect(tokenStore.set).not.toHaveBeenCalled();
+  expect(props.onSessionEnded).not.toHaveBeenCalled();
+});
+
+it.each(['session', 'replacement'])(
+  'only clears the expired token on a summary 401 (%s)',
+  async (current) => {
+    vi.mocked(tokenStore.get).mockResolvedValueOnce('session').mockResolvedValueOnce(current);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({}, { status: 401 })));
+    await profile(client());
+    expect(props.onSessionEnded).toHaveBeenCalledOnce();
+    if (current === 'session') expect(tokenStore.set).toHaveBeenCalledExactlyOnceWith(null);
+    else expect(tokenStore.set).not.toHaveBeenCalled();
+  },
+);
+
+it('keeps the language selected while an older summary response was in flight', async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => setRequestLocale(person.locale));
+  const store = { get: async () => 'session', set: async () => {} };
+  const transport = vi.fn<typeof fetch>(async () => Response.json(person));
+  const api = new ClientApi('', store, transport);
+  await api.restore();
+  const late = Promise.withResolvers<Response>();
+  vi.mocked(tokenStore.get).mockResolvedValueOnce('session').mockResolvedValueOnce('session');
+  vi.stubGlobal('fetch', vi.fn().mockReturnValue(late.promise));
+  await profile(api);
+  await api.setLocale('uk');
+  await act(async () => late.resolve(Response.json({ ...person, receiveVisitSummary: false })));
+  expect(toggle.value).toBe(false);
+  await api.me();
+  expect(transport.mock.lastCall?.[1]?.headers).toMatchObject({ 'accept-language': 'uk' });
+});
+
 it('bounds profile loading and allows retry', async () => {
   const api = client();
   vi.mocked(api.me).mockReturnValueOnce(new Promise(() => {}));
@@ -161,6 +210,22 @@ it('bounds profile loading and allows retry', async () => {
   await act(async () => buttons.get(t.retry)!());
   expect(toggle.accessibilityHint).toBeUndefined();
   expect(api.me).toHaveBeenCalledTimes(2);
+});
+it('does not share the previous client’s delayed export after another sign-in', async () => {
+  const api = client();
+  const session = vi.spyOn(api, 'sessionId', 'get').mockReturnValue(1);
+  const late = Promise.withResolvers<ClientDataExport>();
+  vi.spyOn(api, 'exportData').mockReturnValueOnce(late.promise);
+  await profile(api);
+  await act(async () => {
+    buttons.get(t.visits.downloadData)!();
+  });
+  expect(api.exportData).toHaveBeenCalledOnce();
+  await act(async () => root.render(null));
+  session.mockReturnValue(2);
+  await profile(api);
+  await act(async () => late.resolve({ exportedAt: '2027-01-15T12:00:00Z' } as ClientDataExport));
+  expect(saveMyData).not.toHaveBeenCalled();
 });
 it('offers a local export retry and saves only the successful response', async () => {
   const api = client();

@@ -4,7 +4,8 @@ import type { MembershipRole, StaffAccess } from '../generated/prisma/client';
 /**
  * What a staff member (role "staff") may do beyond the basics. The basics are
  * always allowed: their own appointments with the client's name, the service,
- * date, time and status, and their own schedule (read only).
+ * date, time and status, and their own schedule (read only). By default they also
+ * see the colleagues' columns of the calendar, view only.
  *
  * Effective value = personal override ?? category value ?? default.
  * Owners and managers have every permission; the checks happen on the server
@@ -19,7 +20,8 @@ export const PERMISSIONS = {
   viewClientHistory: false,
   viewClientNotes: false,
   editClientNotes: false,
-  viewAllAppointments: false,
+  /** Owner 26.12.2026: specialists see each other's calendar. Only the calendar: see worksWithAllVisits. */
+  viewAllAppointments: true,
   manageAllAppointments: false,
   viewOwnEarnings: false,
 } as const satisfies Record<string, boolean>;
@@ -29,7 +31,8 @@ export type Permission = keyof typeof PERMISSIONS;
 /**
  * Access levels (owner's decision 28.11.2026). Owners and managers are roles; a staff member
  * has one of three levels:
- * - "specialist": their own calendar and clients, with the permissions above;
+ * - "specialist": their own bookings and clients and a look at the colleagues' calendar, with
+ *   the permissions above;
  * - "specialist_pro": the same plus the sections the owner or a manager switched on (SECTIONS);
  * - "reception": every specialist's calendar and bookings, clients (contacts, history), handing
  *   products over at a visit — no settings, reports, earnings, team or shop management.
@@ -73,15 +76,32 @@ export type Section = keyof typeof SECTIONS;
 export const DERIVED = { frontDesk: false } as const satisfies Record<string, boolean>;
 export type Derived = keyof typeof DERIVED;
 
-export type AnyPermission = Permission | Section | Derived;
+/**
+ * Personal rights only the owner gives, to a staff member of any level (off by default):
+ * "sellVouchers" (owner 27.12.2026) — sell gift vouchers at the till, see the ones ordered in the
+ * client app that wait for payment, and take that payment.
+ */
+export const OWNER_GRANTS = { sellVouchers: false } as const satisfies Record<string, boolean>;
+export type OwnerGrant = keyof typeof OWNER_GRANTS;
+
+export type AnyPermission = Permission | Section | Derived | OwnerGrant;
 export type Permissions = Record<AnyPermission, boolean>;
 
 export const PERMISSION_KEYS = Object.keys(PERMISSIONS) as Permission[];
 export const SECTION_KEYS = Object.keys(SECTIONS) as Section[];
+export const OWNER_GRANT_KEYS = Object.keys(OWNER_GRANTS) as OwnerGrant[];
+/** What a person's own exceptions may hold. */
+type OverrideKey = Permission | Section | OwnerGrant;
+const OVERRIDE_KEYS: readonly OverrideKey[] = [
+  ...PERMISSION_KEYS,
+  ...SECTION_KEYS,
+  ...OWNER_GRANT_KEYS,
+];
 export const ALL_PERMISSION_KEYS = [
   ...PERMISSION_KEYS,
   ...SECTION_KEYS,
   ...(Object.keys(DERIVED) as Derived[]),
+  ...OWNER_GRANT_KEYS,
 ] as AnyPermission[];
 
 /** What reception may do (fixed: categories and personal exceptions do not apply). */
@@ -112,18 +132,15 @@ const boolMap = <K extends string>(keys: readonly K[]) =>
 /** { permission: boolean } with only known keys; used for categories. */
 export const permissionMapSchema = boolMap(PERMISSION_KEYS);
 
-/** Personal exceptions: the permissions above plus the sections of "Specjalista Pro". */
-export const overrideMapSchema = boolMap<Permission | Section>([
-  ...PERMISSION_KEYS,
-  ...SECTION_KEYS,
-]);
+/** Personal exceptions: the permissions above, "Specjalista Pro" sections and the owner's grants. */
+export const overrideMapSchema = boolMap<OverrideKey>(OVERRIDE_KEYS);
 
-export type PermissionMap = Partial<Record<Permission | Section, boolean>>;
+export type PermissionMap = Partial<Record<OverrideKey, boolean>>;
 
 /** Reads a stored JSON map defensively: unknown keys and non-booleans are ignored. */
 export function readPermissionMap(
   value: unknown,
-  keys: readonly (Permission | Section)[] = [...PERMISSION_KEYS, ...SECTION_KEYS],
+  keys: readonly OverrideKey[] = OVERRIDE_KEYS,
 ): PermissionMap {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
   const map: PermissionMap = {};
@@ -154,8 +171,20 @@ export function effectivePermissions(
   for (const key of SECTION_KEYS) {
     result[key] = staffAccess === 'specialist_pro' ? (overrides[key] ?? SECTIONS[key]) : false;
   }
+  for (const key of OWNER_GRANT_KEYS) result[key] = overrides[key] ?? OWNER_GRANTS[key];
   result.frontDesk = staffAccess === 'reception';
   return result;
+}
+
+/**
+ * "viewAllAppointments" opens the calendar only: who comes to whom, when and for what. What lies
+ * behind the colleagues' visits (client cards, reviews, orders, contacts, money, notes) needs the
+ * right to work with those visits as well.
+ */
+export function worksWithAllVisits(
+  permissions: Pick<Permissions, 'viewAllAppointments' | 'manageAllAppointments'>,
+): boolean {
+  return permissions.viewAllAppointments && permissions.manageAllAppointments;
 }
 
 /** Effective permissions of a loaded membership row. */

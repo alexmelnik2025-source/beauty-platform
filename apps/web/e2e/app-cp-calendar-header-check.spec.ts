@@ -10,6 +10,8 @@ import { pl } from '../../mobile-business/src/locales/pl';
 import { en } from '../../mobile-business/src/locales/en';
 import { ru } from '../../mobile-business/src/locales/ru';
 import { uk } from '../../mobile-business/src/locales/uk';
+import { forSpecialist, personOf, salonDay, serveDayReport, visitRow } from './day-report-fixture';
+import { chosenTime } from './new-visit';
 
 const preview = useAuditPreview();
 const date = '2026-12-15';
@@ -70,6 +72,17 @@ async function session(page: Page, role: 'staff' | 'owner', count: number) {
       },
     });
   });
+  // Two finished visits, one of them the signed-in specialist's.
+  const people = ['s0', 's1'].map((id, i) =>
+    personOf(
+      id,
+      'Anna ' + i,
+      [visitRow('v' + i, 10 + 2 * i + ':00', 'Client ' + i, 'Cut', 135000, 'card')],
+      undefined,
+    ),
+  );
+  const report = salonDay(date, people, []);
+  await serveDayReport(page, role === 'staff' ? forSpecialist(report, 's0') : report);
   const tillReads: string[] = [];
   await page.route('**' + auditBase + '/reports?**', (r) =>
     r.fulfill({
@@ -121,7 +134,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             await expect(page.getByTestId('calendar-column-s9')).toBeVisible();
           } else {
             await expect(filter).toHaveCount(0);
-            await expect(page.getByTestId('calendar-visit-v1')).toHaveCount(0);
+            // A colleague's visit is in the calendar, but not in the person's own day.
+            await expect(page.getByTestId('calendar-scope')).toBeVisible();
+            await expect(page.getByTestId('calendar-visit-v1')).toBeVisible();
             await expect(summary).not.toContainText('999');
           }
           await expectAuditTextFits(header);
@@ -133,21 +148,17 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await action.click();
           const screen = page.getByTestId('day-summary-screen');
           await expect(
-            screen.getByRole('heading', { name: open.split(' · ')[1]!, exact: true }),
+            screen.getByRole('heading', { name: open.split(' · ')[1]! + ', ' }),
           ).toBeVisible();
-          await expect(
-            screen.getByRole('group', {
-              name: t.day.visits + ' (' + (role === 'owner' ? 2 : 1) + ')',
-              exact: true,
-            }),
-          ).toBeVisible();
+          await expect(screen.getByTestId('day-money')).toContainText(/2700|1350/);
           await expect(page.getByTestId('day-summary-back')).toHaveAccessibleName(back);
           await expect(page.getByTestId('calendar-columns')).toBeHidden();
           await expect(page.getByRole('tablist')).toHaveCount(0);
           await expectAuditTextFits(screen);
           if (role === 'staff') {
             await expect(screen.getByText('Client 0', { exact: true })).toBeVisible();
-            await expect(page.getByText('Client 1', { exact: true })).toHaveCount(0);
+            await expect(screen.getByText('Client 1', { exact: true })).toHaveCount(0);
+            await expect(screen).not.toContainText('2700');
             await expect(page.getByTestId('till')).toHaveCount(0);
             expect(reads).toEqual([]);
           }
@@ -167,7 +178,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await expect(page.getByRole('alert').filter({ hasText: t.error.generic })).toHaveCount(0);
           await expect(action).toBeVisible();
           await expect(screen).toHaveCount(0);
-          await expect(page.getByTestId(/^calendar-column-/)).toHaveCount(1);
+          await expect(page.getByTestId(/^calendar-column-/)).toHaveCount(
+            role === 'owner' ? 1 : 10,
+          );
           if (role === 'owner')
             await expect(filter.getByRole('button', { pressed: true })).toHaveAccessibleName(
               new RegExp(longName),
@@ -241,7 +254,7 @@ test.describe('touch', () => {
     const add = page.getByRole('button', { name: pl.touch.visit, exact: true });
     await expect(add).toHaveCount(1);
     await add.tap();
-    await expect(page.getByRole('button', { name: '10:30', pressed: true })).toBeVisible();
+    await expect(chosenTime(page, pl.newVisit, '10:30')).toBeVisible();
     await expect(page.getByText('✓ Anna 1', { exact: true })).toBeVisible();
     expect(requests.map((q) => [q.get('staffId'), q.get('from')])).toEqual([['s1', date]]);
   });
@@ -313,8 +326,9 @@ test.describe('touch', () => {
     release();
     await (await response).finished();
     await page.getByTestId('calendar-summary-action').click();
-    await expect(page.getByText(pl.day.empty, { exact: true })).toBeVisible();
+    await expect(page.getByTestId('day-summary-screen')).toContainText('16 grudnia');
     await page.getByTestId('day-summary-back').click();
+    await expect(page.getByText(pl.day.empty, { exact: true })).toBeVisible();
     await expect(summary).toContainText('0 wizyt');
     expect(writes).toBe(1);
   });
@@ -364,13 +378,22 @@ test.describe('calendar position after day summary details', () => {
       });
       expect(position).toBeGreaterThan(0);
       await page.getByTestId('calendar-summary-action').click();
+      if (detail === 'visit') {
+        await page.getByTestId('day-top').click();
+        await page.getByTestId('day-staff-s0').click();
+        await page
+          .getByTestId('day-person-screen')
+          .getByRole('button', { name: /Client 0/ })
+          .click();
+      } else await page.getByRole('button', { name: pl.day.tillClose, exact: true }).click();
       await page
-        .getByTestId('day-summary-screen')
-        .getByRole('button', {
-          name: detail === 'visit' ? /Client 0.*Cut/ : pl.accounting.till + ' · 15.12',
-        })
+        .getByRole('button', { name: pl.visit.back, exact: true })
+        .filter({ visible: true })
         .click();
-      await page.getByRole('button', { name: pl.visit.back, exact: true }).click();
+      if (detail === 'visit') {
+        await page.getByTestId('day-person-back').click();
+        await page.getByTestId('day-team-back').click();
+      }
       await page.getByTestId('day-summary-back').click();
       await expect(scroll).toBeVisible();
       await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(position);

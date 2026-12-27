@@ -1,3 +1,4 @@
+import { saleSheet } from './sale-sheet';
 import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
@@ -12,6 +13,7 @@ import { pl } from '../../mobile-business/src/locales/pl';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const customer = 'Katarzyna Kowalska';
 const service = 'Strzyżenie';
@@ -198,7 +200,8 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
       await expect(code).not.toHaveAccessibleDescription(/Brak połączenia/);
 
       const vouchers = page.getByTestId('visit-vouchers');
-      await button(vouchers, v.visitOpen).click();
+      const checkout = visitCheckout(page);
+      await checkout.openVoucher();
       const voucherCode = vouchers.getByLabel(v.code, { exact: true });
       const amount = vouchers.getByLabel(v.payAmount, { exact: true });
       await voucherCode.fill('ABCD-1234');
@@ -207,6 +210,7 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
       await expect(voucherCode).toHaveValue('ABCD-1234');
       await expect(amount).toHaveValue('12,50');
       await expect(amount).not.toHaveAccessibleDescription(/Brak połączenia/);
+      await checkout.close.click();
     });
 
     await test.step('reserved product and barcode sale can be retried', async () => {
@@ -216,21 +220,22 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
       const confirm = button(page, pl.businessMenu.orders.confirmHand);
       await interruptWrite(page, `${path}/reservations/ce/hand-over`, confirm, confirm, give);
       const sales = page.getByTestId('visit-products');
-      const code = sales.getByLabel(p.saleByCode);
-      await code.fill(barcode);
-      const add = button(sales, p.addByCode);
-      await interruptWrite(page, `${path}/products`, add);
-      await expect(code).not.toHaveAccessibleDescription(/Brak połączenia/);
-      await expect(code).toHaveValue(barcode);
-      await add.click();
-      await expect(code).toHaveValue('');
+      const picker = saleSheet(page);
+      await visitCheckout(page).openProducts();
+      await picker.open.click();
+      await picker.search.fill(barcode);
+      await interruptWrite(page, `${path}/products`, picker.product(product));
+      await expect(picker.search).toHaveValue(barcode);
+      await picker.search.press('Enter');
+      await expect(picker.search).toHaveValue('');
+      await picker.close.click();
       await expect(button(sales, fill(p.removeSaleFor, { name: product }))).toBeVisible();
     });
 
     await test.step('payment method survives interrupted payment and method change', async () => {
-      const card = page.getByRole('radio', { name: pl.visit.paymentMethods.card });
-      await card.click();
-      const paid = button(page, pl.visit.markPaid);
+      const { method, pay: paid } = visitCheckout(page);
+      const transfer = method('transfer');
+      await transfer.click();
       await page.route(`**${path}/payment`, (route) => route.abort('connectionreset'), {
         times: 1,
       });
@@ -240,8 +245,9 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
         .getByRole('alert')
         .filter({ hasText: pl.offline.title });
       await expect(paymentError).toBeVisible();
-      await expect(card).toBeChecked();
+      await expect(transfer).toHaveAttribute('aria-pressed', 'true');
       await paid.click();
+      await button(page, pl.visit.edit).click();
       await expect(button(page, pl.visit.unmarkPaid)).toBeVisible();
       const cash = page.getByRole('radio', { name: pl.visit.paymentMethods.cash });
       await interruptWrite(page, `${path}/payment`, cash);
@@ -250,7 +256,7 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
       await expect(page.getByText(pl.navigation.unsaved, { exact: true })).toBeVisible();
       await interruptWrite(page, `${path}/payment`, save, cash);
       await save.click();
-      await expect(page.getByText('✓ Opłacono · Gotówka', { exact: true })).toBeVisible();
+      await expect(page.getByText('✓ Opłacono · gotówka', { exact: true })).toBeVisible();
     });
 
     await test.step('delivery preserves quantity and accepts one explicit retry', async () => {

@@ -246,7 +246,7 @@ test.describe('Empty visits', () => {
     const products = page.waitForResponse('**/v1/client/appointments/next/products');
     await row.click();
     expect((await products).ok()).toBe(true);
-    await expect(page.getByRole('heading', { name: next.service.name })).toBeVisible();
+    await expect(page.getByText(/^Classic · Ola · 30 /)).toBeVisible();
     expect(reads).toBe(2);
     await expect(page.getByText(visitProductsWords.ru.empty, { exact: true })).toHaveCount(0);
     await expect(page.getByText(t.visitProducts.title + ': 0')).toHaveCount(0);

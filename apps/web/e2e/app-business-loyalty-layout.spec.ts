@@ -171,7 +171,7 @@ for (const width of [320, 390]) {
       await shot('tiers');
       await button(w.amount).click();
       await page.getByRole('button', { name: /^Złoto ·/ }).click();
-      await page.getByLabel('Od kwoty w PLN (poziom 1)').fill('250,50');
+      await page.getByLabel('Od kwoty w zł (poziom 1)').fill('250,50');
       await button(l.tiersSave).click();
       await expect(page.getByText(l.tiersSaved)).toBeVisible();
       expect(writes.tiers).toMatchObject([

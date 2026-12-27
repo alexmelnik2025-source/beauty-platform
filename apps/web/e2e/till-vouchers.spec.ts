@@ -16,8 +16,8 @@ import { openBusinessMenu, serveApp } from './mobile-app';
  * 50 zł of it with a gift voucher — so only 40 zł of it is in the till; the same day a 100 zł
  * voucher was sold for cash — that is in the till. Task 615: a 45 zł pomade bought at the visit
  * was paid in cash with it — the till expects it too. The form says so (screenshot 546). A voucher
- * sold in "Bony podarunkowe" with "Jak klient zapłacił za bon" shows how it was paid (547).
- * Task 550: how it was paid, fixed in "Zmień bon" (550).
+ * sold in "Karty podarunkowe" with "Jak klient zapłacił za kartę podarunkową" shows how it was paid (547).
+ * Task 550: how it was paid, fixed in "Zmień kartę podarunkową" (550).
  * Task 548: the same in the business app — the till of that day and how vouchers were paid (548,
  * 548-a). Task 552: "Bez gotówki" — the voucher sold by card that day, to check with the terminal
  * (552, and in the business app 552-a). Task 553: that day in "Zamknięcia kasy" of the report with
@@ -203,8 +203,8 @@ test('vouchers in the till: a visit paid partly with a voucher, a voucher sold f
     /Powinno być w kasie: 185,00\s*zł \(za wizyty gotówką 85,00\s*zł/,
   );
   await expect(form).toContainText(/W tym produkty sprzedane przy wizytach: 45,00\s*zł/);
-  await expect(form).toContainText(/Bony podarunkowe sprzedane za gotówkę: 100,00\s*zł/);
-  await expect(form).toContainText(/Za wizyty zapłacono bonami: 50,00\s*zł/);
+  await expect(form).toContainText(/Karty podarunkowe sprzedane za gotówkę: 100,00\s*zł/);
+  await expect(form).toContainText(/Za wizyty zapłacono kartami podarunkowymi: 50,00\s*zł/);
   await shot(page, '546-till-with-vouchers');
   await form.getByLabel(/Gotówka w kasie/).fill('185');
   // Task 554: the card payment was checked with the terminal — noted with the close.
@@ -216,7 +216,7 @@ test('vouchers in the till: a visit paid partly with a voucher, a voucher sold f
   );
   // Task 552: what the day brought not in cash — Jan's birthday voucher was sold by card.
   await expect(till.getByTestId('till-other')).toContainText(
-    /Bez gotówki — sprawdź z terminalem i kontem: Karta 50,00\s*zł \(bony: 1\)/,
+    /Bez gotówki — sprawdź z terminalem i kontem: Karta 50,00\s*zł \(karty podarunkowe: 1\)/,
   );
   await shot(page, '552-till-other-payments');
   // Counted again: the mark is still ticked in the form.
@@ -234,30 +234,30 @@ test('vouchers in the till: a visit paid partly with a voucher, a voucher sold f
   await expect(closes.getByRole('row').nth(1)).toContainText(/185,00\s*zł.*50,00\s*zł/);
   await shot(page, '553-report-till-non-cash');
 
-  // Task 547: "Nowy bon" — how the client paid for it.
+  // Task 547: "Nowa karta podarunkowa" — how the client paid for it.
   await page.goto('/pl/app/vouchers');
-  const sell = page.getByRole('region', { name: 'Nowy bon' });
-  await sell.getByLabel('Kwota bonu').fill('150');
+  const sell = page.getByRole('region', { name: 'Nowa karta podarunkowa' });
+  await sell.getByLabel('Kwota karty podarunkowej').fill('150');
   await sell.getByLabel(/^Dla kogo/).fill('Marek');
-  await sell.getByLabel('Jak klient zapłacił za bon').selectOption('card');
+  await sell.getByLabel('Jak klient zapłacił za kartę podarunkową').selectOption('card');
   await expect(sell.getByText(/doliczy się do kasy tego dnia/)).toBeVisible();
-  await sell.getByRole('button', { name: 'Sprzedaj bon' }).click();
-  await expect(sell.getByRole('status')).toContainText('Kod do wpisania na bonie');
+  await sell.getByRole('button', { name: 'Sprzedaj kartę podarunkową' }).click();
+  await expect(sell.getByRole('status')).toContainText('Kod do wpisania na karcie');
   const marekCode = /([A-Z0-9]{8})/.exec((await sell.getByRole('status').textContent()) ?? '')![1]!;
-  const list = page.getByRole('region', { name: 'Sprzedane bony' });
+  const list = page.getByRole('region', { name: 'Sprzedane karty podarunkowe' });
   const marek = list.getByRole('listitem').filter({ hasText: 'Dla: Marek' });
   await expect(marek).toContainText('zapłacono: Karta');
   const ewa = list.getByRole('listitem').filter({ hasText: 'Dla: Ewa' });
   await expect(ewa).toContainText('zapłacono: Gotówka');
   await shot(page, '547-voucher-payment-method');
 
-  // Task 550: noted by mistake — Marek paid with BLIK, fixed in "Zmień bon".
+  // Task 550: noted by mistake — Marek paid with BLIK, fixed in "Zmień kartę podarunkową".
   await marek.getByRole('button', { name: `Pokaż ${marekCode}` }).click();
   const card = page.getByRole('group', { name: marekCode });
-  await card.getByRole('button', { name: 'Zmień bon' }).click();
-  const edit = card.getByRole('form', { name: `Zmień bon ${marekCode}` });
-  await expect(edit.getByLabel('Jak klient zapłacił za bon')).toHaveValue('card');
-  await edit.getByLabel('Jak klient zapłacił za bon').selectOption('blik');
+  await card.getByRole('button', { name: 'Zmień kartę podarunkową' }).click();
+  const edit = card.getByRole('form', { name: `Zmień kartę podarunkową ${marekCode}` });
+  await expect(edit.getByLabel('Jak klient zapłacił za kartę podarunkową')).toHaveValue('card');
+  await edit.getByLabel('Jak klient zapłacił za kartę podarunkową').selectOption('blik');
   await edit.getByRole('button', { name: 'Zapisz' }).click();
   await expect(edit).toBeHidden();
   await expect(marek).toContainText('zapłacono: BLIK');
@@ -296,14 +296,14 @@ test('vouchers in the till: a visit paid partly with a voucher, a voucher sold f
       'bez gotówki sprawdzone z terminalem',
     );
     await expect(appTill.getByTestId('till-other')).toContainText(
-      /Bez gotówki — sprawdź z terminalem i kontem: Karta 50,00\s*zł \(bony: 1\)/,
+      /Bez gotówki — sprawdź z terminalem i kontem: Karta 50,00\s*zł \(karty podarunkowe: 1\)/,
     );
     await appTill.getByRole('button', { name: 'Policz ponownie' }).click();
     const appForm = phone.getByTestId('till-close-form');
     await expect(appForm).toContainText(/Powinno być w kasie: 185,00\s*zł/);
     await expect(appForm).toContainText(/W tym produkty sprzedane przy wizytach: 45,00\s*zł/);
-    await expect(appForm).toContainText(/Bony podarunkowe sprzedane za gotówkę: 100,00\s*zł/);
-    await expect(appForm).toContainText(/Za wizyty zapłacono bonami: 50,00\s*zł/);
+    await expect(appForm).toContainText(/Karty podarunkowe sprzedane za gotówkę: 100,00\s*zł/);
+    await expect(appForm).toContainText(/Za wizyty zapłacono kartami podarunkowymi: 50,00\s*zł/);
     await expect(
       appForm.getByRole('checkbox', { name: 'Sprawdzono z terminalem i kontem' }),
     ).toBeChecked();
@@ -313,10 +313,10 @@ test('vouchers in the till: a visit paid partly with a voucher, a voucher sold f
     await phone.getByTestId('day-summary-back').click();
     await phone.getByTestId('calendar-date').click();
     await phone.getByTestId('calendar-sheet').getByRole('button', { name: 'Dziś' }).click();
-    await openBusinessMenu(phone, 'Bony podarunkowe');
-    await expect(phone.getByRole('heading', { name: 'Bony podarunkowe' })).toBeVisible();
-    await phone.getByRole('button', { name: 'Nowy bon', exact: true }).click();
-    await expect(phone.getByText('Jak klient zapłacił za bon').first()).toBeVisible();
+    await openBusinessMenu(phone, 'Karty podarunkowe');
+    await expect(phone.getByRole('heading', { name: 'Karty podarunkowe', level: 1 })).toBeVisible();
+    await phone.getByRole('button', { name: '+ Sprzedaj kartę podarunkową', exact: true }).click();
+    await expect(phone.getByText('Jak klient zapłacił za kartę podarunkową').first()).toBeVisible();
     await expect(phone.getByText(/Dla: Ewa · zapłacono: Gotówka/)).toBeVisible();
     await expect(phone.getByText(/Dla: Marek · zapłacono: BLIK/)).toBeVisible();
     await phone.getByText(/Dla: Ewa · zapłacono: Gotówka/).scrollIntoViewIfNeeded();

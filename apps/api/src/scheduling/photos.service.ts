@@ -101,12 +101,20 @@ export async function readImageBody(
   return { bytes, type };
 }
 
-async function resizePhoto(req: Request, side: number, square = false) {
+export async function resizePhoto(req: Request, side: number, square = false) {
   const { bytes, type } = await readImageBody(req);
   try {
     const source = sharp(bytes, { limitInputPixels: 40_000_000 });
-    const { width, height, orientation } = await source.metadata();
-    if (!square && width <= side && height <= side && (!orientation || orientation === 1)) {
+    const { width, height, orientation, exif, xmp, iptc, icc, comments } = await source.metadata();
+    // Re-encode tagged photos even when small: sharp strips metadata by default.
+    const tagged = exif || xmp || iptc || icc || comments?.length;
+    if (
+      !tagged &&
+      !square &&
+      width <= side &&
+      height <= side &&
+      (!orientation || orientation === 1)
+    ) {
       // Validate the full image and avoid a second lossy encode of a phone's thumbnail.
       await source.clone().raw().toBuffer();
       return { data: new Uint8Array(bytes), sizeBytes: bytes.length, contentType: type };
@@ -372,16 +380,18 @@ export class PhotosService {
   ): Promise<PhotoResponse> {
     await this.access.writable(m, locationId, 'manageTeam');
     await this.findStaff(locationId, staffId);
-    const { bytes, type } = await readImageBody(req);
+    const image = await resizePhoto(req, 1600);
     const photo = await this.prisma.$transaction(async (tx) => {
-      await tx.photo.deleteMany({ where: { staffId } });
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM staff_member WHERE id=${staffId}::uuid AND location_id=${locationId}::uuid FOR UPDATE
+      `;
+      if (!locked.length) throw notFound('Staff member');
+      await tx.photo.deleteMany({ where: { staffId, locationId } });
       const created = await tx.photo.create({
         data: {
           locationId,
           staffId,
-          contentType: type,
-          sizeBytes: bytes.length,
-          data: new Uint8Array(bytes),
+          ...image,
         },
         select: photoFields,
       });

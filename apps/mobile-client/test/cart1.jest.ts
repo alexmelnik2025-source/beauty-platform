@@ -5,7 +5,7 @@ import { CartPickup } from '../src/screens/CartPickup';
 import { ClientApi, type ShopProduct } from '../src/api';
 import { LOCALES, DICTIONARIES } from '../src/i18n';
 import { basketCount, cartText, sellerOrder, setQuantity } from '../src/shop';
-import { pickupWords } from '../src/screens/pickupWords';
+import { basketParts } from '../src/locales/basketParts';
 
 function product(id: string, priceGrosze: number, shipping = true): ShopProduct {
   return {
@@ -75,8 +75,6 @@ it('preserves quantity on a variant change and excludes courier for mixed fulfil
 
 it.each(LOCALES)('uses the same pickup label on product and basket in %s', (locale) => {
   expect(cartText[locale].pickup).toBe(DICTIONARIES[locale].shipping.pickup);
-  expect(cartText[locale].noVisit).toBeTruthy();
-  expect(pickupWords[locale].submit).toBeTruthy();
 });
 
 jest.mock('react-native', () => ({
@@ -106,9 +104,11 @@ it.each([true, false])(
           onOpen: jest.fn(),
         }),
       );
-      expect(html).toContain(cartText.pl.pickup);
+      // Pickup is named only next to the other way to receive the order.
+      expect(html.includes(cartText.pl.pickup)).toBe(shipping);
       expect(html.includes('Kurier')).toBe(shipping);
-      expect(html).toContain(shipping ? cartText.pl.address : cartText.pl.when);
+      expect(html).toContain(basketParts.pl.when);
+      expect(html.includes(t.shipping.street)).toBe(shipping);
       expect(html).toContain('100 zł');
       expect(html).not.toContain(t.shop.bookAndPickUp);
       expect(errors.mock.calls.flat().join(' ')).not.toMatch(

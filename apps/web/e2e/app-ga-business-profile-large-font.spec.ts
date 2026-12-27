@@ -105,6 +105,7 @@ const switches = {
   unclosedVisits: true,
   awaitingApproval: false,
   lowStock: true,
+  shopOrders: true,
   syncFailure: true,
   monthlySummary: true,
   masterStatement: true,

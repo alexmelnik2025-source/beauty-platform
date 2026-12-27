@@ -171,7 +171,7 @@ describe('"How was it?" email', () => {
     const mail = ctx.mail.lastTo(ANNA.email)!;
     expect(mail.subject).toMatch(/: jak było\?$/);
     expect(mail.text).toContain('(Strzyżenie, Kasia)');
-    expect(mail.text).not.toContain('używał');
+    expect(mail.text).not.toMatch(/używał|użyty produkt|użyte produkty/);
     const token = /\/pl\/m\/(\S+)#review/.exec(mail.text)![1]!;
 
     // The link opens the review form.
@@ -195,7 +195,7 @@ describe('"How was it?" email', () => {
     expect(await requests.run()).toBe(1);
     await drain();
     const mail = ctx.mail.lastTo(ANNA.email)!;
-    expect(mail.text).toContain('Kasia używał: Pomada');
+    expect(mail.text).toContain('Kasia — użyty produkt: Pomada');
     expect(mail.actions?.map((a) => a.label)).toEqual(['Kup', 'Odłóż na następną wizytę']);
     for (const action of mail.actions!) {
       const token = new URL(action.url).pathname.split('/').pop();
@@ -203,6 +203,42 @@ describe('"How was it?" email', () => {
       expect(page.body.id).toBe(visit.id);
     }
   });
+
+  it.each([
+    ['pl', 2, 'użyte produkty'],
+    ['pl', 5, 'użyte produkty'],
+    ['uk', 1, 'використаний засіб'],
+    ['uk', 2, 'використані засоби'],
+    ['uk', 5, 'використані засоби'],
+    ['ru', 1, 'использованное средство'],
+    ['ru', 2, 'использованные средства'],
+    ['ru', 5, 'использованные средства'],
+  ] as const)(
+    'lists products without guessing the stylist’s gender (%s, %i)',
+    async (locale, count, label) => {
+      await switchOn(2);
+      const visit = await book(10, kasiaId, { ...ANNA, locale });
+      await endedHoursAgo(visit.id, 4, 'confirmed');
+      const names = Array.from({ length: count }, (_, i) => `Gel ${i + 1}`);
+      for (const name of names) {
+        await ctx.prisma.visitUsedProduct.create({
+          data: {
+            appointment: { connect: { id: visit.id } },
+            product: { create: { locationId, name, priceGrosze: 2500 } },
+          },
+        });
+      }
+      expect(await requests.run()).toBe(1);
+      await drain();
+      const mail = ctx.mail.lastTo(ANNA.email)!;
+      const line = mail.text.split('\n').find((line) => line.startsWith(`Kasia — ${label}: `));
+      expect(line?.split(': ')[1]?.split(', ').sort()).toEqual(names);
+      expect(mail.actions?.map((a) => new URL(a.url).pathname.split('/')[1])).toEqual([
+        locale,
+        locale,
+      ]);
+    },
+  );
 
   it('a done visit: the products go in «Czym Cię stylizowaliśmy», not twice', async () => {
     await switchOn(2);

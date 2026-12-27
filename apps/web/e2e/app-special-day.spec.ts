@@ -7,6 +7,7 @@ import {
 } from '@playwright/test';
 import { waitForEmail } from './mailpit';
 import { openBusinessTeamHours, serveApp } from './mobile-app';
+import { pickDay, saveDates, setHours } from './schedule-form';
 
 /**
  * Task 335: "Dzień specjalny" in a specialist's schedule of the business app (web preview of
@@ -129,15 +130,17 @@ test('business app: the owner sets and removes a specialist’s special day', as
     await expect(phone.getByText('12:00–16:00')).toBeVisible();
 
     // ── 335: the day after tomorrow, 10:00–14:00 ───────────────────────────
-    await phone.getByRole('button', { name: '+ Dzień specjalny' }).click();
-    await expect(phone.getByRole('button', { name: 'Dzień: Dzień wcześniej' })).toBeDisabled();
-    await phone.getByRole('button', { name: 'Dzień: Dzień później' }).click();
-    await phone.getByRole('button', { name: 'Dzień: Dzień później' }).click();
-    await phone.getByRole('button', { name: 'Zapisz dzień' }).click();
-    await expect(phone.getByText('Wpisz godziny pracy tego dnia.', { exact: false })).toBeVisible();
-    await phone.getByLabel('Godziny tego dnia').fill('10-14');
+    await phone.getByRole('button', { name: 'Wolne lub urlop' }).click();
+    await phone.getByRole('tab', { name: 'Inne godziny' }).click();
+    await expect(phone.getByRole('button', { name: 'Poprzedni miesiąc' })).toBeDisabled();
+    await expect(phone.getByRole('button', { name: 'Zapisz dzień' })).toBeDisabled();
+    await pickDay(phone, warsawDate(2));
+    await setHours(phone, 'Godziny tego dnia', '14:00', '10:00');
+    await saveDates(phone).click();
+    await expect(phone.getByText('Sprawdź godziny.', { exact: false })).toBeVisible();
+    await setHours(phone, 'Godziny tego dnia', '10:00', '14:00');
     await shot(phone, '335-business-app-special-day');
-    await phone.getByRole('button', { name: 'Zapisz dzień' }).click();
+    await saveDates(phone).click();
     await expect(phone.getByText('Dzień specjalny zapisany.', { exact: false })).toBeVisible();
     await expect(phone.getByText('10:00–14:00')).toBeVisible();
 
@@ -152,18 +155,16 @@ test('business app: the owner sets and removes a specialist’s special day', as
     await shot(phone, '335a-business-app-special-day-removed');
 
     // ── 338: time off for a few hours of tomorrow ──────────────────────────
-    await phone.getByRole('button', { name: 'Dodaj wolne' }).click();
-    await phone.getByRole('button', { name: 'Część dnia' }).click();
-    await expect(phone.getByRole('button', { name: 'Dzień: Dzień później' })).toBeVisible();
-    await expect(phone.getByRole('button', { name: 'Do: Dzień później' })).toHaveCount(0);
-    await phone.getByRole('button', { name: 'Dzień: Dzień później' }).click();
-    await phone.getByLabel('Godziny wolnego').fill('15-12');
-    await phone.getByRole('button', { name: 'Zapisz wolne' }).click();
-    await expect(phone.getByText('Wpisz godziny wolnego, np. 12:00–15:00.')).toBeVisible();
-    await phone.getByLabel('Godziny wolnego').fill('12-15');
+    await phone.getByRole('button', { name: 'Wolne lub urlop' }).click();
+    await phone.getByRole('tab', { name: 'Część dnia' }).click();
+    await pickDay(phone, warsawDate(1));
+    await setHours(phone, 'Godziny wolnego', '15:00', '12:00');
+    await saveDates(phone).click();
+    await expect(phone.getByText('Sprawdź godziny wolnego.', { exact: false })).toBeVisible();
+    await setHours(phone, 'Godziny wolnego', '12:00', '15:00');
     await phone.getByLabel('Powód (np. urlop)').fill('Lekarz');
     await shot(phone, '338-business-app-time-off-hours');
-    await phone.getByRole('button', { name: 'Zapisz wolne' }).click();
+    await saveDates(phone).click();
     await expect(phone.getByText('Wolne zapisane.', { exact: false })).toBeVisible();
     await expect(phone.getByText(/12:00–15:00/)).toBeVisible();
     await expect(phone.getByText('Lekarz', { exact: true })).toBeVisible();

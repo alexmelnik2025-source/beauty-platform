@@ -7,7 +7,7 @@ import { hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type { MembershipContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import type { Prisma } from '../generated/prisma/client';
+import type { Locale, Location, Prisma } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -19,7 +19,9 @@ import {
   requirePurchaseMarket,
 } from './country-settings';
 import { heldQuantities } from './put-aside';
+import { expiresAt } from './reservations.service';
 import { codeSubject, queueOrderMail } from './shipping-mail';
+import { alertAboutOrder } from '../staff-alerts/order-alerts';
 import { pickupTimes } from './pickup-times';
 import type {
   PickupEdit,
@@ -29,7 +31,12 @@ import type {
   ShippingAction,
 } from './shipping.schemas';
 
-const include = {
+const pictured = {
+  variantPhotoId: true,
+  catalogProduct: { select: { brand: true, photo: { select: { id: true } } } },
+} as const;
+
+export const orderRows = {
   location: {
     select: {
       name: true,
@@ -40,21 +47,12 @@ const include = {
       city: true,
     },
   },
-  items: {
-    orderBy: { productId: 'asc' },
-    include: {
-      product: {
-        select: {
-          variantPhotoId: true,
-          catalogProduct: { select: { brand: true, photo: { select: { id: true } } } },
-        },
-      },
-    },
-  },
+  seller: { select: { name: true } },
+  items: { orderBy: { productId: 'asc' }, include: { product: { select: pictured } } },
 } satisfies Prisma.ShopOrderInclude;
-type Order = Prisma.ShopOrderGetPayload<{ include: typeof include }>;
+export type Order = Prisma.ShopOrderGetPayload<{ include: typeof orderRows }>;
 const unavailable = () => new AppException(409, 'OUT_OF_STOCK', 'Not enough available pieces');
-const view = (o: Order, contacts = true) => ({
+const view = (o: Omit<Order, 'seller'>, contacts = true) => ({
   id: o.id,
   locationId: o.locationId,
   status: o.status,
@@ -108,11 +106,15 @@ function checkExpectation(path: string, expected: string | undefined, actual: st
   }
 }
 
-const owned = (personId: string, email: string): Prisma.ShopOrderWhereInput => ({
+/** What an order without a client's name is called. */
+export const orderNumber = (id: string) => '#' + id.slice(0, 8).toUpperCase();
+
+/** Also what this confirmed e-mail collected as a guest. */
+export const owned = (personId: string, email: string): Prisma.ShopOrderWhereInput => ({
   OR: [{ personId }, { personId: null, pickupAt: { not: null }, email }],
 });
 
-function ticket(order: Order) {
+export function ticket(order: Order) {
   const { name, slug, addressLine, postalCode, city } = order.location;
   const receipt = view(order);
   return {
@@ -126,6 +128,11 @@ function ticket(order: Order) {
     })),
   };
 }
+
+type NewOrder = { id: string; email: string; locale: Locale; name?: string } & Omit<
+  Prisma.ShopOrderUncheckedCreateInput,
+  'name' | 'tokenHash' | 'locationId' | 'originCountry' | 'shippingCurrency'
+>;
 
 @Injectable()
 export class ShippingService {
@@ -142,7 +149,8 @@ export class ShippingService {
   private token(id: string) {
     return this.digest('shipping-status:' + id);
   }
-  private url(id: string) {
+  /** The public status page of one salon's order. */
+  url(id: string) {
     return new URL('/v1/public/shop/orders/' + this.token(id), this.config.APP_WEB_URL).href;
   }
   private salon(
@@ -317,47 +325,34 @@ export class ShippingService {
       if (totalGrosze > 2147483647)
         throw new AppException(400, 'ORDER_TOO_LARGE', 'Order total exceeds limit');
       const id = randomUUID();
-      const contact =
-        'pickupAt' in input
-          ? await tx.customer.findFirst({
-              where: {
-                organizationId: location.organizationId,
-                email: identity.email,
-                anonymizedAt: null,
-              },
-              select: { name: true },
-              orderBy: { updatedAt: 'desc' },
-            })
-          : input;
-      const created = await tx.shopOrder.create({
-        data: {
-          id,
-          source,
-          tokenHash: hashToken(this.token(id)),
-          locationId: location.id,
-          personId: 'personId' in identity ? identity.personId : null,
-          email: identity.email,
-          name: contact?.name ?? '#' + id.slice(0, 8).toUpperCase(),
-          pickupAt,
-          ...('street' in input
-            ? {
-                phone: input.phone,
-                street: input.street,
-                city: input.city,
-                postalCode: input.postalCode,
-              }
-            : {}),
-          locale: input.locale,
-          country: market.countryCode,
-          originCountry: location.country,
-          destinationCountry: 'street' in input ? input.country : location.country,
-          shippingCurrency: location.currency,
-          currency: market.currency,
-          shippingGrosze,
-          totalGrosze,
-          items: { create: items },
-        },
-        include,
+      const personId = 'personId' in identity ? identity.personId : null;
+      // An order of one salon is the only part of its client order (A21).
+      await tx.clientOrder.create({ data: { id, personId } });
+      const [sellerId, ...others] = new Set(items.map((item) => item.sellerId));
+      const created = await this.insert(tx, location, {
+        id,
+        clientOrderId: id,
+        sellerId: others.length ? undefined : sellerId,
+        source,
+        personId,
+        email: identity.email,
+        name: 'name' in input ? input.name : undefined,
+        pickupAt,
+        ...('street' in input
+          ? {
+              phone: input.phone,
+              street: input.street,
+              city: input.city,
+              postalCode: input.postalCode,
+            }
+          : {}),
+        locale: input.locale,
+        country: market.countryCode,
+        destinationCountry: 'street' in input ? input.country : location.country,
+        currency: market.currency,
+        shippingGrosze,
+        totalGrosze,
+        items: { create: items },
       });
       await queueOrderMail(tx, created, location, this.url(id));
       return created;
@@ -374,20 +369,66 @@ export class ShippingService {
       };
     return view(order);
   }
+  /** Writes one salon's order as checked by the caller, who also queues its e-mails. */
+  async insert(
+    tx: Prisma.TransactionClient,
+    location: Location,
+    { name, ...data }: NewOrder,
+  ): Promise<Order> {
+    const contact = name
+      ? { name }
+      : await tx.customer.findFirst({
+          where: {
+            organizationId: location.organizationId,
+            email: data.email,
+            anonymizedAt: null,
+            // The staff here may not see the clients of the company's other locations.
+            OR: [
+              { appointments: { some: { locationId: location.id } } },
+              { organization: { locations: { every: { id: location.id } } } },
+            ],
+          },
+          select: { name: true },
+          orderBy: { updatedAt: 'desc' },
+        });
+    const order = await tx.shopOrder.create({
+      data: {
+        ...data,
+        name: contact?.name ?? orderNumber(data.id),
+        tokenHash: hashToken(this.token(data.id)),
+        locationId: location.id,
+        originCountry: location.country,
+        shippingCurrency: location.currency,
+      },
+      include: orderRows,
+    });
+    await alertAboutOrder(
+      tx,
+      'shop.order_new',
+      { ...order, number: orderNumber(order.id) },
+      location,
+    );
+    return order;
+  }
   async status(token: string) {
     const order = await this.db.shopOrder.findUnique({
       where: { tokenHash: hashToken(token) },
-      include,
+      include: orderRows,
     });
     if (!order) throw notFound('Order');
-    return view(order, false);
+    const { salonName, salonAddress } = ticket(order);
+    return {
+      ...view(order, false),
+      salonName,
+      ...(order.pickupAt ? { salonAddress } : {}),
+    };
   }
   async mine(personId: string, email: string, mobile = false) {
     return {
       orders: (
         await this.db.shopOrder.findMany({
           where: owned(personId, email),
-          include,
+          include: orderRows,
           orderBy: { createdAt: 'desc' },
         })
       ).map((o) => (mobile ? ticket(o) : view(o))),
@@ -411,7 +452,7 @@ export class ShippingService {
       const location = order.location;
       if (
         !['new', 'accepted'].includes(order.status) ||
-        order.pickupAt.getTime() + location.shopReservationDays * 86400000 <= Date.now()
+        expiresAt(order.pickupAt, location) <= Date.now()
       )
         throw new AppException(409, 'INVALID_ORDER_STATUS', 'Pickup is closed');
       if ('pickupAt' in edit) {
@@ -422,23 +463,42 @@ export class ShippingService {
       const updated = await tx.shopOrder.update({
         where: { id },
         data: { ...edit, ...('status' in edit ? { cancelledAt: new Date() } : {}) },
-        include,
+        include: orderRows,
       });
-      if ('status' in edit) await queueOrderMail(tx, updated, location, this.url(id));
+      if ('status' in edit) {
+        await queueOrderMail(tx, updated, location, this.url(id));
+        const number = orderNumber(id);
+        await alertAboutOrder(tx, 'shop.order_cancelled', { ...updated, number }, location);
+      }
       return ticket(updated);
     });
   }
 
   async list(m: MembershipContext, locationId: string) {
     await this.access.readable(m, locationId);
+    const { location, items } = orderRows;
+    const orders = await this.db.shopOrder.findMany({
+      where: { locationId },
+      include: { location, items: { orderBy: items.orderBy } },
+      orderBy: { createdAt: 'desc' },
+    });
+    // The same few products are in thousands of orders: read each picture once.
+    const ids = new Set(orders.flatMap((o) => o.items.flatMap((i) => i.productId ?? [])));
+    const products = await this.db.product.findMany({
+      where: { id: { in: [...ids] } },
+      select: { id: true, ...pictured },
+    });
+    const byId = new Map(products.map((p) => [p.id, p]));
     return {
-      orders: (
-        await this.db.shopOrder.findMany({
-          where: { locationId },
-          include,
-          orderBy: { createdAt: 'desc' },
-        })
-      ).map((o) => view(o, m.permissions.viewClientContacts)),
+      orders: orders.map((o) =>
+        view(
+          {
+            ...o,
+            items: o.items.map((i) => ({ ...i, product: byId.get(i.productId ?? '') ?? null })),
+          },
+          m.permissions.viewClientContacts,
+        ),
+      ),
     };
   }
   async change(
@@ -451,7 +511,7 @@ export class ShippingService {
     const location = await this.access.writable(m, locationId, 'manageShop');
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM shop_order WHERE id=${id}::uuid AND location_id=${locationId}::uuid FOR UPDATE`;
-      const order = await tx.shopOrder.findFirst({ where: { id, locationId }, include });
+      const order = await tx.shopOrder.findFirst({ where: { id, locationId }, include: orderRows });
       if (!order) throw notFound('Order');
       const previous = order.pickupAt
         ? {
@@ -468,6 +528,14 @@ export class ShippingService {
           };
       if (!previous[action.status].includes(order.status))
         throw new AppException(409, 'INVALID_ORDER_STATUS', 'Invalid order transition');
+      // The expiry job may not have cancelled this pickup yet: do not invite the client to a
+      // closed one. A client already at the counter can still be served.
+      if (
+        order.pickupAt &&
+        action.status === 'accepted' &&
+        expiresAt(order.pickupAt, location) <= Date.now()
+      )
+        throw new AppException(409, 'INVALID_ORDER_STATUS', 'Pickup is closed');
       // As at the till, claim the reservation before counting other holds.
       // A failed sale rolls back the status and restores all holds with it.
       const changed = await tx.shopOrder.update({
@@ -477,7 +545,7 @@ export class ShippingService {
           ...(action.status === 'delivered' ? { deliveredAt: new Date() } : {}),
           ...(action.status === 'cancelled' ? { cancelledAt: new Date() } : {}),
         },
-        include,
+        include: orderRows,
       });
       const market =
         order.source === 'market' && (action.status === 'delivered' || action.status === 'shipped')
@@ -536,6 +604,8 @@ export class ShippingService {
                 product.currency === order.currency ? product.purchasePriceGrosze : null,
               stockTaken,
               createdByUserId: userId,
+              // One moment for both, so the reports and the till put them on the same day.
+              createdAt: changed.deliveredAt ?? undefined,
               orderItem: { connect: { id: item.id } },
             },
           });

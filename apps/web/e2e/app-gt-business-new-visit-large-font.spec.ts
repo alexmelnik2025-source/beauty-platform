@@ -7,6 +7,7 @@ import {
   openAuditSalon,
   useAuditPreview,
 } from './audit-business';
+import { chosenTime, openDetails, openOtherTime } from './new-visit';
 
 const url = useAuditPreview();
 const button = (page: Page, name: string | RegExp) =>
@@ -82,13 +83,25 @@ test('visit choices and contact fields fit at 200%', async ({ page }) => {
   const service = button(page, /^Strzyżenie/);
   await fits(service);
   await service.click();
+  await fits(button(page, n.otherTime));
+  await openOtherTime(page, n);
   const walk = page.getByRole('checkbox', { name: n.walkIn });
   await walk.click();
   await fits(walk);
   await walk.click();
   await fits(button(page, '10:00'));
   await button(page, '10:00').click();
+  await fits(chosenTime(page, n, '10:00'));
+  await fits(button(page, `${n.change}: ${n.time}`));
+  await keyboard(page, n.search);
+  await page.route('**/v1/organizations/org/customers?*', (r) => r.fulfill({ json: [] }));
+  await page.getByRole('textbox', { name: n.search }).fill('Marek');
+  await fits(page.getByText(n.noResults, { exact: true }));
+  await fits(button(page, n.addClient));
+  await button(page, n.addClient).click();
   await fits(page.getByText(n.name, { exact: true }));
+  await fits(button(page, n.more));
+  await openDetails(page, n);
   await keyboard(page, n.name);
   await keyboard(page, n.phone);
   await keyboard(page, n.email);

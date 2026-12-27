@@ -63,17 +63,25 @@ export class SellerReviewController {
       const conflict = () => new AppException(409, 'VERSION_CONFLICT', 'Reload the seller');
       if (current.version !== input.version) throw conflict();
       if (input.status === 'verified') {
-        const salons = await tx.location.findMany({
-          where: { sellerLocations: { some: { sellerId: id } } },
-          select: { country: true },
-        });
-        await tx.sellerCountry.createMany({
-          data: salons.map(({ country }) => ({ sellerId: id, countryCode: country })),
-          skipDuplicates: true,
-        });
+        // A salon can disappear or change country without changing the seller version.
+        // Lock both the link and the salon until the decision commits.
+        await tx.$executeRaw`
+          INSERT INTO seller_country (seller_id, country_code)
+          SELECT sl.seller_id, l.country
+          FROM seller_location sl JOIN location l ON l.id = sl.location_id
+          WHERE sl.seller_id = ${id}::uuid
+          ORDER BY l.country, l.id
+          FOR SHARE OF l, sl
+          ON CONFLICT (seller_id, country_code) DO NOTHING`;
       }
-      if (current.status === input.status)
+      if (current.status === input.status) {
+        // Even a repeat approval can grant new countries. Keep the reviewed revision
+        // stable until commit or roll back the grants along with the stale decision.
+        const [reviewed] = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM seller WHERE id = ${id}::uuid AND version = ${input.version} FOR SHARE`;
+        if (!reviewed) throw conflict();
         return { status: current.status, version: current.version };
+      }
 
       // Profile submissions and other reviewers share the same version counter.
       const updated = await tx.seller.updateMany({

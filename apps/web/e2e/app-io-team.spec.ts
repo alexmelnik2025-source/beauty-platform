@@ -9,6 +9,7 @@ import {
   scaleAuditText,
 } from './audit-business';
 import { openBusinessMenu, openBusinessTeamHours, serveApp } from './mobile-app';
+import { expectHours, hoursRow, setHours } from './schedule-form';
 
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'pl-PL' });
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -78,7 +79,7 @@ test('a specialist without team rights sees only their read-only schedule', asyn
   await expect(page.getByText(s.dayOff, { exact: true })).toHaveCount(7);
   await expect(page.getByText(s.noTimeOff, { exact: true })).toBeVisible();
   await expect(page.getByRole('textbox')).toHaveCount(0);
-  for (const action of [s.editWeek, s.specialAdd, s.add, p.edit]) {
+  for (const action of [s.saveWeek, s.likeMonday, s.breakAdd, s.absence, p.edit]) {
     await expect(button(page, action)).toHaveCount(0);
   }
 });
@@ -99,27 +100,28 @@ test('weekly hours flag the invalid day and retry a failed midnight-boundary sav
   await page.goto(app.url);
   await openBusinessTeamHours(page);
   await button(page, 'Anna').click();
-  await button(page, s.editWeek).click();
   const day = 'poniedziałek';
-  const monday = field(page, day);
-  const tuesday = field(page, 'wtorek');
-  await scaleAuditText(page, page.getByText(s.weekHint));
-  await tuesday.fill('00–02');
+  const monday = hoursRow(page, day);
+  await scaleAuditText(page, page.getByText(s.week, { exact: true }));
+  await setHours(page, 'wtorek', '00:00', '02:00');
   const save = button(page, s.saveWeek);
   await expectTarget(save);
-  for (const invalid of ['22:00–02:00', '18:30–18:00']) {
-    await monday.fill(invalid);
+  for (const [start, end] of [
+    ['22:00', '02:00'],
+    ['18:30', '18:00'],
+  ] as const) {
+    await setHours(page, day, start, end);
     await save.click();
     await expect(monday).toHaveAttribute('aria-invalid', 'true');
     await expect(monday).toHaveAccessibleDescription('! ' + fill(s.badHours, { day }));
     await expectAuditTextFits(page.getByRole('alert'));
   }
   expect(writes).toEqual([]);
-  await monday.fill('22–24');
+  await setHours(page, day, '22:00', '24:00');
   await pressTwice(save);
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
-  await expect(monday).toHaveValue('22–24');
-  await expect(tuesday).toHaveValue('00–02');
+  await expectHours(page, day, '22:00', '24:00');
+  await expectHours(page, 'wtorek', '00:00', '02:00');
   expect(writes).toHaveLength(1);
   await save.click();
   await expect(page.getByText(s.weekSaved, { exact: true })).toBeVisible();

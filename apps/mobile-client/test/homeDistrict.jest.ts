@@ -29,6 +29,8 @@ beforeEach(() => {
 it.each([
   ['Śródmieście', 'Warszawa', 'Warszawa, Śródmieście'],
   [null, 'Warszawa', 'Warszawa'],
+  [' Warszawa ', 'Warszawa', 'Warszawa'],
+  ['  ', ' ', null],
   [null, null, null],
 ])(
   'combines district %s with city %s with existing permission',

@@ -5,13 +5,28 @@ import { productListDeclined } from '../visit-summary/visit-summary';
 import type { MailMessage } from './mail.service';
 
 const words = {
-  pl: ['używał', 'Kup', 'Odłóż na następną wizytę'],
+  pl: [
+    (count: number) => (count === 1 ? '— użyty produkt' : '— użyte produkty'),
+    'Kup',
+    'Odłóż na następną wizytę',
+  ],
   en: ['used', 'Buy', 'Set aside for your next visit'],
-  uk: ['використовував', 'Купити', 'Відкласти на наступний візит'],
-  ru: ['использовал', 'Купить', 'Отложить до следующего визита'],
+  uk: [
+    (count: number) => (count === 1 ? '— використаний засіб' : '— використані засоби'),
+    'Купити',
+    'Відкласти на наступний візит',
+  ],
+  ru: [
+    (count: number) => (count === 1 ? '— использованное средство' : '— использованные средства'),
+    'Купить',
+    'Отложить до следующего визита',
+  ],
   tr: ['kullandı', 'Satın al', 'Sonraki ziyaret için ayır'],
   sq: ['përdori', 'Bli', 'Rezervo për vizitën tjetër'],
-} as const satisfies Record<Locale, readonly [string, string, string]>;
+} as const satisfies Record<
+  Locale,
+  readonly [string | ((count: number) => string), string, string]
+>;
 
 export async function addUsedProducts(
   db: PrismaService,
@@ -44,7 +59,8 @@ export async function addUsedProducts(
     },
   });
   const url = `${web}/${locale}/m/${token}#used-products-title`;
-  const [used, buy, reserve] = words[locale];
+  const [label, buy, reserve] = words[locale];
+  const used = typeof label === 'string' ? label : label(visit.usedProducts.length);
   const actions = [buy, reserve].map((label) => ({ label, url }));
   mail.text +=
     '\n\n' +

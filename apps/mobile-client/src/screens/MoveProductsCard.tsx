@@ -101,9 +101,6 @@ function MoveProductsContent(props: MoveProps) {
     return (
       <>
         {feedback}
-        <Text role="status" aria-live="polite" style={styles.muted}>
-          {`${s.title}: 0`}
-        </Text>
         {props.emptyAction}
       </>
     );

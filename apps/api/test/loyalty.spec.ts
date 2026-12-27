@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
+import { LoyaltyExpiryService } from '../src/loyalty/loyalty-expiry.service';
 import { earnAmount } from '../src/loyalty/loyalty-ledger';
 import { bonusExpiry } from '../src/loyalty/salon-bonuses';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -173,6 +174,8 @@ describe('earning rules', () => {
   it('follow the salon’s numbers', () => {
     const program = { cashbackPercent: 5 };
     expect(earnAmount(program, undefined, 8000)).toBe(400);
+    expect(earnAmount(program, undefined, 1)).toBe(0);
+    expect(earnAmount(program, 15, 5, 5)).toBe(1); // round after combining both fractions
     expect(earnAmount(program, undefined, 12_999)).toBe(649);
     expect(earnAmount(program, 50, 4999)).toBe(2499);
     expect(earnAmount(program, 0, 8000)).toBe(0);
@@ -215,6 +218,7 @@ describe('program settings', () => {
 
   it('caps the salon rate and supports calendar months or no expiry', async () => {
     await saveProgram({ enabled: true, cashbackPercent: 51 }, owner.auth, 400);
+    await saveProgram({ enabled: true, cashbackPercent: 2.5 }, owner.auth, 400);
     await saveProgram({ enabled: true, cashbackPercent: 50, validityMonths: null });
     const v = await completedVisit();
     await pay(v, v.version).expect(200);
@@ -346,6 +350,44 @@ describe('earning for paid visits', () => {
     expect(await ctx.prisma.loyaltyTransaction.count({ where: { type: 'earn' } })).toBe(2);
   });
 
+  it('records a late payment without opening a bonus account for an erased client', async () => {
+    await saveProgram(POINTS);
+    const visit = await completedVisit();
+    const card = await ctx.prisma.customer.findUniqueOrThrow({ where: { id: visit.customerId } });
+    await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/customers/${card.id}/anonymize`)
+      .set(owner.auth)
+      .send({ version: card.version })
+      .expect(200);
+
+    const paid = await pay(visit, visit.version).expect(200);
+    expect(paid.body.paidAt).not.toBeNull();
+    expect(paid.body.history.at(-1)).toMatchObject({ type: 'paid', data: { loyaltyEarned: 0 } });
+    expect(await ctx.prisma.loyaltyAccount.count({ where: { customerId: card.id } })).toBe(0);
+  });
+
+  it('keeps cashback consistent when a payment and its refund race', async () => {
+    await saveProgram(POINTS);
+    const visit = await completedVisit();
+    const [, refund] = await Promise.all([
+      pay(visit, visit.version).expect(200),
+      pay(visit, visit.version + 1, false),
+    ]);
+    // The refund either saw the new version or arrived before the payment committed.
+    if (refund.status !== 200) {
+      expect(refund.status).toBe(409);
+      expectError(refund.body, 'VERSION_CONFLICT');
+    }
+    const reversed = refund.status === 200;
+    const saved = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } });
+    expect(saved.paidAt === null).toBe(reversed);
+    const card = (await account(visit.customerId)).body;
+    expect(card.balance).toBe(reversed ? 0 : 4);
+    expect(card.lifetimeEarned).toBe(card.balance);
+    expect(card.transactions).toHaveLength(reversed ? 2 : 1);
+  });
+
   it('only completed visits; "did not come" afterwards takes the points back', async () => {
     await saveProgram(STAMPS);
     const day = addDays(localToday(Date.now(), TZ), 2);
@@ -420,7 +462,7 @@ describe('earning for paid visits', () => {
     const own = await completedVisit({ staffId: kasiaStaffId });
     const other = await completedVisit({ staffId: olaStaffId });
     await pay(own, own.version, true, kasia.auth).expect(200);
-    await pay(other, other.version, true, kasia.auth).expect(404);
+    await pay(other, other.version, true, kasia.auth).expect(403);
     expect((await account(own.customerId)).body.balance).toBe(4);
   });
 
@@ -507,6 +549,14 @@ describe('history and protection in the database', () => {
       .get(`/v1/organizations/${orgId}/loyalty/accounts/${customer.id}`)
       .set(owner.auth)
       .expect(404);
+    await adjust(customer.id, 10).set('Idempotency-Key', 'foreign-customer').expect(404);
+    await ctx
+      .http()
+      .post(`/v1/organizations/${theirs.orgId}/loyalty/accounts/${customer.id}/adjustments`)
+      .set(owner.auth)
+      .send({ points: 10, reason: 'Wrong salon' })
+      .expect(404);
+    expect(await ctx.prisma.loyaltyAccount.count({ where: { customerId: customer.id } })).toBe(0);
     const list = await ctx
       .http()
       .get(`/v1/organizations/${orgId}/loyalty/transactions`)
@@ -718,9 +768,8 @@ describe('exchanging for rewards', () => {
       cancelledAt: null,
     });
     expect(coupon.body.code).toMatch(/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
-    const days = (Date.parse(coupon.body.expiresAt) - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(29);
-    expect(days).toBeLessThan(31);
+    const issued = localToday(Date.parse(coupon.body.createdAt), TZ);
+    expect(Date.parse(coupon.body.expiresAt)).toBe(zonedToInstant(addDays(issued, 31), 0, TZ));
 
     // 10 points left: not enough for a second one.
     expectError((await redeem(customerId, r.body.id).expect(409)).body, 'LOYALTY_NOT_ENOUGH');
@@ -791,6 +840,25 @@ describe('exchanging for rewards', () => {
     expect((await account(customerId)).body.balance).toBe(100);
   });
 
+  it('replays a lost coupon response without charging for a second reward', async () => {
+    await saveProgram(POINTS);
+    const id = await client();
+    await adjust(id, 50).expect(201);
+    const r = await reward({
+      name: 'R',
+      kind: 'discount_percent',
+      discountPercent: 10,
+      cost: 20,
+    }).expect(201);
+    const take = () => redeem(id, r.body.id).set('Idempotency-Key', 'one-coupon').expect(201);
+    const first = await take();
+    const retry = await take();
+    const acc = await account(id);
+    expect(acc.body.balance).toBe(30);
+    expect(acc.body.coupons).toEqual([first.body]);
+    expect(retry.body).toEqual(first.body);
+  });
+
   it('two exchanges at the same moment never spend the same points twice', async () => {
     await saveProgram(POINTS);
     const customerId = await client();
@@ -806,6 +874,37 @@ describe('exchanging for rewards', () => {
     const acc = await account(customerId);
     expect(acc.body.balance).toBe(20);
     expect(acc.body.coupons).toHaveLength(1);
+  });
+
+  it('allows exactly three of twenty simultaneous exchanges and reconciles every debit', async () => {
+    await saveProgram(POINTS);
+    const customerId = await client();
+    await adjust(customerId, 90).expect(201);
+    const offer = await reward({
+      name: 'R',
+      kind: 'discount_percent',
+      discountPercent: 10,
+      cost: 30,
+    }).expect(201);
+
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () => redeem(customerId, offer.body.id)),
+    );
+    expect(results.filter((r) => r.status === 201)).toHaveLength(3);
+    for (const result of results.filter((r) => r.status !== 201)) {
+      expect(result.status).toBe(409);
+      expectError(result.body, 'LOYALTY_NOT_ENOUGH');
+    }
+    const row = await ctx.prisma.loyaltyAccount.findFirstOrThrow({
+      where: { customerId },
+      include: { transactions: true, coupons: true },
+    });
+    expect(row.coupons).toHaveLength(3);
+    expect(row.balance).toBe(0);
+    expect(row.transactions.reduce((sum, entry) => sum + entry.points, 0)).toBe(row.balance);
+    expect(row.transactions.map((entry) => entry.balanceAfter).sort((a, b) => a - b)).toEqual([
+      0, 3000, 6000, 9000,
+    ]);
   });
 
   it('cancelling an unused coupon gives the points back, once', async () => {
@@ -868,6 +967,35 @@ describe('exchanging for rewards', () => {
 });
 
 describe('manual corrections', () => {
+  it('replays a lost correction response and rejects another amount with the same key', async () => {
+    await saveProgram(POINTS);
+    const id = await client();
+    const correct = (points: number) => adjust(id, points).set('Idempotency-Key', 'one-adjustment');
+    const first = await correct(12.34).expect(201);
+    const retry = await correct(12.34).expect(201);
+    expect(retry.body.balance).toBe(12.34);
+    expect(retry.body).toEqual(first.body);
+    expectError((await correct(15).expect(422)).body, 'IDEMPOTENCY_KEY_REUSED');
+    expect((await account(id)).body.transactions).toHaveLength(1);
+  });
+
+  it('concurrent retries apply one correction, including after a rate change and switch-off', async () => {
+    await saveProgram(POINTS);
+    const id = await client();
+    const correct = () => adjust(id, 25).set('Idempotency-Key', 'parallel-adjustment');
+    const replies = await Promise.all([correct(), correct()]);
+    expect(replies.some((r) => r.status === 201)).toBe(true);
+    for (const reply of replies) {
+      if (reply.status === 409) expectError(reply.body, 'REQUEST_IN_PROGRESS');
+      else expect(reply.status).toBe(201);
+    }
+    await saveProgram({ ...POINTS, cashbackPercent: 15 });
+    expect((await account(id)).body.balance).toBe(25);
+    await saveProgram({ ...POINTS, enabled: false });
+    await correct().expect(201);
+    expect((await account(id)).body.balance).toBe(25);
+  });
+
   it('with a reason, never below zero, visible in the history', async () => {
     await saveProgram(POINTS);
     const customerId = await client();
@@ -914,6 +1042,157 @@ describe('paying with this salon’s bonuses', () => {
   const quote = async (id: string) =>
     (await ctx.http().get(`${base}/appointments/${id}`).set(owner.auth).expect(200)).body
       .availableBonusGrosze;
+
+  it('takes back only the unspent part of a visit, keeping cashback on the next payment', async () => {
+    await saveProgram({ enabled: true, minimumBalanceGrosze: 0 });
+    const first = await completedVisit();
+    const second = await completedVisit();
+    const paid = await pay(first, first.version).expect(200); // +400
+    await bonusPay(second, 300).expect(200); // -300, +385
+    await pay(first, paid.body.version, false).expect(200);
+    const card = (await account(first.customerId)).body;
+    expect(card.balance).toBe(3.85);
+    expect(card.transactions[0]).toMatchObject({ type: 'reverse', points: -1 });
+    expect(card.lifetimeEarned).toBe(3.85);
+  });
+
+  it('restores the original deadline on refund even if a later payment spent fresh bonuses', async () => {
+    await saveProgram({ enabled: true, minimumBalanceGrosze: 0, cashbackPercent: 0 });
+    const first = await completedVisit();
+    const second = await completedVisit();
+    const program = await ctx.prisma.loyaltyProgram.findUniqueOrThrow({
+      where: { organizationId: orgId },
+    });
+    const expiresAt = new Date(Date.now() + 60_000);
+    const row = await ctx.prisma.loyaltyAccount.create({
+      data: {
+        programId: program.id,
+        customerId: first.customerId,
+        balance: 400,
+        transactions: {
+          create: { type: 'adjust', points: 400, balanceAfter: 400, dedupeKey: 'old', expiresAt },
+        },
+      },
+    });
+    const paid = await bonusPay(first, 400).expect(200);
+    await adjust(first.customerId, 5).expect(201);
+    await bonusPay(second, 200).expect(200);
+    vi.setSystemTime(expiresAt);
+    try {
+      await pay(first, paid.body.version, false).expect(200);
+      expect((await account(first.customerId)).body.balance).toBe(3);
+      expect(
+        await ctx.prisma.loyaltyTransaction.findMany({
+          where: { accountId: row.id, type: 'expire' },
+        }),
+      ).toMatchObject([{ points: -400, balanceAfter: 300 }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not debit a later credit when the original cashback already expired', async () => {
+    await saveProgram({ enabled: true, validityMonths: 1 });
+    const first = await completedVisit();
+    const paid = await pay(first, first.version).expect(200);
+    const expiry = ctx.app.get(LoyaltyExpiryService);
+    expect((await expiry.run(new Date(Date.now() + 32 * 86400000))).points).toBe(400);
+    await adjust(first.customerId, 5).expect(201);
+    await pay(first, paid.body.version, false).expect(200);
+    expect((await account(first.customerId)).body.balance).toBe(5);
+    expect((await expiry.run(new Date(Date.now() + 32 * 86400000))).points).toBe(500);
+  });
+
+  it('leaves no cashback when both the earning and spending visits are refunded', async () => {
+    await saveProgram({ enabled: true, minimumBalanceGrosze: 0 });
+    const first = await completedVisit();
+    const second = await completedVisit();
+    const paid = await pay(first, first.version).expect(200);
+    const spent = await bonusPay(second, 400).expect(200);
+    await pay(first, paid.body.version, false).expect(200);
+    await pay(second, spent.body.version, false).expect(200);
+    expect((await account(first.customerId)).body.balance).toBe(0);
+  });
+
+  it('covers the service first and rounds cashback on the unpaid product portion down once', async () => {
+    await saveProgram({ enabled: true, spendPercent: 100, minimumBalanceGrosze: 0 });
+    const visit = await completedVisit();
+    await ctx.prisma.productSale.create({
+      data: { locationId, appointmentId: visit.id, quantity: 1, unitPriceGrosze: 40, name: 'Wax' },
+    });
+    await adjust(visit.customerId, 80.01).expect(201);
+    await bonusPay(visit, 8001).expect(200);
+    expect(
+      await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } }),
+    ).toMatchObject({ bonusServiceGrosze: 8000, bonusProductGrosze: 1 });
+    expect((await account(visit.customerId)).body.balance).toBe(0.01); // 5% of 39 grosze
+  });
+
+  it('rejects a foreign visit without charging either account', async () => {
+    await saveProgram({ enabled: true });
+    const visit = await completedVisit();
+    await adjust(visit.customerId, 25).expect(201);
+    const stranger = await signUp(ctx, 'stranger@example.com');
+    const other = await createOrgWithLocation(ctx, stranger, 'Other');
+    await ctx
+      .http()
+      .post(
+        `/v1/organizations/${other.orgId}/locations/${other.locationId}/appointments/${visit.id}/payment`,
+      )
+      .set(stranger.auth)
+      .send({ version: visit.version, paid: true, bonusGrosze: 100 })
+      .expect(404);
+    expect(
+      await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } }),
+    ).toMatchObject({ paidAt: null, version: visit.version });
+    expect((await account(visit.customerId)).body.balance).toBe(25);
+    expect(await ctx.prisma.loyaltyTransaction.count()).toBe(1);
+  });
+
+  it('reconciles the balance after each of 100 reproducible random actions', async () => {
+    await saveProgram({ enabled: true, minimumBalanceGrosze: 0 });
+    const visits = [await completedVisit(), await completedVisit(), await completedVisit()];
+    const customerId = visits[0]!.customerId;
+    const paid = new Set<string>();
+    let seed = 1010;
+    const pick = (limit: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor((seed / 2 ** 32) * limit);
+    };
+    let balance = 0;
+    for (let step = 0; step < 100; step++) {
+      const visit = visits[pick(visits.length)]!;
+      if (pick(3) === 0) {
+        const amount = 1 + pick(500);
+        const delta = balance >= amount && pick(2) ? -amount : amount;
+        await adjust(customerId, delta / 100).expect(201);
+      } else if (paid.has(visit.id)) {
+        const refund = await pay(visit, visit.version, false).expect(200);
+        visit.version = refund.body.version;
+        paid.delete(visit.id);
+      } else {
+        const spend = pick(Math.min(balance, 2400) + 1);
+        const payment = spend
+          ? await bonusPay(visit, spend).expect(200)
+          : await pay(visit, visit.version).expect(200);
+        visit.version = payment.body.version;
+        paid.add(visit.id);
+      }
+      const row = await ctx.prisma.loyaltyAccount.findFirstOrThrow({
+        where: { customerId },
+        include: {
+          transactions: { select: { points: true, balanceAfter: true }, orderBy: { id: 'asc' } },
+        },
+      });
+      balance = row.balance;
+      expect(balance).toBeGreaterThanOrEqual(0);
+      expect(
+        row.transactions.reduce((sum, t) => sum + t.points, 0),
+        `step ${step}`,
+      ).toBe(balance);
+      expect(row.transactions.at(-1)?.balanceAfter).toBe(balance);
+    }
+  }, 30000);
 
   it('limits the payment by balance and visit percentage, splits the drawer and restores a refund', async () => {
     await saveProgram({ enabled: true });
@@ -1009,6 +1288,50 @@ describe('paying with this salon’s bonuses', () => {
       .send({ version: visit.version, paid: true, method: 'card', bonusGrosze: 1200 })
       .expect(200);
     expect((await account(first.customerId)).body.balance).toBe(34.4);
+  });
+
+  it('expires credit exactly once when a payment races the hourly job at the deadline', async () => {
+    await saveProgram({ enabled: true, cashbackPercent: 0, minimumBalanceGrosze: 0 });
+    const visit = await completedVisit();
+    const deadline = new Date(Date.now() + 60_000);
+    const program = await ctx.prisma.loyaltyProgram.findUniqueOrThrow({
+      where: { organizationId: orgId },
+    });
+    await ctx.prisma.loyaltyAccount.create({
+      data: {
+        programId: program.id,
+        customerId: visit.customerId,
+        balance: 500,
+        transactions: {
+          create: {
+            type: 'adjust',
+            points: 500,
+            balanceAfter: 500,
+            dedupeKey: 'expiring',
+            expiresAt: deadline,
+          },
+        },
+      },
+    });
+    await adjust(visit.customerId, 3).expect(201);
+    vi.setSystemTime(deadline);
+    try {
+      await Promise.all([
+        ctx.app.get(LoyaltyExpiryService).run(deadline),
+        bonusPay(visit, 300).expect(200),
+      ]);
+      const card = (await account(visit.customerId)).body;
+      expect(card.balance).toBe(0);
+      expect(card.transactions).toHaveLength(4);
+      expect(card.transactions).toContainEqual(
+        expect.objectContaining({ type: 'expire', points: -5 }),
+      );
+      expect(card.transactions).toContainEqual(
+        expect.objectContaining({ type: 'redeem', points: -3 }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('excludes expired credit from a quote before the next hourly job', async () => {

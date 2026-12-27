@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { tierFor } from '../src/loyalty/loyalty-tiers';
+import { tierFor, tierStatus } from '../src/loyalty/loyalty-tiers';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
   createOrgWithLocation,
@@ -169,6 +169,19 @@ describe('client tiers', () => {
     });
   });
 
+  it('parallel replacements each return their own complete set of tiers', async () => {
+    const visits = { basis: 'visits', tiers: [TIERS[0]] };
+    const spend = { basis: 'spend', tiers: [TIERS[1], TIERS[2]] };
+    const changes = Array.from({ length: 8 }, (_, i) => ({
+      ...(i % 2 ? visits : spend),
+      periodDays: 180 + i,
+    }));
+    const responses = await Promise.all(changes.map((input) => putTiers(input).expect(200)));
+    responses.forEach((response, i) => expect(response.body).toMatchObject(changes[i]!));
+    const saved = await ctx.http().get(`${loyalty()}/tiers`).set(owner.auth).expect(200);
+    expect(responses.map((r) => r.body)).toContainEqual(saved.body);
+  });
+
   it('the owner sets them; only owners and managers; thresholds differ', async () => {
     const empty = await ctx.http().get(`${loyalty()}/tiers`).set(owner.auth).expect(200);
     expect(empty.body).toEqual({ basis: 'visits', periodDays: 365, tiers: [] });
@@ -205,6 +218,62 @@ describe('client tiers', () => {
       current: { name: 'Silver', discountPercent: 5 },
       next: { name: 'Gold', threshold: 6, missing: 3 },
     });
+  });
+
+  it.each([
+    ['2026-02-27T11:00:00.000Z', '2026-03-29T10:00:00.000Z'],
+    ['2026-09-25T10:00:00.000Z', '2026-10-25T11:00:00.000Z'],
+  ])('counts a Warsaw noon visit at %s through noon 30 local days later', async (start, end) => {
+    const { id, customerId } = await visit();
+    const startAt = new Date(start);
+    const endAt = new Date(startAt.getTime() + 30 * 60_000);
+    await ctx.prisma.appointment.update({
+      where: { id },
+      data: { startAt, endAt, blockedUntil: endAt, paidAt: endAt },
+    });
+    const program = {
+      organizationId: orgId,
+      tierBasis: 'visits' as const,
+      tierPeriodDays: 30,
+      tiers: TIERS,
+    };
+    const at = (now: Date) => tierStatus(ctx.prisma, program, customerId, now);
+    expect((await at(new Date(end)))?.value).toBe(1);
+    expect((await at(new Date(Date.parse(end) + 1)))?.value).toBe(0);
+  });
+
+  it.each(['payment', 'status'])(
+    'removes a visit from the tier after correcting its %s',
+    async (action) => {
+      await putTiers({ basis: 'spend', periodDays: 30, tiers: TIERS }).expect(200);
+      const { id, customerId } = await visit();
+      expect((await tierOf(customerId)).value).toBe(8000);
+      const { version } = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
+      await ctx
+        .http()
+        .post(`${base}/appointments/${id}/${action}`)
+        .set(owner.auth)
+        .send(action === 'payment' ? { version, paid: false } : { version, status: 'no_show' })
+        .expect(200);
+      expect((await tierOf(customerId)).value).toBe(0);
+    },
+  );
+
+  it('stops awarding even a zero-threshold tier after erasure, keeping the paid visit', async () => {
+    await putTiers({ basis: 'visits', periodDays: 30, tiers: TIERS }).expect(200);
+    const { id, customerId } = await visit();
+    expect((await tierOf(customerId)).value).toBe(1);
+    const { version } = await ctx.prisma.customer.findUniqueOrThrow({ where: { id: customerId } });
+    await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/customers/${customerId}/anonymize`)
+      .set(owner.auth)
+      .send({ version })
+      .expect(200);
+    expect(await tierOf(customerId)).toBeNull();
+    expect(
+      (await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } })).paidAt,
+    ).not.toBeNull();
   });
 
   it('or from what the client paid; the client sees it in "Moje bonusy"', async () => {

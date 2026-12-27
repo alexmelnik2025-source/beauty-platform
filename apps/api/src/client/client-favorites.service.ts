@@ -71,25 +71,25 @@ export class ClientFavoritesService {
     });
     if (!location) throw notFound('Location');
     const key = { personId: client.personId, locationId: location.id };
-    const existing = await this.prisma.clientFavorite.findUnique({
-      where: { personId_locationId: key },
-      select: { createdAt: true },
-    });
-    if (existing) return;
-    const count = await this.prisma.clientFavorite.count({
-      where: { personId: client.personId },
-    });
-    if (count >= MAX_FAVORITES) {
-      throw new AppException(
-        HttpStatus.CONFLICT,
-        'TOO_MANY_FAVORITES',
-        `At most ${MAX_FAVORITES} favourite salons`,
-      );
-    }
-    await this.prisma.clientFavorite.upsert({
-      where: { personId_locationId: key },
-      create: key,
-      update: {},
+    await this.prisma.$transaction(async (tx) => {
+      // Serialize additions for this client, including two salons competing for the last slot.
+      await tx.$queryRaw`SELECT id FROM person WHERE id = ${client.personId}::uuid FOR UPDATE`;
+      const existing = await tx.clientFavorite.findUnique({
+        where: { personId_locationId: key },
+        select: { createdAt: true },
+      });
+      if (existing) return;
+      const count = await tx.clientFavorite.count({
+        where: { personId: client.personId },
+      });
+      if (count >= MAX_FAVORITES) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'TOO_MANY_FAVORITES',
+          `At most ${MAX_FAVORITES} favourite salons`,
+        );
+      }
+      await tx.clientFavorite.create({ data: key });
     });
   }
 

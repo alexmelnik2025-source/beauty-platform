@@ -7,6 +7,29 @@ import type { Dict } from './pl';
  */
 export const sq: Dict = {
   ...en,
+  happyHours: {
+    ...en.happyHours,
+    conflict:
+      'Dikush ndryshoi promocionet. Ndryshimet tuaja nuk u ruajtën. Kontrolloni listën aktuale.',
+  },
+  reviewsCabinet: {
+    ...en.reviewsCabinet,
+    replyConflict:
+      'Vlerësimi ose përgjigjja ka ndryshuar. Kontrolloni versionin e fundit para se të provoni përsëri.',
+  },
+  team: {
+    ...en.team,
+    hoursChanged:
+      'Orari i punës ose profili ka ndryshuar. Kontrolloni ndryshimet para se të ruani përsëri.',
+    absenceVisits: 'Takime gjatë mungesës: {count}',
+    hoursOverlap: 'Oraret e punës mbivendosen.',
+  },
+  products: {
+    ...en.products,
+    stockChanged: 'Stoku ka ndryshuar. Kontrolloni sasinë para se të ruani përsëri.',
+    saleRefreshFailed: 'Shitja u përditësua. Stoku nuk u rifreskua.',
+  },
+  weekdays: ['e hënë', 'e martë', 'e mërkurë', 'e enjte', 'e premte', 'e shtunë', 'e diel'],
   salonCountry: {
     location: 'Shteti i sallonit',
     company: 'Shteti i regjistrimit të kompanisë',
@@ -38,10 +61,19 @@ export const sq: Dict = {
     shipped: 'E nisur',
     delivered: 'E dorëzuar',
     cancelled: 'E anuluar',
+    ready: 'Gati për tërheqje',
+    collected: 'Tërhequr',
     tracking: 'Gjurmo dërgesën',
     invalid: 'Kontrolloni këtë fushë.',
     emailStatus: 'Lidhjen për statusin e porosisë do ta merrni me e-mail.',
     other: 'Korrier tjetër',
+    preparing: 'Po përgatitet',
+    showCode: 'Trego kodin në sallon',
+    due: 'Për pagesë në sallon',
+    payment: 'pagesë në sallon',
+    margin: '±15 min',
+    fee: 'Dërgesa',
+    sum: 'Gjithsej',
   },
   daySummary: {
     checkout: 'Përfundo pagesën',
@@ -72,11 +104,19 @@ export const sq: Dict = {
     irreversible: 'Ky veprim nuk mund të zhbëhet.',
     resize: 'Ndrysho orën e përfundimit',
     wholeDay: 'Gjithë ditën',
+    visitsTitle: 'Këtu ka tashmë takime',
+    visitsText: 'Takime në këtë kohë: {count}. Do të mbeten në kalendar pa ndryshime.',
+    visitsTextUnknown: 'Në këtë kohë ka takime. Do të mbeten në kalendar pa ndryshime.',
+    blockAnyway: 'Blloko gjithsesi',
+    goBack: 'Kthehu',
   },
   reminders: {
     birthday: 'Ditëlindja e klientit',
     birthdayDiscountPercent: 'Zbritja e ditëlindjes (%)',
     birthdayValidityDays: 'Vlefshmëria e zbritjes (ditë)',
+    birthdaySendDaysBefore: 'Kur të dërgohet dhurata e ditëlindjes',
+    birthdaySendBefore: '7 ditë përpara',
+    birthdaySendOnDay: 'Në ditëlindje',
     winback: 'Ka kohë që nuk jemi parë',
     winbackDays: 'Ditë pas kujtesës së parë për vizitën tjetër',
     winbackText: 'Mesazh nga salloni (opsional)',
@@ -106,11 +146,14 @@ export const sq: Dict = {
   },
   errors: {
     ...en.errors,
+    INVALID_CREDENTIALS: 'Emaili ose fjalëkalimi është i gabuar.',
+    EMAIL_NOT_VERIFIED: 'Konfirmoni fillimisht adresën e emailit përmes lidhjes në mesazhin tonë.',
     PORTFOLIO_FULL: 'Mund të shtoni deri në 20 punë.',
     OFFER_GONE: 'Ky orar nuk mbahet më për ju. Zgjidhni një tjetër në faqen e sallonit.',
     PHONE_REQUIRED: 'Shkruani numrin e telefonit.',
     SLOTS_AVAILABLE: 'Atë ditë ka orare të lira — zgjidhni një prej tyre.',
-    WAITLIST_LIMIT: 'Mund të prisni për më shumë 3 ditë në këtë sallon njëkohësisht.',
+    WAITLIST_LIMIT:
+      'Në këtë sallon mund të jeni njëkohësisht në listën e pritjes për maksimumi 3 ditë.',
     WAITLIST_DATE: 'Zgjidhni një ditë nga sot deri në ditën e fundit që salloni pranon rezervime.',
     generic: 'Diçka shkoi keq. Provoni përsëri.',
     network: 'Serveri nuk arrihet. Kontrolloni lidhjen dhe provoni përsëri.',
@@ -129,6 +172,9 @@ export const sq: Dict = {
     TOO_MANY_CODES: 'Janë dërguar tashmë tre kode. Zgjidhni përsëri një orë.',
     TOO_LATE_TO_CHANGE: 'Është tepër vonë për ta ndryshuar online. Telefononi sallonin.',
     REVIEW_NOT_POSSIBLE: 'Kjo vizitë nuk mund të vlerësohet më.',
+    missingHour: 'Kjo orë nuk ekziston për shkak të ndryshimit të orës. Zgjidhni një orë tjetër.',
+    checkCalendar:
+      'Ndryshimet nuk u ruajtën. Kontrolloni kalendarin për të parë nëse ruajtja e mëparshme pati sukses.',
     IN_THE_PAST: 'Kjo orë ka kaluar.',
     FORBIDDEN: 'Nuk keni leje ta bëni këtë.',
     NOT_FOUND: 'Nuk u gjet.',
@@ -136,8 +182,25 @@ export const sq: Dict = {
     LOYALTY_DISABLED: 'Programi i besnikërisë është i çaktivizuar.',
     SMS_UNAVAILABLE: 'Kodet me SMS nuk janë të disponueshme tani. Zgjidhni emailin.',
   },
+  onboarding: {
+    ...en.onboarding,
+    fieldRequired: 'Plotësoni këtë fushë.',
+  },
   auth: {
     ...en.auth,
+    password: 'Fjalëkalimi',
+    forgotLink: 'Harruat fjalëkalimin?',
+    noAccount: 'Nuk keni ende llogari?',
+    codeSignIn: 'Hyr me kod nga emaili',
+    codeLead: 'Do t’ju dërgojmë një kod njëpërdorimësh me email. Nuk nevojitet fjalëkalim.',
+    sendCode: 'Dërgo kodin',
+    codeSent:
+      'Nëse kjo adresë ka qasje në panel, kemi dërguar një kod në {email}. Kodi vlen për 10 minuta.',
+    code: 'Kodi nga emaili',
+    resendCode: 'Dërgo kodin përsëri',
+    codeTooMany: 'Shumë kode të gabuara. Kërkoni një kod të ri.',
+    usePassword: 'Hyr me fjalëkalim',
+    confirmEmail: 'Konfirmo adresën e emailit',
     loginTitle: 'Paneli i sallonit',
     loginLead: 'Kalendari, klientët dhe rezervimet online në një vend.',
     signIn: 'Hyr',
@@ -620,6 +683,7 @@ export const sq: Dict = {
   },
   profile: {
     ...en.profile,
+    description: 'Rreth sallonit',
     map: 'Shfaq në hartë',
     hours: 'Orari',
     today: 'sot',

@@ -45,22 +45,54 @@ export function SectionTabs({ item, pathname }: { item: NavItem | undefined; pat
 }
 
 /** Unread notifications, checked every 30 s like the calendar. */
-function useUnread(): number {
-  const [unread, setUnread] = useState(0);
+function useUnread(userId: string, organizationId: string, locationId: string): number {
+  const [count, setCount] = useState<{ locationId: string; unread: number }>();
   useEffect(() => {
-    const check = () =>
-      void api<UnreadCount>('/v1/me/notifications/unread-count')
-        .then((r) => setUnread(r.unread))
+    let revision = 0;
+    let previous: number | undefined;
+    const check = () => {
+      const request = ++revision;
+      void api<UnreadCount>('/v1/me/notifications/unread-count', {
+        query: { organizationId, locationId },
+      })
+        .then((r) => {
+          if (request !== revision) return;
+          if (previous !== undefined && previous !== r.unread)
+            window.dispatchEvent(new Event('notifications-changed'));
+          previous = r.unread;
+          setCount({ locationId, unread: r.unread });
+        })
         .catch(() => undefined);
+    };
+    const read = (salon: string) => {
+      if (salon !== locationId) return;
+      window.dispatchEvent(new Event('notifications-refresh'));
+      previous = 0;
+      setCount({ locationId, unread: 0 });
+      check();
+    };
+    const channel =
+      typeof BroadcastChannel === 'undefined'
+        ? null
+        : new BroadcastChannel('notifications-read:' + userId);
+    if (channel) channel.onmessage = (event) => read(event.data);
+    const broadcast = (event: Event) => {
+      // The user may have switched salons while the POST was in flight.
+      const salon = (event as CustomEvent<string>).detail;
+      read(salon);
+      channel?.postMessage(salon);
+    };
     check();
     const timer = window.setInterval(check, 30_000);
-    window.addEventListener('notifications-read', check);
+    window.addEventListener('notifications-read', broadcast);
     return () => {
+      ++revision;
+      channel?.close();
       window.clearInterval(timer);
-      window.removeEventListener('notifications-read', check);
+      window.removeEventListener('notifications-read', broadcast);
     };
-  }, []);
-  return unread;
+  }, [userId, organizationId, locationId]);
+  return count?.locationId === locationId ? count.unread : 0;
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -68,7 +100,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? '';
   const session = useSession();
   const router = useRouter();
-  const unread = useUnread();
+  const unread = useUnread(session.me.user.id, session.orgId, session.location.id);
   const items = menuItems(t, locale, session);
   // A page the person may not use, opened by its address: quietly to their calendar.
   const allowed = mayOpen(session, pathname);
@@ -83,9 +115,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const listed = items.filter((i) => i.sidebar !== false);
   const notifications = items.find((i) => i.sidebar === false);
   const current = (item: NavItem) => (item === open ? 'page' : undefined);
-  const badge = (item: { badge?: boolean }) =>
+  const badge = (item: { badge?: boolean }, phone = false) =>
     item.badge && unread > 0 ? (
-      <span className="badge" aria-label={`${unread}`}>
+      <span
+        className="badge"
+        style={phone ? { right: 0, height: 'auto', minHeight: 18, lineHeight: 1.2 } : undefined}
+        aria-label={`${unread}`}
+      >
         {unread > 99 ? '99+' : unread}
       </span>
     ) : null;
@@ -183,6 +219,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link
             key={item.href}
             href={item.href}
+            style={{ gridTemplateRows: 'minmax(max(20px, 0.82rem + 2px), 1fr) auto 1fr' }}
             aria-current={
               // "Więcej" stays marked on the pages listed under it (Usługi, Marketing, Magazyn…).
               ('tabs' in item ? item === open : pathname.startsWith(item.href) || !open?.bottom)
@@ -190,8 +227,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 : undefined
             }
           >
-            <span>
-              {item.label} {badge(item)}
+            <span style={{ gridRow: 2, minWidth: 0, maxWidth: '100%', lineHeight: 1.15 }}>
+              <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {item.label}
+              </span>
+              {badge(item, true)}
             </span>
           </Link>
         ))}

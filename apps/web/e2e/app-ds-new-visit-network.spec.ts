@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+import { openDetails } from './new-visit';
 
 const url = useAuditPreview();
 const base = '**' + auditBase;
@@ -58,6 +59,7 @@ for (const locale of ['pl', 'en'] as const) {
       expect(reads).toBe(2);
       await page.getByRole('textbox', { name: n.search }).fill('Ewa');
       await button(customer.name).click();
+      await openDetails(page, n);
       const note = page.getByRole('textbox', { name: n.note });
       await note.fill('DS');
       const visits: unknown[] = [];

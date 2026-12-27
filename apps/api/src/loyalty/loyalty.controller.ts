@@ -15,6 +15,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentAuth } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
+import { Idempotent } from '../common/idempotency.interceptor';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import type { AuthContext, MembershipContext } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -242,6 +243,7 @@ export class LoyaltyController {
   }
 
   @Post('loyalty/accounts/:customerId/redemptions')
+  @Idempotent()
   @ApiOperation({
     summary: 'Exchange the client’s stamps or points for a reward; returns the coupon',
     description:
@@ -260,6 +262,7 @@ export class LoyaltyController {
   }
 
   @Post('loyalty/accounts/:customerId/adjustments')
+  @Idempotent()
   @ApiOperation({
     summary: 'Correct a client’s balance by hand, with a reason (shown in the history)',
     description: '409 LOYALTY_NOT_ENOUGH when it would take the balance below zero.',

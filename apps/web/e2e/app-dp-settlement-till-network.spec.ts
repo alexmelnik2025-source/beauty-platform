@@ -78,7 +78,7 @@ for (const role of ['staff', 'owner'] as const) {
     await expect.poll(() => stalled).toBe(true);
     await page.clock.fastForward(16000);
     await button(t.offline.retry).click();
-    await button((own ? t.accounting.myDay : t.accounting.till) + ' · 22.12').click();
+    await button(own ? t.accounting.myDay + ' · 22.12' : t.day.tillClose).click();
     if (!own) {
       await page.getByLabel(t.accounting.counted, { exact: true }).fill('13,25');
       await button(fill(t.accounting.cover, { name: 'Anna' })).click();

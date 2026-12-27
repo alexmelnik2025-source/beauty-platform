@@ -332,7 +332,9 @@ it('two consecutive services for one client, products at every visit, specialist
         .expect(200)
     ).body;
   const own = await calendar(ola.auth);
-  expect(own.map((v) => v.id)).toEqual(ids.slice(0, 2));
+  expect(own.map((v) => v.id)).toEqual(ids);
+  // Kasia's visit is only to look at.
+  expect(own[2]).toMatchObject({ customer: { phone: null, email: null }, priceGrosze: null });
   expect(own[0]!.blockedUntil).toBe(own[1]!.start);
   expect(own[0]!.customer!.id).toBe(own[1]!.customer!.id);
   expect((await calendar(owner.auth)).map((v) => v.id)).toEqual(ids);

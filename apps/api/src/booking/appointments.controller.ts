@@ -32,10 +32,12 @@ import {
   applyVisitCouponSchema,
   removeVisitCouponSchema,
   setPaidSchema,
+  setPaymentNoteSchema,
   setTipSchema,
   type ApplyVisitCouponInput,
   type RemoveVisitCouponInput,
   type SetPaidInput,
+  type SetPaymentNoteInput,
   type SetTipInput,
 } from '../loyalty/loyalty.schemas';
 import {
@@ -57,9 +59,11 @@ import {
   customerListSchema,
   customerSegmentsSchema,
   customerTagsSchema,
+  myClientListSchema,
   visitCouponsSchema,
   type CustomerSegmentsResponse,
   type CustomerTagsResponse,
+  type MyClientListResponse,
 } from './booking.responses';
 import {
   approveSchema,
@@ -68,6 +72,7 @@ import {
   createCustomerSchema,
   listAppointmentsSchema,
   listCustomersSchema,
+  listMyClientsSchema,
   rescheduleSchema,
   setStatusSchema,
   updateCustomerSchema,
@@ -77,6 +82,7 @@ import {
   type CreateCustomerInput,
   type ListAppointmentsQuery,
   type ListCustomersQuery,
+  type ListMyClientsQuery,
   type RescheduleInput,
   type SetStatusInput,
   type UpdateCustomerInput,
@@ -222,10 +228,11 @@ export class AppointmentsController {
 
   @Post(':appointmentId/payment')
   @HttpCode(HttpStatus.OK)
+  @Idempotent()
   @ApiOperation({
     summary: 'Mark a "came" visit as paid (earns loyalty) or not paid (refund: takes it back)',
     description:
-      '409 NOT_COMPLETED: only completed visits can be paid. Repeating the same mark changes nothing.',
+      '409 NOT_COMPLETED: only completed visits can be paid. Repeating the same mark changes nothing; with an Idempotency-Key a repeated request gets the first answer.',
   })
   @ApiZodBody(setPaidSchema)
   @ApiZodResponse(appointmentDetailSchema)
@@ -256,6 +263,25 @@ export class AppointmentsController {
     @Body(new ZodValidationPipe(setTipSchema)) body: SetTipInput,
   ): Promise<AppointmentDetailResponse> {
     return this.appointments.setTip(m, auth.userId, locationId, appointmentId, body);
+  }
+
+  @Put(':appointmentId/payment-note')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Note something about the payment of a "came" visit (null = remove)',
+    description:
+      'Only for the staff; the client never sees it. Whoever may change the payment may change the note. The version of the visit stays, so a finished shift stays finished. 409 NOT_COMPLETED: only completed visits.',
+  })
+  @ApiZodBody(setPaymentNoteSchema)
+  @ApiZodResponse(appointmentDetailSchema)
+  setPaymentNote(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('appointmentId', uuid('Appointment')) appointmentId: string,
+    @Body(new ZodValidationPipe(setPaymentNoteSchema)) body: SetPaymentNoteInput,
+  ): Promise<AppointmentDetailResponse> {
+    return this.appointments.setPaymentNote(m, auth.userId, locationId, appointmentId, body);
   }
 
   @Get(':appointmentId/coupons')
@@ -350,6 +376,36 @@ export class AppointmentsController {
       couponId,
       body,
     );
+  }
+}
+
+/** «Мои клиенты»: a specialist's own clients. There is no staffId: it is always the caller. */
+@ApiTags('customers')
+@ApiBearerAuth()
+@Controller('organizations/:orgId/locations/:locationId/my-clients')
+@UseGuards(MembershipGuard)
+export class MyClientsController {
+  constructor(private readonly customers: CustomersService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'Clients who came to the signed-in specialist here, the latest visit first',
+    description:
+      'Name, number of visits and the date of the latest one; cancelled visits, no-shows and ' +
+      'visits ahead do not count. Erased clients are not listed. Contacts are not returned and ' +
+      'the search looks at the name only.',
+  })
+  @ApiQuery({ name: 'search', required: false, description: 'Part of the name' })
+  @ApiQuery({ name: 'limit', required: false })
+  @ApiQuery({ name: 'offset', required: false })
+  @ApiZodResponse(myClientListSchema)
+  list(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Query(new ZodValidationPipe(listMyClientsSchema)) query: ListMyClientsQuery,
+  ): Promise<MyClientListResponse> {
+    return this.customers.listMine(m, auth.userId, locationId, query);
   }
 }
 

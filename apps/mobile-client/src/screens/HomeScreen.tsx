@@ -82,11 +82,11 @@ export function HomeScreen(props: {
   locale: Locale;
   t: Dictionary;
   recent: RecentSalon[];
-  onSearch: (specialty?: Specialty) => void;
+  onSearch: (specialty?: Specialty, query?: string) => void;
   onOpen: (salon: RecentSalon) => void;
   onClear: () => void;
-  onOpenNow: () => void;
-  onBestRated: () => void;
+  onOpenNow: (query?: string) => void;
+  onBestRated: (query?: string) => void;
   visible: boolean;
   active: boolean;
 }) {
@@ -98,11 +98,13 @@ export function HomeScreen(props: {
   const [nearby, setNearby] = useState<DirectorySalon[]>([]);
   const [district, setDistrict] = useState<string | null>(null);
   const [manual, setManual] = useState<string | null>(null);
+  const city = manual?.split(', ')[0];
+  const search = (specialty?: Specialty) => props.onSearch(specialty, city);
   const [located, setLocated] = useState(false);
   const [popup, setPopup] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const gps = located
-    ? district || (Platform.OS === 'web' && nearby[0]?.city) || fallbackCity
+    ? district || (Platform.OS === 'web' && nearby[0]?.city) || t.catalog.near
     : null;
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -165,10 +167,8 @@ export function HomeScreen(props: {
       void homeDistrict(place).then((name) => {
         if (!controller.signal.aborted) setDistrict(name);
       });
-      if (!place) {
-        setNearby((old) => (old.length ? [] : old));
-        return;
-      }
+      setNearby((old) => (old.length ? [] : old));
+      if (!place) return;
       const res = await withNetworkTimeout(
         api.directory({ near: place, pageSize: 4 }, { locale, signal: controller.signal }),
       );
@@ -287,7 +287,7 @@ export function HomeScreen(props: {
       <Pressable
         role="button"
         accessibilityLabel={words.search}
-        onPress={() => props.onSearch()}
+        onPress={() => search()}
         style={[
           styles.search,
           large && { flexDirection: 'column', paddingHorizontal: 14, paddingVertical: 12 },
@@ -317,7 +317,7 @@ export function HomeScreen(props: {
           onOpenChange={setPopup}
         />
       </View>
-      <HomeCategories t={t} onSearch={props.onSearch} />
+      <HomeCategories t={t} onSearch={search} />
       {!manual && nearby.length > 0 && (
         <View style={styles.section}>
           <SectionTitle title={t.catalog.near} />
@@ -363,7 +363,7 @@ export function HomeScreen(props: {
           actionLabel={`${t.catalog.allKinds}: ${words.best}`}
           title={'★ ' + words.best}
           action={t.catalog.allKinds + ' ›'}
-          onPress={props.onBestRated}
+          onPress={() => props.onBestRated(city)}
         />
         {cards(
           suggestions.filter((s) => s.rating != null && s.reviewCount > 0),
@@ -374,7 +374,7 @@ export function HomeScreen(props: {
         <Button
           kind="link"
           label={t.catalog.openNow + ' (' + openCount + ')'}
-          onPress={props.onOpenNow}
+          onPress={() => props.onOpenNow(city)}
         />
       )}
     </ScrollView>

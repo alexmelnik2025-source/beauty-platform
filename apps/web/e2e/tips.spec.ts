@@ -233,7 +233,6 @@ test('the owner notes a tip; the till and the report show it apart from the reve
     await app.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(mail.text)![1]!);
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
-    const appTill = app.getByTestId('till');
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(
       new Date(),
     );
@@ -242,21 +241,39 @@ test('the owner notes a tip; the till and the report show it apart from the reve
       await stepCalendarDay(app, -1);
     }
     await app.getByTestId('calendar-summary-action').click();
-    await expect(appTill.getByTestId('till-tips')).toHaveText(/Napiwki 15,50\s*zł/);
+    const appDay = app.getByTestId('day-money');
+    await expect(appDay).toContainText(/Napiwki 15,50\s*zł/);
+    await app.getByTestId('day-top').click();
+    await app.getByTestId(/^day-staff-/).click();
+    await expect(app.getByTestId('day-person-screen')).toContainText(/Napiwki\s*15,50\s*zł/);
     await app
+      .getByTestId('day-person-screen')
       .getByRole('button', { name: /Jan Kowalski/ })
       .first()
       .click();
+    // The visit shows the tip; it is corrected under "Zmień".
+    await expect(app.getByText(/^Napiwek: 15,50\s*zł$/)).toBeVisible();
+    await app.getByRole('button', { name: 'Zmień', exact: true }).click();
     const appTip = app.getByLabel(/Napiwek/);
     await expect(appTip).toHaveValue('15,50');
     await appTip.fill('20');
+    const tipSaved = app.waitForResponse(
+      (r) => r.request().method() !== 'GET' && /\/tip(\?|$)/.test(r.url()) && r.ok(),
+    );
     await app.getByRole('button', { name: 'Zapisz napiwek' }).click();
+    await tipSaved;
+    // Response headers can arrive while the button is still busy and the input shows the draft.
+    // Wait for the visit summary to reflect the saved amount before going back to the till.
+    await expect(app.getByText(/^Napiwek: 20\s*zł$/)).toBeVisible();
     await expect(app.getByRole('button', { name: 'Zapisz napiwek' })).toBeDisabled();
     await expect(appTip).toHaveValue('20');
     await app.getByTestId('tip-field').scrollIntoViewIfNeeded();
     await shot(app, '229-c-business-app-visit-tip');
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
-    await expect(appTill.getByTestId('till-tips')).toHaveText(/Napiwki 20,00\s*zł/);
+    await expect(app.getByTestId('day-person-screen')).toContainText(/Napiwki\s*20\s*zł/);
+    await app.getByTestId('day-person-back').click();
+    await app.getByTestId('day-team-back').click();
+    await expect(appDay).toContainText(/Napiwki 20\s*zł/);
     await app.getByTestId('day-summary-back').click();
     await openBusinessMenu(app, 'Raporty');
     await app.getByRole('button', { name: 'Własny', exact: true }).click();

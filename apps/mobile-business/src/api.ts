@@ -57,6 +57,11 @@ export type ShopPolicyChange =
   { shopReservationDays: number } | { shopPaused: boolean } | { shopLowStockAt: number | null };
 export type ShippingSettings = Pick<Location, 'shopFulfillment'> &
   Partial<Pick<Location, 'shippingPriceGrosze' | 'freeShippingFromGrosze' | 'shippingNote'>>;
+export type CounterProduct = components['schemas']['CounterProducts']['products'][number];
+export type CounterVisit = components['schemas']['CounterClients']['visits'][number];
+export type CounterSale = components['schemas']['CounterSale'];
+export type CounterSaleBody =
+  paths['/v1/organizations/{orgId}/locations/{locationId}/counter-sales']['post']['requestBody']['content']['application/json'];
 export type ShopOrders = components['schemas']['ShopOrders'];
 export type Locale = 'pl' | 'uk' | 'ru' | 'en';
 export type LocationList = components['schemas']['LocationList'];
@@ -81,12 +86,18 @@ export type Checkout = NonNullable<
 
 export type GiftVoucher = components['schemas']['GiftVoucher'];
 export type GiftVoucherList = components['schemas']['GiftVoucherList'];
+/** Ordered in the client app, waiting to be paid for here. */
+export type GiftVoucherOrder = components['schemas']['GiftVoucherOrder'];
+export type GiftVoucherOrderList = components['schemas']['GiftVoucherOrderList'];
+export type GiftVoucherSettings = components['schemas']['GiftVoucherSettings'];
 export type GiftVoucherDetails = components['schemas']['GiftVoucherDetails'];
 /** Task Q4: Base (BaseLinker) of the salon — never the token, only its last 4 characters. */
 export type BaseIntegration = components['schemas']['BaseIntegration'];
 export type BaseSyncRun = components['schemas']['BaseSyncRun'];
 /** Task 542: what was paid with gift vouchers for one visit. */
 export type VisitVoucherPayments = components['schemas']['VisitVoucherPayments'];
+/** What is left on the voucher typed while settling a visit. */
+export type VisitVoucherBalance = components['schemas']['VisitVoucherBalance'];
 export type LoyaltyTiers = components['schemas']['LoyaltyTiers'];
 export type LoyaltyBonusRules = components['schemas']['LoyaltyBonusRules'];
 /** Task 206: the salon's loyalty program, its rewards and operations. */
@@ -116,6 +127,7 @@ export type GuardedClients = components['schemas']['GuardedClients'];
 export type TimeBlock = components['schemas']['TimeBlock'];
 export type TimeBlockList = components['schemas']['TimeBlockList'];
 export type TimeBlockSeries = components['schemas']['TimeBlockSeries'];
+export type OpenVisits = components['schemas']['OpenVisits'];
 export type NotificationList = components['schemas']['NotificationList'];
 export type RebookOffer = components['schemas']['RebookOffer'];
 /** Task 80b: the client's example photos for a visit (signed links, valid for an hour). */
@@ -125,6 +137,9 @@ export type SalonPhoto = components['schemas']['Photo'];
 export type SalonProfileSteps = components['schemas']['SalonProfileSteps'];
 export type PortfolioPhotos = components['schemas']['PortfolioPhotos'];
 export type ServiceList = components['schemas']['ServiceList'];
+export type PromoCodeList = components['schemas']['PromoCodeList'];
+export type PromoTerms = Omit<PromoCodeList[number], 'status' | 'uses' | 'id' | 'version'>;
+export type ReferralSettings = components['schemas']['ReferralSettings'];
 /** Task 99: cheaper hours of the salon (happy hours). */
 export type HappyHours = components['schemas']['HappyHours'];
 /** One rule as the server takes it (the whole list is saved at once). */
@@ -192,12 +207,18 @@ export type DaySettlement = components['schemas']['DaySettlement'];
 export type Shift = DaySettlement['staff'][number];
 export type FiscalReport = NonNullable<NonNullable<TillClose['close']>['fiscal']>;
 export type DaySummary = components['schemas']['DaySummary'];
+export type DayNet = components['schemas']['DayNet'];
+export type DayReport = components['schemas']['DayReport'];
+export type VatSettings = components['schemas']['VatSettings'];
 /** Task 201: the salon's reviews (task 165b) in the app. */
 export type SalonReviews = components['schemas']['SalonReviews'];
 export type ReviewSettings = components['schemas']['ReviewSettings'];
 export type Availability = components['schemas']['Availability'];
 /** Task 94: clients waiting for a free time (owner and manager only). */
 export type SalonWaitlist = components['schemas']['SalonWaitlist'];
+/** «Мои клиенты» and «Ждут места ко мне»: only the signed-in specialist's own. */
+export type MyClientList = components['schemas']['MyClientList'];
+export type MyWaitlist = components['schemas']['MyWaitlist'];
 /** What the salon sends to book a client (phone call, walk-in); see NewVisitScreen. */
 export interface NewAppointment {
   allowOutsideHours?: boolean;
@@ -207,6 +228,8 @@ export interface NewAppointment {
   start: string;
   customerId?: string;
   customer?: { name: string; phone: string; email?: string; locale?: Locale };
+  /** A client from «Ждут места ко мне»: the server knows their contacts. */
+  waitlistEntryId?: string;
   note?: string;
   /** A walk-in entered afterwards (today or yesterday): saved as "came". */
   alreadyHappened?: boolean;
@@ -252,6 +275,8 @@ export class ApiError extends Error {
     readonly code?: string,
     /** What the server added, e.g. { path: 'customerId', message: '<id>' } (task 332). */
     readonly details: { path: string; message: string }[] = [],
+    /** 409 APPOINTMENTS_IN_THE_WAY: how many visits, when this person may know it. */
+    readonly affectedCount?: number,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -717,12 +742,17 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     body: { displayName: string; sortOrder: number; serviceIds: string[] },
+    idempotencyKey?: string,
   ): Promise<StaffList[number]> {
-    return this.authed<StaffList[number]>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/staff`,
-      body,
-    );
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/staff`,
+        init,
+        readJson<StaffList[number]>,
+      );
+    });
   }
 
   /** Task 329: owner or manager — every specialist once, first to last (as clients see them). */
@@ -805,14 +835,26 @@ export class BusinessApi {
     return this.authed<TimeOffList>('GET', `${staffPath(orgId, locationId, staffId)}/time-off`);
   }
 
-  /** Owner or manager only (the server checks): location-local 'YYYY-MM-DDTHH:mm'. */
+  /**
+   * Owner or manager only (the server checks): location-local 'YYYY-MM-DDTHH:mm'. With
+   * `checkAppointments`: 409 APPOINTMENTS_IN_THE_WAY when visits are booked then.
+   */
   addTimeOff(
     orgId: string,
     locationId: string,
     staffId: string,
-    body: { start: string; end: string; note?: string },
+    body: { start: string; end: string; note?: string; checkAppointments?: boolean },
+    idempotencyKey?: string,
   ): Promise<TimeOff> {
-    return this.authed<TimeOff>('POST', `${staffPath(orgId, locationId, staffId)}/time-off`, body);
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${staffPath(orgId, locationId, staffId)}/time-off`,
+        init,
+        readJson<TimeOff>,
+      );
+    });
   }
 
   removeTimeOff(orgId: string, locationId: string, staffId: string, id: string): Promise<void> {
@@ -926,6 +968,60 @@ export class BusinessApi {
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products`,
       undefined,
       signal,
+    );
+  }
+
+  /** What can be sold over the counter; never with the purchase price. */
+  async counterProducts(
+    orgId: string,
+    locationId: string,
+    signal?: AbortSignal,
+  ): Promise<CounterProduct[]> {
+    const { products } = await this.authed<{ products: CounterProduct[] }>(
+      'GET',
+      counterPath(orgId, locationId) + '/products',
+      undefined,
+      signal,
+    );
+    return products;
+  }
+
+  /** The clients of today's visits; a specialist gets their own. */
+  async counterClients(
+    orgId: string,
+    locationId: string,
+    signal?: AbortSignal,
+  ): Promise<CounterVisit[]> {
+    const { visits } = await this.authed<{ visits: CounterVisit[] }>(
+      'GET',
+      counterPath(orgId, locationId) + '/clients',
+      undefined,
+      signal,
+    );
+    return visits;
+  }
+
+  /** The same key never sells twice, so a sale without an answer is repeated with it. */
+  sellOverCounter(
+    orgId: string,
+    locationId: string,
+    body: CounterSaleBody,
+    key: string,
+  ): Promise<CounterSale> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      return this.receive(
+        counterPath(orgId, locationId),
+        { ...init, headers: { ...init.headers, 'Idempotency-Key': key } },
+        readJson<CounterSale>,
+      );
+    });
+  }
+
+  cancelCounterSale(orgId: string, locationId: string, id: string): Promise<{ id: string }> {
+    return this.authed<{ id: string }>(
+      'POST',
+      `${counterPath(orgId, locationId)}/${enc(id)}/cancel`,
     );
   }
 
@@ -1149,12 +1245,17 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     counts: { productId: string; quantity: number }[],
+    idempotencyKey?: string,
   ): Promise<Stocktake> {
-    return this.authed<Stocktake>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/stocktake`,
-      { counts },
-    );
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { counts }, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/stocktake`,
+        init,
+        readJson<Stocktake>,
+      );
+    });
   }
 
   /** Task 477: "Przyjmij dostawę" — the pieces of the whole order added at once. */
@@ -1162,12 +1263,17 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     items: { productId: string; quantity: number }[],
+    idempotencyKey?: string,
   ): Promise<StockDelivery> {
-    return this.authed<StockDelivery>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/delivery`,
-      { items },
-    );
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { items }, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/delivery`,
+        init,
+        readJson<StockDelivery>,
+      );
+    });
   }
 
   stockHistory(orgId: string, locationId: string, productId: string): Promise<StockHistory> {
@@ -1334,6 +1440,20 @@ export class BusinessApi {
     });
   }
 
+  /** Changes no amount, so a finished shift stays finished. */
+  setPaymentNote(
+    orgId: string,
+    locationId: string,
+    id: string,
+    paymentNote: string | null,
+  ): Promise<AppointmentDetail> {
+    return this.authed<AppointmentDetail>(
+      'PUT',
+      `${appointmentPath(orgId, locationId, id)}/payment-note`,
+      { paymentNote },
+    );
+  }
+
   /** Task 492: the salon's gift vouchers, newest first (owners and managers). */
   giftVouchers(orgId: string, locationId: string): Promise<GiftVoucherList> {
     return this.authed<GiftVoucherList>('GET', voucherPath(orgId, locationId));
@@ -1369,8 +1489,13 @@ export class BusinessApi {
       /** Task 547: how the client paid for it; cash goes into the till of the day. */
       paymentMethod?: NonNullable<GiftVoucher['paymentMethod']>;
     },
+    idempotencyKey?: string,
   ): Promise<GiftVoucher> {
-    return this.authed<GiftVoucher>('POST', voucherPath(orgId, locationId), body);
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(voucherPath(orgId, locationId), init, readJson<GiftVoucher>);
+    });
   }
 
   /** Task 492: "Sprawdź bon" — everyone in the salon, by the code the client shows. */
@@ -1412,16 +1537,25 @@ export class BusinessApi {
     note: string,
     /** Task 542: the visit it pays for ("Zapłać bonem" in the visit card). */
     appointmentId?: string,
+    idempotencyKey?: string,
   ): Promise<GiftVoucherDetails> {
-    return this.authed<GiftVoucherDetails>(
-      'POST',
-      `${voucherPath(orgId, locationId)}/${enc(voucherId)}/redeem`,
-      {
-        amountGrosze,
-        ...(note.trim() ? { note: note.trim().slice(0, 120) } : {}),
-        ...(appointmentId ? { appointmentId } : {}),
-      },
-    );
+    return this.withSession(() => {
+      const init = this.requestInit(
+        'POST',
+        {
+          amountGrosze,
+          ...(note.trim() ? { note: note.trim().slice(0, 120) } : {}),
+          ...(appointmentId ? { appointmentId } : {}),
+        },
+        true,
+      );
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${voucherPath(orgId, locationId)}/${enc(voucherId)}/redeem`,
+        init,
+        readJson<GiftVoucherDetails>,
+      );
+    });
   }
 
   /** Task 542: what was paid with gift vouchers for the visit (whoever sees it). */
@@ -1450,6 +1584,43 @@ export class BusinessApi {
       'POST',
       `${voucherPath(orgId, locationId)}/${enc(voucherId)}/uses/${enc(useId)}/undo`,
     );
+  }
+
+  /** Gift vouchers ordered in the client app that wait for payment, newest first. */
+  voucherOrders(orgId: string, locationId: string): Promise<GiftVoucherOrderList> {
+    return this.authed<GiftVoucherOrderList>('GET', voucherOrdersPath(orgId, locationId));
+  }
+
+  /** The client paid at the till: the voucher starts to work (409 VOUCHER_ORDER_… when closed). */
+  payVoucherOrder(
+    orgId: string,
+    locationId: string,
+    orderId: string,
+    paymentMethod: 'cash' | 'card' | 'blik',
+    idempotencyKey: string,
+  ): Promise<GiftVoucherOrder> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { paymentMethod }, true);
+      init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${voucherOrdersPath(orgId, locationId)}/${enc(orderId)}/pay`,
+        init,
+        readJson<GiftVoucherOrder>,
+      );
+    });
+  }
+
+  /** "Sprzedawaj w aplikacji": read by owners and managers, changed by the owner. */
+  voucherSettings(orgId: string, locationId: string): Promise<GiftVoucherSettings> {
+    return this.authed<GiftVoucherSettings>('GET', voucherSettingsPath(orgId, locationId));
+  }
+
+  saveVoucherSettings(
+    orgId: string,
+    locationId: string,
+    body: GiftVoucherSettings,
+  ): Promise<GiftVoucherSettings> {
+    return this.authed<GiftVoucherSettings>('PUT', voucherSettingsPath(orgId, locationId), body);
   }
 
   /**
@@ -1537,12 +1708,38 @@ export class BusinessApi {
     );
   }
 
-  checkout(org: string, loc: string, id: string, version: number, checkout: Checkout) {
-    return this.authed<AppointmentDetail>('POST', appointmentPath(org, loc, id) + '/payment', {
-      version,
-      paid: true,
-      checkout,
+  checkout(
+    org: string,
+    loc: string,
+    id: string,
+    version: number,
+    checkout: Checkout,
+    /** Only for the staff; undefined leaves the note as it is. */
+    paymentNote?: string | null,
+  ) {
+    return this.withSession(() => {
+      const init = this.requestInit(
+        'POST',
+        { version, paid: true, checkout, ...(paymentNote !== undefined && { paymentNote }) },
+        true,
+      );
+      // A visit read once is settled once: a repeated tap gets the first answer.
+      init.headers = { ...init.headers, 'Idempotency-Key': `checkout-${id}-${version}` };
+      return this.receive(
+        appointmentPath(org, loc, id) + '/payment',
+        init,
+        readJson<AppointmentDetail>,
+      );
     });
+  }
+
+  visitVoucherBalance(org: string, loc: string, id: string, code: string, signal?: AbortSignal) {
+    return this.authed<VisitVoucherBalance>(
+      'GET',
+      `${appointmentPath(org, loc, id)}/gift-voucher-balance/${enc(code)}`,
+      undefined,
+      signal,
+    );
   }
 
   /** Paid (earns loyalty stamps or points) or not paid (a refund takes them back). */
@@ -1555,27 +1752,57 @@ export class BusinessApi {
     /** Task 227: how the client paid; on a paid visit another method only changes it. */
     method?: PaymentMethod | null,
     bonusGrosze?: number,
+    paymentNote?: string | null,
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/payment`,
-      paymentBody(version, paid, method, bonusGrosze),
+      paymentBody(version, paid, method, bonusGrosze, paymentNote),
     );
   }
 
   /** New, moved and cancelled visits for this person, newest first (every salon they belong to). */
-  notifications(limit = 50, signal?: AbortSignal): Promise<NotificationList> {
+  notifications(
+    limit = 50,
+    signal?: AbortSignal,
+    filter?: { organizationId?: string; locationId?: string },
+  ): Promise<NotificationList> {
+    const query = new URLSearchParams();
+    if (filter?.organizationId !== undefined) query.set('organizationId', filter.organizationId);
+    if (filter?.locationId !== undefined) query.set('locationId', filter.locationId);
+    const suffix = query.toString();
     return this.authed<NotificationList>(
       'GET',
-      `/v1/me/notifications?limit=${limit}`,
+      `/v1/me/notifications?limit=${limit}${suffix ? '&' + suffix : ''}`,
+      undefined,
+      signal,
+    );
+  }
+
+  /** Visits this person was reminded of that are still not closed, in one salon. */
+  openVisits(locationId: string, limit: number, signal?: AbortSignal): Promise<OpenVisits> {
+    const query = new URLSearchParams({ locationId, limit: String(limit) });
+    return this.authed<OpenVisits>(
+      'GET',
+      `/v1/me/notifications/open-visits?${query}`,
       undefined,
       signal,
     );
   }
 
   /** The number on the bell. */
-  unreadNotifications(): Promise<{ unread: number }> {
-    return this.authed<{ unread: number }>('GET', '/v1/me/notifications/unread-count');
+  unreadNotifications(filter?: {
+    organizationId?: string;
+    locationId?: string;
+  }): Promise<{ unread: number }> {
+    const query = new URLSearchParams();
+    if (filter?.organizationId !== undefined) query.set('organizationId', filter.organizationId);
+    if (filter?.locationId !== undefined) query.set('locationId', filter.locationId);
+    const suffix = query.toString();
+    return this.authed<{ unread: number }>(
+      'GET',
+      `/v1/me/notifications/unread-count${suffix ? '?' + suffix : ''}`,
+    );
   }
 
   /** Mark some notifications, or all of them, as read. */
@@ -1591,14 +1818,25 @@ export class BusinessApi {
 
   /**
    * Blocks time of one specialist or (staffId null) the whole salon; ISO times with offset.
-   * 409 APPOINTMENTS_IN_THE_WAY when visits are booked then.
+   * 409 APPOINTMENTS_IN_THE_WAY when visits are booked then, unless `allowAppointments`.
    */
   addTimeBlock(
     orgId: string,
     locationId: string,
-    body: { staffId: string | null; start: string; end: string; reason?: string },
+    body: {
+      staffId: string | null;
+      start: string;
+      end: string;
+      reason?: string;
+      allowAppointments?: boolean;
+    },
+    idempotencyKey?: string,
   ): Promise<TimeBlock> {
-    return this.authed<TimeBlock>('POST', blocksPath(orgId, locationId), body);
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(blocksPath(orgId, locationId), init, readJson<TimeBlock>);
+    });
   }
 
   /**
@@ -1608,9 +1846,25 @@ export class BusinessApi {
   addTimeBlockSeries(
     orgId: string,
     locationId: string,
-    body: { staffId: string | null; start: string; end: string; reason?: string; weeks: number },
+    body: {
+      staffId: string | null;
+      start: string;
+      end: string;
+      reason?: string;
+      weeks: number;
+      allowAppointments?: boolean;
+    },
+    idempotencyKey?: string,
   ): Promise<TimeBlockSeries> {
-    return this.authed<TimeBlockSeries>('POST', `${blocksPath(orgId, locationId)}/series`, body);
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${blocksPath(orgId, locationId)}/series`,
+        init,
+        readJson<TimeBlockSeries>,
+      );
+    });
   }
 
   /** Task 342: "Usuń całą serię" — every block made together as "every week". */
@@ -1698,11 +1952,16 @@ export class BusinessApi {
     locationId: string,
     reviewId: string,
     text: string,
+    version?: { expectedRepliedAt?: string | null; expectedUpdatedAt?: string },
   ): Promise<SalonReviews['items'][number]> {
     return this.authed<SalonReviews['items'][number]>(
       'PUT',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reviews/${enc(reviewId)}/reply`,
-      { text },
+      {
+        text,
+        expectedRepliedAt: version?.expectedRepliedAt,
+        expectedUpdatedAt: version?.expectedUpdatedAt,
+      },
     );
   }
 
@@ -1710,10 +1969,15 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     reviewId: string,
+    version?: { expectedRepliedAt?: string; expectedUpdatedAt?: string },
   ): Promise<SalonReviews['items'][number]> {
+    const query = new URLSearchParams();
+    if (version?.expectedRepliedAt) query.set('expectedRepliedAt', version.expectedRepliedAt);
+    if (version?.expectedUpdatedAt) query.set('expectedUpdatedAt', version.expectedUpdatedAt);
+    const suffix = query.toString();
     return this.authed<SalonReviews['items'][number]>(
       'DELETE',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reviews/${enc(reviewId)}/reply`,
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reviews/${enc(reviewId)}/reply${suffix ? '?' + suffix : ''}`,
     );
   }
 
@@ -1782,11 +2046,17 @@ export class BusinessApi {
   /**
    * Task 330: owner only — a specialist's category and personal exceptions (the whole map; a
    * missing key = as in the category). Works on their next request, without signing in again.
+   * `access`: Specjalista / Specjalista Pro / Recepcja; left out = unchanged.
    */
   setMemberPermissions(
     orgId: string,
     membershipId: string,
-    body: { version: number; staffCategoryId: string | null; overrides: PermissionMap },
+    body: {
+      version: number;
+      access?: 'specialist' | 'specialist_pro' | 'reception';
+      staffCategoryId: string | null;
+      overrides: MemberList[number]['overrides'];
+    },
   ): Promise<MemberList[number]> {
     return this.authed<MemberList[number]>(
       'PUT',
@@ -1872,8 +2142,20 @@ export class BusinessApi {
    * Task 332: owner or manager — a new client card. 409 CUSTOMER_PHONE_EXISTS (send
    * `allowDuplicatePhone` to add anyway) or CUSTOMER_EMAIL_EXISTS, with the existing card's id.
    */
-  createCustomer(orgId: string, body: NewCustomer): Promise<CustomerDetail> {
-    return this.authed<CustomerDetail>('POST', `/v1/organizations/${enc(orgId)}/customers`, body);
+  createCustomer(
+    orgId: string,
+    body: NewCustomer,
+    idempotencyKey?: string,
+  ): Promise<CustomerDetail> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/customers`,
+        init,
+        readJson<CustomerDetail>,
+      );
+    });
   }
 
   /** Task 333: owner or manager — the client's name, phone, email and language (only what changed). */
@@ -1936,12 +2218,21 @@ export class BusinessApi {
    * Task 340, owner or manager only (the server checks): exchanges the client's stamps or points
    * for a reward; returns the coupon. 409 LOYALTY_NOT_ENOUGH, 409 LOYALTY_DISABLED.
    */
-  redeemLoyaltyReward(orgId: string, customerId: string, rewardId: string): Promise<LoyaltyCoupon> {
-    return this.authed<LoyaltyCoupon>(
-      'POST',
-      `${loyaltyPath(orgId)}/accounts/${enc(customerId)}/redemptions`,
-      { rewardId },
-    );
+  redeemLoyaltyReward(
+    orgId: string,
+    customerId: string,
+    rewardId: string,
+    idempotencyKey?: string,
+  ): Promise<LoyaltyCoupon> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { rewardId }, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${loyaltyPath(orgId)}/accounts/${enc(customerId)}/redemptions`,
+        init,
+        readJson<LoyaltyCoupon>,
+      );
+    });
   }
 
   /** Task 340: a manual change (+ adds, − takes away) with a reason shown in the history. */
@@ -1950,12 +2241,17 @@ export class BusinessApi {
     customerId: string,
     points: number,
     reason: string,
+    idempotencyKey?: string,
   ): Promise<LoyaltyAccount> {
-    return this.authed<LoyaltyAccount>(
-      'POST',
-      `${loyaltyPath(orgId)}/accounts/${enc(customerId)}/adjustments`,
-      { points, reason },
-    );
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { points, reason }, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${loyaltyPath(orgId)}/accounts/${enc(customerId)}/adjustments`,
+        init,
+        readJson<LoyaltyAccount>,
+      );
+    });
   }
 
   /** Task 340: an unused coupon is withdrawn, its stamps or points go back. 409 COUPON_NOT_ACTIVE. */
@@ -2143,6 +2439,36 @@ export class BusinessApi {
     );
   }
 
+  /** Who waits for the signed-in specialist, or for anyone they can serve. */
+  myWaitlist(orgId: string, locationId: string, signal?: AbortSignal): Promise<MyWaitlist> {
+    return this.authed<MyWaitlist>(
+      'GET',
+      `${waitlistPath(orgId, locationId)}/mine`,
+      undefined,
+      signal,
+    );
+  }
+
+  /** The clients who came to the signed-in specialist, found by name only. */
+  myClients(
+    orgId: string,
+    locationId: string,
+    query: { search: string; limit: number; offset: number },
+    signal?: AbortSignal,
+  ): Promise<MyClientList> {
+    const params = new URLSearchParams({
+      ...(query.search ? { search: query.search } : {}),
+      limit: String(query.limit),
+      offset: String(query.offset),
+    }).toString();
+    return this.authed<MyClientList>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/my-clients?${params}`,
+      undefined,
+      signal,
+    );
+  }
+
   /** "Usuń z listy": the client gets no message; removing twice is fine. */
   removeFromWaitlist(orgId: string, locationId: string, entryId: string): Promise<unknown> {
     const path = `${waitlistPath(orgId, locationId)}/${enc(entryId)}/remove`;
@@ -2162,6 +2488,38 @@ export class BusinessApi {
     );
   }
 
+  promoCodes(org: string, loc: string, signal: AbortSignal) {
+    return this.authed<PromoCodeList>('GET', promoPath(org, loc), undefined, signal);
+  }
+
+  savePromoCode(org: string, loc: string, terms: PromoTerms, current?: PromoCodeList[number]) {
+    const path = promoPath(org, loc);
+    return current
+      ? this.authed<PromoCodeList>('PUT', path + '/' + enc(current.id), {
+          ...terms,
+          version: current.version,
+        })
+      : this.authed<PromoCodeList>('POST', path, terms);
+  }
+
+  /** "Refer a friend": the salon's switch, two numbers and two counters. */
+  referral(org: string, signal: AbortSignal) {
+    return this.authed<ReferralSettings>('GET', loyaltyPath(org) + '/referral', undefined, signal);
+  }
+
+  saveReferral(
+    org: string,
+    body: Pick<ReferralSettings, 'version' | 'enabled' | 'friendPercent' | 'rewardGrosze'>,
+  ) {
+    return this.authed<ReferralSettings>('PUT', loyaltyPath(org) + '/referral', body);
+  }
+
+  stopPromoCode(org: string, loc: string, code: PromoCodeList[number]) {
+    return this.authed<PromoCodeList>('PUT', promoPath(org, loc) + '/' + enc(code.id) + '/stop', {
+      version: code.version,
+    });
+  }
+
   /** Task 99: the salon's happy hours (everyone who works there may read them). */
   happyHours(orgId: string, locationId: string, signal?: AbortSignal): Promise<HappyHours> {
     return this.authed<HappyHours>(
@@ -2173,11 +2531,16 @@ export class BusinessApi {
   }
 
   /** Owner or manager only: replaces the whole list; visits already booked keep their price. */
-  saveHappyHours(orgId: string, locationId: string, rules: HappyHourRule[]): Promise<HappyHours> {
+  saveHappyHours(
+    orgId: string,
+    locationId: string,
+    rules: HappyHourRule[],
+    expectedRuleIds?: string[],
+  ): Promise<HappyHours> {
     return this.authed<HappyHours>(
       'PUT',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/happy-hours`,
-      { rules },
+      { rules, expectedRuleIds },
     );
   }
 
@@ -2210,12 +2573,21 @@ export class BusinessApi {
   }
 
   /** Task 310: owner or manager — a new service (a copy made with "Duplikuj"). */
-  createService(orgId: string, locationId: string, body: NewService): Promise<ServiceList[number]> {
-    return this.authed<ServiceList[number]>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/services`,
-      body,
-    );
+  createService(
+    orgId: string,
+    locationId: string,
+    body: NewService,
+    idempotencyKey?: string,
+  ): Promise<ServiceList[number]> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/services`,
+        init,
+        readJson<ServiceList[number]>,
+      );
+    });
   }
 
   /** Task 312: owner or manager — who performs the service (replaces the list). */
@@ -2237,12 +2609,17 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     name: string,
+    idempotencyKey?: string,
   ): Promise<ServiceCategoryList[number]> {
-    return this.authed<ServiceCategoryList[number]>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/service-categories`,
-      { name },
-    );
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { name }, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/service-categories`,
+        init,
+        readJson<ServiceCategoryList[number]>,
+      );
+    });
   }
 
   /**
@@ -2525,12 +2902,17 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     movement: { date: string; kind: 'in' | 'out'; amountGrosze: number; note: string },
+    idempotencyKey?: string,
   ): Promise<TillClose> {
-    return this.authed<TillClose>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/till-movements`,
-      movement,
-    );
+    return this.withSession(() => {
+      const init = this.requestInit('POST', movement, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/till-movements`,
+        init,
+        readJson<TillClose>,
+      );
+    });
   }
 
   /** Task 236: removes a cash movement noted by mistake; answers the till of its day. */
@@ -2855,6 +3237,27 @@ export class BusinessApi {
     );
   }
 
+  /** «Мой анализ»: one's own numbers, or a specialist's for whoever sees the whole team. */
+  myAnalysis(orgId: string, locationId: string, staffId?: string, signal?: AbortSignal) {
+    return this.authed<MyAnalysis>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/my-analysis${
+        staffId ? `?staffId=${enc(staffId)}` : ''
+      }`,
+      undefined,
+      signal,
+    );
+  }
+
+  /** «Цель на месяц»: always one's own; null removes it. */
+  setMonthlyGoal(orgId: string, locationId: string, goal: MonthlyGoal) {
+    return this.authed<MonthlyGoal>(
+      'PUT',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/my-analysis/goal`,
+      goal,
+    );
+  }
+
   getStaffAlertSettings(orgId: string, locationId: string) {
     return this.authed<StaffAlertSettings>(
       'GET',
@@ -2876,6 +3279,8 @@ export class BusinessApi {
 }
 
 export type StaffAlertSettings = components['schemas']['StaffAlertSettings'];
+export type MonthlyGoal = components['schemas']['MonthlyGoal'];
+export type MyAnalysis = components['schemas']['MyAnalysis'];
 export type StaffStatement = components['schemas']['StaffStatement'];
 
 function abortReason(signal: AbortSignal): unknown {
@@ -2901,6 +3306,7 @@ async function readJson<T>(res: Response): Promise<T> {
 }
 
 function apiError(status: number, data: unknown): ApiError {
+  const affected = (data as { affectedCount?: unknown } | null)?.affectedCount;
   const error = (
     data as { error?: { code?: unknown; message?: unknown; details?: unknown } } | null
   )?.error;
@@ -2916,10 +3322,13 @@ function apiError(status: number, data: unknown): ApiError {
     typeof error?.message === 'string' ? error.message : `HTTP ${status}`,
     typeof error?.code === 'string' ? error.code : undefined,
     details,
+    typeof affected === 'number' && affected > 0 ? affected : undefined,
   );
 }
 
 const enc = encodeURIComponent;
+const promoPath = (org: string, loc: string) =>
+  `/v1/organizations/${enc(org)}/locations/${enc(loc)}/promo-codes`;
 const shippingOrdersPath = (org: string, loc: string) =>
   `/v1/organizations/${enc(org)}/locations/${enc(loc)}/shop/orders`;
 const photosPath = (org: string, loc: string) =>
@@ -2928,7 +3337,13 @@ const staffPath = (orgId: string, locationId: string, staffId: string) =>
   `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/staff/${enc(staffId)}`;
 const voucherPath = (orgId: string, locationId: string) =>
   `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/gift-vouchers`;
+const voucherOrdersPath = (orgId: string, locationId: string) =>
+  `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/gift-voucher-orders`;
+const voucherSettingsPath = (orgId: string, locationId: string) =>
+  `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/gift-voucher-settings`;
 
+const counterPath = (orgId: string, locationId: string) =>
+  `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/counter-sales`;
 const appointmentPath = (orgId: string, locationId: string, id: string) =>
   `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/appointments/${enc(id)}`;
 const guardPath = (orgId: string, locationId: string) =>

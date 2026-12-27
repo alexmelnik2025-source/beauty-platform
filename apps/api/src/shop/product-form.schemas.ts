@@ -17,6 +17,7 @@ const variant = z.strictObject({
 export const productFormSchema = createCatalogProductSchema
   .extend({
     draftId: z.uuid().optional(),
+    draftVersion: z.iso.datetime().optional(),
     status: z.enum(['draft', 'active']),
     catalogProductId: stock.catalogProductId,
     photoIds: z.array(z.uuid()).max(6).default([]),

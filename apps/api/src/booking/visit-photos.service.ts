@@ -12,9 +12,9 @@ import { AppException, notFound } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import type { MembershipContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import type { Appointment, VisitPhoto } from '../generated/prisma/client';
+import type { Appointment, Prisma, VisitPhoto } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { readImageBody } from '../scheduling/photos.service';
+import { resizePhoto } from '../scheduling/photos.service';
 import { AppointmentsService } from './appointments.service';
 import type { VisitPhotoListResponse, VisitPhotoResponse } from './visit-photos.responses';
 
@@ -26,6 +26,15 @@ export const KEEP_DAYS = 90;
 const LINK_SECONDS = 60 * 60;
 const DAY_MS = 86_400_000;
 const EVERY_MS = 60 * 60_000;
+
+// Signed URLs and lists must stop working even between hourly cleanup runs.
+const dueForDeletion = (now: number): Prisma.AppointmentWhereInput => ({
+  OR: [
+    { endAt: { lte: new Date(now - KEEP_DAYS * DAY_MS) } },
+    { status: { in: ['expired', 'cancelled'] } },
+    { status: 'held', OR: [{ holdExpiresAt: null }, { holdExpiresAt: { lte: new Date(now) } }] },
+  ],
+});
 
 const fields = {
   id: true,
@@ -101,17 +110,18 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
     const hold = await this.activeHold(holdId, holdToken);
     const count = await this.prisma.visitPhoto.count({ where: { appointmentId: hold.id } });
     if (count >= MAX_VISIT_PHOTOS) throw tooMany();
-    const { bytes, type } = await readImageBody(req);
+    const image = await resizePhoto(req, 1600);
     const photo = await this.prisma.$transaction(async (tx) => {
+      // Only lock after receiving the body. The hold may have changed during the upload.
+      await tx.$queryRaw`SELECT id FROM appointment WHERE id=${hold.id}::uuid FOR UPDATE`;
+      await this.activeHold(holdId, holdToken, tx);
       const again = await tx.visitPhoto.count({ where: { appointmentId: hold.id } });
       if (again >= MAX_VISIT_PHOTOS) throw tooMany();
       return tx.visitPhoto.create({
         data: {
           appointmentId: hold.id,
           locationId: hold.locationId,
-          contentType: type,
-          sizeBytes: bytes.length,
-          data: new Uint8Array(bytes),
+          ...image,
         },
         select: fields,
       });
@@ -195,7 +205,9 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
     ) {
       throw notFound('Photo');
     }
-    const photo = await this.prisma.visitPhoto.findUnique({ where: { id: photoId } });
+    const photo = await this.prisma.visitPhoto.findUnique({
+      where: { id: photoId, appointment: { NOT: dueForDeletion(Date.now()) } },
+    });
     if (!photo) throw notFound('Photo');
     return photo;
   }
@@ -208,15 +220,7 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
    */
   async purge(now = Date.now()): Promise<number> {
     const result = await this.prisma.visitPhoto.deleteMany({
-      where: {
-        appointment: {
-          OR: [
-            { endAt: { lt: new Date(now - KEEP_DAYS * DAY_MS) } },
-            { status: { in: ['expired', 'cancelled'] } },
-            { status: 'held', holdExpiresAt: { lt: new Date(now) } },
-          ],
-        },
-      },
+      where: { appointment: dueForDeletion(now) },
     });
     return result.count;
   }
@@ -241,7 +245,7 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
 
   private async list(appointmentId: string): Promise<VisitPhotoResponse[]> {
     const rows = await this.prisma.visitPhoto.findMany({
-      where: { appointmentId },
+      where: { appointmentId, appointment: { NOT: dueForDeletion(Date.now()) } },
       select: fields,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
@@ -252,8 +256,12 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
     return new Date(visit.endAt.getTime() + KEEP_DAYS * DAY_MS).toISOString();
   }
 
-  private async activeHold(holdId: string, holdToken: string) {
-    const hold = await this.prisma.appointment.findFirst({
+  private async activeHold(
+    holdId: string,
+    holdToken: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    const hold = await db.appointment.findFirst({
       where: { id: holdId, holdTokenHash: hashToken(String(holdToken ?? '')) },
       include: { service: { select: { wishPhotos: true } } },
     });

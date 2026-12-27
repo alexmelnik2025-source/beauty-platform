@@ -1,0 +1,170 @@
+import { useEffect, useEffectEvent, useState } from 'react';
+import { BackHandler, Keyboard, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { Locale } from '../api';
+import type { FormFailure, WishField } from '../errors';
+import { FormFeedback } from '../FormFeedback';
+import type { Dictionary } from '../i18n';
+import { Button, colors, Heading, Pressable } from '../ui';
+import type { VisitWishes, WishQuestions } from '../wishes';
+import { WishesPicker } from '../WishesPicker';
+import { useLargeText } from './useLargeText';
+import { visitCardWords } from './visitCardWords';
+
+/** "Wishes · Coffee, in silence ›": one line that opens the questions while they can change. */
+export function WishesRow(props: { locale: Locale; summary: string; onPress?: () => void }) {
+  const { summary, onPress } = props;
+  const words = visitCardWords[props.locale];
+  const large = useLargeText();
+  const value = summary || words.add;
+  const content = (
+    <>
+      <Text style={styles.rowTitle}>{words.wishes}</Text>
+      <View style={[styles.value, large && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' }]}>
+        <Text
+          numberOfLines={large ? undefined : 1}
+          style={[styles.summary, large && { textAlign: 'left' }]}
+        >
+          {value}
+        </Text>
+        {onPress ? <Text style={styles.chevron}>›</Text> : null}
+      </View>
+    </>
+  );
+  const box = [styles.row, large && styles.stacked];
+  return onPress ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${words.wishes}: ${value}`}
+      onPress={onPress}
+      style={({ pressed }) => [box, pressed && { opacity: 0.6 }]}
+    >
+      {content}
+    </Pressable>
+  ) : (
+    <View accessible style={box}>
+      {content}
+    </View>
+  );
+}
+
+/** The questions on their own page. Leaving with unsaved answers asks what to do with them. */
+export function WishesPage(props: {
+  t: Dictionary;
+  locale: Locale;
+  questions: WishQuestions;
+  value: VisitWishes;
+  changed: boolean;
+  busy: boolean;
+  invalid?: WishField;
+  failure: FormFailure | null;
+  onChange: (value: VisitWishes) => void;
+  onSave: () => void;
+  /** Leaves the page; answers that were not saved are dropped. */
+  onClose: () => void;
+}) {
+  const { t, busy, changed } = props;
+  const words = visitCardWords[props.locale];
+  const large = useLargeText();
+  const [asking, setAsking] = useState(false);
+  const question = asking && changed;
+
+  function back() {
+    if (busy) return;
+    if (!changed) return props.onClose();
+    Keyboard.dismiss();
+    setAsking((open) => !open);
+  }
+  const hardwareBack = useEffectEvent(back);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      hardwareBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, []);
+  function save() {
+    setAsking(false);
+    props.onSave();
+  }
+
+  const answer = large ? { width: '100%' as const } : styles.answer;
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.page}
+      >
+        <View style={styles.top}>
+          <Button kind="link" label={t.visit.back} disabled={busy} onPress={back} />
+        </View>
+        <Heading>{t.wishStep.title}</Heading>
+        <WishesPicker
+          page
+          t={t}
+          questions={props.questions}
+          value={props.value}
+          invalid={props.invalid}
+          disabled={busy}
+          onChange={(value) => {
+            setAsking(false);
+            props.onChange(value);
+          }}
+        />
+        <FormFeedback failure={props.failure} retryLabel={t.retry} busy={busy} />
+        {question ? null : (
+          <Button label={words.save} busy={busy} disabled={!changed} onPress={save} />
+        )}
+      </ScrollView>
+      {question ? (
+        <View role="alertdialog" aria-label={words.unsaved} style={styles.question}>
+          <Text accessibilityLiveRegion="polite" style={styles.rowTitle}>
+            {words.unsaved}
+          </Text>
+          <View style={styles.answers}>
+            <View style={answer}>
+              <Button kind="secondary" label={words.discard} onPress={props.onClose} />
+            </View>
+            <View style={answer}>
+              <Button label={words.save} onPress={save} />
+            </View>
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    minHeight: 52,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+  },
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
+  rowTitle: { fontSize: 16, fontWeight: '600', color: colors.ink },
+  value: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  summary: { flex: 1, minWidth: 0, fontSize: 15, color: colors.muted, textAlign: 'right' },
+  chevron: { fontSize: 20, lineHeight: 22, fontWeight: '600', color: colors.ink },
+  page: { padding: 20, gap: 14 },
+  top: { alignItems: 'flex-start', marginLeft: -8 },
+  question: {
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderTopWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+  },
+  answers: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  answer: { flexGrow: 1, flexBasis: 130 },
+});

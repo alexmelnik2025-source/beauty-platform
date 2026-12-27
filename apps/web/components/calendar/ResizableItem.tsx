@@ -6,6 +6,9 @@ import styles from './calendar-tools.module.css';
 export function ResizableItem({
   start,
   end,
+  startLabel = minutesToClock(start),
+  endLabel = minutesToClock,
+  normalizeEnd,
   minEnd,
   maxEnd,
   top,
@@ -19,6 +22,9 @@ export function ResizableItem({
 }: {
   start: number;
   end: number;
+  startLabel?: string;
+  normalizeEnd?: (minute: number) => number;
+  endLabel?: (minute: number) => string;
   minEnd: number;
   maxEnd: number;
   top: number;
@@ -34,11 +40,19 @@ export function ResizableItem({
   const [preview, setPreview] = useState<number | null>(null);
   const [error, setError] = useState('');
   const pending = useRef(false);
-  const press = useRef<{ id: number; y: number; end: number } | null>(null);
+  const press = useRef<{
+    id: number;
+    y: number;
+    end: number;
+    commit: (minute: number) => Promise<void>;
+  } | null>(null);
   const shown = preview ?? end;
   const height = ((shown - start) * hourPx) / 60;
-  const snap = (minute: number) =>
-    Math.min(maxEnd, Math.max(minEnd, Math.round(minute / step) * step));
+  const snap = (minute: number) => {
+    const next = Math.min(maxEnd, Math.max(minEnd, Math.round(minute / step) * step));
+    const valid = normalizeEnd?.(next) ?? next;
+    return valid < minEnd || valid > maxEnd ? end : valid;
+  };
   async function commit(next: number) {
     if (pending.current) return;
     if (next === end) {
@@ -69,15 +83,16 @@ export function ResizableItem({
           aria-label={t.reservation.resize + ' · ' + name}
           aria-orientation="vertical"
           aria-valuemin={minEnd}
-          aria-valuemax={maxEnd}
+          aria-valuemax={Math.max(end, maxEnd)}
           aria-valuenow={shown}
-          aria-valuetext={minutesToClock(shown)}
+          aria-valuetext={endLabel(shown)}
           className={styles.handle}
           style={{ top: top + height }}
           onPointerDown={(e) => {
             if (e.button !== 0 || !e.isPrimary || pending.current) return;
             e.currentTarget.setPointerCapture(e.pointerId);
-            press.current = { id: e.pointerId, y: e.clientY, end };
+            // Keep the version seen at pointer-down even if polling updates the visit.
+            press.current = { id: e.pointerId, y: e.clientY, end, commit };
             setError('');
           }}
           onPointerMove={(e) => {
@@ -88,7 +103,7 @@ export function ResizableItem({
             const p = press.current;
             if (p?.id !== e.pointerId) return;
             press.current = null;
-            void commit(
+            void p.commit(
               e.clientY === p.y ? p.end : snap(p.end + ((e.clientY - p.y) * 60) / hourPx),
             );
           }}
@@ -108,7 +123,7 @@ export function ResizableItem({
       )}
       {preview !== null && (
         <output className={styles.feedback} style={{ top: top + height }}>
-          {minutesToClock(start)}–{minutesToClock(shown)}
+          {startLabel}–{endLabel(shown)}
         </output>
       )}
       {error && (

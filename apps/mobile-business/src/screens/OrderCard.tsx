@@ -1,5 +1,5 @@
 import { useContext, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { BusinessApi } from '../api';
 import { colors, Pressable } from '../ui';
 import { OrdersBusy } from './ShippingOrderRow';
@@ -62,6 +62,7 @@ export function OrderCard({
   children?: ReactNode;
 }) {
   const busy = useContext(OrdersBusy);
+  const { fontScale } = useWindowDimensions();
   return (
     <View style={finished ? styles.finished : styles.card}>
       <Pressable
@@ -73,7 +74,7 @@ export function OrderCard({
         style={styles.row}
       >
         {!finished && <OrderPhoto api={api} id={photoId} />}
-        <View style={styles.info}>
+        <View style={[styles.info, fontScale >= 1.5 && { flexBasis: '100%' }]}>
           <Text style={styles.name}>{client}</Text>
           {finished ? (
             <Text style={styles.note}>
@@ -135,5 +136,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  actionText: { fontSize: 16, fontWeight: '700', color: colors.card, textAlign: 'center' },
+  actionText: {
+    maxWidth: '100%',
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.card,
+    textAlign: 'center',
+  },
 });

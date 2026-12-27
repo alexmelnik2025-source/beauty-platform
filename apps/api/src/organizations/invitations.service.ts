@@ -109,6 +109,17 @@ function managesAll(m: MembershipContext, i: Invitation): boolean {
   return i.role === 'staff' && i.locationIds.every((id) => m.locationIds.includes(id));
 }
 
+/** Match only the sign-in identifiers established for this account. */
+function invitationRecipients(
+  email: string | null,
+  phone?: string | null,
+): Prisma.InvitationWhereInput[] {
+  const recipients: Prisma.InvitationWhereInput[] = [];
+  if (email) recipients.push({ email });
+  if (phone) recipients.push({ phone });
+  return recipients;
+}
+
 function toResponse(i: Invitation): InvitationResponse {
   return {
     id: i.id,
@@ -183,32 +194,37 @@ export class InvitationsService {
         ]);
       }
     }
-    const member = await this.prisma.membership.findFirst({
-      where: { organizationId: m.organizationId, user: { email: input.email } },
-    });
-    if (member) {
-      throw new AppException(
-        HttpStatus.CONFLICT,
-        'ALREADY_MEMBER',
-        'This person is already in the team',
-      );
-    }
-
     const token = generateToken();
     const organization = await this.prisma.organization.findUniqueOrThrow({
       where: { id: m.organizationId },
     });
     const invitation = await this.prisma.$transaction(async (tx) => {
-      // "Invite again": the previous link stops working.
-      await tx.invitation.updateMany({
+      // Serialize resends even if there is no previous row to lock.
+      const key = `invitation:${organization.id}:${input.email}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+      const replaced = await tx.invitation.updateManyAndReturn({
         where: {
           organizationId: m.organizationId,
           email: input.email,
+          expiresAt: { gt: new Date() },
           acceptedAt: null,
           revokedAt: null,
         },
         data: { revokedAt: new Date() },
       });
+      // Replacing an invitation requires the same authority as cancelling it.
+      if (replaced.some((i) => !managesAll(m, i))) throw forbidden();
+      const member = await tx.membership.findFirst({
+        where: { organizationId: m.organizationId, user: { email: input.email } },
+      });
+      if (member) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'ALREADY_MEMBER',
+          'This person is already in the team',
+        );
+      }
+
       const created = await tx.invitation.create({
         data: {
           organizationId: m.organizationId,
@@ -276,11 +292,13 @@ export class InvitationsService {
     if (!invitation) throw notFound('Invitation');
     // Managers cancel only what they may send: staff invitations to their own locations.
     if (!managesAll(m, invitation)) throw forbidden();
+    if (invitation.revokedAt) return;
     await this.prisma.$transaction(async (tx) => {
-      await tx.invitation.updateMany({
+      const revoked = await tx.invitation.updateMany({
         where: { id: invitationId, acceptedAt: null, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      if (!revoked.count) throw invitationGone();
       await this.record(tx, m, actorUserId, 'invitation.revoked', invitationId);
     });
   }
@@ -358,9 +376,18 @@ export class InvitationsService {
      */
     newAccount = false,
   ): Promise<InvitationAcceptedResponse[]> {
+    // An SMS proves the phone. The address copied from an invitation may still be unverified.
+    const verifiedEmail =
+      !provenPhone ||
+      (
+        await tx.user.findUniqueOrThrow({
+          where: { id: userId },
+          select: { emailVerifiedAt: true },
+        })
+      ).emailVerifiedAt;
     const pending = await tx.invitation.findMany({
       where: {
-        OR: provenPhone ? [{ email }, { phone: provenPhone }] : [{ email }],
+        OR: invitationRecipients(verifiedEmail ? email : null, provenPhone),
         acceptedAt: null,
         revokedAt: null,
         expiresAt: { gt: new Date() },
@@ -490,6 +517,7 @@ export class InvitationsService {
   ): Promise<void> {
     const member = await this.prisma.membership.findFirst({
       where: { id: membershipId, organizationId: m.organizationId },
+      include: { user: { select: { email: true, emailVerifiedAt: true, phone: true } } },
     });
     if (!member) throw notFound('Member');
     if (member.role === 'owner') {
@@ -500,6 +528,18 @@ export class InvitationsService {
       );
     }
     await this.prisma.$transaction(async (tx) => {
+      // An older invitation for another sign-in address could otherwise re-add the member.
+      const { email, emailVerifiedAt, phone } = member.user;
+      await tx.invitation.updateMany({
+        where: {
+          organizationId: m.organizationId,
+          OR: invitationRecipients(emailVerifiedAt ? email : null, phone),
+          acceptedAt: null,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        data: { revokedAt: new Date() },
+      });
       await tx.staffMember.updateMany({
         where: { userId: member.userId, location: { organizationId: m.organizationId } },
         data: { userId: null },

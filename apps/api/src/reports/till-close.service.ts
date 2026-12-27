@@ -1,9 +1,15 @@
+import { counterSales } from './counter-sales';
+import { deliveredOrders } from './shop-orders';
 import { finishShift, readDay, settlementConflict, type Finish } from './settlement';
+import { settlesShifts, staffSettles } from './settlement-mode';
 import { changeReminder, ownerDay, shiftReminder, type ReminderAction } from './shift-reminders';
 import { visitTender } from './visit-tender';
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { IDEMPOTENCY_KEY } from '../common/idempotency.interceptor';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
+import { isWriteConflict, serializable } from '../common/serializable';
 import type { Location, PaymentMethod, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -34,7 +40,7 @@ export async function otherPaymentsOfDay(
   const methods: PaymentMethod[] = [...OTHER_METHODS];
   const from = new Date(zonedToInstant(date, 0, location.timezone));
   const to = new Date(zonedToInstant(addDays(date, 1), 0, location.timezone));
-  const [visits, vouchers, deliveries, pickups] = await Promise.all([
+  const [visits, vouchers, orders, counter] = await Promise.all([
     prisma.appointment.findMany({
       where: {
         locationId: location.id,
@@ -54,7 +60,7 @@ export async function otherPaymentsOfDay(
         discountGrosze: true,
         bonusServiceGrosze: true,
         bonusProductGrosze: true,
-        voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true } },
+        voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true, checkout: true } },
         productSales: { select: { quantity: true, unitPriceGrosze: true } },
       },
     }),
@@ -69,28 +75,13 @@ export async function otherPaymentsOfDay(
       _count: { _all: true },
       _sum: { amountGrosze: true },
     }),
-    prisma.shopOrder.aggregate({
-      where: {
-        locationId: location.id,
-        pickupAt: null,
-        status: 'delivered',
-        deliveredAt: { gte: from, lt: to },
-      },
-      _sum: { totalGrosze: true },
-    }),
-    prisma.shopOrder.aggregate({
-      where: {
-        locationId: location.id,
-        pickupAt: { not: null },
-        status: 'delivered',
-        deliveredAt: { gte: from, lt: to },
-      },
-      _sum: { totalGrosze: true },
-    }),
+    deliveredOrders(prisma, location.id, { gte: from, lt: to }),
+    counterSales(prisma, location.id, { gte: from, lt: to }),
   ]);
   return OTHER_METHODS.map((method) => {
-    const collected = method === 'other' ? (pickups._sum.totalGrosze ?? 0) : 0;
-    const cod = method === 'other' ? (deliveries._sum.totalGrosze ?? 0) : 0;
+    const collected = method === 'other' ? orders.pickupsGrosze : 0;
+    const cod = method === 'other' ? orders.courierGrosze : 0;
+    const sales = counter.byMethod.get(method) ?? 0;
     const own = visits.filter((a) => a.paymentMethod === method);
     const tenders = own.map(visitTender);
     const productsGrosze = tenders.reduce(
@@ -108,11 +99,12 @@ export async function otherPaymentsOfDay(
       method,
       visits: own.length,
       visitsGrosze,
-      productsGrosze: productsGrosze + collected,
+      productsGrosze: productsGrosze + collected + sales,
       vouchers: sold?._count._all ?? 0,
       vouchersGrosze,
+      ...(sales ? { counterSalesGrosze: sales } : {}),
       ...(cod ? { cashOnDeliveryGrosze: cod } : {}),
-      totalGrosze: visitsGrosze + vouchersGrosze + cod + collected,
+      totalGrosze: visitsGrosze + vouchersGrosze + cod + collected + sales,
     };
   }).filter((row) => row.visits > 0 || row.vouchers > 0 || row.totalGrosze > 0);
 }
@@ -144,23 +136,18 @@ export class TillCloseService {
 
   // Re-read the entire snapshot on concurrent confirmations, never just retry the write.
   private async settle<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        return await this.prisma.$transaction(work, { isolationLevel: 'Serializable' });
-      } catch (error) {
-        if ((error as { code?: string }).code !== 'P2034') throw error;
-      }
-    }
-    throw settlementConflict();
+    return serializable(this.prisma, work).catch((error: unknown) => {
+      throw isWriteConflict(error) ? settlementConflict() : error;
+    });
   }
 
   async day(m: MembershipContext, userId: string, locationId: string, date: string) {
     const location = await this.access.readable(m, locationId);
-    if (m.role === 'staff' && !location.controlledAccounting && !m.permissions.viewOwnEarnings)
+    if (m.role === 'staff' && !staffSettles(location) && !m.permissions.viewOwnEarnings)
       throw forbidden();
     const now = Date.now();
     const yesterday = addDays(localToday(now, location.timezone), -1);
-    if (location.controlledAccounting && m.role === 'owner' && date === yesterday)
+    if (settlesShifts(location) && m.role === 'owner' && date === yesterday)
       return ownerDay(this.prisma, location, date, now);
     if (date !== yesterday && (await shiftReminder(this.prisma, location, m, userId)))
       throw forbidden();
@@ -187,7 +174,7 @@ export class TillCloseService {
 
   async get(m: MembershipContext, locationId: string, date: string): Promise<TillCloseResponse> {
     const location = await this.access.writable(m, locationId, 'viewReports');
-    if (location.controlledAccounting && m.role === 'staff') throw forbidden();
+    if (settlesShifts(location) && m.role === 'staff') throw forbidden();
     return this.view(location, date);
   }
 
@@ -204,7 +191,7 @@ export class TillCloseService {
     const closedByName = await this.userName(userId);
     await this.settle(async (tx) => {
       const current = await tx.location.findUniqueOrThrow({ where: { id: locationId } });
-      if (current.controlledAccounting) {
+      if (current.countCash) {
         const day = await readDay(tx, current, input.date);
         if (!input.fiscal || day.staff.some((s) => !s.settled)) throw settlementConflict();
       } else if (input.fiscal) throw settlementConflict();
@@ -241,22 +228,60 @@ export class TillCloseService {
     userId: string,
     locationId: string,
     input: TillMovementInput,
+    /** The Idempotency-Key header of the request, when the client sent one. */
+    key?: string,
   ): Promise<TillCloseResponse> {
     const location = await this.access.writable(m, locationId);
     if (input.date > localToday(Date.now(), location.timezone)) {
       throw dayNotStarted();
     }
-    await this.prisma.tillMovement.create({
-      data: {
-        locationId,
-        date: new Date(`${input.date}T00:00:00Z`),
-        kind: input.kind,
-        amountGrosze: input.amountGrosze,
-        note: input.note,
-        createdByUserId: userId,
-        createdByName: await this.userName(userId),
-      },
-    });
+    if (key !== undefined && !IDEMPOTENCY_KEY.test(key)) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'VALIDATION_ERROR',
+        'Idempotency-Key must be 8–100 letters, digits, - or _',
+      );
+    }
+    const data = {
+      ...input,
+      locationId,
+      date: new Date(input.date),
+      createdByUserId: userId,
+      createdByName: await this.userName(userId),
+    };
+    if (!key) {
+      await this.prisma.tillMovement.create({ data });
+    } else {
+      // Commit the key and movement together. A replay reads the current state of the drawer,
+      // even if the original movement has since been removed.
+      const scope = `till-movement:${location.id}:${userId}`;
+      const requestHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+      await this.settle(async (tx) => {
+        const previous = await tx.idempotencyKey.findUnique({
+          where: { scope_key: { scope, key } },
+        });
+        if (previous && previous.expiresAt.getTime() > Date.now()) {
+          if (previous.requestHash !== requestHash)
+            throw new AppException(
+              HttpStatus.UNPROCESSABLE_ENTITY,
+              'IDEMPOTENCY_KEY_REUSED',
+              'This Idempotency-Key was used for a different request',
+            );
+          return;
+        }
+        if (previous) await tx.idempotencyKey.deleteMany({ where: { id: previous.id } });
+        await tx.idempotencyKey.create({
+          data: {
+            scope,
+            key,
+            requestHash,
+            completed: true,
+            expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
+          },
+        });
+        await tx.tillMovement.create({ data });
+      });
+    }
     return this.view(location, input.date);
   }
 
@@ -267,11 +292,10 @@ export class TillCloseService {
     movementId: string,
   ): Promise<TillCloseResponse> {
     const location = await this.access.writable(m, locationId);
-    const row = await this.prisma.tillMovement.findFirst({
-      where: { id: movementId, locationId, tipAppointmentId: null },
-    });
-    if (!row) throw notFound('Till movement');
-    await this.prisma.tillMovement.delete({ where: { id: row.id } });
+    const where = { id: movementId, locationId, tipAppointmentId: null };
+    const row = await this.prisma.tillMovement.findFirst({ where, select: { date: true } });
+    if (!row || !(await this.prisma.tillMovement.deleteMany({ where })).count)
+      throw notFound('Till movement');
     return this.view(location, row.date.toISOString().slice(0, 10));
   }
 
@@ -285,7 +309,7 @@ export class TillCloseService {
     query: VisitsCsvQuery,
   ): Promise<{ csv: string; fileName: string }> {
     const location = await this.access.writable(m, locationId, 'viewReports');
-    if (location.controlledAccounting && m.role === 'staff') throw forbidden();
+    if (settlesShifts(location) && m.role === 'staff') throw forbidden();
     const days = {
       gte: new Date(`${query.from}T00:00:00Z`),
       lte: new Date(`${query.to}T00:00:00Z`),
@@ -374,9 +398,10 @@ export class TillCloseService {
     return {
       date,
       currency: location.currency,
-      controlled: location.controlledAccounting,
+      controlled: location.countCash,
       expectedCashGrosze: cash.expected,
       visitsCashGrosze: cash.visits,
+      ...(cash.counter ? { counterSalesCashGrosze: cash.counter } : {}),
       visitsVoucherGrosze: cash.visitsVouchers,
       visitsProductsGrosze: cash.products,
       vouchersCashGrosze: cash.vouchers,
@@ -427,7 +452,7 @@ export class TillCloseService {
    */
   private async unclosedDay(location: Location, date: string): Promise<string | null> {
     const from = addDays(date, -UNCLOSED_LOOKBACK_DAYS);
-    const [visit, movement, voucher] = await Promise.all([
+    const [visit, movement, voucher, counter] = await Promise.all([
       this.prisma.appointment.findFirst({
         where: {
           locationId: location.id,
@@ -463,11 +488,25 @@ export class TillCloseService {
         orderBy: { createdAt: 'desc' },
         select: { createdAt: true },
       }),
+      this.prisma.counterSale.findFirst({
+        where: {
+          locationId: location.id,
+          paymentMethod: 'cash',
+          cancelledAt: null,
+          createdAt: {
+            gte: new Date(zonedToInstant(from, 0, location.timezone)),
+            lt: new Date(zonedToInstant(date, 0, location.timezone)),
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      }),
     ]);
     const days = [
       visit ? instantToLocal(visit.startAt.getTime(), location.timezone).date : '',
       movement ? movement.date.toISOString().slice(0, 10) : '',
       voucher ? instantToLocal(voucher.createdAt.getTime(), location.timezone).date : '',
+      counter ? instantToLocal(counter.createdAt.getTime(), location.timezone).date : '',
     ];
     const latest = days.sort().at(-1);
     if (!latest) return null;
@@ -482,30 +521,42 @@ export class TillCloseService {
 
   /**
    * What should be in the till: the visits of the day that took place and were paid in cash
-   * (price minus discounts, with the products sold at them), plus cash put in, minus cash taken out (task 236).
+   * (price minus discounts, with the products sold at them) and the counter sales paid in cash,
+   * plus cash put in, minus cash taken out (task 236).
    */
   private async cash(location: Location, date: string, db: Prisma.TransactionClient = this.prisma) {
-    const [{ cash: visits, vouchers: visitsVouchers, products }, vouchers, movements] =
-      await Promise.all([
-        this.visitsCash(location, date, db),
-        this.vouchersCash(location, date, db),
-        db.tillMovement.findMany({
-          where: { locationId: location.id, date: new Date(`${date}T00:00:00Z`) },
-          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        }),
-      ]);
+    const [
+      { cash: visits, vouchers: visitsVouchers, products },
+      { byMethod },
+      vouchers,
+      movements,
+    ] = await Promise.all([
+      this.visitsCash(location, date, db),
+      counterSales(db, location.id, {
+        gte: new Date(zonedToInstant(date, 0, location.timezone)),
+        lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
+      }),
+      this.vouchersCash(location, date, db),
+      db.tillMovement.findMany({
+        where: { locationId: location.id, date: new Date(`${date}T00:00:00Z`) },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
     const sum = (kind: 'in' | 'out') =>
       movements.filter((mv) => mv.kind === kind).reduce((s, mv) => s + mv.amountGrosze, 0);
     const cashIn = sum('in');
     const cashOut = sum('out');
+    const counter = byMethod.get('cash') ?? 0;
     return {
-      visits,
+      // The apps add up the lines of the till, so counter sales are in the two sums they know.
+      visits: visits + counter,
       visitsVouchers,
-      products,
+      products: products + counter,
+      counter,
       vouchers,
       cashIn,
       cashOut,
-      expected: visits + vouchers + cashIn - cashOut,
+      expected: visits + counter + vouchers + cashIn - cashOut,
       movements,
     };
   }
@@ -538,7 +589,7 @@ export class TillCloseService {
         discountGrosze: true,
         bonusServiceGrosze: true,
         bonusProductGrosze: true,
-        voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true } },
+        voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true, checkout: true } },
         productSales: { select: { quantity: true, unitPriceGrosze: true } },
       },
     });

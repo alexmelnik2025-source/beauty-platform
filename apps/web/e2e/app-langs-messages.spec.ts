@@ -281,7 +281,7 @@ for (const { locale, t, service, reminder } of cases) {
         await expect(page.getByText(detail, { exact: true })).toBeVisible();
         await expect(
           page.getByRole('button', { name: new RegExp(n.unread + ': ' + n.kind.booked) }),
-        ).toContainText(n.byClient);
+        ).toHaveAccessibleName(new RegExp(n.byClient));
         await expect(button(n.readAll)).toBeVisible();
         await expectReadableLayout(page);
         await button(n.back).click();

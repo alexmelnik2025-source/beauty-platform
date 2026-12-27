@@ -43,7 +43,16 @@ export function agoText(iso: string | null, t: Dictionary, now = new Date()): st
   if (minutes < 60) return fill(s.minutesAgo, { n: String(minutes) });
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return fill(s.hoursAgo, { n: String(hours) });
-  return fill(s.daysAgo, { n: String(Math.floor(hours / 24)) });
+  const days = Math.floor(hours / 24);
+  return fill(days === 1 ? s.dayAgo : s.daysAgo, { n: String(days) });
+}
+
+/** The renewal went through, but left out products saved for another country or currency. */
+const SKIPPED_SOME = 'OTHER_MARKET';
+
+/** The run did not go through at all (one that only skipped some products did). */
+export function runFailed(run: BaseSyncRun): boolean {
+  return !!run.errorCode && run.errorCode !== SKIPPED_SOME;
 }
 
 /** A failed import or renewal in the salon's words; unknown codes get the general sentence. */
@@ -57,6 +66,8 @@ export function baseErrorText(code: string, t: Dictionary): string {
       return e.unreachable;
     case 'BASE_SYNC_TOO_SOON':
       return e.tooSoon;
+    case SKIPPED_SOME:
+      return e.otherMarket;
     default:
       return e.other;
   }
@@ -79,16 +90,19 @@ export function lastSyncLine(status: BaseIntegration, t: Dictionary, now = new D
   const when = agoText(status.lastSyncAt ?? status.lastImportAt, t, now);
   if (status.lastErrorCode) {
     const why = baseErrorText(status.lastErrorCode, t);
+    if (when && status.lastErrorCode === SKIPPED_SOME)
+      return `${fill(s.syncedAt, { when })} ${why}`;
     return when ? fill(s.failedAt, { when, why }) : why;
   }
   const lastKnown = when || agoText(status.lastImportAt, t, now);
   return lastKnown ? fill(s.syncedAt, { when: lastKnown }) : s.neverSynced;
 }
 
-/** What "Synchronizuj teraz" did: "Sprawdzono 12 · zmieniono 2 · brak w Base: 1". */
+/** What "Synchronizuj teraz" did: "Sprawdzono 12 · zmieniono 2 · brak w Base: 1".
+ * Why some products were skipped is said by the card's own warning (`lastSyncLine`). */
 export function runResultText(run: BaseSyncRun, t: Dictionary): string {
   const s = t.shop.base;
-  if (run.errorCode) return baseErrorText(run.errorCode, t);
+  if (run.errorCode && runFailed(run)) return baseErrorText(run.errorCode, t);
   const parts = [
     fill(s.checked, { n: String(run.checked) }),
     fill(s.changed, { n: String(run.changed) }),

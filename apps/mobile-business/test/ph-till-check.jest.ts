@@ -41,3 +41,10 @@ test('only reports differences flagged by the server, with their sign and thresh
     'Uwaga: terminal różni się o +12 zł — więcej niż 10 zł. Sprawdź płatności kartą.',
   );
 });
+
+test('reads terminal totals from Arabic keyboards and rejects malformed groups', () => {
+  expect(parseTerminalAmount('٠')).toBe(0);
+  expect(parseTerminalAmount('١٬٢٣٤٫٠١')).toBe(123401);
+  expect(parseTerminalAmount('۱۲۳۴,۰۱')).toBe(123401);
+  expect(parseTerminalAmount('١٬٢٣')).toBeUndefined();
+});

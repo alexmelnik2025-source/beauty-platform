@@ -10,7 +10,7 @@ import type {
   ClientFavorites,
   ClientLoyalty,
   ClientLoyaltyCard,
-  ClientPerson,
+  ClientPerson as ServerClientPerson,
   ClientSignIn,
   ClientVisitSummary,
   ClientWaitlist,
@@ -73,9 +73,20 @@ export type {
 export type MarketProfile = components['schemas']['ClientMarketProfile'];
 export type MarketChoice = NonNullable<MarketProfile['selection']>;
 export type MarketCountry = MarketProfile['countries'][number];
+/** What a promo code makes of the price of a held time (services only). */
+export type PromoQuote = components['schemas']['PromoQuote'];
 export type ShopList = components['schemas']['PublicShopList'];
 export type ShopProduct = components['schemas']['PublicShopProduct'];
 export type ShopOffer = ShopProduct['offers'][number];
+/** Task A20L: the signed-in client's Market basket and the order made from it. */
+export type MarketBasket = components['schemas']['MarketBasket'];
+export type MergedMarketBasket = components['schemas']['MergedMarketBasket'];
+export type PlacedMarketOrder = components['schemas']['PlacedMarketOrder'];
+/** "Portfel": a gift voucher in the client's account. */
+export type ClientVoucherAdded = components['schemas']['ClientVoucherAdded'];
+export type ClientVoucher = components['schemas']['ClientVoucherList']['items'][number];
+/** A gift voucher ordered in the app, to be paid for at the salon. */
+export type ClientVoucherOrder = components['schemas']['ClientVoucherOrder'];
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 export type ShippingAddress = {
   name: string;
@@ -90,6 +101,9 @@ export type ShippingBody = ShippingAddress & {
   items: { productId: string; quantity: number }[];
 };
 export type ShopCategory = ShopProduct['category'];
+
+/** A visit as every client sees it, signed in or by the link of the booking. */
+export type BookedVisit = BookingConfirmed['appointment'];
 
 /** Contact details the booking asks for (the same form as the web booking page). */
 export interface BookingContact {
@@ -143,6 +157,12 @@ export function newRequestKey(): string {
   return `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
 }
 
+/**
+ * The signed-in client. `birthday` ("Mój dzień urodzin", "MM-DD") is absent in answers of a
+ * server older than the field.
+ */
+export type ClientPerson = Omit<ServerClientPerson, 'birthday'> & { birthday?: string | null };
+
 export type {
   ClientAppointment,
   ClientAppointmentList,
@@ -152,7 +172,6 @@ export type {
   ClientCodeSent,
   ClientLoyalty,
   ClientLoyaltyCard,
-  ClientPerson,
   ClientSignIn,
   ClientVisitSummary,
 };
@@ -169,6 +188,8 @@ export class ApiError extends Error {
     message: string,
     readonly code?: string,
     readonly details: unknown = undefined,
+    /** The fresh Market basket that comes with a refused change or order. */
+    readonly basket?: MarketBasket,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -279,8 +300,48 @@ export class ClientApi {
     return this.authed('PUT', '/v1/client/market', choice, {}, signal);
   }
 
+  marketBasket(): Promise<MarketBasket> {
+    return this.authed('GET', '/v1/client/market/basket');
+  }
+
+  setBasketItem(marketOfferId: string, quantity: number, revision: number): Promise<MarketBasket> {
+    const path = '/v1/client/market/basket/items/' + encodeURIComponent(marketOfferId);
+    return this.authed('PUT', path, { quantity, revision });
+  }
+
+  setBasketPickup(slug: string, pickupAt: string, revision: number): Promise<MarketBasket> {
+    const path = '/v1/client/market/basket/pickups/' + encodeURIComponent(slug);
+    return this.authed('PUT', path, { pickupAt, revision });
+  }
+
+  confirmBasket(version: string): Promise<MarketBasket> {
+    return this.authed('POST', '/v1/client/market/basket/confirm', { version });
+  }
+
+  mergeBasket(
+    mergeId: string,
+    items: { marketOfferId: string; quantity: number }[],
+  ): Promise<MergedMarketBasket> {
+    return this.authed('POST', '/v1/client/market/basket/merge', { mergeId, items });
+  }
+
+  /** The same key with the same version always gives the same order. */
+  orderBasket(version: string, locale: Locale, key: string): Promise<PlacedMarketOrder> {
+    return this.authed(
+      'POST',
+      '/v1/client/market/orders',
+      { version, locale },
+      { 'idempotency-key': key },
+    );
+  }
+
   setReceiveVisitSummary(receiveVisitSummary: boolean): Promise<ClientPerson> {
     return this.authed('PATCH', '/v1/client/me', { receiveVisitSummary });
+  }
+
+  /** "Mój dzień urodzin": "MM-DD" (no year), or null to remove it. */
+  setBirthday(birthday: string | null): Promise<ClientPerson> {
+    return this.authed<ClientPerson>('PATCH', '/v1/client/me', { birthday });
   }
 
   registerPushDevice(token: string, platform: 'ios' | 'android', locale: Locale): Promise<void> {
@@ -317,6 +378,24 @@ export class ClientApi {
       'POST',
       '/v1/client/holds/' + encodeURIComponent(visit.holdId) + '/bonus',
       { holdToken: visit.holdToken },
+    );
+  }
+
+  /** The server's price of a held time with a promo code; nothing is used up yet. */
+  promoQuote(hold: Hold, code: string): Promise<PromoQuote> {
+    return this.authed<PromoQuote>(
+      'POST',
+      `/v1/client/holds/${encodeURIComponent(hold.holdId)}/promo-code`,
+      { holdToken: hold.holdToken, code },
+    );
+  }
+
+  /** Uses a promo code on a booked visit; the same code again changes nothing. */
+  applyPromo(id: string, code: string): Promise<ClientAppointment> {
+    return this.authed<ClientAppointment>(
+      'PUT',
+      `/v1/client/appointments/${encodeURIComponent(id)}/promo-code`,
+      { code },
     );
   }
 
@@ -398,6 +477,30 @@ export class ClientApi {
       `/v1/public/appointments/${encodeURIComponent(manageToken)}/products`,
       { productId, quantity: 1 },
     );
+  }
+
+  /**
+   * The visit behind its "manage" token, for a client without a session: the same calls as for
+   * a signed-in client's visit, so the screens share one code (the id is in the token).
+   */
+  byManageToken(manageToken: string) {
+    const path = `/v1/public/appointments/${encodeURIComponent(manageToken)}`;
+    return {
+      appointment: () => this.call<BookedVisit>('GET', path),
+      cancel: (_id: string, key: string) =>
+        this.call<BookedVisit>('POST', `${path}/cancel`, {}, undefined, {
+          'idempotency-key': key,
+        }),
+      reschedule: (_id: string, start: string, key: string) =>
+        this.call<BookedVisit>('POST', `${path}/reschedule`, { start }, undefined, {
+          'idempotency-key': key,
+        }),
+      visitProducts: () => this.call<VisitProducts>('GET', `${path}/products`),
+      reserveProduct: (_id: string, productId: string, quantity = 1) =>
+        this.call<VisitProducts>('POST', `${path}/products`, { productId, quantity }),
+      unreserveProduct: (_id: string, reservationId: string) =>
+        this.call<VisitProducts>('DELETE', `${path}/products/${encodeURIComponent(reservationId)}`),
+    };
   }
 
   /** Task Q3: takes a product back, until the visit starts. */
@@ -494,7 +597,7 @@ export class ClientApi {
    * (the salon's local date). Public: the same answer the booking page gets.
    */
   freeTimes(
-    visit: ClientAppointment,
+    visit: Pick<BookedVisit, 'service' | 'staff' | 'salon'>,
     from: string,
     days: number = MOVE_DAYS,
   ): Promise<Availability> {
@@ -551,6 +654,53 @@ export class ClientApi {
   /** PLN balances, coupons and transaction history by salon. */
   loyalty(): Promise<ClientLoyalty> {
     return this.authed<ClientLoyalty>('GET', '/v1/client/loyalty');
+  }
+
+  /** The gift vouchers in the client's account, in every salon. */
+  vouchers() {
+    return this.authed<components['schemas']['ClientVoucherList']>(
+      'GET',
+      '/v1/client/gift-vouchers',
+    );
+  }
+
+  /** Salons the client knows (visited or favourite) that sell gift vouchers in the app. */
+  voucherSalons() {
+    return this.authed<components['schemas']['ClientVoucherSalonList']>(
+      'GET',
+      '/v1/client/gift-voucher-salons',
+    );
+  }
+
+  /** Orders a voucher to pay for at the salon. One key per order: a repeat does not make a second. */
+  orderVoucher(
+    input: {
+      slug: string;
+      amountGrosze: number;
+      gift: { to: string; message: string | null; from: string | null } | null;
+      buyerName?: string;
+    },
+    key: string,
+  ) {
+    return this.authed<ClientVoucherOrder>('POST', '/v1/client/gift-voucher-orders', input, {
+      'idempotency-key': key,
+    });
+  }
+
+  /** Cancels an unpaid order; again → the same answer. */
+  cancelVoucherOrder(id: string) {
+    return this.authed<ClientVoucherOrder>(
+      'POST',
+      `/v1/client/gift-voucher-orders/${encodeURIComponent(id)}/cancel`,
+    );
+  }
+
+  /** Adds a voucher by its code; `chooseSalon` = several salons have this code. */
+  addVoucher(code: string, locationId?: string) {
+    return this.authed<ClientVoucherAdded>('POST', '/v1/client/gift-vouchers', {
+      code,
+      ...(locationId ? { locationId } : {}),
+    });
   }
 
   /**
@@ -624,6 +774,9 @@ export class ClientApi {
     wishes?: ClientAppointment['wishes'],
     payNoticeAccepted = false,
     bonusGrosze?: number,
+    /** Booked only at this price: another one is answered with PROMO_PRICE_CHANGED. */
+    promoCode?: { code: string; expectedTotalGrosze: number },
+    products?: { productId: string; quantity: number }[],
   ): Promise<BookingConfirmed> {
     return this.authed<BookingConfirmed>(
       'POST',
@@ -633,6 +786,8 @@ export class ClientApi {
         ...contact,
         locale,
         ...(bonusGrosze ? { bonusGrosze } : {}),
+        ...(promoCode ? { promoCode } : {}),
+        ...(products ? { products } : {}),
         ...(wishes ? { wishes } : {}),
         ...(payNoticeAccepted ? { payNoticeAccepted } : {}),
       },
@@ -1059,6 +1214,7 @@ export class ClientApi {
       typeof error?.message === 'string' ? error.message : `HTTP ${res.status}`,
       typeof error?.code === 'string' ? error.code : undefined,
       error?.details,
+      (data as { basket?: MarketBasket } | null)?.basket,
     );
   }
 }

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MembershipRole } from '../src/generated/prisma/client';
 import {
   createOrgWithLocation,
@@ -321,4 +321,244 @@ describe('roles inside one organization', () => {
     });
     await ctx.http().get(`/v1/organizations/${orgId}`).set(invited.auth).expect(404);
   });
+});
+
+it.each(['organization', 'location'])(
+  'creates one %s for two taps with the same retry key',
+  async (kind) => {
+    const owner = await signUp(ctx, 'owner@example.com');
+    let path = '/v1/organizations';
+    if (kind === 'location') {
+      const org = await ctx.http().post(path).set(owner.auth).send({ name: 'Group' }).expect(201);
+      path += '/' + org.body.id + '/locations';
+    }
+    const send = (name = 'Studio') =>
+      ctx
+        .http()
+        .post(path)
+        .set(owner.auth)
+        .set('Idempotency-Key', 'create-studio-1')
+        .send(kind === 'location' ? { ...LOCATION, name } : { name });
+    const results = await Promise.all([send(), send()]);
+    const saved = await send().expect(201);
+    for (const result of results) {
+      if (result.status === 409) expectError(result.body, 'REQUEST_IN_PROGRESS');
+      else {
+        expect(result.status).toBe(201);
+        expect(result.body).toEqual(saved.body);
+      }
+    }
+    expect((await ctx.http().get(path).set(owner.auth).expect(200)).body).toEqual([saved.body]);
+    expect(await ctx.prisma.auditLog.count({ where: { action: kind + '.created' } })).toBe(1);
+    await send('Different').expect(422);
+  },
+);
+
+it.each(['create', 'rename'])(
+  'reserves the old link while another salon tries to claim it (%s)',
+  async (kind) => {
+    const owner = await signUp(ctx, 'owner@example.com');
+    const other = await signUp(ctx, 'other@example.com');
+    const { orgId, locationId, slug } = await createOrgWithLocation(ctx, owner, 'Group');
+    const second = await createOrgWithLocation(ctx, other, 'Other');
+    const path = '/v1/organizations/' + orgId + '/locations/' + locationId;
+    const target = '/v1/organizations/' + second.orgId + '/locations';
+    const { rename, claim } = await ctx.prisma.$transaction(async (tx) => {
+      // Pause the rename after the slug changed, before the transaction commits.
+      await tx.$executeRaw`LOCK TABLE audit_log IN SHARE MODE`;
+      const rename = ctx
+        .http()
+        .patch(path)
+        .set(owner.auth)
+        .send({ version: 1, slug: 'group-new' })
+        .then((r) => r.status);
+      await vi.waitFor(async () => {
+        expect(
+          await tx.$queryRaw`SELECT 1 FROM pg_locks WHERE NOT granted AND relation = 'audit_log'::regclass`,
+        ).toHaveLength(1);
+      });
+      const request =
+        kind === 'create'
+          ? ctx
+              .http()
+              .post(target)
+              .set(other.auth)
+              .send({ ...LOCATION, slug })
+          : ctx
+              .http()
+              .patch(target + '/' + second.locationId)
+              .set(other.auth)
+              .send({ version: 1, slug });
+      const claim = request.then((r) => r);
+      await vi.waitFor(async () => {
+        expect(
+          await tx.$queryRaw`SELECT 1 FROM pg_locks WHERE NOT granted AND locktype = 'transactionid'`,
+        ).not.toHaveLength(0);
+      });
+      return { rename, claim };
+    });
+    expect(await rename).toBe(200);
+    const result = await claim;
+    expect(result.status).toBe(409);
+    expectError(result.body, 'SLUG_TAKEN');
+    expect(await ctx.prisma.location.count()).toBe(2);
+    expect(
+      await ctx.prisma.location.findUnique({ where: { id: second.locationId } }),
+    ).toMatchObject({ slug: second.slug, version: 1 });
+    expect(await ctx.prisma.locationSlugHistory.findUnique({ where: { slug } })).toMatchObject({
+      locationId,
+    });
+  },
+);
+
+it('accepts one of two managers editing the same version and leaves another salon untouched', async () => {
+  const owner = await signUp(ctx, 'owner@example.com');
+  const { orgId, locationId } = await createOrgWithLocation(ctx, owner, 'Group');
+  const other = await createOrgWithLocation(ctx, owner, 'Other');
+  const managers = [
+    await signUp(ctx, 'first@example.com'),
+    await signUp(ctx, 'second@example.com'),
+  ];
+  for (const user of managers) await addMember(orgId, user, 'manager', [locationId]);
+  const path = '/v1/organizations/' + orgId + '/locations/';
+  const edit = (user: SignedInUser, id: string) =>
+    ctx
+      .http()
+      .patch(path + id)
+      .set(user.auth)
+      .send({ version: 1, name: user.email });
+  await edit(owner, other.locationId).expect(404);
+  expect(await ctx.prisma.location.findUnique({ where: { id: other.locationId } })).toMatchObject({
+    version: 1,
+    name: 'Other Centrum',
+  });
+  const results = await Promise.all(managers.map((user) => edit(user, locationId)));
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  expectError(results.find((r) => r.status === 409)!.body, 'VERSION_CONFLICT');
+  expect(
+    (
+      await ctx
+        .http()
+        .get(path + locationId)
+        .set(owner.auth)
+        .expect(200)
+    ).body,
+  ).toMatchObject({
+    name: results.find((r) => r.status === 200)!.body.name,
+    version: 2,
+  });
+});
+
+it('keeps company details and unpublished legal texts out of staff lists and details without settings access', async () => {
+  const owner = await signUp(ctx, 'owner@example.com');
+  const { orgId, locationId } = await createOrgWithLocation(ctx, owner, 'Group');
+  const staff = await signUp(ctx, 'staff@example.com');
+  await addMember(orgId, staff, 'staff', [locationId]);
+  const org = '/v1/organizations/' + orgId;
+  const locations = org + '/locations';
+  const nip = '5250000000';
+  const drafts = { bookingTerms: 'Draft terms ' + nip, privacyPolicy: 'Draft policy ' + nip };
+  await ctx.http().patch(org).set(owner.auth).send({ nip }).expect(200);
+  await ctx
+    .http()
+    .patch(locations + '/' + locationId)
+    .set(owner.auth)
+    .send({ version: 1, ...drafts })
+    .expect(200);
+  await ctx
+    .http()
+    .get(locations + '/' + locationId + '/legal-templates')
+    .set(staff.auth)
+    .expect(403);
+
+  const read = async (path: string) =>
+    (await ctx.http().get(path).set(staff.auth).expect(200)).body;
+  async function check(allowed: boolean) {
+    const company = { id: orgId, nip: allowed ? nip : null };
+    const salon = {
+      id: locationId,
+      ...(allowed ? drafts : { bookingTerms: null, privacyPolicy: null }),
+    };
+    expect.soft(await read('/v1/organizations')).toMatchObject([company]);
+    expect.soft(await read(org)).toMatchObject(company);
+    expect.soft(await read(locations)).toMatchObject([salon]);
+    expect.soft(await read(locations + '/' + locationId)).toMatchObject(salon);
+  }
+  await check(false);
+  await ctx.prisma.membership.updateMany({
+    where: { userId: staff.userId, organizationId: orgId },
+    data: { staffAccess: 'specialist_pro', permissionOverrides: { manageSettings: true } },
+  });
+  await check(true);
+});
+
+it('generates distinct links in parallel and applies the name and description limits before saving', async () => {
+  const first = await signUp(ctx, 'owner@example.com');
+  const second = await signUp(ctx, 'second@example.com');
+  const a = await createOrgWithLocation(ctx, first, 'A');
+  const b = await createOrgWithLocation(ctx, second, 'B');
+  const create = (user: SignedInUser, orgId: string, name: string) =>
+    ctx
+      .http()
+      .post('/v1/organizations/' + orgId + '/locations')
+      .set(user.auth)
+      .send({ ...LOCATION, name });
+  const name = 'Студія ✂️';
+  const pair = await Promise.all([
+    create(first, a.orgId, name).expect(201),
+    create(second, b.orgId, name).expect(201),
+  ]);
+  expect(pair.map((r) => r.body.slug).sort()).toEqual(['studiya', 'studiya-2']);
+  for (const label of ['💈', '!!!', 'щ'.repeat(100)]) {
+    const saved = await create(first, a.orgId, label).expect(201);
+    expect(saved.body.slug).toMatch(/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/);
+  }
+  await create(first, a.orgId, 'a'.repeat(200)).expect(400);
+  const url = '/v1/organizations/' + a.orgId + '/locations/' + a.locationId;
+  const description = '<b>Studio</b>';
+  await ctx
+    .http()
+    .patch(url)
+    .set(first.auth)
+    .send({ version: 1, description: 'x'.repeat(10_000) })
+    .expect(400);
+  await ctx.http().patch(url).set(first.auth).send({ version: 1, description }).expect(200);
+  expect((await ctx.http().get(url).set(first.auth).expect(200)).body.description).toBe(
+    description,
+  );
+});
+
+it('saves one complete menu from concurrent managers, keeping distinct ids for equal names', async () => {
+  const owner = await signUp(ctx, 'owner@example.com');
+  const { orgId, locationId } = await createOrgWithLocation(ctx, owner, 'Group');
+  const other = await createOrgWithLocation(ctx, owner, 'Other');
+  const managers = [await signUp(ctx, 'a@example.com'), await signUp(ctx, 'b@example.com')];
+  for (const user of managers) await addMember(orgId, user, 'manager', [locationId]);
+  const path = '/v1/organizations/' + orgId + '/locations/';
+  const edit = (user: SignedInUser, id: string, names: string[]) =>
+    ctx
+      .http()
+      .patch(path + id)
+      .set(user.auth)
+      .send({ version: 1, drinkMenu: names.map((name) => ({ name })) });
+  await edit(owner, other.locationId, ['Tea']).expect(404);
+  expect(await ctx.prisma.locationDrink.count({ where: { locationId: other.locationId } })).toBe(0);
+  await edit(owner, locationId, Array(100).fill('Tea')).expect(400);
+  const results = await Promise.all(
+    managers.map((user) => edit(user, locationId, [user.email, user.email])),
+  );
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  expectError(results.find((r) => r.status === 409)!.body, 'VERSION_CONFLICT');
+  const menu = results.find((r) => r.status === 200)!.body.drinkMenu;
+  expect(menu).toHaveLength(2);
+  expect(menu[0].id).not.toEqual(menu[1].id);
+  expect(
+    (
+      await ctx
+        .http()
+        .get(path + locationId)
+        .set(owner.auth)
+        .expect(200)
+    ).body,
+  ).toMatchObject({ version: 2, drinkMenu: menu });
 });

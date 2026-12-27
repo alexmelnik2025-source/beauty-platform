@@ -34,7 +34,10 @@ export const createProductSchema = z.object({
   stockQuantity: z.number().int().min(0).max(100_000).nullable().optional(),
   /** Task 433: "Kończy się" at this many pieces or fewer; null (or left out) = no warning. */
   lowStockAt: z.number().int().min(0).max(100_000).nullable().optional(),
-  /** Task 448: "Cena zakupu" — what the salon pays for one; null (or left out) = not written. */
+  /**
+   * Task 448: "Cena zakupu" — what the salon pays for one, without VAT when the salon pays VAT
+   * (`productVatPercent` of the list); null (or left out) = not written.
+   */
   purchasePriceGrosze: z.number().int().min(0).max(10_000_000).nullable().optional(),
   /** Task 462: "Dostawca" — whom the salon orders it from; null (or left out) = not written. */
   supplier: z.string().trim().min(1).max(80).nullable().optional(),
@@ -93,6 +96,14 @@ export const stocktakeSchema = z.object({
       z.object({
         productId: z.uuid(),
         quantity: z.number().int().min(0).max(100_000),
+        expectedQuantity: z
+          .number()
+          .int()
+          .min(0)
+          .max(100_000)
+          .nullable()
+          .optional()
+          .describe('Stock when counting began. Null means untracked. Omit to skip this check.'),
       }),
     )
     .min(1)
@@ -185,7 +196,7 @@ const product = z.strictObject({
     .int()
     .nullable()
     .describe(
-      '"Cena zakupu" — what the salon pays for one (task 448); null = not written, and always null for a specialist',
+      '"Cena zakupu" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist',
     ),
   supplier: z
     .string()
@@ -217,6 +228,13 @@ export const productListSchema = responseSchema(
   'ProductList',
   z.strictObject({
     products: z.array(product).describe('The salon’s products, sold ones first, then by name'),
+    productVatPercent: z
+      .number()
+      .nullable()
+      .optional()
+      .describe(
+        'Today’s VAT rate inside the prices of products, to count a purchase price and the margin without VAT; null = the salon does not pay VAT (or has not said so); left out for whoever does not see purchase prices',
+      ),
     sold30Days: z
       .array(
         z.strictObject({
@@ -316,6 +334,27 @@ export const stocktakeResultSchema = responseSchema(
         'Pieces more on the shelf than the salon had written (only products already counted)',
       ),
     products: z.array(product).describe('The salon’s products after the count, as in the list'),
+  }),
+);
+
+export const stocktakeConflictSchema = responseSchema(
+  'StocktakeConflict',
+  z.strictObject({
+    error: z.strictObject({
+      code: z.string(),
+      message: z.string(),
+      requestId: z.string().optional(),
+    }),
+    changedProducts: z
+      .array(
+        z.strictObject({
+          productId: z.uuid(),
+          expectedQuantity: z.number().int().nullable(),
+          currentQuantity: z.number().int().nullable(),
+        }),
+      )
+      .optional()
+      .describe('Present on STOCK_CHANGED, absent while a retry is in progress'),
   }),
 );
 

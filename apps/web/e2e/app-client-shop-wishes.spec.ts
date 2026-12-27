@@ -1,5 +1,6 @@
 import { seedVerifiedSeller } from './verified-seller';
 import { openSalonProductFromMarket } from './market-fixture';
+import { openVisitWishes } from './client-tabs';
 import { signInForBooking } from './booking-account';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -154,6 +155,7 @@ test('a client books with wishes and photos, then reserves a shop product for th
       .click();
     await page.getByLabel('Imię i nazwisko').fill('Jan Kowalski');
     await page.getByLabel('Telefon', { exact: true }).fill('600 300 200');
+    await page.getByRole('button', { name: 'Dalej', exact: true }).click();
     await page.getByRole('button', { name: 'Pokaż, co chcesz' }).click();
 
     const mood = page.getByRole('button', { name: /Wolę ciszę/ });
@@ -204,10 +206,10 @@ test('a client books with wishes and photos, then reserves a shop product for th
     await expect(addPhoto).toBeEnabled();
     expect(await photoPaths()).toEqual(remaining);
 
-    await page.getByRole('button', { name: 'Dalej', exact: true }).click();
     await note.fill('Wrażliwa skóra głowy.');
     await page.getByRole('button', { name: 'W ciszy', exact: true }).click();
     await tea.click();
+    await page.getByRole('button', { name: 'Dalej', exact: true }).click();
     await page.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(page.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     await page.getByRole('button', { name: 'Moje wizyty', exact: true }).click();
@@ -233,11 +235,12 @@ test('a client books with wishes and photos, then reserves a shop product for th
     const pickup = page.getByRole('region', { name: 'Produkty do odbioru' });
     await expectNameFits(pickup.getByText(product, { exact: true }));
     await expect(pickup).toContainText(/Razem za produkty: 49\s*zł/);
+    await expect(remove).toHaveCount(2);
+    expect(await photoPaths()).toEqual(remaining);
+    await openVisitWishes(page);
     await expect(mood).toHaveAttribute('aria-pressed', 'true');
     await expect(tea).toHaveAttribute('aria-pressed', 'true');
     await expect(note).toHaveValue('Wrażliwa skóra głowy.');
-    await expect(remove).toHaveCount(2);
-    expect(await photoPaths()).toEqual(remaining);
   } finally {
     await expect(
       await request.patch(base, {

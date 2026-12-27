@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
-import { openClientTab } from './client-tabs';
+import { closeWallet, openClientTab } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 test.use({ viewport: { width: 320, height: 800 }, isMobile: true });
@@ -37,6 +37,7 @@ test('profile keeps the saved switch and reuses recent lists on quick tab change
     for (const tab of [pl.favorites, pl.bonuses, pl.favorites]) {
       await page.getByRole('tab', { name: tab.tab }).click();
       await expect(page.getByText(tab.empty, { exact: true })).toBeVisible();
+      if (tab === pl.bonuses) await closeWallet(page, 'pl');
     }
     await expect(toggle).not.toBeChecked();
     expect(writes).toBe(1);

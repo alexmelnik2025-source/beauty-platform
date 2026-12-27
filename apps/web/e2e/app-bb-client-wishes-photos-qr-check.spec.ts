@@ -80,9 +80,10 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const)
       const url = app.url + path.replace('/pl/', `/${locale}/`);
       await page.goto(url);
       await button('11:00').click();
-      await enlargeText(button(w.photosQ).getByText(w.photosQ), width);
       await page.getByLabel(t.book.name, { exact: true }).fill('Anna Nowak');
       await page.getByLabel(t.book.phone, { exact: true }).fill('600100200');
+      await button(t.book.next).click();
+      await enlargeText(button(w.photosQ).getByText(w.photosQ), width);
       await button(w.photosQ).click();
       const photos = page.getByRole('region', { name: w.photosQ });
       const alert = photos.getByRole('alert');
@@ -117,7 +118,6 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const)
       await pick(Buffer.from(png, 'base64'));
       await expect(alert).toContainText(w.photosTooLarge);
       expect(posts).toBe(1);
-      await button(t.book.next).click();
       await fits(button(drink), true);
       await fits(button(w.bookingMood.quiet), true);
       const note = page.getByRole('textbox', { name: w.noteQ });
@@ -125,6 +125,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const)
       await note.fill('Bob');
       await button(w.bookingMood.quiet).click();
       await button(drink).click();
+      // An open photo picker is not closed by the last answer.
+      await expect(photos).toBeVisible();
+      await button(t.book.next).click();
       await expect(page.getByRole('heading', { name: t.book.summary })).toBeVisible();
       await page.goto(url.split('?')[0]!);
       const about = page.getByRole('tab', { name: t.salon.about, exact: true });

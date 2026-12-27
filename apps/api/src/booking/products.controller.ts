@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiHeader,
   ApiOkResponse,
   ApiOperation,
   ApiProduces,
@@ -44,6 +45,7 @@ import {
   productSchema,
   restockProductSchema,
   stockHistorySchema,
+  stocktakeConflictSchema,
   stocktakeResultSchema,
   stocktakeSchema,
   stockCsvQuerySchema,
@@ -158,15 +160,18 @@ export class ProductsController {
   }
 
   @Post('products/stocktake')
+  @Idempotent()
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   @RequireSection('manageShop')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: '"Inwentaryzacja": write the pieces counted on the shelf, for many products at once',
     description:
-      'Task 456. Owners and managers. Each counted number replaces what was in stock; a number that differs is written to "Historia magazynu" as stocktake. A product that did not count its pieces starts counting. A product of another salon or a missing one → 404, nothing is changed.',
+      'Task 456. Owners and managers. Each counted number replaces what was in stock; a number that differs is written to "Historia magazynu" as stocktake. A product that did not count its pieces starts counting. If any expectedQuantity differs from stock, 409 STOCK_CHANGED lists all changedProducts and no counts are saved. A product of another salon or a missing one → 404, nothing is changed.',
   })
   @ApiZodBody(stocktakeSchema)
   @ApiZodResponse(stocktakeResultSchema)
+  @ApiZodResponse(stocktakeConflictSchema, HttpStatus.CONFLICT)
   stocktake(
     @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
@@ -177,6 +182,8 @@ export class ProductsController {
   }
 
   @Post('products/delivery')
+  @Idempotent()
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   @RequireSection('manageShop')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -196,6 +203,8 @@ export class ProductsController {
   }
 
   @Post('products/:productId/restock')
+  @Idempotent()
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   @RequireSection('manageShop')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -216,12 +225,14 @@ export class ProductsController {
   }
 
   @Post('products/:productId/write-off')
+  @Idempotent()
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   @RequireSection('manageShop')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: '"Odpis": take pieces used in the salon, damaged or lost from the stock',
     description:
-      'Task 443. In one step, with an optional note shown in "Historia magazynu". More than in stock → 409 OUT_OF_STOCK; a product that does not count its pieces → 409 NOT_COUNTED.',
+      'Task 443. In one step, with an optional note shown in "Historia magazynu". More than in stock → 409 OUT_OF_STOCK; pieces reserved for clients → 409 PRODUCT_RESERVED; a product that does not count its pieces → 409 NOT_COUNTED.',
   })
   @ApiZodBody(writeOffProductSchema)
   @ApiZodResponse(productSchema)
@@ -254,7 +265,10 @@ export class ProductsController {
   @Delete('products/:productId')
   @RequireSection('manageShop')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Remove a product; its past sales stay in the reports' })
+  @ApiOperation({
+    summary: 'Remove a product; its past sales stay in the reports',
+    description: 'Reserved for a visit or in an open order → 409 PRODUCT_RESERVED.',
+  })
   remove(
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', uuid('Location')) locationId: string,

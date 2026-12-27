@@ -124,11 +124,28 @@ export class HappyHoursService {
         sortOrder: i * 10,
       };
     });
-    await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize even the first save, when there are no rule rows to lock.
+      await tx.$queryRaw`SELECT id FROM location WHERE id = ${locationId}::uuid FOR NO KEY UPDATE`;
+      const expected = input.expectedRuleIds;
+      if (expected) {
+        // Every replacement creates new IDs, so the IDs from GET identify the snapshot.
+        const current = await this.response(locationId, tx);
+        if (
+          expected.length !== current.rules.length ||
+          current.rules.some((r, i) => r.id !== expected[i])
+        ) {
+          throw new AppException(
+            HttpStatus.CONFLICT,
+            'VERSION_CONFLICT',
+            'Happy hours changed. Reload and try again',
+          );
+        }
+      }
       await tx.happyHour.deleteMany({ where: { locationId } });
       if (rows.length) await tx.happyHour.createMany({ data: rows });
+      return this.response(locationId, tx);
     });
-    return this.response(locationId);
   }
 
   /**
@@ -162,8 +179,11 @@ export class HappyHoursService {
     return visitPrice(visit.listPriceGrosze, percent);
   }
 
-  private async response(locationId: string): Promise<HappyHoursResponse> {
-    const rules = await this.prisma.happyHour.findMany({
+  private async response(
+    locationId: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<HappyHoursResponse> {
+    const rules = await db.happyHour.findMany({
       where: { locationId },
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     });

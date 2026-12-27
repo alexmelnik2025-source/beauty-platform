@@ -55,16 +55,16 @@ const TEXTS: Record<CsvLocale, VoucherCsvTexts> = {
       'Kwota',
       'Wykorzystano',
       'Pozostało',
-      'Ważny do',
+      'Ważna do',
       'Status',
       'Notatka',
       'Sposób płatności',
     ],
     status: {
-      active: 'Aktywny',
-      used: 'Wykorzystany',
-      expired: 'Wygasł',
-      cancelled: 'Anulowany',
+      active: 'Aktywna',
+      used: 'Wykorzystana',
+      expired: 'Wygasła',
+      cancelled: 'Anulowana',
     },
     payment: { cash: 'Gotówka', card: 'Karta', blik: 'BLIK', transfer: 'Przelew', other: 'Inna' },
   },
@@ -137,13 +137,20 @@ const TEXTS: Record<CsvLocale, VoucherCsvTexts> = {
   },
 };
 
+// A spreadsheet reads e.g. 234567E2 as 23456700, even in quotes. Use the printed
+// voucher format for those codes only. The salon accepts the dash on lookup.
+function codeCell(code: string): string {
+  const scientific = /^\d+E\d+$/.test(code) && Number.isFinite(Number(code));
+  return cell(scientific ? `${code.slice(0, 4)}-${code.slice(4)}` : code);
+}
+
 export function vouchersCsv(lines: VoucherCsvLine[], locale: CsvLocale): string {
   const t = TEXTS[locale];
   const out = [t.header.map(cell).join(';')];
   for (const l of lines) {
     out.push(
       [
-        cell(l.code),
+        codeCell(l.code),
         cell(l.soldDate),
         cell(l.soldBy),
         cell(l.recipient ?? ''),
@@ -186,7 +193,7 @@ const USE_HEADERS: Record<CsvLocale, string[]> = {
   pl: [
     'Data',
     'Godzina',
-    'Kod bonu',
+    'Kod karty podarunkowej',
     'Dla kogo',
     'Kwota',
     'Za co',
@@ -240,7 +247,7 @@ export function voucherUsesCsv(lines: VoucherUseCsvLine[], locale: CsvLocale): s
       [
         cell(l.date),
         cell(l.time),
-        cell(l.code),
+        codeCell(l.code),
         cell(l.recipient ?? ''),
         amount(l.amountGrosze, locale),
         cell(l.note ?? ''),

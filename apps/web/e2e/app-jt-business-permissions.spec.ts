@@ -113,9 +113,13 @@ for (const width of [320, 1280]) {
             page.getByText(t.navigation.settings + ' — ' + t.rights.allow, { exact: false }),
           ).toBeVisible(),
         ]);
-        for (const protectedLevel of ['owner', 'manager', 'reception']) {
+        for (const protectedLevel of ['owner', 'manager']) {
           await expect(button(page, t.rights.change + ': ' + protectedLevel)).toHaveCount(0);
         }
+        // The owner can give the reception another level; nobody else can.
+        await expect(button(page, t.rights.change + ': reception')).toHaveCount(
+          level === 'owner' ? 1 : 0,
+        );
         if (level === 'manager') {
           await expect(page.getByText(t.rights.ownerOnly, { exact: true })).toBeVisible();
           await expect(button(page, t.rights.addCategory)).toHaveCount(0);
@@ -123,6 +127,7 @@ for (const width of [320, 1280]) {
           return;
         }
         await button(page, t.rights.change + ': specialist_pro').click();
+        await button(page, t.rights.tune).click();
         const allow = page.getByRole('radio', {
           name: t.rights.names.viewClientContacts + ': ' + t.rights.allow,
           exact: true,

@@ -2,55 +2,51 @@ import { useLargeText } from './useLargeText';
 import { selectVisitBonus, VisitBonus } from './booking/VisitBonus';
 import { ShippingCheckout } from './ShippingCheckout';
 import { bookingProductsWords } from './bookingProductsWords';
-import { visitCopy } from '../locales/visitCopy';
 import { FormFeedback } from '../FormFeedback';
 import { withNetworkTimeout } from '../withNetworkTimeout';
-import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { BackHandler, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
-  ApiError,
-  newRequestKey,
-  todayIn,
   type ClientApi,
   type ClientAppointment,
   type Locale,
   type ShopOffer,
-  type Slot,
   type VisitCoupons,
 } from '../api';
 import type { BookingPreset } from '../booking';
 import {
   errorText,
   formFailure,
-  isNetworkError,
   validationField,
   wishFields,
   type FormFailure,
   type WishField,
 } from '../errors';
-import {
-  dayChip,
-  formatDay,
-  formatMoment,
-  formatPrice,
-  salonAddress,
-  slotsByDay,
-  visitActions,
-} from '../format';
+import { formatDay, formatPrice, parseInstant, salonAddress, visitActions } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { directionsUrl } from '../salon';
-import { invalidateProductLists } from '../shop';
 import { shareSalon, visitShareMessage } from '../share';
 import { shareTools } from './shareTools';
-import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui';
-import { WishesPicker } from '../WishesPicker';
+import { Button, Card, colors, Heading } from '../ui';
 import { VisitPhotos } from '../WishPhotosPicker';
 import { ReviewCard } from '../ReviewCard';
-import { missingCalendarLink } from './visitCardWords';
-import { VisitLinkButton } from './VisitLinkButton';
+import { CancelVisit, MoveVisit, useVisitChanges } from './visitChanges';
+import { ShareIconButton, UpcomingVisitCard } from './UpcomingVisitCard';
+import { PaidFromWallet, PaymentRow, VisitPayment } from './VisitPayment';
+import { VisitQuickActions } from './VisitQuickActions';
+import { WishesPage, WishesRow } from './VisitWishes';
 import { VisitProductsCard, CompletedVisitProducts } from './VisitProductsCard';
 import { MoveProductsCard } from './MoveProductsCard';
-import { asksWishes, wishesToSend, type VisitWishes } from '../wishes';
+import {
+  asksWishes,
+  wishesChanged,
+  wishesSummary,
+  wishesToSend,
+  type VisitWishes,
+} from '../wishes';
+import { visitDue } from '../visitDue';
+
+export { visitChangeRetry } from './visitChanges';
 
 // Copy specific to the visits flow, including every supported client locale.
 export const visitLabels = {
@@ -87,20 +83,11 @@ export function visitDrink(visit: ClientAppointment, t: Dictionary) {
   );
 }
 
-/** Preserve the confirmed action and its key when the server may still apply it. */
-export function visitChangeRetry(cause: unknown): 'pending' | 'network' | null {
-  if (cause instanceof ApiError && cause.code === 'REQUEST_IN_PROGRESS') return 'pending';
-  if (isNetworkError(cause) || (cause instanceof Error && cause.name === 'AbortError')) {
-    return 'network';
-  }
-  return null;
-}
-
 /**
- * One visit: when, what, with whom, where and for how much; change the time or cancel (both
- * ask first, until the salon's deadline), pick one of my coupons, call the salon, book again.
+ * One visit. Still ahead: when and where with the two changes, the payment with its switches,
+ * the wishes and the products. Past or cancelled: what it was, and booking again.
  */
-export function VisitScreen(props: {
+type VisitScreenProps = {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
@@ -113,7 +100,13 @@ export function VisitScreen(props: {
   /** Reload the list on return after a change or an uncertain write. */
   onChanged: (updated?: ClientAppointment) => void;
   onSessionEnded: () => void;
-}) {
+};
+
+export function VisitScreen(props: VisitScreenProps) {
+  return <VisitDetails key={JSON.stringify([props.api.sessionId, props.visit.id])} {...props} />;
+}
+
+function VisitDetails(props: VisitScreenProps) {
   const large = useLargeText();
   const mutedStyle = [styles.muted, large && { lineHeight: undefined }];
   const { api, t, locale, onBack, onSessionEnded } = props;
@@ -125,32 +118,37 @@ export function VisitScreen(props: {
   // Keep only fields edited on this screen. Untouched wishes follow the refreshed appointment.
   const [wishEdits, setWishEdits] = useState<Partial<VisitWishes>>({});
   const wishDraft = { ...visit.wishes, ...wishEdits };
+  const [wishesOpen, setWishesOpen] = useState(false);
+  const [productsGrosze, setProductsGrosze] = useState(0);
+  const productsTotal = useCallback((grosze: number) => setProductsGrosze(grosze), []);
 
-  const [asking, setAsking] = useState(false);
-  const changingVisit = useRef(false);
-  const [changeFailure, setChangeFailure] = useState<ReturnType<typeof visitChangeRetry>>(null);
-  const [moveError, setMoveError] = useState('');
-  const [lateAction, setLateAction] = useState<'cancel' | 'move' | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<FormFailure | null>(null);
-  const [done, setDone] = useState('');
   const [delivery, setDelivery] = useState<{ offer: ShopOffer; productName: string } | null>(null);
-  /** "Change time": the specialist's free times (null while loading), the day and the time picked. */
-  const [moving, setMoving] = useState(false);
-  const loadingSlots = useRef(false);
-  const [slotFailure, setSlotFailure] = useState<FormFailure | null>(null);
-  const [slots, setSlots] = useState<Slot[] | null>(null);
-  const [pickedDay, setPickedDay] = useState('');
-  const [pending, setPending] = useState<Slot | null>(null);
   const tRef = useRef(t);
   tRef.current = t;
-  // One key per "Yes": a second tap or a retry after a lost answer cancels once.
-  const keyRef = useRef<string | null>(null);
-  const moveKeyRef = useRef<{ start: string; key: string } | null>(null);
+  const changes = useVisitChanges({
+    client: api,
+    api,
+    visit,
+    t,
+    onVisit: visitChanged,
+    onUncertain: () => props.onChanged(),
+    sessionEnded: () => {
+      if (api.signedIn) return false;
+      onSessionEnded();
+      return true;
+    },
+    refresh,
+  });
+  const { changing: changingVisit, busy, setBusy, error, setError, done, setDone } = changes;
+  const { moving, setMoving, asking, startMoving } = changes;
   /** My coupons for this visit (task 10d): loaded while the visit can still be changed. */
-  const [couponList, setCouponList] = useState<{ data?: VisitCoupons; error?: unknown }>({});
+  const [couponList, setCouponList] = useState<{
+    data?: VisitCoupons;
+    error?: unknown;
+    ready: boolean;
+  }>({ ready: false });
   const [couponAttempt, setCouponAttempt] = useState(0);
-  const coupons = couponList.data;
+  const [turning, setTurning] = useState<{ id: string; on: boolean } | null>(null);
 
   function visitError(e: unknown) {
     if (!api.signedIn) return onSessionEnded();
@@ -257,6 +255,8 @@ export function VisitScreen(props: {
 
   // Android "back" closes the card instead of the app.
   useEffect(() => {
+    // The page of wishes answers for itself: it may have unsaved answers.
+    if (wishesOpen) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (changingVisit.current) return true;
       if (delivery) setDelivery(null);
@@ -265,115 +265,35 @@ export function VisitScreen(props: {
       return true;
     });
     return () => sub.remove();
-  }, [onBack, moving, delivery]);
-
-  // Free times of the same specialist, from today in the salon's time zone.
-  const loadSlots = useCallback(
-    async (target: ClientAppointment): Promise<void> => {
-      if (loadingSlots.current) return;
-      loadingSlots.current = true;
-      setSlotFailure(null);
-      setSlots(null);
-      setPending(null);
-      try {
-        const res = await withNetworkTimeout(api.freeTimes(target, todayIn(target.timezone)));
-        setSlots(res.slots);
-      } catch (e) {
-        setSlots([]);
-        setSlotFailure(formFailure(e, tRef.current, () => void loadSlots(target)));
-      } finally {
-        loadingSlots.current = false;
-      }
-    },
-    [api],
-  );
+  }, [onBack, moving, setMoving, changingVisit, delivery, wishesOpen]);
 
   const initialMove = useRef(props.initialAction === 'move');
+  const beginInitialMove = useEffectEvent(startMoving);
   useEffect(() => {
     if (!details || !initialMove.current) return;
     initialMove.current = false;
     if (visitActions(details).move) {
-      setMoving(true);
-      void loadSlots(details);
+      beginInitialMove();
     }
-  }, [details, loadSlots]);
-
-  function startMoving() {
-    setChangeFailure(null);
-    setMoveError('');
-    setMoving(true);
-    setAsking(false);
-    setError(null);
-    setDone('');
-    void loadSlots(visit);
-  }
+  }, [details]);
 
   function visitChanged(updated: ClientAppointment) {
     setVisit(updated);
     props.onChanged(updated);
   }
 
-  function handleChangeFailure(e: unknown, action: 'cancel' | 'move') {
-    const retry = visitChangeRetry(e);
-    if (retry) {
-      if (action === 'cancel') invalidateProductLists(api);
-      props.onChanged();
-      setChangeFailure(retry);
-      return true;
-    }
-    if (e instanceof ApiError && e.code === 'TOO_LATE_TO_CHANGE') {
-      visitChanged({ ...visit, canChange: false });
-      setLateAction(action);
-      setMoving(false);
-      setAsking(false);
-      setPending(null);
-      return true;
-    }
-    return false;
-  }
-
-  async function move(slot: Slot) {
-    if (changingVisit.current || busy) return;
-    changingVisit.current = true;
-    setChangeFailure(null);
-    setBusy(true);
-    setError(null);
-    try {
-      if (moveKeyRef.current?.start !== slot.start) {
-        moveKeyRef.current = { start: slot.start, key: newRequestKey() };
-      }
-      visitChanged(
-        await withNetworkTimeout(api.reschedule(visitId, slot.start, moveKeyRef.current.key)),
-      );
-      moveKeyRef.current = null;
-      setPending(null);
-      setMoving(false);
-      setDone(t.visit.moved);
-    } catch (e) {
-      if (!api.signedIn) return onSessionEnded();
-      if (handleChangeFailure(e, 'move')) return;
-      setPending(null);
-      setMoveError(errorText(e, t));
-      moveKeyRef.current = null;
-      // Someone took the time meanwhile: show what is free now.
-      await loadSlots(visit);
-    } finally {
-      changingVisit.current = false;
-      setBusy(false);
-    }
-  }
-
   const couponsOpen = details?.status === 'confirmed' && details.canChange;
   useEffect(() => {
     if (!couponsOpen) return;
     let live = true;
-    setCouponList({});
+    // The rows stay on screen while the list is read again after a change.
+    setCouponList((list) => ({ data: list.data, ready: false }));
     withNetworkTimeout(api.visitCoupons(visitId)).then(
       (data) => {
-        if (live) setCouponList({ data });
+        if (live) setCouponList({ data, ready: true });
       },
       (error: unknown) => {
-        if (live) setCouponList({ error });
+        if (live) setCouponList((list) => ({ data: list.data, error, ready: true }));
       },
     );
     return () => {
@@ -384,6 +304,7 @@ export function VisitScreen(props: {
   async function changeCoupon(id: string, apply: boolean) {
     if (changingVisit.current || busy) return;
     changingVisit.current = true;
+    setTurning({ id, on: apply });
     setBusy(true);
     setError(null);
     setDone('');
@@ -407,33 +328,7 @@ export function VisitScreen(props: {
       }
     } finally {
       changingVisit.current = false;
-      setBusy(false);
-    }
-  }
-
-  async function cancel() {
-    if (changingVisit.current || busy) return;
-    changingVisit.current = true;
-    setChangeFailure(null);
-    setBusy(true);
-    setError(null);
-    try {
-      const cancelled = await withNetworkTimeout(
-        api.cancel(visit.id, (keyRef.current ??= newRequestKey())),
-      );
-      invalidateProductLists(api);
-      visitChanged(cancelled);
-      setAsking(false);
-      setDone(t.visit.cancelled);
-    } catch (e) {
-      if (!api.signedIn) return onSessionEnded();
-      if (handleChangeFailure(e, 'cancel')) return;
-      setAsking(false);
-      setError({ message: errorText(e, t) });
-      keyRef.current = null;
-      await refresh();
-    } finally {
-      changingVisit.current = false;
+      setTurning(null);
       setBusy(false);
     }
   }
@@ -453,6 +348,7 @@ export function VisitScreen(props: {
       );
       visitChanged(saved);
       setWishEdits({});
+      setWishesOpen(false);
       setDone(t.wishStep.saved);
     } catch (e) {
       if (!api.signedIn) return onSessionEnded();
@@ -465,34 +361,13 @@ export function VisitScreen(props: {
     }
   }
 
-  const changeMessage = changeFailure === 'pending' ? t.loading : t.error.network;
   const v = t.visit;
   const day = formatDay(visit.date, locale);
-  const actions = visitActions(visit);
+  const confirmed = visit.status === 'confirmed';
+  const finished = parseInstant(visit.end) <= Date.now();
   const again = visit.bookAgain;
   const address = salonAddress(visit.salon);
   const faded = visit.status === 'cancelled' || visit.status === 'expired';
-  const days = useMemo(
-    () =>
-      slotsByDay(slots ?? [], { start: visit.start }).map((d) => ({
-        ...d,
-        chip: dayChip(d.date, locale),
-        label: formatDay(d.date, locale),
-      })),
-    [slots, visit.start, locale],
-  );
-  const selectDay = useCallback((date: string) => {
-    setChangeFailure(null);
-    setMoveError('');
-    setPickedDay(date);
-    setPending(null);
-  }, []);
-  const selectSlot = useCallback((slot: Slot) => {
-    setChangeFailure(null);
-    setMoveError('');
-    setPending(slot);
-  }, []);
-  const activeDay = days.find((d) => d.date === pickedDay) ?? days[0];
   const showReview =
     details?.status === 'completed' ||
     (details?.status === 'confirmed' &&
@@ -542,6 +417,85 @@ export function VisitScreen(props: {
       />
     );
 
+  const wishes = wishesSummary(visit, t);
+  const canAnswer = visit.canChangeWishes && asksWishes(visit.wishQuestions);
+  if (wishesOpen && asksWishes(visit.wishQuestions))
+    return (
+      <WishesPage
+        t={t}
+        locale={locale}
+        questions={visit.wishQuestions}
+        value={wishDraft}
+        changed={wishesChanged(wishDraft, visit.wishes)}
+        busy={busy}
+        invalid={invalidWish}
+        failure={wishFailure}
+        onChange={(next) => {
+          if (busy) return;
+          const edited = Object.fromEntries(
+            wishFields
+              .filter((field) => next[field] !== wishDraft[field])
+              .map((field) => [field, next[field]]),
+          );
+          setWishEdits((current) => ({ ...current, ...edited }));
+          setInvalidWish(undefined);
+          setWishFailure(null);
+        }}
+        onSave={() => void saveWishes(wishDraft)}
+        onClose={() => {
+          setWishEdits({});
+          setInvalidWish(undefined);
+          setWishFailure(null);
+          setWishesOpen(false);
+        }}
+      />
+    );
+
+  // A paid visit says in one place what bonuses and vouchers paid (PaidFromWallet).
+  const payment = details?.payment;
+  const bonus = details &&
+    !payment &&
+    (details.status === 'confirmed' || details.status === 'completed') && (
+      <VisitBonus
+        key={details.id + '-' + details.discountGrosze}
+        api={api}
+        locale={locale}
+        t={t}
+        quoted={details.availableBonusGrosze ?? 0}
+        selected={details.reservedBonusGrosze ?? 0}
+        paid={details.paidBonusGrosze}
+        disabled={busy || !confirmed || Date.parse(details.start) <= Date.now()}
+        onSessionEnded={onSessionEnded}
+        onSelect={async (amount, retry) => {
+          // One change at a time: a coupon turned meanwhile would be refused by the server.
+          if (changingVisit.current) return;
+          changingVisit.current = true;
+          setBusy(true);
+          try {
+            visitChanged(await selectVisitBonus(api, details, amount, retry));
+          } finally {
+            changingVisit.current = false;
+            setBusy(false);
+          }
+        }}
+        row={
+          confirmed
+            ? ({ amount, on, disabled, toggle, label }) => (
+                <PaymentRow
+                  label={label ?? t.bonuses.mine}
+                  amount={`${on ? '−' : ''}${formatPrice(amount, visit.currency, locale)}`}
+                  toggle={
+                    toggle && Date.parse(details.start) > Date.now()
+                      ? { on, disabled, onChange: toggle }
+                      : undefined
+                  }
+                />
+              )
+            : undefined
+        }
+      />
+    );
+
   return (
     <ScrollView
       automaticallyAdjustKeyboardInsets
@@ -550,29 +504,59 @@ export function VisitScreen(props: {
     >
       <View style={styles.top}>
         <Button kind="link" label={v.back} disabled={busy} onPress={onBack} />
+        {confirmed && !moving ? (
+          <ShareIconButton label={v.share} busy={shareBusy} onPress={() => void shareVisit()} />
+        ) : null}
       </View>
-      <Card>
-        <Heading>{visit.service.name}</Heading>
-        <View style={[styles.when, large && { flexDirection: 'column', alignItems: 'flex-start' }]}>
-          <Text style={[styles.day, faded && styles.faded]}>
-            {day}, {fill(v.at, { time: visit.time })}
-          </Text>
-          <Text
-            style={[
-              styles.badge,
-              visit.status === 'confirmed' && styles.badgeOk,
-              (visit.status === 'cancelled' || visit.status === 'no_show') && styles.badgeOff,
-            ]}
+      {shareInfo ? (
+        <Text role="status" style={mutedStyle}>
+          {shareInfo}
+        </Text>
+      ) : null}
+      {confirmed ? (
+        <UpcomingVisitCard
+          visit={visit}
+          t={t}
+          locale={locale}
+          changes={changes}
+          quickActions={
+            <VisitQuickActions
+              key={moving ? 'moving' : 'still'}
+              api={api}
+              t={t}
+              locale={locale}
+              visit={visit}
+              calendar={!moving}
+              disabled={busy}
+              onSessionEnded={onSessionEnded}
+            />
+          }
+        />
+      ) : (
+        <Card>
+          <Heading>{visit.service.name}</Heading>
+          <View
+            style={[styles.when, large && { flexDirection: 'column', alignItems: 'flex-start' }]}
           >
-            {visit.awaitingApproval ? `⏳ ${t.visits.waiting}` : t.visits.status[visit.status]}
-          </Text>
-        </View>
+            <Text style={[styles.day, faded && styles.faded]}>
+              {day}, {fill(v.at, { time: visit.time })}
+            </Text>
+            <Text
+              style={[
+                styles.badge,
+                (visit.status === 'cancelled' || visit.status === 'no_show') && styles.badgeOff,
+              ]}
+            >
+              {t.visits.status[visit.status]}
+            </Text>
+          </View>
 
-        <Text style={styles.salon}>{visit.salon.name}</Text>
-        <Row label={v.staff} value={visit.staff.displayName} />
-        {address ? <Text style={mutedStyle}>{address}</Text> : null}
-        {drink ? <Text style={styles.value}>{drink}</Text> : null}
-      </Card>
+          <Text style={styles.salon}>{visit.salon.name}</Text>
+          <Row label={v.staff} value={visit.staff.displayName} />
+          {address ? <Text style={mutedStyle}>{address}</Text> : null}
+          {drink ? <Text style={styles.value}>{drink}</Text> : null}
+        </Card>
+      )}
       {/* Task Q3 (screen C): what the specialist used — put aside for the next visit. */}
       {details?.status === 'completed' ? (
         <CompletedVisitProducts
@@ -596,200 +580,87 @@ export function VisitScreen(props: {
 
       {props.initialAction === 'review' && review}
 
-      {actions.cancel ? (
-        <Text style={mutedStyle}>
-          {fill(v.changeUntil, {
-            when: formatMoment(visit.changeableUntil, visit.timezone, locale),
-          })}
-        </Text>
+      {confirmed && visit.canChange && moving ? (
+        <MoveVisit changes={changes} visit={visit} t={t} locale={locale} />
       ) : null}
-      {lateAction ? (
-        <View style={{ gap: 8 }}>
-          <Button
-            kind="secondary"
-            label={v[lateAction]}
-            disabled
-            onPress={lateAction === 'cancel' ? cancel : startMoving}
-          />
-          <ErrorText>{v.tooLate}</ErrorText>
-        </View>
-      ) : actions.tooLate ? (
-        <Text style={mutedStyle}>{v.tooLateHint}</Text>
+      {confirmed && visit.canChange && asking ? (
+        <CancelVisit changes={changes} visit={visit} t={t} locale={locale} />
       ) : null}
 
-      {actions.move && !moving && !asking ? (
-        <Button kind="secondary" label={v.move} onPress={startMoving} />
-      ) : null}
-      {actions.move && moving ? (
-        <View role="region" aria-label={v.moveTitle} style={styles.move}>
-          <Text role="heading" aria-level={2} style={styles.moveTitle}>
-            {v.moveTitle}
-          </Text>
-          <Text style={mutedStyle}>{fill(v.moveLead, { staff: visit.staff.displayName })}</Text>
-          {moveError ? <ErrorText>{moveError}</ErrorText> : null}
-          {slots === null ? (
-            <Text role="status" style={mutedStyle}>
-              {v.loadingSlots}
-            </Text>
-          ) : slotFailure ? (
-            <FormFeedback failure={slotFailure} retryLabel={t.retry} />
-          ) : days.length === 0 ? (
-            <Text style={mutedStyle}>{v.noSlots}</Text>
-          ) : (
-            <>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.days}
-              >
-                {days.map((d) => (
-                  <MoveDay key={d.date} d={d} on={d === activeDay} busy={busy} select={selectDay} />
-                ))}
-              </ScrollView>
-              <View style={styles.times}>
-                {(activeDay?.slots ?? []).map((slot) => (
-                  <MoveTime
-                    key={slot.start}
-                    slot={slot}
-                    pressed={pending?.start === slot.start}
-                    busy={busy}
-                    select={selectSlot}
-                  />
-                ))}
-              </View>
-            </>
-          )}
-          {pending ? (
-            <View role="alertdialog" aria-label={v.move} style={[styles.ask, styles.askMove]}>
-              <Text style={styles.askText}>
-                {fill(v.moveAsk, { day: formatDay(pending.date, locale), time: pending.time })}
-              </Text>
-              <FormFeedback
-                failure={
-                  changeFailure ? { message: changeMessage, retry: () => void move(pending) } : null
-                }
-                retryLabel={t.retry}
-                busy={busy}
-              />
-              <View style={styles.askButtons}>
-                <View style={large ? { width: '100%' } : styles.askButton}>
-                  <Button
-                    kind="secondary"
-                    label={v.moveNo}
-                    disabled={busy}
-                    onPress={() => setPending(null)}
-                  />
-                </View>
-                <View style={large ? { width: '100%' } : styles.askButton}>
-                  <Button label={v.moveYes} busy={busy} onPress={() => void move(pending)} />
-                </View>
-              </View>
-            </View>
-          ) : null}
-          <Button
-            kind="link"
-            label={v.moveClose}
-            disabled={busy}
-            onPress={() => {
-              setMoving(false);
-              setPending(null);
-            }}
-          />
-        </View>
-      ) : null}
-
-      {actions.cancel && !asking && !moving ? (
-        <Button
-          kind="secondary"
-          label={v.cancel}
-          onPress={() => {
-            setChangeFailure(null);
-            setAsking(true);
-          }}
-        />
-      ) : null}
-      {actions.cancel && asking ? (
-        <View role="alertdialog" aria-label={v.cancel} style={styles.ask}>
-          <Text style={styles.askText}>{fill(v.cancelAsk, { day, time: visit.time })}</Text>
-          <FormFeedback
-            failure={changeFailure ? { message: changeMessage, retry: () => void cancel() } : null}
-            retryLabel={t.retry}
-            busy={busy}
-          />
-          <View style={styles.askButtons}>
-            <View style={large ? { width: '100%' } : styles.askButton}>
-              <Button
-                kind="secondary"
-                label={v.cancelNo}
-                disabled={busy}
-                onPress={() => setAsking(false)}
-              />
-            </View>
-            <View style={large ? { width: '100%' } : styles.askButton}>
-              <Button label={v.cancelYes} busy={busy} onPress={() => void cancel()} />
-            </View>
-          </View>
-        </View>
-      ) : null}
-
-      <Card>
-        <Row label={v.duration} value={`${visit.service.durationMinutes} ${t.visits.minutes}`} />
-        <Row
-          label={v.price}
-          value={formatPrice(visit.service.priceGrosze, visit.currency, locale)}
-        />
-        {visit.coupons.map((c) => (
-          <Row
-            key={c.id}
-            label={`${v.couponUsed}: ${c.name}`}
-            value={`−${formatPrice(c.discountGrosze, visit.currency, locale)}`}
-          />
-        ))}
-        {visit.discountGrosze > 0 ||
-        (visit.reservedBonusGrosze ?? 0) > 0 ||
-        (visit.paidBonusGrosze ?? 0) > 0 ? (
-          <Row
-            label={v.toPay}
-            value={formatPrice(
-              Math.max(
-                0,
-                visit.service.priceGrosze -
-                  visit.discountGrosze -
-                  (visit.reservedBonusGrosze ?? 0) -
-                  (visit.paidBonusGrosze ?? 0),
-              ),
-              visit.currency,
-              locale,
-            )}
-          />
-        ) : null}
-        {(visit.status === 'confirmed' || visit.status === 'completed') && (
-          <VisitPointsHint
-            large={large}
-            key={visit.salon.slug}
-            api={api}
-            slug={visit.salon.slug}
-            t={t}
-          />
-        )}
-      </Card>
-
-      {details && (details.status === 'confirmed' || details.status === 'completed') && (
-        <VisitBonus
-          key={details.id + '-' + details.discountGrosze}
-          api={api}
-          locale={locale}
+      {confirmed ? (
+        <VisitPayment
           t={t}
-          quoted={details.availableBonusGrosze ?? 0}
-          selected={details.reservedBonusGrosze ?? 0}
-          paid={details.paidBonusGrosze}
-          disabled={details.status !== 'confirmed' || Date.parse(details.start) <= Date.now()}
-          onSessionEnded={onSessionEnded}
-          onSelect={async (amount, retry) =>
-            visitChanged(await selectVisitBonus(api, details, amount, retry))
+          locale={locale}
+          visit={visit}
+          productsGrosze={productsGrosze}
+          coupons={couponList.data}
+          couponsOpen={Boolean(couponsOpen)}
+          couponsReady={couponList.ready}
+          couponFailure={
+            couponsOpen && 'error' in couponList
+              ? {
+                  message: errorText(couponList.error, t),
+                  retry: () => setCouponAttempt((n) => n + 1),
+                }
+              : null
+          }
+          turning={turning}
+          busy={busy}
+          onCoupon={(id, apply) => void changeCoupon(id, apply)}
+          bonus={bonus}
+        />
+      ) : (
+        <Card>
+          <Row label={v.duration} value={`${visit.service.durationMinutes} ${t.visits.minutes}`} />
+          <Row
+            label={v.price}
+            value={formatPrice(visit.service.priceGrosze, visit.currency, locale)}
+          />
+          {visit.coupons.map((c) => (
+            <Row
+              key={c.id}
+              label={`${v.couponUsed}: ${c.name}`}
+              value={`−${formatPrice(c.discountGrosze, visit.currency, locale)}`}
+            />
+          ))}
+          {visit.status !== 'cancelled' &&
+          !payment?.vouchers.length &&
+          !payment?.otherVouchersGrosze &&
+          (visit.discountGrosze > 0 ||
+            (visit.reservedBonusGrosze ?? 0) > 0 ||
+            (visit.paidBonusGrosze ?? 0) > 0) ? (
+            <Row label={v.toPay} value={formatPrice(visitDue(visit), visit.currency, locale)} />
+          ) : null}
+          {payment ? (
+            <PaidFromWallet payment={payment} currency={visit.currency} locale={locale} />
+          ) : null}
+          {visit.status === 'completed' && (
+            <VisitPointsHint
+              large={large}
+              key={visit.salon.slug}
+              api={api}
+              slug={visit.salon.slug}
+              t={t}
+            />
+          )}
+        </Card>
+      )}
+      {confirmed ? null : bonus}
+
+      {confirmed && (canAnswer || wishes) ? (
+        <WishesRow
+          locale={locale}
+          summary={wishes}
+          onPress={
+            canAnswer
+              ? () => {
+                  setDone('');
+                  setWishesOpen(true);
+                }
+              : undefined
           }
         />
-      )}
+      ) : null}
       {/* Task Q3: products put aside for the visit, picked up and paid at the salon. */}
       {details && details.status !== 'cancelled' ? (
         <VisitProductsCard
@@ -798,92 +669,14 @@ export function VisitScreen(props: {
           locale={locale}
           visitId={visit.id}
           completed={details.status === 'completed'}
+          onTotal={productsTotal}
         />
       ) : null}
 
       {props.initialAction !== 'review' && review}
       {visit.status === 'completed' && rebook}
 
-      {visit.canChangeWishes && asksWishes(visit.wishQuestions) ? (
-        <View style={{ gap: 8 }}>
-          <WishesPicker
-            t={t}
-            questions={visit.wishQuestions}
-            value={wishDraft}
-            invalid={invalidWish}
-            onChange={(wishes) => {
-              if (busy) return;
-              const changes = Object.fromEntries(
-                wishFields
-                  .filter((field) => wishes[field] !== wishDraft[field])
-                  .map((field) => [field, wishes[field]]),
-              );
-              setWishEdits((current) => ({ ...current, ...changes }));
-              setInvalidWish(undefined);
-              setWishFailure(null);
-            }}
-          />
-          <Button
-            kind="secondary"
-            label={t.wishStep.save}
-            busy={busy}
-            onPress={() => void saveWishes(wishDraft)}
-          />
-          <FormFeedback failure={wishFailure} retryLabel={t.retry} busy={busy} />
-        </View>
-      ) : null}
-
       <VisitPhotos t={t} api={api} locale={locale} visit={visit} />
-
-      {couponsOpen &&
-      ('error' in couponList || coupons?.applied.length || coupons?.available.length) ? (
-        <View role="region" aria-label={v.coupons} style={styles.move}>
-          <Text role="heading" aria-level={2} style={styles.moveTitle}>
-            {v.coupons}
-          </Text>
-          {'error' in couponList ? (
-            <FormFeedback
-              failure={{
-                message: errorText(couponList.error, t),
-                retry: () => setCouponAttempt((n) => n + 1),
-              }}
-              retryLabel={t.retry}
-            />
-          ) : null}
-          {coupons?.applied.map((c) => (
-            <View key={c.id} style={[styles.couponRow, large && styles.stacked]}>
-              <Text style={styles.couponName}>✓ {c.name}</Text>
-              <Button
-                kind="link"
-                label={v.couponRemove}
-                disabled={busy}
-                onPress={() => void changeCoupon(c.id, false)}
-              />
-            </View>
-          ))}
-          {coupons?.available.length ? <Text style={mutedStyle}>{v.couponsHint}</Text> : null}
-          {coupons?.available.map((c) => (
-            <View key={c.id} style={[styles.couponRow, large && styles.stacked]}>
-              <Text style={styles.couponName}>
-                {c.name}
-                {c.problem ? <Text style={mutedStyle}> · {v.couponProblem[c.problem]}</Text> : null}
-              </Text>
-              {c.problem ? null : (
-                <Button
-                  kind="secondary"
-                  label={`${v.couponUse}${
-                    c.discountGrosze !== null
-                      ? ` −${formatPrice(c.discountGrosze, visit.currency, locale)}`
-                      : ''
-                  }`}
-                  disabled={busy}
-                  onPress={() => void changeCoupon(c.id, true)}
-                />
-              )}
-            </View>
-          ))}
-        </View>
-      ) : null}
 
       {/* Task Q3: a cancelled visit had products waiting — book a new time, they come along. */}
       {details?.status === 'cancelled' && again ? (
@@ -900,96 +693,19 @@ export function VisitScreen(props: {
         />
       ) : null}
 
-      {visit.status === 'confirmed' && !moving ? (
-        <VisitLinkButton
-          label={v.addToCalendar}
-          success={visitCopy[locale].calendarOpened}
-          missingError={missingCalendarLink[locale]}
-          retry={t.retry}
-          openError={visitCopy[locale].openLinkError}
-          disabled={busy}
-          getUrl={async () => (await withNetworkTimeout(api.calendarLink(visit.id)))?.url}
-          requestError={(cause) => {
-            if (!api.signedIn) onSessionEnded();
-            return errorText(cause, t);
-          }}
-        />
-      ) : null}
-      {visit.salon.phone ? (
+      {!confirmed && visit.salon.phone ? (
         <Button
           kind="secondary"
           label={`${v.callSalon} ${visit.salon.phone}`}
           onPress={() => void Linking.openURL(`tel:${visit.salon.phone}`)}
         />
       ) : null}
-      {visit.status === 'confirmed' && !moving ? (
-        <Button
-          kind="secondary"
-          label={v.share}
-          busy={shareBusy}
-          onPress={() => void shareVisit()}
-        />
-      ) : null}
-      {shareInfo ? (
-        <Text role="status" style={mutedStyle}>
-          {shareInfo}
-        </Text>
-      ) : null}
-      {visit.status === 'confirmed' ? (
-        <VisitLinkButton
-          label={v.directions}
-          success={visitCopy[locale].directionsOpened}
-          retry={t.retry}
-          openError={visitCopy[locale].openLinkError}
-          getUrl={() => directionsUrl(visit.salon, Platform.OS)}
-        />
-      ) : null}
-      {visit.status !== 'cancelled' && visit.status !== 'completed' ? rebook : null}
+      {visit.status !== 'cancelled' && visit.status !== 'completed' && (!confirmed || finished)
+        ? rebook
+        : null}
     </ScrollView>
   );
 }
-
-const MoveDay = memo(function MoveDay({
-  d,
-  on,
-  busy,
-  select,
-}: {
-  d: { date: string; chip: ReturnType<typeof dayChip>; label: string };
-  on: boolean;
-  busy: boolean;
-  select: (date: string) => void;
-}) {
-  const { chip } = d;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={d.label}
-      accessibilityState={{ selected: on, disabled: busy }}
-      aria-pressed={on}
-      disabled={busy}
-      onPress={() => select(d.date)}
-      style={[styles.dayChip, on && styles.dayChipOn]}
-    >
-      <Text style={[styles.dayWeek, on && styles.onText]}>{chip.weekday}</Text>
-      <Text style={[styles.dayNumber, on && styles.onText]}>{chip.day}</Text>
-    </Pressable>
-  );
-});
-
-const MoveTime = memo(function MoveTime({
-  slot,
-  pressed,
-  busy,
-  select,
-}: {
-  slot: Slot;
-  pressed: boolean;
-  busy: boolean;
-  select: (slot: Slot) => void;
-}) {
-  return <Chip label={slot.time} pressed={pressed} disabled={busy} onPress={() => select(slot)} />;
-});
 
 export function VisitPointsHint({
   api,
@@ -1036,7 +752,7 @@ function Row({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 14 },
-  top: { alignItems: 'flex-start', marginLeft: -8 },
+  top: { flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: -8 },
   when: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1059,52 +775,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   done: { color: colors.success, fontSize: 15, fontWeight: '600' },
-  ask: {
-    backgroundColor: colors.card,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.danger,
-    padding: 16,
-    gap: 12,
-  },
-  askText: { fontSize: 16, color: colors.ink, fontWeight: '600' },
-  askButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  askButton: { flexGrow: 1, flexBasis: 140 },
-  askMove: { borderColor: colors.ink },
-  move: {
-    backgroundColor: colors.card,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 16,
-    gap: 12,
-  },
-  moveTitle: { fontSize: 18, fontWeight: '700', color: colors.ink },
   stacked: { flexDirection: 'column', alignItems: 'stretch' },
-  couponRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    flexWrap: 'wrap',
-  },
-  couponName: { fontSize: 15, color: colors.ink, flexShrink: 1 },
-  days: { gap: 8, paddingVertical: 2 },
-  dayChip: {
-    minWidth: 56,
-    paddingHorizontal: 4,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: 'center',
-    backgroundColor: colors.background,
-  },
-  dayChipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  dayWeek: { fontSize: 12, color: colors.muted, textTransform: 'capitalize' },
-  dayNumber: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  onText: { color: colors.card },
-  times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   badge: {
     maxWidth: '100%',
     fontSize: 12,
@@ -1116,11 +787,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 3,
     overflow: 'hidden',
-  },
-  badgeOk: {
-    color: colors.success,
-    borderColor: colors.successBorder,
-    backgroundColor: colors.successSurface,
   },
   badgeOff: { color: colors.danger, borderColor: colors.dangerBorder },
 });

@@ -1,3 +1,4 @@
+import { wrapText } from './profile/text';
 import { useLargeText } from './useLargeText';
 import { visitRows } from './visitRows';
 import { visitCopy } from '../locales/visitCopy';
@@ -17,6 +18,8 @@ import {
 } from 'react';
 import {
   AccessibilityInfo,
+  AppState,
+  BackHandler,
   FlatList,
   Platform,
   RefreshControl,
@@ -31,6 +34,8 @@ import {
   type ClientLoyaltyCard,
   type ClientPerson,
   type ClientVisitSummary,
+  type ClientVoucher,
+  type ClientVoucherOrder,
   type ClientWaitlistEntry,
   type FavoriteSalon,
   type Locale,
@@ -43,19 +48,22 @@ import { formatDay, formatPrice, LOCALE_TAGS, salonsOf, visitSummaryLines } from
 import { recentSpecialists } from '../favorite';
 import { fill, type Dictionary } from '../i18n';
 import { ProfileIcon } from './profile/ProfileIcon';
-import { profileWords } from './profile/words';
 import { ProfileSettings } from './ProfileSettings';
 import { trackingLink, visitProductLists } from '../shop';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } from '../ui';
 import { BonusesView } from './BonusesView';
+import { VouchersView } from './VouchersView';
+import { WalletTabs, type WalletTab } from './WalletTabs';
+import { walletWords } from './walletWords';
+import { profileWords } from './profile/words';
 import { FavoritesView, registerFavoriteSession, removeEntry } from './FavoritesView';
 import { VisitScreen, visitLabels } from './VisitScreen';
 import { WaitlistOfferCard, type OfferResult } from './WaitlistOfferCard';
 import { waitlistOfferWords } from './waitlistOfferWords';
 import { windowLabel } from '../waitlistOffer';
 
-type Tab = Scope | 'orders' | 'bonuses' | 'favorites';
+type Tab = Scope | 'orders' | 'bonuses' | 'vouchers' | 'favorites';
 
 const visitTabs: readonly Tab[] = ['upcoming', 'past', 'orders'];
 const profileTabs: readonly Tab[] = ['bonuses', 'favorites'];
@@ -70,6 +78,7 @@ type TabData =
   | { tab: 'past'; items: ClientAppointment[]; summary: ClientVisitSummary }
   | { tab: 'orders'; items: ShippingOrder[] }
   | { tab: 'bonuses'; items: ClientLoyaltyCard[] }
+  | { tab: 'vouchers'; items: ClientVoucher[]; orders?: ClientVoucherOrder[] }
   | { tab: 'favorites'; items: FavoriteSalon[] };
 
 type Removal = { tab: 'upcoming' | 'favorites'; id: string };
@@ -143,6 +152,7 @@ async function loadTab(
 ): Promise<TabData> {
   if (tab === 'orders') return { tab, items: (await api.shippingOrders()).orders };
   if (tab === 'bonuses') return { tab, items: (await api.loyalty()).items };
+  if (tab === 'vouchers') return { tab, ...(await api.vouchers()) };
   if (tab === 'favorites') return { tab, items: (await api.favorites()).items };
   if (tab === 'past') {
     const [visits, summary] = await Promise.all([past(), api.visitSummary()]);
@@ -184,6 +194,7 @@ export function WaitlistLeaveAction({
   onDismiss: () => void;
   onConfirm: () => void;
 }) {
+  const large = useLargeText();
   const returning = useRef(false);
   const restoreTrigger = useCallback((control: ComponentRef<typeof View> | null) => {
     if (control && returning.current) {
@@ -205,7 +216,7 @@ export function WaitlistLeaveAction({
         accessibilityLabel={t.waitlist.leaveAsk}
         tabIndex={-1}
       >
-        <Text style={styles.service}>{t.waitlist.leaveAsk}</Text>
+        <Text style={[styles.service, large && wrapText]}>{t.waitlist.leaveAsk}</Text>
       </View>
       <View style={styles.waitActions}>
         <Button
@@ -233,7 +244,7 @@ export function WaitlistLeaveAction({
 
 /**
  * "My visits": upcoming and past visits in every salon, found by the client's email, and
- * "My bonuses" — the loyalty cards of those salons — and the client's favourite salons.
+ * "Wallet" — the bonuses of those salons and the gift vouchers — and the favourite salons.
  */
 export const VisitsScreen = memo(function VisitsScreen(props: {
   api: ClientApi;
@@ -248,7 +259,10 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   /** Grows when a salon is saved or removed elsewhere (its page): "Favourites" reloads. */
   favoritesVersion: number;
   section: 'visits' | 'profile';
-  initialBonuses?: boolean;
+  /** Opens the wallet at this tab instead of the profile. */
+  initialWallet?: WalletTab;
+  onVoucherOrder: (order: ClientVoucherOrder) => void;
+  onBuyVoucher: () => void;
   visible?: boolean;
   offerEntryId?: string;
   onDetailChange?: (open: boolean) => void;
@@ -269,8 +283,8 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     if (!profile) return registerFavoriteSession(api, onSessionEnded);
   }, [api, profile, onSessionEnded]);
   const [previousSection, setPreviousSection] = useState(section);
-  const [tab, setTab] = useState<Tab>(profile ? 'bonuses' : 'upcoming');
-  const [profileOverview, setProfileOverview] = useState(profile && !props.initialBonuses);
+  const [tab, setTab] = useState<Tab>(profile ? (props.initialWallet ?? 'bonuses') : 'upcoming');
+  const [profileOverview, setProfileOverview] = useState(profile && !props.initialWallet);
   const [data, setData] = useState<TabData | null>(null);
   const panel = !profileOverview && data?.tab === tab ? data : null;
   // Task 298: the history of one salon only (its slug); null = every salon.
@@ -331,6 +345,13 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     async (fresh: boolean) => {
       if (!api.signedIn) return onSessionEnded();
       const request = ++latestLoad.current;
+      if (fresh && (tab === 'upcoming' || tab === 'past')) {
+        // A cancellation can move a visit between tabs. An older in-flight
+        // response must not restore the other tab's snapshot either.
+        const other = tab === 'upcoming' ? 'past' : 'upcoming';
+        cache.current.delete(other);
+        reading.current.delete(other);
+      }
       const saved = cache.current.get(tab);
       let read = reading.current.get(tab);
       if (!read && !fresh && saved && saved.until > Date.now() && saved.version === version) {
@@ -382,6 +403,76 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     };
   }, [load, visible, profileOverview]);
 
+  const lastEnd = useRef(0);
+  useEffect(() => {
+    if (!visible || open || loading || panel?.tab !== 'upcoming') return;
+    // The server keeps an ongoing visit in upcoming until its end. Handle
+    // delayed responses too, without looping if the device clock is ahead.
+    let next = Infinity;
+    for (const visit of panel.items) {
+      const end = Date.parse(visit.end);
+      if (end > lastEnd.current && end < next) next = end;
+    }
+    if (!Number.isFinite(next)) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule() {
+      const delay = next - Date.now();
+      if (delay > 0) {
+        timer = setTimeout(schedule, Math.min(delay, 2_147_483_647));
+        return;
+      }
+      lastEnd.current = Date.now();
+      void load(true);
+    }
+    schedule();
+    return () => clearTimeout(timer);
+  }, [visible, open, loading, panel, load]);
+
+  // The wallet is a page of its own inside the profile, with a way back.
+  const wallet = profile && !profileOverview && (tab === 'bonuses' || tab === 'vouchers') && tab;
+  const closeWallet = useCallback(() => {
+    setProfileOverview(true);
+    setTab('bonuses');
+    setError(null);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, []);
+  useEffect(() => {
+    if (!wallet || !visible || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeWallet();
+      return true;
+    });
+    return () => sub.remove();
+  }, [wallet, visible, closeWallet]);
+  // The salon may take the money while the client looks at the wallet.
+  const waitingOrders = visible && panel?.tab === 'vouchers' ? (panel.orders?.length ?? 0) : 0;
+  useEffect(() => {
+    if (!waitingOrders) return;
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'background') return;
+      void withNetworkTimeout(api.vouchers())
+        .then((list) => {
+          if ((list.orders?.length ?? 0) !== waitingOrders) void load(true);
+        })
+        .catch(() => {
+          if (!api.signedIn) onSessionEnded();
+        });
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [api, waitingOrders, load, onSessionEnded]);
+  const voucherAdded = useCallback((voucher: ClientVoucher) => {
+    // An answer still on its way was read before the voucher was added.
+    latestLoad.current++;
+    setLoading(false);
+    reading.current.delete('vouchers');
+    cache.current.delete('vouchers');
+    setData((current) =>
+      current?.tab === 'vouchers'
+        ? { ...current, items: [voucher, ...current.items.filter((v) => v.id !== voucher.id)] }
+        : current,
+    );
+  }, []);
+
   function selectTab(next: Tab) {
     if (tab === next && !profileOverview) return;
     setProfileOverview(false);
@@ -390,6 +481,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     setVisitLimit(visitsPerPage);
     setError(null);
     setTab(next);
+    if (profileOverview && next === 'bonuses') scroll.current?.scrollTo({ y: 0, animated: false });
   }
 
   const tabs = profile ? profileTabs : visitTabs;
@@ -473,24 +565,41 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       }}
     />
   );
-  const heading = (
+  const heading = wallet ? (
+    <>
+      <View style={{ alignItems: 'flex-start', marginLeft: -8, marginBottom: -12 }}>
+        <Button
+          kind="link"
+          label={`‹ ${t.visits.profile}`}
+          a11yLabel={t.visits.profile}
+          onPress={closeWallet}
+        />
+      </View>
+      <Heading>{t.bonuses.tab}</Heading>
+      <WalletTabs locale={locale} label={t.bonuses.tab} selected={wallet} onSelect={selectTab} />
+    </>
+  ) : (
     <>
       <View style={profile ? styles.profileHeader : styles.header}>
         <Heading>
           {profileOverview
             ? t.visits.profile
-            : tab === 'bonuses'
-              ? t.bonuses.tab
-              : tab === 'favorites'
-                ? t.favorites.tab
-                : t.visits.title}
+            : tab === 'favorites'
+              ? t.favorites.tab
+              : t.visits.title}
         </Heading>
         {profile ? (
           <ProfileCard api={api} email={props.person.email} onSessionEnded={onSessionEnded} />
         ) : null}
       </View>
       <View
-        style={profile ? (large ? styles.stack : styles.tiles) : styles.tabs}
+        style={
+          profile
+            ? large
+              ? styles.stack
+              : styles.tiles
+            : [styles.tabs, large && { flexDirection: 'column' }]
+        }
         accessibilityRole="tablist"
       >
         {tabs.map((s) => {
@@ -500,6 +609,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             past: visitCopy[locale].pastTab,
             orders: visitCopy[locale].ordersTab,
             bonuses: t.bonuses.tab,
+            vouchers: t.bonuses.tab,
             favorites: t.favorites.tab,
           }[s];
           const tile = s === 'bonuses' || s === 'favorites';
@@ -522,10 +632,16 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                 <>
                   <ProfileIcon name={s} />
                   <Text style={styles.tileTitle}>{label}</Text>
-                  <Text style={styles.subtitle}>{profileWords[locale][s]}</Text>
+                  <Text style={styles.subtitle}>
+                    {s === 'bonuses'
+                      ? walletWords[locale].subtitle
+                      : profileWords[locale].favorites}
+                  </Text>
                 </>
               ) : (
-                <Text style={[styles.tabText, selected && styles.tabTextActive]}>{label}</Text>
+                <Text style={[styles.tabText, large && wrapText, selected && styles.tabTextActive]}>
+                  {label}
+                </Text>
               )}
             </Pressable>
           );
@@ -550,7 +666,26 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       ) : null}
       {!profileOverview && !error && !panel ? <LoadingCards label={t.loading} /> : null}
       {panel?.tab === 'bonuses' ? (
-        <BonusesView t={t} locale={locale} items={panel.items} onBook={props.onBook} />
+        <BonusesView
+          t={t}
+          locale={locale}
+          items={panel.items}
+          onBook={props.onBook}
+          birthday={{ api, person: props.person }}
+        />
+      ) : null}
+      {panel?.tab === 'vouchers' ? (
+        <VouchersView
+          api={api}
+          t={t}
+          locale={locale}
+          items={panel.items}
+          orders={panel.orders}
+          onOrder={props.onVoucherOrder}
+          onBuy={props.onBuyVoucher}
+          onAdded={voucherAdded}
+          onSessionEnded={onSessionEnded}
+        />
       ) : null}
       {panel?.tab === 'favorites' ? (
         <FavoritesView
@@ -581,9 +716,19 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                   setVisitLimit(visitsPerPage);
                 }
               }}
-              style={[styles.salonChip, selectedSalon === s.slug && { borderColor: colors.ink }]}
+              style={[
+                styles.salonChip,
+                large && { minHeight: 44, borderRadius: 16 },
+                selectedSalon === s.slug && { borderColor: colors.ink },
+              ]}
             >
-              <Text style={[styles.tabText, selectedSalon === s.slug && styles.tabTextActive]}>
+              <Text
+                style={[
+                  styles.tabText,
+                  large && wrapText,
+                  selectedSalon === s.slug && styles.tabTextActive,
+                ]}
+              >
                 {s.name}
               </Text>
             </Pressable>
@@ -592,7 +737,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       ) : null}
       {panel?.tab === 'upcoming' && panel.waitlist.length > 0 ? (
         <>
-          <Text role="heading" aria-level={2} style={styles.day}>
+          <Text role="heading" aria-level={2} style={[styles.day, large && wrapText]}>
             {t.waitlist.title}
           </Text>
           {panel.waitlist.map((entry) => {
@@ -619,13 +764,18 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                 }
               >
                 <Card>
-                  <Text style={styles.service}>{entry.serviceName}</Text>
-                  <Text style={styles.muted}>
+                  <Text style={[styles.service, large && wrapText]}>{entry.serviceName}</Text>
+                  <Text style={[styles.muted, large && styles.largeDetail]}>
                     {day} · {windowLabel(entry, locale)} · {entry.staffName ?? t.waitlist.any}
                   </Text>
-                  <Text style={styles.salon}>{entry.salon.name}</Text>
+                  <Text style={[styles.salon, large && wrapText]}>{entry.salon.name}</Text>
                   {entry.status !== 'offered' && (
-                    <Text style={entry.status === 'notified' ? styles.notified : styles.muted}>
+                    <Text
+                      style={[
+                        entry.status === 'notified' ? styles.notified : styles.muted,
+                        large && styles.largeDetail,
+                      ]}
+                    >
                       {entry.status === 'notified' ? t.waitlist.notified : t.waitlist.waiting}
                     </Text>
                   )}
@@ -657,7 +807,9 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                     />
                   )}
                   {entry.autoBook ? (
-                    <Text style={styles.muted}>{t.waitlist.autoStatus}</Text>
+                    <Text style={[styles.muted, large && styles.largeDetail]}>
+                      {t.waitlist.autoStatus}
+                    </Text>
                   ) : null}
                   <View style={styles.waitActions}>
                     {entry.status === 'notified' ? (
@@ -706,7 +858,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       ) : null}
       {panel?.tab === 'upcoming' && panel.mine.length > 0 ? (
         <View role="region" aria-label={visitLabels[locale].again} style={{ gap: 8 }}>
-          <Text role="heading" aria-level={2} style={styles.service}>
+          <Text role="heading" aria-level={2} style={[styles.service, large && wrapText]}>
             {visitLabels[locale].again}
           </Text>
           <ScrollView horizontal contentContainerStyle={{ gap: 10 }}>
@@ -728,8 +880,8 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                 <View style={styles.circle}>
                   <Text style={styles.time}>{Array.from(f.staffName.trim())[0]}</Text>
                 </View>
-                <Text style={styles.name}>{f.staffName}</Text>
-                {f.showSalon && <Text style={styles.name}>{f.salonName}</Text>}
+                <Text style={[styles.name, large && wrapText]}>{f.staffName}</Text>
+                {f.showSalon && <Text style={[styles.name, large && wrapText]}>{f.salonName}</Text>}
               </Pressable>
             ))}
           </ScrollView>
@@ -758,16 +910,19 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         </View>
       ) : null}
       {profile && (
-        <ProfileSettings
-          api={api}
-          t={t}
-          locale={locale}
-          onLocale={props.onLocale}
-          onSignOut={props.onSignOut}
-          onSessionEnded={onSessionEnded}
-          busy={busy}
-          runAction={runAction}
-        />
+        // Kept while the wallet is open: coming back must not read the account again.
+        <View style={wallet ? { display: 'none' } : undefined}>
+          <ProfileSettings
+            api={api}
+            t={t}
+            locale={locale}
+            onLocale={props.onLocale}
+            onSignOut={props.onSignOut}
+            onSessionEnded={onSessionEnded}
+            busy={busy}
+            runAction={runAction}
+          />
+        </View>
       )}
     </>
   );
@@ -857,6 +1012,7 @@ const OrderCard = memo(function OrderCard({
   t: Dictionary;
   locale: Locale;
 }) {
+  const large = useLargeText();
   const tracking = trackingLink(order.carrier, order.trackingNumber);
   const carrier =
     order.carrier === 'other'
@@ -868,7 +1024,7 @@ const OrderCard = memo(function OrderCard({
           : order.carrier?.toUpperCase();
   return (
     <Card>
-      <Text style={styles.service}>
+      <Text style={[styles.service, large && wrapText]}>
         {order.items.map((item) => item.name + ' × ' + item.quantity).join(', ')}
       </Text>
       <Text>
@@ -943,15 +1099,18 @@ function SummaryCard({
   t: Dictionary;
   locale: Locale;
 }) {
+  const large = useLargeText();
   const lines = visitSummaryLines(summary, t.visits, locale);
   return (
     <View role="region" aria-label={t.visits.summaryTitle}>
       <Card>
-        <Text role="heading" aria-level={2} style={styles.service}>
+        <Text role="heading" aria-level={2} style={[styles.service, large && wrapText]}>
           {t.visits.summaryTitle}
         </Text>
-        <Text style={styles.muted}>{lines.visits}</Text>
-        {lines.spent ? <Text style={styles.muted}>{lines.spent}</Text> : null}
+        <Text style={[styles.muted, large && styles.largeDetail]}>{lines.visits}</Text>
+        {lines.spent ? (
+          <Text style={[styles.muted, large && styles.largeDetail]}>{lines.spent}</Text>
+        ) : null}
       </Card>
     </View>
   );
@@ -1001,18 +1160,21 @@ export const VisitCard = memo(function VisitCard({
           .filter(Boolean)
           .join('. ')}
         onPress={() => onOpen(visit)}
-        style={({ pressed }) => [styles.row, !large && { flex: 1 }, pressed && { opacity: 0.7 }]}
+        style={({ pressed }) => [
+          large ? styles.largeRow : [styles.row, { flex: 1 }],
+          pressed && { opacity: 0.7 },
+        ]}
       >
-        <View style={{ alignItems: 'center', maxWidth: '30%' }}>
+        <View style={large ? styles.largeDate : { alignItems: 'center', maxWidth: '30%' }}>
           <Text style={styles.time}>{month ? date.getUTCDate() : '—'}</Text>
-          <Text style={styles.name}>{month}</Text>
+          <Text style={[styles.name, large && wrapText]}>{month}</Text>
         </View>
-        <View style={{ flex: 1, gap: 3, alignItems: 'flex-start' }}>
-          <Text style={styles.lineTitle}>
+        <View style={[{ gap: 3, alignItems: 'flex-start' }, !large && { flex: 1 }]}>
+          <Text style={[styles.lineTitle, large && wrapText]}>
             {!past && visit.time + ' · '}
             {visit.service.name}
           </Text>
-          <Text style={styles.lineDetail}>
+          <Text style={[styles.lineDetail, large && wrapText]}>
             {visit.staff.displayName} · {visit.salon.name}
           </Text>
           {status && (
@@ -1020,6 +1182,7 @@ export const VisitCard = memo(function VisitCard({
               nativeID={statusId}
               style={[
                 styles.badge,
+                large && { borderRadius: 12, overflow: 'visible', ...wrapText },
                 (visit.status === 'cancelled' || visit.status === 'no_show') && styles.badgeOff,
               ]}
             >
@@ -1028,7 +1191,7 @@ export const VisitCard = memo(function VisitCard({
           )}
         </View>
         {!again && (
-          <Text aria-hidden style={styles.muted}>
+          <Text aria-hidden style={large ? styles.largeArrow : styles.muted}>
             ›
           </Text>
         )}
@@ -1046,7 +1209,7 @@ export const VisitCard = memo(function VisitCard({
             })
           }
         >
-          <Text style={styles.repeatLabel}>{t.visits.repeat}</Text>
+          <Text style={[styles.repeatLabel, large && wrapText]}>{t.visits.repeat}</Text>
         </Pressable>
       )}
     </View>
@@ -1093,6 +1256,8 @@ const styles = StyleSheet.create({
   screen: { padding: 20, gap: 16 },
   stack: { gap: 16 },
   header: { gap: 4 },
+  largeDetail: { ...wrapText, lineHeight: 26 },
+  largeArrow: { position: 'absolute', right: 0, top: 4, color: colors.muted },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   tabs: {
     flexWrap: 'wrap',
@@ -1162,6 +1327,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     gap: 8,
   },
+  largeRow: { gap: 6, minHeight: 44 },
+  largeDate: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   row: { flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 44 },
   lineTitle: { fontSize: 15, fontWeight: '700', color: colors.ink, maxWidth: '100%' },
   lineDetail: { fontSize: 13, color: colors.muted, maxWidth: '100%' },

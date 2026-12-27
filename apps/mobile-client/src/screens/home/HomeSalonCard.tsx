@@ -111,7 +111,7 @@ export function HomeSalonCard(props: {
           )}
         </View>
         <View style={[styles.title, large && { flexDirection: 'column', alignItems: 'stretch' }]}>
-          <Text nativeID={nameId} style={[styles.name, large && { flex: 0 }]}>
+          <Text nativeID={nameId} style={[styles.name, large && { flex: 0, width: '100%' }]}>
             {salon.name}
           </Text>
           {!!score && variant !== 'ranked' && (
@@ -149,7 +149,7 @@ export function HomeSalonCard(props: {
           onPress={props.onFavorite}
           style={styles.heart}
         >
-          <Text aria-hidden style={styles.heartText}>
+          <Text aria-hidden style={[styles.heartText, large && { fontSize: 16 }]}>
             {props.saved ? '♥' : '♡'}
           </Text>
         </Pressable>
@@ -197,6 +197,8 @@ const styles = StyleSheet.create({
     margin: 10,
     marginRight: 64,
     maxWidth: '70%',
+    minHeight: 44,
+    justifyContent: 'center',
   },
   badgeText: { fontWeight: '600', color: colors.ink, fontSize: 12 },
   heart: {

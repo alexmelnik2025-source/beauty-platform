@@ -77,6 +77,7 @@ for (const locale of LOCALES)
           awaitingApproval: true,
           awaitingApprovalHours: 2,
           lowStock: true,
+          shopOrders: true,
           syncFailure: false,
           monthlySummary: true,
           masterStatement: true,

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
-import { openBusinessMenu, serveApp } from './mobile-app';
+import { openBusinessMenu, openDay, serveApp } from './mobile-app';
 
 const path = '**/v1/organizations/org/locations/salon';
 const salon = {
@@ -77,7 +77,7 @@ test('reopening settings reuses salon data and photos; saving writes the edited 
     photos++;
     return route.fulfill({ json: [] });
   });
-  await page.goto(app.url);
+  await openDay(page, () => page.goto(app.url));
   // The day dashboard also reads this endpoint. Start the count in the More menu.
   await page.getByRole('tab', { name: pl.navigation.more, exact: true }).click();
   await expect(button(page, pl.navigation.settings)).toBeVisible();
@@ -155,7 +155,7 @@ test('a late photo response from a closed section cannot replace the next visit'
 
 test('leaving before salon data arrives starts a fresh read on return', async ({ page }) => {
   await page.route(path, (route) => route.fulfill({ json: salon }));
-  await page.goto(app.url);
+  await openDay(page, () => page.goto(app.url));
   await page.getByRole('tab', { name: pl.navigation.more, exact: true }).click();
   const open = button(page, pl.navigation.settings);
   await expect(open).toBeVisible();

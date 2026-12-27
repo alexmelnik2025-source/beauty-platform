@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 import { openBusinessMenu } from './mobile-app';
+import { expectHours, setHours } from './schedule-form';
 
 const url = useAuditPreview();
 test.use({ viewport: { width: 320, height: 760 }, isMobile: true, locale: 'pl-PL' });
@@ -34,15 +35,14 @@ test('reuses the schedule on return and reloads only the saved week', async ({ p
   for (let i = 0; i < 3; i++) {
     await button('Anna').click();
     await expect(button(pl.staffProfile.edit)).toBeVisible();
-    await expect(page.getByText(s.noTimeOff, { exact: true })).toBeVisible();
-    await expect(button(s.editWeek)).toBeVisible();
+    await expect(button(s.absence)).toBeVisible();
+    await expect(button(s.saveWeek)).toBeVisible();
     if (i === 1) {
-      await button(s.editWeek).click();
-      await page.getByRole('textbox', { name: 'wtorek' }).pressSequentially('9-17');
+      await setHours(page, 'wtorek', '09:00', '17:00');
       await button(s.saveWeek).click();
       await expect(page.getByText(s.weekSaved)).toBeVisible();
     }
-    if (i === 2) await expect(page.getByText('09:00–17:00')).toBeVisible();
+    if (i === 2) await expectHours(page, 'wtorek', '09:00', '17:00');
     await button(s.back).click();
   }
   await expect(button('Anna')).toBeVisible();

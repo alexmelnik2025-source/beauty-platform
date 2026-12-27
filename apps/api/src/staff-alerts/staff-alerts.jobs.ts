@@ -1,10 +1,12 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { NotificationData } from '../common/system.responses';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import type { Prisma, StaffAlertSettings } from '../generated/prisma/client';
+import { Prisma, type StaffAlertSettings } from '../generated/prisma/client';
+import { staffSettles, type SettlementRules } from '../reports/settlement-mode';
 import { HALF_HOUR, pendingShifts } from '../reports/shift-reminders';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
+import { alertMembership } from './alert-membership';
 import type { AlertType } from './alert-push';
 import {
   dueMonth,
@@ -15,6 +17,7 @@ import {
   summaryOf,
   type MonthlyMailPayload,
 } from './monthly';
+import { openVisitWhere } from './open-visits';
 import { alertSwitches } from './staff-alerts.service';
 import { STAFF_SYNC_FAILED, type SyncFailedPayload } from './sync-failed-mail';
 
@@ -109,13 +112,14 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
         organizationId: true,
         timezone: true,
         staffAlertSettings: true,
-        controlledAccounting: true,
+        settlementMode: true,
+        countCash: true,
       },
     });
     let made = 0;
     for (const location of locations) {
       const on = alertSwitches(location.staffAlertSettings);
-      if (location.controlledAccounting) made += await this.settlementReminders(location, now);
+      if (staffSettles(location)) made += await this.settlementReminders(location, now);
       if (on.morningSummary) made += await this.morningSummary(location, now);
       if (on.unclosedVisits) made += await this.unclosedVisits(location, now);
       if (on.awaitingApproval) {
@@ -133,10 +137,7 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
     return made;
   }
 
-  private async settlementReminders(
-    location: SalonLocation & { controlledAccounting: boolean },
-    now: Date,
-  ) {
+  private async settlementReminders(location: SalonLocation & SettlementRules, now: Date) {
     const { id: locationId, organizationId, timezone } = location;
     const local = instantToLocal(+now, timezone);
     const morning = this.dueDay(timezone, now, 8 * 60, EVERY_MS / 60000);
@@ -224,7 +225,7 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
             userId: { not: null },
             user: {
               memberships: {
-                some: { organizationId: location.organizationId, status: 'active' },
+                some: alertMembership(location.organizationId, location.id),
               },
             },
           },
@@ -344,7 +345,9 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
             staffName: name,
             visits: count,
           })),
-          newClients: own.filter((v) => v.customerId && firstTimers.has(v.customerId)).length,
+          newClients: new Set(
+            own.map((v) => v.customerId).filter((id) => id && firstTimers.has(id)),
+          ).size,
           wishes,
         },
         ...(products.size
@@ -365,16 +368,14 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
   // ── AU-C2: visits not closed, 22:00 ─────────
 
   /**
-   * A visit is closed when it is paid («Opłacono»), marked «Nie przyszedł» or cancelled. At 22:00
-   * the visits of the day that have started and are none of these are listed; nothing changes
-   * on its own (money rules stay with the people).
+   * At 22:00 the visits of the day that are still open (`openVisitWhere`) are listed; nothing
+   * changes on its own (money rules stay with the people).
    */
   async unclosedVisits(location: SalonLocation, now: Date): Promise<number> {
     const date = this.dueDay(location.timezone, now, UNCLOSED_MINUTE, UNCLOSED_LATEST);
     if (!date) return 0;
     const visits = await this.dayVisits(location, date, {
-      startAt: { lte: now },
-      OR: [{ status: 'confirmed' }, { status: 'completed', paidAt: null }],
+      ...openVisitWhere(now),
     });
     if (visits.length === 0) return 0;
     const time = instantToLocal(now.getTime(), location.timezone).time;
@@ -453,7 +454,8 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
   /**
    * After 2 renewals from Base in a row that failed (by schedule or «Synchronizuj teraz»), the
    * owners get a feed row, a push and an e-mail — once per run of failures: the key is the first
-   * failed renewal after the last good one.
+   * failed renewal after the last good one. A renewal that only skipped products saved for another
+   * market (OTHER_MARKET) reached Base and renewed the rest: the Base card says so, not an alert.
    */
   async syncFailure(location: SalonLocation, now: Date): Promise<number> {
     const integrations = await this.prisma.shopIntegration.findMany({
@@ -467,7 +469,11 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
         trigger: { in: ['schedule', 'manual'] },
       };
       const lastGood = await this.prisma.shopSyncRun.findFirst({
-        where: { ...renewal, finishedAt: { not: null }, errorCode: null },
+        where: {
+          ...renewal,
+          finishedAt: { not: null },
+          OR: [{ errorCode: null }, { errorCode: 'OTHER_MARKET' }],
+        },
         orderBy: { startedAt: 'desc' },
         select: { startedAt: true },
       });
@@ -538,10 +544,15 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
    * tell about the same product.
    */
   async lowStock(locationIds: string[], now: Date): Promise<number> {
+    // The shop holds units for visits, pickups and deliveries. Use the same free
+    // quantity to arm, claim and display the alert, including after a hold is released.
+    const free = Prisma.sql`GREATEST(0, product.stock_quantity - COALESCE(
+      (SELECT SUM(h.quantity) FROM stock_hold h WHERE h.product_id = product.id), 0
+    ))::int`;
     await this.prisma.$executeRaw`
       UPDATE product SET low_stock_notified_at = NULL
       FROM location l WHERE product.location_id = l.id AND low_stock_notified_at IS NOT NULL
-        AND (COALESCE(low_stock_at, l.shop_low_stock_at) IS NULL OR stock_quantity IS NULL OR stock_quantity > COALESCE(low_stock_at, l.shop_low_stock_at))`;
+        AND (COALESCE(low_stock_at, l.shop_low_stock_at) IS NULL OR stock_quantity IS NULL OR ${free} > COALESCE(low_stock_at, l.shop_low_stock_at))`;
     if (locationIds.length === 0) return 0;
     const locations = await this.prisma.location.findMany({
       where: { id: { in: locationIds } },
@@ -556,8 +567,8 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
           UPDATE product SET low_stock_notified_at = ${now}
           FROM location l WHERE product.location_id = l.id AND l.id = ${location.id}::uuid
             AND product.active AND low_stock_notified_at IS NULL
-            AND stock_quantity <= COALESCE(low_stock_at, l.shop_low_stock_at)
-          RETURNING product.id, product.name, stock_quantity, COALESCE(low_stock_at, l.shop_low_stock_at) AS low_stock_at`;
+            AND stock_quantity IS NOT NULL AND ${free} <= COALESCE(low_stock_at, l.shop_low_stock_at)
+          RETURNING product.id, product.name, ${free} AS stock_quantity, COALESCE(low_stock_at, l.shop_low_stock_at) AS low_stock_at`;
         if (low.length === 0) return 0;
         const managers = await this.managers(location, tx);
         const local = instantToLocal(now.getTime(), location.timezone);
@@ -672,8 +683,7 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
     if (byUser.size === 0) return rows;
     const active = await this.prisma.membership.findMany({
       where: {
-        organizationId: location.organizationId,
-        status: 'active',
+        ...alertMembership(location.organizationId, location.id),
         userId: { in: [...byUser.keys()] },
       },
       select: { userId: true },

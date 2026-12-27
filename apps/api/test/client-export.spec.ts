@@ -5,6 +5,7 @@ import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
   createOrgWithLocation,
   createTestApp,
+  LOCATION,
   resetState,
   signUp,
   type SignedInUser,
@@ -21,6 +22,7 @@ const SECRET = 'Secret staff note about the client';
 interface Salon {
   owner: SignedInUser;
   orgId: string;
+  locationId: string;
   base: string;
   serviceId: string;
   staffId: string;
@@ -50,6 +52,14 @@ beforeEach(async () => {
 async function setupSalon(ownerEmail: string, name: string): Promise<Salon> {
   const owner = await signUp(ctx, ownerEmail);
   const { orgId, locationId } = await createOrgWithLocation(ctx, owner, name);
+  return setupLocation(owner, orgId, locationId);
+}
+
+async function setupLocation(
+  owner: SignedInUser,
+  orgId: string,
+  locationId: string,
+): Promise<Salon> {
   const base = `/v1/organizations/${orgId}/locations/${locationId}`;
   const service = await ctx
     .http()
@@ -63,7 +73,7 @@ async function setupSalon(ownerEmail: string, name: string): Promise<Salon> {
     .set(owner.auth)
     .send({ displayName: 'Kasia', serviceIds: [service.body.id] })
     .expect(201);
-  return { owner, orgId, base, serviceId: service.body.id, staffId: staff.body.id };
+  return { owner, orgId, locationId, base, serviceId: service.body.id, staffId: staff.body.id };
 }
 
 /** A visit booked by the salon (in two days); returns the visit and the client card. */
@@ -122,6 +132,125 @@ describe('GET /v1/client/export', () => {
     const salon = await setupSalon('owner.export@example.com', 'Gestalt');
     // A salon account is not a client session.
     await ctx.http().get('/v1/client/export').set(salon.owner.auth).expect(401);
+  });
+
+  it('limits repeated exports per person across sessions and says when to retry', async () => {
+    const sessions = [await signIn(ANNA), await signIn(ANNA)];
+    const statuses: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const res = await ctx
+        .http()
+        .get('/v1/client/export')
+        .set(sessions[i % 2]!);
+      statuses.push(res.status);
+      if (res.status === 429) {
+        expect(res.body.error).toMatchObject({
+          code: 'RATE_LIMITED',
+          message: expect.stringMatching(/try again in [1-9]\d* seconds/i),
+        });
+      }
+    }
+    expect(statuses).toEqual([...Array(5).fill(200), ...Array(15).fill(429)]);
+    await myData(BOB);
+  });
+
+  it('exports local visits from three locations, keeping each company’s records separate', async () => {
+    const a = await setupSalon('owner.a@example.com', 'First');
+    const branch = await ctx
+      .http()
+      .post(`/v1/organizations/${a.orgId}/locations`)
+      .set(a.owner.auth)
+      .send({ ...LOCATION, name: 'West', timezone: 'Europe/London' })
+      .expect(201);
+    const west = await setupLocation(a.owner, a.orgId, branch.body.id);
+    const b = await setupSalon('owner.b@example.com', 'Second');
+    const startAt = new Date('2025-01-15T23:30:00Z');
+    const endAt = new Date('2025-01-16T00:00:00Z');
+    const cards = new Map<string, string>();
+    for (const salon of [a, west, b]) {
+      const { id, customerId } = await book(salon, ANNA, 'Anna');
+      cards.set(salon.orgId, customerId);
+      const { locationId, staffId } = salon;
+      await ctx.prisma.appointment.update({
+        where: { id },
+        data: {
+          startAt,
+          endAt,
+          blockedUntil: endAt,
+          status: 'completed',
+          review: { create: { locationId, staffId, rating: 5, text: locationId } },
+        },
+      });
+      await ctx.prisma.consentRecord.create({
+        data: { customerId, type: 'booking_terms', version: locationId, granted: true },
+      });
+      await ctx.prisma.shopOrder.createMany({
+        data: [ANNA, BOB].map((email) => ({
+          locationId,
+          email,
+          name: email,
+          phone: '+48600100200',
+          pickupAt: startAt,
+          tokenHash: locationId + email,
+          currency: 'PLN',
+          locale: 'pl' as const,
+          shippingGrosze: 0,
+          totalGrosze: 1000,
+        })),
+      });
+    }
+    for (const [organizationId, customerId] of cards) {
+      await ctx.prisma.loyaltyProgram.create({
+        data: { organizationId, accounts: { create: { customerId, balance: 500 } } },
+      });
+    }
+    const customerId = cards.get(b.orgId)!;
+    const url = `/v1/organizations/${b.orgId}/customers/${customerId}`;
+    const before = await ctx.prisma.customer.findUniqueOrThrow({ where: { id: customerId } });
+    await ctx.http().get(`${url}/export`).set(a.owner.auth).expect(404);
+    await ctx
+      .http()
+      .post(`${url}/anonymize`)
+      .set(a.owner.auth)
+      .send({ version: before.version })
+      .expect(404);
+    expect(await ctx.prisma.customer.findUnique({ where: { id: customerId } })).toEqual(before);
+
+    const data = await myData(ANNA);
+    expect(data.salons).toHaveLength(2);
+    expect(data.orders.map((o) => o.salon).sort()).toEqual([
+      'First Centrum',
+      'Second Centrum',
+      'West',
+    ]);
+    expect(JSON.stringify(data)).not.toContain(BOB);
+    for (const salon of data.salons) {
+      const locations =
+        salon.company === 'First' ? [a.locationId, west.locationId] : [b.locationId];
+      expect(salon.consents.map((c) => c.version).sort()).toEqual(locations.sort());
+      expect(salon.loyalty).toMatchObject([{ balance: 5 }]);
+      expect(salon.visits.map((v) => v.review?.text).sort()).toEqual(locations);
+      for (const visit of salon.visits) {
+        expect
+          .soft(visit)
+          .toMatchObject(
+            visit.salon === 'West'
+              ? { date: '2025-01-15', time: '23:30', timezone: 'Europe/London' }
+              : { date: '2025-01-16', time: '00:30', timezone: TZ },
+          );
+      }
+    }
+    await ctx
+      .http()
+      .post(`${url}/anonymize`)
+      .set(b.owner.auth)
+      .send({ version: before.version })
+      .expect(200);
+    const after = await myData(ANNA);
+    expect(after.salons.map((s) => s.company)).toEqual(['First']);
+    expect(after.salons[0]?.visits).toHaveLength(2);
+    expect(after.orders.map((o) => o.salon).sort()).toEqual(['First Centrum', 'West']);
+    expect(JSON.stringify(after)).not.toContain(b.locationId);
   });
 
   it('gives the card, visits and loyalty in every salon, without staff notes or other clients', async () => {
@@ -276,6 +405,67 @@ describe('GET /v1/client/export', () => {
     ]);
   });
 
+  it('includes the full history beyond 2,000 entries per collection', async () => {
+    const salon = await setupSalon('owner.export@example.com', 'Gestalt');
+    const { customerId } = await book(salon, ANNA, 'Anna');
+    const { locationId } = await ctx.prisma.staffMember.findUniqueOrThrow({
+      where: { id: salon.staffId },
+    });
+    const { id: programId } = await ctx.prisma.loyaltyProgram.create({
+      data: { organizationId: salon.orgId },
+    });
+    const { id: accountId } = await ctx.prisma.loyaltyAccount.create({
+      data: { customerId, programId, balance: 2001, lifetimeEarned: 2001 },
+    });
+    const days = Array.from({ length: 2001 }, (_, i) => new Date(Date.UTC(2018, 0, i + 1, 12)));
+    await ctx.prisma.loyaltyTransaction.createMany({
+      data: days.map((createdAt, i) => ({
+        accountId,
+        type: 'earn' as const,
+        points: 1,
+        balanceAfter: i + 1,
+        dedupeKey: 'earn-' + i,
+        createdAt,
+      })),
+    });
+    await ctx.prisma.waitlistEntry.createMany({
+      data: days.map((date, i) => ({
+        locationId,
+        serviceId: salon.serviceId,
+        date,
+        name: 'Anna',
+        email: ANNA,
+        status: 'cancelled' as const,
+        tokenHash: String(i).padStart(64, '0'),
+        createdAt: date,
+      })),
+    });
+    await ctx.prisma.appointment.createMany({
+      data: Array.from({ length: 2999 }, (_, i) => {
+        const startAt = new Date(Date.UTC(2015, 0, i + 1, 12));
+        const endAt = new Date(startAt.getTime() + 30 * 60000);
+        return {
+          locationId,
+          serviceId: salon.serviceId,
+          staffId: salon.staffId,
+          customerId,
+          startAt,
+          endAt,
+          blockedUntil: endAt,
+          status: 'completed' as const,
+          source: 'manual' as const,
+          priceGrosze: 8000,
+          durationMinutes: 30,
+          bufferMinutes: 0,
+        };
+      }),
+    });
+    const { salons } = await myData(ANNA);
+    expect.soft(salons[0]?.loyalty[0]?.history).toHaveLength(2001);
+    expect.soft(salons[0]?.visits).toHaveLength(3000);
+    expect(salons[0]?.waitlist).toHaveLength(2001);
+  });
+
   it('is empty for a person no salon knows yet', async () => {
     const data = await myData('new.person@example.com');
     expect(data.salons).toEqual([]);
@@ -377,6 +567,7 @@ describe('GET /v1/client/export', () => {
     ]);
     const inC = data.salons.find((s) => s.salon === 'Cuts Only Centrum')!;
     expect(inC.client).toBeNull();
+    expect(inC.company).toBe('Cuts Only');
     expect(inC.visits).toEqual([]);
     expect(inC.waitlist.map((w) => w.name)).toEqual(['Ania']);
     expect(data.favorites).toEqual([expect.objectContaining({ salon: 'Cuts Only Centrum' })]);

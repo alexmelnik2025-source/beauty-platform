@@ -1,5 +1,7 @@
 import type { Locale } from '../generated/prisma/client';
 import { alertPushMessage, isAlertType } from '../staff-alerts/alert-push';
+import type { NotificationData } from '../common/system.responses';
+import { firstName, personField, pushBody, serviceField } from './push-fit';
 import type { PushMessage } from './push.sender';
 
 const TITLES: Record<Locale, Record<string, string>> = {
@@ -57,46 +59,53 @@ const PUT_ASIDE: Record<Locale, string> = {
   sq: 'Lëri mënjanë',
 };
 
-/** What the notification feed stores in `data` (see NotificationsService). */
-interface FeedData {
-  date?: string;
-  time?: string;
-  serviceName?: string;
-  staffName?: string;
-  customerName?: string | null;
-  products?: string[];
+const UPDATES: Record<Locale, string> = {
+  pl: 'Nowe powiadomienie',
+  uk: 'Нове сповіщення',
+  ru: 'Новое уведомление',
+  en: 'New notification',
+  tr: 'Yeni bildirim',
+  sq: 'Njoftim i ri',
+};
+
+export function pushLocale(locale: Locale): Locale {
+  return Object.hasOwn(TITLES, locale) ? locale : 'pl';
 }
 
 /**
- * The push text for a feed notification, in the user's language. It shows on a lock
- * screen, so it carries what the feed shows and nothing more: no phone, no email.
+ * The push text for a feed notification, in the user's language. It shows on a lock screen, so
+ * of the client it carries the first name only (the feed has the full name): no surname, phone
+ * or email.
  */
 export function pushMessage(
   locale: Locale,
   notification: { type: string; appointmentId: string | null; data: unknown },
 ): PushMessage {
-  // Automation (owner 08.12.2026): the salon's own alerts have their own words.
+  locale = pushLocale(locale);
+  const data = (notification.data ?? {}) as Partial<NotificationData>;
   if (isAlertType(notification.type)) {
-    return alertPushMessage(locale, { ...notification, type: notification.type });
+    const message = alertPushMessage(locale, { ...notification, type: notification.type });
+    message.body ||= message.title;
+    return message;
   }
-  const data = (notification.data ?? {}) as FeedData;
-  const title = TITLES[locale][notification.type] ?? 'GESTALT';
+  const titles = TITLES[locale];
+  const title = Object.hasOwn(titles, notification.type)
+    ? titles[notification.type]!
+    : UPDATES[locale];
   // 2026-10-31 → 31.10
   const day = data.date ? `${data.date.slice(8, 10)}.${data.date.slice(5, 7)}` : '';
   const when = [day, data.time].filter(Boolean).join(' ');
-  const body = [
+  const body = pushBody([
     when,
-    data.customerName,
-    data.serviceName,
-    data.staffName,
-    data.products?.length ? `${PUT_ASIDE[locale]}: ${data.products.join(', ')}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+    firstName(data.customerName),
+    serviceField(data.serviceName),
+    personField(data.staffName),
+    { label: PUT_ASIDE[locale], items: data.products ?? [] },
+  ]);
   const query = data.date ? `?date=${data.date}` : '';
   return {
     title,
-    body,
+    body: body || title,
     url: `/${locale}/app/calendar${query}`,
     tag: notification.appointmentId ?? undefined,
   };

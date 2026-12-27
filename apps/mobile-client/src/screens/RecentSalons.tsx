@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { memo } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Dictionary } from '../i18n';
@@ -16,13 +17,16 @@ export const RecentSalons = memo(function RecentSalons(props: {
 }) {
   const { t } = props;
   const { width, fontScale } = useWindowDimensions();
+  const large = useLargeText();
   if (props.recent.length === 0) return null;
   return (
     <View role="group" aria-label={t.catalog.recent} style={styles.recent}>
       <Text role="heading" aria-level={2} style={styles.recentTitle}>
         {t.catalog.recent}
       </Text>
-      <View style={width <= 390 || fontScale >= 1.3 ? styles.recentColumn : styles.recentRow}>
+      <View
+        style={width <= 390 || fontScale >= 1.3 || large ? styles.recentColumn : styles.recentRow}
+      >
         {props.recent.map((salon) => (
           <RecentLink key={salon.slug} slug={salon.slug} name={salon.name} onOpen={props.onOpen} />
         ))}

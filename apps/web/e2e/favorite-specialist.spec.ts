@@ -227,13 +227,12 @@ test('"Twoi specjaliści" in the client app books the usual specialist in one ta
       .getByRole('button', { name: /^\d{2}:\d{2}$/ })
       .first()
       .click();
+    await app.getByRole('button', { name: 'Pomiń', exact: true }).click();
     const editContact = app.getByRole('button', { name: 'Zmień', exact: true });
     await expect(editContact).toBeVisible();
     await expect(editContact.locator('..').getByText(CLIENT, { exact: true })).toBeVisible();
     await expect(app.getByRole('button', { name: 'Wyślij kod' })).toHaveCount(0);
     await shot(app, '180e-b-client-app-signed-in-details');
-    await app.getByRole('button', { name: 'Dalej', exact: true }).click();
-    await app.getByRole('button', { name: 'Pomiń', exact: true }).click();
     await app.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(app.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     await shot(app, '180e-c-client-app-signed-in-booked');

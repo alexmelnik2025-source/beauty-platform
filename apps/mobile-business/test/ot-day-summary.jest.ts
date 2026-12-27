@@ -1,6 +1,6 @@
 import { expect, it } from '@jest/globals';
 import type { DaySummary } from '../src/api';
-import { salonShare, staffPayments } from '../src/daySummary';
+import { orderReceipts, staffPayments } from '../src/daySummary';
 
 const person = {
   id: 'a',
@@ -42,9 +42,21 @@ it('keeps mixed salon tenders out of staff cards unless all belong to one person
   expect(staffPayments({ ...report, payments, staff: [person] }, person)).toEqual(payments);
 });
 
-it('shows the returned salon share, including zero, only in a location summary', () => {
-  expect(salonShare(report)).toBe(6000);
-  expect(salonShare({ ...report, ownerShareGrosze: 0 })).toBe(0);
-  expect(salonShare({ ...report, scope: 'own', ownerShareGrosze: null })).toBeNull();
-  expect(salonShare({ ...report, scope: 'own' })).toBeNull();
+it('keeps shop orders out of the receipts of specialists', () => {
+  const payments: DaySummary['payments'] = [
+    { method: 'cash', amountGrosze: 6000 },
+    { method: 'other', amountGrosze: 11470 },
+  ];
+  const one = { ...report, staff: [person], payments, totalGrosze: 17470 };
+  expect(orderReceipts(report)).toBe(0);
+  expect(orderReceipts(one)).toBe(11470);
+  expect(staffPayments(one, person)).toEqual([{ method: 'cash', amountGrosze: 6000 }]);
+  // A visit paid another way keeps its own part of the same row.
+  const other: DaySummary['payments'] = [{ method: 'other', amountGrosze: 17470 }];
+  expect(staffPayments({ ...one, payments: other }, person)).toEqual([
+    { method: 'other', amountGrosze: 6000 },
+  ]);
+  const two = { ...report, totalGrosze: 21470 };
+  two.payments = [{ method: 'cash', amountGrosze: 10000 }, payments[1]!];
+  expect(staffPayments(two, person)).toEqual([{ method: 'cash', amountGrosze: 6000 }]);
 });

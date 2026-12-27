@@ -29,6 +29,8 @@ export interface NewVisitPreset {
   customer?: { id: string; name: string; phone: string | null };
   /** Task 223: the time to suggest first ("10:30"), when it is free. */
   time?: string;
+  /** Opened from an empty place in the calendar: the person and time are set, not the service. */
+  slot?: true;
 }
 
 /** Clients waiting for this day, who asked first on top. */

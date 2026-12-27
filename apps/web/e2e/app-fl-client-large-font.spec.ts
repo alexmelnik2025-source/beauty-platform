@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { pl as t } from '../../mobile-client/src/locales/pl';
+import { visitCardWords } from '../../mobile-client/src/screens/visitCardWords';
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { marketSummary, marketWords } from '../../mobile-client/src/screens/marketWords';
 import { recentMarketSalons, salonStock } from './market-fixture';
@@ -134,8 +135,8 @@ test('visit card and details fit at 200%', async ({ page }) => {
   await openClientTab(page, 'visits');
   await doubleText(page.getByRole('heading', { name: t.visits.title, exact: true }));
   await tap(button(page, '10:00 Strzyżenie, Salon AI'));
-  await fits(page.getByText(visit.staff.displayName, { exact: true }));
-  await fits(page.getByText(t.visits.status.confirmed, { exact: true }));
+  await fits(page.getByText('Strzyżenie · Aleksandra Kowalska · 30 min', { exact: true }));
+  await fits(page.getByText(visitCardWords.pl.toPay, { exact: true }));
   await tap(button(page, t.visit.back));
 });
 
@@ -274,6 +275,7 @@ test('catalog, filters, full product name and offers fit at 200%', async ({ page
   await tap(button(page, w.save + ': ' + name));
   await expect(button(page, w.unsave + ': ' + name)).toBeVisible();
   await fits(page.getByText(name, { exact: true }));
+  await tap(button(page, t.shop.all));
   await tap(button(page, w.filters));
   await fits(page.getByText(w.available, { exact: true }));
   await tap(page.getByRole('switch', { name: w.available }));

@@ -67,15 +67,15 @@ for (const width of [320, 390]) {
     const products = page.getByRole('region', { name: 'Produkty do odbioru' });
     await expect(products).toContainText('Szampon × 2');
     await expect(products).toContainText('Olejek');
-    await expect(move).toHaveCSS('border-top-width', '1px');
-
-    await expect(move).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    // The two changes are filled soft buttons; the ways to the salon are outlined.
+    await expect(move).toHaveCSS('border-top-width', '0px');
+    await expect(button('Trasa')).toHaveCSS('border-top-width', '1px');
+    await expect(button('Trasa')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     for (const [label, success, url] of [
-      ['Dodaj do kalendarza', 'Otwarto plik kalendarza.', calendarUrl],
-      ['Jak dojechać', 'Otwarto trasę.', 'https://www.google.com/maps/dir/'],
+      ['Do kalendarza', 'Otwarto plik kalendarza.', calendarUrl],
+      ['Trasa', 'Otwarto trasę.', 'https://www.google.com/maps/dir/'],
     ] as const) {
       const action = button(label);
-      const group = action.locator('..');
       await page.evaluate(() => {
         window.open = () => null;
       });
@@ -87,7 +87,7 @@ for (const width of [320, 390]) {
       } finally {
         await page.mouse.up();
       }
-      await expect(group.getByRole('alert')).toHaveText('Nie udało się otworzyć linku.');
+      await expect(page.getByRole('alert')).toHaveText('Nie udało się otworzyć linku.');
       await page.evaluate(() => {
         window.open = (url) => {
           document.documentElement.dataset.lastOpened = String(url);
@@ -95,8 +95,8 @@ for (const width of [320, 390]) {
         };
       });
       await action.click();
-      await expect(group.getByRole('status')).toHaveText(success);
-      await expect(group.getByRole('alert')).toHaveCount(0);
+      await expect(page.getByRole('status')).toHaveText(success);
+      await expect(page.getByRole('alert')).toHaveCount(0);
       expect(await page.locator('html').getAttribute('data-last-opened')).toContain(url);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     }

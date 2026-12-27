@@ -99,6 +99,38 @@ export function voucherLookupCode(text: string): string | null {
   return /^[a-zA-Z0-9]{4,20}$/.test(compact) ? compact.toUpperCase() : null;
 }
 
+/** The whole code as the server makes it (8 characters); '' while typing, null = not a code. */
+export function typedVoucher(text: string): string | null {
+  const compact = text.replace(/[\s‐‑-]/g, '');
+  if (compact.length < 8) return '';
+  return compact.length === 8 ? voucherLookupCode(compact) : null;
+}
+
+/** Why nothing can be paid with a voucher that exists. */
+export function voucherProblem(status: GiftVoucher['status'], t: Dictionary): string {
+  return {
+    active: '',
+    used: t.checkout.voucherEmpty,
+    expired: t.vouchers.errorExpired,
+    cancelled: t.vouchers.errorCancelled,
+  }[status];
+}
+
+const REFUSED = [
+  'VOUCHER_BALANCE',
+  'VOUCHER_BALANCE_CHANGED',
+  'VOUCHER_EXPIRED',
+  'VOUCHER_CANCELLED',
+];
+
+/** The server did not take the voucher for the visit; nothing was paid. '' for any other error. */
+export function voucherRefusal(error: unknown, t: Dictionary): string {
+  if (!(error instanceof ApiError) || error.status !== 409 || !REFUSED.includes(error.code ?? ''))
+    return '';
+  if (error.code === 'VOUCHER_BALANCE_CHANGED') return t.checkout.voucherChanged;
+  return error.code === 'VOUCHER_BALANCE' ? t.checkout.invalidVoucher : voucherErrorText(error, t);
+}
+
 /** "ABCD-EFGH": easier to read and type; the dash does not matter when the code is checked. */
 export function printedCode(code: string): string {
   return code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
@@ -151,18 +183,28 @@ export interface VoucherPaymentAttempt {
   priorUseIds: ReadonlySet<string>;
 }
 
+const isAttempt = (
+  payment: VisitVoucherPayments['payments'][number],
+  attempt: VoucherPaymentAttempt,
+) =>
+  payment.voucherId === attempt.voucherId &&
+  payment.amountGrosze === attempt.amountGrosze &&
+  !attempt.priorUseIds.has(payment.id);
+
 /** After a lost redemption response, check the visit ledger before accepting another payment. */
 export function hasNewVoucherPayment(
   payments: VisitVoucherPayments,
   attempt: VoucherPaymentAttempt,
 ): boolean {
-  return payments.payments.some(
-    (payment) =>
-      payment.voucherId === attempt.voucherId &&
-      payment.amountGrosze === attempt.amountGrosze &&
-      !payment.undoneDate &&
-      !attempt.priorUseIds.has(payment.id),
-  );
+  return payments.payments.some((p) => !p.undoneDate && isAttempt(p, attempt));
+}
+
+/** The server took it, even if a manager has undone it since: the next one is a new payment. */
+export function isVoucherPaymentListed(
+  payments: VisitVoucherPayments,
+  attempt: VoucherPaymentAttempt,
+): boolean {
+  return payments.payments.some((p) => isAttempt(p, attempt));
 }
 
 function voucherRemainder(toPayGrosze: number | null, paidGrosze: number): number | null {
@@ -197,6 +239,10 @@ export function visitVoucherAmount(toPayGrosze: number | null, paidGrosze: numbe
 export function uncertainVoucherWrite(error: unknown): boolean {
   return (
     !(error instanceof ApiError) ||
+    // The server knows the key: the first request is still running, or it was applied and only its
+    // answer is lost. Neither is a refusal.
+    error.code === 'REQUEST_IN_PROGRESS' ||
+    error.code === 'CONFLICT' ||
     error.status < 400 ||
     error.status === 408 ||
     error.status >= 500
@@ -216,6 +262,45 @@ export function hasCounterPayment(uses: GiftVoucherDetails['uses'], attempt: Cou
       !use.undoneDate &&
       !use.appointmentId &&
       use.amountGrosze === attempt.amountGrosze,
+  );
+}
+
+/**
+ * One unfinished sale or payment and its Idempotency-Key. The key belongs to that operation only:
+ * once the salon's records show it, the next identical one is a new operation with a new key.
+ */
+export interface VoucherAttempt {
+  request: string;
+  key: string;
+  amountGrosze: number;
+  /** Payment: the payments of the voucher before it. */
+  priorIds?: string[];
+  /**
+   * Sale: the newest voucher of the same amount before it, null = there was none. Missing = the
+   * list was not loaded, so only the person can tell.
+   */
+  priorSale?: string | null;
+}
+
+/** The newest voucher of the amount; the list starts with the newest and an amount never changes. */
+export function newestSale(list: GiftVoucherList | null, amountGrosze: number) {
+  return list
+    ? (list.vouchers.find((x) => x.amountGrosze === amountGrosze)?.id ?? null)
+    : undefined;
+}
+
+/** The list shows a voucher the unfinished sale may have made. */
+export function saleListed(list: GiftVoucherList, attempt: VoucherAttempt): boolean {
+  return (
+    attempt.priorSale !== undefined && newestSale(list, attempt.amountGrosze) !== attempt.priorSale
+  );
+}
+
+/** The history shows the unfinished payment, even one a manager has undone since. */
+export function paymentListed(uses: GiftVoucherDetails['uses'], attempt: VoucherAttempt): boolean {
+  const prior = new Set(attempt.priorIds);
+  return uses.some(
+    (use) => !prior.has(use.id) && !use.appointmentId && use.amountGrosze === attempt.amountGrosze,
   );
 }
 

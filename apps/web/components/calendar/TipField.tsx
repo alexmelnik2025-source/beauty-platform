@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { currencyLabel } from '@/lib/time';
 import { useI18n } from '@/lib/i18n';
 import { FieldError } from '../ui';
 
@@ -39,7 +40,16 @@ export function TipField({
   const { t } = useI18n();
   const id = useId();
   const [text, setText] = useState(tipInput(value));
-  useEffect(() => setText(tipInput(value)), [value]);
+  const previousValue = useRef(value);
+  useEffect(() => {
+    const previous = previousValue.current;
+    previousValue.current = value;
+    // Keep an unfinished edit when a refresh or a version conflict brings another tip.
+    setText((current) => {
+      const amount = parseTip(current);
+      return amount === previous || amount === value ? tipInput(value) : current;
+    });
+  }, [value]);
   const parsed = parseTip(text);
   return (
     <form
@@ -52,7 +62,7 @@ export function TipField({
       }}
     >
       <label className="small muted" htmlFor={id}>
-        {t.appointment.tip} ({currency})
+        {t.appointment.tip} ({currencyLabel(currency)})
       </label>
       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
         <input

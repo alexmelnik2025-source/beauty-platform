@@ -5,6 +5,8 @@ import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale, Product, ProductList } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
+import { CounterSaleScreen } from './CounterSaleScreen';
+import { counterSaleWords } from './counterSaleWords';
 import { ShopOrdersScreen } from './ShopOrdersScreen';
 import { reservations } from './ShippingOrderRow';
 import { pickupQuantity } from './pickupQuantity';
@@ -21,11 +23,13 @@ export function MyShopScreen(props: {
   locale: Locale;
   salon: SalonChoice;
   canEdit: boolean;
+  timeZone: string;
+  mayFindClients: boolean;
   onBack: () => void;
 }) {
   const { api, t, salon, onBack } = props;
   const s = t.shop;
-  const [tab, setTab] = useState<'products' | 'shopSettingsTab' | 'orders'>('products');
+  const [tab, setTab] = useState<'products' | 'shopSettingsTab' | 'orders' | 'sale'>('products');
   const [productId, setProductId] = useState<string | null>(null);
   const active = useTabPage(tab !== 'products' || productId !== null);
   const [inventory, setInventory] = useState<ProductList | null>(null);
@@ -67,6 +71,7 @@ export function MyShopScreen(props: {
   );
 
   useEffect(() => {
+    if (tab === 'sale') return;
     if (!active) {
       setProductId(null);
       setTab('products');
@@ -96,7 +101,8 @@ export function MyShopScreen(props: {
 
   // Android's back button closes the screen instead of the app.
   useEffect(() => {
-    if (!active) return;
+    // A sale goes back through its own steps.
+    if (!active || tab === 'sale') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (productId) setProductId(null);
       else if (tab === 'orders') setTab('products');
@@ -107,6 +113,7 @@ export function MyShopScreen(props: {
   }, [active, onBack, tab, productId]);
 
   if (tab === 'orders') return <ShopOrdersScreen {...props} onBack={() => setTab('products')} />;
+  if (tab === 'sale') return <CounterSaleScreen {...props} onBack={() => setTab('products')} />;
   const pending = pickupQuantity(inventory?.reserved);
   const header = (
     <View style={styles.header}>
@@ -122,6 +129,7 @@ export function MyShopScreen(props: {
       ) : (
         <>
           <Heading>{s.title}</Heading>
+          <Button label={counterSaleWords[props.locale].title} onPress={() => setTab('sale')} />
           {tab === 'products' && pending > 0 && (
             <Pressable
               accessibilityRole="button"
@@ -199,9 +207,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pickupLabel: { fontWeight: '700', fontSize: 16, color: colors.ink },
-  tabs: { flexDirection: 'row', padding: 4, borderRadius: 28, backgroundColor: colors.card },
+  tabs: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    padding: 4,
+    borderRadius: 28,
+    backgroundColor: colors.card,
+  },
   tab: {
-    flex: 1,
+    flexGrow: 1,
+    minWidth: '50%',
+    maxWidth: '100%',
     paddingVertical: 6,
     minHeight: 44,
     paddingHorizontal: 4,

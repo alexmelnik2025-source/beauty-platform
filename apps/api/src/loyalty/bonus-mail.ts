@@ -1,3 +1,4 @@
+import { formatMoney } from '../common/currency';
 import type { Locale } from '../generated/prisma/client';
 
 export function bonusReceipt(
@@ -6,9 +7,8 @@ export function bonusReceipt(
   earned: number,
   balance: number,
 ): string {
-  const format = new Intl.NumberFormat(locale, { style: 'currency', currency: 'PLN' });
-  const amount = format.format(earned / 100);
-  const total = format.format(balance / 100);
+  const amount = formatMoney(earned, 'PLN', locale);
+  const total = formatMoney(balance, 'PLN', locale);
   return {
     pl: `Dostałeś ${amount} bonusów w ${salon} (razem: ${total}).`,
     en: `You earned ${amount} in bonuses at ${salon}. Your balance is ${total}.`,

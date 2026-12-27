@@ -1,7 +1,10 @@
 import { publishMarket } from './country-fixture';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { formatPrice } from '../src/booking/booking-templates';
 import { OutboxService } from '../src/booking/outbox.service';
-import { formatMoney } from '../src/common/currency';
+import { CURRENCIES, currencySign, formatMoney } from '../src/common/currency';
+import { localeSchema } from '../src/common/enums.schemas';
+import { bonusReceipt } from '../src/loyalty/bonus-mail';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
   createOrgWithLocation,
@@ -114,12 +117,28 @@ describe('currency of a location', () => {
   });
 
   it('accepts only supported ISO codes', async () => {
-    for (const wrong of ['XYZ', 'eur', 'EURO', '']) {
+    for (const wrong of ['XYZ', 'eur', 'EURO', '', 'JPY', 'KWD']) {
       const res = await setCurrency(wrong, 400);
       expectError(res.body, 'VALIDATION_ERROR');
     }
     const loc = await ctx.http().get(base).set(owner.auth).expect(200);
     expect(loc.body.currency).toBe('PLN');
+  });
+
+  it('refuses a currency change for another salon and leaves its settings intact', async () => {
+    const otherOwner = await signUp(ctx, 'other@example.com');
+    const other = await createOrgWithLocation(ctx, otherOwner, 'Other');
+    await publishMarket(ctx, 'HU', 'HUF', 'Europe/Budapest');
+    const path = `/v1/organizations/${other.orgId}/locations/${other.locationId}`;
+    const before = await ctx.http().get(path).set(otherOwner.auth).expect(200);
+    await ctx
+      .http()
+      .patch(`/v1/organizations/${orgId}/locations/${other.locationId}`)
+      .set(owner.auth)
+      .send({ version: before.body.version, country: 'HU', currency: 'HUF' })
+      .expect(404);
+    const after = await ctx.http().get(path).set(otherOwner.auth).expect(200);
+    expect(after.body).toEqual(before.body);
   });
 
   it('is shown with the prices on the booking page, in the booking steps, calendar and emails', async () => {
@@ -173,11 +192,48 @@ describe('currency of a location', () => {
     expect(email!.text).not.toContain('zł');
   });
 
+  it('keeps every hundredth in booking email prices for all currencies and languages', () => {
+    for (const currency of CURRENCIES) {
+      for (const locale of localeSchema.options) {
+        for (const amount of [1, 45000, 45001, 45050, 45099]) {
+          const price = formatPrice(amount, currency, locale);
+          // Ignore the localized symbol and decimal separator, but require both fractional digits.
+          const expected = (amount / 100).toFixed(2).split('.');
+          expect.soft(price.match(/\d+/g), `${currency} ${locale}: ${price}`).toEqual(expected);
+        }
+      }
+    }
+  });
+
   it('formats amounts in hundredths of any supported currency', () => {
     const plain = (s: string) => s.replace(/\s/g, ' ');
     expect(plain(formatMoney(4500, 'PLN', 'pl-PL'))).toBe('45,00 zł');
     expect(formatMoney(4500, 'EUR', 'en-GB')).toBe('€45.00');
     expect(formatMoney(50000, 'TRY', 'en-GB')).toContain('500.00');
     expect(formatMoney(4500, 'UAH', 'uk-UA')).toContain('45,00');
+  });
+
+  // Owner 26.12: zloty reads "zł" in every interface language, never "PLN".
+  it.each(['pl-PL', 'en-GB', 'uk-UA', 'ru-RU', 'sq-AL', 'tr-TR'])(
+    'writes zloty the Polish way for a %s reader',
+    (tag) => {
+      const plain = (s: string) => s.replace(/\s/g, ' ');
+      expect(plain(formatMoney(4500, 'PLN', tag))).toBe('45,00 zł');
+      expect(plain(formatMoney(3995, 'PLN', tag))).toBe('39,95 zł');
+      expect(plain(formatMoney(1234550, 'PLN', tag))).toBe('12 345,50 zł');
+      expect(formatMoney(3995, 'PLN', tag)).not.toContain('PLN');
+    },
+  );
+
+  it('keeps other currencies in the reader’s format and signs a bare number', () => {
+    const plain = (s: string) => s.replace(/\s/g, ' ');
+    expect(formatMoney(123450, 'EUR', 'en-GB')).toBe('€1,234.50');
+    expect(plain(formatMoney(4500, 'EUR', 'pl-PL'))).toBe('45,00 €');
+    expect(currencySign('PLN')).toBe('zł');
+    expect(currencySign('CZK')).toBe('CZK');
+    expect(bonusReceipt('en', 'Studio', 400, 1250)).toBe(
+      'You earned 4,00\u00a0zł in bonuses at Studio. Your balance is 12,50\u00a0zł.',
+    );
+    expect(bonusReceipt('ru', 'Studio', 400, 1250)).toContain('4,00\u00a0zł бонусами');
   });
 });

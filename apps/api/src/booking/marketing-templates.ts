@@ -1,9 +1,11 @@
 import type { Locale } from '../generated/prisma/client';
+import { LOCALE_TAGS } from './booking-templates';
 import { marketingText } from './rebook-reminder';
 
 const words = {
   pl: {
     greeting: 'Wszystkiego najlepszego!',
+    soon: 'Zbliżają się Twoje urodziny!',
     gift: 'Twój prezent urodzinowy',
     show: 'Pokaż kod podczas wizyty',
     until: 'Ważny do',
@@ -12,6 +14,7 @@ const words = {
   },
   en: {
     greeting: 'Happy birthday!',
+    soon: 'Your birthday is coming up!',
     gift: 'Your birthday discount',
     show: 'Show this code at your visit',
     until: 'Valid through',
@@ -20,6 +23,7 @@ const words = {
   },
   uk: {
     greeting: 'З днем народження!',
+    soon: 'Скоро ваш день народження!',
     gift: 'Ваша святкова знижка',
     show: 'Покажіть код під час візиту',
     until: 'Діє до',
@@ -28,6 +32,7 @@ const words = {
   },
   ru: {
     greeting: 'С днём рождения!',
+    soon: 'Скоро ваш день рождения!',
     gift: 'Ваша праздничная скидка',
     show: 'Покажите код во время визита',
     until: 'Действует до',
@@ -36,6 +41,7 @@ const words = {
   },
   sq: {
     greeting: 'Gëzuar ditëlindjen!',
+    soon: 'Ditëlindja juaj po afron!',
     gift: 'Zbritja juaj e ditëlindjes',
     show: 'Tregojeni kodin gjatë vizitës',
     until: 'Vlen deri më',
@@ -44,6 +50,7 @@ const words = {
   },
   tr: {
     greeting: 'Doğum gününüz kutlu olsun!',
+    soon: 'Doğum gününüz yaklaşıyor!',
     gift: 'Doğum günü indiriminiz',
     show: 'Randevunuzda bu kodu gösterin',
     until: 'Son geçerlilik tarihi',
@@ -56,18 +63,30 @@ export function birthdayCouponName(locale: Locale) {
   return words[locale].gift;
 }
 
+// The inclusive date is already in the salon's calendar. Keep it independent of the server zone.
+function couponDate(locale: Locale, validThrough: string) {
+  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+    timeZone: 'UTC',
+    dateStyle: 'long',
+  })
+    .format(new Date(validThrough))
+    .replace(/\.$/, '');
+}
+
 export function marketingEmail(
   locale: Locale,
   salon: string,
   book: string,
   unsubscribe: string,
-  offer: { percent: number; code: string; validThrough: string } | string | null,
+  /** `early`: the birthday gift goes before the birthday, so it does not say "Happy birthday". */
+  offer: { percent: number; code: string; validThrough: string; early?: boolean } | string | null,
 ) {
-  const { greeting, gift, show, until, missed, invite } = words[locale];
+  const { soon, gift, show, until, missed, invite } = words[locale];
   const birthday = typeof offer === 'object' && offer !== null;
+  const greeting = birthday && offer.early ? soon : words[locale].greeting;
   const title = birthday ? greeting : missed;
   const body = birthday
-    ? `${greeting}\n${gift}: ${offer.percent}%. ${show}: ${offer.code}. ${until}: ${offer.validThrough}.`
+    ? `${greeting}\n${gift}: ${offer.percent}%. ${show}: ${offer.code}. ${until}: ${couponDate(locale, offer.validThrough)}.`
     : offer || invite;
   return { subject: `${salon}: ${title}`, text: marketingText(locale, body, book, unsubscribe) };
 }

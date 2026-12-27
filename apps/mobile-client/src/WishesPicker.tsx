@@ -25,12 +25,14 @@ export function WishesPicker(props: {
   questions: WishQuestions;
   value: VisitWishes;
   booking?: boolean;
+  /** On its own page: the page has the title, and an empty note needs no counter. */
+  page?: boolean;
   onChoice?: (value: VisitWishes) => void;
   invalid?: WishField;
   disabled?: boolean;
   onChange: (value: VisitWishes) => void;
 }) {
-  const { t, questions, value, onChange, onChoice, booking, invalid, disabled } = props;
+  const { t, questions, value, onChange, onChoice, booking, page, invalid, disabled } = props;
   const w = t.wishStep;
   const latest = useRef({ value, onChange, onChoice });
   useLayoutEffect(() => {
@@ -55,7 +57,7 @@ export function WishesPicker(props: {
   const drinks = drinkChoices(questions);
   return (
     <View role="region" style={styles.box} accessibilityLabel={w.title}>
-      {!booking && (
+      {!booking && !page && (
         <Text role="heading" aria-level={3} style={styles.title}>
           {w.title}
         </Text>
@@ -151,9 +153,11 @@ export function WishesPicker(props: {
             multiline
             style={styles.input}
           />
-          <Text style={styles.count}>
-            {(value.note ?? '').length} / {NOTE_MAX}
-          </Text>
+          {page && !value.note ? null : (
+            <Text style={styles.count}>
+              {(value.note ?? '').length} / {NOTE_MAX}
+            </Text>
+          )}
         </View>
       ) : null}
     </View>

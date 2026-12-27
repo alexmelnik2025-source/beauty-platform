@@ -8,6 +8,7 @@ import {
   scaleAuditText,
 } from './audit-business';
 import { serveApp, openBusinessMenu, openBusinessTeamHours } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -293,7 +294,8 @@ test('a lost hand-over response refreshes the sale after the server confirms han
     el.click();
   });
   await expect(section.getByText(pl.products.toHandHanded)).toBeVisible();
-  await expect(button(page, fill(pl.products.removeSaleFor, { name }))).toBeVisible();
   await expect(section.getByRole('alert')).toHaveCount(0);
+  await visitCheckout(page).openProducts();
+  await expect(button(page, fill(pl.products.removeSaleFor, { name }))).toBeVisible();
   expect(writes).toBe(1);
 });

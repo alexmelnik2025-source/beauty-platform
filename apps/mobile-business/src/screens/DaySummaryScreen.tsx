@@ -10,17 +10,15 @@ import {
 } from 'react';
 import {
   BackHandler,
+  Platform,
   type ScrollViewProps,
   type ScrollViewInstance,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import type { Locale } from '../api';
-import { dayTitle } from '../day';
 import { FormScrollView } from '../FormScrollView';
 import { Button, colors, Pressable } from '../ui';
-import { calendarHeaderWords } from './calendarHeaderWords';
 
 type CloseAction = ComponentProps<typeof Button>;
 const CloseContext = createContext<((action: CloseAction | null) => void) | null>(null);
@@ -36,52 +34,83 @@ export function DayCloseButton(props: CloseAction) {
   return display ? null : <Button {...props} />;
 }
 
+// A layer without a size drops its scroll position. Keep it in place, unseen and out of reach.
+export const hiddenLayer = {
+  ...StyleSheet.absoluteFill,
+  opacity: 0,
+  ...(Platform.OS === 'web' && { visibility: 'hidden' }),
+};
+
+/** One step of the day summary. The steps below stay mounted, so Back returns to the same place. */
 export function DaySummaryScreen({
-  date,
-  locale,
+  testID = 'day-summary',
+  back,
+  title,
+  spokenTitle,
+  subtitle,
+  hidden = false,
   onBack,
   children,
   refreshProps,
 }: {
-  date: string;
-  locale: Locale;
+  testID?: string;
+  /** The name of the step below. */
+  back: string;
+  title: string;
+  spokenTitle?: string;
+  subtitle?: string;
+  /** Another step covers this one. */
+  hidden?: boolean;
   onBack: () => void;
   children: ReactNode;
   refreshProps: ScrollViewProps;
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const [action, display] = useState<CloseAction | null>(null);
-  const words = calendarHeaderWords[locale];
+  // The second tap of a double tap must not reach what appears in place of the button.
+  const [guard, setGuard] = useState(false);
   useEffect(() => {
+    if (!guard) return;
+    const timer = setTimeout(() => setGuard(false), 400);
+    return () => clearTimeout(timer);
+  }, [guard]);
+  useEffect(() => {
+    if (hidden) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
       return true;
     });
     return () => subscription.remove();
-  }, [onBack]);
+  }, [onBack, hidden]);
   return (
-    <View style={styles.screen} testID="day-summary-screen">
+    <View
+      style={hidden ? hiddenLayer : styles.screen}
+      aria-hidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+      pointerEvents={hidden ? 'none' : 'auto'}
+      testID={testID + '-screen'}
+    >
       <Pressable
-        testID="day-summary-back"
+        testID={testID + '-back'}
         accessibilityRole="button"
-        accessibilityLabel={words.back}
+        accessibilityLabel={back}
         onPress={onBack}
         style={styles.back}
       >
-        <Text style={styles.link}>‹ {words.back}</Text>
+        <Text style={styles.link}>‹ {back}</Text>
       </Pressable>
       <CloseContext.Provider value={display}>
         <FormScrollView
           ref={scroll}
           {...refreshProps}
-          testID="day-summary-scroll"
+          testID={testID + '-scroll'}
           contentContainerStyle={styles.content}
         >
           <View style={styles.heading}>
-            <Text accessibilityRole="header" style={styles.title}>
-              {words.title}
+            <Text accessibilityRole="header" accessibilityLabel={spokenTitle} style={styles.title}>
+              {title}
             </Text>
-            <Text style={styles.date}>{dayTitle(date, locale)}</Text>
+            {!!subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
           </View>
           {children}
         </FormScrollView>
@@ -91,12 +120,14 @@ export function DaySummaryScreen({
           <Button
             {...action}
             onPress={() => {
+              setGuard(true);
               action.onPress();
               requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
             }}
           />
         </View>
       )}
+      {guard && <View style={styles.guard} />}
     </View>
   );
 }
@@ -109,16 +140,15 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.line,
   },
+  guard: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 96 },
   back: { alignSelf: 'flex-start', paddingHorizontal: 14, minHeight: 44, justifyContent: 'center' },
   link: { fontSize: 16, fontWeight: '600', color: colors.ink },
   content: { padding: 12, paddingBottom: 64, gap: 12 },
-  heading: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
+  heading: { gap: 4 },
+  title: {
+    fontSize: 26,
+    fontWeight: '700',
+    color: colors.ink,
   },
-  title: { fontSize: 26, fontWeight: '700', color: colors.ink, flexShrink: 1 },
-  date: { fontSize: 14, color: colors.muted, flexShrink: 1 },
+  subtitle: { fontSize: 15, color: colors.muted },
 });

@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { memo, useCallback, useEffect, useId, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -172,6 +173,7 @@ export function CatalogScreen(props: {
   initialBestRated?: boolean;
 }) {
   const { api, t, locale } = props;
+  const large = useLargeText();
   // Task 192: several languages at once (any of them), remembered on the device; null until read.
   const [sheetOpen, setSheetOpen] = useState(false);
   const [languages, setLanguages] = useState<SpokenLanguage[] | null>(null);
@@ -311,7 +313,7 @@ export function CatalogScreen(props: {
     [onOpen, request],
   );
   const selectView = (next: 'map' | 'list') => {
-    leaveLocationLookup();
+    if (locationFailed) leaveLocationLookup();
     setView(next);
   };
   const showResults = !typing && locationState === 'idle';
@@ -366,7 +368,7 @@ export function CatalogScreen(props: {
               <Button kind="link" label={t.salon.back} onPress={props.onBack} />
             </View>
             <Heading>{t.catalog.title}</Heading>
-            <View style={styles.searchRow}>
+            <View style={large ? styles.largeSearch : styles.searchRow}>
               <TextInput
                 ref={searchField}
                 accessibilityLabel={t.catalog.search}
@@ -386,7 +388,7 @@ export function CatalogScreen(props: {
                   leaveLocationLookup();
                   submit();
                 }}
-                style={styles.input}
+                style={[styles.input, large && { flex: 0, alignSelf: 'stretch', minHeight: 64 }]}
               />
               <Pressable
                 testID="catalog-filters"
@@ -484,9 +486,9 @@ export function CatalogScreen(props: {
         }
         ListFooterComponent={
           <View style={styles.group}>
-            {!locationFailed && (busy || typing) ? (
+            {!locationFailed && (busy || typing || locating) ? (
               <ActivityIndicator
-                accessibilityLabel={t.loading}
+                accessibilityLabel={locating ? t.catalog.locating : t.loading}
                 style={{ marginTop: 16 }}
                 color={colors.ink}
               />
@@ -691,6 +693,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
+  largeSearch: { alignItems: 'flex-end', gap: 8 },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   filterButton: {
     width: 48,

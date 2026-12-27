@@ -18,13 +18,6 @@ const base: Notice = {
   createdAt: '2026-12-08T08:30:00Z',
   data: { locationId: 'salon', date: '2026-12-08', time: '09:30' },
 };
-const visit = {
-  appointmentId: 'visit',
-  time: '11:15',
-  customerName: 'Ewa',
-  serviceName: 'Strzyżenie',
-  staffName: 'Anna',
-};
 const cases: {
   type: string;
   data: Partial<Notice['data']>;
@@ -49,11 +42,44 @@ const cases: {
     target: { screen: 'day', date: base.data.date },
   },
   {
-    type: 'visits.unclosed',
-    data: { visits: [visit] },
-    title: 'unclosed',
-    detail: '11:15',
-    target: { screen: 'visit', id: 'visit' },
+    type: 'summary.monthly',
+    data: {
+      monthly: {
+        month: '2026-11',
+        currency: 'PLN',
+        revenueGrosze: 1234500,
+        ownerEarningsGrosze: 500000,
+        visits: 87,
+        noShows: 2,
+        payouts: [],
+        topServices: [],
+      },
+    },
+    title: 'monthly',
+    detail: '87',
+    target: null,
+  },
+  {
+    type: 'statement.monthly',
+    data: {
+      statement: {
+        month: '2026-11',
+        currency: 'PLN',
+        staffName: 'Anna',
+        visits: 41,
+        revenueGrosze: 400000,
+        commissionPercent: 40,
+        commissionGrosze: 160000,
+        productsGrosze: 0,
+        productCommissionPercent: 0,
+        productCommissionGrosze: 0,
+        tipsGrosze: 0,
+        payoutGrosze: 160000,
+      },
+    },
+    title: 'statement',
+    detail: '41',
+    target: null,
   },
   {
     type: 'shop.sync_failed',
@@ -68,6 +94,22 @@ const cases: {
     title: 'lowStock',
     detail: 'Pomada',
     target: { screen: 'stock' },
+  },
+  {
+    type: 'shop.order_new',
+    data: {
+      order: { id: 'o', number: '#1A2B3C4D', pickup: { date: '2026-12-28', time: '14:30' } },
+    },
+    title: 'orderNew',
+    detail: ', 14:30',
+    target: { screen: 'orders' },
+  },
+  {
+    type: 'shop.order_cancelled',
+    data: { order: { id: 'o', number: '#1A2B3C4D', pickup: null } },
+    title: 'orderCancelled',
+    detail: '#1A2B3C4D · ',
+    target: { screen: 'orders' },
   },
   {
     type: 'appointment.awaiting_approval',
@@ -90,7 +132,7 @@ const cases: {
     appointmentId: 'unrelated',
     data: {},
     title: 'unknown',
-    detail: '09:30',
+    detail: '',
     target: null,
   },
 ];
@@ -117,11 +159,17 @@ it.each(cases)('renders and opens $type in each supported language', (example) =
         error: null,
         retry: async () => {},
         retryDisabled: false,
+        arrived: '23:13',
+        first: true,
+        last: true,
       }),
     );
     const rendered = card.mock.calls[0]![0];
-    expect(rendered.title).toBe(t.notifications.alerts[example.title].replace('{n}', '1'));
+    expect(rendered.title).toBe(t.notifications.alerts[example.title]);
     expect(rendered.body).toContain(example.detail);
+    if (example.type === 'future.event') expect(rendered.when).toContain('09:30');
+    expect(rendered.label.startsWith(rendered.title)).toBe(true);
+    expect(rendered.label.endsWith(', 23:13')).toBe(true);
     expect(rendered.label).not.toContain('undefined');
     expect(rendered.target).toEqual(example.target);
   }
@@ -147,14 +195,21 @@ it.each(LOCALES)(
         error: null,
         retry: async () => {},
         retryDisabled: false,
+        arrived: '23:13',
+        first: true,
+        last: true,
       }),
     );
     const { when, label, target } = card.mock.calls[0]![0];
     expect(when).toBe('09:30');
     expect(label).toBe(
-      [t.notifications.kind.cancelled, `09:30 ${t.day.walkIn}`, t.notifications.byClient].join(
-        ', ',
-      ),
+      [
+        t.notifications.kind.cancelled,
+        '09:30',
+        t.day.walkIn,
+        t.notifications.byClient,
+        '23:13',
+      ].join(', '),
     );
     expect(target).toBeNull();
   },

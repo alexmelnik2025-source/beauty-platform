@@ -1,7 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import { saleSheet } from './sale-sheet';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const date = '2026-11-25';
 const base = '/v1/organizations/org/locations/salon';
@@ -119,20 +121,25 @@ async function mockSalon(page: Page, slowRetry?: Promise<void>) {
 function visitForms(page: Page) {
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const vouchers = page.getByTestId('visit-vouchers');
+  const checkout = visitCheckout(page);
   return {
     button,
     back: button(pl.visit.back),
     openVisit: (name: string) =>
       page.getByRole('button', { name: name + ' · Strzyżenie' }).press('Enter'),
     vouchers,
-    openVoucher: button(pl.vouchers.visitOpen),
+    checkout,
+    /** The checkout with the products and the voucher form open. */
+    openVoucher: async () => {
+      await checkout.openVoucher();
+      await checkout.add.click();
+    },
     couponCode: page.getByRole('textbox', { name: pl.visit.coupons.code, exact: true }),
     voucherCode: vouchers.getByLabel(pl.vouchers.code, { exact: true }),
     amount: vouchers.getByLabel(pl.vouchers.payAmount, { exact: true }),
-    barcode: page.getByLabel(pl.products.saleByCode, { exact: true }),
+    picker: saleSheet(page),
     applyCoupon: button(pl.visit.coupons.useCode),
     pay: button(pl.vouchers.pay),
-    sell: button(pl.products.addByCode),
   };
 }
 
@@ -158,7 +165,7 @@ test('visit code drafts survive failed writes and navigation, and clear after us
       await expect(
         forms.couponCode.page().getByTestId('offline-banner').getByRole('alert'),
       ).toHaveText(pl.offline.title);
-      await forms.openVoucher.click();
+      await forms.openVoucher();
       await forms.voucherCode.fill('abcd-1234');
       await forms.amount.fill('12,50');
       // Keep the reconciliation read pending while observing the failed payment.
@@ -180,73 +187,93 @@ test('visit code drafts survive failed writes and navigation, and clear after us
       );
       resume();
       await expect(forms.pay).toBeEnabled();
-      await forms.barcode.fill('dm1234');
-      await forms.sell.click();
-      await expect(
-        forms.barcode.page().getByTestId('offline-banner').getByRole('alert'),
-      ).toHaveText(pl.offline.title);
+      await forms.picker.open.click();
+      await forms.picker.search.fill('dm1234');
+      // The list is read again after the failed sale; a quick answer would clear the banner.
+      let resumeSales!: () => void;
+      const salesRead = new Promise<void>((resolve) => {
+        resumeSales = resolve;
+      });
+      const holdRead = async (route: Route) => {
+        if (route.request().method() === 'GET') await salesRead;
+        await route.fallback();
+      };
+      await page.route('**/v1/organizations/org/locations/**', holdRead);
+      await forms.picker.search.press('Enter');
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
+      await expect(forms.picker.sheet.getByRole('alert')).toHaveText(pl.error.network);
+      resumeSales();
+      await expect(forms.picker.search).toHaveValue('dm1234');
+      await forms.picker.close.click();
+      await forms.checkout.close.click();
       await forms.back.click();
     });
 
     await test.step('a different visit starts with its own defaults', async () => {
       await forms.openVisit('Jan');
-      await forms.openVoucher.click();
       await expect(forms.couponCode).toHaveValue('');
-      await expect(forms.barcode).toHaveValue('');
+      await forms.openVoucher();
       await expect(forms.voucherCode).toHaveValue('');
       await expect(forms.amount).toHaveValue('60');
+      await forms.checkout.close.click();
       await forms.back.click();
     });
 
     await test.step('returning restores only the typed values for retry', async () => {
       await forms.openVisit('Ewa');
-      await forms.openVoucher.click();
       await expect(forms.couponCode).toHaveValue('dm25');
+      await expect(forms.couponCode).not.toHaveAttribute('aria-invalid', 'true');
+      await forms.applyCoupon.click();
+      await forms.openVoucher();
       await expect(forms.voucherCode).toHaveValue('abcd-1234');
       await expect(forms.amount).toHaveValue('12,50');
-      await expect(forms.barcode).toHaveValue('dm1234');
-      for (const field of [forms.couponCode, forms.amount, forms.barcode]) {
-        await expect(field).not.toHaveAttribute('aria-invalid', 'true');
-      }
-      await forms.applyCoupon.click();
+      await expect(forms.amount).not.toHaveAttribute('aria-invalid', 'true');
       await forms.pay.click();
-      await forms.sell.click();
+      // The search of a closed sheet is not a draft: it starts empty.
+      await forms.picker.open.click();
+      await expect(forms.picker.search).toHaveValue('');
+      await forms.picker.search.fill('dm1234');
+      await forms.picker.search.press('Enter');
       await expect.poll(() => pendingWrites.size).toBe(3);
+      await forms.picker.close.click();
+      await forms.checkout.close.click();
       await forms.back.click();
     });
 
     await test.step('the reopened visit receives the pending writes and clears the used inputs', async () => {
       await forms.openVisit('Ewa');
-      await expect(page.getByTestId('tip-field')).toBeVisible();
+      await expect(forms.checkout.open).toBeVisible();
       release();
       await expect(
         forms.button(fill(pl.visit.coupons.removeOne, { code: coupon.code })),
       ).toBeVisible();
+      await expect(forms.couponCode).toHaveValue('');
+      await forms.openVoucher();
       await expect(
         forms.button(fill(pl.products.removeSaleFor, { name: product.name })),
       ).toBeVisible();
       await expect(forms.vouchers.getByTestId('visit-voucher-left')).toContainText('62,50');
-      await expect(forms.couponCode).toHaveValue('');
-      await expect(forms.barcode).toHaveValue('');
-      await forms.openVoucher.click();
       await expect(forms.voucherCode).toHaveValue('');
       await expect(forms.amount).toHaveValue('62,50');
+      await forms.checkout.close.click();
       await forms.back.click();
     });
 
     await test.step('successful writes and explicit cancellation start a fresh draft', async () => {
       await forms.openVisit('Ewa');
-      await forms.openVoucher.click();
       await expect(forms.couponCode).toHaveValue('');
-      await expect(forms.barcode).toHaveValue('');
+      await forms.openVoucher();
       await expect(forms.voucherCode).toHaveValue('');
       await expect(forms.amount).toHaveValue('62,50');
       await forms.voucherCode.fill('CANCEL');
       await forms.amount.fill('3');
       await forms.vouchers.getByRole('button', { name: pl.clients.cancel, exact: true }).click();
+      await forms.checkout.close.click();
       await forms.back.click();
       await forms.openVisit('Ewa');
-      await forms.openVoucher.click();
+      await forms.openVoucher();
       await expect(forms.voucherCode).toHaveValue('');
       await expect(forms.amount).toHaveValue('62,50');
     });
@@ -263,23 +290,26 @@ test('applying each code on the open visit resets only its own form', async ({ p
     await page.goto(app.url);
     const forms = visitForms(page);
     await forms.openVisit('Ewa');
-    await forms.openVoucher.click();
     await forms.couponCode.fill('dm25');
+    await forms.openVoucher();
     await forms.voucherCode.fill('abcd-1234');
     await forms.amount.fill('12,50');
-    await forms.barcode.fill('dm1234');
 
+    await forms.checkout.close.click();
     await forms.applyCoupon.click();
     await expect(forms.couponCode).toHaveValue('');
+    await forms.openVoucher();
     await expect(forms.amount).toHaveValue('12,50');
     await forms.pay.click();
     await expect(forms.vouchers.getByTestId('visit-voucher-left')).toContainText('62,50');
-    await forms.openVoucher.click();
+    await forms.checkout.voucher.click();
     await expect(forms.voucherCode).toHaveValue('');
     await expect(forms.amount).toHaveValue('62,50');
-    await expect(forms.barcode).toHaveValue('dm1234');
-    await forms.sell.click();
-    await expect(forms.barcode).toHaveValue('');
+    await forms.picker.open.click();
+    await forms.picker.search.fill('dm1234');
+    await forms.picker.search.press('Enter');
+    await expect(forms.picker.search).toHaveValue('');
+    await forms.picker.close.click();
     await expect(
       forms.button(fill(pl.products.removeSaleFor, { name: product.name })),
     ).toBeVisible();

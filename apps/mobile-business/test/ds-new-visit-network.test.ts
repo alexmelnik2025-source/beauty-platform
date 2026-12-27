@@ -25,6 +25,8 @@ const { reload, draft, clear } = vi.hoisted(() => ({
   clear: vi.fn(),
 }));
 vi.mock('expo', () => ({ reloadAppAsync: reload }));
+// Every context of this harness is the network.
+vi.mock('../src/settleHold', () => ({ useSettleHold: () => {} }));
 vi.mock('../src/formDrafts', () => ({
   useClearFormDraft: () => clear,
   useFormDraft: (key: string, initial: unknown) => {
@@ -85,7 +87,7 @@ function controls(node: ReactNode): Control[] {
   );
 }
 
-async function setup() {
+async function setup(waitlistId?: string) {
   vi.useFakeTimers();
   for (const [key, value] of Object.entries({
     serviceId: 'cut',
@@ -170,6 +172,15 @@ async function setup() {
         date,
         me,
         mineId: null,
+        preset: waitlistId
+          ? {
+              waitlistId,
+              serviceId: service.id,
+              staffId: staff.id,
+              date,
+              client: { name: 'Ewa', phone: '+48600500400', email: '' },
+            }
+          : undefined,
         onBack: vi.fn(),
         onCreated: created,
       }),
@@ -322,3 +333,22 @@ it.each([...Object.keys(replies), 'appointments'])(
     expect(reload).toHaveBeenCalledOnce();
   },
 );
+
+it('unlocks a stalled waitlist check without creating a visit from a late response', async () => {
+  const { load, last, save, all } = await setup('entry');
+  draft.set('clientId', null);
+  await load();
+  last('availability').reply(availability);
+  last('calendar').reply({ staff: [] });
+  await tick();
+  save()();
+  await tick(15000);
+  const stale = last('waitlist');
+  save()();
+  await tick();
+  expect(all('waitlist')).toHaveLength(2);
+  stale.reply({ items: [{ id: 'entry', date, status: 'waiting' }] });
+  await tick();
+  expect(all('appointments')).toHaveLength(0);
+  expect(clear).not.toHaveBeenCalled();
+});

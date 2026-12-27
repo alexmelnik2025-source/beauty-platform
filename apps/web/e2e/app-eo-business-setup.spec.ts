@@ -122,7 +122,7 @@ test('the price list retries a failed refresh after a successful write without r
   await expect(page.getByText(u.none, { exact: true })).toBeVisible();
   await button(page, u.addService).click();
   await page.getByLabel(u.name, { exact: true }).fill(name);
-  await page.getByLabel(u.price.replace('{currency}', 'PLN'), { exact: true }).fill('90');
+  await page.getByLabel(u.price.replace('{currency}', 'zł'), { exact: true }).fill('90');
   await button(page, u.save).click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   disconnected = false;

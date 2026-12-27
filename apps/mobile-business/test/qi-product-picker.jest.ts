@@ -86,11 +86,12 @@ function picker(failFirst = false) {
     previous = deps;
     effect();
   });
-  function render() {
+  function render(overrides: Partial<Parameters<typeof ProductPickerSheet>[0]> = {}) {
     cursor = 0;
-    const tree = ProductPickerSheet(props);
+    const tree = ProductPickerSheet({ ...props, ...overrides });
     const list = elements<FlatListProps<VisitSaleProduct>>(tree, FlatList)[0]!.props;
-    const rows = Array.from(list.data ?? []).map((item, index) => {
+    // The rows of a sale have their own component.
+    const rows = (overrides.sale ? [] : Array.from(list.data ?? [])).map((item, index) => {
       const row = list.renderItem!({
         item,
         index,
@@ -105,7 +106,9 @@ function picker(failFirst = false) {
       search: elements(tree, TextInput)[0]!.props.onChangeText!,
       empty: elements(list.ListEmptyComponent as ReactNode, Text)[0]?.props.children,
       add,
-      label: elements(add.children as ReactNode, Text)[0]!.props.children,
+      label: elements(add.children as ReactNode, Text)[0]?.props.children,
+      data: list.data,
+      submit: elements(tree, TextInput)[0]!.props.onSubmitEditing,
       error: elements(tree, ErrorText)[0]?.props.children,
       refresh: elements(tree, Button).find((button) => button.props.label === 'Odśwież')?.props,
     };
@@ -174,4 +177,36 @@ it('retries the failed catalog request and makes the recovered card searchable',
   expect(recovered.refresh).toBeUndefined();
   recovered.search('Barba');
   expect(render().names).toEqual(['Wosk']);
+});
+
+it('sells by an exact barcode on Enter, never a piece that is put aside for a client', () => {
+  const { render, request } = picker();
+  const onSell = jest.fn<(id: string, onSold?: () => void) => void>();
+  const sale = { added: (id: string) => (id === 'oil' ? 2 : 0), onSell };
+  const list = [
+    { ...products[0]!, barcode: '5901234567893', stockQuantity: 5, reserved: 0 },
+    { ...products[1]!, barcode: 'OIL-1', stockQuantity: 2, reserved: 2 },
+  ];
+  const view = () => render({ sale, products: list, usedIds: undefined, onAdd: undefined });
+  const enter = () => (view().submit as () => void)();
+  view();
+  // The pictures are read by the rows on the screen, not for the whole list at once.
+  expect(request).not.toHaveBeenCalled();
+
+  view().search('5901');
+  expect(view().data).toEqual([list[0]]);
+  enter();
+  expect(onSell).not.toHaveBeenCalled();
+  view().search('5901234 567893');
+  enter();
+  expect(onSell.mock.calls.map(([id]) => id)).toEqual(['wax']);
+  onSell.mock.calls[0]![1]!();
+  expect(view().data).toHaveLength(2);
+
+  view().search('oil-1');
+  enter();
+  expect(onSell).toHaveBeenCalledTimes(1);
+  expect(view().error).toBe(pl.products.outOfStock);
+  view().search('oil');
+  expect(view().error).toBeUndefined();
 });

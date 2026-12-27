@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { responseSchema } from '../../common/openapi';
+import { PRODUCT_CONFLICTS } from './seller-products';
 
 // ── Requests ─────────────────────────────────────────────
 
@@ -102,7 +103,9 @@ export const baseIntegrationSchema = responseSchema(
     lastErrorCode: z
       .string()
       .nullable()
-      .describe('The last import or renewal failed with this code; null = it went well'),
+      .describe(
+        'The last import or renewal failed with this code (OTHER_MARKET = it only skipped some products); null = it went well',
+      ),
     importedProducts: z.number().int().describe('Products of the salon that came from Base'),
     orders: z
       .strictObject({
@@ -202,8 +205,10 @@ export const baseImportResultSchema = responseSchema(
         z.strictObject({
           externalId: z.string(),
           reason: z
-            .enum(['NOT_IN_BASE', 'NO_PRICE', 'NO_NAME'])
-            .describe('Not in the chosen catalogue, no price in the group, or no name'),
+            .enum(['NOT_IN_BASE', 'NO_PRICE', 'NO_NAME', ...PRODUCT_CONFLICTS])
+            .describe(
+              'Not in the chosen catalogue, no price in the group, no name, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s',
+            ),
         }),
       )
       .describe('Products that were not imported, and why'),
@@ -232,7 +237,7 @@ const syncRun = z.strictObject({
     .string()
     .nullable()
     .describe(
-      'null = went well; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, …',
+      'null = went well; OTHER_MARKET = products saved for another country or currency were skipped, the rest renewed; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, …',
     ),
   errorMessage: z.string().nullable(),
 });

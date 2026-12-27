@@ -1,4 +1,5 @@
 import { DayCloseButton } from './DaySummaryScreen';
+import { currencySign } from '../money';
 import { FormView, FormButton } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
@@ -38,7 +39,6 @@ import {
 import { BusinessNetworkContext, Button, colors, Disclosure, ErrorText, Pressable } from '../ui';
 import { TillCheckSection } from './TillCheckSection';
 import { parseTerminalAmount } from '../tillCheck';
-import { TillCountPlacement, useTillSummaryFooter } from './TillSummaryFooter';
 import type { SalonChoice } from './SalonsScreen';
 
 // Keep the timed-out signal alive for the shared retry banner until the next
@@ -219,7 +219,6 @@ export function TillCloseSection(props: {
   /** Changes whenever the day is reloaded, so a later cash payment shows at once. */
   reloads: number;
 }) {
-  const footer = useTillSummaryFooter(props.salon, props.date);
   return (
     <TillReport {...props} key={reportKey(props.salon, props.date)} showError>
       {(view, write, busy, reload) => (
@@ -229,14 +228,7 @@ export function TillCloseSection(props: {
           </Disclosure>
           <OtherPayments {...props} view={view} write={write} busy={busy} />
           {!view.controlled && (
-            <TillCount
-              reload={reload}
-              {...props}
-              view={view}
-              write={write}
-              busy={busy}
-              footer={footer}
-            />
+            <TillCount reload={reload} {...props} view={view} write={write} busy={busy} />
           )}
         </View>
       )}
@@ -496,14 +488,16 @@ function TillMovements(props: PartProps & { reload: () => void }) {
               </Pressable>
             ))}
           </View>
-          <Text style={styles.label}>{fill(d.tillMoveAmount, { currency: view.currency })}</Text>
+          <Text style={styles.label}>
+            {fill(d.tillMoveAmount, { currency: currencySign(view.currency) })}
+          </Text>
           <FormField
             error={
               (attempted || amount.trim()) && (parsed === null || parsed === 0)
                 ? d.tillInvalid
                 : undefined
             }
-            accessibilityLabel={fill(d.tillMoveAmount, { currency: view.currency })}
+            accessibilityLabel={fill(d.tillMoveAmount, { currency: currencySign(view.currency) })}
             placeholder="0"
             keyboardType="decimal-pad"
             editable={!busy && !pending}
@@ -548,9 +542,7 @@ function TillMovements(props: PartProps & { reload: () => void }) {
 }
 
 /** Task 232: "Zamknij kasę" / the closed till / "Policz ponownie". */
-function TillCount(
-  props: PartProps & { reload: () => void; footer: ReturnType<typeof useTillSummaryFooter> },
-) {
+function TillCount(props: PartProps & { reload: () => void }) {
   const { api, t, salon, view, write, busy } = props;
   const d = t.day;
   const date = view.date;
@@ -668,18 +660,16 @@ function TillCount(
     }
   };
 
-  const place = (controls: ReactNode) => (
-    <TillCountPlacement footer={props.footer}>{controls}</TillCountPlacement>
-  );
-
   if (open) {
-    return place(
+    return (
       <FormView style={styles.box} testID="till-close-form">
         <ExpectedText {...props} />
-        <Text style={styles.label}>{fill(d.tillCounted, { currency: view.currency })}</Text>
+        <Text style={styles.label}>
+          {fill(d.tillCounted, { currency: currencySign(view.currency) })}
+        </Text>
         <FormField
           error={(attempted || amount.trim()) && parsed === null ? d.tillInvalid : undefined}
-          accessibilityLabel={fill(d.tillCounted, { currency: view.currency })}
+          accessibilityLabel={fill(d.tillCounted, { currency: currencySign(view.currency) })}
           placeholder="0"
           keyboardType="decimal-pad"
           editable={!busy}
@@ -699,10 +689,10 @@ function TillCount(
         {showCard ? (
           <View style={styles.box}>
             <Text style={styles.label}>
-              {t.tillCheck.card} ({view.currency})
+              {t.tillCheck.card} ({currencySign(view.currency)})
             </Text>
             <FormField
-              accessibilityLabel={`${t.tillCheck.card} (${view.currency})`}
+              accessibilityLabel={`${t.tillCheck.card} (${currencySign(view.currency)})`}
               keyboardType="decimal-pad"
               placeholder="0"
               editable={!busy}
@@ -738,22 +728,14 @@ function TillCount(
           <FormButton label={d.tillSave} busy={busy} onPress={save} />
           <Button kind="link" label={d.tillCancel} disabled={busy} onPress={() => setOpen(false)} />
         </View>
-      </FormView>,
+      </FormView>
     );
   }
 
-  if (!close) {
-    if (!props.footer)
-      return <DayCloseButton label={d.tillClose} disabled={busy} onPress={start} />;
-    return place(
-      <View style={styles.row}>
-        <Button label={d.summaryClose} disabled={busy} onPress={start} />
-      </View>,
-    );
-  }
+  if (!close) return <DayCloseButton label={d.tillClose} disabled={busy} onPress={start} />;
 
   const diff = tillDifference(close);
-  return place(
+  return (
     <View style={styles.box} testID="till-closed">
       <Text role="status" accessibilityLiveRegion="polite" style={styles.title}>
         {d.tillClosed}:{' '}
@@ -794,7 +776,7 @@ function TillCount(
       <View style={styles.row}>
         <Button label={d.tillRecount} disabled={busy} onPress={start} />
       </View>
-    </View>,
+    </View>
   );
 }
 

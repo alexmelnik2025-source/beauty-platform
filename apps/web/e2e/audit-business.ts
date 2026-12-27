@@ -3,6 +3,7 @@ import { seedBusinessLocale } from './business-locale';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {
   Location,
+  OpenVisits,
   PermissionCatalog,
   StaffList,
   StaffStatement,
@@ -70,10 +71,11 @@ const defaults: PermissionCatalog['me']['permissions'] = {
   viewClientHistory: false,
   viewClientNotes: false,
   editClientNotes: false,
-  viewAllAppointments: false,
+  viewAllAppointments: true,
   manageAllAppointments: false,
   viewOwnEarnings: false,
   // Access levels (PR #152): a plain "Specjalista" has no sections.
+  sellVouchers: false,
   manageShop: false,
   manageServices: false,
   manageTeam: false,
@@ -119,6 +121,7 @@ function salonReads(role: AuditRole) {
       isPlatformAdmin: false,
     },
     '/v1/me/notifications/unread-count': { unread: 0 },
+    '/v1/me/notifications/open-visits': { total: 0, days: [], visits: [] } satisfies OpenVisits,
     [`${organization}/locations`]: [salon],
     [auditBase]: salon,
     [`${auditBase}/staff`]: staff,
@@ -153,6 +156,17 @@ export async function installAuditSession(
     [salonCountriesPath]: [polishMarket],
     [`${organization}/permissions`]: { permissions: catalog, me: { role, permissions } },
   };
+  if (role !== 'staff' || permissions.sellVouchers) {
+    reads[`${auditBase}/gift-voucher-orders`] = { currency: salon.currency, orders: [] };
+  }
+  if (role === 'owner') {
+    reads[`${auditBase}/gift-voucher-settings`] = {
+      enabled: false,
+      presetsGrosze: [10_000, 20_000, 30_000, 40_000],
+      minGrosze: 5_000,
+      maxGrosze: 200_000,
+    };
+  }
   if (role !== 'staff' || permissions.manageShop) {
     reads[`${auditBase}/shop/orders`] = { orders: [] };
   }

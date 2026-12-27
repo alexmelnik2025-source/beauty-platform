@@ -273,9 +273,8 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
         await page.getByRole('tab', { name: visitCopy[locale].pastTab, exact: true }).click();
         const openVisit = button(`${visit.time} ${visit.service.name}, ${salon.name}`);
         await openVisit.click();
-        const empty = page.getByRole('status').filter({ hasText: `${t.visitProducts.title}: 0` });
-        await expectFits(empty);
         await expectFits(button(t.visit.bookAgain));
+        await expect(page.getByText(t.visitProducts.title)).toHaveCount(0);
         await expect(button(t.visitProducts.moveBook)).toHaveCount(0);
         await button(t.visit.back).click();
         await reply(page, detail + '/products', {

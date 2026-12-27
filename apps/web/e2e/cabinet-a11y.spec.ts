@@ -204,7 +204,7 @@ test('every button and link on the cabinet pages has a name (task 386)', async (
       const tabs = page.locator('.section-tabs');
       await expect(tabs.getByRole('link')).toHaveText([
         'Promocje',
-        'Bony podarunkowe',
+        'Karty podarunkowe',
         'Program lojalnościowy',
         'Lista oczekujących',
         'Opinie',

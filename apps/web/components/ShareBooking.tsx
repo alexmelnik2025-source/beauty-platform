@@ -33,7 +33,7 @@ export function ShareBooking({ slug, name }: { slug: string; name: string }) {
   );
 }
 
-function CopyField({
+export function CopyField({
   value,
   labelledBy,
   multiline = false,
@@ -65,9 +65,18 @@ function CopyField({
       <button
         type="button"
         className="btn btn--quiet"
-        onClick={() => {
-          void navigator.clipboard?.writeText(value);
-          setCopied(true);
+        onClick={async (event) => {
+          const field = event.currentTarget.previousElementSibling;
+          setCopied(false);
+          try {
+            await navigator.clipboard.writeText(value);
+            setCopied(true);
+          } catch {
+            if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+              field.focus();
+              field.select();
+            }
+          }
         }}
       >
         {copied ? t.actions.copied : t.actions.copy}

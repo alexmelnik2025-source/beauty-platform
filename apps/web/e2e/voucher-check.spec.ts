@@ -4,8 +4,8 @@ import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 
 /**
- * Task 537: "Sprawdź bon" on the salon page. The salon sold a 200 zł gift voucher and the client
- * already paid 50 zł with it. On the salon page the client opens "Masz bon podarunkowy?", types
+ * Task 537: "Sprawdź kartę podarunkową" on the salon page. The salon sold a 200 zł gift voucher and the client
+ * already paid 50 zł with it. On the salon page the client opens "Masz kartę podarunkową?", types
  * a wrong code (the salon has no such voucher), then the right one in small letters with a dash —
  * and sees "Zostało 150,00 zł z 200,00 zł" and the last day (screenshot 537). Nothing about who the
  * voucher is for is shown.
@@ -107,9 +107,9 @@ test('the client checks what is left on a gift voucher on the salon page', async
   const page = await context.newPage();
   await page.goto(`/pl/b/${location.slug}`);
   await expect(page.getByRole('heading', { name: 'Voucher Check Barbershop' })).toBeVisible();
-  await page.getByRole('button', { name: 'Masz bon podarunkowy? Sprawdź, ile zostało' }).click();
-  const section = page.getByRole('region', { name: 'Sprawdź bon podarunkowy' });
-  const code = section.getByLabel('Kod bonu');
+  await page.getByRole('button', { name: 'Masz kartę podarunkową? Sprawdź, ile zostało' }).click();
+  const section = page.getByRole('region', { name: 'Sprawdź kartę podarunkową' });
+  const code = section.getByLabel('Kod karty podarunkowej');
   await expect(code).toBeFocused();
 
   // Task 706: "Sprawdź" with no code — said under the field (the button was silently off).
@@ -123,13 +123,13 @@ test('the client checks what is left on a gift voucher on the salon page', async
   await code.fill('ab');
   await checkButton.click();
   await expect(section.getByRole('alert')).toHaveText(
-    'Ten salon nie ma bonu z takim kodem. Sprawdź litery i cyfry.',
+    'Ten salon nie ma karty podarunkowej z takim kodem. Sprawdź litery i cyfry.',
   );
 
   await code.fill('ZZZZ-ZZZZ');
   await section.getByRole('button', { name: 'Sprawdź', exact: true }).click();
   await expect(section.getByRole('alert')).toHaveText(
-    'Ten salon nie ma bonu z takim kodem. Sprawdź litery i cyfry.',
+    'Ten salon nie ma karty podarunkowej z takim kodem. Sprawdź litery i cyfry.',
   );
   // Task Q5: the error is at the code field (red frame) and goes away once the client types.
   await expect(code).toHaveAttribute('aria-invalid', 'true');
@@ -139,22 +139,22 @@ test('the client checks what is left on a gift voucher on the salon page', async
   await section.getByRole('button', { name: 'Sprawdź', exact: true }).click();
   const result = section.getByRole('status');
   await expect(result).toContainText(/Zostało 150,00\s?zł z 200,00\s?zł/);
-  await expect(result).toContainText('Ważny · Ważny do');
-  await expect(result).toContainText('Bonem płacisz w salonie, przy wizycie.');
+  await expect(result).toContainText('Ważna · Ważna do');
+  await expect(result).toContainText('Kartą podarunkową płacisz w salonie, przy wizycie.');
   await expect(section.getByRole('alert')).toHaveCount(0);
   await expect(code).not.toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByText('Jan Kowalski')).toHaveCount(0);
   await section.scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'e2e/screenshots/537.png' });
 
-  // Task 539: the QR code of a printed voucher (or the link in "Wyślij bon") opens the page with
+  // Task 539: the QR code of a printed voucher (or the link in "Wyślij kartę podarunkową") opens the page with
   // the code filled in — the answer is there at once.
   await page.goto(`/pl/b/${location.slug}?bon=${voucher.code}`);
   const fromLink = page
-    .getByRole('region', { name: 'Sprawdź bon podarunkowy' })
+    .getByRole('region', { name: 'Sprawdź kartę podarunkową' })
     .getByRole('status');
   await expect(fromLink).toContainText(/Zostało 150,00\s?zł z 200,00\s?zł/);
-  await expect(page.getByLabel('Kod bonu')).toHaveValue(voucher.code);
+  await expect(page.getByLabel('Kod karty podarunkowej')).toHaveValue(voucher.code);
   await fromLink.scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'e2e/screenshots/539.png' });
   await context.close();
@@ -185,8 +185,8 @@ test('the client checks what is left on a gift voucher on the salon page', async
       .getByRole('article', { name: 'Voucher Check Barbershop' })
       .getByRole('button', { name: 'Zobacz salon' })
       .click();
-    await app.getByRole('button', { name: 'Mam bon podarunkowy', exact: true }).click();
-    await app.getByLabel('Kod bonu').fill(voucher.code.toLowerCase());
+    await app.getByRole('button', { name: 'Mam kartę podarunkową', exact: true }).click();
+    await app.getByLabel('Kod karty podarunkowej').fill(voucher.code.toLowerCase());
     await app.getByRole('button', { name: 'Sprawdź', exact: true }).click();
     const appResult = app.getByRole('status').filter({ hasText: 'Zostało' });
     await expect(appResult).toContainText(/Zostało\s*150\s?zł\s*z 200\s?zł/);

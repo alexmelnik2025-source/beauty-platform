@@ -4,7 +4,7 @@ import {
   BIRTHDAY,
   WINBACK,
   type BirthdayPayload,
-  birthdayMail,
+  birthdayMessages,
   winbackMail,
 } from './rebook-reminder-campaigns';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -17,12 +17,18 @@ import { addUsedProducts } from '../mail/used-products';
 import { ClientPushService, type ClientPushNotice } from '../client-push/client-push.service';
 import {
   appointmentPushText,
-  CLIENT_PUSH_TYPES,
+  isAppointmentPushType,
   waitlistOfferPushText,
-  type ClientPushType,
 } from '../client-push/client-push.texts';
+import {
+  creditDueBy,
+  REFERRAL_REWARD,
+  type ReferralRewardPayload,
+} from '../loyalty/loyalty-ledger';
+import { referralRewardPush } from '../loyalty/referral';
 import { holdMinutesFor, timeOfDay } from '../waitlist/waitlist-rules';
 import {
+  optedOut,
   VISIT_SUMMARY,
   visitSummaryCovers,
   visitSummaryMessages,
@@ -42,6 +48,7 @@ import {
 } from '../waitlist/waitlist-outbox';
 import { membershipPermissions } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
+import { addDays, localToday, zonedToInstant } from '../scheduling/time';
 import {
   formatPrice,
   formatWhen,
@@ -54,6 +61,7 @@ import {
   reviewRequestMail,
   type ReviewRequestNotification,
 } from '../reviews/review-request';
+import { manageLinkExpiry } from './manage-link';
 import { REBOOK_REMINDER, rebookMail, type RebookReminderNotification } from './rebook-reminder';
 import {
   monthlyMail,
@@ -98,8 +106,6 @@ const KEEP_FAILED_DAYS = 90;
 const CLEANUP_EVERY_MS = 60 * 60_000;
 const ALERT_CHECK_EVERY_MS = 5 * 60_000;
 const ALERT_REPEAT_MS = 60 * 60_000;
-const MANAGE_LINK_DAYS_AFTER_VISIT = 7;
-const DAY_MS = 86_400_000;
 
 export type { FailedEmail, OutboxStats } from '../common/system.responses';
 
@@ -291,6 +297,13 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           const slot: PushSlot = {};
           const messages = await this.render(row, slot);
           if (messages === null) {
+            // A skipped warning must not block a later one, when a coupon is cancelled.
+            if (row.type === POINTS_EXPIRING) {
+              await this.prisma.notificationOutbox.update({
+                where: { id: row.id },
+                data: { dedupeKey: row.id },
+              });
+            }
             await this.finish(row.id, 'skipped');
             continue;
           }
@@ -304,7 +317,9 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
             });
           }
           for (const [index, message] of messages.entries()) {
-            await this.mail.send(message, { idempotencyKey: `${row.id}-${index}` });
+            // Salon membership can change between attempts, shifting recipient indices.
+            const recipient = row.type.startsWith('salon_') ? hashToken(message.to) : index;
+            await this.mail.send(message, { idempotencyKey: `${row.id}-${recipient}` });
           }
           options.afterSend?.();
           await this.finish(row.id, 'sent');
@@ -458,7 +473,10 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     return true;
   }
 
-  /** "Your points expire soon" to the client, from the salon; skipped when nothing is left. */
+  /**
+   * "Your points expire soon" to the client, from the salon. Built from the account as it is
+   * now: only what is still unspent, not held for a visit and still expires on that day.
+   */
   private async renderPointsExpiring(row: ClaimedRow): Promise<MailMessage[] | null> {
     const payload = row.payload as unknown as PointsExpiringNotification;
     const account = await this.prisma.loyaltyAccount.findUnique({
@@ -475,16 +493,32 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       },
     });
     const email = account?.customer.email;
-    if (!account || !email || account.balance <= 0 || !account.program.enabled) return null;
+    if (!account || !email || account.customer.anonymizedAt || !account.program.enabled)
+      return null;
+    if (await optedOut(this.prisma, account.customer.id)) return null;
     const organization = account.program.organization;
     const location = organization.locations[0];
     const salonName = location?.name ?? organization.name;
     const locale = account.customer.locale;
+    const timeZone = location?.timezone ?? 'Europe/Warsaw';
+    const expiresAt = new Date(payload.expiresAt);
+    // The mail names one day's total; mails queued before `through` cover that local day.
+    const nextDay = addDays(localToday(expiresAt.getTime(), timeZone), 1);
+    const through = payload.through
+      ? new Date(payload.through)
+      : new Date(zonedToInstant(nextDay, 0, timeZone) - 1);
+    // Already past ones do not expire "soon", also before the hourly job takes them off.
+    const before = new Date(Math.max(expiresAt.getTime() - 1, Date.now()));
+    const available = account.balance - account.reservedGrosze;
+    const points =
+      (await creditDueBy(this.prisma, account.id, available, through)) -
+      (await creditDueBy(this.prisma, account.id, available, before));
+    if (points <= 0) return null;
     const { subject, text } = renderPointsExpiringEmail(locale, {
       salonName,
-      points: Math.min(payload.points, account.balance),
-      expiresAt: new Date(payload.expiresAt),
-      timeZone: location?.timezone ?? 'Europe/Warsaw',
+      points,
+      expiresAt,
+      timeZone,
     });
     return [
       {
@@ -652,8 +686,26 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         );
       return review;
     }
-    if (row.type === BIRTHDAY)
-      return birthdayMail(this.prisma, this.config, row.payload as unknown as BirthdayPayload);
+    if (row.type === BIRTHDAY) {
+      const gift = await birthdayMessages(
+        this.prisma,
+        this.config,
+        row.payload as unknown as BirthdayPayload,
+      );
+      if (!gift) return null;
+      slot.push = gift.push;
+      return gift.mail;
+    }
+    if (row.type === REFERRAL_REWARD) {
+      // A push only: there is no email about a "Refer a friend" reward.
+      const push = await referralRewardPush(
+        this.prisma,
+        row.payload as unknown as ReferralRewardPayload,
+      );
+      if (!push) return null;
+      slot.push = push;
+      return [];
+    }
     if (row.type === WINBACK) return winbackMail(this.prisma, this.config, row.payload);
     if (row.type === REBOOK_REMINDER) {
       return rebookMail(
@@ -684,11 +736,17 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
               : false,
         location: true,
         service: true,
-        staff: { include: { user: true } },
+        staff: true,
         customer: true,
       },
     });
-    if (!appointment) return null;
+    if (!appointment || appointment.customer?.anonymizedAt) return null;
+
+    if (
+      (kind === 'client_awaiting_approval' || kind === 'salon_approval_needed') &&
+      (appointment.status !== 'confirmed' || !appointment.approvalRequestedAt)
+    )
+      return null;
 
     const change = row.payload.change;
     if (
@@ -722,7 +780,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     if (
       (kind === 'client_confirmation' ||
         kind === 'client_rescheduled' ||
-        kind === 'client_awaiting_approval') &&
+        kind === 'salon_new_booking') &&
       appointment.status !== 'confirmed'
     ) {
       return null;
@@ -739,7 +797,12 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       serviceName: appointment.service.name,
       staffName: appointment.staff.displayName,
       when: formatWhen(appointment.startAt, appointment.location.timezone, locale),
-      price: formatPrice(appointment.priceGrosze, appointment.location.currency, locale),
+      // What the client pays for the service: after a promo code, coupons or the tier discount.
+      price: formatPrice(
+        appointment.priceGrosze - appointment.discountGrosze,
+        appointment.location.currency,
+        locale,
+      ),
       customerName: appointment.customer?.name ?? '',
       customerPhone: showPhone ? (appointment.customer?.phone ?? '') : '',
       manageLink,
@@ -768,9 +831,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           data: {
             appointmentId: appointment.id,
             tokenHash: hashToken(token),
-            expiresAt: new Date(
-              appointment.startAt.getTime() + MANAGE_LINK_DAYS_AFTER_VISIT * DAY_MS,
-            ),
+            expiresAt: manageLinkExpiry(appointment.startAt, appointment.location.timezone),
           },
         });
         manageLink = `${this.config.APP_WEB_URL}/${locale}/m/${token}`;
@@ -789,26 +850,20 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
             )
           : renderAppointmentEmail(kind, locale, details(locale, manageLink, calendarLink));
       // The same news on the client app's phones (when the client signed in there).
-      const pushType = CLIENT_PUSH_TYPES.find(
-        (t) => t === row.type && t !== 'visit_summary' && t !== 'waitlist_offer',
-      );
-      if (pushType)
+      const pushType = row.type;
+      if (isAppointmentPushType(pushType))
         slot.push = {
           email,
           type: pushType,
           appointmentId: appointment.id,
           locale,
           text: (l) =>
-            appointmentPushText(
-              pushType as Exclude<ClientPushType, 'visit_summary' | 'waitlist_offer'>,
-              l,
-              {
-                salonName: appointment.location.name,
-                serviceName: appointment.service.name,
-                startAt: appointment.startAt,
-                timeZone: appointment.location.timezone,
-              },
-            ),
+            appointmentPushText(pushType, l, {
+              salonName: appointment.location.name,
+              serviceName: appointment.service.name,
+              startAt: appointment.startAt,
+              timeZone: appointment.location.timezone,
+            }),
         };
       // From the salon's name; a reply reaches the salon, not the platform (launch task L2).
       return [
@@ -824,43 +879,32 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       ];
     }
 
-    // Salon notifications: owners, managers of this location and the staff member.
+    // Salon notifications: owners, managers of this location and the visit's specialist,
+    // whatever the specialist's own role is (a manager of another location still works here).
+    const specialist = appointment.staff;
     const memberships = await this.prisma.membership.findMany({
       where: {
         organizationId: appointment.location.organizationId,
         status: 'active',
+        user: { emailVerifiedAt: { not: null } },
         OR: [
           { role: 'owner' },
           { role: 'manager', locations: { some: { locationId: appointment.locationId } } },
+          ...(specialist.active &&
+          specialist.locationId === appointment.locationId &&
+          specialist.userId
+            ? [{ userId: specialist.userId }]
+            : []),
         ],
       },
-      include: { user: true },
+      include: { user: true, staffCategory: true },
+      orderBy: { role: 'asc' },
     });
-    const users = [...memberships.map((m) => m.user), appointment.staff.user].filter(
-      (u): u is NonNullable<typeof u> => u !== null && u.emailVerifiedAt !== null,
-    );
-    const unique = [...new Map(users.map((u) => [u.email, u])).values()];
-    if (unique.length === 0) return null;
-    // Task 623: the specialist sees the client's phone only with "Widzi kontakty klientów",
-    // as in the calendar (owners and managers always).
-    const managers = new Set(memberships.map((m) => m.userId));
-    let specialistSeesPhone = true;
-    const specialist = appointment.staff.user;
-    if (specialist && !managers.has(specialist.id)) {
-      const membership = await this.prisma.membership.findUnique({
-        where: {
-          userId_organizationId: {
-            userId: specialist.id,
-            organizationId: appointment.location.organizationId,
-          },
-        },
-        include: { staffCategory: true },
-      });
-      specialistSeesPhone =
-        membership?.status === 'active' && membershipPermissions(membership).viewClientContacts;
-    }
-    return unique.map((user) => {
-      const showPhone = managers.has(user.id) || specialistSeesPhone;
+    if (memberships.length === 0) return null;
+    return memberships.map((membership) => {
+      const { user } = membership;
+      const showPhone =
+        membership.role !== 'staff' || membershipPermissions(membership).viewClientContacts;
       const { subject, text } = renderAppointmentEmail(
         kind,
         user.locale,
@@ -878,6 +922,8 @@ export interface PointsExpiringNotification {
   accountId: string;
   points: number;
   expiresAt: string;
+  /** The last moment the total covers: several deadlines of one local day are one mail. */
+  through?: string;
 }
 
 /** Thrown by tests through `afterSend` to simulate the process dying mid-way. */

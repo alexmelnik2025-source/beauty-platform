@@ -2,7 +2,7 @@ import { profileWords } from '../../mobile-client/src/screens/profile/words';
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES, LANGUAGE_NAMES, LOCALES, fill } from '../../mobile-client/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
-import { openClientTab } from './client-tabs';
+import { closeWallet, openClientTab } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -114,6 +114,7 @@ for (const locale of LOCALES) {
             await heading.evaluate((el) => el.getBoundingClientRect().right),
           ).toBeLessThanOrEqual(await badge.evaluate((el) => el.getBoundingClientRect().left));
         }
+        await closeWallet(page, locale);
         await favorites.click();
         await fits(panel.getByText(t.favorites.empty));
         await fits(button(t.catalog.title), 44);
@@ -125,6 +126,7 @@ for (const locale of LOCALES) {
         await bonuses.click();
         await fits(panel.getByText(t.bonuses.empty));
         await fits(button(t.catalog.title), 44);
+        await closeWallet(page, locale);
         await button(t.discovery.settings).click();
         const label = profileWords[locale].summary;
         const toggle = panel.getByRole('switch', { name: label });

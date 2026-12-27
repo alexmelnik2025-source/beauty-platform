@@ -44,8 +44,9 @@ export async function loadBookingProducts(
   slug: string,
   includeHistory: boolean,
   signal?: AbortSignal,
+  country?: string,
 ): Promise<BookingProducts | null> {
-  const shop = await withNetworkTimeout(api.salonProducts(slug, signal));
+  const shop = await withNetworkTimeout(api.salonProducts(slug, signal, country));
   if (signal?.aborted || !shop.fulfillment?.includes('pickup_at_salon')) return null;
   const catalog = new Map(shop.products.filter((p) => remaining(p) > 0).map((p) => [p.id, p]));
   if (!catalog.size) return null;

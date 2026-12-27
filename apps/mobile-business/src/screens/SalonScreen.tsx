@@ -21,6 +21,7 @@ import {
   Switch,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import {
@@ -34,6 +35,7 @@ import {
 } from '../api';
 import { allProfileSteps } from '../locales/salonProfileSteps';
 import { photosLeft, uploadErrorText } from '../salonPhotos';
+import { dialForTimeZone } from '../phone';
 import { normalizePostalCode } from '../newSalon';
 import { SalonCurrencyContext, useSalonCountries } from '../useSalonCountries';
 import { currencyName, matching, salonTimeZones } from '../country';
@@ -63,6 +65,9 @@ import { SPOKEN, toggleLanguage } from '../profile';
 import { DrinkMenuEditor } from './DrinkMenuEditor';
 import { DRINK_ICON, MOOD_ICON } from '../wishes';
 import type { SalonChoice } from './SalonsScreen';
+import { WhoSettlesSection } from './WhoSettlesSection';
+import { VatSettingsScreen } from './VatSettingsScreen';
+import { dayNetWords } from './dayNetWords';
 import {
   SalonDraft,
   SalonDraftInput,
@@ -71,7 +76,7 @@ import {
   matchesSettings,
   drinkPhotos,
   useSalonValue,
-  type SalonEdits,
+  type StoredSalonEdits,
 } from './SalonDraft';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { locationCache } from './MessagesScreen';
@@ -127,6 +132,27 @@ function readForScreen<T>(
   });
 }
 
+/** «Ustawienia» is one long word: at large text on a narrow phone it would break in half. */
+function SettingsHeading({ children }: { children: string }) {
+  const { width, fontScale } = useWindowDimensions();
+  const [largeText, setLargeText] = useState(false);
+  return (
+    <>
+      {/* Web text autosizing leaves fontScale unchanged, so one line is measured. */}
+      {Platform.OS === 'web' && (
+        <Text
+          aria-hidden
+          style={styles.measure}
+          onLayout={({ nativeEvent }) => setLargeText(nativeEvent.layout.height > 28)}
+        >
+          M
+        </Text>
+      )}
+      <Heading compact={width < 400 && (fontScale >= 1.5 || largeText)}>{children}</Heading>
+    </>
+  );
+}
+
 /**
  * "Salon" (task 131): the owner or a manager changes the salon's name, address, phone and
  * description and switches online booking on or off. Opening hours, prices and the booking
@@ -150,11 +176,16 @@ export function SalonScreen(props: {
   onRenamed: (name: string) => void;
   openServices?: () => void;
   openTeam?: () => void;
+  initialSection?: 'vat' | null;
+  /** Each specialist's percent (owner). */
+  openPercents?: () => void;
 }) {
   const { api, t, locale, salon, onBack, onRenamed } = props;
   const s = t.salon;
   const updateCurrency = useContext(SalonCurrencyContext);
-  const [section, setSection] = useState<SettingsSection | null>(null);
+  const [section, setSection] = useState<SettingsSection | 'vat' | null>(
+    props.initialSection ?? null,
+  );
   const [fieldProblem, setFieldProblem] = useState<FieldProblem | null>(null);
   const invalidInput = useRef<ComponentRef<typeof TextInput>>(null);
   const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
@@ -200,7 +231,7 @@ export function SalonScreen(props: {
   const [uploading, setUploading] = useState(false);
 
   const lifetime = useScreenLifetime(salon);
-  const [previousEdits, rememberEdits] = useFormDraft<SalonEdits | null>(
+  const [previousEdits, rememberEdits] = useFormDraft<StoredSalonEdits | null>(
     `salon.settings.${salon.locationId}`,
     null,
   );
@@ -251,7 +282,7 @@ export function SalonScreen(props: {
       );
       if (signal.aborted) return;
       setLocation(saved);
-      setDraft(new SalonDraft(settingsForm(saved), editsToRestore.current));
+      setDraft(SalonDraft.restore(saved, editsToRestore.current));
       if (editsToRestore.current) {
         editsToRestore.current = null;
         rememberEdits(null);
@@ -435,6 +466,19 @@ export function SalonScreen(props: {
 
   const showErrorBySave = dirty && section === 'details';
 
+  const leaveProfile = useCallback(
+    (open: () => void) => {
+      if (busy || photoWrite.current) return;
+      if (draft?.dirty) rememberEdits(draft.storedEdits);
+      open();
+    },
+    [busy, draft, rememberEdits],
+  );
+
+  function profileLink(open?: () => void) {
+    return open && (() => leaveProfile(open));
+  }
+
   const goBack = useCallback(() => {
     if (busy || photoWrite.current) return;
     if (section) {
@@ -442,10 +486,9 @@ export function SalonScreen(props: {
       setError('');
       setInfo('');
     } else {
-      if (draft?.dirty) rememberEdits(draft.edits);
-      onBack();
+      leaveProfile(onBack);
     }
-  }, [section, busy, draft, rememberEdits, onBack]);
+  }, [section, busy, leaveProfile, onBack]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -565,6 +608,10 @@ export function SalonScreen(props: {
       setInfo(s.nothing);
       return;
     }
+    if (draft.hasConflict && error !== s.changedMeanwhile) {
+      setError(s.changedMeanwhile);
+      return;
+    }
     const signal = lifetime.current!.signal;
     saving.current = true;
     setBusy(true);
@@ -581,9 +628,13 @@ export function SalonScreen(props: {
           saved = await api.location(salon.orgId, salon.locationId, signal);
           if (signal.aborted) return;
           uncertain.current = null;
-          if (!matchesSettings(saved, changes)) {
+          const confirmed = matchesSettings(saved, previous.changes);
+          // A field reverted to its old value drops out of the new PATCH.
+          // Matching the remaining subset must not discard that edit.
+          const reverted =
+            confirmed && Object.keys(previous.changes).some((key) => !Object.hasOwn(changes, key));
+          if (reverted || !matchesSettings(saved, changes)) {
             setLocation(saved);
-            const confirmed = matchesSettings(saved, previous.changes);
             setDraft(
               confirmed ? draft.afterSave(previous.submitted, saved) : draft.afterConflict(saved),
             );
@@ -846,7 +897,7 @@ export function SalonScreen(props: {
             key: 'accounting' as const,
             icon: '◉',
             title: t.accounting.mode,
-            hint: form?.controlledAccounting ? t.accounting.control : t.accounting.simple,
+            hint: t.accounting[form?.settlementMode ?? 'managers'],
           },
         ]),
     { key: 'languages', icon: '◎', title: s.languages, hint: s.languagesHint },
@@ -856,6 +907,15 @@ export function SalonScreen(props: {
     { key: 'legal', icon: '§', title: s.legal, hint: s.legalHint },
     { key: 'photos', icon: '▧', title: s.photos, hint: s.photosHint },
   ];
+  const vat = {
+    key: 'vat' as const,
+    icon: '%',
+    title: dayNetWords[locale].settings,
+    hint: dayNetWords[locale].settingsHint,
+  };
+  const menu = sections.flatMap((item) =>
+    item.key === 'accounting' && salon.role === 'owner' ? [item, vat] : [item],
+  );
   const stepKeys = Object.keys(steps ?? {}) as (keyof SalonProfileSteps)[];
   const nextStep = stepKeys.find((key) => !steps?.[key]);
   const selected = sections.find((item) => item.key === section);
@@ -869,6 +929,20 @@ export function SalonScreen(props: {
         : [],
     [section, locale, location?.timezone],
   );
+  if (section === 'vat')
+    return (
+      <VatSettingsScreen
+        api={api}
+        t={t}
+        locale={locale}
+        salon={salon}
+        backLabel={t.navigation.settings}
+        onBack={goBack}
+        onTeam={() => {
+          if (props.openPercents) leaveProfile(props.openPercents);
+        }}
+      />
+    );
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
@@ -884,7 +958,11 @@ export function SalonScreen(props: {
             disabled={busy || uploading || deletingPhoto}
           />
         </View>
-        <Heading>{selected?.title ?? t.navigation.settings}</Heading>
+        {selected ? (
+          <Heading>{selected.title}</Heading>
+        ) : (
+          <SettingsHeading>{t.navigation.settings}</SettingsHeading>
+        )}
         {!section && draft && (
           <Button
             label={t.salonProfile.addPhotos}
@@ -904,15 +982,15 @@ export function SalonScreen(props: {
             {(showAllSteps ? stepKeys : [nextStep]).map((key) => {
               const open =
                 key === 'images' || key === 'services'
-                  ? props.openServices
+                  ? profileLink(props.openServices)
                   : key === 'hours' || key === 'portraits' || key === 'portfolio'
-                    ? props.openTeam
+                    ? profileLink(props.openTeam)
                     : () => setSection(key === 'cover' || key === 'salon' ? 'photos' : 'details');
               return (
                 <Button
                   key={key}
                   kind="link"
-                  disabled={!open}
+                  disabled={!open || busy}
                   label={(steps[key] ? '✓ ' : '○ ') + t.salonProfile[key]}
                   a11yLabel={
                     (steps[key] ? t.setup.doneLabel : t.setup.todoLabel) +
@@ -943,47 +1021,7 @@ export function SalonScreen(props: {
         {draft && form ? (
           selected ? (
             {
-              accounting: () => (
-                <>
-                  <Text style={styles.small}>{t.accounting.auto}</Text>
-                  {[false, true].map((control) => {
-                    const selected = form.controlledAccounting === control;
-                    const label = control ? t.accounting.control : t.accounting.simple;
-                    return (
-                      <Pressable
-                        key={label}
-                        accessibilityRole="radio"
-                        accessibilityLabel={label}
-                        aria-checked={selected}
-                        accessibilityState={{ checked: selected }}
-                        onPress={() => draft.change('controlledAccounting', control)}
-                        style={{
-                          borderRadius: 20,
-                          padding: 16,
-                          backgroundColor: colors.card,
-                          borderWidth: 2,
-                          borderColor: selected ? colors.ink : colors.line,
-                          gap: 8,
-                        }}
-                      >
-                        <View style={styles.row}>
-                          <Text style={[styles.value, { flex: 1 }]}>{label}</Text>
-                          <Text aria-hidden style={{ fontSize: 24 }}>
-                            {selected ? '◉' : '○'}
-                          </Text>
-                        </View>
-                        {(control ? t.accounting.controlHint : t.accounting.simpleHint)
-                          .split('\n')
-                          .map((line) => (
-                            <Text key={line} style={styles.small}>
-                              • {line}
-                            </Text>
-                          ))}
-                      </Pressable>
-                    );
-                  })}
-                </>
-              ),
+              accounting: () => <WhoSettlesSection draft={draft} t={t} />,
               online: () => (
                 <Card>
                   <View style={styles.switchRow}>
@@ -1087,6 +1125,12 @@ export function SalonScreen(props: {
                     onChange={(country) => {
                       const choice = countries.find((c) => c.country === country);
                       if (!choice) return;
+                      if (country !== form.country) {
+                        draft.change(
+                          'timezone',
+                          country === location?.country ? location.timezone : choice.timezone,
+                        );
+                      }
                       draft.change('country', country);
                       draft.change(
                         'currency',
@@ -1109,6 +1153,9 @@ export function SalonScreen(props: {
                     {s.currency} · {currencyName(form.currency, locale)}
                   </Text>
                   <Text style={styles.small}>{s.currencyHint}</Text>
+                  {form.timezone !== location?.timezone && (
+                    <Text>{s.phone + ' · +' + dialForTimeZone(form.timezone)}</Text>
+                  )}
                 </Card>
               ),
               rules: () => (
@@ -1342,7 +1389,7 @@ export function SalonScreen(props: {
             }[selected.key]()
           ) : (
             <Card>
-              {sections.map((item) => (
+              {menu.map((item) => (
                 <Pressable
                   accessibilityLabel={item.title}
                   accessibilityHint={
@@ -1546,6 +1593,7 @@ function Chip(props: { label: string; on: boolean; onPress: () => void }) {
 
 const styles = StyleSheet.create({
   invalid: { borderColor: colors.danger },
+  measure: { position: 'absolute', opacity: 0, fontSize: 16 },
   settingsRow: {
     minHeight: 56,
     flexDirection: 'row',

@@ -1,16 +1,23 @@
 'use client';
 
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { api, ApiError, newIdempotencyKey } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { calendarErrorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { useSubmitLock } from '@/lib/submit-lock';
-import { addDays, formatDay, minutesToClock, toLocal, zonedToInstant } from '@/lib/time';
+import { useCalendarRetry, useSubmitLock } from '@/lib/submit-lock';
+import {
+  addDays,
+  formatDay,
+  isLocalTime,
+  minutesToClock,
+  toLocal,
+  zonedToInstant,
+} from '@/lib/time';
 import type { Staff, TimeBlock, TimeBlockSeries } from '@/lib/types';
 import { useSession } from '../Session';
 import { FieldError, Sheet } from '../ui';
 import { ReservationTime } from './ReservationTime';
 
-type Moment = { date: string; minute: number };
+type Moment = { date: string; minute: number; instantMs?: number };
 type Draft = Moment & { staffId: string | null; durationMinutes?: number; kind: string };
 
 export function ReservationSheet({
@@ -18,16 +25,21 @@ export function ReservationSheet({
   staffList,
   draft,
   block,
+  conflict = null,
   onClose,
   onSaved,
+  onCheckCalendar,
   children,
 }: {
   base: string;
   staffList: Staff[];
   draft: Draft;
   block?: TimeBlock;
+  /** The block was stretched over visits in the calendar: ask at once. */
+  conflict?: { count?: number } | null;
   onClose: () => void;
   onSaved: (date: string) => void;
+  onCheckCalendar?: (date: string) => void;
   children?: ReactNode;
 }) {
   const { t, locale } = useI18n();
@@ -48,33 +60,43 @@ export function ReservationSheet({
   const editable = !block || manager || allowedStaff.some((s) => s.id === block.staffId);
   const instant = (m: Moment, original?: string) => {
     if (!m.date) return NaN;
+    if (m.instantMs !== undefined) return m.instantMs;
     if (original) {
       const was = toLocal(original, tz);
       if (was.date === m.date && was.minute === m.minute) return Date.parse(original);
     }
     return zonedToInstant(m.date, m.minute, tz);
   };
+  const momentAt = (instantMs: number) => ({ ...toLocal(instantMs, tz), instantMs });
   const [start, setStart] = useState<Moment>(block ? toLocal(block.start, tz) : draft);
   const [end, setEnd] = useState<Moment>(() =>
     block
       ? toLocal(block.end, tz)
-      : toLocal(instant(start) + (draft.durationMinutes ?? 60) * 60000, tz),
+      : momentAt(instant(start) + (draft.durationMinutes ?? 60) * 60000),
   );
   const [staffId, setStaffId] = useState(
     block
       ? (block.staffId ?? '')
       : ((allowedStaff.find((s) => s.id === draft.staffId) ?? allowedStaff[0])?.id ?? ''),
   );
+  const mayCheckVisits =
+    manager ||
+    session.permissions.viewAllAppointments ||
+    staffList.find((s) => s.id === staffId)?.userId === session.me.user.id;
   const [reason, setReason] = useState(block?.reason ?? '');
   const [repeat, setRepeat] = useState(false);
   const [weeks, setWeeks] = useState(8);
   const [skipped, setSkipped] = useState<TimeBlockSeries | null>(null);
   const [wholeDay, setWholeDay] = useState(false);
   const [confirm, setConfirm] = useState<'one' | 'series' | null>(null);
+  // "There are visits here": the time is blocked over them only after this warning.
+  const [visits, setVisits] = useState(conflict);
+  // Exactly what was agreed to; a retry after a lost answer repeats it, any change asks again.
+  const agreed = useRef('');
   const [problem, setProblem] = useState<{ at: string; text: string } | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const { busy, lock, unlock } = useSubmitLock();
-  const [key] = useState(newIdempotencyKey);
+  const { key, checkDay, failed } = useCalendarRetry();
   const from = instant(start, block?.start);
   const until = instant(end, block?.end);
   const duration = (until - from) / 60000;
@@ -87,7 +109,7 @@ export function ReservationSheet({
   function changeStart(next: Moment) {
     setProblem(null);
     const time = instant(next);
-    if (Number.isFinite(time)) setEnd(toLocal(time + (duration > 0 ? duration : 60) * 60000, tz));
+    if (Number.isFinite(time)) setEnd(momentAt(time + (duration > 0 ? duration : 60) * 60000));
     setStart(next);
   }
   function fail(at: string, text: string) {
@@ -100,17 +122,26 @@ export function ReservationSheet({
         ?.focus();
     });
   }
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  async function save(e?: FormEvent) {
+    e?.preventDefault();
+    const anyway = !e;
     if (!editable || skipped) return;
     if (!start.date) return fail('start', t.onboarding.fieldRequired);
     if (!wholeDay && !end.date) return fail('end', t.onboarding.fieldRequired);
+    if (!wholeDay && !isLocalTime(from, start.date, start.minute, tz))
+      return fail('start', t.errors.missingHour);
+    if (!wholeDay && !isLocalTime(until, end.date, end.minute, tz))
+      return fail('end', t.errors.missingHour);
     if (!wholeDay && !(duration > 0)) return fail('end', t.team.specialBadTime);
     if (repeat && !(Number.isInteger(weeks) && weeks >= 2 && weeks <= 26))
       return fail('weeks', fill(t.guard.numberRange, { min: '2', max: '26' }));
     if (!staffId && (!manager || absence)) return fail('staff', t.onboarding.fieldRequired);
     if (!lock()) return;
     setProblem(null);
+    setVisits(null);
+    const content = JSON.stringify([from, until, wholeDay, staffId, reason, repeat && weeks]);
+    if (anyway) agreed.current = content;
+    const allow = agreed.current === content;
     try {
       if (absence) {
         const local = (m: Moment) => m.date + 'T' + minutesToClock(m.minute);
@@ -121,6 +152,7 @@ export function ReservationSheet({
             start: wholeDay ? start.date + 'T00:00' : local(start),
             end: wholeDay ? addDays(start.date, 1) + 'T00:00' : local(end),
             note: reason || undefined,
+            ...(mayCheckVisits && !allow ? { checkAppointments: true } : {}),
           },
         });
       } else {
@@ -128,6 +160,7 @@ export function ReservationSheet({
           staffId: staffId || null,
           start: new Date(from).toISOString(),
           end: new Date(until).toISOString(),
+          ...(allow ? { allowAppointments: true } : {}),
         };
         if (block)
           await api(`${base}/time-blocks/${block.id}`, {
@@ -153,6 +186,11 @@ export function ReservationSheet({
       }
       onSaved(start.date);
     } catch (err) {
+      if (!block && failed(err, start.date)) return;
+      if (err instanceof ApiError && err.code === 'APPOINTMENTS_IN_THE_WAY') {
+        setVisits({ count: err.affectedCount });
+        return;
+      }
       setProblem({ at: 'save', text: calendarErrorText(t, err) });
     } finally {
       unlock();
@@ -189,6 +227,21 @@ export function ReservationSheet({
       {at === 'series' ? t.appointment.removeSeries : t.appointment.removeBlock}
     </button>
   );
+  if (checkDay)
+    return (
+      <Sheet title={absence ? t.reservation.absence : t.reservation.title} onClose={onClose}>
+        <div className="stack">
+          <p role="alert">{t.errors.checkCalendar}</p>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => (onCheckCalendar ? onCheckCalendar(checkDay) : onClose())}
+          >
+            {t.nav.calendar}
+          </button>
+        </div>
+      </Sheet>
+    );
   return (
     <Sheet
       title={absence ? t.reservation.absence : t.reservation.title}
@@ -225,7 +278,7 @@ export function ReservationSheet({
         <fieldset
           className="form"
           style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
-          disabled={!editable || busy || !!skipped}
+          disabled={!editable || busy || !!skipped || !!visits}
         >
           {absence && (
             <label className="check">
@@ -255,14 +308,14 @@ export function ReservationSheet({
                   type="date"
                   aria-label={label + ' · ' + t.appointment.date}
                   value={value.date}
-                  onChange={(e) => change({ ...value, date: e.target.value })}
+                  onChange={(e) => change({ minute: value.minute, date: e.target.value })}
                 />
                 {!wholeDay && (
                   <ReservationTime
                     label={label}
                     minute={value.minute}
                     step={step}
-                    change={(minute) => change({ ...value, minute })}
+                    change={(minute) => change({ date: value.date, minute })}
                     invalid={problem?.at === at}
                   />
                 )}
@@ -335,7 +388,27 @@ export function ReservationSheet({
             </label>
           )}
         </fieldset>
-        {skipped ? (
+        {visits && !busy ? (
+          <div className="note stack" role="alertdialog" aria-labelledby="block-visits">
+            <strong id="block-visits">{t.reservation.visitsTitle}</strong>
+            <p>
+              {visits.count
+                ? fill(t.reservation.visitsText, { count: String(visits.count) })
+                : t.reservation.visitsTextUnknown}
+            </p>
+            <button type="button" className="btn" onClick={() => void save()}>
+              {t.reservation.blockAnyway}
+            </button>
+            <button
+              type="button"
+              className="btn btn--quiet"
+              autoFocus
+              onClick={() => setVisits(null)}
+            >
+              {t.reservation.goBack}
+            </button>
+          </div>
+        ) : skipped ? (
           <div className="note" role="status">
             {fill(t.appointment.skippedWeeks, {
               count: String(skipped.items.length),

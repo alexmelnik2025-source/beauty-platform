@@ -8,6 +8,7 @@ import {
   openAuditSalon,
   useAuditPreview,
 } from './audit-business';
+import { visitCheckout } from './visit-checkout';
 
 const url = useAuditPreview();
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
@@ -131,17 +132,22 @@ test('visit payment, reserved products and long coupon and voucher codes fit at 
     r.fulfill({ json: { payments: [], totalGrosze: 0 } }),
   );
   await openVisit(page, { ...appointment, autoCompletedAt: null, paidBonusGrosze: 0 });
-  const card = page.getByRole('radio', { name: pl.visit.paymentMethods.card, exact: true });
-  await fits(card);
-  await card.click();
-  await expect(card).toHaveAttribute('aria-checked', 'true');
   await expectAuditTextFits(page.getByTestId('visit-to-hand'));
   const coupon = page.getByRole('textbox', { name: pl.visit.coupons.code, exact: true });
   await fits(button(page, pl.visit.coupons.useCode));
-  const open = button(page, pl.vouchers.visitOpen);
-  await fits(open);
-  await open.click();
   for (const field of [coupon, page.getByTestId('visit-voucher-code')]) {
+    if (field !== coupon) {
+      const checkout = visitCheckout(page);
+      await fits(checkout.open);
+      await checkout.open.click();
+      for (const method of ['cash', 'card', 'transfer', 'other', 'mixed', 'voucher'] as const) {
+        await fits(checkout.method(method));
+        await checkout.method(method).click();
+        await expect(checkout.method(method)).toHaveAttribute('aria-pressed', 'true');
+      }
+      await fits(checkout.voucher);
+      await checkout.voucher.click();
+    }
     await field.fill('ABCDEFGHIJKLMNOPQRSTUVWX');
     await fits(field);
     expect(
@@ -163,9 +169,6 @@ test('checkout keeps tips, payment and payout controls inside the screen at 200%
   const tip = button(page, '10%');
   await fits(tip);
   await tip.click();
-  const next = page.getByRole('button', { name: /200,00.*Dalej/ });
-  await fits(next);
-  await next.click();
   const card = button(page, 'Karta · terminal');
   await fits(card);
   await card.click();
@@ -259,7 +262,7 @@ test('cash and card counts and confirmation fit at 200%', async ({ page }) => {
   const open = page.getByRole('button', { name: pl.day.tillClose, exact: true });
   await fits(open);
   await open.click();
-  const name = fill(pl.day.tillCounted, { currency: 'PLN' });
+  const name = fill(pl.day.tillCounted, { currency: 'zł' });
   await fits(till.getByText(name, { exact: true }));
   const field = till.getByRole('textbox', { name, exact: true });
   await fits(field);
@@ -331,9 +334,12 @@ test('day settlement keeps method labels and voucher action readable at 200%', a
   await page.route(base + '/reports/till-close?*', (r) =>
     r.fulfill({ json: { date, controlled: true, expectedCashGrosze: 0, close: null } }),
   );
+  await page.route(base + '/appointments/one/gift-voucher-balance/*', (r) =>
+    r.fulfill({ json: { balanceGrosze: 10000, validUntil: null, status: 'active' } }),
+  );
   await openLarge(page);
   await page.getByTestId('calendar-summary-action').click();
-  await button(page, pl.accounting.till + ' · 15.12').click();
+  await button(page, pl.day.tillClose).click();
   const cover = button(page, fill(pl.accounting.cover, { name: 'Anna' }));
   await fits(cover);
   await cover.click();

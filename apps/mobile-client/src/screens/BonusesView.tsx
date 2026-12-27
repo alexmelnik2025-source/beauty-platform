@@ -3,26 +3,40 @@ import { useBatchedRows } from './useBatchedRows';
 import { ProfileEmpty } from './ProfileEmpty';
 import { TierBadge } from '../TierBadge';
 import { useLargeText } from './useLargeText';
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { ClientLoyaltyCard, Locale } from '../api';
-import { bonusMoney, extraBadge, extraText, formatDate, rewardText, tierText } from '../bonus';
+import type { ClientApi, ClientLoyaltyCard, Locale } from '../api';
+import {
+  bonusMoney,
+  couponLastDay,
+  extraBadge,
+  extraText,
+  formatDate,
+  rewardText,
+  tierText,
+} from '../bonus';
 import { fill, type Dictionary } from '../i18n';
+import { formatPercent } from '../format';
 import { Button, Card, colors } from '../ui';
+import { ReferralCard } from './ReferralCard';
+import { BirthdayRow } from './BirthdayRow';
+import { WalletProgress } from './WalletProgress';
+import { walletWords } from './walletWords';
 
-/** "My bonuses": balances, legacy coupons and transactions by salon. */
+/** "Portfel" → "Bonusy": balances, legacy coupons and transactions by salon. */
 export const BonusesView = memo(function BonusesView(props: {
   t: Dictionary;
   locale: Locale;
   items: ClientLoyaltyCard[];
   /** "Book": the salon's booking in the app. */
   onBook: (slug: string, name: string) => void;
+  /** "Mój dzień urodzin": the signed-in client's own birthday, once for all salons. */
+  birthday?: { api: ClientApi; person: { id: string; birthday?: string | null } };
 }) {
   const { t, locale, items } = props;
   return (
     <View style={{ gap: 16 }}>
       {items.length === 0 && <ProfileEmpty message={t.bonuses.empty} action={t.catalog.title} />}
-      <Text style={styles.muted}>{t.bonuses.appOnly}</Text>
       <CouponHint t={t} visible={items.some((card) => card.coupons.length > 0)} />
       {items.map((card) => (
         <BonusCard
@@ -33,6 +47,15 @@ export const BonusesView = memo(function BonusesView(props: {
           onBook={props.onBook}
         />
       ))}
+      <Text style={styles.muted}>{t.bonuses.appOnly}</Text>
+      {props.birthday ? (
+        <BirthdayRow
+          api={props.birthday.api}
+          t={t}
+          locale={locale}
+          person={props.birthday.person}
+        />
+      ) : null}
     </View>
   );
 });
@@ -90,7 +113,11 @@ const BonusCard = memo(function BonusCard({
           ) : null}
         </View>
         <Text style={styles.balance}>{bonusMoney(card.balance, locale, false, card.currency)}</Text>
-        {!card.enabled ? <Text style={styles.muted}>{t.bonuses.programOff}</Text> : null}
+        {card.enabled ? (
+          <Spending card={card} locale={locale} />
+        ) : (
+          <Text style={styles.muted}>{t.bonuses.programOff}</Text>
+        )}
 
         {card.coupons.length ? (
           <View style={{ gap: 6, marginTop: 10 }}>
@@ -115,10 +142,10 @@ const BonusCard = memo(function BonusCard({
                     </Text>
                   </View>
                   <View style={{ alignItems: 'flex-end', maxWidth: '100%', marginLeft: 'auto' }}>
-                    <Text style={styles.text}>{t.bonuses.coupon[c.status]}</Text>
+                    <CouponStatus coupon={c} t={t} />
                     {c.expiresAt ? (
                       <Text style={styles.muted}>
-                        {fill(t.bonuses.validUntil, { date: formatDate(c.expiresAt, locale) })}
+                        {fill(t.bonuses.validUntil, { date: couponLastDay(c.expiresAt, locale) })}
                       </Text>
                     ) : null}
                   </View>
@@ -145,6 +172,7 @@ const BonusCard = memo(function BonusCard({
         {card.bookingSlug ? (
           <View style={{ marginTop: 10 }}>
             <Button
+              kind="secondary"
               label={t.bonuses.book}
               a11yLabel={`${t.bonuses.book}: ${card.organization.name}`}
               onPress={() => onBook(card.bookingSlug as string, card.organization.name)}
@@ -152,9 +180,74 @@ const BonusCard = memo(function BonusCard({
           </View>
         ) : null}
       </Card>
+      <ReferralCard card={card} locale={locale} />
     </View>
   );
 });
+
+/** May the bonuses be used now, how much is missing, and the salon's own two percentages. */
+function Spending({ card, locale }: { card: ClientLoyaltyCard; locale: Locale }) {
+  const words = walletWords[locale];
+  const { spending, earning } = card;
+  const money = (amount: number) => bonusMoney(amount, locale, false, card.currency);
+  // Older answers have no rules: then nothing is said about them.
+  const back = earning?.cashbackPercent ?? 0;
+  const share = spending?.percent ?? 0;
+  const rules = [
+    back > 0 &&
+      fill(earning.cashbackVaries ? words.earnUsually : words.earn, {
+        percent: formatPercent(back, locale),
+      }),
+    share > 0 && fill(words.spend, { percent: formatPercent(share, locale) }),
+    share > 0 && spending?.partly && words.partly,
+  ].filter(Boolean);
+  return (
+    <>
+      {spending && share > 0 && spending.missing > 0 ? (
+        <View style={{ gap: 10 }}>
+          <Text style={styles.muted}>
+            {fill(words.missing, { amount: money(spending.missing) })}
+          </Text>
+          <WalletProgress
+            value={card.balance}
+            total={spending.minimumBalance}
+            label={fill(words.progress, {
+              amount: money(card.balance),
+              total: money(spending.minimumBalance),
+            })}
+          />
+        </View>
+      ) : spending && share > 0 && card.balance > 0 ? (
+        <Text style={styles.muted}>{words.canSpend}</Text>
+      ) : null}
+      {rules.length ? <Text style={styles.rules}>{rules.join(' ')}</Text> : null}
+    </>
+  );
+}
+
+function CouponStatus({
+  coupon,
+  t,
+}: {
+  coupon: ClientLoyaltyCard['coupons'][number];
+  t: Dictionary;
+}) {
+  const expiry =
+    coupon.status === 'active' && coupon.expiresAt ? Date.parse(coupon.expiresAt) : NaN;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!(expiry > now)) return;
+    // Long-lived coupons can exceed the maximum signed 32-bit timer delay.
+    const timer = setTimeout(
+      () => setNow(Date.now()),
+      Math.min(expiry - Date.now(), 2_147_483_647),
+    );
+    return () => clearTimeout(timer);
+  }, [expiry, now]);
+  return (
+    <Text style={styles.text}>{t.bonuses.coupon[expiry <= now ? 'expired' : coupon.status]}</Text>
+  );
+}
 
 function BonusHistory({
   card,
@@ -306,7 +399,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.ink,
   },
-  balance: { ...wrapText, fontSize: 17, fontWeight: '700', color: colors.ink },
+  balance: { ...wrapText, fontSize: 34, fontWeight: '800', color: colors.ink },
+  rules: {
+    ...wrapText,
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: colors.background,
+    color: colors.muted,
+    fontSize: 14,
+    lineHeight: 20,
+  },
   section: { fontSize: 15, fontWeight: '700', color: colors.ink },
   text: { ...wrapText, color: colors.ink, fontSize: 15, lineHeight: 21 },
   strong: { ...wrapText, color: colors.ink, fontSize: 15, fontWeight: '600' },

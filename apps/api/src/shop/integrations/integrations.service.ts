@@ -1,10 +1,11 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/app-exception';
+import { inHundredths } from '../../common/currency';
 import type { MembershipContext } from '../../common/request-context';
 import type { ShopIntegration, ShopSyncRun, ShopSyncTrigger } from '../../generated/prisma/client';
 import { LocationAccessService } from '../../organizations/location-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { conflictReason, eanCards, requestReview } from '../catalog-ean';
+import { cardIdsByEan, conflictReason, eanCards, requestReview } from '../catalog-ean';
 import { offerFields } from '../import-fields';
 import { productMarket } from '../country-settings';
 import {
@@ -29,17 +30,25 @@ import type {
   ImportBaseInput,
 } from './integrations.schemas';
 import { BaseOrdersService } from './base-orders.service';
+import { MAX_PRICE } from './feed-parser';
 import { SecretBox } from './secret-box';
-import { closeRun } from './sync-runs';
+import { closeRun, importRun, lockConnection, notConnected } from './sync-runs';
 import { attachImportedPhotos, type CardPicture } from './product-photos';
-import { cut, normalEan, plainText, stockMoved, upsertSellerProduct } from './seller-products';
+import {
+  cut,
+  normalEan,
+  plainText,
+  productConflict,
+  sellerMarket,
+  stockMoved,
+  upsertSellerProduct,
+} from './seller-products';
 
-const notConnected = (): AppException =>
-  new AppException(
-    HttpStatus.CONFLICT,
-    'BASE_NOT_CONNECTED',
-    'Connect Base with its API token first',
-  );
+const EMPTY_CATALOGUE = 'Base returned an empty catalogue';
+const RUN_TIMEOUT_MS = 30 * 60_000;
+
+const staleSettings = () =>
+  new AppException(HttpStatus.CONFLICT, 'VERSION_CONFLICT', 'Reload the Base settings');
 
 const notConfigured = (): AppException =>
   new AppException(
@@ -83,9 +92,12 @@ const toRun = (r: ShopSyncRun): BaseSyncRunResponse => ({
 /** Where a product came from in Base: one catalogue, one product id. */
 const baseRef = (inventoryId: string, productId: string) => `base:${inventoryId}:${productId}`;
 
-/** Prices in Base are in units of the currency (49.99); the platform counts hundredths. */
+/**
+ * Prices in Base are in units of the currency (49.99); the platform counts hundredths. A price of
+ * 0 is no price (owner, 25.12.2026).
+ */
 const toGrosze = (price: number | undefined): number | null =>
-  price === undefined || price < 0 ? null : Math.round(price * 100);
+  price === undefined || price < 0 || price > MAX_PRICE ? null : inHundredths(price) || null;
 
 /** Stock in the chosen warehouse; null = the product is not kept there (the salon does not count). */
 const toStock = (stock: Record<string, number>, warehouseId: string): number | null => {
@@ -166,20 +178,20 @@ export class ShopIntegrationsService {
     input: ConnectBaseInput,
   ): Promise<BaseIntegrationResponse> {
     await this.access.writable(m, locationId);
+    const previous = await this.find(locationId);
     await this.base.inventories(input.token);
-    const sealed = this.box.seal(input.token);
-    const hint = input.token.slice(-4);
-    const integration = await this.prisma.shopIntegration.upsert({
-      where: { locationId_provider: { locationId, provider: 'base' } },
-      create: {
-        locationId,
-        provider: 'base',
-        tokenCiphertext: sealed,
-        tokenHint: hint,
-        createdByUserId: userId,
-      },
-      update: { tokenCiphertext: sealed, tokenHint: hint },
-    });
+    // Validation waits for Base. A concurrent connect or disconnect must win over a late reply.
+    const data = { tokenCiphertext: this.box.seal(input.token), tokenHint: input.token.slice(-4) };
+    const [integration] = previous
+      ? await this.prisma.shopIntegration.updateManyAndReturn({
+          where: { id: previous.id, tokenCiphertext: previous.tokenCiphertext },
+          data,
+        })
+      : await this.prisma.shopIntegration.createManyAndReturn({
+          data: { locationId, provider: 'base', createdByUserId: userId, ...data },
+          skipDuplicates: true,
+        });
+    if (!integration) throw staleSettings();
     return this.toStatus(locationId, integration);
   }
 
@@ -193,7 +205,10 @@ export class ShopIntegrationsService {
   /** Step 2: catalogues, price groups and warehouses of the seller's Base. */
   async options(m: MembershipContext, locationId: string): Promise<BaseOptionsResponse> {
     const location = await this.access.writable(m, locationId);
-    const token = this.token(await this.find(locationId));
+    return this.loadOptions(this.token(await this.find(locationId)), location.currency);
+  }
+
+  private async loadOptions(token: string, currency: string): Promise<BaseOptionsResponse> {
     const [inventories, priceGroups, warehouses] = await Promise.all([
       this.base.inventories(token),
       this.base.priceGroups(token),
@@ -203,7 +218,7 @@ export class ShopIntegrationsService {
       inventories,
       priceGroups: priceGroups.map((g) => ({
         ...g,
-        matchesSalon: g.currency === location.currency.toUpperCase(),
+        matchesSalon: g.currency === currency.toUpperCase(),
       })),
       warehouses,
     };
@@ -214,7 +229,10 @@ export class ShopIntegrationsService {
     locationId: string,
     input: ConfigureBaseInput,
   ): Promise<BaseIntegrationResponse> {
-    const options = await this.options(m, locationId);
+    const location = await this.access.writable(m, locationId);
+    const previous = await this.find(locationId);
+    if (!previous) throw notConnected();
+    const options = await this.loadOptions(this.token(previous), location.currency);
     const inventory = options.inventories.find((i) => i.id === input.inventoryId);
     if (!inventory) throw invalidChoice('inventoryId', 'No such catalogue in this Base');
     const group = options.priceGroups.find((g) => g.id === input.priceGroupId);
@@ -233,8 +251,8 @@ export class ShopIntegrationsService {
     ) {
       throw invalidChoice('warehouseId', 'This warehouse is not in the chosen catalogue');
     }
-    const integration = await this.prisma.shopIntegration.update({
-      where: { locationId_provider: { locationId, provider: 'base' } },
+    const [integration] = await this.prisma.shopIntegration.updateManyAndReturn({
+      where: { id: previous.id, tokenCiphertext: previous.tokenCiphertext },
       data: {
         inventoryId: input.inventoryId,
         priceGroupId: input.priceGroupId,
@@ -243,6 +261,7 @@ export class ShopIntegrationsService {
         ...(input.syncEveryMinutes ? { syncEveryMinutes: input.syncEveryMinutes } : {}),
       },
     });
+    if (!integration) throw staleSettings();
     return this.toStatus(locationId, integration);
   }
 
@@ -283,8 +302,8 @@ export class ShopIntegrationsService {
         }
       }
     }
-    const updated = await this.prisma.shopIntegration.update({
-      where: { id: integration.id },
+    const [updated] = await this.prisma.shopIntegration.updateManyAndReturn({
+      where: { id: integration.id, tokenCiphertext: integration.tokenCiphertext },
       data: {
         ordersEnabled: input.enabled,
         orderStatusNewId: chosen.newStatusId,
@@ -292,11 +311,23 @@ export class ShopIntegrationsService {
         orderStatusCancelledId: chosen.cancelledStatusId,
       },
     });
+    if (!updated) throw staleSettings();
     return this.toStatus(locationId, updated);
+  }
+
+  // The previous request may have outlived the connection. In particular,
+  // never send the old token on to the next page after a disconnect.
+  private async ensureConnected(integration: Configured) {
+    const current = await this.prisma.shopIntegration.findFirst({
+      where: { id: integration.id, tokenCiphertext: integration.tokenCiphertext },
+      select: { id: true },
+    });
+    if (!current) throw notConnected();
   }
 
   // The group can change after configuration. Check once per import or sync, before writing prices.
   private async priceCurrency(token: string, integration: Configured) {
+    await this.ensureConnected(integration);
     const groups = await this.base.priceGroups(token);
     const group = groups.find((g) => g.id === integration.priceGroupId);
     if (!group?.currency) throw invalidChoice('priceGroupId', 'Unknown price group currency');
@@ -317,23 +348,22 @@ export class ShopIntegrationsService {
       query.page,
     );
     const refs = listed.map((p) => baseRef(integration.inventoryId, p.id));
-    const eans = [...new Set(listed.map((p) => normalEan(p.ean)).filter((e) => e !== null))];
-    const [imported, cards] = await Promise.all([
+    const [imported, cardOf] = await Promise.all([
       this.prisma.product.findMany({
         where: { locationId, externalRef: { in: refs } },
         select: { id: true, externalRef: true, catalogProductId: true },
       }),
-      this.prisma.catalogProduct.findMany({
-        where: { ean: { in: eans } },
-        select: { id: true, ean: true },
-      }),
+      cardIdsByEan(
+        this.prisma,
+        listed.map((p) => normalEan(p.ean)),
+      ),
     ]);
     const byRef = new Map(imported.map((p) => [p.externalRef, p]));
-    const cardByEan = new Map(cards.map((c) => [c.ean, c.id]));
     return {
       page: query.page,
       hasMore: listed.length >= BASE_PAGE_SIZE,
-      products: listed.map((p: BaseListedProduct) => {
+      // Base may list one product under two keys: the seller ticks it once.
+      products: [...new Map(listed.map((p) => [p.id, p])).values()].map((p: BaseListedProduct) => {
         const mine = byRef.get(baseRef(integration.inventoryId, p.id));
         const ean = normalEan(p.ean);
         return {
@@ -344,7 +374,7 @@ export class ShopIntegrationsService {
           priceGrosze: toGrosze(p.prices[integration.priceGroupId]),
           stock: toStock(p.stock, integration.warehouseId),
           importedProductId: mine?.id ?? null,
-          catalogProductId: mine?.catalogProductId ?? (ean ? (cardByEan.get(ean) ?? null) : null),
+          catalogProductId: mine?.catalogProductId ?? cardOf(ean),
         };
       }),
     };
@@ -363,7 +393,10 @@ export class ShopIntegrationsService {
       data: { integrationId: integration.id, trigger: 'import', checked: input.items.length },
     });
     try {
-      const result = await this.importItems(userId, locationId, integration, input);
+      const result = await importRun.run(
+        { runId: run.id, tokenCiphertext: integration.tokenCiphertext },
+        () => this.importItems(userId, locationId, integration, input),
+      );
       await this.finish(run.id, {
         changed: result.created + result.updated,
         missing: result.skipped.filter((s) => s.reason === 'NOT_IN_BASE').length,
@@ -382,10 +415,23 @@ export class ShopIntegrationsService {
     input: ImportBaseInput,
   ): Promise<BaseImportResultResponse> {
     const token = this.token(integration);
+    const before = await this.prisma.product.findMany({
+      where: {
+        locationId,
+        externalRef: {
+          in: input.items.map((item) => baseRef(integration.inventoryId, item.externalId)),
+        },
+      },
+      select: { id: true, stockQuantity: true },
+    });
+    const stockBefore = new Map(before.map((p) => [p.id, p.stockQuantity]));
     const currency = await this.priceCurrency(token, integration);
+    // No usable market in the whole salon: one error before anything is written or reviewed.
+    await productMarket(this.prisma, locationId, null, currency);
     const ids = input.items.map((i) => i.externalId);
     const data: BaseProductData[] = [];
     for (let i = 0; i < ids.length; i += BASE_DATA_BATCH) {
+      await this.ensureConnected(integration);
       data.push(
         ...(await this.base.productsData(
           token,
@@ -394,6 +440,7 @@ export class ShopIntegrationsService {
         )),
       );
     }
+    await this.ensureConnected(integration);
     const byId = new Map(data.map((d) => [d.id, d]));
     const makers = data.some((d) => d.manufacturerId)
       ? await this.base.manufacturers(token)
@@ -431,24 +478,34 @@ export class ShopIntegrationsService {
         continue;
       }
       const externalRef = baseRef(integration.inventoryId, product.id);
-      const outcome = await upsertSellerProduct(this.prisma, userId, locationId, {
-        externalRef,
-        currency,
-        name,
-        brand: product.manufacturerId
-          ? cut(makers.get(product.manufacturerId) ?? '', 60) || null
-          : null,
-        ean: normalEan(product.ean),
-        description: plainText(product.description, 2000),
-        priceGrosze,
-        stockQuantity: withOpenOrders(
-          toStock(product.stock, integration.warehouseId),
-          inOrders.get(externalRef),
-        ),
-        inSalonShop: item.inSalonShop,
-        online: item.online,
-        source: 'Base',
-      });
+      const outcome = await upsertSellerProduct(
+        this.prisma,
+        userId,
+        locationId,
+        {
+          externalRef,
+          currency,
+          name,
+          brand: product.manufacturerId
+            ? cut(makers.get(product.manufacturerId) ?? '', 60) || null
+            : null,
+          ean: normalEan(product.ean),
+          description: plainText(product.description, 2000),
+          priceGrosze,
+          stockQuantity: withOpenOrders(
+            toStock(product.stock, integration.warehouseId),
+            inOrders.get(externalRef),
+          ),
+          inSalonShop: item.inSalonShop,
+          online: item.online,
+          source: 'Base',
+        },
+        { integrationId: integration.id, stockBefore },
+      ).catch(productConflict);
+      if (typeof outcome === 'string') {
+        result.skipped.push({ externalId: item.externalId, reason: outcome });
+        continue;
+      }
       result[outcome.product] += 1;
       if (outcome.card === 'created') result.cardsCreated += 1;
       if (outcome.card === 'matched') result.cardsMatched += 1;
@@ -458,11 +515,13 @@ export class ShopIntegrationsService {
           imageUrl: product.imageUrls[0] ?? null,
         });
     }
+    await this.ensureConnected(integration);
     result.photosAdded = await attachImportedPhotos(this.prisma, locationId, pictures);
-    await this.prisma.shopIntegration.update({
-      where: { id: integration.id },
+    const updated = await this.prisma.shopIntegration.updateMany({
+      where: { id: integration.id, tokenCiphertext: integration.tokenCiphertext },
       data: { lastImportAt: new Date() },
     });
+    if (!updated.count) throw notConnected();
     return result;
   }
 
@@ -477,10 +536,9 @@ export class ShopIntegrationsService {
     if (integration.lastSyncAt && Date.now() - integration.lastSyncAt.getTime() < 60_000) {
       throw tooSoon();
     }
-    // Orders to Base first (so its stock already counts them), giving failed ones another go.
-    await this.orders.retryFailed(locationId);
-    await this.orders.push(integration);
-    return toRun(await this.sync(integration, 'manual', userId));
+    const run = await this.sync(integration, 'manual', userId);
+    if (!run) throw tooSoon();
+    return toRun(run);
   }
 
   /** "Dziennik synchronizacji": the latest imports and renewals, newest first. */
@@ -501,6 +559,11 @@ export class ShopIntegrationsService {
    * older than its `syncEveryMinutes` and that has imported products. Returns how many ran.
    */
   async syncDue(now = new Date()): Promise<number> {
+    // A worker can die even during a first import, before there is anything to renew.
+    await this.prisma.shopSyncRun.updateMany({
+      where: { finishedAt: null, startedAt: { lt: new Date(now.getTime() - RUN_TIMEOUT_MS) } },
+      data: { finishedAt: now, errorCode: 'INTERNAL', errorMessage: 'Base run interrupted' },
+    });
     const candidates = await this.prisma.shopIntegration.findMany({
       where: {
         provider: 'base',
@@ -522,8 +585,11 @@ export class ShopIntegrationsService {
         },
       });
       if (imported === 0) continue;
-      await this.sync(this.configured(integration), 'schedule', null, now);
-      ran += 1;
+      try {
+        if (await this.sync(this.configured(integration), 'schedule', null, now)) ran += 1;
+      } catch (error) {
+        if (!(error instanceof AppException && error.code === 'BASE_NOT_CONNECTED')) throw error;
+      }
     }
     return ran;
   }
@@ -532,42 +598,111 @@ export class ShopIntegrationsService {
    * Renews price (from the chosen price group) and stock (from the chosen warehouse) of every
    * product imported from the chosen catalogue. A product gone from the catalogue gets stock 0
    * (clients see it as not available); its other data stays. Errors go to the log, not out.
+   * A product saved for another market is left as it is, and the run says so (OTHER_MARKET).
    */
   private async sync(
     integration: Configured,
     trigger: ShopSyncTrigger,
     userId: string | null,
     now = new Date(),
-  ): Promise<ShopSyncRun> {
-    const run = await this.prisma.shopSyncRun.create({
-      data: { integrationId: integration.id, trigger, startedAt: now },
+  ): Promise<ShopSyncRun | null> {
+    // Claim the observed interval before retrying orders, across all API workers.
+    // Ignore abandoned runs after 30 minutes so a crash cannot block the salon.
+    const run = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.shopIntegration.updateMany({
+        where: {
+          id: integration.id,
+          tokenCiphertext: integration.tokenCiphertext,
+          lastSyncAt: integration.lastSyncAt,
+          runs: {
+            none: {
+              trigger: { in: ['manual', 'schedule'] },
+              finishedAt: null,
+              startedAt: { gte: new Date(now.getTime() - RUN_TIMEOUT_MS) },
+            },
+          },
+        },
+        data: { lastSyncAt: now },
+      });
+      if (!claimed.count) return null;
+      return tx.shopSyncRun.create({
+        data: { integrationId: integration.id, trigger, startedAt: now },
+      });
     });
-    await this.prisma.shopIntegration.update({
-      where: { id: integration.id },
-      data: { lastSyncAt: now },
-    });
+    if (!run) return null;
     const prefix = `base:${integration.inventoryId}:`;
     let checked = 0;
     let changed = 0;
     let missing = 0;
+    const otherMarket: string[] = [];
     try {
+      // Send orders first so Base already counts their pieces.
+      if (trigger === 'manual') {
+        await this.orders.retryFailed(integration.locationId);
+        await this.orders.push(integration);
+      }
       const token = this.token(integration);
-      const currency = await this.priceCurrency(token, integration);
       const products = await this.prisma.product.findMany({
         where: { locationId: integration.locationId, externalRef: { startsWith: prefix } },
         select: {
           id: true,
           externalRef: true,
+          name: true,
+          stockQuantity: true,
         },
       });
+      const currency = await this.priceCurrency(token, integration);
       const inOrders = await inOpenBaseOrders(this.prisma, integration.locationId, prefix);
       const inBase = new Map<string, BaseListedProduct>();
       if (products.length > 0) {
         for (let page = 1; page <= MAX_SYNC_PAGES; page += 1) {
+          await this.ensureConnected(integration);
           const listed = await this.base.listProducts(token, integration.inventoryId, page);
           for (const p of listed) inBase.set(p.id, p);
           if (listed.length < BASE_PAGE_SIZE) break;
+          if (
+            page === MAX_SYNC_PAGES &&
+            products.some((p) => !inBase.has(p.externalRef!.slice(prefix.length)))
+          )
+            throw new AppException(502, 'BASE_ERROR', 'Incomplete catalogue from Base');
         }
+        // A short page may be a partial response. Confirm absent ids independently
+        // before treating them as deletions, and finish all reads before writing.
+        const absent = products
+          .map((p) => p.externalRef!.slice(prefix.length))
+          .filter((id) => !inBase.has(id));
+        // Ask for a listed product along with them: when Base answers with it, the others are
+        // really deleted, however many. An answer without it is not complete.
+        const [control] = inBase.keys();
+        const size = control === undefined ? BASE_DATA_BATCH : BASE_DATA_BATCH - 1;
+        let answered = false;
+        for (let i = 0; i < absent.length; i += size) {
+          await this.ensureConnected(integration);
+          const ids = absent.slice(i, i + size);
+          const details = await this.base.productsData(
+            token,
+            integration.inventoryId,
+            control === undefined ? ids : [...ids, control],
+          );
+          const confirmed = details.filter((p) => ids.includes(p.id));
+          answered ||= confirmed.length > 0;
+          if (
+            control !== undefined &&
+            confirmed.length < ids.length &&
+            !details.some((p) => p.id === control)
+          )
+            throw new AppException(502, 'BASE_ERROR', 'Incomplete product data from Base');
+          for (const p of confirmed) inBase.set(p.id, p);
+        }
+        // Nothing at all is left in the catalogue: one such answer is too little to clear
+        // several stocks. The next renewal takes the same answer as the truth.
+        if (
+          control === undefined &&
+          !answered &&
+          absent.length > 1 &&
+          !(await this.wasEmptyBefore(integration.id, run.id))
+        )
+          throw new AppException(502, 'BASE_ERROR', EMPTY_CATALOGUE);
       }
       for (const product of products) {
         checked += 1;
@@ -582,7 +717,11 @@ export class ShopIntegrationsService {
         if (!found) missing += 1;
         // The network round trip may have taken minutes. Compare with the
         // latest salon values under the same row lock as manual corrections.
-        const written = await this.prisma.$transaction(async (tx) => {
+        const write = this.prisma.$transaction(async (tx) => {
+          await lockConnection(tx, integration.id, {
+            runId: run.id,
+            tokenCiphertext: integration.tokenCiphertext,
+          });
           await tx.$queryRaw`SELECT id FROM product WHERE id = ${product.id}::uuid FOR UPDATE`;
           const current = await tx.product.findFirst({
             where: {
@@ -610,32 +749,55 @@ export class ShopIntegrationsService {
           const regular = current.priceAfterPromotionGrosze ?? current.priceGrosze;
           const changes = {
             ...(price !== null && price !== regular ? { priceGrosze: price } : {}),
-            ...(stock !== current.stockQuantity ? { stockQuantity: stock } : {}),
+            ...(current.stockQuantity === product.stockQuantity && stock !== current.stockQuantity
+              ? { stockQuantity: stock }
+              : {}),
           };
           const data = managed.forProduct(changes);
           if (!Object.keys(data).length) return false;
           if (data.priceGrosze !== undefined || data.priceAfterPromotionGrosze !== undefined)
-            await productMarket(tx, integration.locationId, current, currency);
+            await sellerMarket(tx, integration.locationId, current, currency);
           await tx.product.update({ where: { id: product.id }, data });
           await managed.record(product.id, changes);
           if (data.stockQuantity !== undefined)
             await stockMoved(tx, product.id, current.stockQuantity, stock, userId, 'Base');
           return true;
         });
-        if (written) changed += 1;
+        const outcome = await write.catch(productConflict);
+        if (outcome === true) changed += 1;
+        if (outcome === 'OTHER_MARKET') otherMarket.push(product.name);
       }
-      return await this.finish(run.id, { checked, changed, missing });
+      const skipped = otherMarket.length
+        ? new AppException(
+            HttpStatus.CONFLICT,
+            'OTHER_MARKET',
+            `Skipped ${otherMarket.length} product(s) saved for another country or currency: ${otherMarket.join(', ')}`,
+          )
+        : undefined;
+      return await this.finish(run.id, { checked, changed, missing }, skipped);
     } catch (error: unknown) {
       return this.finish(run.id, { checked, changed, missing }, error);
     }
   }
 
-  private finish(
+  /** The previous renewal also got an empty catalogue from Base. */
+  private async wasEmptyBefore(integrationId: string, runId: string): Promise<boolean> {
+    const previous = await this.prisma.shopSyncRun.findFirst({
+      where: { integrationId, id: { not: runId }, trigger: { in: ['manual', 'schedule'] } },
+      orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+      select: { errorMessage: true },
+    });
+    return previous?.errorMessage === EMPTY_CATALOGUE;
+  }
+
+  private async finish(
     runId: string,
     counts: { checked?: number; changed?: number; missing?: number },
     error?: unknown,
   ): Promise<ShopSyncRun> {
-    return closeRun(this.prisma, runId, counts, error);
+    const run = await closeRun(this.prisma, runId, counts, error);
+    if (!run) throw notConnected();
+    return run;
   }
 
   private find(locationId: string): Promise<ShopIntegration | null> {

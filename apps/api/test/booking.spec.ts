@@ -1,5 +1,7 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Response, Test } from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { timesFor } from '../src/booking/appointment-writer';
+import { AutoCompleteService } from '../src/booking/auto-complete.service';
 import { OutboxService, SimulatedCrash } from '../src/booking/outbox.service';
 import { RateLimiterService } from '../src/common/rate-limiter.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -273,6 +275,414 @@ describe('online booking: hold → code → confirm', () => {
       (await send({ ...body, start: at(day, 15) }).expect(422)).body,
       'IDEMPOTENCY_KEY_REUSED',
     );
+  });
+});
+
+describe('public booking around Warsaw clock changes (E033)', () => {
+  // Keep the hold in the future for PostgreSQL's own clock, too.
+  const year = new Date().getUTCFullYear() + 1;
+  const lastSunday = (month: number) => {
+    const end = new Date(Date.UTC(year, month, 0));
+    return addDays(end.toISOString().slice(0, 10), -end.getUTCDay());
+  };
+
+  it.each([lastSunday(3), lastSunday(10)])(
+    'expires the manage link at the same local time seven days later across %s',
+    async (transition) => {
+      const visit = addDays(transition, -3);
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date(at(visit, 8)));
+        const { manageToken } = await book(at(visit, 10, 15));
+        const url = `/v1/public/appointments/${manageToken}`;
+        const deadline = Date.parse(at(addDays(visit, 7), 10, 15));
+        vi.setSystemTime(deadline - 1);
+        await ctx.http().get(url).expect(200);
+        vi.setSystemTime(deadline);
+        await ctx.http().get(url).expect(404);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each([
+    [lastSunday(3), '03:30'],
+    [lastSunday(10), '02:30'],
+  ])('keeps ten real minutes to confirm a slot in the first hour after %s', async (date, time) => {
+    await ctx.prisma.location.update({ where: { id: locationId }, data: { minLeadMinutes: 0 } });
+    await ctx.prisma.workingHours.updateMany({
+      where: { staffId: staffIds[0], weekday: 7 },
+      data: { startMinute: 0 },
+    });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(`${date}T00:59:00Z`));
+      const start = `${date}T01:30:00.000Z`;
+      const { body: slot } = await hold(start, staffIds[0]).expect(201);
+      expect(slot).toMatchObject({ date, time, start, expiresAt: `${date}T01:09:00.000Z` });
+      const sent = await sendCode(slot.holdId, slot.holdToken).expect(202);
+      expect(sent.body.codeExpiresAt).toBe(slot.expiresAt);
+      vi.setSystemTime(Date.parse(slot.expiresAt) - 1);
+      const done = await confirm(slot.holdId, slot.holdToken, lastCode()).expect(200);
+      expect(done.body.appointment).toMatchObject({ date, time, start, status: 'confirmed' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('public booking contact and slot boundaries (E033)', () => {
+  it('keeps a pasted name on the client line of the salon notification', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await sendCode(holdId, holdToken, { ...CLIENT, name: 'Anna\r\nKowalska' }).expect(202);
+    await confirm(holdId, holdToken, lastCode()).expect(200);
+    await outbox.drain();
+    expect(ctx.mail.lastTo(owner.email)?.text).toContain('Anna Kowalska, +48600100200');
+  });
+
+  it('validates contact fields before sending and treats markup as plain text in salon mail', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    for (const invalid of [
+      { name: 'A'.repeat(200) },
+      { name: '   ' },
+      { phone: '00 48 600 100 200' },
+    ]) {
+      const response = await sendCode(holdId, holdToken, { ...CLIENT, ...invalid }).expect(400);
+      expectError(response.body, 'VALIDATION_ERROR');
+      expect(response.body.error.details[0].path).toBe(Object.keys(invalid)[0]);
+    }
+    expect(ctx.mail.allTo(CLIENT.email)).toHaveLength(0);
+    await sendCode(holdId, holdToken, { ...CLIENT, name: 'Anna <script>' }).expect(202);
+    await confirm(holdId, holdToken, lastCode()).expect(200);
+    await outbox.drain();
+    expect(ctx.mail.lastTo(owner.email)?.outgoing.html).toContain('Anna &lt;script&gt;');
+  });
+
+  it('creates a clean card after erasure, leaving the old visit on its original card', async () => {
+    const first = await book(at(day, 10));
+    await ctx
+      .http()
+      .post(`/v1/public/appointments/${first.manageToken}/cancel`)
+      .send({})
+      .expect(200);
+    const old = await ctx.prisma.customer.findFirstOrThrow({ where: { email: CLIENT.email } });
+    await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/customers/${old.id}/anonymize`)
+      .set(owner.auth)
+      .send({ version: old.version })
+      .expect(200);
+
+    const { holdId, holdToken } = (await hold(at(day, 11)).expect(201)).body;
+    await sendCode(holdId, holdToken, {
+      ...CLIENT,
+      email: CLIENT.email.toUpperCase(),
+      name: 'Maria',
+    }).expect(202);
+    await confirm(holdId, holdToken, lastCode()).expect(200);
+    const fresh = await ctx.prisma.customer.findFirstOrThrow({ where: { email: CLIENT.email } });
+    expect(fresh.id).not.toBe(old.id);
+    expect(fresh).toMatchObject({
+      name: 'Maria',
+      phone: '+48600100200',
+      anonymizedAt: null,
+      note: null,
+      tags: [],
+    });
+    expect(
+      await ctx.prisma.appointment.findMany({
+        select: { id: true, customerId: true },
+        orderBy: { startAt: 'asc' },
+      }),
+    ).toEqual([
+      { id: first.holdId, customerId: old.id },
+      { id: holdId, customerId: fresh.id },
+    ]);
+  });
+
+  it.each(['email', 'sms'])(
+    'returns the same %s code response for a known and an unknown phone',
+    async (channel) => {
+      await book(at(day, 10));
+      const { holdId, holdToken, expiresAt } = (await hold(at(day, 11)).expect(201)).body;
+      for (const phone of [CLIENT.phone, '+48600100201']) {
+        const result = await ctx
+          .http()
+          .post(`/v1/public/holds/${holdId}/code`)
+          .send({ ...CLIENT, holdToken, phone, email: 'new@example.com', codeChannel: channel })
+          .expect(202);
+        expect(result.body).toEqual({ channel, codeExpiresAt: expiresAt });
+      }
+    },
+  );
+
+  it('accepts just one of 30 simultaneous holds from different addresses', async () => {
+    ctx.app.set('trust proxy', 'loopback');
+    try {
+      const results = await Promise.all(
+        Array.from({ length: 30 }, (_, i) =>
+          hold(at(day, 10), staffIds[0]).set('X-Forwarded-For', `192.0.2.${i + 1}`),
+        ),
+      );
+      expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+      const conflicts = results.filter((r) => r.status === 409);
+      expect(conflicts).toHaveLength(29);
+      for (const response of conflicts) expectError(response.body, 'SLOT_TAKEN');
+      expect(await ctx.prisma.appointment.count({ where: { status: 'held' } })).toBe(1);
+    } finally {
+      ctx.app.set('trust proxy', false);
+    }
+  }, 20_000);
+});
+
+// Queue competing HTTP requests in a known order, then let PostgreSQL release the writers.
+async function raceOnVisit(id: string, requests: Test[], expireBeforeRelease = false) {
+  const pending: Promise<Response>[] = [];
+  await ctx.prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM appointment WHERE id = ${id}::uuid FOR UPDATE`;
+    const waiting = async () => {
+      const rows = await ctx.prisma.$queryRaw<unknown[]>`
+        SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+          AND wait_event_type = 'Lock' AND query LIKE '%appointment%'`;
+      return rows.length;
+    };
+    for (const request of requests) {
+      pending.push(request.then((response) => response));
+      await expect.poll(waiting, { timeout: 3000 }).toBe(pending.length);
+    }
+    if (expireBeforeRelease) {
+      // Expire after the waiting transaction began, before it obtains the lock.
+      await tx.$executeRaw`UPDATE appointment SET hold_expires_at = clock_timestamp()
+        WHERE id = ${id}::uuid`;
+    }
+  });
+  return Promise.all(pending);
+}
+
+describe('public booking races and isolation (C03)', () => {
+  it('rejects a hold that expires while confirmation waits for the visit lock', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await sendCode(holdId, holdToken).expect(202);
+    const [result] = await raceOnVisit(holdId, [confirm(holdId, holdToken, lastCode())], true);
+    expect(result!.status).toBe(410);
+    expectError(result!.body, 'HOLD_EXPIRED');
+    expect(await ctx.prisma.customer.count()).toBe(0);
+  });
+
+  it('counts exactly five wrong guesses even when the requests arrive together', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await sendCode(holdId, holdToken).expect(202);
+    const right = lastCode();
+    const wrong = right === '000000' ? '111111' : '000000';
+    const results = await Promise.all(
+      Array.from({ length: 9 }, () => confirm(holdId, holdToken, wrong)),
+    );
+    const invalid = results.filter((r) => r.status === 400);
+    expect(invalid).toHaveLength(5);
+    expect(invalid.map((r) => r.body.error.details[0].message).sort()).toEqual(
+      [0, 1, 2, 3, 4].map((n) => `${n} attempts left`),
+    );
+    expect(
+      results.filter((r) => r.status === 429 && r.body.error.code === 'TOO_MANY_ATTEMPTS'),
+    ).toHaveLength(4);
+    expect(
+      await ctx.prisma.verificationCode.findUniqueOrThrow({ where: { appointmentId: holdId } }),
+    ).toMatchObject({ attempts: 5 });
+    await confirm(holdId, holdToken, right).expect(429);
+    await sendCode(holdId, holdToken).expect(202);
+    await confirm(holdId, holdToken, lastCode()).expect(200);
+  });
+
+  it('sends only one remaining code when two resends compete', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await sendCode(holdId, holdToken).expect(202);
+    await sendCode(holdId, holdToken).expect(202);
+    const results = await raceOnVisit(holdId, [
+      sendCode(holdId, holdToken),
+      sendCode(holdId, holdToken),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([202, 429]);
+    expectError(results.find((r) => r.status === 429)!.body, 'TOO_MANY_CODES');
+    expect(ctx.mail.allTo(CLIENT.email)).toHaveLength(3);
+    await confirm(holdId, holdToken, lastCode()).expect(200);
+  });
+
+  it('a code replaced during confirmation cannot book the previous contact', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await sendCode(holdId, holdToken).expect(202);
+    const first = lastCode();
+    const other = { ...CLIENT, email: 'corrected@example.com' };
+    const [sent, checked] = await raceOnVisit(holdId, [
+      sendCode(holdId, holdToken, other),
+      confirm(holdId, holdToken, first),
+    ]);
+    expect(sent!.status).toBe(202);
+    expect(checked!.status).toBe(400);
+    expectError(checked!.body, 'INVALID_CODE');
+    await confirm(holdId, holdToken, lastCode(other.email)).expect(200);
+    expect(await ctx.prisma.customer.findMany({ select: { email: true } })).toEqual([
+      { email: other.email },
+    ]);
+  });
+
+  it('a rejected old contact cannot release the hold after a corrected email gets a code', async () => {
+    await ctx.prisma.customer.create({
+      data: {
+        organizationId: orgId,
+        name: CLIENT.name,
+        phone: '+48600100200',
+        email: CLIENT.email,
+        guardRule: 'phone_only',
+      },
+    });
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await sendCode(holdId, holdToken).expect(202);
+    const corrected = { ...CLIENT, email: 'corrected@example.com' };
+    const [sent, rejected] = await raceOnVisit(holdId, [
+      sendCode(holdId, holdToken, corrected),
+      confirm(holdId, holdToken, lastCode()),
+    ]);
+    expect(sent!.status).toBe(202);
+    expectError(rejected!.body, 'BOOKING_PHONE_ONLY');
+    await confirm(holdId, holdToken, lastCode(corrected.email)).expect(200);
+  });
+
+  it('a pending resend cannot restore contacts or codes after confirmation', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await sendCode(holdId, holdToken).expect(202);
+    const [done, sent] = await raceOnVisit(holdId, [
+      confirm(holdId, holdToken, lastCode()),
+      sendCode(holdId, holdToken),
+    ]);
+    expect(done!.status).toBe(200);
+    expect([404, 410]).toContain(sent!.status);
+    expect(ctx.mail.allTo(CLIENT.email)).toHaveLength(1);
+    expect(
+      await ctx.prisma.appointment.findUniqueOrThrow({
+        where: { id: holdId },
+        include: { verificationCode: true },
+      }),
+    ).toMatchObject({ status: 'confirmed', holdContact: null, verificationCode: null });
+  });
+
+  it('a wish submitted during cancellation cannot overwrite the customer card', async () => {
+    const { holdId, manageToken } = await book(at(day, 10));
+    const url = `/v1/public/appointments/${manageToken}`;
+    const [cancelled, edited] = await raceOnVisit(holdId, [
+      ctx.http().post(`${url}/cancel`).send({}),
+      ctx.http().put(`${url}/wishes`).send({ note: 'Too late' }),
+    ]);
+    expect(cancelled!.status).toBe(200);
+    expect(edited!.status).toBe(409);
+    expectError(edited!.body, 'TOO_LATE_TO_CHANGE');
+    const visit = await ctx.prisma.appointment.findUniqueOrThrow({
+      where: { id: holdId },
+      include: { customer: true },
+    });
+    expect(visit).toMatchObject({
+      status: 'cancelled',
+      wishNote: null,
+      customer: { wishNote: null },
+    });
+  });
+
+  it('gives the last free specialist to one client and confirms the winning hold only once', async () => {
+    const start = at(day, 10);
+    await hold(start, staffIds[0]).expect(201);
+    await hold(start, staffIds[1]).expect(201);
+    const results = await Promise.all([hold(start), hold(start)]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    const { holdId, holdToken, staffId } = results.find((r) => r.status === 201)!.body;
+    expect(staffId).toBe(staffIds[2]);
+    await sendCode(holdId, holdToken).expect(202);
+    const submit = () => confirm(holdId, holdToken, lastCode());
+    const confirmations = await Promise.all([submit(), submit()]);
+    expect(confirmations.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(confirmations.filter((r) => [404, 410].includes(r.status))).toHaveLength(1);
+    expect(await ctx.prisma.appointmentAccessToken.count()).toBe(1);
+    expect(await ctx.prisma.consentRecord.count()).toBe(1);
+    expect(await ctx.prisma.appointmentEvent.count({ where: { type: 'confirmed' } })).toBe(1);
+  });
+
+  it('rejects a different hold token or a code issued for another hold', async () => {
+    const a = (await hold(at(day, 10)).expect(201)).body;
+    const b = (await hold(at(day, 11)).expect(201)).body;
+    await sendCode(a.holdId, a.holdToken).expect(202);
+    const first = lastCode();
+    await sendCode(b.holdId, b.holdToken).expect(202);
+    const second = lastCode();
+    await confirm(b.holdId, a.holdToken, second).expect(404);
+    // Two independently generated six-digit codes can coincide.
+    if (first !== second)
+      expectError((await confirm(b.holdId, b.holdToken, first).expect(400)).body, 'INVALID_CODE');
+    expect(await ctx.prisma.customer.count()).toBe(0);
+    await confirm(a.holdId, a.holdToken, first).expect(200);
+    await confirm(b.holdId, b.holdToken, second).expect(200);
+  });
+
+  it('refuses expired links and enforces the exact deadline across the Warsaw spring change', async () => {
+    const { holdId, manageToken } = await book(at(day, 10));
+    const url = `/v1/public/appointments/${manageToken}`;
+    const start = Date.parse('2030-03-31T03:30:00+02:00');
+    const deadline = Date.parse('2030-03-31T00:30:00+01:00');
+    await ctx.prisma.appointment.update({
+      where: { id: holdId },
+      data: timesFor(start, { durationMinutes: 45, bufferMinutes: 15 }),
+    });
+    await ctx.prisma.appointmentAccessToken.updateMany({
+      where: { appointmentId: holdId },
+      data: { expiresAt: new Date(start) },
+    });
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(deadline - 1);
+    try {
+      expect((await ctx.http().get(url).expect(200)).body).toMatchObject({
+        time: '03:30',
+        changeableUntil: new Date(deadline).toISOString(),
+        canChange: true,
+      });
+      for (const [now, status] of [
+        [deadline, 409],
+        [start, 404],
+      ] as const) {
+        clock.mockReturnValue(now);
+        await ctx.http().post(`${url}/cancel`).send({}).expect(status);
+        await ctx
+          .http()
+          .post(`${url}/reschedule`)
+          .send({ start: at('2030-04-01', 10) })
+          .expect(status);
+      }
+    } finally {
+      clock.mockRestore();
+    }
+    expect(await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: holdId } })).toMatchObject(
+      { status: 'confirmed', startAt: new Date(start) },
+    );
+  });
+
+  it('rejects another salon’s service and staff without releasing the previous slot', async () => {
+    const other = await createOrgWithLocation(ctx, await signUp(ctx, 'other@example.com'), 'Other');
+    const service = await ctx.prisma.service.create({
+      data: {
+        locationId: other.locationId,
+        name: 'Trim',
+        durationMinutes: 30,
+        priceGrosze: 5000,
+      },
+    });
+    const staff = await ctx.prisma.staffMember.create({
+      data: { locationId: other.locationId, displayName: 'Jan' },
+    });
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await hold(at(day, 11), undefined, {
+      serviceId: service.id,
+      releaseHoldToken: holdToken,
+    }).expect(404);
+    await hold(at(day, 11), staff.id, { releaseHoldToken: holdToken }).expect(400);
+    expect(await ctx.prisma.appointment.findMany({ select: { id: true, status: true } })).toEqual([
+      { id: holdId, status: 'held' },
+    ]);
   });
 });
 
@@ -723,6 +1133,220 @@ describe('appointments in the salon', () => {
     );
   });
 
+  it('reuses the salon client by email without editing the card', async () => {
+    const first = await manual({ customer: CLIENT }).expect(201);
+    const where = { id: first.body.customer.id };
+    const before = await ctx.prisma.customer.findUniqueOrThrow({ where });
+    const next = await manual({
+      start: at(day, 12),
+      customer: { name: 'Typo', phone: '+48600000003', email: CLIENT.email.toUpperCase() },
+    }).expect(201);
+    expect(next.body.customer).toEqual(first.body.customer);
+    expect(await ctx.prisma.customer.findUniqueOrThrow({ where })).toEqual(before);
+  });
+
+  it('concurrent bookings with the same new email share one unchanged client card', async () => {
+    const [first, second] = await Promise.all([
+      manual({ customer: CLIENT }).expect(201),
+      manual({
+        staffId: staffIds[1],
+        start: at(day, 12),
+        customer: { ...CLIENT, name: 'Ania', phone: '+48600000003' },
+      }).expect(201),
+    ]);
+    expect(first.body.customer).toEqual(second.body.customer);
+    expect(await ctx.prisma.customer.count({ where: { organizationId: orgId } })).toBe(1);
+  });
+
+  it('rejects a client selected before the owner erased their card', async () => {
+    const clients = `/v1/organizations/${orgId}/customers`;
+    const { body: card } = await ctx.http().post(clients).set(owner.auth).send(CLIENT).expect(201);
+    await ctx
+      .http()
+      .post(`${clients}/${card.id}/anonymize`)
+      .set(owner.auth)
+      .send({ version: card.version })
+      .expect(200);
+    const refused = await manual({ customer: undefined, customerId: card.id }).expect(409);
+    expectError(refused.body, 'CUSTOMER_ANONYMIZED');
+    expect(await ctx.prisma.appointment.count({ where: { customerId: card.id } })).toBe(0);
+  });
+
+  it('two phones booking one slot save only the winning client', async () => {
+    const responses = await Promise.all([
+      manual({ allowOutsideHours: true }),
+      manual({ allowOutsideHours: true, customer: CLIENT }),
+    ]);
+    expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
+    expectError(responses.find((r) => r.status === 409)!.body, 'SLOT_TAKEN');
+    const winner = responses.find((r) => r.status === 201)!.body;
+    expect(
+      await ctx.prisma.customer.findMany({
+        where: { organizationId: orgId },
+        select: { id: true },
+      }),
+    ).toEqual([{ id: winner.customer.id }]);
+  });
+
+  it('a move racing a new booking keeps exactly one visit at the target time', async () => {
+    const { body: original } = await manual().expect(201);
+    const target = { start: at(day, 12), allowOutsideHours: true };
+    const [move, book] = await Promise.all([
+      ctx
+        .http()
+        .post(`${base}/appointments/${original.id}/reschedule`)
+        .set(owner.auth)
+        .send({ ...target, version: original.version }),
+      manual({ ...target, customer: CLIENT }),
+    ]);
+    expect([
+      [200, 409],
+      [409, 201],
+    ]).toContainEqual([move.status, book.status]);
+    expectError((move.status === 409 ? move : book).body, 'SLOT_TAKEN');
+    expect(
+      await ctx.prisma.appointment.count({
+        where: { staffId: staffIds[0], startAt: new Date(target.start) },
+      }),
+    ).toBe(1);
+    const saved = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: original.id } });
+    expect(saved.startAt.toISOString()).toBe(move.status === 200 ? target.start : original.start);
+  });
+
+  it('reverses payment and checkout tips on no-show and refuses a stale tip', async () => {
+    const start = new Date(Math.floor(Date.now() / 300_000) * 300_000 - 3_600_000).toISOString();
+    const { body: visit } = await manual({ start, alreadyHappened: true }).expect(201);
+    const url = `${base}/appointments/${visit.id}`;
+    const { body: paid } = await ctx
+      .http()
+      .post(url + '/payment')
+      .set(owner.auth)
+      .send({
+        version: visit.version,
+        paid: true,
+        checkout: { method: 'cash', tipGrosze: 500, totalGrosze: 8500 },
+      })
+      .expect(200);
+    expect(paid.paidAt).not.toBeNull();
+    expect(paid.tipGrosze).toBe(500);
+    const stale = await ctx
+      .http()
+      .put(url + '/tip')
+      .set(owner.auth)
+      .send({ version: visit.version, tipGrosze: 1000 })
+      .expect(409);
+    expectError(stale.body, 'VERSION_CONFLICT');
+    const missed = await ctx
+      .http()
+      .post(url + '/status')
+      .set(owner.auth)
+      .send({ version: paid.version, status: 'no_show' })
+      .expect(200);
+    expect(missed.body).toMatchObject({
+      status: 'no_show',
+      paidAt: null,
+      paymentMethod: null,
+      tipGrosze: 0,
+    });
+  });
+
+  it('only cancels an automatically completed visit while unpaid', async () => {
+    const { body: visit } = await manual().expect(201);
+    expect(await ctx.app.get(AutoCompleteService).run(new Date(at(day, 13)))).toBe(1);
+    const url = `${base}/appointments/${visit.id}`;
+    const payment = (version: number, paid: boolean) =>
+      ctx
+        .http()
+        .post(url + '/payment')
+        .set(owner.auth)
+        .send({ version, paid })
+        .expect(200);
+    const cancel = (version: number) =>
+      ctx
+        .http()
+        .post(url + '/cancel')
+        .set(owner.auth)
+        .send({ version, reason: 'Correction' });
+    const paid = await payment(visit.version + 1, true);
+    expectError((await cancel(paid.body.version).expect(409)).body, 'VERSION_CONFLICT');
+    const refunded = await payment(paid.body.version, false);
+    expect((await cancel(refunded.body.version).expect(200)).body.status).toBe('cancelled');
+  });
+
+  it('rejects another salon’s location, staff, service, client and visit without writes', async () => {
+    const otherOwner = await signUp(ctx, 'other@example.com');
+    const other = await createOrgWithLocation(ctx, otherOwner, 'Other');
+    const otherBase = `/v1/organizations/${other.orgId}/locations/${other.locationId}`;
+    const post = (path: string, data: object) =>
+      ctx
+        .http()
+        .post(otherBase + path)
+        .set(otherOwner.auth)
+        .send(data)
+        .expect(201);
+    const service = await post('/services', {
+      name: 'Cut',
+      durationMinutes: 30,
+      priceGrosze: 5000,
+    });
+    const staff = await post('/staff', { displayName: 'Anna', serviceIds: [service.body.id] });
+    const { body: foreign } = await post('/appointments', {
+      serviceId: service.body.id,
+      staffId: staff.body.id,
+      customer: CLIENT,
+      start: at(day, 12),
+      allowOutsideHours: true,
+    });
+    const { body: own } = await manual().expect(201);
+    const snapshot = async () => ({
+      visits: await ctx.prisma.appointment.findMany({
+        orderBy: { id: 'asc' },
+        include: { events: true },
+      }),
+      clients: await ctx.prisma.customer.findMany({ orderBy: { id: 'asc' } }),
+    });
+    const before = await snapshot();
+    const start = at(day, 14);
+    await manual({ start, staffId: staff.body.id }).expect(404);
+    await manual({ start, serviceId: service.body.id }).expect(404);
+    await manual({ start, customer: undefined, customerId: foreign.customer.id }).expect(404);
+    await ctx
+      .http()
+      .post(`${base}/appointments/${own.id}/reschedule`)
+      .set(owner.auth)
+      .send({ version: own.version, start, staffId: staff.body.id })
+      .expect(400);
+    await ctx
+      .http()
+      .get(`/v1/organizations/${orgId}/locations/${other.locationId}/appointments/${foreign.id}`)
+      .set(owner.auth)
+      .expect(404);
+    const url = `${base}/appointments/${foreign.id}`;
+    await ctx.http().get(url).set(owner.auth).expect(404);
+    const { version } = foreign;
+    for (const [action, input] of Object.entries({
+      reschedule: { start },
+      cancel: { reason: 'Change' },
+      approve: {},
+      status: { status: 'no_show' },
+      payment: { paid: true },
+    })) {
+      await ctx
+        .http()
+        .post(`${url}/${action}`)
+        .set(owner.auth)
+        .send({ version, ...input })
+        .expect(404);
+    }
+    await ctx
+      .http()
+      .put(url + '/tip')
+      .set(owner.auth)
+      .send({ version, tipGrosze: 500 })
+      .expect(404);
+    expect(await snapshot()).toEqual(before);
+  });
+
   it('stale version → 409; status only after the start', async () => {
     const a = await manual().expect(201);
     await ctx
@@ -756,7 +1380,7 @@ describe('appointments in the salon', () => {
     );
   });
 
-  it('a staff member sees and manages only their own appointments', async () => {
+  it("a staff member sees the team's appointments and manages only their own", async () => {
     const kasia = await signUp(ctx, 'kasia@example.com');
     await ctx.prisma.membership.create({
       data: {
@@ -779,8 +1403,21 @@ describe('appointments in the salon', () => {
       .query({ from: day, to: day })
       .set(kasia.auth)
       .expect(200);
-    expect(list.body.map((a: { id: string }) => a.id)).toEqual([own.body.id]);
-    await ctx.http().get(`${base}/appointments/${other.body.id}`).set(kasia.auth).expect(404);
+    expect(list.body.map((a: { id: string }) => a.id).sort()).toEqual(
+      [own.body.id, other.body.id].sort(),
+    );
+    const seen = await ctx
+      .http()
+      .get(`${base}/appointments/${other.body.id}`)
+      .set(kasia.auth)
+      .expect(200);
+    expect(seen.body.customer).toMatchObject({ phone: null, email: null });
+    await ctx
+      .http()
+      .post(`${base}/appointments/${other.body.id}/cancel`)
+      .set(kasia.auth)
+      .send({ version: 1, reason: 'x' })
+      .expect(403);
     await manual({ staffId: staffIds[1], start: at(day, 15) }, kasia.auth).expect(403);
     await manual({ start: at(day, 15) }, kasia.auth).expect(201);
   });

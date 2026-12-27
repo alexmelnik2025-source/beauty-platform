@@ -38,7 +38,7 @@ test('a stalled day can be retried and a late day cannot replace the selection',
   await page.getByTestId('day-2026-12-23').click();
   await page.getByTestId('calendar-summary-action').click();
   const heading = (date: string) =>
-    page.getByTestId('day-summary-screen').getByText(dayTitle(date, 'pl'), { exact: true });
+    page.getByRole('heading', { name: 'Podsumowanie dnia, ' + dayTitle(date, 'pl') });
   await expect(heading('2026-12-23')).toBeVisible();
   await previous!.fallback();
   await expect(heading('2026-12-22')).toHaveCount(0);

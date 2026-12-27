@@ -3,7 +3,11 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useRecentDetails } from '../src/screens/home/useRecentDetails';
 import type { ClientApi, DirectorySalon } from '../src/api';
+import { DICTIONARIES } from '../src/i18n';
 import { pl } from '../src/locales/pl';
+import { LocationPill } from '../src/screens/home/LocationPill';
+import { HomeCategories } from '../src/screens/home/HomeCategories';
+import { homePosition } from '../src/screens/home/homePosition';
 import { HomeScreen } from '../src/screens/HomeScreen';
 import { HomeSalonCard } from '../src/screens/home/HomeSalonCard';
 
@@ -18,11 +22,11 @@ jest.mock('react-native', () => ({
 jest.mock('../src/ui', () => ({ colors: {}, Pressable: () => null, Button: () => null }));
 jest.mock('../src/OpenNow', () => ({}));
 jest.mock('../src/screens/home/HomeIcon', () => ({ HomeIcon: () => null }));
-jest.mock('../src/screens/home/LocationPill', () => ({ LocationPill: () => null }));
-jest.mock('../src/screens/home/HomeCategories', () => ({ HomeCategories: () => null }));
+jest.mock('../src/screens/home/LocationPill', () => ({ LocationPill: jest.fn(() => null) }));
+jest.mock('../src/screens/home/HomeCategories', () => ({ HomeCategories: jest.fn(() => null) }));
 jest.mock('../src/screens/home/HomeSalonCard', () => ({ HomeSalonCard: jest.fn(() => null) }));
 jest.mock('../src/screens/home/homePosition', () => ({
-  homePosition: async () => ({ latitude: 52, longitude: 21 }),
+  homePosition: jest.fn(async () => ({ latitude: 52, longitude: 21 })),
 }));
 function mount() {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, window: {} });
@@ -145,5 +149,80 @@ it('cancels only the search covered by a late nearby result', async () => {
     expect(render).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
+  }
+});
+
+async function openHome(directory: (params: { near?: { latitude: number } }) => Promise<unknown>) {
+  const root = mount();
+  const onSearch = jest.fn<Parameters<typeof HomeScreen>[0]['onSearch']>();
+  const noop = () => {};
+  const api = { directory } as unknown as ClientApi;
+  const show = (locale: 'pl' | 'ru') =>
+    act(async () =>
+      root.render(
+        createElement(HomeScreen, {
+          api,
+          t: DICTIONARIES[locale],
+          locale,
+          recent: [],
+          visible: true,
+          active: true,
+          onOpen: noop,
+          onSearch,
+          onClear: noop,
+          onOpenNow: noop,
+          onBestRated: noop,
+        }),
+      ),
+    );
+  await show('pl');
+  return {
+    show,
+    onSearch,
+    location: () => jest.mocked(LocationPill).mock.lastCall![0],
+    search: () => jest.mocked(HomeCategories).mock.lastCall![0].onSearch,
+    close: () => act(async () => root.unmount()),
+  };
+}
+
+it('passes the current manual city with every category and clears it on GPS selection', async () => {
+  const home = await openHome(async () => ({ items: [] }));
+  try {
+    await act(async () => home.location().onSelect('Kraków'));
+    home.search()('barber');
+    home.search()('nails');
+    await act(async () => home.location().onSelect('Warszawa, Wola'));
+    await home.show('ru');
+    expect(home.location().name).toBe('Warszawa, Wola');
+    home.search()();
+    await act(async () => home.location().onSelect(null));
+    home.search()('massage');
+    expect(home.onSearch.mock.calls).toEqual([
+      ['barber', 'Kraków'],
+      ['nails', 'Kraków'],
+      [undefined, 'Warszawa'],
+      ['massage', undefined],
+    ]);
+  } finally {
+    await home.close();
+  }
+});
+
+it('drops the previous nearby city while results for new coordinates are pending', async () => {
+  const next = Promise.withResolvers<{ items: unknown[] }>();
+  const nearby = (city: string) => ({ items: [{ slug: city, name: city, city, distanceKm: 1 }] });
+  const home = await openHome(async ({ near }) =>
+    !near ? { items: [] } : near.latitude === 52 ? nearby('Łódź') : next.promise,
+  );
+  try {
+    expect(home.location().gps).toBe('Łódź');
+    jest.mocked(homePosition).mockResolvedValueOnce({ latitude: 50, longitude: 20 });
+    await act(async () => home.location().onRefresh());
+    expect(home.location().gps).toBe(pl.catalog.near);
+    await act(async () => next.resolve(nearby('Kraków')));
+    expect(home.location().gps).toBe('Kraków');
+  } finally {
+    next.resolve({ items: [] });
+    await home.close();
   }
 });

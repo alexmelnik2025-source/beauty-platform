@@ -109,17 +109,22 @@ for (const locale of ['pl', 'ru', 'uk', 'en', 'tr', 'sq'] as const) {
 
         async function step(n: number, title: string) {
           await expect(heading(title)).toBeInViewport({ ratio: 0.99 });
-          const progress = page.getByText(fill(b.progress, { n: String(n) }), { exact: true });
+          const progress = page.getByText(fill(b.progress, { n: String(n), total: '4' }), {
+            exact: true,
+          });
           await expect(progress).toBeInViewport({ ratio: 0.99 });
           await expectAuditTextFits(progress);
           await expectAuditTextFits(heading(title));
           await expect(footer).toBeInViewport({ ratio: 0.99 });
-          await control(
-            footer.getByRole('button', { name: n === 4 ? b.reserve : b.next, exact: true }),
-          );
+          // The time is chosen only by the client: that step has no button.
+          if (n === 2) await expect(footer.getByRole('button')).toHaveCount(0);
+          else
+            await control(
+              footer.getByRole('button', { name: n === 4 ? b.reserve : b.next, exact: true }),
+            );
           const summary = n >= 3 ? page.getByText(service.name + ' · ' + master) : footer;
           await expect(summary).toContainText(/80\s*zł/);
-          if (n !== 1) await expect(summary).toContainText(master);
+          if (n > 2) await expect(summary).toContainText(master);
           if (n < 3) await wrapped(footer.getByText(service.name, { exact: true }));
           if (n === 4) await wrapped(summary);
           await expectAuditTextFits(summary);
@@ -181,7 +186,7 @@ for (const locale of ['pl', 'ru', 'uk', 'en', 'tr', 'sq'] as const) {
         await expect(panel).not.toContainText(/undefined|NaN/);
         await hours.pick('to', '13:00');
         await expect(panel.getByRole('alert')).toHaveCount(0);
-        await button(b.next).click();
+        await button('11:00').click();
         await step(3, b.yourVisit);
         await page.getByLabel(b.name, { exact: true }).fill('Anna Nowak');
         await page.getByLabel(b.phone, { exact: true }).fill('600100200');
@@ -208,7 +213,8 @@ for (const locale of ['pl', 'ru', 'uk', 'en', 'tr', 'sq'] as const) {
         await control(button(b.editContact));
         await aboveFooter(page.getByText(b.agreementLead, { exact: false }));
         await button(b.editContact).click();
-        await step(3, b.yourVisit);
+        await expect(heading(b.yourVisit)).toBeInViewport({ ratio: 0.99 });
+        await control(footer.getByRole('button', { name: b.next, exact: true }));
         await expect(page.getByLabel(b.name, { exact: true })).toHaveValue('Anna Nowak');
         await expect(page.getByLabel(b.phone, { exact: true })).toHaveValue('600100200');
       });

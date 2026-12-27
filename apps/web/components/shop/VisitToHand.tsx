@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { VisitReservations } from '@/lib/types';
@@ -12,7 +12,8 @@ import { FieldError } from '../ui';
  * for this visit. "Wydaj i dolicz" hands one over: it becomes the usual sale at the visit (task
  * 394), so it shows under "Produkty" and in the till; it needs the visit marked "Przyszedł".
  * "Anuluj rezerwację" frees the pieces once "Anulować rezerwację…?" is confirmed (QA 30.11, B15).
- * Nothing is shown when nothing was put aside.
+ * Nothing is shown when nothing was put aside. A product no longer sold only waits or is cancelled,
+ * as in "Zamówienia" and the salon app: the server refuses to hand it over.
  * `onHanded` lets the card reload the sales list.
  */
 export function VisitToHand({
@@ -46,7 +47,10 @@ export function VisitToHand({
   const load = useCallback(
     () =>
       api<VisitReservations>(url)
-        .then(setData)
+        .then((result) => {
+          setData(result);
+          return result;
+        })
         .catch(() => setData(null)),
     [url],
   );
@@ -65,7 +69,16 @@ export function VisitToHand({
       if (action === 'hand-over') onHanded();
     } catch (err) {
       setError({ id: reservationId, text: errorText(t, err) });
-      await load();
+      // Reservations can still be marked reserved after the visit was cancelled.
+      if (action === 'hand-over' && err instanceof ApiError && err.code === 'NOT_COMPLETED') {
+        onHanded();
+        return;
+      }
+      const latest = await load();
+      if (latest?.reservations.some((r) => r.id === reservationId && r.status === 'handed')) {
+        if (action === 'hand-over') setError(null);
+        onHanded();
+      }
     } finally {
       setBusy(false);
     }
@@ -99,7 +112,10 @@ export function VisitToHand({
               <span className="small muted">✓ {p.toHandHanded}</span>
             ) : canChange ? (
               <span className="row" style={{ gap: 8 }}>
-                {completed ? (
+                {completed && !r.productActive ? (
+                  <span className="small muted">{t.shopOrders.reserved}</span>
+                ) : null}
+                {completed && r.productActive ? (
                   <button
                     type="button"
                     className="btn btn--small"

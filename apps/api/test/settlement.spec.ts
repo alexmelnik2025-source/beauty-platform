@@ -128,6 +128,36 @@ function close(user = owner, report: object | undefined = fiscal) {
 }
 
 describe('CO2', () => {
+  it.each(['2026-03-29', '2026-10-25'])(
+    'keeps a visit crossing midnight on its start day on %s',
+    async (day) => {
+      await mode(true);
+      const late = await visit(anna, 23.75, 'completed', day);
+      await ctx.prisma.appointment.update({
+        where: { id: late.id },
+        data: { paidAt: late.endAt, paymentMethod: 'cash' },
+      });
+      const next = addDays(day, 1);
+      const early = await visit(ola, 0, 'completed', next);
+      await ctx.prisma.appointment.update({
+        where: { id: early.id },
+        data: { paidAt: early.endAt, paymentMethod: 'card' },
+      });
+      for (const [date, id, expectedCashGrosze] of [
+        [day, late.id, 12000],
+        [next, early.id, 0],
+      ] as const) {
+        const report = (name: string) =>
+          ctx.http().get(`${base}/reports/${name}`).set(owner.auth).query({ date }).expect(200);
+        expect((await report('settlement')).body).toMatchObject({
+          servicesGrosze: 12000,
+          staff: [{ visits: [{ id }] }],
+        });
+        expect((await report('till-close')).body.expectedCashGrosze).toBe(expectedCashGrosze);
+      }
+    },
+  );
+
   it('uses the booked price without manufacturing payments or counting cancelled attendance', async () => {
     await visit(anna, 0);
     await visit(ola, 12, 'no_show');
@@ -317,6 +347,22 @@ describe('CO3', () => {
       .set(user.auth)
       .send({ action: 'unlock', staffId: anna, date: yesterday });
 
+  it("closes colleagues' columns too while yesterday is not settled, and opens them afterwards", async () => {
+    await mode(true);
+    await visit(anna, 10, 'completed', yesterday);
+    await visit(anna, 10, 'confirmed');
+    await visit(ola, 11, 'confirmed');
+    const names = (list: { displayName: string }[]) => list.map((s) => s.displayName);
+    const closed = (await calendar()).body;
+    expect(closed.reminder).toMatchObject({ locked: true });
+    expect(closed.appointments).toEqual([]);
+    expect(names(closed.staff)).toEqual(['Anna']);
+    await unlock(owner).expect(204);
+    const open = (await calendar()).body;
+    expect(names(open.staff)).toEqual(['Anna', 'Ola']);
+    expect(open.appointments).toHaveLength(2);
+  });
+
   it('uses the last attended end, persists a single snooze and never postpones a different shift', async () => {
     await mode(true);
     await visit(anna, 10);
@@ -466,7 +512,16 @@ describe('CO3', () => {
       missing: 1,
       schedule: [{ time: '10:00', customer: 'Tomasz' }],
     });
-    expect(JSON.stringify(locked.body)).not.toMatch(/Combo|12000|48123456789/);
+    // The window shows what yesterday's unmarked visits come to; today's stay hidden.
+    const { settle, ...schedule } = locked.body;
+    expect(settle).toEqual({
+      staffId: anna,
+      date: yesterday,
+      required: true,
+      missing: 1,
+      missingGrosze: 12000,
+    });
+    expect(JSON.stringify(schedule)).not.toMatch(/Combo|12000|48123456789/);
     expect((await calendar(manager)).body.appointments).toHaveLength(2);
     await ctx
       .http()
@@ -509,7 +564,8 @@ describe('CO3', () => {
     const open = await calendar();
     expect(open.headers.etag).not.toBe(locked.headers.etag);
     expect(open.body.reminder?.locked).not.toBe(true);
-    expect(open.body.appointments).toHaveLength(1);
+    // The own visit and the colleague's: the whole calendar is open again.
+    expect(open.body.appointments).toHaveLength(2);
     const after = (await day()).staff[0]!;
     expect(after.canUnlock).toBeUndefined();
     expect(after.settled).toBe(false);

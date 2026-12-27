@@ -443,7 +443,7 @@ export interface paths {
         get?: never;
         /**
          * Set a staff member's access level, category and personal exceptions (owner, manager)
-         * @description Access level: specialist, specialist_pro (with the sections switched on in `overrides`) or reception. A manager — for the people of their own locations. Takes effect on the staff member’s next request, without signing in again.
+         * @description Access level: specialist, specialist_pro (with the sections switched on in `overrides`) or reception. A manager — for the people of their own locations. Only the owner may change `sellVouchers` (403); left out, it stays as it was. Takes effect on the staff member’s next request, without signing in again.
          */
         put: operations["PermissionsController_setMemberPermissions"];
         post?: never;
@@ -805,7 +805,7 @@ export interface paths {
         put?: never;
         /**
          * Add time off (vacation, sick leave, blocked hours)
-         * @description Location-local times, e.g. {"start":"2026-12-24T00:00","end":"2026-12-27T00:00"}.
+         * @description Location-local times, e.g. {"start":"2026-12-24T00:00","end":"2026-12-27T00:00"}. Repeating the request with the same Idempotency-Key returns the first answer.
          */
         post: operations["StaffController_addTimeOff"];
         delete?: never;
@@ -1160,6 +1160,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/promo-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PromoCodesController_list"];
+        put?: never;
+        post: operations["PromoCodesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/promo-codes/{promoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PromoCodesController_edit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/promo-codes/{promoId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PromoCodesController_stop"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/staff-prices": {
         parameters: {
             query?: never;
@@ -1251,6 +1299,22 @@ export interface paths {
          * @description Call again to resend (at most 3 codes per hold). The code never outlives the hold. codeChannel=sms sends it to the phone when the salon page lists sms in codeChannels; an SMS code confirms the phone, not the email (no "My visits" sign-in on confirm).
          */
         post: operations["PublicBookingController_sendCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/holds/{holdId}/promo-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PublicBookingController_previewPromo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1508,7 +1572,7 @@ export interface paths {
         put?: never;
         /**
          * Mark a "came" visit as paid (earns loyalty) or not paid (refund: takes it back)
-         * @description 409 NOT_COMPLETED: only completed visits can be paid. Repeating the same mark changes nothing.
+         * @description 409 NOT_COMPLETED: only completed visits can be paid. Repeating the same mark changes nothing; with an Idempotency-Key a repeated request gets the first answer.
          */
         post: operations["AppointmentsController_setPaid"];
         delete?: never;
@@ -1530,6 +1594,26 @@ export interface paths {
          * @description Task 229: only a note for the report and the till; not part of the revenue. 409 NOT_COMPLETED: only completed visits. Who may mark the visit paid may note the tip.
          */
         put: operations["AppointmentsController_setTip"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/payment-note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Note something about the payment of a "came" visit (null = remove)
+         * @description Only for the staff; the client never sees it. Whoever may change the payment may change the note. The version of the visit stays, so a finished shift stays finished. 409 NOT_COMPLETED: only completed visits.
+         */
+        put: operations["AppointmentsController_setPaymentNote"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1720,6 +1804,26 @@ export interface paths {
         patch: operations["CustomersController_update"];
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/my-clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Clients who came to the signed-in specialist here, the latest visit first
+         * @description Name, number of visits and the date of the latest one; cancelled visits, no-shows and visits ahead do not count. Erased clients are not listed. Contacts are not returned and the search looks at the name only.
+         */
+        get: operations["MyClientsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/customers/{customerId}/export": {
         parameters: {
             query?: never;
@@ -1769,7 +1873,7 @@ export interface paths {
         put?: never;
         /**
          * Block time for one staff member or (staffId: null) the whole location
-         * @description Refused with 409 APPOINTMENTS_IN_THE_WAY when live appointments overlap (their ids are in details). Staff members need the blockOwnTime permission and may block only their own time.
+         * @description Refused with 409 APPOINTMENTS_IN_THE_WAY when live appointments overlap (their ids are in details, their number in affectedCount) unless allowAppointments is true: then the time is blocked and the visits stay as they are. Staff members need the blockOwnTime permission and may block only their own time.
          */
         post: operations["TimeBlocksController_create"];
         delete?: never;
@@ -1789,7 +1893,7 @@ export interface paths {
         put?: never;
         /**
          * Block the same time every week, for 2–26 weeks (e.g. while moving from Booksy)
-         * @description start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free.
+         * @description start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true every week is blocked and the visits stay as they are.
          */
         post: operations["TimeBlocksController_createSeries"];
         delete?: never;
@@ -1829,7 +1933,10 @@ export interface paths {
         delete: operations["TimeBlocksController_remove"];
         options?: never;
         head?: never;
-        /** Move, resize or re-assign a block. Send the version you read */
+        /**
+         * Move, resize or re-assign a block. Send the version you read
+         * @description Refused with 409 APPOINTMENTS_IN_THE_WAY when the change covers more live appointments, unless allowAppointments is true. Visits the block already covers are not in the way.
+         */
         patch: operations["TimeBlocksController_update"];
         trace?: never;
     };
@@ -1879,6 +1986,26 @@ export interface paths {
         };
         /** Number for the bell badge */
         get: operations["NotificationsController_unread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/notifications/open-visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Visits of my visits.unclosed reminders in one salon that are still not closed
+         * @description The days I was reminded of, as they are now: owners and managers of the salon see all its open visits, a specialist only their own. Never client contacts.
+         */
+        get: operations["NotificationsController_openVisits"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2110,7 +2237,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a product; its past sales stay in the reports */
+        /**
+         * Remove a product; its past sales stay in the reports
+         * @description Reserved for a visit or in an open order → 409 PRODUCT_RESERVED.
+         */
         delete: operations["ProductsController_remove"];
         options?: never;
         head?: never;
@@ -2132,7 +2262,7 @@ export interface paths {
         put?: never;
         /**
          * "Inwentaryzacja": write the pieces counted on the shelf, for many products at once
-         * @description Task 456. Owners and managers. Each counted number replaces what was in stock; a number that differs is written to "Historia magazynu" as stocktake. A product that did not count its pieces starts counting. A product of another salon or a missing one → 404, nothing is changed.
+         * @description Task 456. Owners and managers. Each counted number replaces what was in stock; a number that differs is written to "Historia magazynu" as stocktake. A product that did not count its pieces starts counting. If any expectedQuantity differs from stock, 409 STOCK_CHANGED lists all changedProducts and no counts are saved. A product of another salon or a missing one → 404, nothing is changed.
          */
         post: operations["ProductsController_stocktake"];
         delete?: never;
@@ -2192,7 +2322,7 @@ export interface paths {
         put?: never;
         /**
          * "Odpis": take pieces used in the salon, damaged or lost from the stock
-         * @description Task 443. In one step, with an optional note shown in "Historia magazynu". More than in stock → 409 OUT_OF_STOCK; a product that does not count its pieces → 409 NOT_COUNTED.
+         * @description Task 443. In one step, with an optional note shown in "Historia magazynu". More than in stock → 409 OUT_OF_STOCK; pieces reserved for clients → 409 PRODUCT_RESERVED; a product that does not count its pieces → 409 NOT_COUNTED.
          */
         post: operations["ProductsController_writeOff"];
         delete?: never;
@@ -2275,6 +2405,106 @@ export interface paths {
         head?: never;
         /** Owner only: change the specialist credited for a sale without changing the visit bill */
         patch: operations["ProductsController_changeSaleStaff"];
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The products that can be sold over the counter
+         * @description Everyone who works at the location. Never contains the purchase price, for any role.
+         */
+        get: operations["CounterSalesController_products"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The clients of today's visits, to say who buys
+         * @description A specialist gets only their own visits. No contact details.
+         */
+        get: operations["CounterSalesController_clients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sell products over the counter
+         * @description Everyone who works at the location. The price comes from the server: another price or stock than on the screen → 409 PRICE_CHANGED or STOCK_CHANGED and nothing is written. Repeating the request with the same Idempotency-Key returns the first sale. Owners and managers choose who is credited; a specialist (saleStaffId → 403) earns commission only from the client of their own visit of today, otherwise it is the salon's sale. `paymentMethod: null` adds the products to the bill of a visit that is not paid yet.
+         */
+        post: operations["CounterSalesController_sell"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales/{saleId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a whole counter sale: the money goes and the pieces come back
+         * @description Owners and managers; a specialist only a sale they recorded (404 otherwise). Repeating it changes nothing. The till of that day counted after the sale → 409 DAY_CLOSED.
+         */
+        post: operations["CounterSalesController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/day-sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Products sold on a day without a visit: over the counter and in orders handed over
+         * @description Owners and managers: the whole salon. A specialist: only the counter sales they recorded.
+         */
+        get: operations["CounterSalesController_day"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/organizations/{orgId}/loyalty/program": {
@@ -2487,6 +2717,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/loyalty/referral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Refer a friend": the switch, the two numbers and the two counters
+         * @description Defaults with version 0 if never saved.
+         */
+        get: operations["ReferralController_get"];
+        /**
+         * Save "Refer a friend". Send the version you read
+         * @description 409 REFERRAL_NEEDS_LOYALTY: it cannot be switched on while salon bonuses are off.
+         */
+        put: operations["ReferralController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/cancellation-guard": {
         parameters: {
             query?: never;
@@ -2579,6 +2833,130 @@ export interface paths {
          */
         put: operations["CancellationGuardController_setRule"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/basket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Market basket, calculated now: a part per salon and the total
+         * @description Nothing is reserved. `calculation` gets a new version when a price, stock, permission, address or pickup time changes, or after 15 minutes; the client then has to confirm again.
+         */
+        get: operations["ClientBasketController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/basket/items/{marketOfferId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set how many pieces of an offer I want; 0 removes it
+         * @description 404: not offered in the Polish Market now. 409 with the fresh `basket`: BASKET_CHANGED (another device changed it), OUT_OF_STOCK, BASKET_FULL (over 50 offers). Repeating a request is fine.
+         */
+        put: operations["ClientBasketController_item"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/basket/pickups/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose when I collect the part of one salon
+         * @description Times: GET /v1/public/locations/{slug}/shop/pickups. 404: nothing of this salon in the basket. 409 INVALID_PICKUP_TIME, or BASKET_CHANGED with the fresh `basket`.
+         */
+        put: operations["ClientBasketController_pickup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/basket/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * I agree to this calculation; valid for 15 minutes unless something changes
+         * @description Places no order. 409 with the fresh `basket`: BASKET_CHANGED (this version is outdated or expired), PICKUP_TIME_REQUIRED, BASKET_EMPTY, ORDER_TOO_LARGE.
+         */
+        post: operations["ClientBasketController_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/basket/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take over the basket I filled as a guest, after signing in
+         * @description Each offer once, with the larger quantity. `skipped` lists what could not be taken over. The same `mergeId` again changes nothing; with other items → 422 IDEMPOTENCY_KEY_REUSED.
+         */
+        post: operations["ClientBasketController_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My orders, the latest first, with a part per seller and salon
+         * @description The same salon orders as GET /v1/client/shop/orders, gathered into what was ordered at once. An order of one salon has one part.
+         */
+        get: operations["ClientOrdersController_list"];
+        put?: never;
+        /**
+         * Order the confirmed Market basket: every part collected and paid at its salon
+         * @description All parts or none. Ordered lines leave the basket. Repeating a request with its Idempotency-Key returns the same order; with another version → 422 IDEMPOTENCY_KEY_REUSED. 409 with the fresh `basket`: BASKET_CHANGED (price, stock, permission, country or pickup time changed, or the confirmation expired), BASKET_NOT_CONFIRMED.
+         */
+        post: operations["ClientOrdersController_place"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2740,8 +3118,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change the language of the client app and emails, and the visit summary setting
-         * @description `receiveVisitSummary: false` = no «Czym Cię stylizowaliśmy» (products used at a visit) by email or push.
+         * Change the language of the client app and emails, the visit summary setting, my birthday
+         * @description `receiveVisitSummary: false` = no «Czym Cię stylizowaliśmy» (products used at a visit) by email or push. `birthday` ("MM-DD", no year; null removes it) is also written to every salon card with the client’s email (not to erased ones) and to cards the client’s later bookings create; a salon may still change its own card afterwards — the latest change of a card wins.
          */
         patch: operations["ClientController_updateMe"];
         trace?: never;
@@ -2780,6 +3158,22 @@ export interface paths {
         get: operations["ClientController_summary"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/holds/{holdId}/promo-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientController_previewPromo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3002,6 +3396,22 @@ export interface paths {
         };
         get?: never;
         put: operations["ClientController_reserveBonus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/appointments/{id}/promo-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ClientController_usePromo"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3397,6 +3807,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/gift-vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My gift vouchers in all salons
+         * @description Vouchers added by code and those that paid for one of my visits. Payments for other people show only the date and the amount. `orders` are the vouchers I ordered in the app and have not paid for yet: no code until then.
+         */
+        get: operations["ClientVouchersController_list"];
+        put?: never;
+        /**
+         * Add a gift voucher to my account by its code
+         * @description Adding my own voucher again changes nothing. 404 for an unknown code and, just the same, for a voucher in another account; only a voucher bought in the app as a gift moves from its buyer, once. The salon still takes the code from anyone. At most 10 tries an hour for an account; tries also count to the 20 checks an hour from one address of "Sprawdź bon" (429 RATE_LIMITED).
+         */
+        post: operations["ClientVouchersController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/gift-voucher-salons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Salons I know (visited or favourite) that sell gift vouchers */
+        get: operations["ClientVoucherOrdersController_salons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/gift-voucher-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Order a gift voucher to pay for at the salon
+         * @description The voucher and its code are made when the salon takes the money; unpaid orders are kept 14 days and are in GET client/gift-vouchers. Salon that does not sell in the app → 404; amount not offered → 400 VOUCHER_AMOUNT; no salon knows my name → 400 VOUCHER_NAME_REQUIRED (send buyerName); a fourth unpaid order in the salon → 409 VOUCHER_ORDERS_LIMIT. At most 10 an hour (429 RATE_LIMITED).
+         */
+        post: operations["ClientVoucherOrdersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/gift-voucher-orders/{orderId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel my unpaid order
+         * @description Again: nothing changes. Already paid → 409 VOUCHER_ORDER_PAID.
+         */
+        post: operations["ClientVoucherOrdersController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/locations/{slug}/waitlist": {
         parameters: {
             query?: never;
@@ -3525,6 +4016,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/waitlist/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who waits for the signed-in specialist: asked for them, or for anyone they can serve
+         * @description From today on, by day. Only the caller’s own active profile at this location counts; contacts need viewClientContacts. To book one, POST …/appointments with waitlistEntryId.
+         */
+        get: operations["WaitlistSalonController_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/waitlist/{entryId}/remove": {
         parameters: {
             query?: never;
@@ -3616,7 +4127,7 @@ export interface paths {
         get?: never;
         /**
          * Answer a review publicly (or change the answer)
-         * @description Task 211. Shown under the review on the salon page and to the client. Owners and managers only.
+         * @description Task 211. Shown under the review on the salon page and to the client. Owners and managers only. Stale expectedRepliedAt or expectedUpdatedAt returns 409 VERSION_CONFLICT.
          */
         put: operations["ReviewsController_reply"];
         post?: never;
@@ -4249,7 +4760,7 @@ export interface paths {
         put?: never;
         /**
          * Step 3: import the ticked products (up to 200 at once)
-         * @description Each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace. Joined to the platform card with the same EAN, or a new card is made. Importing again renews the price, stock and code. Nothing else is published.
+         * @description Each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing. Joined to the platform card with the same EAN, or a new card is made. Importing again renews the price, stock and code. Nothing else is published.
          */
         post: operations["ShopIntegrationsController_import"];
         delete?: never;
@@ -4369,7 +4880,7 @@ export interface paths {
         put?: never;
         /**
          * Import the ticked rows of a sent file (up to 500 at once)
-         * @description Like the Base import: each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; joined to the card with the same EAN or a new card is made; importing again renews price, stock and code. A file older than a day → 404.
+         * @description Like the Base import: each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing; joined to the card with the same EAN or a new card is made; importing again renews price, stock and code. A file older than a day → 404.
          */
         post: operations["ShopFeedController_import"];
         delete?: never;
@@ -4447,6 +4958,292 @@ export interface paths {
          * @description open — still waiting (on a confirmed or "came" visit); done — handed, cancelled or expired in the last 30 days. Rows of the visits the caller may see, as in "Do wydania klientowi"; the client's phone only with "viewClientContacts".
          */
         get: operations["ShopOrdersController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The salon’s gift vouchers, newest first
+         * @description Task 490. Owners and managers. With what is left on the ones still to be used.
+         */
+        get: operations["VouchersController_list"];
+        put?: never;
+        /**
+         * "Nowy bon": a gift voucher sold at the salon’s till
+         * @description Task 490. Owners, managers and staff with the right "sellVouchers". The code (8 letters and digits) is made by the server. A last day before today → 400 VOUCHER_DATE_PAST.
+         */
+        post: operations["VouchersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/export.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "CSV bonów": every gift voucher of the salon, for the accountant
+         * @description Task 494. Owners and managers. One line per voucher, oldest first — code, sold on, sold by, for whom, amount, used, left, valid until, status, note. Same file format as visits-csv.
+         */
+        get: operations["VouchersController_csv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/uses.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "CSV płatności bonami": every payment with the salon’s gift vouchers
+         * @description Task 533. Owners and managers. One line per payment, oldest first — date, time, voucher code, for whom, amount, paid for, taken by, the day it was undone (empty if not); task 543: the visit it paid for (date and time) and its specialist, empty for a payment at the till. Same file format as visits-csv.
+         */
+        get: operations["VouchersController_usesCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/code/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Sprawdź bon": a voucher by the code the client shows, with its payments
+         * @description Task 490. Everyone in the salon. Letter case, spaces and dashes do not matter. Unknown code → 404. At most 20 checks an hour for a person, together with the checks while settling a visit (429 RATE_LIMITED).
+         */
+        get: operations["VouchersController_byCode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A gift voucher with its payments (everyone in the salon) */
+        get: operations["VouchersController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * "Zmień bon": the last day, who it is for, the note
+         * @description Task 498. Owners and managers. Not the amount. A field left out stays; null clears it. A last day before today → 400 VOUCHER_DATE_PAST; a cancelled voucher → 409 VOUCHER_CANCELLED.
+         */
+        patch: operations["VouchersController_update"];
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Zapłać bonem": take a payment from what is left
+         * @description Task 490. Everyone in the salon. In one step, so two payments at the same moment never use more than is left. Cancelled → 409 VOUCHER_CANCELLED; past its last day → 409 VOUCHER_EXPIRED; more than is left → 409 VOUCHER_BALANCE. Task 540: with `appointmentId` the payment belongs to that visit (one the member may see, else 404).
+         */
+        post: operations["VouchersController_redeem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/uses/{useId}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Cofnij płatność": undo a payment with the voucher noted by mistake
+         * @description Task 530. Owners and managers. What the payment took goes back to the voucher; the payment stays in the list, marked as undone. Undoing it again changes nothing. A cancelled voucher → 409 VOUCHER_CANCELLED.
+         */
+        post: operations["VouchersController_undoUse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a gift voucher (sold by mistake, money returned)
+         * @description Task 490. Owners and managers. It cannot be used afterwards; its payments stay.
+         */
+        post: operations["VouchersController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-voucher-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Sell in the app": the switch and the amounts clients are offered */
+        get: operations["VoucherOrdersController_settings"];
+        /**
+         * Change "Sell in the app" (owner)
+         * @description Switching it off only stops new orders; the ones already waiting can still be paid. Amounts are whole units of the currency; a button may be outside the limits of a typed amount.
+         */
+        put: operations["VoucherOrdersController_saveSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-voucher-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gift vouchers ordered in the app that wait for payment
+         * @description Owners, managers and staff with the right "sellVouchers". No code: the voucher does not exist until it is paid for.
+         */
+        get: operations["VoucherOrdersController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-voucher-orders/{orderId}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The client paid for the ordered voucher
+         * @description Makes the voucher (a usual sale at the till, in the day of the payment) and puts it into the buyer’s account; they get a push. Once: a second payment → 409 VOUCHER_ORDER_PAID, cancelled by the client → 409 VOUCHER_ORDER_CANCELLED, not paid in 14 days → 409 VOUCHER_ORDER_EXPIRED.
+         */
+        post: operations["VoucherOrdersController_pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/gift-voucher-balance/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What is left on the voucher typed while settling the visit
+         * @description Whoever may settle this visit: a specialist their own (another’s → 403 or 404). Only the balance, the last day and the status. Unknown code, also one of another salon → 404. At most 20 checks an hour (429 RATE_LIMITED).
+         */
+        get: operations["VisitVouchersController_balance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/gift-voucher-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payments with gift vouchers for the visit (whoever sees the visit)
+         * @description Task 540. Oldest first, undone ones included (marked); the total leaves them out. A payment belongs to a visit when "Zapłać bonem" was given its appointmentId.
+         */
+        get: operations["VisitVouchersController_visitPayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/locations/{slug}/gift-vouchers/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Sprawdź bon": what is left on a gift voucher, by its code
+         * @description Task 536. Letter case, spaces and dashes do not matter. Unknown code or salon → 404. At most 20 checks an hour from one address (429 RATE_LIMITED).
+         */
+        get: operations["PublicVouchersController_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4571,6 +5368,70 @@ export interface paths {
         /** Paid visits by specialist and tender on a salon-local day */
         get: operations["ReportsController_daySummary"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/day-net": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a salon-local day brought and what stays with the salon, line by line
+         * @description Owners only (403 otherwise): VAT and purchase costs. The same visits, sales, shop orders and commissions as day-summary.
+         */
+        get: operations["ReportsController_dayNet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/day-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A salon-local day by specialist, with the products sold without one
+         * @description The money of day-summary and day-net, each amount exactly once. Managers get no VAT, purchase costs or net; a specialist only their own day, with "own earnings" allowed.
+         */
+        get: operations["ReportsController_dayReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/vat-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * VAT of the location and what the percents of specialists are counted from
+         * @description Owners only (403 otherwise).
+         */
+        get: operations["ReportsController_vatSettings"];
+        /**
+         * Set VAT and what the percents of specialists are counted from
+         * @description Owners only (403 otherwise). A VAT payer needs both rates; percents have at most one decimal place. A field left out (or a null rate) stays as it was. The change applies from today in the salon's time and the last one of a day wins; the VAT answer of the first day also covers all earlier days, a commission base never does.
+         */
+        put: operations["ReportsController_setVatSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4759,7 +5620,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Give several specialists the same commission rule, all or nobody
+         * @description Owners only. `rule` is one fixed percent of services, steps by monthly revenue, or the percent of products sold; the other percent stays as it is. Each specialist gets it as if it was set for them alone: same start, history and audit entry. `before` is the rule shown to the owner: when it is no longer the current one, 409 COMMISSION_CHANGED and nothing is saved. A specialist who already has the rule is left alone, so a repeated request is safe. Active specialists of this location only (404 for others, 409 STAFF_INACTIVE for an archived one). Answers the whole team's rates.
+         */
+        patch: operations["ReportsController_shareRule"];
         trace?: never;
     };
     "/v1/organizations/{orgId}/locations/{locationId}/reports/commissions/{staffId}": {
@@ -4772,7 +5637,7 @@ export interface paths {
         get?: never;
         /**
          * Set or remove (null) a specialist's commission in percent
-         * @description Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is.
+         * @description Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.
          */
         put: operations["ReportsController_setCommission"];
         post?: never;
@@ -4889,211 +5754,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The salon’s gift vouchers, newest first
-         * @description Task 490. Owners and managers. With what is left on the ones still to be used.
-         */
-        get: operations["VouchersController_list"];
-        put?: never;
-        /**
-         * "Nowy bon": a gift voucher sold at the salon’s till
-         * @description Task 490. Owners and managers. The code (8 letters and digits) is made by the server. A last day before today → 400 VOUCHER_DATE_PAST.
-         */
-        post: operations["VouchersController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/export.csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * "CSV bonów": every gift voucher of the salon, for the accountant
-         * @description Task 494. Owners and managers. One line per voucher, oldest first — code, sold on, sold by, for whom, amount, used, left, valid until, status, note. Same file format as visits-csv.
-         */
-        get: operations["VouchersController_csv"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/uses.csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * "CSV płatności bonami": every payment with the salon’s gift vouchers
-         * @description Task 533. Owners and managers. One line per payment, oldest first — date, time, voucher code, for whom, amount, paid for, taken by, the day it was undone (empty if not); task 543: the visit it paid for (date and time) and its specialist, empty for a payment at the till. Same file format as visits-csv.
-         */
-        get: operations["VouchersController_usesCsv"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/code/{code}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * "Sprawdź bon": a voucher by the code the client shows, with its payments
-         * @description Task 490. Everyone in the salon. Letter case, spaces and dashes do not matter. Unknown code → 404.
-         */
-        get: operations["VouchersController_byCode"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A gift voucher with its payments (everyone in the salon) */
-        get: operations["VouchersController_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * "Zmień bon": the last day, who it is for, the note
-         * @description Task 498. Owners and managers. Not the amount. A field left out stays; null clears it. A last day before today → 400 VOUCHER_DATE_PAST; a cancelled voucher → 409 VOUCHER_CANCELLED.
-         */
-        patch: operations["VouchersController_update"];
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/redeem": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * "Zapłać bonem": take a payment from what is left
-         * @description Task 490. Everyone in the salon. In one step, so two payments at the same moment never use more than is left. Cancelled → 409 VOUCHER_CANCELLED; past its last day → 409 VOUCHER_EXPIRED; more than is left → 409 VOUCHER_BALANCE. Task 540: with `appointmentId` the payment belongs to that visit (one the member may see, else 404).
-         */
-        post: operations["VouchersController_redeem"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/uses/{useId}/undo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * "Cofnij płatność": undo a payment with the voucher noted by mistake
-         * @description Task 530. Owners and managers. What the payment took goes back to the voucher; the payment stays in the list, marked as undone. Undoing it again changes nothing. A cancelled voucher → 409 VOUCHER_CANCELLED.
-         */
-        post: operations["VouchersController_undoUse"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Cancel a gift voucher (sold by mistake, money returned)
-         * @description Task 490. Owners and managers. It cannot be used afterwards; its payments stay.
-         */
-        post: operations["VouchersController_cancel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/gift-voucher-payments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Payments with gift vouchers for the visit (whoever sees the visit)
-         * @description Task 540. Oldest first, undone ones included (marked); the total leaves them out. A payment belongs to a visit when "Zapłać bonem" was given its appointmentId.
-         */
-        get: operations["VisitVouchersController_visitPayments"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/public/locations/{slug}/gift-vouchers/{code}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * "Sprawdź bon": what is left on a gift voucher, by its code
-         * @description Task 536. Letter case, spaces and dashes do not matter. Unknown code or salon → 404. At most 20 checks an hour from one address (429 RATE_LIMITED).
-         */
-        get: operations["PublicVouchersController_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/organizations/{orgId}/locations/{locationId}/staff-alert-settings": {
         parameters: {
             query?: never;
@@ -5156,6 +5816,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/my-analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A specialist’s earnings and returning clients
+         * @description This month so far against the month before, and how many clients come back within 3 and 6 months. Without staffId: the caller’s own, with "viewOwnEarnings" (403 otherwise). staffId (another specialist) only for owners, managers and staff who see «Raporty»; anyone else gets 403. 404 for someone who is not a specialist of the location.
+         */
+        get: operations["MyAnalysisController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/my-analysis/goal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set, change or remove one’s own monthly goal
+         * @description Only the caller’s own (404 for someone who is not a specialist of the location), with "viewOwnEarnings" as above. version: 0 before the first save; 409 VERSION_CONFLICT when another phone saved first.
+         */
+        put: operations["MyAnalysisController_setGoal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/till-check": {
         parameters: {
             query?: never;
@@ -5205,6 +5905,15 @@ export interface components {
             locationId: string;
             /** @enum {string} */
             status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+            promoCode?: {
+                code: string;
+                currency: string;
+                discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
+                /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                referral?: boolean;
+            };
             /**
              * @description online = booked by the client, manual = by the salon
              * @enum {string}
@@ -5238,7 +5947,7 @@ export interface components {
             } | null;
             /** @description Hundredths of the location currency; null when a staff member may not see prices */
             priceGrosze: number | null;
-            /** @description What loyalty coupons take off priceGrosze (the client pays the difference); null when prices are hidden */
+            /** @description Total discount taken off priceGrosze (the client pays the difference); null when prices are hidden */
             discountGrosze: number | null;
             /** @description Loyalty coupons used on this visit (task 10d) */
             coupons: {
@@ -5297,6 +6006,8 @@ export interface components {
             paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
             /** @description Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price */
             tipGrosze: number;
+            /** @description What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit */
+            paymentNote?: string | null;
             /** @description Products the client put aside for this visit that wait to be handed over ("Dodaj produkt do wizyty", "Odbiorę przy wizycie"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling */
             reservedProducts?: {
                 /** @description The reservation */
@@ -5317,6 +6028,15 @@ export interface components {
             locationId: string;
             /** @enum {string} */
             status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+            promoCode?: {
+                code: string;
+                currency: string;
+                discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
+                /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                referral?: boolean;
+            };
             /**
              * @description online = booked by the client, manual = by the salon
              * @enum {string}
@@ -5350,7 +6070,7 @@ export interface components {
             } | null;
             /** @description Hundredths of the location currency; null when a staff member may not see prices */
             priceGrosze: number | null;
-            /** @description What loyalty coupons take off priceGrosze (the client pays the difference); null when prices are hidden */
+            /** @description Total discount taken off priceGrosze (the client pays the difference); null when prices are hidden */
             discountGrosze: number | null;
             /** @description Loyalty coupons used on this visit (task 10d) */
             coupons: {
@@ -5409,6 +6129,8 @@ export interface components {
             paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
             /** @description Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price */
             tipGrosze: number;
+            /** @description What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit */
+            paymentNote?: string | null;
             /** @description Products the client put aside for this visit that wait to be handed over ("Dodaj produkt do wizyty", "Odbiorę przy wizycie"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling */
             reservedProducts?: {
                 /** @description The reservation */
@@ -5456,6 +6178,15 @@ export interface components {
             locationId: string;
             /** @enum {string} */
             status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+            promoCode?: {
+                code: string;
+                currency: string;
+                discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
+                /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                referral?: boolean;
+            };
             /**
              * @description online = booked by the client, manual = by the salon
              * @enum {string}
@@ -5489,7 +6220,7 @@ export interface components {
             } | null;
             /** @description Hundredths of the location currency; null when a staff member may not see prices */
             priceGrosze: number | null;
-            /** @description What loyalty coupons take off priceGrosze (the client pays the difference); null when prices are hidden */
+            /** @description Total discount taken off priceGrosze (the client pays the difference); null when prices are hidden */
             discountGrosze: number | null;
             /** @description Loyalty coupons used on this visit (task 10d) */
             coupons: {
@@ -5548,6 +6279,8 @@ export interface components {
             paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
             /** @description Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price */
             tipGrosze: number;
+            /** @description What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit */
+            paymentNote?: string | null;
             /** @description Products the client put aside for this visit that wait to be handed over ("Dodaj produkt do wizyty", "Odbiorę przy wizycie"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling */
             reservedProducts?: {
                 /** @description The reservation */
@@ -5617,10 +6350,10 @@ export interface components {
             skipped: {
                 externalId: string;
                 /**
-                 * @description Not in the chosen catalogue, no price in the group, or no name
+                 * @description Not in the chosen catalogue, no price in the group, no name, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s
                  * @enum {string}
                  */
-                reason: "NOT_IN_BASE" | "NO_PRICE" | "NO_NAME";
+                reason: "NOT_IN_BASE" | "NO_PRICE" | "NO_NAME" | "CARD_UNLINKED" | "CATALOG_REVIEW" | "OTHER_MARKET";
             }[];
         };
         BaseIntegration: {
@@ -5641,7 +6374,7 @@ export interface components {
             syncEveryMinutes: number;
             /** @description ISO time the last renewal started; null = never */
             lastSyncAt: string | null;
-            /** @description The last import or renewal failed with this code; null = it went well */
+            /** @description The last import or renewal failed with this code (OTHER_MARKET = it only skipped some products); null = it went well */
             lastErrorCode: string | null;
             /** @description Products of the salon that came from Base */
             importedProducts: number;
@@ -5718,7 +6451,7 @@ export interface components {
             changed: number;
             /** @description Imported products no longer in the chosen catalogue: their stock is now 0 */
             missing: number;
-            /** @description null = went well; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, … */
+            /** @description null = went well; OTHER_MARKET = products saved for another country or currency were skipped, the rest renewed; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, … */
             errorCode: string | null;
             errorMessage: string | null;
         };
@@ -5740,7 +6473,7 @@ export interface components {
                 changed: number;
                 /** @description Imported products no longer in the chosen catalogue: their stock is now 0 */
                 missing: number;
-                /** @description null = went well; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, … */
+                /** @description null = went well; OTHER_MARKET = products saved for another country or currency were skipped, the rest renewed; BASE_TOKEN_INVALID, BASE_RECONNECT, BASE_ERROR, BASE_UNREACHABLE, … */
                 errorCode: string | null;
                 errorMessage: string | null;
             }[];
@@ -5751,6 +6484,17 @@ export interface components {
                 id: string;
                 /** @enum {string} */
                 status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+                promoCode?: {
+                    code: string;
+                    currency: string;
+                    discountGrosze: number;
+                    /** @description The percentage of the code when it was applied; null = an amount or not known */
+                    percent: number | null;
+                    /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                    referral?: boolean;
+                };
+                /** @description All discounts of the visit together: what they take off service.priceGrosze */
+                discountGrosze: number;
                 start: string;
                 end: string;
                 /** @description Location-local date, YYYY-MM-DD */
@@ -5872,6 +6616,17 @@ export interface components {
                     customer: string;
                 }[];
             };
+            /** @description A shift that is over and that this specialist has not settled yet */
+            settle?: {
+                date: string;
+                staffId: string;
+                /** @description The window cannot be closed */
+                required: boolean;
+                /** @description Visits not marked yet */
+                missing: number;
+                /** @description What these visits come to */
+                missingGrosze: number;
+            };
             pickupTimes?: string[];
             staff: {
                 id: string;
@@ -5897,6 +6652,15 @@ export interface components {
                 locationId: string;
                 /** @enum {string} */
                 status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+                promoCode?: {
+                    code: string;
+                    currency: string;
+                    discountGrosze: number;
+                    /** @description The percentage of the code when it was applied; null = an amount or not known */
+                    percent: number | null;
+                    /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                    referral?: boolean;
+                };
                 /**
                  * @description online = booked by the client, manual = by the salon
                  * @enum {string}
@@ -5930,7 +6694,7 @@ export interface components {
                 } | null;
                 /** @description Hundredths of the location currency; null when a staff member may not see prices */
                 priceGrosze: number | null;
-                /** @description What loyalty coupons take off priceGrosze (the client pays the difference); null when prices are hidden */
+                /** @description Total discount taken off priceGrosze (the client pays the difference); null when prices are hidden */
                 discountGrosze: number | null;
                 /** @description Loyalty coupons used on this visit (task 10d) */
                 coupons: {
@@ -5989,6 +6753,8 @@ export interface components {
                 paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
                 /** @description Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price */
                 tipGrosze: number;
+                /** @description What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit */
+                paymentNote?: string | null;
                 /** @description Products the client put aside for this visit that wait to be handed over ("Dodaj produkt do wizyty", "Odbiorę przy wizycie"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling */
                 reservedProducts?: {
                     /** @description The reservation */
@@ -6037,6 +6803,10 @@ export interface components {
             action: "approval" | "phone_only" | "prepay";
             /** @description 0 = never saved (defaults) */
             version: number;
+        };
+        CancelledCounterSale: {
+            id: string;
+            cancelledAt: string;
         };
         CatalogProduct: {
             productType?: string;
@@ -6087,6 +6857,17 @@ export interface components {
             id: string;
             /** @enum {string} */
             status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+            promoCode?: {
+                code: string;
+                currency: string;
+                discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
+                /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                referral?: boolean;
+            };
+            /** @description All discounts of the visit together: what they take off service.priceGrosze */
+            discountGrosze: number;
             start: string;
             end: string;
             /** @description Location-local date, YYYY-MM-DD */
@@ -6154,8 +6935,6 @@ export interface components {
                 serviceId: string;
                 staffId: string | null;
             } | null;
-            /** @description What the client's loyalty coupons take off service.priceGrosze */
-            discountGrosze: number;
             /** @description Loyalty coupons used on this visit */
             coupons: {
                 id: string;
@@ -6166,6 +6945,23 @@ export interface components {
             availableBonusGrosze?: number;
             reservedBonusGrosze?: number;
             paidBonusGrosze?: number;
+            /** @description Of a completed and paid visit (not in lists), from the salon’s ledger */
+            payment?: {
+                /** @description Paid with salon bonuses */
+                bonusGrosze: number;
+                /** @description Salon bonuses credited for this visit */
+                earnedBonusGrosze: number;
+                /** @description Only vouchers in my account */
+                vouchers: {
+                    id: string;
+                    /** @description Paid for this visit */
+                    amountGrosze: number;
+                    /** @description Left on the voucher now */
+                    balanceGrosze: number;
+                }[];
+                /** @description Paid with vouchers that are not in my account; left out when nothing was */
+                otherVouchersGrosze?: number;
+            };
             /** @description «Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet */
             canRate: boolean;
         };
@@ -6174,6 +6970,17 @@ export interface components {
                 id: string;
                 /** @enum {string} */
                 status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+                promoCode?: {
+                    code: string;
+                    currency: string;
+                    discountGrosze: number;
+                    /** @description The percentage of the code when it was applied; null = an amount or not known */
+                    percent: number | null;
+                    /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                    referral?: boolean;
+                };
+                /** @description All discounts of the visit together: what they take off service.priceGrosze */
+                discountGrosze: number;
                 start: string;
                 end: string;
                 /** @description Location-local date, YYYY-MM-DD */
@@ -6241,8 +7048,6 @@ export interface components {
                     serviceId: string;
                     staffId: string | null;
                 } | null;
-                /** @description What the client's loyalty coupons take off service.priceGrosze */
-                discountGrosze: number;
                 /** @description Loyalty coupons used on this visit */
                 coupons: {
                     id: string;
@@ -6253,6 +7058,23 @@ export interface components {
                 availableBonusGrosze?: number;
                 reservedBonusGrosze?: number;
                 paidBonusGrosze?: number;
+                /** @description Of a completed and paid visit (not in lists), from the salon’s ledger */
+                payment?: {
+                    /** @description Paid with salon bonuses */
+                    bonusGrosze: number;
+                    /** @description Salon bonuses credited for this visit */
+                    earnedBonusGrosze: number;
+                    /** @description Only vouchers in my account */
+                    vouchers: {
+                        id: string;
+                        /** @description Paid for this visit */
+                        amountGrosze: number;
+                        /** @description Left on the voucher now */
+                        balanceGrosze: number;
+                    }[];
+                    /** @description Paid with vouchers that are not in my account; left out when nothing was */
+                    otherVouchersGrosze?: number;
+                };
                 /** @description «Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet */
                 canRate: boolean;
             }[];
@@ -6282,6 +7104,8 @@ export interface components {
                 email: string;
                 /** @enum {string} */
                 locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                /** @description "Mój dzień urodzin": "MM-DD" typed by the client in the app; null = none */
+                birthday: string | null;
                 createdAt: string;
             };
             salons: {
@@ -6295,7 +7119,7 @@ export interface components {
                     email: string | null;
                     /** @enum {string} */
                     locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
-                    /** @description "MM-DD", no year, if the salon wrote it down (task 240) */
+                    /** @description "MM-DD", no year, if the salon or the client wrote it down (task 240) */
                     birthday: string | null;
                     createdAt: string;
                     /** @description The standing wishes the salon remembers from the last visit (task 80) */
@@ -6326,6 +7150,8 @@ export interface components {
                     date: string;
                     /** @description Local wall-clock time at the salon, HH:MM */
                     time: string;
+                    /** @description IANA time zone of the visit location */
+                    timezone?: string;
                     /** @description Instant, ISO 8601 UTC */
                     start: string;
                     durationMinutes: number;
@@ -6411,10 +7237,89 @@ export interface components {
                     createdAt: string;
                 }[];
             }[];
+            /** @description Gift vouchers in the client’s account, as in the "Wallet" of the app */
+            vouchers: {
+                salon: string;
+                code: string;
+                amountGrosze: number;
+                balanceGrosze: number;
+                currency: string;
+                validUntil: string | null;
+                soldDate: string;
+                /** @enum {string} */
+                status: "active" | "used" | "expired" | "cancelled";
+                gift: {
+                    to: string;
+                    message: string | null;
+                    from: string | null;
+                } | null;
+                payments: {
+                    date: string;
+                    amountGrosze: number;
+                    /** @description Only for my own visits */
+                    service: string | null;
+                }[];
+            }[];
+            /** @description Gift vouchers I ordered in the app, paid or not */
+            voucherOrders: {
+                salon: string;
+                number: number;
+                /** @description The name the salon saw */
+                name: string;
+                /** @enum {string} */
+                status: "waiting" | "paid" | "cancelled" | "expired";
+                amountGrosze: number;
+                currency: string;
+                gift: {
+                    to: string;
+                    message: string | null;
+                    from: string | null;
+                } | null;
+                orderedAt: string;
+            }[];
             /** @description Task 617: salons the client marked as favorite */
             favorites: {
                 salon: string;
                 since: string;
+            }[];
+            /** @description Task A19L: the client’s Market basket, with the prices last shown */
+            basket: {
+                product: string;
+                salon: string;
+                quantity: number;
+                priceGrosze: number;
+                currency: string;
+                addedAt: string;
+                pickupAt: string | null;
+            }[];
+            /** @description Task A21: shop orders, a row per salon; rows ordered at once share `orderId` */
+            orders: {
+                salon: string;
+                seller: string | null;
+                /** @enum {string} */
+                status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
+                orderedAt: string;
+                pickupAt: string | null;
+                deliveredAt: string | null;
+                cancelledAt: string | null;
+                name: string;
+                email: string;
+                phone: string | null;
+                street: string | null;
+                postalCode: string | null;
+                city: string | null;
+                carrier: string | null;
+                trackingNumber: string | null;
+                items: {
+                    name: string;
+                    quantity: number;
+                    priceGrosze: number;
+                }[];
+                shippingGrosze: number;
+                totalGrosze: number;
+                currency: string;
+                /** Format: uuid */
+                orderId: string;
             }[];
             /** @description Task 617: where the client is signed in right now (no tokens) */
             sessions: {
@@ -6460,8 +7365,21 @@ export interface components {
                 /** @description Salon bonus balance in PLN */
                 balance: number;
                 lifetimeEarned: number;
+                /** @description How my bonuses may be spent now; null = the salon has the program off */
+                spending?: {
+                    /** @description Bonuses pay at most this share of a visit; 0 = nothing */
+                    percent: number;
+                    /** @description PLN that must be collected before they may be used */
+                    minimumBalance: number;
+                    /** @description PLN still to collect until then; 0 = enough already */
+                    missing: number;
+                    /** @description Not every service or product may be paid with bonuses */
+                    partly: boolean;
+                } | null;
                 earning: {
                     cashbackPercent?: number;
+                    /** @description Some services give another percentage than cashbackPercent */
+                    cashbackVaries?: boolean;
                     validityMonths?: number | null;
                     stampsPerVisit: number;
                     pointsPerUnit: number;
@@ -6559,6 +7477,26 @@ export interface components {
                     /** @description Only when back within this many days of the previous paid visit */
                     withinDays: number | null;
                 }[];
+                /** @description "Refer a friend": my code and who came with it; null = the salon has it off */
+                referral?: {
+                    /** @description My personal code in this salon */
+                    code: string;
+                    friendPercent: number;
+                    rewardGrosze: number;
+                    /** @description Who booked with my code, newest first, at most 50; cancelled visits are not here */
+                    friends: {
+                        /** @description Only the first name; null = not known any more */
+                        firstName: string | null;
+                        /** @description The visit’s day in the salon’s time zone, YYYY-MM-DD */
+                        date: string;
+                        /**
+                         * @description waiting = the visit is not paid yet
+                         * @enum {string}
+                         */
+                        status: "waiting" | "rewarded";
+                        rewardGrosze: number;
+                    }[];
+                } | null;
             }[];
         };
         ClientMarketProfile: {
@@ -6583,6 +7521,66 @@ export interface components {
                 addressFields: ("street" | "postalCode" | "city")[];
             }[];
         };
+        ClientOrders: {
+            orders: {
+                /** Format: uuid */
+                id: string;
+                createdAt: string;
+                currency: string;
+                /** @description All parts as ordered, also cancelled ones */
+                totalGrosze: number;
+                /** @description Still to pay: the parts neither handed over (paid then) nor cancelled */
+                toPayGrosze: number;
+                /** @description One per seller and salon: its own status, pickup and payment */
+                parts: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: uuid */
+                    locationId: string;
+                    /** @enum {string} */
+                    status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
+                    createdAt: string;
+                    deliveredAt?: string | null;
+                    /** @description null also for an order cancelled before this time was kept */
+                    cancelledAt?: string | null;
+                    name: string;
+                    email: string | null;
+                    phone: string | null;
+                    street: string | null;
+                    postalCode: string | null;
+                    city: string | null;
+                    country: string;
+                    originCountry?: string | null;
+                    destinationCountry?: string;
+                    shippingCurrency?: string;
+                    currency: string;
+                    /** @enum {string} */
+                    paymentMethod: "cod" | "at_salon";
+                    pickupAt?: string;
+                    pickupTimezone?: string;
+                    salonName: string;
+                    salonAddress: string;
+                    shippingGrosze: number;
+                    totalGrosze: number;
+                    carrier: string | null;
+                    trackingNumber: string | null;
+                    items: {
+                        /** Format: uuid */
+                        productId: string | null;
+                        name: string;
+                        unitPriceGrosze: number;
+                        currency?: string;
+                        quantity: number;
+                        /** @description /v1/public/photos/<id>; null = none */
+                        photoId?: string | null;
+                        brand: string | null;
+                    }[];
+                    /** @description null = unknown, or several sellers in an older order */
+                    seller: string | null;
+                    salonSlug: string;
+                }[];
+            }[];
+        };
         ClientPerson: {
             id: string;
             email: string;
@@ -6590,6 +7588,8 @@ export interface components {
             locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
             /** @description «Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push) */
             receiveVisitSummary: boolean;
+            /** @description "Mój dzień urodzin": the day and month the client typed ("MM-DD", no year); null = not given */
+            birthday: string | null;
         };
         ClientSignIn: {
             person: {
@@ -6599,6 +7599,8 @@ export interface components {
                 locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
                 /** @description «Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push) */
                 receiveVisitSummary: boolean;
+                /** @description "Mój dzień urodzin": the day and month the client typed ("MM-DD", no year); null = not given */
+                birthday: string | null;
             };
             expiresAt: string;
             /** @description Mobile only: keep it in the Keychain/Keystore and send as `Authorization: Bearer` */
@@ -6618,6 +7620,167 @@ export interface components {
                 amountGrosze: number;
                 /** @description Paid visits in this currency */
                 visits: number;
+            }[];
+        };
+        ClientVoucherAdded: {
+            /** @description null only when a salon must be chosen */
+            voucher: {
+                id: string;
+                salonName: string;
+                /** @description Shown at the till: 8 letters and digits */
+                code: string;
+                /** @description What it was worth when sold, in hundredths of the salon currency */
+                amountGrosze: number;
+                /** @description What is left to use, in hundredths of the salon currency */
+                balanceGrosze: number;
+                /** @description ISO 4217 */
+                currency: string;
+                /** @description The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end */
+                validUntil: string | null;
+                /**
+                 * @description As in "Sprawdź bon": active, used, expired or cancelled by the salon
+                 * @enum {string}
+                 */
+                status: "active" | "used" | "expired" | "cancelled";
+                /** @description YYYY-MM-DD in the salon’s own time */
+                soldDate: string;
+                /** @description My order it was made from; null = not ordered by me */
+                orderId: string | null;
+                /** @description The card of a voucher ordered as a gift, for the buyer and whoever added it */
+                gift: {
+                    to: string;
+                    message: string | null;
+                    from: string | null;
+                } | null;
+                /** @description I bought it as a gift and nobody else has added it: send the code */
+                canGive: boolean;
+                /** @description Payments with the voucher, newest first; undone ones are left out */
+                uses: {
+                    id: string;
+                    /** @description YYYY-MM-DD in the salon’s own time */
+                    date: string;
+                    /** @description Paid with the voucher, in hundredths of the salon currency */
+                    amountGrosze: number;
+                    /** @description Only for my own visit; null = paid at the till or for someone else */
+                    serviceName: string | null;
+                }[];
+            } | null;
+            /** @description Several salons have this code: ask which one and send its locationId; else empty */
+            chooseSalon: {
+                locationId: string;
+                name: string;
+            }[];
+        };
+        ClientVoucherList: {
+            /** @description Those that may be used first, then newest */
+            items: {
+                id: string;
+                salonName: string;
+                /** @description Shown at the till: 8 letters and digits */
+                code: string;
+                /** @description What it was worth when sold, in hundredths of the salon currency */
+                amountGrosze: number;
+                /** @description What is left to use, in hundredths of the salon currency */
+                balanceGrosze: number;
+                /** @description ISO 4217 */
+                currency: string;
+                /** @description The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end */
+                validUntil: string | null;
+                /**
+                 * @description As in "Sprawdź bon": active, used, expired or cancelled by the salon
+                 * @enum {string}
+                 */
+                status: "active" | "used" | "expired" | "cancelled";
+                /** @description YYYY-MM-DD in the salon’s own time */
+                soldDate: string;
+                /** @description My order it was made from; null = not ordered by me */
+                orderId: string | null;
+                /** @description The card of a voucher ordered as a gift, for the buyer and whoever added it */
+                gift: {
+                    to: string;
+                    message: string | null;
+                    from: string | null;
+                } | null;
+                /** @description I bought it as a gift and nobody else has added it: send the code */
+                canGive: boolean;
+                /** @description Payments with the voucher, newest first; undone ones are left out */
+                uses: {
+                    id: string;
+                    /** @description YYYY-MM-DD in the salon’s own time */
+                    date: string;
+                    /** @description Paid with the voucher, in hundredths of the salon currency */
+                    amountGrosze: number;
+                    /** @description Only for my own visit; null = paid at the till or for someone else */
+                    serviceName: string | null;
+                }[];
+            }[];
+            /** @description My orders waiting for payment, newest first */
+            orders: {
+                id: string;
+                salonName: string;
+                /** @description Say it at the till */
+                number: number;
+                /** @description To pay at the salon, in hundredths of the salon currency */
+                amountGrosze: number;
+                /** @description ISO 4217 */
+                currency: string;
+                /** @description null = for myself */
+                gift: {
+                    to: string;
+                    message: string | null;
+                    from: string | null;
+                } | null;
+                /** @enum {string} */
+                status: "waiting" | "paid" | "cancelled" | "expired";
+                /** @description YYYY-MM-DD in the salon’s own time */
+                createdDate: string;
+                /** @description Kept until this day, YYYY-MM-DD in the salon’s own time */
+                expiresDate: string;
+            }[];
+        };
+        ClientVoucherOrder: {
+            id: string;
+            salonName: string;
+            /** @description Say it at the till */
+            number: number;
+            /** @description To pay at the salon, in hundredths of the salon currency */
+            amountGrosze: number;
+            /** @description ISO 4217 */
+            currency: string;
+            /** @description null = for myself */
+            gift: {
+                to: string;
+                message: string | null;
+                from: string | null;
+            } | null;
+            /** @enum {string} */
+            status: "waiting" | "paid" | "cancelled" | "expired";
+            /** @description YYYY-MM-DD in the salon’s own time */
+            createdDate: string;
+            /** @description Kept until this day, YYYY-MM-DD in the salon’s own time */
+            expiresDate: string;
+        };
+        ClientVoucherSalonList: {
+            /** @description Only salons I visited or marked as favourite that sell gift vouchers in the app */
+            items: {
+                slug: string;
+                name: string;
+                city: string;
+                /** @description ISO 4217 */
+                currency: string;
+                /** @description true = I have been there; false = only a favourite */
+                visited: boolean;
+                /** @description Average stars; null = no reviews */
+                rating: number | null;
+                offer: {
+                    presetsGrosze: number[];
+                    /** @description The smallest amount to type, in hundredths of the salon currency */
+                    minGrosze: number;
+                    /** @description The largest amount to type, in hundredths of the salon currency */
+                    maxGrosze: number;
+                    /** @description How long the voucher may be used, from the payment */
+                    validMonths: number;
+                };
             }[];
         };
         ClientWaitlist: {
@@ -6770,6 +7933,53 @@ export interface components {
             /** Format: date-time */
             validUntil: string | null;
         };
+        CounterClients: {
+            visits: {
+                appointmentId: string;
+                customerId: string;
+                name: string;
+                start: string;
+                serviceName: string;
+                staffName: string;
+                /** @description The visit took place and is not paid: products can be added to its bill */
+                onBill: boolean;
+            }[];
+        };
+        CounterProducts: {
+            products: {
+                id: string;
+                name: string;
+                /** @description Price of one, in grosze */
+                priceGrosze: number;
+                /** @description Pieces in stock without those put aside for clients; null = not counted */
+                available: number | null;
+                barcode: string | null;
+                /** @description The catalogue card with the photo */
+                catalogProductId: string | null;
+            }[];
+        };
+        CounterSale: {
+            /** @description null when the products went on the bill of the visit */
+            id: string | null;
+            /** @description The visit whose bill has the products */
+            appointmentId: string | null;
+            /** @description Total, in grosze */
+            totalGrosze: number;
+            /** @enum {string|null} */
+            paymentMethod: "cash" | "card" | "blik" | null;
+            /** @description Who is credited; null = the salon */
+            sellerName: string | null;
+            lines: {
+                saleId: string;
+                productId: string;
+                name: string;
+                quantity: number;
+                /** @description Quantity × price, in grosze */
+                totalGrosze: number;
+                /** @description Free pieces left; null = not counted */
+                remaining: number | null;
+            }[];
+        };
         Customer: {
             id: string;
             name: string;
@@ -6886,12 +8096,13 @@ export interface components {
                     average: number;
                 } | null;
             };
-            /** @description Task 424: "Kupione produkty" — products the client bought at the visits the caller may see (the same visits as `visits`) */
+            /** @description Task 424: "Kupione produkty" — products the client bought at the visits the caller may see (the same visits as `visits`) and over the counter */
             products: {
                 /** @description Latest visit first, at most 50 */
                 purchases: {
-                    appointmentId: string;
-                    /** @description Start of the visit the product was sold at */
+                    /** @description null = sold over the counter */
+                    appointmentId: string | null;
+                    /** @description Start of the visit the product was sold at, or the time of the sale */
                     start: string;
                     /** @description The product name at the time of the sale */
                     name: string;
@@ -6944,6 +8155,7 @@ export interface components {
                 currency: string;
                 paid: boolean;
                 note: string | null;
+                paymentNote?: string | null;
                 cancelReason: string | null;
             }[];
             loyalty: {
@@ -6960,6 +8172,59 @@ export interface components {
                     status: string;
                     expiresAt: string | null;
                 }[];
+            }[];
+            /** @description Gift vouchers of this company in the client’s account in the app */
+            vouchers: {
+                place: string;
+                code: string;
+                amountGrosze: number;
+                balanceGrosze: number;
+                currency: string;
+                validUntil: string | null;
+                /** @description Without the undone ones, oldest first */
+                payments: {
+                    at: string;
+                    amountGrosze: number;
+                }[];
+            }[];
+            /** @description Gift vouchers the client ordered in the app; the card of a gift is theirs alone */
+            voucherOrders: {
+                place: string;
+                number: number;
+                name: string;
+                /** @enum {string} */
+                status: "waiting" | "paid" | "cancelled" | "expired";
+                amountGrosze: number;
+                currency: string;
+                gift: boolean;
+                orderedAt: string;
+            }[];
+            /** @description Shop orders at this company, by the client’s e-mail */
+            orders: {
+                salon: string;
+                seller: string | null;
+                /** @enum {string} */
+                status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
+                orderedAt: string;
+                pickupAt: string | null;
+                deliveredAt: string | null;
+                cancelledAt: string | null;
+                name: string;
+                email: string;
+                phone: string | null;
+                street: string | null;
+                postalCode: string | null;
+                city: string | null;
+                carrier: string | null;
+                trackingNumber: string | null;
+                items: {
+                    name: string;
+                    quantity: number;
+                    priceGrosze: number;
+                }[];
+                shippingGrosze: number;
+                totalGrosze: number;
+                currency: string;
             }[];
         };
         CustomerList: {
@@ -7003,13 +8268,469 @@ export interface components {
                 clients: number;
             }[];
         };
+        DayNet: {
+            date: string;
+            currency: string;
+            /** @description false = the owner has not set VAT: net is without it */
+            vatConfigured: boolean;
+            /** @description On this day; null = not set */
+            vatPayer: boolean | null;
+            /** @description Revenue − VAT − commissions − top-ups − purchase cost, in hundredths of the salon currency */
+            netGrosze: number;
+            /** @description Services after discounts + products; no tips, vouchers sold or delivery, in hundredths of the salon currency */
+            revenueGrosze: number;
+            /** @description Only those used, most money first; they add up to the revenue */
+            payments: {
+                method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
+                /** @description Amount, in hundredths of the salon currency */
+                amountGrosze: number;
+            }[];
+            /** @description VAT of the revenue, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+            vatGrosze: number | null;
+            /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+            commissionGrosze: number;
+            /** @description The month's top-up; 0 = none that day, in hundredths of the salon currency */
+            monthTopUpGrosze: number;
+            /** @description Purchase cost of the products sold, where known, in hundredths of the salon currency */
+            purchaseCostGrosze: number;
+            /** @description Pieces sold without a purchase price: their cost is not in purchaseCostGrosze */
+            productsWithoutCost: number;
+            services: {
+                /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                grossGrosze: number;
+                /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                vatGrosze: number | null;
+                /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                withoutVatGrosze: number | null;
+                /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                commissionPercent: number | null;
+                /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                commissionGrosze: number;
+                /** @description What stays with the salon, in hundredths of the salon currency */
+                netGrosze: number;
+                vatPercent: number | null;
+                /**
+                 * @description The percent is counted from the price with VAT (gross) or without (net)
+                 * @enum {string}
+                 */
+                commissionBase: "gross" | "net";
+                /** @description The month reached a higher step for all its visits: the difference for its earlier days; services only, 0 = none, in hundredths of the salon currency */
+                monthTopUpGrosze: number;
+                /** @description Purchase cost of the products sold, where known, in hundredths of the salon currency */
+                purchaseCostGrosze: number;
+                /** @description Newest first; they add up to the amounts above */
+                lines: {
+                    /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                    grossGrosze: number;
+                    /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    vatGrosze: number | null;
+                    /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    withoutVatGrosze: number | null;
+                    /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                    commissionPercent: number | null;
+                    /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                    commissionGrosze: number;
+                    /** @description What stays with the salon, in hundredths of the salon currency */
+                    netGrosze: number;
+                    id: string;
+                    name: string;
+                    quantity: number;
+                    /** @description Salon time: the start of the visit, or the hand-over of an order */
+                    time: string;
+                    /** @description null = without a specialist, a shop order too */
+                    staffName: string | null;
+                    /** @description How it was paid; empty when there was nothing to pay */
+                    methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
+                    /** @description null = not written with the sale; always null for a service */
+                    purchaseCostGrosze: number | null;
+                }[];
+            };
+            products: {
+                /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                grossGrosze: number;
+                /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                vatGrosze: number | null;
+                /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                withoutVatGrosze: number | null;
+                /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                commissionPercent: number | null;
+                /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                commissionGrosze: number;
+                /** @description What stays with the salon, in hundredths of the salon currency */
+                netGrosze: number;
+                vatPercent: number | null;
+                /**
+                 * @description The percent is counted from the price with VAT (gross) or without (net)
+                 * @enum {string}
+                 */
+                commissionBase: "gross" | "net";
+                /** @description The month reached a higher step for all its visits: the difference for its earlier days; services only, 0 = none, in hundredths of the salon currency */
+                monthTopUpGrosze: number;
+                /** @description Purchase cost of the products sold, where known, in hundredths of the salon currency */
+                purchaseCostGrosze: number;
+                /** @description Newest first; they add up to the amounts above */
+                lines: {
+                    /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                    grossGrosze: number;
+                    /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    vatGrosze: number | null;
+                    /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    withoutVatGrosze: number | null;
+                    /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                    commissionPercent: number | null;
+                    /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                    commissionGrosze: number;
+                    /** @description What stays with the salon, in hundredths of the salon currency */
+                    netGrosze: number;
+                    id: string;
+                    name: string;
+                    quantity: number;
+                    /** @description Salon time: the start of the visit, or the hand-over of an order */
+                    time: string;
+                    /** @description null = without a specialist, a shop order too */
+                    staffName: string | null;
+                    /** @description How it was paid; empty when there was nothing to pay */
+                    methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
+                    /** @description null = not written with the sale; always null for a service */
+                    purchaseCostGrosze: number | null;
+                }[];
+            };
+            /** @description Tips: wholly the specialists', outside revenue, in hundredths of the salon currency */
+            tipsGrosze: number;
+            /** @description Gift vouchers sold that day, outside revenue, in hundredths of the salon currency */
+            vouchersSoldGrosze: number;
+            /** @description Courier delivery collected with orders, outside revenue, in hundredths of the salon currency */
+            deliveryFeesGrosze: number;
+        };
+        DayReport: {
+            date: string;
+            currency: string;
+            /** @enum {string} */
+            scope: "location" | "own";
+            /** @description Specialists settle their day themselves */
+            settles: boolean;
+            /** @description Different people served that day; a visit without a client card counts on its own */
+            clients: number;
+            /** @description Visits that took place, paid or not */
+            services: number;
+            /** @description Services after discounts + products; no tips, vouchers sold or delivery, in hundredths of the salon currency */
+            revenueGrosze: number;
+            /** @description Only those used, most money first; they add up to the revenue */
+            payments: {
+                method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
+                /** @description Amount, in hundredths of the salon currency */
+                amountGrosze: number;
+            }[];
+            /** @description Services in the revenue, in hundredths of the salon currency */
+            servicesGrosze: number;
+            /** @description Products in the revenue, in hundredths of the salon currency */
+            productsGrosze: number;
+            /** @description The specialists' part, with the month's top-ups, in hundredths of the salon currency */
+            commissionGrosze: number;
+            staff: {
+                /** @description Services after discounts + products credited here, however they were paid, in hundredths of the salon currency */
+                revenueGrosze: number;
+                /** @description Only those used, most money first; they add up to the revenue */
+                payments: {
+                    method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
+                    /** @description Amount, in hundredths of the salon currency */
+                    amountGrosze: number;
+                }[];
+                /** @description Owners only: VAT of the revenue, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                vatGrosze: number | null;
+                /** @description Owners only: purchase cost of the products, where known, in hundredths of the salon currency */
+                purchaseCostGrosze: number | null;
+                /** @description Owners only: pieces sold without a known purchase price */
+                productsWithoutCost: number | null;
+                /** @description Owners only: what stays with the salon, in hundredths of the salon currency */
+                netGrosze: number | null;
+                id: string;
+                name: string;
+                clients: number;
+                services: number;
+                /** @description Services + products + top-up; no tips, in hundredths of the salon currency */
+                commissionGrosze: number;
+                /** @description From services, without the top-up, in hundredths of the salon currency */
+                serviceCommissionGrosze: number;
+                /** @description null = none set, or paid by steps */
+                servicePercent: number | null;
+                /**
+                 * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                 * @enum {string}
+                 */
+                serviceBase?: "net" | "mixed";
+                /** @description From products, in hundredths of the salon currency */
+                productCommissionGrosze: number;
+                productPercent: number | null;
+                /**
+                 * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                 * @enum {string}
+                 */
+                productBase?: "net" | "mixed";
+                /** @description The month's top-up; 0 = none that day, in hundredths of the salon currency */
+                monthTopUpGrosze: number;
+                /** @description Tips, outside the revenue, in hundredths of the salon currency */
+                tipsGrosze: number;
+                /** @description Commission + the tips still to be handed over, in hundredths of the salon currency */
+                payoutGrosze: number;
+                /** @description null = specialists do not settle, or there is nothing to settle */
+                settled: boolean | null;
+                /** @description Salon time */
+                settledAt: string | null;
+                /** @description Oldest first; the paid ones add up to the revenue */
+                rows: {
+                    id: string;
+                    /** @description The visit to open; null = there is none to open */
+                    visitId: string | null;
+                    /** @enum {string} */
+                    source: "visit" | "pickup" | "courier" | "counter";
+                    /** @description Salon time */
+                    time: string;
+                    customer: string | null;
+                    items: {
+                        name: string;
+                        quantity: number;
+                    }[];
+                    /** @description What it brought here; of an unpaid visit what is still due, in hundredths of the salon currency */
+                    amountGrosze: number;
+                    methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
+                    /** @description What the staff noted about the payment of their visit */
+                    note: string | null;
+                    /** @description false = the visit is over and not paid: it is in no amount */
+                    paid: boolean;
+                }[];
+            }[];
+            /** @description Products sold without a specialist; null = none, or a specialist asks */
+            sale: {
+                /** @description Services after discounts + products credited here, however they were paid, in hundredths of the salon currency */
+                revenueGrosze: number;
+                /** @description Only those used, most money first; they add up to the revenue */
+                payments: {
+                    method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
+                    /** @description Amount, in hundredths of the salon currency */
+                    amountGrosze: number;
+                }[];
+                /** @description Owners only: VAT of the revenue, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                vatGrosze: number | null;
+                /** @description Owners only: purchase cost of the products, where known, in hundredths of the salon currency */
+                purchaseCostGrosze: number | null;
+                /** @description Owners only: pieces sold without a known purchase price */
+                productsWithoutCost: number | null;
+                /** @description Owners only: what stays with the salon, in hundredths of the salon currency */
+                netGrosze: number | null;
+                /** @description Pieces */
+                quantity: number;
+                rows: {
+                    id: string;
+                    /** @description The visit to open; null = there is none to open */
+                    visitId: string | null;
+                    /** @enum {string} */
+                    source: "visit" | "pickup" | "courier" | "counter";
+                    /** @description Salon time */
+                    time: string;
+                    customer: string | null;
+                    items: {
+                        name: string;
+                        quantity: number;
+                    }[];
+                    /** @description What it brought here; of an unpaid visit what is still due, in hundredths of the salon currency */
+                    amountGrosze: number;
+                    methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
+                    /** @description What the staff noted about the payment of their visit */
+                    note: string | null;
+                    /** @description false = the visit is over and not paid: it is in no amount */
+                    paid: boolean;
+                }[];
+            } | null;
+            /** @description Owners only */
+            net: {
+                date: string;
+                currency: string;
+                /** @description false = the owner has not set VAT: net is without it */
+                vatConfigured: boolean;
+                /** @description On this day; null = not set */
+                vatPayer: boolean | null;
+                /** @description Revenue − VAT − commissions − top-ups − purchase cost, in hundredths of the salon currency */
+                netGrosze: number;
+                /** @description Services after discounts + products; no tips, vouchers sold or delivery, in hundredths of the salon currency */
+                revenueGrosze: number;
+                /** @description Only those used, most money first; they add up to the revenue */
+                payments: {
+                    method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
+                    /** @description Amount, in hundredths of the salon currency */
+                    amountGrosze: number;
+                }[];
+                /** @description VAT of the revenue, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                vatGrosze: number | null;
+                /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                commissionGrosze: number;
+                /** @description The month's top-up; 0 = none that day, in hundredths of the salon currency */
+                monthTopUpGrosze: number;
+                /** @description Purchase cost of the products sold, where known, in hundredths of the salon currency */
+                purchaseCostGrosze: number;
+                /** @description Pieces sold without a purchase price: their cost is not in purchaseCostGrosze */
+                productsWithoutCost: number;
+                services: {
+                    /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                    grossGrosze: number;
+                    /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    vatGrosze: number | null;
+                    /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    withoutVatGrosze: number | null;
+                    /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                    commissionPercent: number | null;
+                    /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                    commissionGrosze: number;
+                    /** @description What stays with the salon, in hundredths of the salon currency */
+                    netGrosze: number;
+                    vatPercent: number | null;
+                    /**
+                     * @description The percent is counted from the price with VAT (gross) or without (net)
+                     * @enum {string}
+                     */
+                    commissionBase: "gross" | "net";
+                    /** @description The month reached a higher step for all its visits: the difference for its earlier days; services only, 0 = none, in hundredths of the salon currency */
+                    monthTopUpGrosze: number;
+                    /** @description Purchase cost of the products sold, where known, in hundredths of the salon currency */
+                    purchaseCostGrosze: number;
+                    /** @description Newest first; they add up to the amounts above */
+                    lines: {
+                        /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                        grossGrosze: number;
+                        /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                        vatGrosze: number | null;
+                        /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                        withoutVatGrosze: number | null;
+                        /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                        commissionPercent: number | null;
+                        /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                        commissionGrosze: number;
+                        /** @description What stays with the salon, in hundredths of the salon currency */
+                        netGrosze: number;
+                        id: string;
+                        name: string;
+                        quantity: number;
+                        /** @description Salon time: the start of the visit, or the hand-over of an order */
+                        time: string;
+                        /** @description null = without a specialist, a shop order too */
+                        staffName: string | null;
+                        /** @description How it was paid; empty when there was nothing to pay */
+                        methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
+                        /** @description null = not written with the sale; always null for a service */
+                        purchaseCostGrosze: number | null;
+                    }[];
+                };
+                products: {
+                    /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                    grossGrosze: number;
+                    /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    vatGrosze: number | null;
+                    /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    withoutVatGrosze: number | null;
+                    /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                    commissionPercent: number | null;
+                    /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                    commissionGrosze: number;
+                    /** @description What stays with the salon, in hundredths of the salon currency */
+                    netGrosze: number;
+                    vatPercent: number | null;
+                    /**
+                     * @description The percent is counted from the price with VAT (gross) or without (net)
+                     * @enum {string}
+                     */
+                    commissionBase: "gross" | "net";
+                    /** @description The month reached a higher step for all its visits: the difference for its earlier days; services only, 0 = none, in hundredths of the salon currency */
+                    monthTopUpGrosze: number;
+                    /** @description Purchase cost of the products sold, where known, in hundredths of the salon currency */
+                    purchaseCostGrosze: number;
+                    /** @description Newest first; they add up to the amounts above */
+                    lines: {
+                        /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                        grossGrosze: number;
+                        /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                        vatGrosze: number | null;
+                        /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                        withoutVatGrosze: number | null;
+                        /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                        commissionPercent: number | null;
+                        /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                        commissionGrosze: number;
+                        /** @description What stays with the salon, in hundredths of the salon currency */
+                        netGrosze: number;
+                        id: string;
+                        name: string;
+                        quantity: number;
+                        /** @description Salon time: the start of the visit, or the hand-over of an order */
+                        time: string;
+                        /** @description null = without a specialist, a shop order too */
+                        staffName: string | null;
+                        /** @description How it was paid; empty when there was nothing to pay */
+                        methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
+                        /** @description null = not written with the sale; always null for a service */
+                        purchaseCostGrosze: number | null;
+                    }[];
+                };
+                /** @description Tips: wholly the specialists', outside revenue, in hundredths of the salon currency */
+                tipsGrosze: number;
+                /** @description Gift vouchers sold that day, outside revenue, in hundredths of the salon currency */
+                vouchersSoldGrosze: number;
+                /** @description Courier delivery collected with orders, outside revenue, in hundredths of the salon currency */
+                deliveryFeesGrosze: number;
+            } | null;
+        };
+        DaySales: {
+            date: string;
+            currency: string;
+            /** @description All the sales below, in grosze */
+            totalGrosze: number;
+            /** @description Newest first */
+            sales: {
+                id: string;
+                /** @enum {string} */
+                kind: "counter" | "order";
+                at: string;
+                /** @description HH:MM in the salon's time */
+                time: string;
+                items: {
+                    name: string;
+                    quantity: number;
+                    /** @description Quantity × price, in grosze */
+                    amountGrosze: number;
+                }[];
+                /** @description Total; an order includes its delivery, in grosze */
+                totalGrosze: number;
+                /**
+                 * @description Orders count as "other", as in the till
+                 * @enum {string}
+                 */
+                paymentMethod: "cash" | "card" | "blik" | "transfer" | "other";
+                /** @description null = the salon */
+                sellerName: string | null;
+                /** @description Who recorded it; null for an order */
+                recordedByName: string | null;
+            }[];
+        };
         DaySettlement: {
             date: string;
+            /** @description The day is settled shift by shift */
             controlled: boolean;
+            /** @description The till is counted after the shifts */
+            countCash?: boolean;
             /** @enum {string} */
             scope: "own" | "location";
             servicesGrosze: number;
             productsGrosze: number;
+            /** @description Tips the clients left; not a part of the revenue */
+            tipsGrosze?: number;
+            /** @description What the staff noted about the payments of the day; outside the snapshots */
+            notes?: {
+                visitId: string;
+                staffId: string;
+                time: string;
+                customer: string;
+                amountGrosze: number;
+                note: string;
+            }[];
             staff: {
                 id: string;
                 name: string;
@@ -7030,6 +8751,10 @@ export interface components {
                     completed: boolean;
                     paid: boolean;
                     marked: boolean;
+                    /** @description The time of a visit nobody has marked as "came" yet is over */
+                    ended?: boolean;
+                    /** @description Only an owner or a manager may still change the note about this payment */
+                    noteLocked?: boolean;
                     method: string | null;
                     amountGrosze: number;
                     dueGrosze: number;
@@ -7063,18 +8788,28 @@ export interface components {
                 totalGrosze: number;
                 /** @description RP (08.12): the specialist's "Prowizja"; null = not set */
                 commissionPercent: number | null;
+                /**
+                 * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                 * @enum {string}
+                 */
+                commissionBase?: "net" | "mixed";
                 /** @description RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set, in hundredths of the salon currency */
                 commissionGrosze: number;
                 /** @description Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none */
                 productCommissionPercent: number;
+                /**
+                 * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                 * @enum {string}
+                 */
+                productCommissionBase?: "net" | "mixed";
                 /** @description Owner 08.12.2026: products sold × product commission, rounded to whole hundredths, in hundredths of the salon currency */
                 productCommissionGrosze: number;
                 /** @description RP (08.12): "Do wypłaty" = commission + product commission + tips, in hundredths of the salon currency */
                 payoutGrosze: number;
             }[];
-            /** @description Visit receipts across specialists, in hundredths of the salon currency */
+            /** @description Visit receipts and counter sales across specialists and, for the location, sales of the salon and shop orders handed over that day, in hundredths of the salon currency */
             totalGrosze: number;
-            /** @description Products without commission attribution, location summary only, in hundredths of the salon currency */
+            /** @description Products without commission attribution, with the shop orders handed over that day; location summary only, in hundredths of the salon currency */
             unassignedProductsGrosze?: number;
             /** @description null in a specialist’s own summary */
             ownerShareGrosze: number | null;
@@ -7226,6 +8961,52 @@ export interface components {
                 /** @description What is left on them, in hundredths of the salon currency */
                 balanceGrosze: number;
             };
+        };
+        GiftVoucherOrder: {
+            id: string;
+            /** @description What the client says at the till */
+            number: number;
+            clientName: string;
+            /** @description To take from the client, in hundredths of the salon currency */
+            amountGrosze: number;
+            /** @description true = as a gift; who it is for and the wish stay with the client */
+            gift: boolean;
+            /** @description The day it was ordered, YYYY-MM-DD in the salon’s own time */
+            date: string;
+            /** @description HH:MM in the salon’s own time */
+            time: string;
+            /** @enum {string} */
+            status: "waiting" | "paid" | "cancelled" | "expired";
+        };
+        GiftVoucherOrderList: {
+            /** @description ISO 4217 */
+            currency: string;
+            /** @description Waiting for payment, newest first */
+            orders: {
+                id: string;
+                /** @description What the client says at the till */
+                number: number;
+                clientName: string;
+                /** @description To take from the client, in hundredths of the salon currency */
+                amountGrosze: number;
+                /** @description true = as a gift; who it is for and the wish stay with the client */
+                gift: boolean;
+                /** @description The day it was ordered, YYYY-MM-DD in the salon’s own time */
+                date: string;
+                /** @description HH:MM in the salon’s own time */
+                time: string;
+                /** @enum {string} */
+                status: "waiting" | "paid" | "cancelled" | "expired";
+            }[];
+        };
+        GiftVoucherSettings: {
+            /** @description Clients can order gift vouchers in the app; off by default */
+            enabled: boolean;
+            presetsGrosze: number[];
+            /** @description The smallest amount the client may type, in hundredths of the salon currency */
+            minGrosze: number;
+            /** @description The largest amount the client may type, in hundredths of the salon currency */
+            maxGrosze: number;
         };
         GuardedClient: {
             customerId: string;
@@ -7402,7 +9183,15 @@ export interface components {
             missing: string[];
         };
         Location: {
+            /** @description For older apps: true when settlementMode is "reminder" or "required" */
             controlledAccounting?: boolean;
+            /**
+             * @description Who settles the day: "managers" — specialists are never asked; "reminder" — a window that can be closed; "required" — a window that cannot
+             * @enum {string}
+             */
+            settlementMode?: "managers" | "reminder" | "required";
+            /** @description Management counts the till and enters the fiscal report once the day is settled */
+            countCash?: boolean;
             id: string;
             organizationId: string;
             name: string;
@@ -7438,6 +9227,8 @@ export interface components {
             birthdayEnabled?: boolean;
             birthdayDiscountPercent?: number;
             birthdayValidityDays?: number;
+            /** @description The birthday gift goes 7 days before the birthday or on it (0); null = never chosen (sent on the birthday) */
+            birthdaySendDaysBefore?: number | null;
             winbackEnabled?: boolean;
             winbackDays?: number;
             winbackText?: string | null;
@@ -7493,7 +9284,15 @@ export interface components {
             expectedCurrency: string | null;
         }[];
         LocationList: {
+            /** @description For older apps: true when settlementMode is "reminder" or "required" */
             controlledAccounting?: boolean;
+            /**
+             * @description Who settles the day: "managers" — specialists are never asked; "reminder" — a window that can be closed; "required" — a window that cannot
+             * @enum {string}
+             */
+            settlementMode?: "managers" | "reminder" | "required";
+            /** @description Management counts the till and enters the fiscal report once the day is settled */
+            countCash?: boolean;
             id: string;
             organizationId: string;
             name: string;
@@ -7529,6 +9328,8 @@ export interface components {
             birthdayEnabled?: boolean;
             birthdayDiscountPercent?: number;
             birthdayValidityDays?: number;
+            /** @description The birthday gift goes 7 days before the birthday or on it (0); null = never chosen (sent on the birthday) */
+            birthdaySendDaysBefore?: number | null;
             winbackEnabled?: boolean;
             winbackDays?: number;
             winbackText?: string | null;
@@ -7855,6 +9656,138 @@ export interface components {
             note: string | null;
             createdAt: string;
         }[];
+        MarketBasket: {
+            /** @description Send it with the next change */
+            revision: number;
+            country: string;
+            /** @description null while the Market is unavailable */
+            currency: string | null;
+            /** @description One part per salon, only with what can be ordered now */
+            parts: {
+                salon: {
+                    slug: string;
+                    name: string;
+                    addressLine: string;
+                    postalCode: string;
+                    city: string;
+                };
+                pickup: {
+                    /** @description null = the client still has to choose a time */
+                    at: string | null;
+                    timezone: string;
+                    /** @description The time chosen earlier is no longer possible */
+                    lapsed: boolean;
+                };
+                items: {
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    /** Format: uuid */
+                    catalogProductId: string | null;
+                    name: string;
+                    variantLabel: string | null;
+                    brand: string | null;
+                    /** @description /v1/public/photos/<id>; null = none */
+                    photoId: string | null;
+                    seller: string;
+                    quantity: number;
+                    priceGrosze: number;
+                    /** @description The price before the salon changed it; null = unchanged since added or confirmed */
+                    previousPriceGrosze: number | null;
+                    totalGrosze: number;
+                }[];
+                /** @description To pay at this salon */
+                subtotalGrosze: number;
+            }[];
+            /** @description Kept in the basket, but not in any total */
+            unavailable: {
+                /** Format: uuid */
+                marketOfferId: string;
+                name: string;
+                salon: string;
+                quantity: number;
+                /** @enum {string} */
+                reason: "market_unavailable" | "seller_unavailable" | "not_offered" | "sold_out" | "not_enough_stock";
+            }[];
+            totalGrosze: number;
+            /** @description null = the basket is empty */
+            calculation: {
+                /** Format: uuid */
+                version: string;
+                expiresAt: string;
+                /** @description false = the client has to agree to this calculation (again) */
+                confirmed: boolean;
+            } | null;
+        };
+        MarketBasketConflict: {
+            error: {
+                code: string;
+                message: string;
+                requestId?: string;
+            };
+            /** @description The fresh calculation; absent with INVALID_PICKUP_TIME */
+            basket?: {
+                /** @description Send it with the next change */
+                revision: number;
+                country: string;
+                /** @description null while the Market is unavailable */
+                currency: string | null;
+                /** @description One part per salon, only with what can be ordered now */
+                parts: {
+                    salon: {
+                        slug: string;
+                        name: string;
+                        addressLine: string;
+                        postalCode: string;
+                        city: string;
+                    };
+                    pickup: {
+                        /** @description null = the client still has to choose a time */
+                        at: string | null;
+                        timezone: string;
+                        /** @description The time chosen earlier is no longer possible */
+                        lapsed: boolean;
+                    };
+                    items: {
+                        /** Format: uuid */
+                        marketOfferId: string;
+                        /** Format: uuid */
+                        catalogProductId: string | null;
+                        name: string;
+                        variantLabel: string | null;
+                        brand: string | null;
+                        /** @description /v1/public/photos/<id>; null = none */
+                        photoId: string | null;
+                        seller: string;
+                        quantity: number;
+                        priceGrosze: number;
+                        /** @description The price before the salon changed it; null = unchanged since added or confirmed */
+                        previousPriceGrosze: number | null;
+                        totalGrosze: number;
+                    }[];
+                    /** @description To pay at this salon */
+                    subtotalGrosze: number;
+                }[];
+                /** @description Kept in the basket, but not in any total */
+                unavailable: {
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    name: string;
+                    salon: string;
+                    quantity: number;
+                    /** @enum {string} */
+                    reason: "market_unavailable" | "seller_unavailable" | "not_offered" | "sold_out" | "not_enough_stock";
+                }[];
+                totalGrosze: number;
+                /** @description null = the basket is empty */
+                calculation: {
+                    /** Format: uuid */
+                    version: string;
+                    expiresAt: string;
+                    /** @description false = the client has to agree to this calculation (again) */
+                    confirmed: boolean;
+                } | null;
+            };
+        };
         MasterPickOptions: {
             shared: boolean;
             items: {
@@ -7948,6 +9881,7 @@ export interface components {
                 manageTeam?: boolean;
                 viewReports?: boolean;
                 manageSettings?: boolean;
+                sellVouchers?: boolean;
             };
             /** @description Effective: override, else category, else default */
             permissions: {
@@ -7968,6 +9902,7 @@ export interface components {
                 viewReports: boolean;
                 manageSettings: boolean;
                 frontDesk: boolean;
+                sellVouchers: boolean;
             };
             version: number;
         };
@@ -8007,6 +9942,7 @@ export interface components {
                 manageTeam?: boolean;
                 viewReports?: boolean;
                 manageSettings?: boolean;
+                sellVouchers?: boolean;
             };
             /** @description Effective: override, else category, else default */
             permissions: {
@@ -8027,21 +9963,208 @@ export interface components {
                 viewReports: boolean;
                 manageSettings: boolean;
                 frontDesk: boolean;
+                sellVouchers: boolean;
             };
             version: number;
         }[];
+        MergedMarketBasket: {
+            basket: {
+                /** @description Send it with the next change */
+                revision: number;
+                country: string;
+                /** @description null while the Market is unavailable */
+                currency: string | null;
+                /** @description One part per salon, only with what can be ordered now */
+                parts: {
+                    salon: {
+                        slug: string;
+                        name: string;
+                        addressLine: string;
+                        postalCode: string;
+                        city: string;
+                    };
+                    pickup: {
+                        /** @description null = the client still has to choose a time */
+                        at: string | null;
+                        timezone: string;
+                        /** @description The time chosen earlier is no longer possible */
+                        lapsed: boolean;
+                    };
+                    items: {
+                        /** Format: uuid */
+                        marketOfferId: string;
+                        /** Format: uuid */
+                        catalogProductId: string | null;
+                        name: string;
+                        variantLabel: string | null;
+                        brand: string | null;
+                        /** @description /v1/public/photos/<id>; null = none */
+                        photoId: string | null;
+                        seller: string;
+                        quantity: number;
+                        priceGrosze: number;
+                        /** @description The price before the salon changed it; null = unchanged since added or confirmed */
+                        previousPriceGrosze: number | null;
+                        totalGrosze: number;
+                    }[];
+                    /** @description To pay at this salon */
+                    subtotalGrosze: number;
+                }[];
+                /** @description Kept in the basket, but not in any total */
+                unavailable: {
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    name: string;
+                    salon: string;
+                    quantity: number;
+                    /** @enum {string} */
+                    reason: "market_unavailable" | "seller_unavailable" | "not_offered" | "sold_out" | "not_enough_stock";
+                }[];
+                totalGrosze: number;
+                /** @description null = the basket is empty */
+                calculation: {
+                    /** Format: uuid */
+                    version: string;
+                    expiresAt: string;
+                    /** @description false = the client has to agree to this calculation (again) */
+                    confirmed: boolean;
+                } | null;
+            };
+            /** @description Offers of the guest basket that were not taken over */
+            skipped: {
+                /** Format: uuid */
+                marketOfferId: string;
+                /** @enum {string} */
+                reason: "not_offered" | "basket_full";
+            }[];
+        };
         Message: {
             /** @description For people; do not parse it */
             message: string;
+        };
+        MonthlyGoal: {
+            /** @description null: no goal */
+            amountGrosze: number | null;
+            /** @description 0 before the first save */
+            version: number;
+        };
+        MyAnalysis: {
+            /** @description YYYY-MM-DD, in the salon’s time zone */
+            today: string;
+            currency: string;
+            staffName: string;
+            /** @description The caller’s own numbers: they may set the goal */
+            own: boolean;
+            /** @description The goal for a month, the same for every month until changed */
+            goal: {
+                /** @description null: no goal */
+                amountGrosze: number | null;
+                /** @description 0 before the first save */
+                version: number;
+            };
+            /** @description This month up to today */
+            current: {
+                /** @description YYYY-MM-DD, in the salon’s time zone */
+                from: string;
+                /** @description YYYY-MM-DD, inclusive */
+                to: string;
+                /** @description null: no commission on services is set */
+                servicesGrosze: number | null;
+                /** @description All tips of the visits, cash and already paid out ones included */
+                tipsGrosze: number;
+                /** @description null: no commission on products */
+                productsGrosze: number | null;
+                /** @description The sum of the three */
+                totalGrosze: number;
+            };
+            /** @description The month before up to the same day (its last day when it is shorter) */
+            previousToDate: {
+                /** @description YYYY-MM-DD, in the salon’s time zone */
+                from: string;
+                /** @description YYYY-MM-DD, inclusive */
+                to: string;
+                /** @description null: no commission on services is set */
+                servicesGrosze: number | null;
+                /** @description All tips of the visits, cash and already paid out ones included */
+                tipsGrosze: number;
+                /** @description null: no commission on products */
+                productsGrosze: number | null;
+                /** @description The sum of the three */
+                totalGrosze: number;
+            };
+            /** @description The whole month before */
+            previous: {
+                /** @description YYYY-MM-DD, in the salon’s time zone */
+                from: string;
+                /** @description YYYY-MM-DD, inclusive */
+                to: string;
+                /** @description null: no commission on services is set */
+                servicesGrosze: number | null;
+                /** @description All tips of the visits, cash and already paid out ones included */
+                tipsGrosze: number;
+                /** @description null: no commission on products */
+                productsGrosze: number | null;
+                /** @description The sum of the three */
+                totalGrosze: number;
+            };
+            /** @description Clients who came back to this specialist within 3 and 6 months */
+            returning: {
+                months: number;
+                /** @description Clients whose full window has already passed */
+                clients: number;
+                returned: number;
+                /** @description null: too few clients to tell */
+                percent: number | null;
+            }[];
+        };
+        MyClientList: {
+            /** @description All clients found, not only this page */
+            total: number;
+            items: {
+                id: string;
+                name: string;
+                /** @description Visits with this specialist that took place */
+                visits: number;
+                /** @description Start of the latest of these visits */
+                lastVisitAt: string;
+            }[];
+        };
+        MyWaitlist: {
+            items: {
+                id: string;
+                /** @description YYYY-MM-DD in the salon time zone */
+                date: string;
+                serviceId: string;
+                serviceName: string;
+                /** @description true = any specialist; false = asked for the caller */
+                anyStaff: boolean;
+                firstName: string;
+                /** @description null when the caller may not see client contacts */
+                phone: string | null;
+                /** @description null when the caller may not see client contacts */
+                email: string | null;
+                /**
+                 * @description notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)
+                 * @enum {string}
+                 */
+                status: "waiting" | "notified" | "cancelled" | "offered" | "booked" | "declined" | "missed";
+                createdAt: string;
+                /** @description HH:MM in the salon time zone; null = whole day */
+                windowFrom: string | null;
+                /** @description HH:MM in the salon time zone; null = whole day */
+                windowTo: string | null;
+                /** @description The client left no phone, so POST …/appointments cannot book them by entry */
+                needsPhone: boolean;
+            }[];
         };
         Notification: {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "voucher.order_new" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -8056,7 +10179,7 @@ export interface components {
                 serviceName?: string;
                 /** @description Appointment kinds; summary.morning / visits.unclosed: the one specialist */
                 staffName?: string;
-                /** @description Appointment kinds only */
+                /** @description Appointment kinds; voucher.order_new: who ordered it */
                 customerName?: string | null;
                 /**
                  * @description Appointment kinds: who made the change
@@ -8111,6 +10234,24 @@ export interface components {
                 stock?: number;
                 /** @description shop.low_stock: the «Kończy się» level */
                 threshold?: number;
+                /** @description shop.order_new / shop.order_cancelled: the order of this salon */
+                order?: {
+                    id: string;
+                    /** @description "#" and the first 8 characters of the id */
+                    number: string;
+                    /** @description Location-local, when the alert was made; null: sent by courier */
+                    pickup: {
+                        date: string;
+                        time: string;
+                    } | null;
+                };
+                /** @description voucher.order_new: a gift voucher ordered in the client app, to be paid here */
+                voucherOrder?: {
+                    id: string;
+                    number: number;
+                    amountGrosze: number;
+                    currency: string;
+                };
                 /** @description appointment.awaiting_approval (AU-C9): hours the booking has waited */
                 waitingHours?: number;
                 /** @description summary.monthly (AU-C4): the month before, as «Raporty» show it; owners only */
@@ -8141,9 +10282,19 @@ export interface components {
                     visits: number;
                     revenueGrosze: number;
                     commissionPercent: number | null;
+                    /**
+                     * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                     * @enum {string}
+                     */
+                    commissionBase?: "net" | "mixed";
                     commissionGrosze: number;
                     productsGrosze: number;
                     productCommissionPercent: number;
+                    /**
+                     * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                     * @enum {string}
+                     */
+                    productCommissionBase?: "net" | "mixed";
                     productCommissionGrosze: number;
                     tipsGrosze: number;
                     payoutGrosze: number;
@@ -8156,10 +10307,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "voucher.order_new" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -8174,7 +10325,7 @@ export interface components {
                 serviceName?: string;
                 /** @description Appointment kinds; summary.morning / visits.unclosed: the one specialist */
                 staffName?: string;
-                /** @description Appointment kinds only */
+                /** @description Appointment kinds; voucher.order_new: who ordered it */
                 customerName?: string | null;
                 /**
                  * @description Appointment kinds: who made the change
@@ -8229,6 +10380,24 @@ export interface components {
                 stock?: number;
                 /** @description shop.low_stock: the «Kończy się» level */
                 threshold?: number;
+                /** @description shop.order_new / shop.order_cancelled: the order of this salon */
+                order?: {
+                    id: string;
+                    /** @description "#" and the first 8 characters of the id */
+                    number: string;
+                    /** @description Location-local, when the alert was made; null: sent by courier */
+                    pickup: {
+                        date: string;
+                        time: string;
+                    } | null;
+                };
+                /** @description voucher.order_new: a gift voucher ordered in the client app, to be paid here */
+                voucherOrder?: {
+                    id: string;
+                    number: number;
+                    amountGrosze: number;
+                    currency: string;
+                };
                 /** @description appointment.awaiting_approval (AU-C9): hours the booking has waited */
                 waitingHours?: number;
                 /** @description summary.monthly (AU-C4): the month before, as «Raporty» show it; owners only */
@@ -8259,9 +10428,19 @@ export interface components {
                     visits: number;
                     revenueGrosze: number;
                     commissionPercent: number | null;
+                    /**
+                     * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                     * @enum {string}
+                     */
+                    commissionBase?: "net" | "mixed";
                     commissionGrosze: number;
                     productsGrosze: number;
                     productCommissionPercent: number;
+                    /**
+                     * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                     * @enum {string}
+                     */
+                    productCommissionBase?: "net" | "mixed";
                     productCommissionGrosze: number;
                     tipsGrosze: number;
                     payoutGrosze: number;
@@ -8277,6 +10456,26 @@ export interface components {
         NotificationsMarked: {
             /** @description How many became read */
             updated: number;
+        };
+        OpenVisits: {
+            /** @description All visits not closed yet, also those not listed */
+            total: number;
+            /** @description Location-local days with open visits, newest first */
+            days: {
+                date: string;
+                count: number;
+            }[];
+            /** @description Newest day first, by time within a day; at most `limit` */
+            visits: {
+                appointmentId: string;
+                /** @description HH:MM, location-local */
+                time: string;
+                staffName: string;
+                serviceName: string;
+                customerName: string | null;
+                /** @description Location-local, YYYY-MM-DD */
+                date: string;
+            }[];
         };
         Organization: {
             id: string;
@@ -8350,6 +10549,7 @@ export interface components {
                     viewReports: boolean;
                     manageSettings: boolean;
                     frontDesk: boolean;
+                    sellVouchers: boolean;
                 };
             };
         };
@@ -8378,6 +10578,129 @@ export interface components {
                     pickupAt: string;
                 }[];
             }[];
+        };
+        PlacedMarketOrder: {
+            order: {
+                /** Format: uuid */
+                id: string;
+                createdAt: string;
+                currency: string;
+                /** @description All parts as ordered, also cancelled ones */
+                totalGrosze: number;
+                /** @description Still to pay: the parts neither handed over (paid then) nor cancelled */
+                toPayGrosze: number;
+                /** @description One per seller and salon: its own status, pickup and payment */
+                parts: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: uuid */
+                    locationId: string;
+                    /** @enum {string} */
+                    status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
+                    createdAt: string;
+                    deliveredAt?: string | null;
+                    /** @description null also for an order cancelled before this time was kept */
+                    cancelledAt?: string | null;
+                    name: string;
+                    email: string | null;
+                    phone: string | null;
+                    street: string | null;
+                    postalCode: string | null;
+                    city: string | null;
+                    country: string;
+                    originCountry?: string | null;
+                    destinationCountry?: string;
+                    shippingCurrency?: string;
+                    currency: string;
+                    /** @enum {string} */
+                    paymentMethod: "cod" | "at_salon";
+                    pickupAt?: string;
+                    pickupTimezone?: string;
+                    salonName: string;
+                    salonAddress: string;
+                    shippingGrosze: number;
+                    totalGrosze: number;
+                    carrier: string | null;
+                    trackingNumber: string | null;
+                    items: {
+                        /** Format: uuid */
+                        productId: string | null;
+                        name: string;
+                        unitPriceGrosze: number;
+                        currency?: string;
+                        quantity: number;
+                        /** @description /v1/public/photos/<id>; null = none */
+                        photoId?: string | null;
+                        brand: string | null;
+                    }[];
+                    /** @description null = unknown, or several sellers in an older order */
+                    seller: string | null;
+                    salonSlug: string;
+                }[];
+            };
+            /** @description What is left: only lines that were not ordered */
+            basket: {
+                /** @description Send it with the next change */
+                revision: number;
+                country: string;
+                /** @description null while the Market is unavailable */
+                currency: string | null;
+                /** @description One part per salon, only with what can be ordered now */
+                parts: {
+                    salon: {
+                        slug: string;
+                        name: string;
+                        addressLine: string;
+                        postalCode: string;
+                        city: string;
+                    };
+                    pickup: {
+                        /** @description null = the client still has to choose a time */
+                        at: string | null;
+                        timezone: string;
+                        /** @description The time chosen earlier is no longer possible */
+                        lapsed: boolean;
+                    };
+                    items: {
+                        /** Format: uuid */
+                        marketOfferId: string;
+                        /** Format: uuid */
+                        catalogProductId: string | null;
+                        name: string;
+                        variantLabel: string | null;
+                        brand: string | null;
+                        /** @description /v1/public/photos/<id>; null = none */
+                        photoId: string | null;
+                        seller: string;
+                        quantity: number;
+                        priceGrosze: number;
+                        /** @description The price before the salon changed it; null = unchanged since added or confirmed */
+                        previousPriceGrosze: number | null;
+                        totalGrosze: number;
+                    }[];
+                    /** @description To pay at this salon */
+                    subtotalGrosze: number;
+                }[];
+                /** @description Kept in the basket, but not in any total */
+                unavailable: {
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    name: string;
+                    salon: string;
+                    quantity: number;
+                    /** @enum {string} */
+                    reason: "market_unavailable" | "seller_unavailable" | "not_offered" | "sold_out" | "not_enough_stock";
+                }[];
+                totalGrosze: number;
+                /** @description null = the basket is empty */
+                calculation: {
+                    /** Format: uuid */
+                    version: string;
+                    expiresAt: string;
+                    /** @description false = the client has to agree to this calculation (again) */
+                    confirmed: boolean;
+                } | null;
+            };
         };
         PortfolioPhotos: {
             id: string;
@@ -8408,7 +10731,7 @@ export interface components {
             effectiveLowStockAt: number | null;
             /** @description The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433) */
             lowStock: boolean;
-            /** @description "Cena zakupu" — what the salon pays for one (task 448); null = not written, and always null for a specialist */
+            /** @description "Cena zakupu" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist */
             purchasePriceGrosze: number | null;
             /** @description "Dostawca" — whom the salon orders it from (task 462); null = not written */
             supplier: string | null;
@@ -8437,6 +10760,8 @@ export interface components {
                 category: "hair_care" | "styling" | "beard" | "skin_care" | "tools" | "accessories" | "gifts" | "other";
                 /** Format: uuid */
                 draftId?: string;
+                /** Format: date-time */
+                draftVersion?: string;
                 /** @enum {string} */
                 status: "draft" | "active";
                 /** Format: uuid */
@@ -8495,7 +10820,7 @@ export interface components {
                 effectiveLowStockAt: number | null;
                 /** @description The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433) */
                 lowStock: boolean;
-                /** @description "Cena zakupu" — what the salon pays for one (task 448); null = not written, and always null for a specialist */
+                /** @description "Cena zakupu" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist */
                 purchasePriceGrosze: number | null;
                 /** @description "Dostawca" — whom the salon orders it from (task 462); null = not written */
                 supplier: string | null;
@@ -8508,6 +10833,8 @@ export interface components {
                 /** @description Task Q3: "Sprzedawaj też online w Sklepie" — every client of the platform sees it in the "Sklep" tab */
                 inMarketplace: boolean;
             }[];
+            /** @description Today’s VAT rate inside the prices of products, to count a purchase price and the margin without VAT; null = the salon does not pay VAT (or has not said so); left out for whoever does not see purchase prices */
+            productVatPercent?: number | null;
             /** @description Task 461: pieces sold at the visits of the last 30 days, by product (for "Starczy na ~N dni"); products without sales are left out */
             sold30Days: {
                 productId: string;
@@ -8521,11 +10848,51 @@ export interface components {
                 quantity: number;
             }[];
         };
+        PromoCodeList: {
+            code: string;
+            percent: number | null;
+            amountGrosze: number | null;
+            serviceIds: string[];
+            /** Format: date */
+            validUntil: string | null;
+            firstVisitOnly: boolean;
+            oncePerClient: boolean;
+            maxUses: number | null;
+            version: number;
+            /** Format: uuid */
+            id: string;
+            /** @description Visits carrying the code that are not cancelled */
+            uses: number;
+            /** @enum {string} */
+            status: "active" | "stopped" | "expired";
+        }[];
+        PromoQuote: {
+            code: string;
+            currency: string;
+            discountGrosze: number;
+            /** @description The percentage of the code when it was applied; null = an amount or not known */
+            percent: number | null;
+            /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+            referral?: boolean;
+            priceGrosze: number;
+            totalGrosze: number;
+        };
         /** @description An appointment as the client sees it */
         PublicAppointment: {
             id: string;
             /** @enum {string} */
             status: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+            promoCode?: {
+                code: string;
+                currency: string;
+                discountGrosze: number;
+                /** @description The percentage of the code when it was applied; null = an amount or not known */
+                percent: number | null;
+                /** @description true: a friend’s personal code ("Refer a friend"), not a promo code of the salon */
+                referral?: boolean;
+            };
+            /** @description All discounts of the visit together: what they take off service.priceGrosze */
+            discountGrosze: number;
             start: string;
             end: string;
             /** @description Location-local date, YYYY-MM-DD */
@@ -8638,6 +11005,16 @@ export interface components {
             languages: ("pl" | "uk" | "ru" | "be" | "en")[];
             /** @description What the salon writes about itself */
             description: string | null;
+            /** @description Gift vouchers a client can order in the app; null = not sold there */
+            voucherOffer: {
+                presetsGrosze: number[];
+                /** @description The smallest amount to type, in hundredths of the salon currency */
+                minGrosze: number;
+                /** @description The largest amount to type, in hundredths of the salon currency */
+                maxGrosze: number;
+                /** @description How long the voucher may be used, from the payment */
+                validMonths: number;
+            } | null;
             /** @description Monday to Sunday, from the team’s regular weekly hours */
             openingHours: {
                 /** @description ISO weekday: 1 = Monday … 7 = Sunday */
@@ -8976,6 +11353,24 @@ export interface components {
             /** @description When it was sent; it goes at most once per visit */
             sentAt: string | null;
         };
+        ReferralSettings: {
+            /** @description 0 = never saved */
+            version: number;
+            /** @description The switch "clients invite friends" */
+            enabled: boolean;
+            /** @description The friend’s discount on the first visit’s service */
+            friendPercent: number;
+            /** @description Salon bonuses for the client who invited, in hundredths of the currency */
+            rewardGrosze: number;
+            /** @description false: salon bonuses are off, so nothing works until they are switched on */
+            loyaltyEnabled: boolean;
+            /** @description ISO 4217 of the reward and of bonusesGivenGrosze */
+            currency: string;
+            /** @description Paid visits booked with a client’s personal code */
+            friendsCame: number;
+            /** @description Rewards credited and not taken back */
+            bonusesGivenGrosze: number;
+        };
         ReviewSettings: {
             enabled: boolean;
             requestHours: number;
@@ -9049,7 +11444,7 @@ export interface components {
                 cancelledByClient: number;
                 /** @description Task 219: visits the salon cancelled */
                 cancelledBySalon: number;
-                /** @description Task 373: the specialist's "Prowizja" (e.g. 45.5); null = not set */
+                /** @description Task 373: the specialist's "Prowizja" (e.g. 45.5); null = not set, or no single percent gives commissionGrosze (steps by monthly revenue) */
                 commissionPercent: number | null;
                 /** @description Task 373: revenue × commission, rounded to whole hundredths; tips not included, in hundredths of the salon currency */
                 commissionGrosze: number | null;
@@ -9106,6 +11501,18 @@ export interface components {
             };
             /** @description Courier collections for delivered orders, including shipping, in hundredths of the salon currency */
             cashOnDeliveryGrosze?: number;
+            /** @description Products sold without a visit or an order; left out when there were none */
+            counterSales?: {
+                sales: number;
+                /** @description Products sold over the counter; also in `products`, in hundredths of the salon currency */
+                totalGrosze: number;
+                payments: {
+                    /** @enum {string} */
+                    method: "cash" | "card" | "blik" | "transfer" | "other";
+                    /** @description Paid this way, in hundredths of the salon currency */
+                    amountGrosze: number;
+                }[];
+            };
             /** @description Task 227: paid visits by payment method ("Sposoby płatności"), most money first, unknown last */
             payments: {
                 /**
@@ -9160,12 +11567,14 @@ export interface components {
                 margin: {
                     /** @description Pieces sold with a known purchase price */
                     quantity: number;
-                    /** @description What these pieces brought, in hundredths of the salon currency */
+                    /** @description What these pieces brought, without VAT when the salon pays it, in hundredths of the salon currency */
                     salesGrosze: number;
-                    /** @description What the salon paid for them, in hundredths of the salon currency */
+                    /** @description What the salon paid for them (without VAT when the salon pays it), in hundredths of the salon currency */
                     costGrosze: number;
                     /** @description salesGrosze − costGrosze, in hundredths of the salon currency */
                     marginGrosze: number;
+                    /** @description true when VAT was taken off these sales; left out otherwise */
+                    withoutVat?: boolean;
                 } | null;
                 /** @description Task 471: the same sales by supplier (any letter case), most money first, those without a supplier last; empty in a specialist’s own report */
                 suppliers: {
@@ -9564,14 +11973,24 @@ export interface components {
                 servicesCount: number;
                 /** @description What their paid visits brought (price minus discounts), in hundredths of the salon currency */
                 revenueGrosze: number;
-                /** @description null = commission not set */
+                /** @description null = not set, or no single percent gives commissionGrosze (steps by monthly revenue) */
                 commissionPercent: number | null;
+                /**
+                 * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                 * @enum {string}
+                 */
+                commissionBase?: "net" | "mixed";
                 /** @description revenue × commission, rounded once to whole hundredths for the period; 0 when not set, in hundredths of the salon currency */
                 commissionGrosze: number;
                 /** @description Owner 08.12.2026: products credited to them in the period, in hundredths of the salon currency */
                 productsGrosze: number;
                 /** @description Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none */
                 productCommissionPercent: number;
+                /**
+                 * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                 * @enum {string}
+                 */
+                productCommissionBase?: "net" | "mixed";
                 /** @description products × product commission, rounded once to whole hundredths for the period, in hundredths of the salon currency */
                 productCommissionGrosze: number;
                 /** @description Tips of their visits that took place, in hundredths of the salon currency */
@@ -9917,6 +12336,8 @@ export interface components {
             pickupAt?: string;
             pickupTimezone?: string;
             salonName?: string;
+            /** @description Where to collect; only by the order link */
+            salonAddress?: string;
             shippingGrosze: number;
             totalGrosze: number;
             carrier: string | null;
@@ -9960,6 +12381,8 @@ export interface components {
                 pickupAt?: string;
                 pickupTimezone?: string;
                 salonName?: string;
+                /** @description Where to collect; only by the order link */
+                salonAddress?: string;
                 shippingGrosze: number;
                 totalGrosze: number;
                 carrier: string | null;
@@ -9986,10 +12409,10 @@ export interface components {
             skipped: {
                 key: string;
                 /**
-                 * @description Not in the file, no price, or a price in another currency than the salon’s
+                 * @description Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s
                  * @enum {string}
                  */
-                reason: "NOT_IN_FEED" | "NO_PRICE" | "OTHER_CURRENCY";
+                reason: "NOT_IN_FEED" | "NO_PRICE" | "PRICE_UNCLEAR" | "OTHER_CURRENCY" | "CARD_UNLINKED" | "CATALOG_REVIEW" | "OTHER_MARKET";
             }[];
         };
         ShopFeedPreview: {
@@ -10005,7 +12428,7 @@ export interface components {
                 ean: string | null;
                 sku: string | null;
                 brand: string | null;
-                /** @description null = no price, or a price in another currency than the salon’s */
+                /** @description null = no price, an unclear price, or a price in another currency than the salon’s */
                 priceGrosze: number | null;
                 /** @description As the file says it; null = not said */
                 currency: string | null;
@@ -10020,7 +12443,7 @@ export interface components {
         };
         ShopOrders: {
             currency: string;
-            /** @description open: waiting on a confirmed or "came" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first (at most 200) */
+            /** @description open: waiting on a confirmed or "came" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first */
             orders: {
                 /** Format: uuid */
                 saleStaffId?: string | null;
@@ -10113,6 +12536,7 @@ export interface components {
             unclosedVisits: boolean;
             syncFailure: boolean;
             lowStock: boolean;
+            shopOrders: boolean;
             awaitingApproval: boolean;
             awaitingApprovalHours: number;
             tillDifferenceGrosze: number;
@@ -10217,9 +12641,19 @@ export interface components {
             visits: number;
             revenueGrosze: number;
             commissionPercent: number | null;
+            /**
+             * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+             * @enum {string}
+             */
+            commissionBase?: "net" | "mixed";
             commissionGrosze: number;
             productsGrosze: number;
             productCommissionPercent: number;
+            /**
+             * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+             * @enum {string}
+             */
+            productCommissionBase?: "net" | "mixed";
             productCommissionGrosze: number;
             tipsGrosze: number;
             payoutGrosze: number;
@@ -10258,7 +12692,7 @@ export interface components {
                 effectiveLowStockAt: number | null;
                 /** @description The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433) */
                 lowStock: boolean;
-                /** @description "Cena zakupu" — what the salon pays for one (task 448); null = not written, and always null for a specialist */
+                /** @description "Cena zakupu" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist */
                 purchasePriceGrosze: number | null;
                 /** @description "Dostawca" — whom the salon orders it from (task 462); null = not written */
                 supplier: string | null;
@@ -10328,7 +12762,7 @@ export interface components {
                 effectiveLowStockAt: number | null;
                 /** @description The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433) */
                 lowStock: boolean;
-                /** @description "Cena zakupu" — what the salon pays for one (task 448); null = not written, and always null for a specialist */
+                /** @description "Cena zakupu" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist */
                 purchasePriceGrosze: number | null;
                 /** @description "Dostawca" — whom the salon orders it from (task 462); null = not written */
                 supplier: string | null;
@@ -10340,6 +12774,44 @@ export interface components {
                 inSalonShop: boolean;
                 /** @description Task Q3: "Sprzedawaj też online w Sklepie" — every client of the platform sees it in the "Sklep" tab */
                 inMarketplace: boolean;
+            }[];
+        };
+        StocktakeConflict: {
+            error: {
+                code: string;
+                message: string;
+                requestId?: string;
+            };
+            /** @description Present on STOCK_CHANGED, absent while a retry is in progress */
+            changedProducts?: {
+                /** Format: uuid */
+                productId: string;
+                expectedQuantity: number | null;
+                currentQuantity: number | null;
+            }[];
+        };
+        TeamRates: {
+            /** @description Every specialist of the location, in the salon's order */
+            staff: {
+                staffId: string;
+                displayName: string;
+                /** @description false = does not take clients (still listed) */
+                active: boolean;
+                /** @description 0–100 in steps of 0.1; null = not set (no commission in the report) */
+                commissionPercent: number | null;
+                /** @description Owner 08.12.2026: % of the products sold at their visits, 0–100 in steps of 0.1; 0 = none */
+                productCommissionPercent: number;
+                /** @description Steps by monthly revenue; left out for one fixed percent */
+                ratePlan?: {
+                    /** @description true = the reached percent pays the whole month, false = only the excess */
+                    wholeMonth: boolean;
+                    steps: {
+                        fromGrosze: number;
+                        percent: number;
+                    }[];
+                };
+                /** @description Paid services of this month, with steps only, in hundredths of the salon currency */
+                monthServicesGrosze?: number;
             }[];
         };
         TillCheck: {
@@ -10386,16 +12858,19 @@ export interface components {
             };
         };
         TillClose: {
+            /** @description "Licz gotówkę" is on: closing needs all shifts settled and the fiscal report */
             controlled?: boolean;
             date: string;
             currency: string;
             /** @description What should be in the till now: cash visits plus gift vouchers sold for cash plus cash put in minus cash taken out, in hundredths of the salon currency */
             expectedCashGrosze: number;
-            /** @description What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them), in hundredths of the salon currency */
+            /** @description What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them), plus counter sales paid in cash, in hundredths of the salon currency */
             visitsCashGrosze: number;
+            /** @description The part of visitsCashGrosze and visitsProductsGrosze sold over the counter, in hundredths of the salon currency */
+            counterSalesCashGrosze?: number;
             /** @description Task 546: the part of the cash visits paid with gift vouchers — not in the till (the salon took that money when it sold the voucher), in hundredths of the salon currency */
             visitsVoucherGrosze: number;
-            /** @description Task 615: the part of visitsCashGrosze that is products sold at those visits (paid with the visit), in hundredths of the salon currency */
+            /** @description Task 615: the part of visitsCashGrosze that is products sold at those visits (paid with the visit) and over the counter, in hundredths of the salon currency */
             visitsProductsGrosze: number;
             /** @description Task 547: gift vouchers sold that day for cash (not cancelled), in hundredths of the salon currency */
             vouchersCashGrosze: number;
@@ -10411,6 +12886,8 @@ export interface components {
                 visitsGrosze: number;
                 /** @description Task 615: the part of visitsGrosze that is products sold at those visits, in hundredths of the salon currency */
                 productsGrosze: number;
+                /** @description Sold over the counter; in productsGrosze and totalGrosze, not in visitsGrosze, in hundredths of the salon currency */
+                counterSalesGrosze?: number;
                 /** @description Collected by couriers, including shipping, in hundredths of the salon currency */
                 cashOnDeliveryGrosze?: number;
                 /** @description Gift vouchers sold that day paid this way */
@@ -10604,6 +13081,25 @@ export interface components {
             locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
             emailVerified: boolean;
         };
+        VatSettings: {
+            /** @description false until the owner has saved the settings once */
+            configured: boolean;
+            /** @description null until the owner has answered */
+            vatPayer: boolean | null;
+            /** @description The saved rate, else what to prefill: 8 in Poland, null (empty) elsewhere */
+            serviceVatPercent: number | null;
+            /** @description The same for products: 23 in Poland */
+            productVatPercent: number | null;
+            /**
+             * @description The specialist's percent is counted from the price with VAT (gross) or without (net)
+             * @enum {string}
+             */
+            serviceCommissionBase: "gross" | "net";
+            /** @enum {string} */
+            productCommissionBase: "gross" | "net";
+            /** @description Nothing saved before today: what is saved now about VAT still applies to all the earlier days too */
+            firstDay: boolean;
+        };
         VisitBonus: {
             availableGrosze: number;
         };
@@ -10763,6 +13259,8 @@ export interface components {
                 saleStaffName?: string | null;
                 /** @description Only visible to the owner, manager or credited specialist */
                 earnsProductCommission?: boolean;
+                /** @description false = no longer sold: "Wydaj i dolicz" would be refused */
+                productActive: boolean;
             }[];
             /** @description Products still waiting to be handed over, in hundredths of the salon currency */
             toHandGrosze: number;
@@ -10786,6 +13284,17 @@ export interface components {
                 createdAt: string;
                 updatedAt: string;
             } | null;
+        };
+        VisitVoucherBalance: {
+            /** @description What is left to use, in hundredths of the salon currency */
+            balanceGrosze: number;
+            /** @description The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end */
+            validUntil: string | null;
+            /**
+             * @description active — may be used; used — nothing left; expired — past validUntil; cancelled — by the salon
+             * @enum {string}
+             */
+            status: "active" | "used" | "expired" | "cancelled";
         };
         VisitVoucherPayments: {
             /** @description Oldest first */
@@ -11394,6 +13903,7 @@ export interface operations {
                     birthdayEnabled?: boolean;
                     birthdayDiscountPercent?: number;
                     birthdayValidityDays?: number;
+                    birthdaySendDaysBefore?: 0 | 7;
                     winbackEnabled?: boolean;
                     winbackDays?: number;
                     winbackText?: string | null;
@@ -11490,6 +14000,7 @@ export interface operations {
                     birthdayEnabled?: boolean;
                     birthdayDiscountPercent?: number;
                     birthdayValidityDays?: number;
+                    birthdaySendDaysBefore?: 0 | 7;
                     winbackEnabled?: boolean;
                     winbackDays?: number;
                     winbackText?: string | null;
@@ -11509,7 +14020,11 @@ export interface operations {
                     privacyPolicy?: string | null;
                     shopLowStockAt?: number | null;
                     shopPaused?: boolean;
+                    /** @description For older apps. A changed value sets settlementMode and countCash: true = required and counting, false = managers and no counting. Ignored next to the new fields. */
                     controlledAccounting?: boolean;
+                    /** @enum {string} */
+                    settlementMode?: "managers" | "reminder" | "required";
+                    countCash?: boolean;
                     drinkMenu?: {
                         /** Format: uuid */
                         id?: string;
@@ -11770,6 +14285,7 @@ export interface operations {
                         manageTeam?: boolean;
                         viewReports?: boolean;
                         manageSettings?: boolean;
+                        sellVouchers?: boolean;
                     };
                 };
             };
@@ -12460,6 +14976,14 @@ export interface operations {
                             end: string;
                         }[];
                     }[];
+                    /** @description Original weekly array from GET working-hours. A mismatch returns 409 VERSION_CONFLICT. */
+                    expectedHours?: {
+                        weekday: number;
+                        intervals: {
+                            start: string;
+                            end: string;
+                        }[];
+                    }[];
                 };
             };
         };
@@ -12489,6 +15013,11 @@ export interface operations {
             content: {
                 "application/json": {
                     intervals: {
+                        start: string;
+                        end: string;
+                    }[];
+                    /** @description Original override intervals for this date, [] if absent. A mismatch returns 409 VERSION_CONFLICT. */
+                    expectedHours?: {
                         start: string;
                         end: string;
                     }[];
@@ -12552,7 +15081,9 @@ export interface operations {
     StaffController_addTimeOff: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 locationId: string;
                 staffId: string;
@@ -12565,6 +15096,8 @@ export interface operations {
                     start: string;
                     end: string;
                     note?: string;
+                    /** @description Save only if no visits overlap (including cleanup). Requires access to these visits. On overlap, 409 APPOINTMENTS_IN_THE_WAY returns affectedCount and affectedVisits (startAt, endAt in UTC) without saving. Omit to save anyway. */
+                    checkAppointments?: boolean;
                 };
             };
         };
@@ -13166,6 +15699,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Rule IDs in the order last read (empty for no rules). A stale list returns 409 VERSION_CONFLICT. */
+                    expectedRuleIds?: string[];
                     rules: {
                         /**
                          * @description Task Q7: hours = chosen days and hours; lastMinute = visits booked online shortly before they start
@@ -13203,6 +15738,131 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HappyHours"];
+                };
+            };
+        };
+    };
+    PromoCodesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoCodeList"];
+                };
+            };
+        };
+    };
+    PromoCodesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    percent: number | null;
+                    amountGrosze: number | null;
+                    serviceIds: string[];
+                    validUntil: string | null;
+                    /** @description Only for a client with no other visit in this company that is not cancelled */
+                    firstVisitOnly?: boolean;
+                    /** @description A client may use the code on one visit only; a cancelled visit gives the use back */
+                    oncePerClient?: boolean;
+                    /** @description At most this many visits may carry the code (cancelled ones do not count) */
+                    maxUses?: number | null;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoCodeList"];
+                };
+            };
+        };
+    };
+    PromoCodesController_edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                promoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    percent: number | null;
+                    amountGrosze: number | null;
+                    serviceIds: string[];
+                    validUntil: string | null;
+                    /** @description Only for a client with no other visit in this company that is not cancelled */
+                    firstVisitOnly?: boolean;
+                    /** @description A client may use the code on one visit only; a cancelled visit gives the use back */
+                    oncePerClient?: boolean;
+                    /** @description At most this many visits may carry the code (cancelled ones do not count) */
+                    maxUses?: number | null;
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoCodeList"];
+                };
+            };
+        };
+    };
+    PromoCodesController_stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                promoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoCodeList"];
                 };
             };
         };
@@ -13373,6 +16033,34 @@ export interface operations {
             };
         };
     };
+    PublicBookingController_previewPromo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                holdId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    holdToken: string;
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoQuote"];
+                };
+            };
+        };
+    };
     PublicBookingController_confirm: {
         parameters: {
             query?: never;
@@ -13403,6 +16091,10 @@ export interface operations {
                         /** @default 1 */
                         quantity?: number;
                     }[];
+                    promoCode?: {
+                        code: string;
+                        expectedTotalGrosze?: number;
+                    };
                 };
             };
         };
@@ -13632,6 +16324,8 @@ export interface operations {
                          */
                         locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
                     };
+                    /** Format: uuid */
+                    waitlistEntryId?: string;
                     note?: string;
                     /** @default false */
                     allowOutsideHours?: boolean;
@@ -13820,6 +16514,13 @@ export interface operations {
                         /** @default 0 */
                         cashGrosze?: number;
                         voucherCode?: string;
+                        /** @description With method "voucher": what the screen said the voucher pays. Another balance meanwhile → 409 VOUCHER_BALANCE_CHANGED and nothing is taken */
+                        voucherGrosze?: number;
+                        /**
+                         * @description How the client pays the rest (with the whole tip) when the voucher has too little
+                         * @enum {string}
+                         */
+                        restMethod?: "cash" | "card" | "blik";
                         /** @default [] */
                         serviceIds?: string[];
                         /** @default 0 */
@@ -13830,6 +16531,7 @@ export interface operations {
                     };
                     bonusGrosze?: number;
                     method?: ("cash" | "card" | "blik" | "transfer" | "other") | null;
+                    paymentNote?: string | null;
                 };
             };
         };
@@ -13859,6 +16561,34 @@ export interface operations {
                 "application/json": {
                     version: number;
                     tipGrosze: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentDetail"];
+                };
+            };
+        };
+    };
+    AppointmentsController_setPaymentNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    paymentNote: string | null;
                 };
             };
         };
@@ -14204,6 +16934,32 @@ export interface operations {
             };
         };
     };
+    MyClientsController_list: {
+        parameters: {
+            query?: {
+                offset?: unknown;
+                limit?: unknown;
+                /** @description Part of the name */
+                search?: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyClientList"];
+                };
+            };
+        };
+    };
     CustomerPrivacyController_export: {
         parameters: {
             query?: never;
@@ -14295,6 +17051,8 @@ export interface operations {
                     /** Format: date-time */
                     end: string;
                     reason?: string;
+                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    allowAppointments?: boolean;
                 };
             };
         };
@@ -14328,6 +17086,8 @@ export interface operations {
                     end: string;
                     reason?: string;
                     weeks: number;
+                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    allowAppointments?: boolean;
                 };
             };
         };
@@ -14402,6 +17162,8 @@ export interface operations {
                     /** Format: date-time */
                     end?: string;
                     reason?: string | null;
+                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    allowAppointments?: boolean;
                 };
             };
         };
@@ -14457,6 +17219,9 @@ export interface operations {
                 before?: unknown;
                 limit?: unknown;
                 unreadOnly?: unknown;
+                organizationId?: string;
+                /** @description Only the news of this salon, as the salon app lists them: without visits.unclosed (see open-visits) and without summary.morning of past days */
+                locationId?: string;
             };
             header?: never;
             path?: never;
@@ -14476,7 +17241,11 @@ export interface operations {
     };
     NotificationsController_unread: {
         parameters: {
-            query?: never;
+            query?: {
+                organizationId?: string;
+                /** @description Only the news of this salon, as the salon app lists them: without visits.unclosed (see open-visits) and without summary.morning of past days */
+                locationId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14493,9 +17262,35 @@ export interface operations {
             };
         };
     };
+    NotificationsController_openVisits: {
+        parameters: {
+            query: {
+                limit?: unknown;
+                locationId: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenVisits"];
+                };
+            };
+        };
+    };
     NotificationsController_markRead: {
         parameters: {
-            query?: never;
+            query?: {
+                organizationId?: string;
+                /** @description Only the news of this salon, as the salon app lists them: without visits.unclosed (see open-visits) and without summary.morning of past days */
+                locationId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14503,8 +17298,16 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** Format: uuid */
+                    organizationId?: string;
+                    /** Format: uuid */
+                    locationId?: string;
                     ids: string[];
                 } | {
+                    /** Format: uuid */
+                    organizationId?: string;
+                    /** Format: uuid */
+                    locationId?: string;
                     /** @constant */
                     all: true;
                 };
@@ -14879,7 +17682,9 @@ export interface operations {
     ProductsController_stocktake: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 locationId: string;
             };
@@ -14892,6 +17697,8 @@ export interface operations {
                         /** Format: uuid */
                         productId: string;
                         quantity: number;
+                        /** @description Stock when counting began. Null means untracked. Omit to skip this check. */
+                        expectedQuantity?: number | null;
                     }[];
                 };
             };
@@ -14905,12 +17712,22 @@ export interface operations {
                     "application/json": components["schemas"]["Stocktake"];
                 };
             };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StocktakeConflict"];
+                };
+            };
         };
     };
     ProductsController_delivery: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 locationId: string;
             };
@@ -14941,7 +17758,9 @@ export interface operations {
     ProductsController_restock: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 locationId: string;
                 productId: string;
@@ -14969,7 +17788,9 @@ export interface operations {
     ProductsController_writeOff: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 locationId: string;
                 productId: string;
@@ -15150,6 +17971,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisitProductSales"];
+                };
+            };
+        };
+    };
+    CounterSalesController_products: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterProducts"];
+                };
+            };
+        };
+    };
+    CounterSalesController_clients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterClients"];
+                };
+            };
+        };
+    };
+    CounterSalesController_sell: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: {
+                        /** Format: uuid */
+                        productId: string;
+                        quantity: number;
+                        /** @description The price on the screen */
+                        unitPriceGrosze: number;
+                        /** @description The free pieces on the screen; null = not counted */
+                        available: number | null;
+                    }[];
+                    /** @description null = the client pays with the visit in `appointmentId`, which is not paid yet */
+                    paymentMethod: ("cash" | "card" | "blik") | null;
+                    /** @description Owner and manager only: an active specialist, or null for the salon (default) */
+                    saleStaffId?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description Sold to the client of this visit of today; a specialist's own visit only
+                     */
+                    appointmentId?: string;
+                    /**
+                     * Format: uuid
+                     * @description Sold to another client; only for those who see the client list
+                     */
+                    customerId?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterSale"];
+                };
+            };
+        };
+    };
+    CounterSalesController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                saleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelledCounterSale"];
+                };
+            };
+        };
+    };
+    CounterSalesController_day: {
+        parameters: {
+            query: {
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaySales"];
                 };
             };
         };
@@ -15600,6 +18560,53 @@ export interface operations {
             };
         };
     };
+    ReferralController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralSettings"];
+                };
+            };
+        };
+    };
+    ReferralController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    enabled: boolean;
+                    friendPercent: number;
+                    rewardGrosze: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralSettings"];
+                };
+            };
+        };
+    };
     CancellationGuardController_get: {
         parameters: {
             query?: never;
@@ -15756,6 +18763,237 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GuardedClient"];
+                };
+            };
+        };
+    };
+    ClientBasketController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasket"];
+                };
+            };
+        };
+    };
+    ClientBasketController_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                marketOfferId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The new quantity; 0 removes the offer */
+                    quantity: number;
+                    /** @description The revision of the basket last read */
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasket"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasketConflict"];
+                };
+            };
+        };
+    };
+    ClientBasketController_pickup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    pickupAt: string;
+                    /** @description The revision of the basket last read */
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasket"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasketConflict"];
+                };
+            };
+        };
+    };
+    ClientBasketController_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description `calculation.version` the client agrees to
+                     */
+                    version: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasket"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasketConflict"];
+                };
+            };
+        };
+    };
+    ClientBasketController_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description Made by the device once for this guest basket and sent again with every retry
+                     */
+                    mergeId: string;
+                    items: {
+                        /** Format: uuid */
+                        marketOfferId: string;
+                        quantity: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergedMarketBasket"];
+                };
+            };
+        };
+    };
+    ClientOrdersController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientOrders"];
+                };
+            };
+        };
+    };
+    ClientOrdersController_place: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Made by the device once per order (8–100 letters, digits, - or _) */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description `calculation.version` the client agrees to
+                     */
+                    version: string;
+                    /**
+                     * @description Language of the e-mails
+                     * @default pl
+                     * @enum {string}
+                     */
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacedMarketOrder"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBasketConflict"];
                 };
             };
         };
@@ -16060,6 +19298,7 @@ export interface operations {
                     /** @enum {string} */
                     locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
                     receiveVisitSummary?: boolean;
+                    birthday?: string | null;
                 };
             };
         };
@@ -16112,6 +19351,34 @@ export interface operations {
             };
         };
     };
+    ClientController_previewPromo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                holdId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    holdToken: string;
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoQuote"];
+                };
+            };
+        };
+    };
     ClientController_confirmHold: {
         parameters: {
             query?: never;
@@ -16151,6 +19418,10 @@ export interface operations {
                         /** @default 1 */
                         quantity?: number;
                     }[];
+                    promoCode?: {
+                        code: string;
+                        expectedTotalGrosze?: number;
+                    };
                 };
             };
         };
@@ -16411,6 +19682,34 @@ export interface operations {
             content: {
                 "application/json": {
                     amountGrosze: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAppointment"];
+                };
+            };
+        };
+    };
+    ClientController_usePromo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    expectedTotalGrosze?: number;
                 };
             };
         };
@@ -17008,6 +20307,124 @@ export interface operations {
             };
         };
     };
+    ClientVouchersController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientVoucherList"];
+                };
+            };
+        };
+    };
+    ClientVouchersController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    /** Format: uuid */
+                    locationId?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientVoucherAdded"];
+                };
+            };
+        };
+    };
+    ClientVoucherOrdersController_salons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientVoucherSalonList"];
+                };
+            };
+        };
+    };
+    ClientVoucherOrdersController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    slug: string;
+                    amountGrosze: number;
+                    gift?: {
+                        to: string;
+                        message?: string | null;
+                        from?: string | null;
+                    } | null;
+                    buyerName?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientVoucherOrder"];
+                };
+            };
+        };
+    };
+    ClientVoucherOrdersController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientVoucherOrder"];
+                };
+            };
+        };
+    };
     WaitlistController_join: {
         parameters: {
             query?: never;
@@ -17188,6 +20605,27 @@ export interface operations {
             };
         };
     };
+    WaitlistSalonController_mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWaitlist"];
+                };
+            };
+        };
+    };
     WaitlistSalonController_remove: {
         parameters: {
             query?: never;
@@ -17339,6 +20777,13 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Last seen repliedAt, null for the first answer */
+                    expectedRepliedAt?: string | null;
+                    /**
+                     * Format: date-time
+                     * @description Last seen updatedAt of the client review
+                     */
+                    expectedUpdatedAt?: string;
                     /** @description Shown under the review on the salon page and to the client */
                     text: string;
                 };
@@ -17357,7 +20802,12 @@ export interface operations {
     };
     ReviewsController_removeReply: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Last seen updatedAt of the client review. A stale value returns 409 VERSION_CONFLICT. */
+                expectedUpdatedAt?: unknown;
+                /** @description Last seen repliedAt. A stale value returns 409 VERSION_CONFLICT. */
+                expectedRepliedAt?: unknown;
+            };
             header?: never;
             path: {
                 locationId: string;
@@ -18016,6 +21466,8 @@ export interface operations {
                     category?: "hair_care" | "styling" | "beard" | "skin_care" | "tools" | "accessories" | "gifts" | "other";
                     /** Format: uuid */
                     draftId?: string;
+                    /** Format: date-time */
+                    draftVersion?: string;
                     /** @enum {string} */
                     status: "draft" | "active";
                     catalogProductId?: string | null;
@@ -18959,625 +22411,6 @@ export interface operations {
             };
         };
     };
-    PushController_publicKey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PushPublicKey"];
-                };
-            };
-        };
-    };
-    PushController_subscribe: {
-        parameters: {
-            query?: never;
-            header: {
-                "user-agent": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: uri */
-                    endpoint: string;
-                    keys: {
-                        p256dh: string;
-                        auth: string;
-                    };
-                };
-            };
-        };
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    PushController_unsubscribe: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    endpoint: string;
-                };
-            };
-        };
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ReportsController_get: {
-        parameters: {
-            query: {
-                granularity?: "day" | "month";
-                to: unknown;
-                from: unknown;
-            };
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SalonReport"];
-                };
-            };
-        };
-    };
-    ReportsController_settlement: {
-        parameters: {
-            query: {
-                date: unknown;
-            };
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DaySettlement"];
-                };
-            };
-        };
-    };
-    ReportsController_finish: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    date: string;
-                    /** Format: uuid */
-                    staffId: string;
-                    snapshot: string;
-                };
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DaySettlement"];
-                };
-            };
-        };
-    };
-    ReportsController_reminder: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    date: string;
-                    /** Format: uuid */
-                    staffId: string;
-                    /** @enum {string} */
-                    action: "snooze" | "unlock";
-                };
-            };
-        };
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ReportsController_daySummary: {
-        parameters: {
-            query: {
-                date: unknown;
-            };
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DaySummary"];
-                };
-            };
-        };
-    };
-    ReportsController_visitsCsv: {
-        parameters: {
-            query: {
-                locale?: "pl" | "uk" | "ru" | "en";
-                to: unknown;
-                from: unknown;
-            };
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-        };
-    };
-    ReportsController_payoutCsv: {
-        parameters: {
-            query: {
-                locale?: "pl" | "uk" | "ru" | "en";
-                to: unknown;
-                from: unknown;
-            };
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-        };
-    };
-    ReportsController_productsCsv: {
-        parameters: {
-            query: {
-                locale?: "pl" | "uk" | "ru" | "en";
-                to: unknown;
-                from: unknown;
-            };
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-        };
-    };
-    ReportsController_stockHistoryCsv: {
-        parameters: {
-            query: {
-                locale?: "pl" | "uk" | "ru" | "en";
-                to: unknown;
-                from: unknown;
-            };
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-        };
-    };
-    ReportsController_tillCsv: {
-        parameters: {
-            query: {
-                locale?: "pl" | "uk" | "ru" | "en";
-                to: unknown;
-                from: unknown;
-            };
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-        };
-    };
-    ReportsController_tillClose: {
-        parameters: {
-            query: {
-                date: unknown;
-            };
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TillClose"];
-                };
-            };
-        };
-    };
-    ReportsController_closeTill: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    fiscal?: {
-                        totalGrosze: number;
-                        servicesGrosze?: number;
-                        productsGrosze?: number;
-                    };
-                    date: string;
-                    countedCashGrosze: number;
-                    note?: string | null;
-                    nonCashChecked?: boolean;
-                };
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TillClose"];
-                };
-            };
-        };
-    };
-    ReportsController_addTillMovement: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    date: string;
-                    /** @enum {string} */
-                    kind: "in" | "out";
-                    amountGrosze: number;
-                    note: string;
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TillClose"];
-                };
-            };
-        };
-    };
-    ReportsController_removeTillMovement: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-                movementId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TillClose"];
-                };
-            };
-        };
-    };
-    ReportsController_listCommissions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StaffCommissions"];
-                };
-            };
-        };
-    };
-    ReportsController_setCommission: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-                staffId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    commissionPercent?: number | null;
-                    productCommissionPercent?: number;
-                };
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StaffCommissions"];
-                };
-            };
-        };
-    };
-    HealthController_check: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Health"];
-                };
-            };
-        };
-    };
-    AdminOutboxController_stats: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OutboxStats"];
-                };
-            };
-        };
-    };
-    AdminOutboxController_failed: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FailedEmailList"];
-                };
-            };
-        };
-    };
-    AdminOutboxController_retry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    ids: string[];
-                } | {
-                    /** @constant */
-                    all: true;
-                };
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EmailsRequeued"];
-                };
-            };
-        };
-    };
-    LocationReviewController_review: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LocationCurrencyReview"];
-                };
-            };
-        };
-    };
-    AuditLogController_list: {
-        parameters: {
-            query?: {
-                limit?: unknown;
-                before?: unknown;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuditLog"];
-                };
-            };
-        };
-    };
     VouchersController_list: {
         parameters: {
             query?: never;
@@ -19830,6 +22663,130 @@ export interface operations {
             };
         };
     };
+    VoucherOrdersController_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucherSettings"];
+                };
+            };
+        };
+    };
+    VoucherOrdersController_saveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                    presetsGrosze: number[];
+                    minGrosze: number;
+                    maxGrosze: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucherSettings"];
+                };
+            };
+        };
+    };
+    VoucherOrdersController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucherOrderList"];
+                };
+            };
+        };
+    };
+    VoucherOrdersController_pay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    paymentMethod: "cash" | "card" | "blik";
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucherOrder"];
+                };
+            };
+        };
+    };
+    VisitVouchersController_balance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitVoucherBalance"];
+                };
+            };
+        };
+    };
     VisitVouchersController_visitPayments: {
         parameters: {
             query?: never;
@@ -19870,6 +22827,790 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicGiftVoucher"];
+                };
+            };
+        };
+    };
+    PushController_publicKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushPublicKey"];
+                };
+            };
+        };
+    };
+    PushController_subscribe: {
+        parameters: {
+            query?: never;
+            header: {
+                "user-agent": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uri */
+                    endpoint: string;
+                    keys: {
+                        p256dh: string;
+                        auth: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PushController_unsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    endpoint: string;
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_get: {
+        parameters: {
+            query: {
+                granularity?: "day" | "month";
+                to: unknown;
+                from: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonReport"];
+                };
+            };
+        };
+    };
+    ReportsController_settlement: {
+        parameters: {
+            query: {
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaySettlement"];
+                };
+            };
+        };
+    };
+    ReportsController_finish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    date: string;
+                    /** Format: uuid */
+                    staffId: string;
+                    snapshot: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaySettlement"];
+                };
+            };
+        };
+    };
+    ReportsController_reminder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    date: string;
+                    /** Format: uuid */
+                    staffId: string;
+                    /** @enum {string} */
+                    action: "snooze" | "unlock";
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_daySummary: {
+        parameters: {
+            query: {
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaySummary"];
+                };
+            };
+        };
+    };
+    ReportsController_dayNet: {
+        parameters: {
+            query: {
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayNet"];
+                };
+            };
+        };
+    };
+    ReportsController_dayReport: {
+        parameters: {
+            query: {
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayReport"];
+                };
+            };
+        };
+    };
+    ReportsController_vatSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VatSettings"];
+                };
+            };
+        };
+    };
+    ReportsController_setVatSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    vatPayer: boolean;
+                    serviceVatPercent?: number | null;
+                    productVatPercent?: number | null;
+                    /** @enum {string} */
+                    serviceCommissionBase?: "gross" | "net";
+                    /** @enum {string} */
+                    productCommissionBase?: "gross" | "net";
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VatSettings"];
+                };
+            };
+        };
+    };
+    ReportsController_visitsCsv: {
+        parameters: {
+            query: {
+                locale?: "pl" | "uk" | "ru" | "en";
+                to: unknown;
+                from: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    ReportsController_payoutCsv: {
+        parameters: {
+            query: {
+                locale?: "pl" | "uk" | "ru" | "en";
+                to: unknown;
+                from: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    ReportsController_productsCsv: {
+        parameters: {
+            query: {
+                locale?: "pl" | "uk" | "ru" | "en";
+                to: unknown;
+                from: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    ReportsController_stockHistoryCsv: {
+        parameters: {
+            query: {
+                locale?: "pl" | "uk" | "ru" | "en";
+                to: unknown;
+                from: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    ReportsController_tillCsv: {
+        parameters: {
+            query: {
+                locale?: "pl" | "uk" | "ru" | "en";
+                to: unknown;
+                from: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    ReportsController_tillClose: {
+        parameters: {
+            query: {
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TillClose"];
+                };
+            };
+        };
+    };
+    ReportsController_closeTill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    fiscal?: {
+                        totalGrosze: number;
+                        servicesGrosze?: number;
+                        productsGrosze?: number;
+                    };
+                    date: string;
+                    countedCashGrosze: number;
+                    note?: string | null;
+                    nonCashChecked?: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TillClose"];
+                };
+            };
+        };
+    };
+    ReportsController_addTillMovement: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    date: string;
+                    /** @enum {string} */
+                    kind: "in" | "out";
+                    amountGrosze: number;
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TillClose"];
+                };
+            };
+        };
+    };
+    ReportsController_removeTillMovement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                movementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TillClose"];
+                };
+            };
+        };
+    };
+    ReportsController_listCommissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffCommissions"];
+                };
+            };
+        };
+    };
+    ReportsController_shareRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    rule: {
+                        commissionPercent: number;
+                    } | {
+                        ratePlan: {
+                            wholeMonth: boolean;
+                            steps: {
+                                fromGrosze: number;
+                                percent: number;
+                            }[];
+                        };
+                    };
+                    staff: {
+                        /** Format: uuid */
+                        staffId: string;
+                        before: {
+                            commissionPercent: number | null;
+                        } | {
+                            ratePlan: {
+                                wholeMonth: boolean;
+                                steps: {
+                                    fromGrosze: number;
+                                    percent: number;
+                                }[];
+                            };
+                        };
+                    }[];
+                } | {
+                    rule: {
+                        productCommissionPercent: number;
+                    };
+                    staff: {
+                        /** Format: uuid */
+                        staffId: string;
+                        before: {
+                            productCommissionPercent: number;
+                        };
+                    }[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRates"];
+                };
+            };
+        };
+    };
+    ReportsController_setCommission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    commissionPercent?: number | null;
+                    productCommissionPercent?: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffCommissions"];
+                };
+            };
+        };
+    };
+    HealthController_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    AdminOutboxController_stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboxStats"];
+                };
+            };
+        };
+    };
+    AdminOutboxController_failed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailedEmailList"];
+                };
+            };
+        };
+    };
+    AdminOutboxController_retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: string[];
+                } | {
+                    /** @constant */
+                    all: true;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailsRequeued"];
+                };
+            };
+        };
+    };
+    LocationReviewController_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationCurrencyReview"];
+                };
+            };
+        };
+    };
+    AuditLogController_list: {
+        parameters: {
+            query?: {
+                limit?: unknown;
+                before?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLog"];
                 };
             };
         };
@@ -19917,6 +23658,8 @@ export interface operations {
                     syncFailure?: boolean;
                     /** @description AU-C7: «Kończy się» when a product drops to its level (set on the product) */
                     lowStock?: boolean;
+                    /** @description A new shop order, or one its client cancelled: to those who may see the orders */
+                    shopOrders?: boolean;
                     /** @description AU-C9: an online booking waits for approval longer than the hours below */
                     awaitingApproval?: boolean;
                     awaitingApprovalHours?: number;
@@ -20007,6 +23750,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffStatement"];
+                };
+            };
+        };
+    };
+    MyAnalysisController_get: {
+        parameters: {
+            query?: {
+                staffId?: string;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyAnalysis"];
+                };
+            };
+        };
+    };
+    MyAnalysisController_setGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description null removes the goal */
+                    amountGrosze: number | null;
+                    /** @description 0 before the first save, then the returned version */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyGoal"];
                 };
             };
         };

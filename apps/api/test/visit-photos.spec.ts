@@ -1,3 +1,8 @@
+import { request, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { Response } from 'supertest';
+import sharp from 'sharp';
+import { phoneImage, sampleImage, waitForPhotoWrites } from './profile-image';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { VisitPhotosService } from '../src/booking/visit-photos.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -22,8 +27,8 @@ const CLIENT = {
   locale: 'pl',
   acceptTerms: true,
 };
-const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
-const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 5, 6, 7, 8]);
+let PNG: Buffer;
+let JPEG: Buffer;
 const DAY_MS = 86_400_000;
 
 let ctx: TestContext;
@@ -36,6 +41,8 @@ let staffId: string;
 let day: string;
 
 beforeAll(async () => {
+  PNG = await sampleImage('png');
+  JPEG = await sampleImage('jpeg');
   ctx = await createTestApp();
   photos = ctx.app.get(VisitPhotosService);
 });
@@ -248,6 +255,195 @@ describe('visit photos', () => {
       .get(`${base}/appointments/${booked.appointment.id}/photos`)
       .set(other.auth)
       .expect(404);
+  });
+
+  it('strips phone and GPS metadata before saving and serving a visit photo', async () => {
+    await askPhotos(true);
+    const h = await hold(10);
+    const source = await phoneImage();
+    expect((await sharp(source).metadata()).exif?.includes('Test phone')).toBe(true);
+    const photo = await upload(h, source, 'image/jpeg').expect(201);
+    const file = await ctx.http().get(photo.body.url).expect(200);
+    expect((await sharp(file.body).metadata()).exif).toBeUndefined();
+    const stored = await ctx.prisma.visitPhoto.findUniqueOrThrow({ where: { id: photo.body.id } });
+    expect(Buffer.from(stored.data)).toEqual(file.body);
+    expect(photo.body.sizeBytes).toBe(file.body.length);
+  });
+
+  it('rejects broken, empty, disguised and oversized images without using a slot', async () => {
+    await askPhotos(true);
+    const h = await hold(10);
+    const huge = await sharp({
+      create: { width: 6400, height: 6300, channels: 3, background: 'white' },
+    })
+      .png()
+      .toBuffer();
+    for (const bytes of [
+      Buffer.alloc(0),
+      Buffer.from('<svg/>'),
+      JPEG.subarray(0, 8),
+      PNG.subarray(0, 50),
+      huge,
+    ]) {
+      const result = await upload(h, bytes, 'image/jpeg');
+      expect.soft(result.status).toBe(415);
+      expect.soft(result.body.error?.code).toBe('UNSUPPORTED_PHOTO');
+    }
+    expect(await ctx.prisma.visitPhoto.count()).toBe(0);
+    await upload(h, PNG).expect(201);
+  });
+
+  it('does not save a partial upload when the client disconnects', async () => {
+    await askPhotos(true);
+    const h = await hold(10);
+    const server: Server = ctx.app.getHttpServer();
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const outgoing = request({
+          host: '127.0.0.1',
+          port: (server.address() as AddressInfo).port,
+          method: 'POST',
+          path: `/v1/public/holds/${h.holdId}/photos`,
+          headers: {
+            'Content-Type': 'image/png',
+            'Content-Length': PNG.length,
+            'X-Hold-Token': h.holdToken,
+          },
+        });
+        outgoing.on('error', (error) => {
+          if (!outgoing.destroyed) reject(error);
+        });
+        server.once('request', (incoming) => {
+          incoming.once('aborted', resolve);
+          incoming.once('readable', () => outgoing.destroy());
+        });
+        outgoing.write(PNG.subarray(0, 40));
+      });
+      await upload(h, PNG).expect(201);
+      expect(await ctx.prisma.visitPhoto.count()).toBe(1);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('does not let a cached copy outlive deletion or the signed link', async () => {
+    await askPhotos(true);
+    const h = await hold(10);
+    const photo = await upload(h, PNG).expect(201);
+    const file = await ctx.http().get(photo.body.url).expect(200);
+    expect(file.headers['cache-control']).toContain('no-store');
+    await ctx
+      .http()
+      .delete(`/v1/public/holds/${h.holdId}/photos/${photo.body.id}`)
+      .set('X-Hold-Token', h.holdToken)
+      .expect(204);
+    await ctx.http().get(photo.body.url).expect(404);
+  });
+
+  it('revokes signed links and lists immediately on cancellation, before the purge', async () => {
+    await askPhotos(true);
+    const h = await hold(10);
+    const photo = await upload(h, PNG).expect(201);
+    const booked = await confirm(h);
+    await ctx.http().get(photo.body.url).expect(200);
+    await ctx
+      .http()
+      .post(`/v1/public/appointments/${booked.manageToken}/cancel`)
+      .send({})
+      .expect(200);
+    await ctx.http().get(photo.body.url).expect(404);
+    const staff = await ctx
+      .http()
+      .get(`${base}/appointments/${h.holdId}/photos`)
+      .set(owner.auth)
+      .expect(200);
+    expect(staff.body.items).toEqual([]);
+    const client = await ctx
+      .http()
+      .get(`/v1/public/appointments/${booked.manageToken}/photos`)
+      .expect(200);
+    expect(client.body.items).toEqual([]);
+  });
+
+  it('revokes the signed link as soon as the hold expires', async () => {
+    await askPhotos(true);
+    const h = await hold(10);
+    const photo = await upload(h, PNG).expect(201);
+    await ctx.prisma.appointment.update({
+      where: { id: h.holdId },
+      data: { holdExpiresAt: new Date() },
+    });
+    await ctx.http().get(photo.body.url).expect(404);
+  });
+
+  it('does not expose photos past 90 days while waiting for the next purge', async () => {
+    await askPhotos(true);
+    const h = await hold(10);
+    const photo = await upload(h, PNG).expect(201);
+    await confirm(h);
+    const endAt = new Date(Date.now() - 90 * DAY_MS);
+    await ctx.prisma.appointment.update({
+      where: { id: h.holdId },
+      data: { startAt: new Date(endAt.getTime() - 30 * 60_000), endAt, blockedUntil: endAt },
+    });
+    await ctx.http().get(photo.body.url).expect(404);
+  });
+
+  it('erasing a customer removes the visit photo and its signed link', async () => {
+    await askPhotos(true);
+    const h = await hold(10);
+    const photo = await upload(h, PNG).expect(201);
+    await confirm(h);
+    const endAt = new Date(Date.now() - DAY_MS);
+    await ctx.prisma.appointment.update({
+      where: { id: h.holdId },
+      data: { startAt: new Date(endAt.getTime() - 30 * 60_000), endAt, blockedUntil: endAt },
+    });
+    await ctx.http().get(photo.body.url).expect(200);
+    const customer = await ctx.prisma.customer.findFirstOrThrow({ where: { email: CLIENT.email } });
+    await ctx
+      .http()
+      .post(`/v1/organizations/${customer.organizationId}/customers/${customer.id}/anonymize`)
+      .set(owner.auth)
+      .send({ version: customer.version })
+      .expect(200);
+    expect(await ctx.prisma.visitPhoto.count()).toBe(0);
+    await ctx.http().get(photo.body.url).expect(404);
+  });
+
+  it('accepts just one of two simultaneous uploads for the last slot', async () => {
+    await askPhotos(true);
+    const h = await hold(10);
+    await upload(h, PNG).expect(201);
+    await upload(h, JPEG).expect(201);
+    // Keep both requests in flight together, even on a fast local database.
+    let requests!: Promise<Response[]>;
+    await ctx.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM appointment WHERE id=${h.holdId}::uuid FOR UPDATE`;
+      requests = Promise.all([upload(h, PNG), upload(h, JPEG)]);
+      await waitForPhotoWrites(ctx, 2);
+    });
+    const results = await requests;
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    expectError(results.find((r) => r.status === 409)!.body, 'TOO_MANY_PHOTOS');
+    expect(await ctx.prisma.visitPhoto.count()).toBe(3);
+  });
+
+  it('rechecks the hold when it expires while the upload is in flight', async () => {
+    await askPhotos(true);
+    const h = await hold(10);
+    let request!: Promise<Response>;
+    await ctx.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM appointment WHERE id=${h.holdId}::uuid FOR UPDATE`;
+      request = upload(h, PNG).then((r) => r);
+      await waitForPhotoWrites(ctx, 1);
+      await tx.appointment.update({ where: { id: h.holdId }, data: { holdExpiresAt: new Date() } });
+    });
+    const result = await request;
+    expect(result.status).toBe(410);
+    expectError(result.body, 'HOLD_EXPIRED');
+    expect(await ctx.prisma.visitPhoto.count()).toBe(0);
   });
 
   it('deleted 90 days after the visit, at once for lapsed holds and cancelled visits', async () => {

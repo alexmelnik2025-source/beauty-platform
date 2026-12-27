@@ -38,7 +38,7 @@ it('checks the deadline again on tap, even before the next timer tick', () => {
       onResult: jest.fn(),
       onSessionEnded: jest.fn(),
     });
-    expect(renderToStaticMarkup(card)).toContain('Осталось 1 мин');
+    expect(renderToStaticMarkup(card)).toContain('На подтверждение: 1 мин');
     jest.advanceTimersByTime(100);
     mockActions.get('Подтвердить')!();
     mockActions.get('Отказаться')!();

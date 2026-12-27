@@ -26,7 +26,7 @@ export default function MySchedulePage() {
   const [none, setNone] = useState(false);
   const [mine, setMine] = useState<Staff | null>(null);
   const [languages, setLanguages] = useState<Spoken[]>([]);
-  const [savedNote, setSavedNote] = useState('');
+  const [savedLanguages, setSavedLanguages] = useState<Spoken[] | null>(null);
   const [busy, setBusy] = useState(false);
   /**
    * Task 745 (owner's rule: errors where the action is): a refused "Zapisz" of "Moje języki" is
@@ -61,14 +61,14 @@ export default function MySchedulePage() {
     if (!mine) return;
     setBusy(true);
     setLanguagesError('');
-    setSavedNote('');
+    setSavedLanguages(null);
     try {
       const saved = await api<Staff>(`${base}/staff/${mine.id}/languages`, {
         method: 'PUT',
         body: { languages },
       });
       setMine(saved);
-      setSavedNote(t.actions.saved);
+      setSavedLanguages(languages);
     } catch (err) {
       setLanguagesError(errorText(t, err));
     } finally {
@@ -115,9 +115,9 @@ export default function MySchedulePage() {
                   setLanguagesError('');
                 }}
               />
-              {savedNote ? (
+              {savedLanguages === languages ? (
                 <p className="note" role="status">
-                  {savedNote}
+                  {t.actions.saved}
                 </p>
               ) : null}
               <button

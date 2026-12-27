@@ -1,4 +1,4 @@
-import { test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -79,6 +79,42 @@ export async function serveApp(app: string): Promise<{ url: string; server: Serv
     });
   });
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server };
+}
+
+/**
+ * Does something that makes a screen read by itself, and waits until those reads are answered.
+ * `last` is a request of the screen's last wave. The screen shows before its reads are sent: a test
+ * that replaces a route or counts reads right after it shows could catch one of them instead of
+ * its own.
+ */
+export async function settleReads(
+  page: Page,
+  last: string,
+  act: () => Promise<unknown>,
+): Promise<void> {
+  const waiting = new Set<Request>();
+  const started = (request: Request) => {
+    if (request.url().includes('/v1/')) waiting.add(request);
+  };
+  const answered = (request: Request) => {
+    waiting.delete(request);
+  };
+  page.on('request', started);
+  page.on('requestfinished', answered);
+  page.on('requestfailed', answered);
+  try {
+    await Promise.all([page.waitForRequest(last), act()]);
+    await expect.poll(() => waiting.size).toBe(0);
+  } finally {
+    page.off('request', started);
+    page.off('requestfinished', answered);
+    page.off('requestfailed', answered);
+  }
+}
+
+/** Opens the salon's day. Its calendar waits for the permissions, so it is read last. */
+export async function openDay(page: Page, open: () => Promise<unknown>): Promise<void> {
+  await settleReads(page, '**/calendar?*', open);
 }
 
 /** Opens a section from the business app's bottom navigation. */

@@ -1,3 +1,4 @@
+import { wrapText } from './profile/text';
 import { KeyboardSafe, useKeyboardFooter } from '../KeyboardSafe';
 import { useLargeText } from './useLargeText';
 import { SalonAction } from './SalonAction';
@@ -19,7 +20,10 @@ import { errorText } from '../errors';
 import { formatPrice, LOCALE_TAGS } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Pressable, colors, ErrorText } from '../ui';
+import { voucherLookupCode, voucherStatus } from '../voucherCode';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+
+export { voucherLookupCode };
 
 /** "17 lutego 2027": a voucher may be valid into the next year, so the year is shown. */
 function dayWithYear(date: string, tag: string): string {
@@ -32,24 +36,6 @@ function dayWithYear(date: string, tag: string): string {
   }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
-/** Spaces and dashes are separators in a printed voucher code. */
-export function voucherLookupCode(input: string): string | null {
-  const code = input.replace(/\s/g, '');
-  const compact = code.replace(/-/g, '');
-  if (!/^[A-Za-z0-9]{4,20}$/.test(compact)) return null;
-  // The API also accepts printed dashes, up to 20 characters in the URL segment.
-  return (code.length <= 20 ? code : compact).toUpperCase();
-}
-
-function voucherStatus(status: PublicGiftVoucher['status'], t: Dictionary): string {
-  return {
-    active: t.voucherCheck.statusActive,
-    used: t.voucherCheck.statusUsed,
-    expired: t.voucherCheck.statusExpired,
-    cancelled: t.voucherCheck.statusCancelled,
-  }[status];
-}
-
 export function VoucherResult({
   voucher,
   t,
@@ -59,6 +45,7 @@ export function VoucherResult({
   t: Dictionary;
   locale: Locale;
 }) {
+  const large = useLargeText();
   const money = (value: number) => formatPrice(value, voucher.currency ?? 'PLN', locale);
   const v = t.voucherCheck;
   const percent =
@@ -68,9 +55,13 @@ export function VoucherResult({
   return (
     <View role="status" aria-live="polite" style={styles.result}>
       <View style={{ alignItems: 'center', gap: 4 }}>
-        <Text style={styles.small}>{v.remaining}</Text>
-        <Text style={styles.amount}>{money(voucher.balanceGrosze)}</Text>
-        <Text style={styles.small}>{fill(v.total, { amount: money(voucher.amountGrosze) })}</Text>
+        <Text style={[styles.small, large && wrapText]}>{v.remaining}</Text>
+        <Text style={[styles.amount, large && { ...wrapText, fontSize: 28 }]}>
+          {money(voucher.balanceGrosze)}
+        </Text>
+        <Text style={[styles.small, large && wrapText]}>
+          {fill(v.total, { amount: money(voucher.amountGrosze) })}
+        </Text>
       </View>
       <View
         role="progressbar"
@@ -82,7 +73,7 @@ export function VoucherResult({
       >
         <View style={{ width: `${percent}%`, height: 8, backgroundColor: colors.ink }} />
       </View>
-      <View style={styles.meta}>
+      <View style={[styles.meta, large && { flexDirection: 'column' }]}>
         <Text
           style={[
             styles.status,
@@ -92,13 +83,15 @@ export function VoucherResult({
         >
           {voucherStatus(voucher.status, t)}
         </Text>
-        <Text style={styles.small}>
+        <Text style={[styles.small, large && wrapText]}>
           {voucher.validUntil
             ? fill(v.validUntil, { date: dayWithYear(voucher.validUntil, LOCALE_TAGS[locale]) })
             : v.noEnd}
         </Text>
       </View>
-      {voucher.status === 'active' && <Text style={styles.small}>{v.payAtSalon}</Text>}
+      {voucher.status === 'active' && (
+        <Text style={[styles.small, large && wrapText]}>{v.payAtSalon}</Text>
+      )}
     </View>
   );
 }
@@ -198,8 +191,8 @@ function VoucherForm({ api, t, locale, slug, close }: VoucherProps & { close: ()
         <ScrollView
           ref={sheet}
           onLayout={() => {
-            // The input and action end the sheet. Reveal both after Android applies IME padding.
-            if (Platform.OS === 'android' && field.current?.isFocused()) {
+            // At large sizes the error and action can fill the viewport. Let KeyboardSafe prioritize the input.
+            if (!large && Platform.OS === 'android' && field.current?.isFocused()) {
               sheet.current?.scrollToEnd({ animated: false });
             }
           }}
@@ -209,7 +202,7 @@ function VoucherForm({ api, t, locale, slug, close }: VoucherProps & { close: ()
         >
           <View style={styles.handle} />
           <View style={styles.titleRow}>
-            <Text role="heading" aria-level={2} style={styles.title}>
+            <Text role="heading" aria-level={2} style={[styles.title, large && wrapText]}>
               {v.title}
             </Text>
             <Pressable
@@ -237,11 +230,12 @@ function VoucherForm({ api, t, locale, slug, close }: VoucherProps & { close: ()
             </>
           ) : (
             <>
-              <Text style={styles.small}>{v.hint}</Text>
+              <Text style={[styles.small, large && wrapText]}>{v.hint}</Text>
               <KeyboardSafe style={{ gap: 10 }}>
                 <TextInput
                   ref={field}
                   autoFocus
+                  blurOnSubmit={!large}
                   aria-invalid={invalidCode}
                   aria-describedby={message ? errorId : undefined}
                   accessibilityLabel={t.voucherCheck.code}

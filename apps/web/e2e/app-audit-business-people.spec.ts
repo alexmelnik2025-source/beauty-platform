@@ -5,10 +5,10 @@ import {
   auditBase,
   expectAuditTextFits,
   installAuditSession,
-  openAuditSalon,
   scaleAuditText,
   useAuditPreview,
 } from './audit-business';
+import { openDay } from './mobile-app';
 
 const auditUrl = useAuditPreview();
 
@@ -109,7 +109,7 @@ for (const locale of LOCALES) {
         const clients = page.getByRole('tab', { name: t.clients.open, exact: true });
         const refresh = button(page, t.offline.retry);
         await installAuditSession(page, role);
-        await openAuditSalon(page, auditUrl());
+        await openDay(page, () => page.goto(auditUrl()));
         await more.click();
         await scaleAuditText(
           page,
@@ -248,7 +248,7 @@ for (const locale of LOCALES) {
             t,
             read,
             '**/v1/me/notifications/read',
-            { all: true },
+            { ids: [notice.id] },
             { updated: 1 },
           );
           await expect(read).toHaveCount(0);
@@ -271,9 +271,14 @@ for (const locale of LOCALES) {
             route.fulfill({ json: visit }),
           );
           await page.route(path, (route) => route.fulfill({ json: detail }));
+          // The visit reads the client on its own (what they bought before); only then disconnect.
+          const hint = page.waitForResponse(path);
+          // A specialist's own rows do not repeat the specialist.
+          const row = role === 'staff' ? /Anna Kowalska · Broda,/ : /Anna Kowalska · Broda · Jan,/;
+          await page.getByRole('button', { name: row }).click();
+          await hint;
           await failFirst(page, path);
-          await page.getByRole('button', { name: /Anna Kowalska · Broda · Jan/ }).click();
-          const card = button(page, t.clients.card);
+          const card = button(page, t.clients.card + ': ' + customer.name);
           await card.click();
           await expectReadError(page, t);
           await button(page, t.clients.back).click();

@@ -4,12 +4,14 @@ import { LoyaltyController } from './loyalty.controller';
 import { LoyaltyExpiryService } from './loyalty-expiry.service';
 import { LoyaltyLedger } from './loyalty-ledger';
 import { LoyaltyService } from './loyalty.service';
+import { ReferralService } from './referral';
+import { ReferralController } from './referral.controller';
 import { VisitCoupons } from './visit-coupons';
 
 @Module({
   imports: [OrganizationsModule],
-  controllers: [LoyaltyController],
-  providers: [LoyaltyService, LoyaltyLedger, VisitCoupons, LoyaltyExpiryService],
+  controllers: [LoyaltyController, ReferralController],
+  providers: [LoyaltyService, LoyaltyLedger, VisitCoupons, LoyaltyExpiryService, ReferralService],
   exports: [LoyaltyLedger, VisitCoupons],
 })
 export class LoyaltyModule {}

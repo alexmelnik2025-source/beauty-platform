@@ -1,6 +1,11 @@
+import { promoQuoteSchema, applyPromoSchema, type PromoRequest } from '../booking/promo.schemas';
 import { z } from 'zod';
 import { visitBonusSchema } from './client.responses';
-import { releaseHoldSchema } from '../booking/booking.schemas';
+import {
+  releaseHoldSchema,
+  holdPromoSchema,
+  type HoldPromoInput,
+} from '../booking/booking.schemas';
 import { visitWishesInputSchema, type VisitWishesInput } from '../booking/visit-wishes';
 import {
   Body,
@@ -199,9 +204,11 @@ export class ClientController {
   @UseGuards(ClientGuard)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Change the language of the client app and emails, and the visit summary setting',
+    summary:
+      'Change the language of the client app and emails, the visit summary setting, my birthday',
     description:
-      '`receiveVisitSummary: false` = no «Czym Cię stylizowaliśmy» (products used at a visit) by email or push.',
+      '`receiveVisitSummary: false` = no «Czym Cię stylizowaliśmy» (products used at a visit) by email or push. ' +
+      '`birthday` ("MM-DD", no year; null removes it) is also written to every salon card with the client’s email (not to erased ones) and to cards the client’s later bookings create; a salon may still change its own card afterwards — the latest change of a card wins.',
   })
   @ApiZodBody(updatePersonSchema)
   @ApiZodResponse(clientPersonSchema)
@@ -210,6 +217,22 @@ export class ClientController {
     @Body(new ZodValidationPipe(updatePersonSchema)) body: UpdatePersonInput,
   ): Promise<PersonResponse> {
     return this.clients.updateMe(client, body);
+  }
+
+  @Post('holds/:holdId/promo-code')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ClientGuard)
+  @ApiBearerAuth()
+  @ApiZodBody(holdPromoSchema)
+  @ApiZodResponse(promoQuoteSchema)
+  previewPromo(
+    @Req() req: AppRequest,
+    @CurrentClient() client: ClientAuth,
+    @Param('holdId', holdIdPipe) id: string,
+    @Body(new ZodValidationPipe(holdPromoSchema)) body: HoldPromoInput,
+  ) {
+    this.booking.limitPromoAttempts(req.ip, client.personId);
+    return this.booking.previewPromo(id, body.holdToken, body.code, client.email);
   }
 
   @Post('holds/:holdId/confirm')
@@ -236,6 +259,9 @@ export class ClientController {
     @Param('holdId', holdIdPipe) holdId: string,
     @Body(new ZodValidationPipe(signedInConfirmSchema)) body: SignedInConfirmInput,
   ): Promise<BookingConfirmedResponse> {
+    if (body.promoCode) {
+      this.booking.limitPromoAttempts(req.ip, client.personId);
+    }
     this.limiter.hit(`confirm:ip:${req.ip}`, 30, 10 * MINUTE);
     const { appointment, manageToken, products } = await this.booking.confirmSignedIn(
       holdId,
@@ -421,6 +447,21 @@ export class ClientController {
     @Body(new ZodValidationPipe(reserveBonusSchema)) body: { amountGrosze: number },
   ) {
     return this.clients.reserveBonus(client, id, body.amountGrosze);
+  }
+
+  @Put('appointments/:id/promo-code')
+  @UseGuards(ClientGuard)
+  @ApiBearerAuth()
+  @ApiZodBody(applyPromoSchema)
+  @ApiZodResponse(clientAppointmentSchema)
+  usePromo(
+    @Req() req: AppRequest,
+    @CurrentClient() client: ClientAuth,
+    @Param('id', idPipe) id: string,
+    @Body(new ZodValidationPipe(applyPromoSchema)) body: PromoRequest,
+  ) {
+    this.booking.limitPromoAttempts(req.ip, client.personId);
+    return this.clients.usePromo(client, id, body);
   }
 
   @Get('appointments/:id/coupons')

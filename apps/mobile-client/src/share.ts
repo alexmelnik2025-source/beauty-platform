@@ -10,6 +10,7 @@ import { fill } from './i18n';
 export interface ShareMessage {
   /** "GESTALT BARBERSHOP — umów się online: https://…" */
   message: string;
+  /** Empty when there is no page to open: a gift voucher's code. */
   url: string;
   title: string;
 }
@@ -36,7 +37,7 @@ export interface ShareTools {
   /** The phone's share sheet (React Native Share). */
   native?: (content: ShareMessage) => Promise<{ action: string }>;
   /** The browser's share menu (navigator.share), when it has one. */
-  webShare?: (data: { title: string; text: string; url: string }) => Promise<void>;
+  webShare?: (data: { title: string; text: string; url?: string }) => Promise<void>;
   /** Copy to the device or browser clipboard. */
   copy?: (text: string) => Promise<void>;
 }
@@ -61,23 +62,35 @@ export function shareSalon(
   return request;
 }
 
+// Different messages cannot share a phone sheet. A competing tap must not
+// fall through to the clipboard when the phone is already presenting one.
+let nativeSheetOpen = false;
+
 async function send(
   content: ShareMessage,
   tools: ShareTools,
   copy: 'url' | 'message',
 ): Promise<ShareResult> {
   if (tools.native) {
+    if (nativeSheetOpen) return 'cancelled';
+    nativeSheetOpen = true;
     try {
       const result = await tools.native(content);
       return result.action === 'dismissedAction' ? 'cancelled' : 'shared';
     } catch (error) {
       if (isShareCancellation(error)) return 'cancelled';
       // The device could not open the share sheet. Try the remaining tools.
+    } finally {
+      nativeSheetOpen = false;
     }
   }
   if (tools.webShare) {
     try {
-      await tools.webShare({ title: content.title, text: content.message, url: content.url });
+      await tools.webShare({
+        title: content.title,
+        text: content.message,
+        ...(content.url && { url: content.url }),
+      });
       return 'shared';
     } catch (error) {
       // The person closed the menu: nothing to say. Any other problem: copy the link instead.

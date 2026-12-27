@@ -1,5 +1,6 @@
 import { AppException } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
+import { sameText } from '../common/same-text';
 import type { Prisma } from '../generated/prisma/client';
 import { locationCountries } from './country-settings';
 
@@ -45,7 +46,7 @@ export function offerWhere(
       onlineBookingEnabled: true,
       country,
       currency,
-      ...(city ? { city: { equals: city, mode: 'insensitive' } } : {}),
+      ...(city ? { city: sameText(city) } : {}),
     },
   };
   if (channel === 'salon') return salon;

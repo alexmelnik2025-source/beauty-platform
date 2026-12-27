@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSalonMarket } from '../clientMarket';
+import { useLargeText } from './useLargeText';
 import { MarketAddress } from './MarketAddress';
 import { productCount } from './marketWords';
 import { ProductPhoto } from './market/ProductCard';
@@ -39,7 +40,12 @@ import {
   type recentReads,
 } from '../shop';
 import { Button, colors, ErrorText, Pressable } from '../ui';
-import { quantityChange, removeReservations, visitRows } from '../visitQuantity';
+import {
+  quantityChange,
+  removeReservations,
+  visitRows,
+  type VisitProductsApi,
+} from '../visitQuantity';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 
 // Keep the last successful list on screen if a refresh fails.
@@ -204,17 +210,17 @@ type Props = {
   completed: boolean;
   showEmpty?: boolean;
   summaryOnly?: boolean;
+  /** What the products put aside cost, for the visit's sum. */
+  onTotal?: (grosze: number) => void;
 };
 export const VisitProductsCard = memo(function VisitProductsCard(props: Props) {
   return <VisitProductsContent key={props.visitId} {...props} />;
 });
 
 function VisitProductsContent(props: Props) {
-  const { api, t, locale, visitId } = props;
+  const { api, t, locale, visitId, onTotal } = props;
   const s = t.visitProducts;
   const [open, setOpen] = useState(false);
-  const [failures, setFailures] = useState<Record<string, QuantityFailure>>({});
-  const lock = useProductLock();
   const { data, setData, feedback, refresh } = useVisitProductList(
     api,
     visitId,
@@ -222,6 +228,12 @@ function VisitProductsContent(props: Props) {
     visitProductLists,
     api.visitProducts,
   );
+  const quantity = useVisitQuantity({ client: api, api, t, visitId, data, setData });
+  const total = data?.totalGrosze;
+  useEffect(() => {
+    if (total !== undefined) onTotal?.(total);
+  }, [total, onTotal]);
+  const { lock } = quantity;
   if (props.summaryOnly)
     return (
       (data && visitRows(data.reservations))
@@ -245,44 +257,6 @@ function VisitProductsContent(props: Props) {
       )
     );
   const reserved = visitRows(data.reservations);
-  async function change(productId: string, direction: 1 | -1) {
-    if (!data || !lock.acquire()) return;
-    const pending = failures[productId]?.change;
-    const operation = pending ?? quantityChange(data, productId, direction);
-    let failure: QuantityFailure | undefined;
-    try {
-      const current = pending ? await withNetworkTimeout(api.visitProducts(visitId)) : data;
-      setData(await operation.run(api, visitId, current));
-    } catch (e) {
-      const current = await withNetworkTimeout(api.visitProducts(visitId)).catch(() => null);
-      if (current) setData(current);
-      if (!current || !operation.done(current)) {
-        const soldOut =
-          (e instanceof ApiError && e.code === 'OUT_OF_STOCK') ||
-          (direction === 1 && current?.available.some((p) => p.id === productId && !p.available));
-        if (soldOut && direction === 1 && !current) {
-          setData({
-            ...data,
-            available: data.available.map((p) =>
-              p.id === productId ? { ...p, available: false } : p,
-            ),
-          });
-        }
-        failure = soldOut
-          ? { message: s.unavailable }
-          : { message: errorText(e, t), change: operation };
-      }
-    } finally {
-      setFailures((previous) => {
-        const next = { ...previous };
-        if (failure) next[productId] = failure;
-        else delete next[productId];
-        return next;
-      });
-      invalidateProductLists(api);
-      lock.release();
-    }
-  }
   if (reserved.length === 0 && (!data.canChange || data.available.length === 0))
     return props.showEmpty ? <Text role="status">{visitProductsWords[locale].empty}</Text> : null;
   const reservedStatus = props.completed ? s.statusPickup : s.statusReserved;
@@ -335,29 +309,109 @@ function VisitProductsContent(props: Props) {
         <>
           <Button kind="secondary" label={s.add} expanded={open} onPress={() => setOpen(!open)} />
           {open && (
-            <ProductPicker
+            <VisitProductPicker
               data={data}
+              quantity={quantity}
+              t={t}
               locale={locale}
               close={() => setOpen(false)}
-              renderTile={(p, quantity, removable) => (
-                <ProductTile
-                  product={p}
-                  price={money(p.priceGrosze)}
-                  quantity={quantity}
-                  removable={removable}
-                  t={t}
-                  locale={locale}
-                  busy={lock.busy}
-                  failure={failures[p.id]}
-                  change={(direction) => void change(p.id, direction)}
-                />
-              )}
             />
           )}
           <Text style={styles.muted}>{s.pickup}</Text>
         </>
       ) : null}
     </View>
+  );
+}
+
+/** One piece more or less for a visit, checked again after a lost answer. */
+export function useVisitQuantity(options: {
+  /** The app's client keeps the product lists of the other screens. */
+  client: ClientApi;
+  api: VisitProductsApi;
+  t: Dictionary;
+  visitId: string;
+  data: VisitProducts | null;
+  setData: (data: VisitProducts) => void;
+}) {
+  const { client, api, t, visitId, data, setData } = options;
+  const s = t.visitProducts;
+  const [failures, setFailures] = useState<Record<string, QuantityFailure>>({});
+  const lock = useProductLock();
+  async function change(productId: string, direction: 1 | -1) {
+    if (!data || !lock.acquire()) return;
+    const pending = failures[productId]?.change;
+    const operation = pending ?? quantityChange(data, productId, direction);
+    let failure: QuantityFailure | undefined;
+    try {
+      const current = pending ? await withNetworkTimeout(api.visitProducts(visitId)) : data;
+      setData(await operation.run(api, visitId, current));
+    } catch (e) {
+      const current = await withNetworkTimeout(api.visitProducts(visitId)).catch(() => null);
+      if (current) setData(current);
+      if (!current || !operation.done(current)) {
+        const soldOut =
+          (e instanceof ApiError && e.code === 'OUT_OF_STOCK') ||
+          (direction === 1 && current?.available.some((p) => p.id === productId && !p.available));
+        if (soldOut && direction === 1 && !current) {
+          setData({
+            ...data,
+            available: data.available.map((p) =>
+              p.id === productId ? { ...p, available: false } : p,
+            ),
+          });
+        }
+        failure = soldOut
+          ? { message: s.unavailable }
+          : { message: errorText(e, t), change: operation };
+      }
+    } finally {
+      setFailures((previous) => {
+        const next = { ...previous };
+        if (failure) next[productId] = failure;
+        else delete next[productId];
+        return next;
+      });
+      invalidateProductLists(client);
+      lock.release();
+    }
+  }
+  return { lock, failures, change };
+}
+
+/** The window with every product of the salon and its counters. */
+export function VisitProductPicker({
+  data,
+  quantity: { lock, failures, change },
+  t,
+  locale,
+  close,
+}: {
+  data: VisitProducts;
+  quantity: ReturnType<typeof useVisitQuantity>;
+  t: Dictionary;
+  locale: Locale;
+  close: () => void;
+}) {
+  return (
+    <ProductPicker
+      data={data}
+      locale={locale}
+      close={close}
+      renderTile={(p, quantity, removable) => (
+        <ProductTile
+          product={p}
+          price={formatPrice(p.priceGrosze, data.currency, locale)}
+          quantity={quantity}
+          removable={removable}
+          t={t}
+          locale={locale}
+          busy={lock.busy}
+          failure={failures[p.id]}
+          change={(direction) => void change(p.id, direction)}
+        />
+      )}
+    />
   );
 }
 
@@ -405,6 +459,17 @@ function ProductPicker({
   }
   const count = selected.reduce((sum, r) => sum + r.quantity, 0);
 
+  const large = useLargeText();
+  const summary = (
+    <View style={styles.summary} accessibilityLiveRegion="polite">
+      <Text style={styles.muted}>{fill(words.count, { n: productCount(locale, count) })}</Text>
+      <Text style={styles.name}>
+        {fill(words.payment, {
+          amount: formatPrice(data.totalGrosze, data.currency, locale),
+        })}
+      </Text>
+    </View>
+  );
   return (
     <Modal transparent onRequestClose={close}>
       <KeyboardAvoidingView
@@ -426,9 +491,12 @@ function ProductPicker({
               accessibilityRole="button"
               accessibilityLabel={words.close}
               onPress={close}
-              style={styles.center}
+              style={[styles.center, large && styles.largeTarget]}
             >
-              <Text allowFontScaling={false} style={styles.close}>
+              <Text
+                allowFontScaling={false}
+                style={[styles.close, large && { width: 44, lineHeight: 44, borderRadius: 22 }]}
+              >
                 ×
               </Text>
             </Pressable>
@@ -458,16 +526,17 @@ function ProductPicker({
                   setQuery('');
                   input.current?.focus();
                 }}
-                style={styles.center}
+                style={[styles.center, large && styles.largeTarget]}
               >
                 <Text style={styles.title}>×</Text>
               </Pressable>
             )}
           </View>
           <FlatList
-            key={search}
+            key={JSON.stringify([large, search])}
             keyboardShouldPersistTaps="handled"
-            numColumns={2}
+            numColumns={large ? 1 : 2}
+            ListFooterComponent={large ? summary : undefined}
             style={{ flex: 1 }}
             contentContainerStyle={styles.grid}
             data={items}
@@ -483,16 +552,7 @@ function ProductPicker({
           />
           {!keyboard && (
             <View style={styles.footer}>
-              <View style={styles.summary} accessibilityLiveRegion="polite">
-                <Text style={styles.muted}>
-                  {fill(words.count, { n: productCount(locale, count) })}
-                </Text>
-                <Text style={styles.name}>
-                  {fill(words.payment, {
-                    amount: formatPrice(data.totalGrosze, data.currency, locale),
-                  })}
-                </Text>
-              </View>
+              {!large && summary}
               <Button label={words.done} onPress={close} />
             </View>
           )}
@@ -525,6 +585,7 @@ function ProductTile({
   failure?: QuantityFailure;
   change: (direction: 1 | -1) => void;
 }) {
+  const large = useLargeText();
   const added = quantity > 0;
   const plus = t.visitProducts.reserve + ': ' + p.name;
   const minus = cartText[locale].decrease + ': ' + p.name;
@@ -538,7 +599,7 @@ function ProductTile({
     .filter(Boolean)
     .join(' · ');
   return (
-    <View style={styles.cell}>
+    <View style={[styles.cell, large && { width: '100%' }]}>
       <View style={styles.tile}>
         <View style={styles.image}>
           <ProductPhoto id={p.photoId} name={p.name} />
@@ -559,7 +620,7 @@ function ProductTile({
                 accessibilityLabel={minus}
                 disabled={busy || !removable || !!retry}
                 onPress={() => change(-1)}
-                style={[styles.center, !removable && styles.dim]}
+                style={[styles.center, large && styles.largeTarget, !removable && styles.dim]}
               >
                 <Text style={styles.sign}>−</Text>
               </Pressable>
@@ -574,7 +635,12 @@ function ProductTile({
             accessibilityHint={!p.available ? t.visitProducts.unavailable : undefined}
             disabled={busy || !p.available || !!retry}
             onPress={() => change(1)}
-            style={[styles.center, !added && styles.full, !p.available && styles.dim]}
+            style={[
+              styles.center,
+              large && styles.largeTarget,
+              !added && styles.full,
+              !p.available && styles.dim,
+            ]}
           >
             <Text style={[styles.sign, !added && styles.dark]}>+</Text>
           </Pressable>
@@ -783,6 +849,7 @@ const ProductDetails = memo(function ProductDetails({
   available?: boolean;
   status: string;
 }) {
+  const large = useLargeText();
   const price = formatPrice(amount, currency, locale);
   return (
     <>
@@ -795,7 +862,7 @@ const ProductDetails = memo(function ProductDetails({
           style={featured ? styles.usedPhoto : styles.photo}
         />
       ) : null}
-      <View style={styles.grow}>
+      <View style={[styles.grow, large && { flexBasis: '100%' }]}>
         <Text style={featured ? styles.usedName : styles.name}>
           {quantity && quantity > 1 ? `${name} × ${quantity}` : name}
           {brand ? <Text style={styles.muted}> · {brand}</Text> : null}
@@ -834,6 +901,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.line,
   },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 14 },
+  largeTarget: { minWidth: 44, minHeight: 44 },
   center: { alignItems: 'center', justifyContent: 'center' },
   close: {
     textAlign: 'center',
@@ -897,7 +965,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     flexDirection: 'row',
     alignItems: 'center',
-    height: 44,
+    minHeight: 44,
     borderRadius: 22,
     backgroundColor: colors.background,
   },

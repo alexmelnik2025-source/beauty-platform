@@ -13,7 +13,7 @@ export function validGtin(code: string) {
 
 // A UPC-A can be scanned as a zero-prefixed EAN-13. Keep the catalogue spelling
 // for the offer so the A07 variant key and its LOTs stay the same.
-function gtinCodes(code: string) {
+export function gtinCodes(code: string) {
   const padded = code.padStart(14, '0');
   return [8, 12, 13, 14]
     .filter((n) => /^0*$/.test(padded.slice(0, -n)))
@@ -30,6 +30,24 @@ export async function eanCards(tx: Tx, code: string) {
     ...c,
     matchedEan: c.variantCodes.find((v) => codes.includes(v)) ?? c.ean!,
   }));
+}
+
+/** The card of each code of a list, whatever zeros the code starts with (see `eanCards`). */
+export async function cardIdsByEan(db: Tx, eans: (string | null)[]) {
+  const codes = [...new Set(eans.flatMap((ean) => (ean ? gtinCodes(ean) : [])))];
+  const select = { id: true, ean: true, variantCodes: true };
+  const [own, variants] = await Promise.all([
+    db.catalogProduct.findMany({ where: { ean: { in: codes } }, select }),
+    db.catalogProduct.findMany({ where: { variantCodes: { hasSome: codes } }, select }),
+  ]);
+  const byCode = new Map<string, string>();
+  for (const card of [...variants, ...own])
+    for (const code of [...card.variantCodes, ...(card.ean ? [card.ean] : [])])
+      byCode.set(code, card.id);
+  return (ean: string | null) => {
+    const code = ean && gtinCodes(ean).find((c) => byCode.has(c));
+    return (code && byCode.get(code)) || null;
+  };
 }
 
 interface Identity {

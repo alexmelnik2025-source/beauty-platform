@@ -5,6 +5,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openDay } from './mobile-app';
 import { refreshCalendarDay } from './calendar-day-navigation';
 
 const preview = useAuditPreview();
@@ -16,11 +17,12 @@ for (const width of [320, 390]) {
     test.beforeEach(async ({ page }) => {
       await page.clock.setFixedTime(new Date(today + 'T10:00:00+01:00'));
       await installAuditSession(page, 'owner');
-      await page.route('**/notifications/unread-count', (r) => r.fulfill({ json: { unread: 8 } }));
+      await page.route('**/notifications/unread-count*', (r) => r.fulfill({ json: { unread: 8 } }));
       await page.route('**' + auditBase + '/waitlist?*', (r) => r.fulfill({ json: { items: [] } }));
-      await page.goto(preview());
+      await openDay(page, () => page.goto(preview()));
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-      await expect(page.getByTestId('calendar-date')).toBeVisible();
+      // The day's own line under the date moves the week down when it arrives.
+      await expect(page.getByText('0 wizyt', { exact: true })).toBeVisible();
     });
     test('month opens above the day without moving the week and closes on selection, backdrop, swipe or close', async ({
       page,
@@ -99,6 +101,9 @@ for (const width of [320, 390]) {
         customer: { id: 'client', name: 'Jan' },
         service: { name: 'Strzyżenie' },
       };
+      await page.getByTestId('calendar-summary-action').click();
+      await expect(page.getByRole('button', { name: '0 · wolne okna' })).toBeVisible();
+      // Only now: the first read of the day may still be on its way when the calendar shows.
       await page.route('**' + auditBase + '/calendar?*', (route) =>
         route.fulfill({
           json: {
@@ -136,10 +141,7 @@ for (const width of [320, 390]) {
           },
         }),
       );
-      await page.getByTestId('calendar-summary-action').click();
-      await expect(page.getByRole('group', { name: 'Wizyty (0)' })).toBeVisible();
       await refreshCalendarDay(page);
-      await expect(page.getByRole('group', { name: 'Wizyty (2)' })).toBeVisible();
       await expect(page.getByRole('group', { name: 'Klienci (1)' })).toBeVisible();
       await expect(page.getByText('Przyszło 1 z 2 · zarobione ~125,00 zł')).toBeVisible();
       const forecast = page.getByText('~215,00 zł', { exact: true });

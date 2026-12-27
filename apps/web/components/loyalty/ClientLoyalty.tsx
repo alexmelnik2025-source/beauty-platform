@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSession } from '@/components/Session';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
-import { api } from '@/lib/api';
+import { useSubmitLock } from '@/lib/submit-lock';
+import { api, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { LoyaltyAccount, LoyaltyProgram } from '@/lib/types';
@@ -13,7 +14,7 @@ import type { LoyaltyAccount, LoyaltyProgram } from '@/lib/types';
 export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId: string }) {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
-  const currency = useSession().location.currency;
+  const { currency, timezone } = useSession().location;
   const org = `/v1/organizations/${orgId}`;
   const [account, setAccount] = useState<LoyaltyAccount | null>(null);
   const [program, setProgram] = useState<LoyaltyProgram | null>(null);
@@ -27,7 +28,8 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
   const errorAt = (where: string) => (actionError?.where === where ? actionError.text : undefined);
   const errorId = (where: string) => `bonus-${customerId}-${where.replace(':', '-')}-error`;
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { busy, lock, unlock } = useSubmitLock();
+  const retry = useRef<{ request: string; key: string } | null>(null);
   const [adjust, setAdjust] = useState({ points: '', reason: '' });
   /**
    * Task 692 (owner's rule: errors at the field): a missing, zero or too big number and a too
@@ -51,7 +53,7 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
   }, [load, t]);
 
   async function run(where: string, action: () => Promise<string | void>) {
-    setBusy(true);
+    if (!lock()) return;
     setError('');
     setActionError(null);
     setMessage('');
@@ -62,7 +64,7 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
     } catch (err) {
       setActionError({ where, text: errorText(t, err) });
     } finally {
-      setBusy(false);
+      unlock();
     }
   }
 
@@ -77,9 +79,12 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
 
   const money = (amount: number) => formatPrice(Math.round(amount * 100), 'PLN', tag);
   const date = (iso: string) =>
-    new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short', year: 'numeric' }).format(
-      new Date(iso),
-    );
+    new Intl.DateTimeFormat(tag, {
+      timeZone: timezone,
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).format(new Date(iso));
 
   function saveAdjust(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -103,10 +108,12 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
       return;
     }
     void run('adjust', async () => {
-      await api(`${org}/loyalty/accounts/${customerId}/adjustments`, {
-        method: 'POST',
-        body: { points: points / 100, reason: adjust.reason.trim() },
-      });
+      const path = `${org}/loyalty/accounts/${customerId}/adjustments`;
+      const body = { points: points / 100, reason: adjust.reason.trim() };
+      const request = JSON.stringify([path, body]);
+      if (retry.current?.request !== request) retry.current = { request, key: newIdempotencyKey() };
+      await api(path, { method: 'POST', body, idempotencyKey: retry.current.key });
+      retry.current = null;
       setAdjust({ points: '', reason: '' });
       return t.actions.saved;
     });
@@ -212,11 +219,9 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
           <label className="field" style={{ flex: '0 1 140px' }}>
             <span>{t.loyalty.adjustPoints}</span>
             <input
-              type="number"
+              type="text"
               required
-              step="0.01"
-              min={-1000}
-              max={1000}
+              disabled={busy}
               name="points"
               value={adjust.points}
               aria-invalid={adjustProblems.points ? true : undefined}
@@ -237,6 +242,7 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
               minLength={3}
               maxLength={500}
               name="reason"
+              disabled={busy}
               value={adjust.reason}
               aria-invalid={adjustProblems.reason ? true : undefined}
               aria-describedby={

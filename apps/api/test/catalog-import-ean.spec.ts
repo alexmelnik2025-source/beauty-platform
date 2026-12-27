@@ -276,7 +276,13 @@ it('checks edits again after the Base read and keeps them on reimport, still upd
   await importBase().expect(200);
   expect(await ctx.prisma.product.findMany()).toMatchObject([{ ...manual, stockQuantity: 1 }]);
   product.name = 'Clay 250 ml';
-  await importBase().expect(409);
+  const refused = await importBase().expect(200);
+  expect(refused.body).toMatchObject({
+    created: 0,
+    updated: 0,
+    skipped: [{ reason: 'CATALOG_REVIEW' }],
+  });
+  expect(await ctx.prisma.product.findMany()).toMatchObject([{ ...manual, stockQuantity: 1 }]);
   expect(await queue()).toEqual([{ status: 'pending', reason: 'volume', ean: item.ean }]);
 });
 
@@ -369,6 +375,8 @@ async function baseSync() {
   async function sync(stock: number | null, price = 90) {
     // Simulate the next sync interval without sleeping.
     await ctx.prisma.shopIntegration.updateMany({ data: { lastSyncAt: null } });
+    // A real deletion is absent both from the list and from a lookup by id.
+    if (stock === null) vi.mocked(api.productsData).mockResolvedValueOnce([]);
     list.mockResolvedValueOnce(
       stock === null ? [] : [{ ...product, prices: { '2': price }, stock: { bl_1: stock } }],
     );

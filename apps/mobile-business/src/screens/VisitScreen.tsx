@@ -1,12 +1,16 @@
+import { PaymentNote } from './PaymentNote';
 import { VisitCheckout } from './VisitCheckout';
+import { currencySign } from '../money';
 import { CANCEL_WINDOW_MS, cancelRequiresOwner } from '../visitCancelRule';
 import { visitPrimaryAction, visitBadge } from './visitPrimaryAction';
 import { VisitActionLayout } from './VisitActionLayout';
 import { type ReactNode, memo, useCallback, useEffect, useRef, useState } from 'react';
 import { RebookOfferSection } from './RebookOfferSection';
-import { ProductSalesSection } from './ProductSalesSection';
+import { invalidateSaleStock, ProductSalesSection } from './ProductSalesSection';
 import { ToHandSection } from './ToHandSection';
-import { VisitVoucherSection } from './VisitVoucherSection';
+import { invalidateVisitVoucherPayments, VisitVoucherSection } from './VisitVoucherSection';
+import { CardLine, VisitClientCard, VisitCorrectionDialog } from './VisitCards';
+import { settleVisit, VisitAmountChanged, visitMoney } from '../checkout';
 import {
   AppState,
   BackHandler,
@@ -16,6 +20,7 @@ import {
   Text,
   TextInput,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import {
   ApiError,
@@ -24,10 +29,11 @@ import {
   type Locale,
   type VisitPhotoList,
 } from '../api';
-import { addDays, dayTitle, formatPrice, timeIn, todayIn, visitActions } from '../day';
+import { addDays, dayTitle, timeIn, todayIn } from '../day';
 import { errorText } from '../errors';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
+import { voucherRefusal } from '../vouchers';
 import {
   cancelReason,
   createProblem,
@@ -37,7 +43,12 @@ import {
   presetFromVisit,
 } from '../newVisit';
 import { wishLines } from '../wishes';
+import { promoLine } from '../promoCodes';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { boughtBefore } from '../counterSale';
+import { saleStyles } from './CounterProductList';
+import { CounterSaleScreen, SaleLine } from './CounterSaleScreen';
+import { counterSaleWords } from './counterSaleWords';
 import { ClientScreen } from './ClientScreen';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { PendingVisitWrites, VisitCouponsSection } from './VisitCouponsSection';
@@ -60,6 +71,10 @@ type VisitProps = {
   id: string;
   timeZone: string;
   canChange: boolean;
+  /** A colleague's visit: who, when and for what — nothing else is asked from the server. */
+  lookOnly?: boolean;
+  /** The specialist who is signed in: they sell products to the clients of their own visits. */
+  ownStaffId?: string | null;
   onBack: () => void;
   onChanged: () => void;
   /** Task 223: "Umów ponownie" — absent when this person may not add visits. */
@@ -97,14 +112,18 @@ export function atVisitStart(start: number, refresh: () => void) {
 
 function VisitCard(props: VisitProps & { draftKey: string }) {
   const { api, t, salon, id, onBack, draftKey } = props;
+  // As it was opened: a refresh of the calendar must not start reads the server refuses.
+  const [lookOnly] = useState(!!props.lookOnly);
   const [visit, setVisit] = useState<AppointmentDetail | null>(null);
   /** Task 80b: the client's example photos ("Pokaż, co chcesz"). */
   const [photos, setPhotos] = useState<VisitPhotoList | null>(null);
   const [photoFailure, setPhotoFailure] = useState<{ cause: unknown } | null>(null);
   const [photoAttempt, setPhotoAttempt] = useState(0);
-  const [actionError, setActionError] = useState<{ action: VisitAction; message: string } | null>(
-    null,
-  );
+  const [actionError, setActionError] = useState<{
+    action: VisitAction;
+    message: string;
+    voucher?: boolean;
+  } | null>(null);
   const locked = useRef<PendingAction>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
   const busy = pendingAction !== null;
@@ -113,10 +132,24 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const [usedProductsCard, setUsedProductsCard] = useState<ReactNode>(null);
   const [salesKey, setSalesKey] = useState(0);
   const [soldTotal, setSoldTotal] = useState<number>();
+  const [voucherTotal, setVoucherTotal] = useState<number>();
+  /** The sums on the screen are old: read the products and vouchers again. */
+  const refreshSums = useCallback(() => {
+    invalidateSaleStock(salon, true);
+    invalidateVisitVoucherPayments(salon);
+    setSoldTotal(undefined);
+    setVoucherTotal(undefined);
+    setSalesKey((key) => key + 1);
+  }, [salon]);
+  const productsGrosze = soldTotal ?? visit?.productsGrosze;
   const [checkout, setCheckout] = useState(false);
   const [clientOpen, setClientOpen] = useState(false);
-  /** Task 227: how the client paid, chosen before "Opłacono". */
-  const [method, setMethod] = useState<PaymentMethod | null>(null);
+  const [selling, setSelling] = useState(false);
+  const [bought, setBought] = useState<ReturnType<typeof boughtBefore>>([]);
+  /** "Zmień": the rare corrections of a visit that took place. */
+  const [correcting, setCorrecting] = useState(false);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const shownEditor = useRef<'move' | 'cancel' | null>(null);
   /** Task 229: the tip field, as typed. */
   const [tipText, setTipText, clearTip] = useFormDraft<string | null>(`${draftKey}.tip`, null);
   // Move / cancel (task 17b).
@@ -150,6 +183,10 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const clearReason = useClearFormDraft(`${draftKey}.cancelReason`);
   const [reasonSubmitted, setReasonSubmitted] = useState(false);
   const badReason = reasonSubmitted && !cancelReason(reason);
+  const [correction, setCorrection] = useState<{
+    visit: AppointmentDetail;
+    action: 'no_show' | 'unpay';
+  } | null>(null);
   const [askCancel, setAskCancel] = useState(false);
   const [notice, setNotice] = useState('');
   const { orgId, locationId } = salon;
@@ -165,7 +202,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         if (signal.aborted) return;
         const detail = await api.appointment(orgId, locationId, id);
         if (!signal.aborted) {
-          setSoldTotal(undefined);
+          if (afterConflict) refreshSums();
           setVisit(detail);
           setLoadFailure(null);
           if (afterConflict) setNotice(t.visit.conflict);
@@ -174,7 +211,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         if (!signal.aborted) setLoadFailure({ cause, afterConflict });
       }
     },
-    [api, salon, orgId, locationId, id, t.visit.conflict],
+    [api, salon, orgId, locationId, id, refreshSums, t.visit.conflict],
   );
 
   useEffect(() => {
@@ -224,6 +261,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   }, [quoteOpen, api, orgId, locationId, id]);
 
   useEffect(() => {
+    if (lookOnly) return;
     const controller = new AbortController();
     const { signal } = controller;
     api.visitPhotos(orgId, locationId, id).then(
@@ -235,17 +273,34 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       },
     );
     return () => controller.abort();
-  }, [api, orgId, locationId, id, photoAttempt]);
+  }, [api, orgId, locationId, id, photoAttempt, lookOnly]);
+
+  const customerId = visit?.customer?.id;
+  useEffect(() => {
+    if (!customerId || lookOnly) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function read(client: string) {
+      try {
+        const { products } = await api.customer(orgId, client, signal);
+        if (!signal.aborted) setBought(boughtBefore(products, id, props.timeZone, props.locale));
+      } catch {
+        // Only a hint for the sale: whoever may not see the client gets the card without it.
+      }
+    }
+    void read(customerId);
+    return () => controller.abort();
+  }, [api, orgId, customerId, id, lookOnly, props.timeZone, props.locale]);
 
   // Android "back" closes the card instead of the app (the client card handles it itself).
   useEffect(() => {
-    if (clientOpen || checkout) return;
+    if (clientOpen || checkout || selling) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!isDraftSave(locked.current)) onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, clientOpen, checkout]);
+  }, [onBack, clientOpen, checkout, selling]);
 
   async function run(
     name: VisitAction,
@@ -263,6 +318,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       const updated = await pendingVisitWrites.track(salon, id, action(visit));
       onSaved?.();
       if (signal.aborted) return false;
+      setCorrection(null);
       setVisit(updated);
       props.onChanged();
       return true;
@@ -270,6 +326,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       if (signal.aborted) return false;
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         setCheckout(false);
+        setCorrection(null);
         await loadDetail(signal, true);
       } else if (
         name === 'cancel' &&
@@ -278,7 +335,14 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         e.code === 'CANCEL_TOO_LATE'
       ) {
         setActionError({ action: name, message: t.visit.cancelTooLate });
-      } else if (name === 'payment' && e instanceof ApiError && e.code === 'LOYALTY_NOT_ENOUGH') {
+      } else if (e instanceof VisitAmountChanged) {
+        refreshSums();
+        setActionError({ action: name, message: t.checkout.changed });
+      } else if (e instanceof ApiError && e.code === 'HAS_PRODUCT_SALES') {
+        setActionError({ action: name, message: t.visit.soldFirst });
+      } else if (name === 'settle' && voucherRefusal(e, t)) {
+        setActionError({ action: name, message: voucherRefusal(e, t), voucher: true });
+      } else if (name === 'settle' && e instanceof ApiError && e.code === 'LOYALTY_NOT_ENOUGH') {
         setActionError({ action: name, message: bonusErrorText(e, t) ?? errorText(e, t) });
         await loadDetail(signal);
       } else {
@@ -366,35 +430,92 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     );
   }
 
-  const primary = visitPrimaryAction(visit, props.canChange);
+  const maySell =
+    props.canChange &&
+    !!visit.customer &&
+    (visit.status === 'confirmed' || visit.status === 'completed') &&
+    todayIn(props.timeZone, new Date(visit.start)) === todayIn(props.timeZone) &&
+    (salon.role !== 'staff' || (!!props.ownStaffId && visit.staff?.id === props.ownStaffId));
+  if (selling && visit.customer)
+    return (
+      <CounterSaleScreen
+        api={api}
+        t={t}
+        locale={props.locale}
+        salon={salon}
+        timeZone={props.timeZone}
+        mayFindClients={false}
+        buyer={{
+          kind: 'visit',
+          appointmentId: visit.id,
+          name: visit.customer.name,
+          staffName: visit.staff?.displayName ?? '',
+          staffId: visit.staff?.id,
+          onBill: visit.status === 'completed' && !visit.paidAt && !visit.checkoutMethod,
+        }}
+        onBack={() => {
+          setSelling(false);
+          refreshSums();
+          const signal = scope.current?.signal;
+          if (signal) void loadDetail(signal);
+          props.onChanged();
+        }}
+      />
+    );
+
+  const primary = visitPrimaryAction(visit, props.canChange, now);
   const wishes = wishLines(visit.wishes, v);
-  const actions = visitActions(visit, props.canChange);
   const auto = !!visit.autoCompletedAt;
   const mayCorrect = !auto || salon.role !== 'staff';
-  if (checkout && actions.pay)
+  const settles = primary === 'payment';
+  const setStatus = (status: 'completed' | 'no_show') =>
+    run(status === 'completed' ? 'arrival' : 'status', (a) =>
+      api.setStatus(salon.orgId, salon.locationId, a.id, a.version, status),
+    );
+  const checkoutError =
+    actionError?.action === 'settle' || actionError?.action === 'arrival'
+      ? actionError.message
+      : undefined;
+  if (checkout && settles)
     return (
       <VisitCheckout
         api={api}
         t={t}
         locale={props.locale}
         salon={salon}
-        visit={soldTotal === undefined ? visit : { ...visit, productsGrosze: soldTotal }}
+        visit={{
+          ...visit,
+          productsGrosze,
+          voucherGrosze: voucherTotal ?? visit.voucherGrosze,
+        }}
+        mayTip={mayCorrect}
+        sumsKey={salesKey}
+        onProducts={setSoldTotal}
+        onVouchers={setVoucherTotal}
+        onCame={() => void setStatus('completed')}
         busy={busy}
-        error={actionError?.action === 'settle' ? actionError.message : undefined}
+        error={actionError?.voucher ? undefined : checkoutError}
+        refusedVoucher={actionError?.voucher ? checkoutError : undefined}
         onClose={() => {
           setCheckout(false);
           setActionError(null);
         }}
-        onPay={(input) =>
+        onPay={(settlement) => {
+          const signal = scope.current?.signal;
           void run(
             'settle',
-            (a) => api.checkout(orgId, locationId, a.id, a.version, input),
+            (a) =>
+              settleVisit(api, orgId, locationId, a, settlement, (saved) => {
+                if (signal?.aborted) return;
+                setVisit(saved);
+                props.onChanged();
+              }),
             () => {
               setCheckout(false);
               clearTip();
             },
-          )
-        }
+          );
+        }}
       />
     );
   const badPrice =
@@ -402,11 +523,6 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     (!Number.isSafeInteger(visit.priceGrosze) ||
       visit.priceGrosze < 0 ||
       visit.priceGrosze > 10_000_000);
-  const phone = visit.customer?.phone ?? null;
-  const setStatus = (status: 'completed' | 'no_show') =>
-    run(status === 'completed' ? 'arrival' : 'status', (a) =>
-      api.setStatus(salon.orgId, salon.locationId, a.id, a.version, status),
-    );
   const tipValue = parseTip(tipText ?? tipInput(visit.tipGrosze));
   const tipMessage =
     tipValue === null
@@ -419,50 +535,175 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     : actionError?.action === 'cancel'
       ? actionError.message
       : undefined;
-  const setPaid = (paid: boolean, method?: PaymentMethod | null, bonusGrosze?: number) =>
-    run(paid && !visit.paidAt && !bonusGrosze ? 'settle' : 'payment', (a) =>
-      api.setPaid(salon.orgId, salon.locationId, a.id, a.version, paid, method, bonusGrosze),
+  const setPaid = (paid: boolean, method?: PaymentMethod | null) =>
+    run('payment', (a) =>
+      api.setPaid(salon.orgId, salon.locationId, a.id, a.version, paid, method),
     );
+
+  // Task 229: the tip — only a note for the report and "Kasa dnia".
+  const tipField = () => (
+    <View style={{ gap: 6 }} testID="tip-field">
+      <Text style={styles.label}>{fill(v.tip, { currency: currencySign(salon.currency) })}</Text>
+      <TextInput
+        accessibilityLabel={fill(v.tip, { currency: currencySign(salon.currency) })}
+        accessibilityHint={tipMessage ?? v.tipHint}
+        aria-describedby="visit-tip-description"
+        aria-invalid={tipValue === null}
+        placeholder="0"
+        keyboardType="decimal-pad"
+        value={tipText ?? tipInput(visit.tipGrosze)}
+        onChangeText={(text) => {
+          setTipText(text);
+          setActionError(null);
+        }}
+        editable={!busy}
+        style={[styles.input, tipValue === null && styles.invalidInput]}
+      />
+      <View nativeID="visit-tip-description">
+        {tipMessage ? (
+          <ErrorText>{tipValue === null ? `! ${tipMessage}` : tipMessage}</ErrorText>
+        ) : (
+          <Text style={styles.muted}>{v.tipHint}</Text>
+        )}
+      </View>
+      <View style={styles.row}>
+        <Button
+          kind="secondary"
+          label={v.tipSave}
+          busy={busy}
+          disabled={tipValue === null || tipValue === visit.tipGrosze}
+          onPress={() => {
+            if (tipValue === null) return;
+            void run(
+              'tip',
+              (a) => api.setTip(salon.orgId, salon.locationId, a.id, a.version, tipValue),
+              clearTip,
+            );
+          }}
+        />
+      </View>
+    </View>
+  );
+
+  const short = (grosze: number) => visitMoney(grosze, salon.currency, props.locale, true);
+  const started = Date.parse(visit.start) <= now;
+  const completed = visit.status === 'completed';
+  const paid = completed && !!visit.paidAt;
+  const discount = visit.discountGrosze ?? 0;
+  const netGrosze = visit.priceGrosze === null ? null : visit.priceGrosze - discount;
+  // A payment made without the checkout can still be corrected in place, as before.
+  const paidPlainly = paid && !visit.checkoutMethod;
+  const mayEdit = props.canChange && completed && mayCorrect && (paid || auto);
+  const editing = mayEdit && correcting;
+  const bookAgain = visit.status !== 'confirmed' && !lookOnly && props.onBookAgain;
+
+  function askCorrection(action: 'no_show' | 'unpay') {
+    if (!visit || locked.current) return;
+    setActionError(null);
+    // The server keeps sold products: they have to be taken off by hand first.
+    if (action === 'no_show' && (productsGrosze ?? 0) > 0)
+      setActionError({ action: 'status', message: v.soldFirst });
+    else if (visit.paidAt) setCorrection({ visit, action });
+    else void setStatus('no_show');
+  }
+  function correctionText() {
+    // A tip saved apart from the checkout stays on the visit.
+    const tip = visit!.checkoutMethod ? visit!.tipGrosze : 0;
+    if (netGrosze === null || productsGrosze === undefined)
+      return tip > 0 ? v.reverseWithTip : v.reversePayment;
+    const words = { amount: short(netGrosze + productsGrosze), tip: short(tip) };
+    const bonus = visit!.paidBonusGrosze ?? 0;
+    return (
+      fill(tip > 0 ? v.payTipReversed : v.payReversed, words) +
+      (bonus > 0 ? ' ' + fill(v.bonusReturned, { amount: short(bonus) }) : '')
+    );
+  }
+  const openEditor = (next: 'move' | 'cancel') => {
+    setActionError(null);
+    if (next === 'move') setTimes(null);
+    setReasonSubmitted(false);
+    setAskCancel(false);
+    shownEditor.current = null;
+    setEditor(next);
+  };
+  const cancelButton = (
+    <Button kind="link" label={v.cancel} disabled={busy} onPress={() => openEditor('cancel')} />
+  );
+  const moveButton = (kind: 'primary' | 'secondary') => (
+    <Button kind={kind} label={v.move} disabled={busy} onPress={() => openEditor('move')} />
+  );
+  const approveButton = (kind: 'primary' | 'secondary') => (
+    <Button
+      kind={kind}
+      label={v.approve}
+      busy={busy}
+      onPress={() =>
+        void run('approve', (a) => api.approve(salon.orgId, salon.locationId, a.id, a.version))
+      }
+    />
+  );
+  const upcoming = primary === 'upcoming';
+  const arrivalButton = (kind: 'primary' | 'secondary') => (
+    <Button
+      kind={kind}
+      label={v.markCame}
+      busy={busy}
+      onPress={() => void setStatus('completed')}
+    />
+  );
+  // The editor takes over the lower part, so its own buttons are the only ones to press.
+  const footer = mode ? null : upcoming ? (
+    visit.awaitingApproval ? (
+      approveButton('primary')
+    ) : canMove ? (
+      <View style={styles.footerRow}>
+        <View style={styles.footerMain}>{moveButton('primary')}</View>
+        <View style={{ flexShrink: 1, justifyContent: 'center' }}>{cancelButton}</View>
+      </View>
+    ) : (
+      cancelButton
+    )
+  ) : primary === 'arrival' ? (
+    arrivalButton('primary')
+  ) : settles ? (
+    <Button
+      label={t.checkout.settle}
+      disabled={busy}
+      onPress={() => {
+        setActionError(null);
+        setCheckout(true);
+      }}
+    />
+  ) : null;
 
   return (
     <VisitActionLayout
+      scrollRef={scroll}
       contentStyle={styles.screen}
-      error={primary === 'arrival' ? inlineError('arrival') : inlineError('settle')}
-      action={
-        primary === 'arrival' ? (
-          <Button
-            label={v.clientHere}
-            disabled={!actions.came}
-            busy={busy}
-            onPress={() => void setStatus('completed')}
-          />
-        ) : primary === 'payment' ? (
-          <View style={{ flexDirection: 'row', gap: 6 }}>
-            {!auto && !visit.paidBonusGrosze ? (
-              <View style={{ flex: 1 }}>
-                <Button
-                  kind="secondary"
-                  label={v.markPaid}
-                  busy={busy}
-                  onPress={() => void setPaid(true, method ?? undefined)}
-                />
-              </View>
-            ) : null}
-            <View style={{ flex: 1 }}>
-              <Button
-                label={t.checkout.settle}
-                disabled={busy}
-                onPress={() => {
-                  setActionError(null);
-                  setCheckout(true);
-                }}
-              />
-            </View>
-          </View>
+      error={
+        upcoming ? (
+          inlineError('approve')
+        ) : checkoutError ? (
+          <ErrorText>{checkoutError}</ErrorText>
         ) : null
       }
+      action={footer}
     >
-      <View style={styles.row}>{back}</View>
+      <View style={[styles.row, { justifyContent: 'space-between' }]}>
+        {back}
+        {mayEdit ? (
+          <Button
+            kind="link"
+            label={v.edit}
+            expanded={editing}
+            disabled={busy}
+            onPress={() => {
+              setActionError(null);
+              setCorrecting(!editing);
+            }}
+          />
+        ) : null}
+      </View>
       <VisitHeader
         inProgress={inProgress}
         visit={visit}
@@ -470,132 +711,164 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         checkout={t.checkout}
         timeZone={props.timeZone}
         locale={props.locale}
-      />
+      >
+        {visit.autoCompletedAt ? (
+          <View style={{ gap: 4 }}>
+            <Text style={styles.muted}>
+              {t.checkout.auto} · {timeIn(visit.autoCompletedAt, props.timeZone)}
+            </Text>
+            {mayCorrect &&
+              visit.history?.map(({ actorName, at, data }, index) => {
+                if (
+                  !actorName ||
+                  !data ||
+                  typeof data !== 'object' ||
+                  !('from' in data) ||
+                  !('to' in data)
+                )
+                  return null;
+                const { from, to } = data;
+                if (
+                  (from !== 'completed' && from !== 'no_show') ||
+                  (to !== 'completed' && to !== 'no_show' && to !== 'cancelled')
+                )
+                  return null;
+                return (
+                  <Text key={index} style={styles.muted}>
+                    {actorName} · {timeIn(at, props.timeZone)} · {v.status[from]} → {v.status[to]}
+                  </Text>
+                );
+              })}
+          </View>
+        ) : null}
+      </VisitHeader>
 
       {detailError}
-      {visit.autoCompletedAt ? (
-        <View style={{ gap: 4 }}>
-          <Text style={styles.muted}>
-            {t.checkout.auto} · {timeIn(visit.autoCompletedAt, props.timeZone)}
-          </Text>
-          {mayCorrect &&
-            visit.history?.map(({ actorName, at, data }, index) => {
-              if (
-                !actorName ||
-                !data ||
-                typeof data !== 'object' ||
-                !('from' in data) ||
-                !('to' in data)
-              )
-                return null;
-              const { from, to } = data;
-              if (
-                (from !== 'completed' && from !== 'no_show') ||
-                (to !== 'completed' && to !== 'no_show' && to !== 'cancelled')
-              )
-                return null;
-              return (
-                <Text key={index} style={styles.muted}>
-                  {actorName} · {timeIn(at, props.timeZone)} · {v.status[from]} → {v.status[to]}
-                </Text>
-              );
-            })}
-        </View>
-      ) : null}
-      {auto &&
-      mayCorrect &&
-      props.canChange &&
-      (visit.status === 'completed' || visit.status === 'no_show') ? (
-        <Button
-          kind="link"
-          label={visit.status === 'completed' ? v.markNoShow : v.markCame}
-          busy={busy}
-          onPress={() => void setStatus(visit.status === 'completed' ? 'no_show' : 'completed')}
-        />
-      ) : null}
-      {(visit.paidBonusGrosze ?? 0) > 0 ? (
-        <Text style={styles.section}>
-          {v.paymentMethods.bonusy}{' '}
-          {formatPrice(visit.paidBonusGrosze!, salon.currency, props.locale)}
+      {notice ? (
+        <Text accessibilityLiveRegion="polite" style={styles.notice}>
+          {notice}
         </Text>
       ) : null}
-      {visit.checkoutServices?.map((item) => (
-        <Text key={item.id} style={styles.muted}>
-          {item.name} · {formatPrice(item.priceGrosze, salon.currency, props.locale)}
-        </Text>
-      ))}
-      {visit.tipPaidOut ? (
-        <Text style={styles.muted}>
-          {t.checkout.paidTips} · {visit.staff.displayName}{' '}
-          {formatPrice(visit.tipGrosze, salon.currency, props.locale)}
-        </Text>
-      ) : null}
-
-      <Card>
-        <Text style={styles.section}>{v.client}</Text>
-        <Text style={styles.name}>{visit.customer?.name ?? t.day.walkIn}</Text>
-        {phone ? (
-          <View style={styles.row}>
-            <Button
-              kind="secondary"
-              label={`${v.call} ${phone}`}
-              onPress={() => void Linking.openURL(`tel:${phone}`)}
-            />
-            <Button
-              kind="secondary"
-              label={v.sms}
-              onPress={() => void Linking.openURL(`sms:${phone}`)}
-            />
-          </View>
-        ) : visit.customer && !visit.customer.email ? (
-          <Text style={styles.muted}>{v.contactsHidden}</Text>
-        ) : null}
-        {visit.customer?.email ? <Text style={styles.muted}>{visit.customer.email}</Text> : null}
-        {visit.customer ? (
-          <View style={styles.row}>
-            <Button kind="link" label={t.clients.card} onPress={() => setClientOpen(true)} />
-            {props.onBookAgain && visit.staff && mayBookAgain(visit, true) ? (
-              <Button
-                kind="link"
-                label={v.bookAgain}
-                disabled={savingDraft}
-                onPress={() => {
-                  const preset = presetFromVisit(visit, todayIn(props.timeZone));
-                  if (preset) props.onBookAgain?.(preset);
-                }}
+      {editing ? (
+        <Card>
+          <View style={{ gap: 10 }} testID="visit-edit">
+            {paidPlainly ? (
+              // Task 227: on a paid visit a tap changes only how it was paid.
+              <PaymentMethodPicker
+                t={t}
+                value={visit.paymentMethod}
+                onChange={(next) => void setPaid(true, next)}
+                disabled={busy}
               />
             ) : null}
+            {paidPlainly && !auto ? tipField() : null}
+            {auto ? (
+              <Button
+                kind="secondary"
+                label={v.markNoShow}
+                busy={busy}
+                onPress={() => askCorrection('no_show')}
+              />
+            ) : null}
+            {paid ? (
+              <Button
+                kind="secondary"
+                label={v.unmarkPaid}
+                busy={busy}
+                onPress={() => askCorrection('unpay')}
+              />
+            ) : null}
+            {correction ? null : inlineError('status')}
+            {correction ? null : inlineError('payment')}
           </View>
-        ) : null}
-      </Card>
+        </Card>
+      ) : null}
+      {correction && correction.visit === visit ? (
+        <VisitCorrectionDialog
+          title={correction.action === 'no_show' ? v.paidNoShowAsk : v.unpayAsk}
+          text={correctionText()}
+          no={v.keepPayment}
+          yes={correction.action === 'no_show' ? v.missedYes : v.unpayYes}
+          busy={busy}
+          error={
+            actionError?.action === 'status' || actionError?.action === 'payment'
+              ? // The offline banner is behind this window, so the reason is said here too.
+                actionError.message || t.error.network
+              : undefined
+          }
+          onNo={() => {
+            setCorrection(null);
+            setActionError(null);
+          }}
+          onYes={() =>
+            void (correction.action === 'no_show' ? setStatus('no_show') : setPaid(false))
+          }
+        />
+      ) : null}
+      {auto && mayCorrect && props.canChange && visit.status === 'no_show' ? (
+        <>
+          {inlineError('arrival')}
+          <Button
+            kind="link"
+            label={v.markCame}
+            busy={busy}
+            onPress={() => void setStatus('completed')}
+          />
+        </>
+      ) : null}
+
+      <VisitClientCard
+        customer={visit.customer}
+        t={t}
+        onOpen={lookOnly ? undefined : () => setClientOpen(true)}
+      />
+
+      {maySell && !mode && !editing ? (
+        <Button
+          label={counterSaleWords[props.locale].sellProduct}
+          disabled={busy}
+          onPress={() => setSelling(true)}
+        />
+      ) : null}
+      {bought.length > 0 ? (
+        <View testID="bought-before" style={{ gap: 8 }}>
+          <Text role="heading" style={saleStyles.section}>
+            {counterSaleWords[props.locale].boughtBefore}
+          </Text>
+          <Card>
+            {bought.slice(0, 3).map(({ name, date }, index) => (
+              <SaleLine key={index} first={index === 0} label={name} value={date} />
+            ))}
+          </Card>
+        </View>
+      ) : null}
 
       <Card>
-        <Text style={styles.section}>{v.service}</Text>
-        <Text style={styles.value}>
-          {visit.service.name}
-          <Text style={styles.muted}>
-            {' '}
-            · {visit.durationMinutes} {v.minutes}
-          </Text>
+        <View style={styles.service}>
+          <Text style={[styles.section, styles.serviceName]}>{visit.service.name}</Text>
+          {netGrosze === null ? null : badPrice ? (
+            <View style={styles.invalidPrice}>
+              <ErrorText>! {t.loyalty.problem.cost}</ErrorText>
+            </View>
+          ) : (
+            <Text style={styles.section}>{short(netGrosze)}</Text>
+          )}
+        </View>
+        <Text style={styles.muted}>
+          {visit.durationMinutes} {v.minutes} · {visit.staff?.displayName ?? t.day.unassigned}
         </Text>
-
-        <Text style={styles.label}>{v.staff}</Text>
-        <Text style={styles.value}>{visit.staff?.displayName ?? t.day.unassigned}</Text>
-
-        {visit.priceGrosze !== null ? (
-          <>
-            <Text style={styles.label}>{v.price}</Text>
-            {badPrice ? (
-              <View style={styles.invalidPrice}>
-                <ErrorText>! {t.loyalty.problem.cost}</ErrorText>
-              </View>
-            ) : (
-              <Text style={styles.value}>
-                {formatPrice(visit.priceGrosze, salon.currency, props.locale)}
-              </Text>
-            )}
-          </>
+        {visit.promoCode ? (
+          <Text style={styles.muted}>{promoLine(visit.promoCode, props.locale)}</Text>
+        ) : discount > 0 ? (
+          <Text style={styles.muted}>
+            {t.checkout.discount}: −{short(discount)}
+          </Text>
         ) : null}
+        {visit.checkoutServices?.map((item) => (
+          <Text key={item.id} style={styles.muted}>
+            {item.name} · {short(item.priceGrosze)}
+          </Text>
+        ))}
 
         {visit.note ? (
           <View style={styles.visitNote}>
@@ -604,31 +877,55 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           </View>
         ) : null}
 
+        {completed && (visit.paymentNote || (paid && props.canChange && mayCorrect)) ? (
+          <View style={{ gap: 4 }}>
+            {visit.paymentNote ? <Text style={styles.label}>{t.checkout.noteTitle}</Text> : null}
+            <PaymentNote
+              t={t}
+              note={visit.paymentNote ?? ''}
+              about={visit.time + ' ' + (visit.customer?.name ?? t.day.walkIn)}
+              save={
+                props.canChange && (mayCorrect || !paid)
+                  ? async (note) => {
+                      const next = await api.setPaymentNote(orgId, locationId, id, note);
+                      // Nothing else of the open card may move with it.
+                      setVisit(
+                        (current) => current && { ...current, paymentNote: next.paymentNote },
+                      );
+                    }
+                  : undefined
+              }
+            />
+          </View>
+        ) : null}
+
         {/* Task 80: what the client asked for when booking (the server shows them by permission). */}
         {wishes.length > 0 || visit.wishes?.drinkName ? (
-          <>
-            <Text style={styles.label}>{v.wishes}</Text>
-            {visit.wishes?.drinkName ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                {visit.wishes.drinkPhotoUrl ? (
-                  <Image
-                    accessible={false}
-                    source={{ uri: api.absoluteUrl(visit.wishes.drinkPhotoUrl) }}
-                    style={{ width: 32, height: 32, borderRadius: 4 }}
-                  />
-                ) : null}
-                <Text style={[styles.value, { flexShrink: 1 }]}>
-                  {visit.wishes.drinkPhotoUrl ? '' : '☕ '}
-                  {visit.wishes.drinkName}
+          <CardLine>
+            <View style={styles.wishes}>
+              <Text style={styles.wish}>{v.wish}:</Text>
+              {visit.wishes?.drinkName ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+                  {visit.wishes.drinkPhotoUrl ? (
+                    <Image
+                      accessible={false}
+                      source={{ uri: api.absoluteUrl(visit.wishes.drinkPhotoUrl) }}
+                      style={{ width: 32, height: 32, borderRadius: 4 }}
+                    />
+                  ) : null}
+                  <Text style={styles.wish}>
+                    {visit.wishes.drinkPhotoUrl ? '' : '☕ '}
+                    {visit.wishes.drinkName}
+                  </Text>
+                </View>
+              ) : null}
+              {wishes.map((line) => (
+                <Text key={line} style={styles.wish}>
+                  {line.replace(/^✍️ /u, '')}
                 </Text>
-              </View>
-            ) : null}
-            {wishes.map((line) => (
-              <Text key={line} style={styles.value}>
-                {line}
-              </Text>
-            ))}
-          </>
+              ))}
+            </View>
+          </CardLine>
         ) : null}
 
         {photoFailure || photos?.items.length ? (
@@ -659,41 +956,43 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
             </View>
           </>
         ) : null}
+
+        {completed && (productsGrosze ?? 0) > 0 ? (
+          <CardLine>
+            <View style={styles.service}>
+              <Text style={[styles.value, styles.serviceName]}>{t.products.title}</Text>
+              <Text style={styles.section}>{short(productsGrosze!)}</Text>
+            </View>
+          </CardLine>
+        ) : null}
+        {(completed && visit.tipGrosze > 0) || (visit.paidBonusGrosze ?? 0) > 0 ? (
+          <CardLine>
+            {(visit.paidBonusGrosze ?? 0) > 0 ? (
+              <Text style={styles.muted}>
+                {v.paymentMethods.bonusy}: {short(visit.paidBonusGrosze!)}
+              </Text>
+            ) : null}
+            {completed && visit.tipGrosze > 0 ? (
+              <Text style={styles.muted}>
+                {visit.tipPaidOut
+                  ? `${t.checkout.paidTips} · ${visit.staff.displayName} ${short(visit.tipGrosze)}`
+                  : fill(v.tipShown, { amount: short(visit.tipGrosze) })}
+              </Text>
+            ) : null}
+          </CardLine>
+        ) : null}
       </Card>
 
-      {usedProductsCard}
+      {!paid || editing ? usedProductsCard : null}
 
       {props.canChange && visit.awaitingApproval ? (
         <>
           <Text style={styles.muted}>{v.approveHint}</Text>
-          <Button
-            kind="secondary"
-            label={v.approve}
-            busy={busy}
-            onPress={() =>
-              void run('approve', (a) =>
-                api.approve(salon.orgId, salon.locationId, a.id, a.version),
-              )
-            }
-          />
+          {upcoming ? null : approveButton('secondary')}
         </>
       ) : null}
-      {inlineError('approve')}
-      {props.canChange && visit.status === 'confirmed' ? (
-        <>
-          <View style={styles.row}>
-            <Button
-              kind="secondary"
-              label={v.markNoShow}
-              disabled={busy || !actions.noShow}
-              onPress={() => void setStatus('no_show')}
-            />
-          </View>
-          {!actions.came && <Text style={styles.muted}>{v.attendanceFromStart}</Text>}
-        </>
-      ) : null}
-      {inlineError('status')}
-      {visit.status === 'no_show' && (
+      {upcoming ? null : inlineError('approve')}
+      {visit.status === 'no_show' && !lookOnly && (
         <RebookOfferSection api={api} orgId={orgId} locationId={locationId} id={id} t={t} />
       )}
       {mayCorrect && !visit.paidBonusGrosze && mayUseCoupons(visit, props.canChange) ? (
@@ -709,98 +1008,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           }}
         />
       ) : null}
-      {(actions.pay && !auto && !visit.paidBonusGrosze) || (actions.unpay && mayCorrect) ? (
-        <Card>
-          {actions.pay ? (
-            <View style={styles.sectionBody}>
-              <PaymentMethodPicker t={t} value={method} onChange={setMethod} disabled={busy} />
-              {(visit.availableBonusGrosze ?? 0) > 0 && (
-                <Button
-                  kind="secondary"
-                  label={fill(t.loyalty.payBonus, {
-                    amount: formatPrice(
-                      visit.availableBonusGrosze!,
-                      salon.currency ?? 'PLN',
-                      props.locale,
-                    ),
-                  })}
-                  busy={busy}
-                  onPress={() => void setPaid(true, method, visit.availableBonusGrosze)}
-                />
-              )}
-            </View>
-          ) : null}
-          {actions.unpay && !visit.checkoutMethod ? (
-            // Task 227: on a paid visit a tap changes only how it was paid.
-            <PaymentMethodPicker
-              t={t}
-              value={visit.paymentMethod}
-              onChange={(next) => void setPaid(true, next)}
-              disabled={busy}
-            />
-          ) : null}
-          {actions.unpay ? (
-            <Button
-              kind="secondary"
-              label={v.unmarkPaid}
-              busy={busy}
-              onPress={() => void setPaid(false)}
-            />
-          ) : null}
-        </Card>
-      ) : null}
-      {inlineError('payment')}
-      {!auto && !visit.checkoutMethod && props.canChange && visit.status === 'completed' ? (
-        // Task 229: the tip — only a note for the report and "Kasa dnia".
-        <View style={{ gap: 6 }} testID="tip-field">
-          <Text style={styles.label}>{fill(v.tip, { currency: salon.currency })}</Text>
-          <TextInput
-            accessibilityLabel={fill(v.tip, { currency: salon.currency })}
-            accessibilityHint={tipMessage ?? v.tipHint}
-            aria-describedby="visit-tip-description"
-            aria-invalid={tipValue === null}
-            placeholder="0"
-            keyboardType="decimal-pad"
-            value={tipText ?? tipInput(visit.tipGrosze)}
-            onChangeText={(text) => {
-              setTipText(text);
-              setActionError(null);
-            }}
-            editable={!busy}
-            style={[styles.input, tipValue === null && styles.invalidInput]}
-          />
-          <View nativeID="visit-tip-description">
-            {tipMessage ? (
-              <ErrorText>{tipValue === null ? `! ${tipMessage}` : tipMessage}</ErrorText>
-            ) : (
-              <Text style={styles.muted}>{v.tipHint}</Text>
-            )}
-          </View>
-          <View style={styles.row}>
-            <Button
-              kind="secondary"
-              label={v.tipSave}
-              busy={busy}
-              disabled={tipValue === null || tipValue === visit.tipGrosze}
-              onPress={() => {
-                if (tipValue === null) return;
-                void run(
-                  'tip',
-                  (a) => api.setTip(salon.orgId, salon.locationId, a.id, a.version, tipValue),
-                  clearTip,
-                );
-              }}
-            />
-          </View>
-        </View>
-      ) : visit.tipGrosze > 0 ? (
-        <Text style={styles.value}>
-          {fill(v.tipShown, {
-            amount: formatPrice(visit.tipGrosze, salon.currency, props.locale),
-          })}
-        </Text>
-      ) : null}
-      {visit.status === 'confirmed' || visit.status === 'completed' ? (
+      {!lookOnly && (visit.status === 'confirmed' || visit.status === 'completed') ? (
         // Task Q3 (screen D): products the client put aside for this visit.
         <ToHandSection
           visit={visit}
@@ -815,7 +1023,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           onHanded={() => setSalesKey((k) => k + 1)}
         />
       ) : null}
-      {visit.status === 'completed' || (props.canChange && visit.status === 'confirmed') ? (
+      {!lookOnly &&
+      (visit.status === 'completed' || (props.canChange && visit.status === 'confirmed')) ? (
         // Task 396: products the client bought at the visit.
         <ProductSalesSection
           visitStaffId={visit.staff?.id}
@@ -827,14 +1036,13 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           salon={salon}
           appointmentId={visit.id}
           onTotal={setSoldTotal}
+          hideEmptyUsed={!started}
+          totalOnly={props.canChange && completed && (!paid || (mayEdit && !editing))}
           placeUsedProducts={setUsedProductsCard}
           canChange={props.canChange && !visit.checkoutMethod && (!visit.paidAt || mayCorrect)}
         />
       ) : null}
-      {!visit.checkoutMethod &&
-      !visit.paidBonusGrosze &&
-      props.canChange &&
-      visit.status === 'completed' ? (
+      {paidPlainly && !visit.paidBonusGrosze && props.canChange && (editing || !mayEdit) ? (
         // Task 542: the client pays the visit (or a part) with a gift voucher.
         <VisitVoucherSection
           api={api}
@@ -842,18 +1050,11 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           locale={props.locale}
           salon={salon}
           appointmentId={visit.id}
-          toPayGrosze={
-            visit.priceGrosze === null ? null : visit.priceGrosze - (visit.discountGrosze ?? 0)
-          }
+          toPayGrosze={netGrosze}
           serviceName={visit.service.name}
         />
       ) : null}
 
-      {notice ? (
-        <Text accessibilityLiveRegion="polite" style={styles.notice}>
-          {notice}
-        </Text>
-      ) : null}
       {visit.status === 'cancelled' && visit.cancelReason ? (
         <Card>
           <Text style={styles.label}>{v.cancelReasonLabel}</Text>
@@ -861,213 +1062,231 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         </Card>
       ) : null}
 
-      {editableConfirmed && !mode ? (
-        <View style={styles.row}>
-          {canMove ? (
-            <Button
-              kind="secondary"
-              label={v.move}
-              disabled={busy}
-              onPress={() => {
-                setActionError(null);
-                setTimes(null);
-                setEditor('move');
-              }}
-            />
-          ) : null}
-          {lateCancel ? (
-            <Text style={styles.muted}>{v.cancelTooLate}</Text>
-          ) : (
-            <Button
-              kind="secondary"
-              label={v.cancel}
-              disabled={busy}
-              onPress={() => {
-                setActionError(null);
-                setEditor('cancel');
-                setReasonSubmitted(false);
-                setAskCancel(false);
-              }}
-            />
-          )}
-        </View>
+      {bookAgain && visit.customer && visit.staff && mayBookAgain(visit, true) ? (
+        <Button
+          kind="secondary"
+          label={v.bookAgain}
+          disabled={savingDraft}
+          onPress={() => {
+            const preset = presetFromVisit(visit, todayIn(props.timeZone));
+            if (preset) props.onBookAgain?.(preset);
+          }}
+        />
       ) : null}
 
-      {mode === 'move' ? (
-        <Card>
-          <Text style={styles.label}>{v.moveTitle}</Text>
-          <View style={styles.row}>
+      {editableConfirmed && !upcoming ? (
+        <View style={styles.pair}>
+          {settles ? <View style={styles.half}>{arrivalButton('secondary')}</View> : null}
+          <View style={styles.half}>
             <Button
               kind="secondary"
-              label="‹"
-              a11yLabel={v.previousDay}
-              disabled={busy || moveDate <= today}
-              onPress={() => chooseMoveDate(addDays(moveDate, -1))}
-            />
-            <Text style={styles.dayName}>{dayTitle(moveDate, props.locale)}</Text>
-            <Button
-              kind="secondary"
-              label="›"
-              a11yLabel={v.nextDay}
-              disabled={busy}
-              onPress={() => chooseMoveDate(addDays(moveDate, 1))}
+              label={v.markNoShow}
+              busy={busy}
+              onPress={() => askCorrection('no_show')}
             />
           </View>
-          {ask ? (
-            <>
-              <Text accessibilityLiveRegion="polite" style={styles.value}>
-                {fill(v.moveAsk, { when: `${dayTitle(moveDate, props.locale)} ${ask.time}` })}
-              </Text>
-              {inlineError('move')}
-              <View style={styles.row}>
-                <Button
-                  label={v.yes}
-                  busy={busy}
-                  onPress={() =>
-                    void run(
-                      'move',
-                      (a) =>
-                        api.reschedule(salon.orgId, salon.locationId, a.id, a.version, ask.start),
-                      clearMove,
-                    ).then((ok) => {
-                      if (!ok) return;
-                      setEditor(null);
-                      setNotice(v.moved);
-                    })
-                  }
-                />
-                <Button
-                  kind="secondary"
-                  label={v.no}
-                  disabled={busy}
-                  onPress={() => setMoveDraft({ date: moveDate, start: null })}
-                />
-              </View>
-            </>
-          ) : timesError ? (
-            <>
-              <ErrorText>{timesError}</ErrorText>
-              <Button
-                kind="secondary"
-                label={t.day.refresh}
-                onPress={() => setTimesAttempt((n) => n + 1)}
-              />
-            </>
-          ) : !times ? (
-            <Text style={styles.muted}>{t.loading}</Text>
-          ) : times.length === 0 ? (
-            <Text style={styles.muted}>{v.noTimes}</Text>
-          ) : (
-            <View style={styles.times}>
-              {times.map((s) => (
-                <Pressable
-                  accessibilityLabel={s.time}
-                  key={s.start}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setActionError(null);
-                    setMoveDraft({ date: moveDate, start: s.start });
-                  }}
-                  style={styles.time}
-                >
-                  <Text style={styles.timeText}>{s.time}</Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-          <Button
-            kind="link"
-            label={v.close}
-            disabled={busy}
-            onPress={() => {
-              clearMove();
-              setEditor(null);
-            }}
-          />
-        </Card>
+        </View>
+      ) : null}
+      {editing ? null : inlineError('status')}
+      {editableConfirmed && !mode && (!upcoming || visit.awaitingApproval) ? (
+        <>
+          {upcoming && canMove ? moveButton('secondary') : null}
+          {lateCancel ? <Text style={styles.muted}>{v.cancelTooLate}</Text> : cancelButton}
+        </>
       ) : null}
 
-      {mode === 'cancel' ? (
-        <Card>
-          <Text style={styles.label}>{v.reason}</Text>
-          <TextInput
-            accessibilityLabel={v.reason}
-            accessibilityHint={reasonMessage}
-            aria-describedby={reasonMessage ? 'visit-cancel-description' : undefined}
-            aria-invalid={badReason}
-            value={reason}
-            maxLength={300}
-            editable={!busy}
-            onChangeText={(text) => {
-              setActionError(null);
-              setReason(text);
-              setAskCancel(false);
-            }}
-            style={[styles.input, badReason && styles.invalidInput]}
-          />
-          {reasonMessage ? (
-            <View nativeID="visit-cancel-description">
-              <ErrorText>{badReason ? `! ${reasonMessage}` : reasonMessage}</ErrorText>
-            </View>
-          ) : null}
-          {askCancel ? (
-            <>
-              <Text accessibilityLiveRegion="polite" style={styles.value}>
-                {v.cancelAsk}
-              </Text>
+      {mode ? (
+        <View
+          key={mode}
+          onLayout={({ nativeEvent }) => {
+            if (shownEditor.current === mode) return;
+            shownEditor.current = mode;
+            scroll.current?.scrollTo({ y: nativeEvent.layout.y - 12, animated: true });
+          }}
+        >
+          {mode === 'move' ? (
+            <Card>
+              <Text style={styles.label}>{v.moveTitle}</Text>
               <View style={styles.row}>
                 <Button
-                  label={v.cancelYes}
-                  busy={busy}
-                  onPress={() =>
-                    void run(
-                      'cancel',
-                      (a) =>
-                        api.cancel(
-                          salon.orgId,
-                          salon.locationId,
-                          a.id,
-                          a.version,
-                          cancelReason(reason) ?? '',
-                        ),
-                      clearReason,
-                    ).then((ok) => {
-                      if (!ok) return;
-                      setEditor(null);
-                      setNotice(v.cancelled);
-                    })
-                  }
+                  kind="secondary"
+                  label="‹"
+                  a11yLabel={v.previousDay}
+                  disabled={busy || moveDate <= today}
+                  onPress={() => chooseMoveDate(addDays(moveDate, -1))}
                 />
+                <Text style={styles.dayName}>{dayTitle(moveDate, props.locale)}</Text>
                 <Button
                   kind="secondary"
-                  label={v.no}
+                  label="›"
+                  a11yLabel={v.nextDay}
                   disabled={busy}
-                  onPress={() => setAskCancel(false)}
+                  onPress={() => chooseMoveDate(addDays(moveDate, 1))}
                 />
               </View>
-            </>
-          ) : (
-            <View style={styles.row}>
-              <Button
-                label={v.cancel}
-                disabled={busy}
-                onPress={() => {
-                  setReasonSubmitted(true);
-                  if (cancelReason(reason)) setAskCancel(true);
-                }}
-              />
+              {ask ? (
+                <>
+                  <Text accessibilityLiveRegion="polite" style={styles.value}>
+                    {fill(v.moveAsk, { when: `${dayTitle(moveDate, props.locale)} ${ask.time}` })}
+                  </Text>
+                  {inlineError('move')}
+                  <View style={styles.row}>
+                    <Button
+                      label={v.yes}
+                      busy={busy}
+                      onPress={() =>
+                        void run(
+                          'move',
+                          (a) =>
+                            api.reschedule(
+                              salon.orgId,
+                              salon.locationId,
+                              a.id,
+                              a.version,
+                              ask.start,
+                            ),
+                          clearMove,
+                        ).then((ok) => {
+                          if (!ok) return;
+                          setEditor(null);
+                          setNotice(v.moved);
+                        })
+                      }
+                    />
+                    <Button
+                      kind="secondary"
+                      label={v.no}
+                      disabled={busy}
+                      onPress={() => setMoveDraft({ date: moveDate, start: null })}
+                    />
+                  </View>
+                </>
+              ) : timesError ? (
+                <>
+                  <ErrorText>{timesError}</ErrorText>
+                  <Button
+                    kind="secondary"
+                    label={t.day.refresh}
+                    onPress={() => setTimesAttempt((n) => n + 1)}
+                  />
+                </>
+              ) : !times ? (
+                <Text style={styles.muted}>{t.loading}</Text>
+              ) : times.length === 0 ? (
+                <Text style={styles.muted}>{v.noTimes}</Text>
+              ) : (
+                <View style={styles.times}>
+                  {times.map((s) => (
+                    <Pressable
+                      accessibilityLabel={s.time}
+                      key={s.start}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setActionError(null);
+                        setMoveDraft({ date: moveDate, start: s.start });
+                      }}
+                      style={styles.time}
+                    >
+                      <Text style={styles.timeText}>{s.time}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
               <Button
                 kind="link"
                 label={v.close}
                 disabled={busy}
                 onPress={() => {
-                  clearReason();
+                  clearMove();
                   setEditor(null);
                 }}
               />
-            </View>
-          )}
-        </Card>
+            </Card>
+          ) : null}
+
+          {mode === 'cancel' ? (
+            <Card>
+              <Text style={styles.label}>{v.reason}</Text>
+              <TextInput
+                accessibilityLabel={v.reason}
+                accessibilityHint={reasonMessage}
+                aria-describedby={reasonMessage ? 'visit-cancel-description' : undefined}
+                aria-invalid={badReason}
+                value={reason}
+                maxLength={300}
+                editable={!busy}
+                onChangeText={(text) => {
+                  setActionError(null);
+                  setReason(text);
+                  setAskCancel(false);
+                }}
+                style={[styles.input, badReason && styles.invalidInput]}
+              />
+              {reasonMessage ? (
+                <View nativeID="visit-cancel-description">
+                  <ErrorText>{badReason ? `! ${reasonMessage}` : reasonMessage}</ErrorText>
+                </View>
+              ) : null}
+              {askCancel ? (
+                <>
+                  <Text accessibilityLiveRegion="polite" style={styles.value}>
+                    {v.cancelAsk}
+                  </Text>
+                  <View style={styles.row}>
+                    <Button
+                      label={v.cancelYes}
+                      busy={busy}
+                      onPress={() =>
+                        void run(
+                          'cancel',
+                          (a) =>
+                            api.cancel(
+                              salon.orgId,
+                              salon.locationId,
+                              a.id,
+                              a.version,
+                              cancelReason(reason) ?? '',
+                            ),
+                          clearReason,
+                        ).then((ok) => {
+                          if (!ok) return;
+                          setEditor(null);
+                          setNotice(v.cancelled);
+                        })
+                      }
+                    />
+                    <Button
+                      kind="secondary"
+                      label={v.no}
+                      disabled={busy}
+                      onPress={() => setAskCancel(false)}
+                    />
+                  </View>
+                </>
+              ) : (
+                <View style={styles.row}>
+                  <Button
+                    label={v.cancel}
+                    disabled={busy}
+                    onPress={() => {
+                      setReasonSubmitted(true);
+                      if (cancelReason(reason)) setAskCancel(true);
+                    }}
+                  />
+                  <Button
+                    kind="link"
+                    label={v.close}
+                    disabled={busy}
+                    onPress={() => {
+                      clearReason();
+                      setEditor(null);
+                    }}
+                  />
+                </View>
+              )}
+            </Card>
+          ) : null}
+        </View>
       ) : null}
     </VisitActionLayout>
   );
@@ -1111,6 +1330,7 @@ const VisitHeader = memo(function VisitHeader({
   checkout,
   timeZone,
   locale,
+  children,
 }: {
   inProgress: boolean;
   visit: AppointmentDetail;
@@ -1118,6 +1338,7 @@ const VisitHeader = memo(function VisitHeader({
   checkout: Dictionary['checkout'];
   timeZone: string;
   locale: Locale;
+  children?: ReactNode;
 }) {
   return (
     <View style={styles.summary}>
@@ -1139,12 +1360,14 @@ const VisitHeader = memo(function VisitHeader({
           <Text style={styles.chip}>
             ✓ {v.paid}
             {visit.checkoutMethod === 'mixed'
-              ? ' · ' + checkout.mixed
+              ? ' · ' + checkout.mixed.toLowerCase()
               : visit.checkoutMethod === 'voucher'
-                ? ' · ' + checkout.voucher
-                : visit.paymentMethod
-                  ? ` · ${v.paymentMethods[visit.paymentMethod]}`
-                  : ''}
+                ? ' · ' + checkout.voucher.toLowerCase()
+                : visit.paymentMethod === 'blik'
+                  ? ' · ' + v.paymentMethods.blik
+                  : visit.paymentMethod
+                    ? ' · ' + v.paymentMethods[visit.paymentMethod].toLowerCase()
+                    : ''}
           </Text>
         ) : null}
         <Text style={styles.chip}>{visit.source === 'online' ? v.online : v.manual}</Text>
@@ -1153,6 +1376,7 @@ const VisitHeader = memo(function VisitHeader({
           <Text style={styles.chip}>🎂 {v.birthdayToday}</Text>
         ) : null}
       </View>
+      {children}
     </View>
   );
 });
@@ -1164,16 +1388,22 @@ const styles = StyleSheet.create({
   screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 12 },
   summary: { backgroundColor: colors.card, borderRadius: 16, padding: 16, gap: 8 },
   section: { fontSize: 17, fontWeight: '700', color: colors.ink },
-  name: { fontSize: 21, fontWeight: '700', color: colors.ink },
-  sectionBody: { gap: 10 },
+  service: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'flex-start' },
+  serviceName: { flexGrow: 1, flexShrink: 1, flexBasis: 150 },
+  wishes: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  wish: { fontSize: 16, color: colors.ink, flexShrink: 1, maxWidth: '100%' },
+  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  half: { flexGrow: 1, flexShrink: 1, flexBasis: 130 },
+  footerRow: { flexDirection: 'row', gap: 6 },
+  footerMain: { flex: 1, borderRadius: 24, overflow: 'hidden' },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   chips: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   chip: {
-    fontSize: 12,
+    fontSize: 14,
     color: colors.ink,
     backgroundColor: colors.soft,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: 999,
     maxWidth: '100%',
   },

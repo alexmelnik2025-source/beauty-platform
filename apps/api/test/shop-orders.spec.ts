@@ -53,6 +53,8 @@ interface Order {
 
 beforeAll(async () => {
   ctx = await createTestApp();
+  // Concurrent handovers share a listening server.
+  await ctx.app.listen(0, '127.0.0.1');
 });
 
 afterAll(async () => {
@@ -254,6 +256,26 @@ describe('"Zamówienia": products put aside for visits, in one list (fix 3)', ()
     expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: productId } })).toMatchObject({
       stockQuantity: 5,
     });
+  });
+
+  it('says in the visit card that a product is no longer sold, as its hand-over is refused', async () => {
+    const { id: productId } = await product('Wosk', 4500);
+    const visit = await book(10, kasiaId);
+    await putAside(visit.token, productId);
+    await came(visit.id);
+    const path = `${base}/appointments/${visit.id}/reservations`;
+    const card = async () => {
+      const { body } = await ctx.http().get(path).set(owner.auth).expect(200);
+      expect(registeredResponseSchema('VisitReservations').safeParse(body).error).toBeUndefined();
+      return body.reservations[0];
+    };
+    expect(await card()).toMatchObject({ status: 'reserved', productActive: true });
+    await ctx.prisma.product.update({ where: { id: productId }, data: { active: false } });
+    const row = await card();
+    expect(row).toMatchObject({ status: 'reserved', productActive: false });
+    expect((await orders('open')).body.orders[0]).toMatchObject({ canHandOver: false });
+    await ctx.http().post(`${path}/${row.id}/hand-over`).set(owner.auth).expect(404);
+    await ctx.http().post(`${path}/${row.id}/cancel`).set(owner.auth).expect(200);
   });
 
   it('lists what waits, hands over once the visit took place and moves it to "done"', async () => {
@@ -541,6 +563,12 @@ describe('sale specialist (V14)', () => {
       data: { locationId: other.locationId, displayName: 'Other' },
     });
     await ctx.http().patch(saleUrl).set(owner.auth).send({ saleStaffId: foreign.id }).expect(404);
+    expect(
+      await ctx.prisma.productSale.findUniqueOrThrow({ where: { id: row.saleId } }),
+    ).toMatchObject({
+      saleStaffId: null,
+      withoutStaff: true,
+    });
     const inactive = await ctx.prisma.staffMember.create({
       data: { locationId, displayName: 'Inactive', active: false },
     });
@@ -557,6 +585,14 @@ describe('sale specialist (V14)', () => {
     ).toMatchObject([
       { actorUserId: owner.userId, metadata: { previousStaffId: kasiaId, saleStaffId: null } },
       { actorUserId: owner.userId, metadata: { previousStaffId: null, saleStaffId: olaId } },
+    ]);
+
+    await ctx.prisma.staffMember.update({
+      where: { id: olaId },
+      data: { active: false, userId: null },
+    });
+    expect((await orders('done')).body.orders).toMatchObject([
+      { saleStaffId: olaId, saleStaffName: 'Ola' },
     ]);
   });
 
@@ -577,9 +613,18 @@ describe('sale specialist (V14)', () => {
     });
     const visit = await book(11, olaId);
     await came(visit.id);
+    // The booked slot can be next month. Keep this paid visit in the current statement.
+    const startAt = new Date(zonedToInstant(localToday(Date.now(), TZ), 11 * 60, TZ));
+    const endAt = new Date(startAt.getTime() + 30 * 60_000);
     const paid = await ctx.prisma.appointment.update({
       where: { id: visit.id },
-      data: { paidAt: new Date(), paymentMethod: 'cash' },
+      data: {
+        startAt,
+        endAt,
+        blockedUntil: endAt,
+        paidAt: new Date(),
+        paymentMethod: 'cash',
+      },
     });
     const date = localToday(paid.startAt.getTime(), TZ);
     const { id: productId } = await product('Pomada', 4500);
@@ -671,4 +716,135 @@ describe('sale specialist (V14)', () => {
       stockQuantity: 5,
     });
   }, 20000);
+});
+
+describe('reservation handover and history (E043)', () => {
+  async function ready() {
+    const { id: productId } = await product('Wosk', 4500);
+    const visit = await book(10, kasiaId);
+    const { body } = await putAside(visit.token, productId, 2);
+    const id = body.reservations[0].id as string;
+    await came(visit.id);
+    const path = `${base}/appointments/${visit.id}/reservations/${id}`;
+    return { productId, visit, id, path, hand: `${path}/hand-over` };
+  }
+
+  it('keeps the oldest handover when 200 more rows enter the 30-day history', async () => {
+    const { id, visit, productId, hand } = await ready();
+    await ctx.http().post(hand).set(owner.auth).expect(200);
+    await ctx.prisma.productReservation.update({
+      where: { id },
+      data: { updatedAt: new Date(Date.now() - 60_000) },
+    });
+    await ctx.prisma.productReservation.createMany({
+      data: Array.from({ length: 200 }, () => ({
+        locationId,
+        appointmentId: visit.id,
+        productId,
+        name: 'Wosk',
+        quantity: 1,
+        unitPriceGrosze: 4500,
+        status: 'handed' as const,
+      })),
+    });
+    const history = (await orders('done')).body.orders as Order[];
+    expect(history).toHaveLength(201);
+    expect(history.at(-1)).toMatchObject({ id, status: 'handed' });
+  });
+
+  it('records one sale and one stock movement for ten concurrent handovers', async () => {
+    const { productId, visit, id, hand } = await ready();
+    const attempts = await Promise.all(
+      Array.from({ length: 10 }, () => ctx.http().post(hand).set(owner.auth)),
+    );
+    expect(attempts.filter((r) => r.status === 200)).toHaveLength(1);
+    for (const failed of attempts.filter((r) => r.status !== 200)) {
+      expect(failed.status).toBe(409);
+      expectError(failed.body, 'NOT_RESERVED');
+    }
+    const sales = await ctx.prisma.productSale.findMany({ where: { productId } });
+    expect(sales).toMatchObject([{ appointmentId: visit.id, quantity: 2 }]);
+    expect((await orders('done')).body.orders).toMatchObject([
+      { id, status: 'handed', saleId: sales[0]!.id },
+    ]);
+    expect(
+      await ctx.prisma.stockMovement.findMany({ where: { productId, kind: 'sale' } }),
+    ).toMatchObject([{ change: -2, quantityAfter: 3 }]);
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: productId } })).toMatchObject({
+      stockQuantity: 3,
+    });
+  });
+
+  it('refuses a concurrent client cancellation once the visit is completed', async () => {
+    const { visit, id, hand } = await ready();
+    const [, cancel] = await Promise.all([
+      ctx.http().post(hand).set(owner.auth).expect(200),
+      ctx.http().delete(`/v1/public/appointments/${visit.token}/products/${id}`).expect(409),
+    ]);
+    expectError(cancel.body, 'TOO_LATE_TO_CHANGE');
+    expect((await orders('done')).body.orders).toMatchObject([{ id, status: 'handed' }]);
+    expect(await ctx.prisma.productSale.count()).toBe(1);
+  });
+
+  it("keeps another branch's reservations unavailable to a manager before and after handover", async () => {
+    const { id, hand, productId } = await ready();
+    const branch = await ctx.prisma.location.create({
+      data: {
+        organizationId: orgId,
+        name: 'Other',
+        slug: 'other',
+        country: 'PL',
+        addressLine: 'Rynek 1',
+        city: 'Warszawa',
+        postalCode: '00-001',
+      },
+    });
+    const manager = await signUp(ctx, 'manager@example.com');
+    await ctx.prisma.membership.create({
+      data: {
+        organizationId: orgId,
+        userId: manager.userId,
+        role: 'manager',
+        locations: { create: [{ locationId: branch.id }] },
+      },
+    });
+    await ctx.http().post(hand).set(manager.auth).expect(404);
+    expect((await orders('open')).body.orders).toMatchObject([{ id, status: 'reserved' }]);
+    expect(await ctx.prisma.productSale.count()).toBe(0);
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: productId } })).toMatchObject({
+      stockQuantity: 5,
+    });
+    await ctx.http().post(hand).set(owner.auth).expect(200);
+    await ctx.http().post(hand).set(manager.auth).expect(404);
+    expect(await ctx.prisma.productSale.count()).toBe(1);
+  });
+
+  it('lets the salon release a reservation after erasure without showing the old contacts', async () => {
+    const { id, path } = await ready();
+    const customer = await ctx.prisma.customer.findFirstOrThrow({
+      where: { organizationId: orgId },
+    });
+    await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/customers/${customer.id}/anonymize`)
+      .set(owner.auth)
+      .send({ version: customer.version })
+      .expect(200);
+    const open = await orders('open');
+    expect(open.body.orders).toMatchObject([{ id, canCancel: true }]);
+    expect(open.text).not.toContain(customer.name);
+    expect(open.text).not.toContain(customer.phone);
+    await ctx.http().post(`${path}/cancel`).set(owner.auth).expect(200);
+    expect((await orders('open')).body.openCount).toBe(0);
+    const done = await orders('done');
+    expect(done.body.orders).toMatchObject([{ id, status: 'cancelled' }]);
+    expect(done.text).not.toContain(customer.name);
+    expect(done.text).not.toContain(customer.phone);
+  });
+
+  it('rejects an unsupported pickup code without making a sale', async () => {
+    const { hand } = await ready();
+    await ctx.http().post(hand).set(owner.auth).send({ code: ' AbC ' }).expect(400);
+    expect(await ctx.prisma.productSale.count()).toBe(0);
+  });
 });

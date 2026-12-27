@@ -50,10 +50,6 @@ for (const locale of ['pl', 'en'] as const) {
       await button(/^Ola,/).click();
       await button(slot.time).click();
       await retry();
-      await page
-        .getByTestId('booking-step-footer')
-        .getByRole('button', { name: t.book.next })
-        .click();
       await button(t.book.reserve).click();
       await retry();
       await expect(page.getByRole('heading', { name: t.book.doneTitle })).toBeVisible();

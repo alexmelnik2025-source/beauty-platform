@@ -1,8 +1,10 @@
 import dns from 'node:dns';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BaseOrdersService } from '../src/shop/integrations/base-orders.service';
+import { BaseApi } from '../src/shop/integrations/base-api';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { ShopIntegrationsService } from '../src/shop/integrations/integrations.service';
-import { isPublicAddress } from '../src/shop/integrations/product-photos';
+import { fetchProductImage, isPublicAddress } from '../src/shop/integrations/product-photos';
 import {
   createOrgWithLocation,
   createTestApp,
@@ -25,6 +27,7 @@ let owner: SignedInUser;
 let staffUser: SignedInUser;
 let base: string;
 let locationId: string;
+let orgId: string;
 
 const TOKEN = '3001234-3005678-DEVONLYFAKETOKEN0000000000';
 const OTHER_TOKEN = '3009999-3009999-DEVONLYFAKETOKEN9999999999';
@@ -154,6 +157,7 @@ beforeEach(async () => {
   owner = await signUp(ctx, 'owner@example.com');
   const salon = await createOrgWithLocation(ctx, owner, 'Barber');
   locationId = salon.locationId;
+  orgId = salon.orgId;
   base = `/v1/organizations/${salon.orgId}/locations/${salon.locationId}/shop/integrations/base`;
   staffUser = await signUp(ctx, 'kasia@example.com');
   await ctx.prisma.membership.create({
@@ -183,6 +187,32 @@ const shape = (name: string, body: unknown) =>
 const connect = async (token = TOKEN) =>
   (await ctx.http().put(base).set(owner.auth).send({ token }).expect(200)).body;
 
+const addManager = async () => {
+  const manager = await signUp(ctx, 'manager@example.com');
+  await ctx.prisma.membership.create({
+    data: {
+      userId: manager.userId,
+      organizationId: orgId,
+      role: 'manager',
+      locations: { create: [{ locationId }] },
+    },
+  });
+  return manager;
+};
+
+// Keep the first HTTP request in flight until a second request has committed.
+function duringBaseReply(method: string, action: () => Promise<void>) {
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const reply = await answer(input, init);
+    if (new URLSearchParams(String(init?.body)).get('method') === method) {
+      vi.mocked(fetch).mockImplementation(answer);
+      await action();
+    }
+    return reply;
+  });
+}
+
 const configure = async () =>
   (
     await ctx
@@ -194,6 +224,122 @@ const configure = async () =>
   ).body;
 
 describe('Connecting Base (…/shop/integrations/base)', () => {
+  it('rejects a 5000-character token locally and trims a valid one before use', async () => {
+    const long = TOKEN.padEnd(5000, 'x');
+    const rejected = await ctx.http().put(base).set(owner.auth).send({ token: long }).expect(400);
+    expect(JSON.stringify(rejected.body)).not.toContain(TOKEN);
+    expect(calls).toEqual([]);
+    expect(await ctx.prisma.shopIntegration.count()).toBe(0);
+    const status = await connect('  ' + TOKEN + '  ');
+    expect(status.tokenHint).toBe(TOKEN.slice(-4));
+    expect(JSON.stringify(status)).not.toContain(TOKEN);
+    expect(calls).toEqual([['getInventories', TOKEN, {}]]);
+  });
+
+  it('allows the assigned manager and refuses reception, specialists and another organization', async () => {
+    const manager = await addManager();
+    await ctx.http().put(base).set(manager.auth).send({ token: TOKEN }).expect(200);
+    await configure();
+    const stranger = await signUp(ctx, 'stranger@example.com');
+    await createOrgWithLocation(ctx, stranger, 'Other');
+    const before = await ctx.prisma.shopIntegration.findFirstOrThrow();
+    calls = [];
+    for (const role of ['specialist', 'reception', 'stranger'] as const) {
+      const foreign = role === 'stranger';
+      if (!foreign)
+        await ctx.prisma.membership.updateMany({
+          where: { userId: staffUser.userId, organizationId: orgId },
+          data: { staffAccess: role },
+        });
+      const auth = foreign ? stranger.auth : staffUser.auth;
+      const status = foreign ? 404 : 403;
+      await ctx.http().put(base).set(auth).send({ token: OTHER_TOKEN }).expect(status);
+      await ctx
+        .http()
+        .post(base + '/sync')
+        .set(auth)
+        .expect(status);
+      await ctx
+        .http()
+        .post(base + '/import')
+        .set(auth)
+        .send({ items: [{ externalId: '9002' }] })
+        .expect(status);
+      await ctx.http().delete(base).set(auth).expect(status);
+    }
+    expect(calls).toEqual([]);
+    expect(await ctx.prisma.shopIntegration.findFirstOrThrow()).toEqual(before);
+    expect(await ctx.prisma.shopSyncRun.count()).toBe(0);
+    await ctx
+      .http()
+      .post(base + '/import')
+      .set(manager.auth)
+      .send({ items: [{ externalId: '9002' }] })
+      .expect(200);
+    await ctx
+      .http()
+      .post(base + '/sync')
+      .set(manager.auth)
+      .expect(200);
+    await ctx.http().delete(base).set(manager.auth).expect(200);
+    expect(await ctx.prisma.shopIntegration.count()).toBe(0);
+  });
+
+  it.each(['first connection', 'replacement'])(
+    'rejects a late token check during %s',
+    async (kind) => {
+      const manager = await addManager();
+      if (kind === 'replacement') await connect();
+      duringBaseReply('getInventories', async () => {
+        await ctx.http().put(base).set(manager.auth).send({ token: OTHER_TOKEN }).expect(200);
+      });
+      const late = await ctx.http().put(base).set(owner.auth).send({ token: TOKEN });
+      expect(late.status).toBe(409);
+      expect(JSON.stringify(late.body)).not.toContain(TOKEN);
+      expect(await ctx.prisma.shopIntegration.count()).toBe(1);
+      expect((await ctx.http().get(base).set(owner.auth).expect(200)).body.tokenHint).toBe('9999');
+      await ctx
+        .http()
+        .get(base + '/options')
+        .set(owner.auth)
+        .expect(200);
+      expect(calls.at(-1)?.[1]).toBe(OTHER_TOKEN);
+    },
+  );
+
+  it.each(['catalogue', 'orders'])(
+    'discards late %s choices validated with the previous token',
+    async (kind) => {
+      await connect();
+      await configure();
+      fakeBase.getOrderStatusList = { statuses: [{ id: 8, name: 'New' }] };
+      duringBaseReply(kind === 'orders' ? 'getOrderStatusList' : 'getInventories', async () => {
+        await connect(OTHER_TOKEN);
+      });
+      const late =
+        kind === 'orders'
+          ? await ctx
+              .http()
+              .put(base + '/orders')
+              .set(owner.auth)
+              .send({ enabled: true, newStatusId: '8' })
+          : await ctx.http().patch(base).set(owner.auth).send({
+              inventoryId: '308',
+              priceGroupId: '105',
+              warehouseId: 'bl_201',
+              syncEveryMinutes: 15,
+            });
+      expect(late.status).toBe(409);
+      expect(await ctx.prisma.shopIntegration.findFirstOrThrow()).toMatchObject({
+        tokenHint: '9999',
+        inventoryId: '307',
+        syncEveryMinutes: 60,
+        ordersEnabled: false,
+        orderStatusNewId: null,
+      });
+    },
+  );
+
   it('checks the token with Base, keeps it encrypted and never sends it back', async () => {
     const empty = await ctx.http().get(base).set(owner.auth).expect(200);
     shape('BaseIntegration', empty.body);
@@ -288,6 +434,63 @@ describe('Connecting Base (…/shop/integrations/base)', () => {
 });
 
 describe('Importing products from Base', () => {
+  it('E063 imports visible text, bounded stock and spaced barcodes, keeping manual names', async () => {
+    await connect();
+    await configure();
+    const products = fakeBase.getInventoryProductsData!.products as Record<string, object>;
+    products['9001'] = {
+      text_fields: {
+        name: 'A'.repeat(300),
+        description: '<style>.sale {color:red}</style><p>Oil &amp; wax</p><script>track()</script>',
+      },
+      ean: '0 859104 005020',
+      prices: { '105': 12.346 },
+      stock: { bl_201: -5 },
+    };
+    products['9002'] = { prices: { '105': 25 } };
+    products['9003'] = { name: 'Comb', prices: { '105': -1 } };
+    products['9004'] = { name: 'Wax', prices: { '105': 2 }, stock: { bl_201: 1000000 } };
+    const items = Object.keys(products).map((externalId) => ({ externalId }));
+    const run = () =>
+      ctx
+        .http()
+        .post(base + '/import')
+        .set(owner.auth)
+        .send({ items })
+        .expect(200);
+    expect((await run()).body).toMatchObject({
+      created: 2,
+      skipped: [
+        { externalId: '9002', reason: 'NO_NAME' },
+        { externalId: '9003', reason: 'NO_PRICE' },
+      ],
+    });
+    const oil = await ctx.prisma.product.findFirstOrThrow({
+      where: { locationId, externalRef: 'base:307:9001' },
+      include: { catalogProduct: true },
+    });
+    expect(oil).toMatchObject({
+      name: 'A'.repeat(120),
+      barcode: POMADE_EAN,
+      priceGrosze: 1235,
+      stockQuantity: 0,
+    });
+    expect(
+      await ctx.prisma.product.findFirstOrThrow({ where: { locationId, name: 'Wax' } }),
+    ).toMatchObject({ stockQuantity: 100000 });
+    await ctx
+      .http()
+      .patch(base.split('/shop/')[0] + '/products/' + oil.id)
+      .set(owner.auth)
+      .send({ name: 'Local oil' })
+      .expect(200);
+    expect((await run()).body).toMatchObject({ updated: 2 });
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: oil.id } })).toMatchObject({
+      name: 'Local oil',
+    });
+    expect(oil.catalogProduct?.description).toBe('Oil & wax');
+  });
+
   it('shows a page of the catalogue with prices, stock and the matching card', async () => {
     await connect();
     await fails(ctx.http().get(`${base}/products`).set(owner.auth), 409, 'BASE_NOT_CONFIGURED');
@@ -340,6 +543,15 @@ describe('Importing products from Base', () => {
     ]);
   });
 
+  it('lists a product given under two keys once and keeps every grosz of its price', async () => {
+    await connect();
+    await configure();
+    const listed = { id: 9001, name: 'Pomade', prices: { 105: 1.005 }, stock: {} };
+    fakeBase.getInventoryProductsList = { products: { 9001: listed, copy: listed } };
+    const res = await ctx.http().get(`${base}/products`).set(owner.auth).expect(200);
+    expect(res.body.products).toMatchObject([{ externalId: '9001', priceGrosze: 101 }]);
+  });
+
   it('refuses to import prices if the configured group has switched currency', async () => {
     await connect();
     await configure();
@@ -358,23 +570,136 @@ describe('Importing products from Base', () => {
     expect(await ctx.prisma.product.count()).toBe(0);
   });
 
-  it('can keep a product off the salon page independently of the marketplace', async () => {
+  it('shows new products only where asked, and never hides an imported one', async () => {
     await connect();
     await configure();
-    for (const online of [true, false]) {
+    const seen = async (inSalonShop: boolean, online: boolean) => {
       await ctx
         .http()
         .post(base + '/import')
         .set(owner.auth)
-        .send({ items: [{ externalId: '9001', inSalonShop: false, online }] })
+        .send({ items: [{ externalId: '9001', inSalonShop, online }] })
         .expect(200);
-      expect(
-        await ctx.prisma.product.findMany({
-          where: { locationId },
-          select: { inSalonShop: true, inMarketplace: true },
-        }),
-      ).toEqual([{ inSalonShop: false, inMarketplace: online }]);
-    }
+      return ctx.prisma.product.findMany({
+        where: { locationId },
+        select: { inSalonShop: true, inMarketplace: true },
+      });
+    };
+    expect(await seen(false, false)).toEqual([{ inSalonShop: false, inMarketplace: false }]);
+    expect(await seen(false, true)).toEqual([{ inSalonShop: false, inMarketplace: true }]);
+    expect(await seen(true, false)).toEqual([{ inSalonShop: true, inMarketplace: true }]);
+    expect(await seen(false, false)).toEqual([{ inSalonShop: true, inMarketplace: true }]);
+  });
+
+  it('skips a product saved for another country or currency, and imports the rest', async () => {
+    await connect();
+    await configure();
+    const card = await ctx.prisma.catalogProduct.create({
+      data: { name: 'Reuzel Pink Pomade 113 g', ean: POMADE_EAN },
+    });
+    const foreign = await ctx.prisma.product.create({
+      data: {
+        locationId,
+        name: 'Pomade',
+        priceGrosze: 900,
+        externalRef: 'base:307:9001',
+        catalogProductId: card.id,
+        country: 'PL',
+        currency: 'EUR',
+      },
+    });
+    const load = () =>
+      ctx
+        .http()
+        .post(base + '/import')
+        .set(owner.auth)
+        .send({ items: ['9001', '9002'].map((externalId) => ({ externalId })) });
+    const skipped = [{ externalId: '9001', reason: 'OTHER_MARKET' }];
+    const first = await load().expect(200);
+    shape('BaseImportResult', first.body);
+    expect(first.body).toMatchObject({ created: 1, updated: 0, skipped });
+    expect((await load().expect(200)).body).toMatchObject({ created: 0, updated: 1, skipped });
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: foreign.id } })).toEqual(
+      foreign,
+    );
+
+    // The whole salon has no usable market: that is no fault of one product, so the import stops.
+    await ctx.prisma.location.update({ where: { id: locationId }, data: { currency: 'EUR' } });
+    await fails(load(), 409, 'MARKET_UNAVAILABLE');
+  });
+
+  it('gives one error and writes nothing when the salon has no market, even for conflicts', async () => {
+    await connect();
+    await configure();
+    // Alone this product would only be sent for a review of its code.
+    await ctx.prisma.catalogProduct.create({
+      data: { name: 'Reuzel Pink Pomade 35 g', ean: POMADE_EAN },
+    });
+    await ctx.prisma.location.update({ where: { id: locationId }, data: { currency: 'EUR' } });
+    for (const ids of [['9001'], ['9001', '9002'], ['9003']])
+      await fails(
+        ctx
+          .http()
+          .post(base + '/import')
+          .set(owner.auth)
+          .send({ items: ids.map((externalId) => ({ externalId })) }),
+        409,
+        'MARKET_UNAVAILABLE',
+      );
+    expect(await ctx.prisma.product.count()).toBe(0);
+    expect(await ctx.prisma.catalogProduct.count()).toBe(1);
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'catalog.review' } })).toBe(0);
+  });
+
+  it('skips products under review or unlinked from their card and imports the rest', async () => {
+    await connect();
+    await configure();
+    const products = fakeBase.getInventoryProductsData!.products as Record<string, object>;
+    products['9003'] = { ...products['9003'], prices: { '105': 20 } };
+    // The same code already belongs to a package of another size.
+    const card = await ctx.prisma.catalogProduct.create({
+      data: { name: 'Reuzel Pink Pomade 35 g', ean: POMADE_EAN },
+    });
+    const unlinked = await ctx.prisma.product.create({
+      data: {
+        locationId,
+        name: 'Oil',
+        priceGrosze: 900,
+        externalRef: 'base:307:9002',
+        country: 'PL',
+        currency: 'PLN',
+      },
+    });
+    const load = () =>
+      ctx
+        .http()
+        .post(base + '/import')
+        .set(owner.auth)
+        .send({ items: ['9001', '9002', '9003'].map((externalId) => ({ externalId })) })
+        .expect(200);
+    const skipped = [
+      { externalId: '9001', reason: 'CATALOG_REVIEW' },
+      { externalId: '9002', reason: 'CARD_UNLINKED' },
+    ];
+    const first = await load();
+    shape('BaseImportResult', first.body);
+    expect(first.body).toMatchObject({ created: 1, updated: 0, cardsCreated: 1, skipped });
+    expect((await load()).body).toMatchObject({ created: 0, updated: 1, cardsCreated: 0, skipped });
+
+    // Nothing of the skipped ones is written, except the one request to look at the code.
+    expect(await ctx.prisma.product.findMany({ where: { externalRef: 'base:307:9001' } })).toEqual(
+      [],
+    );
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: unlinked.id } })).toEqual(
+      unlinked,
+    );
+    expect(await ctx.prisma.catalogProduct.findUniqueOrThrow({ where: { id: card.id } })).toEqual(
+      card,
+    );
+    expect(await ctx.prisma.product.count()).toBe(2);
+    expect(await ctx.prisma.catalogProduct.count()).toBe(2);
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'catalog.review' } })).toBe(1);
+    expect(await ctx.prisma.shopSyncRun.findFirst()).toMatchObject({ errorCode: null });
   });
 
   it('imports only the ticked products, joins cards by EAN and renews them next time', async () => {
@@ -506,7 +831,8 @@ describe('Importing products from Base', () => {
     expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: pomade.id } })).toMatchObject({
       priceGrosze: 5900,
       stockQuantity: 10,
-      inMarketplace: false,
+      // Switched off for new products: the one already in "Sklep" stays there.
+      inMarketplace: true,
     });
     expect(await ctx.prisma.product.count({ where: { locationId } })).toBe(2);
   });
@@ -532,6 +858,93 @@ describe('Importing products from Base', () => {
     expect(
       await ctx.prisma.product.findFirstOrThrow({ where: { externalRef: 'base:307:9001' } }),
     ).toMatchObject({ inSalonShop: true, inMarketplace: false });
+  });
+
+  it('is not stopped by a code in the price field or half an emoji, now or at a renewal', async () => {
+    await ctx.prisma.catalogProduct.create({
+      data: { name: 'Reuzel Pink Pomade', ean: POMADE_EAN },
+    });
+    const details = fakeBase.getInventoryProductsData as {
+      products: Record<string, Record<string, unknown>>;
+    };
+    details.products['9001']!.prices = { '105': 5901234123457 };
+    details.products['9002']!.text_fields = { name: 'Olejek\u0000 do brody \ud83e' };
+    details.products['9002']!.stock = { bl_201: -2.5 };
+    const list = fakeBase.getInventoryProductsList as typeof details;
+    // Excel took the first zero; the catalogue has the code with it.
+    list.products['9001']!.ean = POMADE_EAN.slice(1);
+    await connect();
+    await configure();
+    const page = await ctx.http().get(`${base}/products`).set(owner.auth).expect(200);
+    expect(page.body.products[0].catalogProductId).not.toBeNull();
+    const importBoth = () =>
+      ctx
+        .http()
+        .post(`${base}/import`)
+        .set(owner.auth)
+        .send({ items: [{ externalId: '9001' }, { externalId: '9002' }] })
+        .expect(200);
+    expect((await importBoth()).body).toMatchObject({
+      created: 1,
+      skipped: [{ externalId: '9001', reason: 'NO_PRICE' }],
+    });
+    expect(await ctx.prisma.product.findFirstOrThrow()).toMatchObject({
+      name: 'Olejek do brody',
+      stockQuantity: 0,
+    });
+
+    details.products['9001']!.prices = { '105': 69.99 };
+    expect((await importBoth()).body).toMatchObject({ created: 1, updated: 1, skipped: [] });
+    list.products['9001']!.prices = { '105': 5901234123457 };
+    list.products['9002']!.prices = { '105': 47 };
+    const run = await ctx.http().post(`${base}/sync`).set(owner.auth).expect(200);
+    expect(run.body).toMatchObject({ checked: 2, errorCode: null });
+    expect(
+      await ctx.prisma.product.findMany({
+        select: { priceGrosze: true },
+        orderBy: { priceGrosze: 'asc' },
+      }),
+    ).toEqual([{ priceGrosze: 4700 }, { priceGrosze: 6999 }]);
+  });
+
+  it('skips a price of 0, and a renewal keeps the last good price with the new stock', async () => {
+    const details = fakeBase.getInventoryProductsData as {
+      products: Record<string, Record<string, unknown>>;
+    };
+    const list = fakeBase.getInventoryProductsList as typeof details;
+    details.products['9002']!.prices = { '105': 0 };
+    list.products['9002']!.prices = { '105': '0,00' };
+    await connect();
+    await configure();
+    const page = await ctx.http().get(`${base}/products`).set(owner.auth).expect(200);
+    expect(page.body.products[1].priceGrosze).toBeNull();
+    const importBoth = () =>
+      ctx
+        .http()
+        .post(`${base}/import`)
+        .set(owner.auth)
+        .send({ items: [{ externalId: '9002' }, { externalId: '9001' }] })
+        .expect(200);
+    expect((await importBoth()).body).toMatchObject({
+      created: 1,
+      skipped: [{ externalId: '9002', reason: 'NO_PRICE' }],
+    });
+    details.products['9002']!.prices = { '105': 45.5 };
+    expect((await importBoth()).body).toMatchObject({ created: 1, updated: 1, skipped: [] });
+
+    list.products['9002']!.stock = { bl_201: 8 };
+    list.products['9001']!.prices = { '105': 71 };
+    const run = await ctx.http().post(`${base}/sync`).set(owner.auth).expect(200);
+    expect(run.body).toMatchObject({ checked: 2, changed: 2, errorCode: null });
+    expect(
+      await ctx.prisma.product.findMany({
+        select: { priceGrosze: true, stockQuantity: true },
+        orderBy: { priceGrosze: 'asc' },
+      }),
+    ).toEqual([
+      { priceGrosze: 4550, stockQuantity: 8 },
+      { priceGrosze: 7100, stockQuantity: 12 },
+    ]);
   });
 
   it('refuses to import before the choices, and forgets the token on disconnect', async () => {
@@ -595,7 +1008,381 @@ describe('Renewing prices and stock from Base (part 2)', () => {
     list['9001'].prices = { '105': 59 };
     list['9001'].stock = { bl_201: 7 };
     delete list['9002'];
+    delete (fakeBase.getInventoryProductsData!.products as Record<string, unknown>)['9002'];
   };
+
+  const sync = () => ctx.http().post(`${base}/sync`).set(owner.auth);
+  const stock = () =>
+    ctx.prisma.product.findMany({
+      where: { locationId },
+      select: { stockQuantity: true },
+      orderBy: { externalRef: 'asc' },
+    });
+
+  it('refuses another salon’s location without touching its Base or stock', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const stranger = await signUp(ctx, 'foreign@example.com');
+    const salon = await createOrgWithLocation(ctx, stranger, 'Foreign');
+    const url = `/v1/organizations/${salon.orgId}/locations/${locationId}/shop/integrations/base`;
+    const before = await ctx.prisma.shopIntegration.findFirstOrThrow();
+    calls = [];
+    await fails(
+      ctx
+        .http()
+        .post(url + '/sync')
+        .set(stranger.auth),
+      404,
+      'NOT_FOUND',
+    );
+    await fails(ctx.http().delete(url).set(stranger.auth), 404, 'NOT_FOUND');
+    await fails(
+      ctx
+        .http()
+        .post(url + '/import')
+        .set(stranger.auth)
+        .send({ items: [{ externalId: '9001' }] }),
+      404,
+      'NOT_FOUND',
+    );
+    expect(calls).toEqual([]);
+    expect(await ctx.prisma.shopIntegration.findFirstOrThrow()).toEqual(before);
+    expect(await ctx.prisma.shopSyncRun.count()).toBe(1);
+    expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
+  });
+
+  it('keeps an echoed token out of errors, responses and the stored log', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    fakeBase.getInventoryProductsList = {
+      status: 'ERROR',
+      error_message: 'Rejected header ' + TOKEN,
+    };
+    const error = await ctx
+      .http()
+      .get(base + '/products')
+      .set(owner.auth)
+      .expect(502);
+    const run = await sync().expect(200);
+    const log = await ctx
+      .http()
+      .get(base + '/runs')
+      .set(owner.auth)
+      .expect(200);
+    expect(run.body.errorCode).toBe('BASE_ERROR');
+    for (const body of [error.body, run.body, log.body, await ctx.prisma.shopSyncRun.findMany()]) {
+      expect(JSON.stringify(body)).not.toContain(TOKEN);
+    }
+  });
+
+  it.each(['empty', 'partial', 'broken', 'error'])(
+    'keeps stock when the list is %s',
+    async (kind) => {
+      await connect();
+      await configure();
+      await importBoth();
+      const list = fakeBase.getInventoryProductsList!.products as Record<string, unknown>;
+      if (kind === 'partial') delete list['9002'];
+      if (kind === 'empty') fakeBase.getInventoryProductsList = { products: {} };
+      if (kind === 'broken') fakeBase.getInventoryProductsList = {};
+      if (kind === 'error') fakeBase.getInventoryProductsList = { status: 'ERROR' };
+      const run = await sync().expect(200);
+      expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
+      expect(run.body).toMatchObject({ missing: 0, changed: 0 });
+      expect(await ctx.prisma.stockMovement.count()).toBe(2);
+    },
+  );
+
+  it('does not clear the whole warehouse when even the batch lookup is empty', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    fakeBase.getInventoryProductsList = { products: {} };
+    fakeBase.getInventoryProductsData = { products: {} };
+    const run = await sync().expect(200);
+    expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
+    expect(run.body).toMatchObject({ missing: 0, changed: 0, errorCode: 'BASE_ERROR' });
+  });
+
+  it('accepts an empty catalogue when the next renewal gets the same answer', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const full = { ...fakeBase };
+    const again = async () => {
+      await ctx.prisma.shopIntegration.updateMany({ data: { lastSyncAt: null } });
+      return (await sync().expect(200)).body;
+    };
+    const empty = () => {
+      fakeBase.getInventoryProductsList = { products: [] };
+      fakeBase.getInventoryProductsData = { products: [] };
+    };
+    empty();
+    expect(await again()).toMatchObject({ missing: 0, errorCode: 'BASE_ERROR' });
+    // A good answer in between: the count starts again.
+    Object.assign(fakeBase, full);
+    expect(await again()).toMatchObject({ missing: 0, errorCode: null });
+    empty();
+    expect(await again()).toMatchObject({ missing: 0, errorCode: 'BASE_ERROR' });
+    expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
+    expect(await again()).toMatchObject({ missing: 2, errorCode: null });
+    expect(await stock()).toEqual([{ stockQuantity: 0 }, { stockQuantity: 0 }]);
+  });
+
+  it('clears several products deleted in Base when the rest of the catalogue answers', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const other = { id: 7777, prices: { '105': 10 }, stock: { bl_201: 1 } };
+    fakeBase.getInventoryProductsList = { products: { '7777': other } };
+    // Without the listed product the answer is not complete: nothing is cleared.
+    fakeBase.getInventoryProductsData = { products: {} };
+    const broken = await sync().expect(200);
+    expect(broken.body).toMatchObject({ missing: 0, changed: 0, errorCode: 'BASE_ERROR' });
+    expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
+
+    await ctx.prisma.shopIntegration.updateMany({ data: { lastSyncAt: null } });
+    fakeBase.getInventoryProductsData = { products: { '7777': other } };
+    const run = await sync().expect(200);
+    expect(run.body).toMatchObject({ missing: 2, errorCode: null });
+    expect(await stock()).toEqual([{ stockQuantity: 0 }, { stockQuantity: 0 }]);
+    const asked = calls.filter(([method]) => method === 'getInventoryProductsData').at(-1)!;
+    expect(asked.at(-1)).toMatchObject({ products: [9001, 9002, 7777] });
+  });
+
+  it.each(['empty', 'error'])('does not lose later products on an %s second page', async (kind) => {
+    await connect();
+    await configure();
+    await importBoth();
+    const api = ctx.app.get(BaseApi);
+    const list = api.listProducts.bind(api);
+    const pages = vi.spyOn(api, 'listProducts').mockImplementationOnce(async (...args) => {
+      const [first] = await list(...args);
+      fakeBase.getInventoryProductsList = kind === 'empty' ? { products: {} } : { status: 'ERROR' };
+      return Array.from({ length: 1000 }, (_, i) => ({
+        ...first!,
+        id: i === 0 ? '9001' : String(i),
+      }));
+    });
+    const run = await sync().expect(200);
+    expect(pages).toHaveBeenCalledTimes(2);
+    expect(run.body.errorCode).toBe(kind === 'error' ? 'BASE_ERROR' : null);
+    expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
+    expect(await ctx.prisma.stockMovement.count()).toBe(2);
+  });
+
+  it('admits only one of two simultaneous scheduled renewals', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const service = ctx.app.get(ShopIntegrationsService);
+    const now = new Date();
+    expect((await Promise.all([service.syncDue(now), service.syncDue(now)])).sort()).toEqual([
+      0, 1,
+    ]);
+    expect(await ctx.prisma.shopSyncRun.count({ where: { trigger: 'schedule' } })).toBe(1);
+  });
+
+  it('closes abandoned runs after restart and renews only once across three servers', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const { id: integrationId } = await ctx.prisma.shopIntegration.findFirstOrThrow();
+    const now = new Date();
+    const startedAt = new Date(now.getTime() - 61 * 60_000);
+    await ctx.prisma.shopIntegration.update({
+      where: { id: integrationId },
+      data: { lastSyncAt: startedAt },
+    });
+    const abandoned = await ctx.prisma.shopSyncRun.create({
+      data: { integrationId, trigger: 'schedule', startedAt },
+    });
+    const recent = await ctx.prisma.shopSyncRun.create({
+      data: { integrationId, trigger: 'import', startedAt: now },
+    });
+    const others = await Promise.all([createTestApp(), createTestApp()]);
+    try {
+      const ran = await Promise.all(
+        [ctx, ...others].map((server) => server.app.get(ShopIntegrationsService).syncDue(now)),
+      );
+      expect(ran.sort()).toEqual([0, 0, 1]);
+      expect(calls.filter(([method]) => method === 'getInventoryProductsList')).toHaveLength(1);
+      const log = await ctx
+        .http()
+        .get(base + '/runs')
+        .set(owner.auth)
+        .expect(200);
+      expect(log.body.runs).toContainEqual(
+        expect.objectContaining({
+          id: abandoned.id,
+          finishedAt: expect.any(String),
+          errorCode: expect.any(String),
+        }),
+      );
+      expect(log.body.runs).toContainEqual(
+        expect.objectContaining({ id: recent.id, finishedAt: null }),
+      );
+    } finally {
+      await Promise.all(others.map((server) => server.app.close()));
+    }
+  });
+
+  it('does not apply stock or prices from a late reply after token replacement', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const before = await ctx.prisma.product.findMany({ orderBy: { id: 'asc' } });
+    changeBoth();
+    duringBaseReply('getInventoryProductsList', async () => {
+      await connect(OTHER_TOKEN);
+    });
+    const run = await sync().expect(200);
+    expect(run.body).toMatchObject({ changed: 0, errorCode: 'BASE_NOT_CONNECTED' });
+    expect(await ctx.prisma.product.findMany({ orderBy: { id: 'asc' } })).toEqual(before);
+  });
+
+  it('keeps the newer prices if an expired worker returns after its replacement', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    duringBaseReply('getInventoryProductsList', async () => {
+      changeBoth();
+      const later = new Date(Date.now() + 61 * 60_000);
+      expect(await ctx.app.get(ShopIntegrationsService).syncDue(later)).toBe(1);
+    });
+    const expired = await sync().expect(200);
+    expect(
+      await ctx.prisma.product.findFirstOrThrow({ where: { externalRef: 'base:307:9001' } }),
+    ).toMatchObject({ priceGrosze: 5900, stockQuantity: 7 });
+    expect(expired.body).toMatchObject({ changed: 0, errorCode: 'INTERNAL' });
+  });
+
+  it('checks the token inside the import write even if it changed while waiting for the transaction', async () => {
+    await connect();
+    await configure();
+    const transaction = ctx.prisma.$transaction.bind(ctx.prisma) as (...args: unknown[]) => unknown;
+    vi.spyOn(ctx.prisma, '$transaction').mockImplementationOnce((async (...args: unknown[]) => {
+      await connect(OTHER_TOKEN);
+      return transaction(...args);
+    }) as never);
+    await fails(
+      ctx
+        .http()
+        .post(base + '/import')
+        .set(owner.auth)
+        .send({ items: [{ externalId: '9002' }] }),
+      409,
+      'BASE_NOT_CONNECTED',
+    );
+    expect(await ctx.prisma.product.count()).toBe(0);
+  });
+
+  it('discards a late import when the token changes while fetching manufacturers', async () => {
+    await connect();
+    await configure();
+    duringBaseReply('getInventoryManufacturers', async () => {
+      await connect(OTHER_TOKEN);
+    });
+    await fails(
+      ctx
+        .http()
+        .post(base + '/import')
+        .set(owner.auth)
+        .send({ items: [{ externalId: '9001' }] }),
+      409,
+      'BASE_NOT_CONNECTED',
+    );
+    expect(await ctx.prisma.product.count()).toBe(0);
+    expect(await ctx.prisma.stockMovement.count()).toBe(0);
+    expect((await ctx.prisma.shopIntegration.findFirstOrThrow()).lastImportAt).toBeNull();
+  });
+
+  it('keeps pieces sold or written off during a repeat import', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const api = ctx.app.get(BaseApi);
+    const read = api.productsData.bind(api);
+    const { id } = await ctx.prisma.product.findFirstOrThrow({
+      where: { externalRef: 'base:307:9001' },
+    });
+    vi.spyOn(api, 'productsData').mockImplementationOnce(async (...args) => {
+      const products = await read(...args);
+      await ctx
+        .http()
+        .post(base.split('/shop/')[0] + '/products/' + id + '/write-off')
+        .set(owner.auth)
+        .send({ quantity: 1 })
+        .expect(200);
+      return products;
+    });
+    await importBoth();
+    expect(await stock()).toEqual([{ stockQuantity: 11 }, { stockQuantity: 3 }]);
+    expect(await ctx.prisma.stockMovement.count({ where: { productId: id } })).toBe(2);
+  });
+
+  it('admits only one of two manual renewals even while orders are being retried', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    let otherStatus: number | undefined;
+    const orders = ctx.app.get(BaseOrdersService);
+    const retry = orders.retryFailed.bind(orders);
+    vi.spyOn(orders, 'retryFailed').mockImplementationOnce(async (id) => {
+      otherStatus = (await sync()).status;
+      await retry(id);
+    });
+    const first = await sync();
+    expect([first.status, otherStatus]).toEqual([200, 409]);
+    expect(await ctx.prisma.shopSyncRun.count({ where: { trigger: 'manual' } })).toBe(1);
+    expect(calls.filter(([method]) => method === 'getInventoryProductsList')).toHaveLength(1);
+  });
+
+  it.each(['sync', 'import'])(
+    'discards the pending %s response after disconnect',
+    async (operation) => {
+      await connect();
+      await configure();
+      await importBoth();
+      const api = ctx.app.get(BaseApi);
+      const disconnect = async () => {
+        await ctx.http().delete(base).set(owner.auth).expect(200);
+        calls = [];
+      };
+      if (operation === 'sync') {
+        changeBase();
+        const list = api.listProducts.bind(api);
+        vi.spyOn(api, 'listProducts').mockImplementationOnce(async (...args) => {
+          const products = await list(...args);
+          await disconnect();
+          return products;
+        });
+      } else {
+        const read = api.productsData.bind(api);
+        vi.spyOn(api, 'productsData').mockImplementationOnce(async (...args) => {
+          const products = await read(...args);
+          await disconnect();
+          return products.map((p) => ({ ...p, stock: { bl_201: 25 } }));
+        });
+      }
+      const response =
+        operation === 'sync'
+          ? await sync()
+          : await ctx
+              .http()
+              .post(base + '/import')
+              .set(owner.auth)
+              .send({ items: [{ externalId: '9001' }] });
+      expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
+      expect(await ctx.prisma.shopSyncRun.count()).toBe(0);
+      expect(await ctx.prisma.stockMovement.count()).toBe(2);
+      expect(response.status).toBe(409);
+      expectError(response.body, 'BASE_NOT_CONNECTED');
+      expect(calls.map(([method]) => method)).toEqual([]);
+    },
+  );
 
   it.each([false, true])(
     'keeps Base ownership across promotion edits (manual price: %s)',
@@ -758,6 +1545,108 @@ describe('Renewing prices and stock from Base (part 2)', () => {
       await ctx.prisma.product.findFirstOrThrow({ where: { externalRef: 'base:307:9001' } }),
     ).toMatchObject({ priceGrosze: 5900, stockQuantity: 7 });
   });
+
+  /** The pomade, first in the renewal, is saved in another currency than the salon's. */
+  const foreignPomade = async () => {
+    const { id } = await ctx.prisma.product.findFirstOrThrow({
+      where: { externalRef: 'base:307:9001' },
+    });
+    return ctx.prisma.product.update({ where: { id }, data: { currency: 'EUR' } });
+  };
+  const changeBoth = () => {
+    const list = fakeBase.getInventoryProductsList!.products as Record<
+      string,
+      { prices: object; stock: object }
+    >;
+    Object.assign(list['9001']!, { prices: { '105': 59 }, stock: { bl_201: 7 } });
+    Object.assign(list['9002']!, { prices: { '105': 40 }, stock: { bl_201: 9 } });
+  };
+
+  it('skips a product saved for another currency, renews the rest and says so', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const foreign = await foreignPomade();
+    changeBoth();
+
+    const res = await ctx.http().post(`${base}/sync`).set(owner.auth).expect(200);
+    shape('BaseSyncRun', res.body);
+    expect(res.body).toMatchObject({
+      checked: 2,
+      changed: 1,
+      missing: 0,
+      errorCode: 'OTHER_MARKET',
+      errorMessage:
+        'Skipped 1 product(s) saved for another country or currency: Reuzel Pink Pomade 113 g',
+    });
+    const oil = { where: { externalRef: 'base:307:9002' } };
+    expect(await ctx.prisma.product.findFirstOrThrow(oil)).toMatchObject({
+      priceGrosze: 4000,
+      stockQuantity: 9,
+    });
+    // Nothing of the skipped one is written, not even a stock movement.
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: foreign.id } })).toEqual(
+      foreign,
+    );
+    expect(await ctx.prisma.stockMovement.count({ where: { productId: foreign.id } })).toBe(1);
+    const status = await ctx.http().get(base).set(owner.auth).expect(200);
+    expect(status.body.lastErrorCode).toBe('OTHER_MARKET');
+
+    // The next renewal changes nothing more and still names the skipped product.
+    const service = ctx.app.get(ShopIntegrationsService);
+    const moves = await ctx.prisma.stockMovement.count();
+    expect(await service.syncDue(new Date(Date.now() + 61 * 60_000))).toBe(1);
+    const again = { where: { trigger: 'schedule' as const } };
+    expect(await ctx.prisma.shopSyncRun.findFirstOrThrow(again)).toMatchObject({
+      checked: 2,
+      changed: 0,
+      errorCode: 'OTHER_MARKET',
+    });
+    expect(await ctx.prisma.stockMovement.count()).toBe(moves);
+
+    // Once the product is right again, so is the status.
+    await ctx.prisma.product.update({ where: { id: foreign.id }, data: { currency: 'PLN' } });
+    expect(await service.syncDue(new Date(Date.now() + 122 * 60_000))).toBe(1);
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: foreign.id } })).toMatchObject(
+      { priceGrosze: 5900, stockQuantity: 7 },
+    );
+    expect((await ctx.http().get(base).set(owner.auth).expect(200)).body.lastErrorCode).toBeNull();
+  });
+
+  it.each(['BASE_UNREACHABLE', 'BASE_TOKEN_INVALID', 'INTERNAL', 'MARKET_UNAVAILABLE'])(
+    'still stops the renewal and reports %s, not a skipped product',
+    async (code) => {
+      await connect();
+      await configure();
+      await importBoth();
+      await foreignPomade();
+      changeBoth();
+      const answer = vi.mocked(fetch).getMockImplementation()!;
+      if (code === 'BASE_UNREACHABLE' || code === 'BASE_TOKEN_INVALID')
+        vi.mocked(fetch).mockImplementation(async (input, init) => {
+          if (!String(init?.body).includes('getInventoryProductsList')) return answer(input, init);
+          if (code === 'BASE_UNREACHABLE') throw new TypeError('fetch failed');
+          return new Response(JSON.stringify({ status: 'ERROR', error_code: 'ERROR_BAD_TOKEN' }));
+        });
+      if (code === 'MARKET_UNAVAILABLE')
+        await ctx.prisma.location.update({ where: { id: locationId }, data: { currency: 'EUR' } });
+      if (code === 'INTERNAL') {
+        // The database gives way after the first product was already skipped.
+        const real = ctx.prisma.$transaction.bind(ctx.prisma) as (...a: unknown[]) => unknown;
+        let writes = 0;
+        vi.spyOn(ctx.prisma, '$transaction').mockImplementation(((...args: unknown[]) => {
+          if (typeof args[0] === 'function' && (writes += 1) === 2)
+            return Promise.reject(new Error('connection lost'));
+          return real(...args);
+        }) as never);
+      }
+      const res = await ctx.http().post(`${base}/sync`).set(owner.auth).expect(200);
+      expect(res.body).toMatchObject({ changed: 0, errorCode: code });
+      expect(
+        await ctx.prisma.product.findFirstOrThrow({ where: { externalRef: 'base:307:9002' } }),
+      ).toMatchObject({ priceGrosze: 4550, stockQuantity: 3 });
+    },
+  );
 });
 
 /** The smallest PNG: 1×1 pixel. */
@@ -767,6 +1656,53 @@ const PNG = Buffer.from(
 );
 
 describe('Pictures of imported products (task Q4)', () => {
+  it('E063 skips a broken picture even if its signature matches', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(new Uint8Array(PNG.subarray(0, 12))));
+    expect(await fetchProductImage('https://example.com/broken.png')).toBeNull();
+  });
+
+  it('E063 stops waiting for a stalled picture lookup at the fetch deadline', async () => {
+    const controller = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+    vi.mocked(dns.promises.lookup).mockImplementationOnce(() => new Promise(() => {}));
+    const pending = fetchProductImage('https://example.com/stalled.png');
+    controller.abort();
+    expect(
+      await Promise.race([
+        pending,
+        new Promise((resolve) => setImmediate(() => resolve('stalled'))),
+      ]),
+    ).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('E063 stops waiting when the photo server stays silent', async () => {
+    const controller = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+    vi.mocked(fetch).mockImplementationOnce(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('timeout')), {
+            once: true,
+          });
+          controller.abort();
+        }),
+    );
+    expect(await fetchProductImage('https://example.com/silent.png')).toBeNull();
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('E063 skips local files and oversized responses', async () => {
+    expect(await fetchProductImage('file:///picture.jpg')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(new Uint8Array(PNG), {
+        headers: { 'content-length': String(50 * 1024 * 1024) },
+      }),
+    );
+    expect(await fetchProductImage('https://example.com/large.png')).toBeNull();
+  });
+
   it('knows which addresses are on the public internet', () => {
     expect(isPublicAddress('93.184.215.14')).toBe(true);
     expect(isPublicAddress('2606:2800:21f:cb07:6820:80da:af6b:8b2c')).toBe(true);
@@ -865,4 +1801,43 @@ describe('Pictures of imported products (task Q4)', () => {
     expect(again.body).toMatchObject({ updated: 1, photosAdded: 0 });
     expect(fetched).toEqual([]);
   });
+});
+
+it('E063 checks a second seller and duplicate selections', async () => {
+  await connect();
+  await configure();
+  const item = { externalId: '9001' };
+  const run = () =>
+    ctx
+      .http()
+      .post(base + '/import')
+      .set(owner.auth)
+      .send({ items: [item] })
+      .expect(200);
+  await ctx
+    .http()
+    .post(base + '/import')
+    .set(owner.auth)
+    .send({ items: [item, item] })
+    .expect(400);
+  expect(await ctx.prisma.product.count()).toBe(0);
+  await run();
+  const original = await ctx.prisma.product.findFirstOrThrow({ where: { locationId } });
+  owner = await signUp(ctx, 'second@example.com');
+  const second = await createOrgWithLocation(ctx, owner, 'Second');
+  base =
+    '/v1/organizations/' +
+    second.orgId +
+    '/locations/' +
+    second.locationId +
+    '/shop/integrations/base';
+  await connect(OTHER_TOKEN);
+  await configure();
+  expect((await run()).body).toMatchObject({ created: 1, cardsMatched: 1 });
+  expect(await ctx.prisma.product.findUnique({ where: { id: original.id } })).toEqual(original);
+  expect(
+    await ctx.prisma.product.count({
+      where: { locationId: second.locationId, catalogProductId: original.catalogProductId },
+    }),
+  ).toBe(1);
 });

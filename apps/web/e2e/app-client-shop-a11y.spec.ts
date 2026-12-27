@@ -1,4 +1,4 @@
-import { openClientTab } from './client-tabs';
+import { openClientTab, openVisitWishes } from './client-tabs';
 import {
   recentMarketSalons,
   openSalonProductFromMarket,
@@ -88,7 +88,7 @@ async function expectLargeTextFits(section: Locator) {
   expect(clipped).toEqual([]);
 }
 
-test('loading and empty shop states offer one way back or one way to clear the filters', async ({
+test('an empty shop is read again on return and an empty search offers one way to clear', async ({
   page,
 }) => {
   await recentMarketSalons(page, salon);
@@ -114,9 +114,9 @@ test('loading and empty shop states offer one way back or one way to clear the f
   }
   await expect(page.getByRole('status')).toHaveText('Salony nie dodały jeszcze produktów.');
   await expect(page.getByRole('progressbar')).toHaveCount(0);
-  const back = page.getByRole('button', { name: '‹ Wróć' });
-  await expectTarget(back);
-  await back.click();
+  // The home of a tab has no way back: the tab bar leaves it and an empty shop is read again.
+  await expect(page.getByRole('button', { name: '‹ Wróć' })).toHaveCount(0);
+  await openClientTab(page, 'home');
   catalogEmpty = false;
   await page.getByRole('tab', { name: shopEntry, exact: true }).click();
   const item = page.getByRole('button', { name: new RegExp('^' + product.name) });
@@ -251,9 +251,9 @@ test('photos, wishes and reservation actions stay readable and tappable at 130% 
   await page.getByRole('button', { name: '‹ Wróć', exact: true }).click();
   await page.getByRole('button', { name: '‹ Wróć', exact: true }).first().click();
   await page.getByRole('button', { name: '‹ Sklep' }).click();
-  await page.getByRole('button', { name: '‹ Wróć' }).click();
   await openClientTab(page, 'visits');
   await page.getByRole('button', { name: /Strzyżenie, Pracownia/ }).click();
+  await openVisitWishes(page);
   const wishes = page.getByRole('region', { name: 'Twoje życzenia' });
   await expectLargeTextFits(wishes);
   const mood = wishes
@@ -262,6 +262,8 @@ test('photos, wishes and reservation actions stay readable and tappable at 130% 
   await expectTarget(mood);
   await mood.click();
   await expect(mood).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '‹ Wróć', exact: true }).click();
+  await page.getByRole('button', { name: 'Nie zapisuj', exact: true }).click();
   const second = page.getByRole('img', { name: 'Twoje zdjęcie 2' });
   await expect(second).toBeVisible();
   const remove = page.getByRole('button', { name: 'Usuń: Twoje zdjęcie 2' });

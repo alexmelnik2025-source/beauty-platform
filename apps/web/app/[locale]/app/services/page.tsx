@@ -592,6 +592,13 @@ function serviceFieldsOf(err: unknown): ServiceField[] {
 /** The highest price the server takes: 100 000.00 in the location currency. */
 const MAX_PRICE_GROSZE = 10_000_000;
 
+function validPrice(raw: string) {
+  return (
+    /^\d+([.,]\d{1,2})?$/.test(raw.trim()) &&
+    Math.round(Number(raw.replace(',', '.')) * 100) <= MAX_PRICE_GROSZE
+  );
+}
+
 /** Task 687: whole minutes from `min` to `max`, every 5 minutes. */
 function stepped(minutes: number, min: number, max: number): boolean {
   return Number.isInteger(minutes) && minutes >= min && minutes <= max && minutes % 5 === 0;
@@ -626,6 +633,10 @@ function ServiceSheet({
   const { t, locale } = useI18n();
   const { location } = useSession();
   const source = service ?? copyOf;
+  // Each successful write may advance the version, even if a later request fails.
+  const [persisted, setPersisted] = useState(service);
+  const [loadingDefaults, setLoadingDefaults] = useState(!!source);
+  const [staffProblem, setStaffProblem] = useState<string | null>(null);
   const template =
     starter === 'beard'
       ? { name: t.services.beardName, category: t.services.beardCategory }
@@ -659,21 +670,31 @@ function ServiceSheet({
   const [hadOwnMinutes, setHadOwnMinutes] = useState(false);
   useEffect(() => {
     if (!source) return;
+    let cancelled = false;
     api<StaffPrices>(`${base}/staff-prices`)
       .then((res) => {
+        if (cancelled) return;
         const mine = res.prices.filter((p) => p.serviceId === source.id);
         // A copy is a new service: it has no own prices yet, only the ones typed in here.
         if (service) setHadOwnPrices(mine.length > 0);
-        setOwnPrices(
-          Object.fromEntries(mine.map((p) => [p.staffId, (p.priceGrosze / 100).toFixed(2)])),
-        );
+        setOwnPrices((typed) => ({
+          ...Object.fromEntries(mine.map((p) => [p.staffId, (p.priceGrosze / 100).toFixed(2)])),
+          ...typed,
+        }));
         const minutes = res.durations.filter((d) => d.serviceId === source.id);
         if (service) setHadOwnMinutes(minutes.length > 0);
-        setOwnMinutes(
-          Object.fromEntries(minutes.map((d) => [d.staffId, String(d.durationMinutes)])),
-        );
+        setOwnMinutes((typed) => ({
+          ...Object.fromEntries(minutes.map((d) => [d.staffId, String(d.durationMinutes)])),
+          ...typed,
+        }));
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setLoadingDefaults(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [base, service, source]);
   // Specialists who take visits, and anyone inactive still linked (so they can be unticked).
   const choices = staff.filter((m) => m.active || form.staffIds.includes(m.id));
@@ -718,12 +739,7 @@ function ServiceSheet({
     // showed a bubble instead of the line under the field), so every field is looked at here.
     if (!form.name.trim()) before.push('name');
     if (!stepped(form.durationMinutes, 5, 480)) before.push('durationMinutes');
-    if (
-      !/^\d+([.,]\d{1,2})?$/.test(form.price.trim()) ||
-      !Number.isFinite(priceGrosze) ||
-      priceGrosze > MAX_PRICE_GROSZE
-    )
-      before.push('priceGrosze');
+    if (!validPrice(form.price)) before.push('priceGrosze');
     if (!stepped(form.bufferMinutes, 0, 120)) before.push('bufferMinutes');
     if (before.length > 0) {
       setError(null);
@@ -731,12 +747,28 @@ function ServiceSheet({
       e.currentTarget.querySelector<HTMLInputElement>(`#service-field-${before[0]}`)?.focus();
       return;
     }
+    for (const id of form.staffIds) {
+      const price = ownPrices[id]?.trim();
+      const minutes = ownMinutes[id]?.trim();
+      const invalid =
+        price && !validPrice(price)
+          ? 'price'
+          : minutes && !stepped(Number(minutes), 5, 480)
+            ? 'minutes'
+            : null;
+      if (invalid) {
+        const field = 'staff-' + invalid + '-' + id;
+        setStaffProblem(field);
+        document.getElementById(field)?.focus();
+        return;
+      }
+    }
     if (form.categoryId === 'new' && !categoryName.trim()) {
       setCategoryError(t.onboarding.fieldRequired);
       e.currentTarget.querySelector<HTMLInputElement>('#service-category-name')?.focus();
       return;
     }
-    if (!lock()) return;
+    if (loadingDefaults || !lock()) return;
     setError(null);
     setProblems([]);
     const body = {
@@ -767,16 +799,17 @@ function ServiceSheet({
           return;
         }
       }
-      let saved = service
-        ? await api<ServiceRow>(`${base}/services/${service.id}`, {
+      let saved = persisted
+        ? await api<ServiceRow>(`${base}/services/${persisted.id}`, {
             method: 'PATCH',
-            body: { ...body, version: service.version },
+            body: { ...body, version: persisted.version },
           })
         : await api<ServiceRow>(`${base}/services`, {
             method: 'POST',
             body: { ...body, staffIds: form.staffIds },
             idempotencyKey: key,
           });
+      setPersisted(saved);
       const same =
         saved.staffIds.length === form.staffIds.length &&
         form.staffIds.every((id) => saved.staffIds.includes(id));
@@ -785,6 +818,7 @@ function ServiceSheet({
           method: 'PUT',
           body: { staffIds: form.staffIds },
         });
+        setPersisted(saved);
       }
       // Task 62: own prices of the ticked specialists; empty = the service's price.
       const prices = form.staffIds
@@ -798,6 +832,7 @@ function ServiceSheet({
           method: 'PUT',
           body: { prices },
         });
+        setHadOwnPrices(prices.length > 0);
       }
       // Task 70: own durations of the ticked specialists; empty = the service's duration.
       const durations = form.staffIds
@@ -1021,17 +1056,30 @@ function ServiceSheet({
                   {form.staffIds.includes(m.id) ? (
                     <input
                       className="input staff-price"
+                      id={'staff-price-' + m.id}
+                      aria-invalid={staffProblem === 'staff-price-' + m.id || undefined}
+                      aria-describedby={
+                        staffProblem === 'staff-price-' + m.id ? 'staff-input-error' : undefined
+                      }
                       inputMode="decimal"
                       pattern="[0-9]+([.,][0-9]{1,2})?"
                       aria-label={fill(t.services.staffPrice, { name: m.displayName })}
                       placeholder={form.price || '0.00'}
                       value={ownPrices[m.id] ?? ''}
-                      onChange={(e) => setOwnPrices({ ...ownPrices, [m.id]: e.target.value })}
+                      onChange={(e) => {
+                        setStaffProblem(null);
+                        setOwnPrices({ ...ownPrices, [m.id]: e.target.value });
+                      }}
                     />
                   ) : null}
                   {form.staffIds.includes(m.id) ? (
                     <input
                       className="input staff-minutes"
+                      id={'staff-minutes-' + m.id}
+                      aria-invalid={staffProblem === 'staff-minutes-' + m.id || undefined}
+                      aria-describedby={
+                        staffProblem === 'staff-minutes-' + m.id ? 'staff-input-error' : undefined
+                      }
                       type="number"
                       min={5}
                       max={480}
@@ -1039,8 +1087,24 @@ function ServiceSheet({
                       aria-label={fill(t.services.staffMinutes, { name: m.displayName })}
                       placeholder={String(form.durationMinutes || 30)}
                       value={ownMinutes[m.id] ?? ''}
-                      onChange={(e) => setOwnMinutes({ ...ownMinutes, [m.id]: e.target.value })}
+                      onChange={(e) => {
+                        setStaffProblem(null);
+                        setOwnMinutes({ ...ownMinutes, [m.id]: e.target.value });
+                      }}
                     />
+                  ) : null}
+                  {staffProblem === 'staff-price-' + m.id ||
+                  staffProblem === 'staff-minutes-' + m.id ? (
+                    <span style={{ gridColumn: '1 / -1' }}>
+                      <FieldError
+                        id="staff-input-error"
+                        text={
+                          staffProblem.startsWith('staff-price-')
+                            ? t.services.priceInvalid
+                            : t.services.durationInvalid
+                        }
+                      />
+                    </span>
                   ) : null}
                 </label>
               ))}
@@ -1053,7 +1117,7 @@ function ServiceSheet({
         </fieldset>
         <button
           className="btn btn--block"
-          disabled={busy}
+          disabled={busy || loadingDefaults}
           aria-describedby={errorOn('save') ? 'service-save-error' : undefined}
         >
           {t.common.save}

@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { serveApp } from './mobile-app';
+import { openNewClient, openOtherTime } from './new-visit';
 
 const date = '2026-10-25';
 const org = '/v1/organizations/org';
@@ -112,13 +113,14 @@ test('retry availability for the selected day and book a past visit at the first
   await expect(page.getByText(pl.newVisit.noTimes)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 
+  await openOtherTime(page, pl.newVisit);
   await page.getByRole('checkbox', { name: pl.newVisit.walkIn }).click();
   await page.getByLabel(pl.newVisit.startTime).fill('02:30');
   await page.getByRole('checkbox', { name: pl.newVisit.paid }).click();
   const card = page.getByRole('radio', { name: pl.visit.paymentMethods.card, exact: true });
   await card.click();
   await expect(card).toBeChecked();
-  await page.getByLabel(pl.newVisit.name, { exact: true }).fill(customer.name);
+  await openNewClient(page, pl.newVisit, customer.name);
   await page.getByLabel(pl.newVisit.phone, { exact: true }).fill(customer.phone);
   const path = '**' + salon + '/appointments';
   await page.route(path, (route) => route.fulfill({ status: 201, json: { id: 'saved', date } }));
@@ -183,7 +185,7 @@ test('a cash movement keeps its draft on disconnect and blocks a concurrent coun
   await expect(till.getByText(pl.day.tillMoves + ' (0)')).toBeVisible();
   await button(page, pl.day.tillMove).click();
   const form = till.getByTestId('till-move-form');
-  const amount = form.getByLabel(fill(pl.day.tillMoveAmount, { currency: 'PLN' }));
+  const amount = form.getByLabel(fill(pl.day.tillMoveAmount, { currency: 'zł' }));
   const note = form.getByLabel(pl.day.tillMoveNote);
   const save = form.getByRole('button', { name: pl.day.tillSave });
   await save.click();

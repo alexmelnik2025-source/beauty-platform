@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 /**
  * Task Q3 (screen D): "Do wydania klientowi" in the cabinet's visit card. A client books on the
@@ -231,8 +232,18 @@ test('"Do wydania klientowi": the owner hands over a product put aside for the v
   await expect(toHand.getByText(/Razem: 98\s*824,43\s*zł/)).toBeVisible();
 
   // The pomade is handed over: it is the visit's usual sale now.
-  await toHand.getByRole('button', { name: 'Wydaj i dolicz — Pomada Reuzel różowa' }).click();
+  // The server hands it over but the response is lost. A fresh read must also refresh sales.
+  let attempts = 0;
+  await page.route('**/reservations/*/hand-over', async (route) => {
+    attempts++;
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.abort();
+  });
+  await toHand.getByRole('button', { name: 'Wydaj i dolicz — Pomada Reuzel różowa' }).dblclick();
   await expect(toHand.getByText('✓ Wydano')).toBeVisible();
+  expect(attempts).toBe(1);
+  await page.unroute('**/reservations/*/hand-over');
   await expect(toHand.getByText(/Razem: 98\s*765,43\s*zł/)).toBeVisible();
   const sold = card.getByTestId('visit-products');
   await expect(sold.getByText('Pomada Reuzel różowa', { exact: true })).toBeVisible();
@@ -311,7 +322,7 @@ test('"Do wydania klientowi": the owner hands over a product put aside for the v
       const row = rows.filter({ hasText: name });
       await expect(
         row.getByRole('alert', {
-          name: `${name}, Cena produktu (PLN). Coś poszło nie tak. Spróbuj ponownie.`,
+          name: `${name}, Cena produktu (zł). Coś poszło nie tak. Spróbuj ponownie.`,
         }),
       ).toHaveText('! Coś poszło nie tak. Spróbuj ponownie.');
       await expect(row.getByRole('button', { name: `Wydaj — ${name}` })).toBeDisabled();
@@ -376,6 +387,8 @@ test('"Do wydania klientowi": the owner hands over a product put aside for the v
     await confirm.click();
     await expect(appToHand.getByText('✓ Wydano')).toHaveCount(2);
     await expect(appToHand.getByText(/Razem:/)).toHaveCount(0);
+    // A product handed over is a sale: the list of what was sold is in "Rozlicz".
+    await visitCheckout(phone).openProducts();
     await expect(
       phone.getByTestId('visit-products').getByText(shampooName, { exact: true }),
     ).toBeVisible();

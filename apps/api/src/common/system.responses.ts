@@ -19,6 +19,9 @@ export const NOTIFICATION_TYPES = [
   'settlement.reminder',
   'shop.sync_failed',
   'shop.low_stock',
+  'shop.order_new',
+  'shop.order_cancelled',
+  'voucher.order_new',
   'appointment.awaiting_approval',
   'summary.monthly',
   'statement.monthly',
@@ -45,6 +48,14 @@ const openVisitSchema = z.strictObject({
   customerName: z.string().nullable(),
 });
 
+/** Next to a commission percent, so that nobody takes it for a part of the full price. */
+export const commissionBaseSchema = z
+  .enum(['net', 'mixed'])
+  .optional()
+  .describe(
+    "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
+  );
+
 /** AU-C10: a specialist's own numbers of one month (their row of «Wypłaty dla zespołu»). */
 export const statementFieldsSchema = z.strictObject({
   month: z.string().describe('YYYY-MM'),
@@ -53,9 +64,11 @@ export const statementFieldsSchema = z.strictObject({
   visits: z.number().int(),
   revenueGrosze: z.number().int(),
   commissionPercent: z.number().nullable(),
+  commissionBase: commissionBaseSchema,
   commissionGrosze: z.number().int(),
   productsGrosze: z.number().int(),
   productCommissionPercent: z.number(),
+  productCommissionBase: commissionBaseSchema,
   productCommissionGrosze: z.number().int(),
   tipsGrosze: z.number().int(),
   payoutGrosze: z.number().int(),
@@ -78,7 +91,11 @@ export const notificationDataSchema = z
       .string()
       .optional()
       .describe('Appointment kinds; summary.morning / visits.unclosed: the one specialist'),
-    customerName: z.string().nullable().optional().describe('Appointment kinds only'),
+    customerName: z
+      .string()
+      .nullable()
+      .optional()
+      .describe('Appointment kinds; voucher.order_new: who ordered it'),
     by: z.enum(['client', 'salon']).optional().describe('Appointment kinds: who made the change'),
     products: z
       .array(z.string())
@@ -112,6 +129,26 @@ export const notificationDataSchema = z
     productName: z.string().optional(),
     stock: z.number().int().optional().describe('shop.low_stock: pieces left'),
     threshold: z.number().int().optional().describe('shop.low_stock: the «Kończy się» level'),
+    order: z
+      .strictObject({
+        id: z.string(),
+        number: z.string().describe('"#" and the first 8 characters of the id'),
+        pickup: z
+          .strictObject({ date: z.string(), time: z.string() })
+          .nullable()
+          .describe('Location-local, when the alert was made; null: sent by courier'),
+      })
+      .optional()
+      .describe('shop.order_new / shop.order_cancelled: the order of this salon'),
+    voucherOrder: z
+      .strictObject({
+        id: z.string(),
+        number: z.number().int(),
+        amountGrosze: z.number().int(),
+        currency: z.string(),
+      })
+      .optional()
+      .describe('voucher.order_new: a gift voucher ordered in the client app, to be paid here'),
     waitingHours: z
       .number()
       .int()
@@ -145,7 +182,7 @@ export const notificationSchema = responseSchema(
     type: z
       .enum(NOTIFICATION_TYPES)
       .describe(
-        'booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)',
+        'booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)',
       ),
     appointmentId: z.string().nullable(),
     data: notificationDataSchema,
@@ -159,6 +196,20 @@ export const notificationListSchema = responseSchema(
   'NotificationList',
   z.array(notificationSchema),
 );
+
+export const openVisitsSchema = responseSchema(
+  'OpenVisits',
+  z.strictObject({
+    total: z.number().int().describe('All visits not closed yet, also those not listed'),
+    days: z
+      .array(z.strictObject({ date: z.string(), count: z.number().int() }))
+      .describe('Location-local days with open visits, newest first'),
+    visits: z
+      .array(openVisitSchema.extend({ date: z.string().describe('Location-local, YYYY-MM-DD') }))
+      .describe('Newest day first, by time within a day; at most `limit`'),
+  }),
+);
+export type OpenVisitsResponse = z.infer<typeof openVisitsSchema>;
 
 export const unreadCountSchema = responseSchema(
   'UnreadCount',

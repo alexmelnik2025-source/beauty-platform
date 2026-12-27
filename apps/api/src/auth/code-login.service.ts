@@ -3,7 +3,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import { generateToken, hashToken } from '../common/crypto';
-import type { Locale, User } from '../generated/prisma/client';
+import type { ClientLoginCode, Locale, User } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
 import { InvitationsService } from '../organizations/invitations.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -63,6 +63,45 @@ const WORDS: Record<Locale, { subject: string; text: (code: string) => string }>
 const notSent = (): AppException =>
   new AppException(HttpStatus.BAD_REQUEST, 'CODE_NOT_SENT', 'Request a code first');
 
+// Staff and client sign-in share the same attempt limit and error responses.
+function unavailable(code: ClientLoginCode | null): AppException | null {
+  if (!code) return notSent();
+  if (code.expiresAt.getTime() <= Date.now()) {
+    return new AppException(HttpStatus.GONE, 'CODE_EXPIRED', 'The code has expired');
+  }
+  if (code.attempts >= MAX_LOGIN_CODE_ATTEMPTS) {
+    return new AppException(
+      HttpStatus.TOO_MANY_REQUESTS,
+      'TOO_MANY_ATTEMPTS',
+      'Too many wrong codes. Request a new one',
+    );
+  }
+  return null;
+}
+
+export function loginCodeAttempt(stored: ClientLoginCode | null) {
+  if (!stored) throw notSent();
+  const error = unavailable(stored);
+  if (error) throw error;
+
+  // A resend replaces the code in the same row. Both writes must still match
+  // the original code and check the limit atomically, even for a correct code.
+  const issuance = { id: stored.id, codeHash: stored.codeHash, createdAt: stored.createdAt };
+  return {
+    issuance,
+    active: () => ({
+      ...issuance,
+      attempts: { lt: MAX_LOGIN_CODE_ATTEMPTS },
+      expiresAt: { gt: new Date() },
+    }),
+    conflict: (current: ClientLoginCode | null) => unavailable(current) ?? notSent(),
+    wrong: (attempts: number) =>
+      new AppException(HttpStatus.BAD_REQUEST, 'INVALID_CODE', 'Wrong code', [
+        { path: 'code', message: `${MAX_LOGIN_CODE_ATTEMPTS - attempts} attempts left` },
+      ]),
+  };
+}
+
 /**
  * Passwordless sign-in for salon accounts (business app and web cabinet): a 6-digit code by
  * email, or by phone number (SMS when a gateway is connected; until then the code goes to the
@@ -73,6 +112,8 @@ const notSent = (): AppException =>
  */
 @Injectable()
 export class CodeLoginService {
+  private readonly pendingSms = new Map<string, Promise<LoginCodeSentResponse>>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auth: AuthService,
@@ -88,8 +129,26 @@ export class CodeLoginService {
    * account: the channel depends only on whether an SMS gateway is connected.
    */
   async requestCode(input: RequestLoginCodeInput): Promise<LoginCodeSentResponse> {
+    const { phone } = input;
+    if (!phone || !this.sms.loginAvailable) return this.issueCode(input, false);
+
+    // Share only overlapping requests, so a deliberate resend still works immediately.
+    const pending = this.pendingSms.get(phone);
+    if (pending) return pending;
+    const delivery = this.issueCode(input, true);
+    this.pendingSms.set(phone, delivery);
+    try {
+      return await delivery;
+    } finally {
+      this.pendingSms.delete(phone);
+    }
+  }
+
+  private async issueCode(
+    input: RequestLoginCodeInput,
+    smsPossible: boolean,
+  ): Promise<LoginCodeSentResponse> {
     const expiresAt = new Date(Date.now() + LOGIN_CODE_MINUTES * MINUTE_MS);
-    const smsPossible = input.phone !== undefined && this.sms.available;
     const answer: LoginCodeSentResponse = {
       codeExpiresAt: expiresAt.toISOString(),
       channel: smsPossible ? 'sms' : 'email',
@@ -102,6 +161,7 @@ export class CodeLoginService {
     const phone = input.phone ?? null;
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const codeHash = this.codeHash(email, code);
+    const locale = user?.locale ?? input.locale;
     await this.prisma.$transaction(async (tx) => {
       // A number points at one pending code; a new code replaces the previous one.
       if (phone) await tx.staffLoginCode.deleteMany({ where: { phone, email: { not: email } } });
@@ -110,11 +170,12 @@ export class CodeLoginService {
         create: { email, phone, bySms, codeHash, expiresAt },
         update: { phone, bySms, codeHash, expiresAt, attempts: 0, createdAt: new Date() },
       });
+      // A rejected or timed-out SMS must not replace a usable code or reset its attempts.
+      if (bySms && phone) {
+        await this.sms.sendLoginCode(phone, SMS_TEXT[locale](code));
+      }
     });
-    const locale = user?.locale ?? input.locale;
-    if (bySms && phone) {
-      await this.sms.send({ to: phone, text: SMS_TEXT[locale](code) });
-    } else {
+    if (!bySms) {
       const words = WORDS[locale];
       await this.mail.send({
         to: email,
@@ -161,27 +222,19 @@ export class CodeLoginService {
     // A code requested by phone is entered with the phone (and the other way round).
     if (!stored || (input.email && stored.phone)) throw notSent();
     const email = stored.email;
-    if (stored.expiresAt.getTime() <= Date.now()) {
-      throw new AppException(HttpStatus.GONE, 'CODE_EXPIRED', 'The code has expired');
-    }
-    if (stored.attempts >= MAX_LOGIN_CODE_ATTEMPTS) {
-      throw new AppException(
-        HttpStatus.TOO_MANY_REQUESTS,
-        'TOO_MANY_ATTEMPTS',
-        'Too many wrong codes. Request a new one',
-      );
-    }
-    if (stored.codeHash !== this.codeHash(email, input.code)) {
-      await this.prisma.staffLoginCode.update({
-        where: { id: stored.id },
+    const attempt = loginCodeAttempt(stored);
+    if (attempt.issuance.codeHash !== this.codeHash(email, input.code)) {
+      const [updated] = await this.prisma.staffLoginCode.updateManyAndReturn({
+        where: attempt.active(),
         data: { attempts: { increment: 1 } },
+        select: { attempts: true },
       });
-      throw new AppException(HttpStatus.BAD_REQUEST, 'INVALID_CODE', 'Wrong code', [
-        {
-          path: 'code',
-          message: `${MAX_LOGIN_CODE_ATTEMPTS - stored.attempts - 1} attempts left`,
-        },
-      ]);
+      if (!updated) {
+        throw attempt.conflict(
+          await this.prisma.staffLoginCode.findUnique({ where: attempt.issuance }),
+        );
+      }
+      throw attempt.wrong(updated.attempts);
     }
 
     // Accounts created by a code get a random password nobody knows; "forgot password" sets one.
@@ -191,10 +244,10 @@ export class CodeLoginService {
     const provenPhone = stored.bySms ? (stored.phone ?? undefined) : undefined;
     const { user, created, joined } = await this.prisma.$transaction(async (tx) => {
       // The code is single use, even when two requests race with it.
-      const used = await tx.staffLoginCode.deleteMany({
-        where: { id: stored.id, codeHash: stored.codeHash },
-      });
-      if (used.count !== 1) throw notSent();
+      const used = await tx.staffLoginCode.deleteMany({ where: attempt.active() });
+      if (used.count !== 1) {
+        throw attempt.conflict(await tx.staffLoginCode.findUnique({ where: attempt.issuance }));
+      }
       const now = new Date();
       let account: User | null = await tx.user.findUnique({ where: { email } });
       let isNew = false;

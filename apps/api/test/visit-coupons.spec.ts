@@ -6,6 +6,7 @@ import {
   createOrgWithLocation,
   createTestApp,
   expectError,
+  LOCATION,
   resetState,
   signUp,
   type SignedInUser,
@@ -277,6 +278,15 @@ describe('what a coupon takes off', () => {
     ).toBe(149);
   });
 
+  it('rounds down and caps a 100% coupon at the last grosz left to pay', () => {
+    const full = { ...rules, maxDiscountPercent: 100 };
+    const one = { ...visit, priceGrosze: 1 };
+    expect(couponDiscount(full, one, percent('a', 99), []).problem).toBe('NO_DISCOUNT');
+    expect(couponDiscount(full, one, percent('a', 100), []).discountGrosze).toBe(1);
+    const first = { id: 'a', kind: 'discount_percent' as const, discountGrosze: 7999 };
+    expect(couponDiscount(full, visit, percent('b', 100), [first]).discountGrosze).toBe(1);
+  });
+
   it('codes are found however the client reads them out', () => {
     expect(normaliseCode('k7qm 4xtb')).toBe('K7QM-4XTB');
     expect(normaliseCode('K7QM4XTB')).toBe('K7QM-4XTB');
@@ -511,6 +521,47 @@ describe('coupons on a visit', () => {
     );
   });
 
+  it('two tills applying the same coupon to one visit give just one discount', async () => {
+    const visit = await booked();
+    const quarter = await coupon(visit.customerId, { discountPercent: 25 });
+    const results = await Promise.all([
+      apply(visit, { version: visit.version, couponId: quarter.id }),
+      apply(visit, { version: visit.version, code: quarter.code }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await couponRow(quarter.id)).toMatchObject({
+      status: 'used',
+      usedAppointmentId: visit.id,
+    });
+    expect(
+      await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } }),
+    ).toMatchObject({ version: visit.version + 1, discountGrosze: 2000 });
+  });
+
+  it('payment and coupon removal cannot both succeed at the same version', async () => {
+    const visit = await came();
+    const quarter = await coupon(visit.customerId, { discountPercent: 25 });
+    const used = await apply(visit, { version: visit.version, couponId: quarter.id }).expect(200);
+    const version = used.body.version;
+    const [payment, removal] = await Promise.all([
+      ctx
+        .http()
+        .post(`${base}/appointments/${visit.id}/payment`)
+        .set(owner.auth)
+        .send({ version, paid: true }),
+      remove(visit, quarter.id, version),
+    ]);
+    expect([payment.status, removal.status].sort()).toEqual([200, 409]);
+    const paid = payment.status === 200;
+    const saved = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } });
+    expect(saved.paidAt !== null).toBe(paid);
+    expect(saved.discountGrosze).toBe(paid ? 2000 : 0);
+    expect(await couponRow(quarter.id)).toMatchObject({
+      status: paid ? 'used' : 'active',
+      usedAppointmentId: paid ? visit.id : null,
+    });
+  });
+
   it('one coupon on two visits at the same moment is used once', async () => {
     const one = await booked();
     const two = await booked();
@@ -529,6 +580,50 @@ describe('coupons on a visit', () => {
 });
 
 describe('who may use coupons', () => {
+  it('an erased card no longer offers or spends coupons on an unpaid visit', async () => {
+    const visit = await came();
+    const quarter = await coupon(visit.customerId, { discountPercent: 25 });
+    const { version } = await ctx.prisma.customer.findUniqueOrThrow({
+      where: { id: visit.customerId },
+    });
+    await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/customers/${visit.customerId}/anonymize`)
+      .set(owner.auth)
+      .send({ version })
+      .expect(200);
+    expect((await list(visit).expect(200)).body.available).toEqual([]);
+    await apply(visit, { version: visit.version, couponId: quarter.id }).expect(404);
+    await apply(visit, { version: visit.version, code: quarter.code }).expect(404);
+    expect((await couponRow(quarter.id)).status).toBe('active');
+  });
+
+  it('a manager of a different branch cannot list or use a coupon here', async () => {
+    const visit = await booked();
+    const quarter = await coupon(visit.customerId, { discountPercent: 25 });
+    const other = await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/locations`)
+      .set(owner.auth)
+      .send(LOCATION)
+      .expect(201);
+    const manager = await signUp(ctx, 'manager@example.com');
+    await ctx.prisma.membership.create({
+      data: {
+        userId: manager.userId,
+        organizationId: orgId,
+        role: 'manager',
+        locations: { create: [{ locationId: other.body.id }] },
+      },
+    });
+    await list(visit, manager.auth).expect(404);
+    await apply(visit, { version: visit.version, couponId: quarter.id }, manager.auth).expect(404);
+    expect((await couponRow(quarter.id)).status).toBe('active');
+    expect(
+      (await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } })).discountGrosze,
+    ).toBe(0);
+  });
+
   it('another client’s or another salon’s coupon is "not found"', async () => {
     const jan = await booked();
     const ewa = await booked({ email: 'ewa@example.com' });
@@ -547,7 +642,8 @@ describe('who may use coupons', () => {
     const olas = await booked({ staffId: olaStaffId });
     const quarter = await coupon(own.customerId, { discountPercent: 25 });
     await list(own, kasia.auth).expect(200);
-    await apply(olas, { version: olas.version, couponId: quarter.id }, kasia.auth).expect(404);
+    await apply(olas, { version: olas.version, couponId: quarter.id }, kasia.auth).expect(403);
+    await list(olas, kasia.auth).expect(403);
     const used = await apply(
       own,
       { version: own.version, couponId: quarter.id },

@@ -1,33 +1,49 @@
 import { memo, useMemo, useCallback, useEffect, useRef, useState } from 'react';
+import { moneyLocale } from '../money';
 import { BackHandler, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { BusinessApi, Checkout, DaySettlement, Locale, Shift, TillClose } from '../api';
 import { screenRead } from '../network';
-import { reportMoney } from '../reports';
+import { amountDigits, formatPrice } from '../day';
+import { normalizeAmount, parseTillAmount } from '../tillCheck';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
-import { fiscalReport, quantity, settlementFailure, shiftLabel } from '../settlement';
-import { cashInput, parseCash, signed } from '../tillClose';
+import { fiscalReport, settlementFailure, shiftLabel } from '../settlement';
+import { cashInput } from '../tillClose';
+import { splitMoney, splitVoucher } from '../checkout';
 import { parseTip, tipInput } from '../tip';
+import { typedVoucher, voucherRefusal } from '../vouchers';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { settlementMode, shortDate } from '../settleWindow';
 import type { SalonChoice } from './SalonsScreen';
 import { type CloseInput, dayRead, matchesClose, useDayRead } from './TillCloseSection';
+import { DayCloseButton } from './DaySummaryScreen';
+import { DayNotes, PaymentNote, TipAndNote } from './PaymentNote';
 import { VisitActionLayout } from './VisitActionLayout';
+import { type RestMethod, useVoucherBalance, VoucherSplit } from './VoucherSplit';
 
 type Props = { api: BusinessApi; salon: SalonChoice; date: string; t: Dictionary; locale: Locale };
 type Money = (value: number) => string;
 type Visit = Shift['visits'][number];
 type Method = Exclude<Checkout['method'], 'mixed'>;
-const shortDate = (date: string) => date.slice(8) + '.' + date.slice(5, 7);
-const title = (p: Props) =>
-  (p.salon.role === 'staff' ? p.t.accounting.myDay : p.t.accounting.till) +
-  ' · ' +
-  shortDate(p.date);
+/** Without counting there is no till on the screen of an owner or a manager, only the shifts. */
+const title = (p: Props, countCash: boolean) => {
+  const w = p.t.accounting;
+  const name = p.salon.role === 'staff' ? w.myDay : countCash ? w.till : w.summary;
+  return name + ' · ' + shortDate(p.date);
+};
 
 export function SettlementEntry(
-  props: Props & { reload: number; canReport: boolean; open: () => void },
+  props: Props & {
+    reload: number;
+    canReport: boolean;
+    /** The cash of this day has been counted. */
+    closed: boolean;
+    open: () => void;
+  },
 ) {
   const { api, salon, date, t, locale, reload, canReport } = props;
-  const [day, setDay] = useState<Pick<DaySettlement, 'controlled' | 'staff'>>();
+  const [day, setDay] =
+    useState<Pick<DaySettlement, 'controlled' | 'countCash' | 'staff' | 'tipsGrosze' | 'notes'>>();
   const [attempt, retry] = useState(0);
   useEffect(() => {
     const controller = screenRead(() => retry((n) => n + 1));
@@ -36,7 +52,8 @@ export function SettlementEntry(
       // Staff without earnings access can read the mode, but cannot open a simple-mode report.
       if (!canReport) {
         const location = await dayRead(signal, api.location(salon.orgId, salon.locationId, signal));
-        if (!signal.aborted) setDay({ controlled: !!location.controlledAccounting, staff: [] });
+        if (!signal.aborted)
+          setDay({ controlled: settlementMode(location) !== 'managers', staff: [] });
         return;
       }
       const data = await dayRead(
@@ -54,24 +71,55 @@ export function SettlementEntry(
     };
   }, [api, salon, date, reload, canReport, attempt]);
   if (!day) return null;
-  if (day.controlled) return <Button label={title(props)} onPress={props.open} />;
-  if (!day.staff.length) return null;
-  const formatter = new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency: salon.currency,
-    minimumFractionDigits: 0,
-  });
-  return (
-    <Card>
-      <Text style={s.bold}>{t.accounting.summary}</Text>
-      {day.staff.map((r) => (
-        <Line
-          key={r.id}
-          label={r.name}
-          value={quantity(r.clients, locale, t) + ' · ' + formatter.format(r.totalGrosze / 100)}
+  const money = (amount: number) =>
+    new Intl.NumberFormat(moneyLocale(salon.currency, locale), {
+      style: 'currency',
+      currency: salon.currency,
+      ...amountDigits(amount),
+    }).format(amount / 100);
+  const notes = <DayExtras day={day} t={t} money={money} />;
+  if (day.controlled)
+    return (
+      <>
+        <DayCloseButton
+          label={
+            salon.role !== 'staff' && (day.countCash ?? true) && !props.closed
+              ? t.day.tillClose
+              : title(props, day.countCash ?? true)
+          }
+          onPress={props.open}
         />
-      ))}
-    </Card>
+        {notes}
+      </>
+    );
+  return notes;
+}
+
+/** Tips and payment notes of everybody the caller may see. */
+function DayExtras({
+  day,
+  t,
+  money,
+}: {
+  day: Pick<DaySettlement, 'staff' | 'tipsGrosze' | 'notes'>;
+  t: Dictionary;
+  money: Money;
+}) {
+  const names = new Map(day.staff.map((person) => [person.id, person.name]));
+  return (
+    <>
+      {!!day.tipsGrosze && (
+        <Card>
+          <Line label={t.accounting.dayTips} value={money(day.tipsGrosze)} />
+        </Card>
+      )}
+      <DayNotes
+        notes={day.notes}
+        t={t}
+        money={money}
+        staffName={names.size > 1 ? (id) => names.get(id) : undefined}
+      />
+    </>
   );
 }
 
@@ -120,6 +168,9 @@ function Field({
 type Failure = { visitId?: string; message: string; kind: ReturnType<typeof settlementFailure> };
 
 function VisitPayment({
+  api,
+  salon,
+  locale,
   failure,
   clearFailure,
   visit: v,
@@ -127,24 +178,44 @@ function VisitPayment({
   money,
   busy,
   pay,
-}: {
+  noShow,
+  note,
+  saveNote,
+}: Pick<Props, 'api' | 'salon' | 'locale'> & {
   failure?: Failure;
   clearFailure: () => void;
   visit: Visit;
   t: Dictionary;
   money: Money;
   busy: boolean;
-  pay: (method: Method, checkout: Checkout) => Promise<void>;
+  /** The note is left out when it did not change. */
+  pay: (method: Method, checkout: Checkout, note?: string | null) => Promise<void>;
+  noShow: () => Promise<void>;
+  note: string;
+  saveNote: (note: string | null) => Promise<unknown>;
 }) {
+  const { currency } = salon;
   const { width, fontScale } = useWindowDimensions();
   const [method, choose] = useState<Method>();
   const [tip, setTip] = useState(tipInput(v.tipGrosze));
+  const [noteText, setNote] = useState(note);
   const [code, setCode] = useState('');
   const [payout, setPayout] = useState<boolean>();
-  const tipGrosze = parseTip(tip);
-  const ask = !v.paid && !!tipGrosze && method !== 'cash';
+  const tipGrosze = parseTip(normalizeAmount(tip));
+  const refusal = failure?.kind === 'voucher' ? failure : undefined;
+  const voucher = useVoucherBalance({ api, salon, visitId: v.id, code, t, refusal });
+  const [restMethod, setRestMethod] = useState<RestMethod>();
+  const total = v.dueGrosze + (v.paid ? 0 : (tipGrosze ?? 0));
+  const split =
+    method === 'voucher' && voucher.balanceGrosze !== undefined
+      ? splitVoucher(voucher.balanceGrosze, v.dueGrosze, total)
+      : undefined;
+  const rest = split?.rest ? restMethod : undefined;
+  const ask = !v.paid && !!tipGrosze && (rest ?? method) !== 'cash';
   const labels = { ...t.visit.paymentMethods, voucher: t.checkout.voucher };
-  const canPay = v.completed && !v.marked;
+  // The last visit completes by itself only half an hour later: paying marks it as "came".
+  const over = v.completed || !!v.ended;
+  const canPay = over && !v.marked;
   const methods: Method[] =
     v.paid && !v.marked ? ['cash', 'card', 'blik'] : ['cash', 'card', 'blik', 'voucher'];
   const selected = v.method ?? method;
@@ -155,10 +226,12 @@ function VisitPayment({
         <Line label={'🔒 ' + t.visit.paymentMethods.bonusy} value={money(v.bonusGrosze)} />
       )}
       {v.voucherGrosze > 0 && <Line label={t.checkout.voucher} value={money(v.voucherGrosze)} />}
-      {!v.completed ? (
+      {!over ? (
         <Text style={s.muted}>{t.accounting.unfinished}</Text>
       ) : v.method === 'mixed' ? (
-        <Text>{t.checkout.mixed}</Text>
+        <Text>
+          {t.checkout.mixed} ({t.checkout.mixedHint})
+        </Text>
       ) : v.method === 'transfer' || v.method === 'other' ? (
         <Text>{labels[v.method]}</Text>
       ) : (
@@ -183,7 +256,8 @@ function VisitPayment({
                     s.method,
                     {
                       flexBasis:
-                        fontScale >= 1.5 ? '100%' : width / fontScale < 420 ? '42%' : '20%',
+                        // The longest name must not break inside the word.
+                        width / fontScale < 280 ? '100%' : width / fontScale < 560 ? '42%' : '20%',
                     },
                     active ? s.active : canPay && !method && s.missing,
                   ]}
@@ -205,36 +279,69 @@ function VisitPayment({
             </Text>
           )
         : null}
+      {v.marked && (
+        <PaymentNote
+          t={t}
+          note={note}
+          about={v.time + ' ' + v.customer}
+          save={v.noteLocked ? undefined : saveNote}
+        />
+      )}
+      {v.ended && !method && (
+        <Button
+          kind="link"
+          compact
+          label={t.accounting.cameNot}
+          a11yLabel={t.accounting.cameNot + ': ' + v.time + ' ' + v.customer}
+          disabled={busy}
+          onPress={noShow}
+        />
+      )}
       {canPay &&
         (!method ? (
           <Text style={s.warn}>{t.accounting.missing}</Text>
         ) : (
           <>
-            {!v.paid && (
-              <Field
-                t={t}
-                label={t.checkout.noRevenue}
-                value={tip}
-                set={(value) => {
-                  if (failure?.kind === 'input') clearFailure();
-                  setTip(value);
-                }}
-                invalid={tipGrosze === null}
-              />
-            )}
             {method === 'voucher' && (
-              <Field
-                t={t}
-                label={t.checkout.code}
-                value={code}
-                invalid={failure?.kind === 'voucher' && failure.message}
-                set={(value) => {
-                  clearFailure();
-                  setCode(value);
-                }}
-                numeric={false}
-              />
+              <>
+                <Field
+                  t={t}
+                  label={t.checkout.code}
+                  value={code}
+                  invalid={voucher.error || refusal?.message}
+                  set={(value) => {
+                    clearFailure();
+                    setCode(value);
+                  }}
+                  numeric={false}
+                />
+                {voucher.loading && <Text style={s.muted}>{t.loading}</Text>}
+                {split && (
+                  <VoucherSplit
+                    t={t}
+                    locale={locale}
+                    currency={currency}
+                    balanceGrosze={voucher.balanceGrosze!}
+                    split={split}
+                    method={restMethod}
+                    setMethod={setRestMethod}
+                    disabled={busy}
+                  />
+                )}
+              </>
             )}
+            <TipAndNote
+              t={t}
+              currency={currency}
+              tip={v.paid ? undefined : tip}
+              setTip={(value) => {
+                if (failure?.kind === 'input') clearFailure();
+                setTip(value);
+              }}
+              badTip={tipGrosze === null}
+              note={noteText}
+              setNote={setNote}
+            />
             {ask && (
               <>
                 <Text>{t.checkout.out}</Text>
@@ -258,19 +365,33 @@ function VisitPayment({
                 busy ||
                 tipGrosze === null ||
                 (ask && payout === undefined) ||
-                (method === 'voucher' && !code.trim())
+                (method === 'voucher' && (!split?.voucher || (split.rest > 0 && !rest)))
               }
               label={
-                t.checkout.settle + ' · ' + money(v.dueGrosze + (v.paid ? 0 : (tipGrosze ?? 0)))
+                t.checkout.settle +
+                ' · ' +
+                (split?.rest
+                  ? splitMoney(split.voucher, split.rest, currency, locale)
+                  : money(total))
               }
               onPress={() =>
-                pay(method, {
+                pay(
                   method,
-                  tipGrosze: tipGrosze ?? 0,
-                  totalGrosze: v.dueGrosze + (tipGrosze ?? 0),
-                  ...(ask ? { payTipNow: payout } : {}),
-                  ...(method === 'voucher' ? { voucherCode: code.trim() } : {}),
-                })
+                  {
+                    method,
+                    tipGrosze: tipGrosze ?? 0,
+                    totalGrosze: v.dueGrosze + (tipGrosze ?? 0),
+                    ...(ask ? { payTipNow: payout } : {}),
+                    ...(split
+                      ? {
+                          voucherCode: typedVoucher(code)!,
+                          voucherGrosze: split.voucher,
+                          ...(rest ? { restMethod: rest } : {}),
+                        }
+                      : {}),
+                  },
+                  noteText.trim() === note ? undefined : noteText.trim() || null,
+                )
               }
             />
           </>
@@ -281,13 +402,20 @@ function VisitPayment({
 
 function ShiftTotals({ row, t, money }: { row: Shift; t: Dictionary; money: Money }) {
   const labels = t.visit.paymentMethods;
+  const tips = row.visits.reduce((sum, v) => sum + v.tipGrosze, 0);
   return (
-    <View style={s.totals}>
+    <Card>
       <Line label={labels.cash} value={money(row.cashGrosze)} />
       <Line label={labels.card + ' / ' + labels.blik} value={money(row.cardGrosze)} />
-      <Line label={t.accounting.tips} value={money(0 - row.tipsOutGrosze)} />
-      <Line label={t.accounting.mine} value={money(row.cashGrosze - row.tipsOutGrosze)} />
-    </View>
+      <Line label={t.accounting.total} value={money(row.cashGrosze + row.cardGrosze)} />
+      {tips > 0 && <Line label={t.accounting.dayTips} value={money(tips)} />}
+      {row.tipsOutGrosze !== 0 && (
+        <>
+          <Line label={t.accounting.tips} value={money(0 - row.tipsOutGrosze)} />
+          <Line label={t.accounting.mine} value={money(row.cashGrosze - row.tipsOutGrosze)} />
+        </>
+      )}
+    </Card>
   );
 }
 
@@ -351,7 +479,12 @@ const ShiftCard = memo(function ShiftCard({
   );
 });
 
-export function SettlementScreen(props: Props & { onBack: () => void }) {
+export function SettlementScreen(
+  props: Props & {
+    /** Tells whether the specialist has finished every shift of this day. */
+    onBack: (settled: boolean) => void;
+  },
+) {
   const { api, salon, date, t, locale, onBack } = props;
   const w = t.accounting;
   const { orgId, locationId } = salon;
@@ -362,6 +495,7 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>();
   const pending = useRef(false);
+  const came = useRef(new Map<string, number>());
   const stale = failure?.kind === 'refresh';
   function clearFailure() {
     setFailure((current) => (current?.kind === 'refresh' ? current : undefined));
@@ -377,7 +511,10 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
   const beginTill = useDayRead();
   const [revision, retry] = useState(0);
   const loaded = useRef(false);
-  const money = useMemo(() => reportMoney(salon.currency, locale), [salon.currency, locale]);
+  const money = useMemo(
+    () => (amount: number) => formatPrice(amount, salon.currency, locale),
+    [salon.currency, locale],
+  );
   const refresh = useCallback(
     async (initial = false) => {
       // Each request needs its own timeout/retry registration in BusinessNetwork.
@@ -405,14 +542,16 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
       if (signal.aborted || tillRead?.signal.aborted || (view && view.date !== date))
         throw new Error('Stale day');
       loaded.current = true;
-      if (submitted.current && view) {
-        setSaved(matchesClose(view.close, submitted.current));
+      // The till is counted only with "Count the cash" on.
+      const count = view?.controlled === false ? undefined : view;
+      if (submitted.current && count) {
+        setSaved(matchesClose(count.close, submitted.current));
       }
       setDay(data);
-      setTill(view);
-      if (initial && view?.close) {
-        const f = view.close.fiscal;
-        setCounted(cashInput(view.close.countedCashGrosze));
+      setTill(count);
+      if (initial && count?.close) {
+        const f = count.close.fiscal;
+        setCounted(cashInput(count.close.countedCashGrosze));
         if (f) {
           setTotal(cashInput(f.totalGrosze));
           if (f.servicesGrosze != null && f.productsGrosze != null) {
@@ -448,7 +587,9 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
           visitId: options.visitId,
           kind,
           message:
-            kind === 'voucher' ? t.checkout.invalidVoucher : errorText(e, t) || t.error.network,
+            kind === 'voucher'
+              ? voucherRefusal(e, t) || t.checkout.invalidVoucher
+              : errorText(e, t) || t.error.network,
         });
       } finally {
         pending.current = false;
@@ -472,7 +613,7 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
     if (selected) {
       select(undefined);
       clearFailure();
-    } else onBack();
+    } else onBack(!manager && !!day && day.staff.every((r) => r.settled));
   }
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -486,7 +627,7 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
     (id: string) => run(() => api.changeReminder(orgId, locationId, date, id, 'unlock')),
     [run, api, orgId, locationId, date],
   );
-  const cash = parseCash(counted);
+  const cash = parseTillAmount(counted);
   const fiscal = fiscalReport(total, split, services, products);
   const finish = () => {
     if (row) void run(() => api.settlement(orgId, locationId, date, row), { finish: true });
@@ -516,33 +657,64 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
       },
       { close: true },
     );
-  function comparison(label: string, text: string, set: (v: string) => void, expected: number) {
-    const value = parseCash(text);
+  function amountField(label: string, text: string, set: (v: string) => void) {
+    return (
+      <Field
+        t={t}
+        label={label}
+        value={text}
+        set={(v) => {
+          submitted.current = null;
+          setSaved(false);
+          clearFailure();
+          set(v);
+        }}
+        invalid={!!text && parseTillAmount(text) === null}
+      />
+    );
+  }
+  /** Matches, or how much is missing or extra. */
+  function result(text: string, expected: number, matchLabel: string = w.difference) {
+    const value = parseTillAmount(text);
+    if (value === null) return null;
+    const difference = value - expected;
+    return (
+      <Line
+        warn={!!difference}
+        label={!difference ? matchLabel : difference < 0 ? w.short : w.over}
+        value={difference ? money(Math.abs(difference)) : w.matches}
+      />
+    );
+  }
+  function splitPart(label: string, text: string, set: (v: string) => void, expected: number) {
     return (
       <>
-        <Field
-          t={t}
-          label={label}
-          value={text}
-          set={(v) => {
-            submitted.current = null;
-            setSaved(false);
-            clearFailure();
-            set(v);
-          }}
-          invalid={!!text && value === null}
-        />
-        {value !== null && (
-          <Line
-            warn={value !== expected}
-            label={w.difference}
-            value={signed(value - expected, money)}
-          />
-        )}
+        {amountField(label, text, set)}
+        {result(text, expected)}
       </>
     );
   }
-  const heading = selected && row ? row.name + ' · ' + shortDate(date) : title(props);
+  const people = (settled: boolean) =>
+    day?.staff
+      .filter((person) => person.settled === settled)
+      .map((person) => (
+        <ShiftCard
+          key={person.id}
+          person={person}
+          t={t}
+          money={money}
+          manager={manager}
+          owner={salon.role === 'owner'}
+          busy={busy}
+          stale={stale}
+          select={select}
+          unlock={unlock}
+        />
+      ));
+  const heading =
+    selected && row
+      ? row.name + ' · ' + shortDate(date)
+      : title(props, (day?.countCash ?? true) || !!till);
   return (
     <VisitActionLayout
       contentStyle={s.body}
@@ -585,10 +757,13 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
       {day && !day.staff.length && <Text>{w.empty}</Text>}
       {row ? (
         <>
-          <Text style={s.muted}>{w.mark}</Text>
+          <Text style={s.muted}>{row.missing ? w.mark : w.allMarked}</Text>
           {row.visits.map((v) => (
             <VisitPayment
               key={v.id + '-' + v.version}
+              api={api}
+              salon={salon}
+              locale={locale}
               visit={v}
               t={t}
               money={money}
@@ -597,71 +772,103 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
               clearFailure={() => {
                 if (failure?.visitId === v.id) clearFailure();
               }}
-              pay={(method, checkout) =>
+              note={day!.notes?.find((n) => n.visitId === v.id)?.note ?? ''}
+              saveNote={async (note) => {
+                await api.setPaymentNote(orgId, locationId, v.id, note);
+                await run();
+              }}
+              pay={(method, checkout, note) =>
                 run(
                   async () => {
+                    let { version } = v;
+                    if (!v.completed) {
+                      // A refused voucher must not send "came" again with the old version.
+                      version =
+                        came.current.get(v.id) ??
+                        (await api.setStatus(orgId, locationId, v.id, version, 'completed'))
+                          .version;
+                      came.current.set(v.id, version);
+                    }
                     if (v.paid && method !== 'voucher')
-                      await api.setPaid(orgId, locationId, v.id, v.version, true, method);
-                    else await api.checkout(orgId, locationId, v.id, v.version, checkout);
+                      await api.setPaid(
+                        orgId,
+                        locationId,
+                        v.id,
+                        version,
+                        true,
+                        method,
+                        undefined,
+                        note,
+                      );
+                    else await api.checkout(orgId, locationId, v.id, version, checkout, note);
                   },
                   { visitId: v.id },
                 )
               }
+              noShow={() =>
+                run(() => api.setStatus(orgId, locationId, v.id, v.version, 'no_show'), {
+                  visitId: v.id,
+                })
+              }
             />
           ))}
+          {!manager && row.visits.some((v) => v.completed && !v.marked) && (
+            <Text style={s.muted}>{w.noShowHint}</Text>
+          )}
           <ShiftTotals row={row} money={money} t={t} />
+          <DayNotes notes={day!.notes?.filter((n) => n.staffId === row.id)} t={t} money={money} />
+          {!manager && !row.missing && (
+            <View style={s.note}>
+              <Text style={s.muted}>{w.noCount}</Text>
+            </View>
+          )}
         </>
       ) : (
         day && (
           <>
-            {day.staff.map((person) => (
-              <ShiftCard
-                key={person.id}
-                person={person}
-                t={t}
-                money={money}
-                manager={manager}
-                owner={salon.role === 'owner'}
-                busy={busy}
-                stale={stale}
-                select={select}
-                unlock={unlock}
-              />
-            ))}
+            {!waiting && day.staff.length > 0 && <Text style={s.muted}>{w.allFinished}</Text>}
+            {people(false)}
             {till && (
-              <Card>
-                <Line label={w.expected} value={money(till.expectedCashGrosze)} />
-                {comparison(w.counted, counted, setCounted, till.expectedCashGrosze)}
-                <View style={s.divider} />
-                <Line label={w.app} value={money(day.servicesGrosze + day.productsGrosze)} />
-                {comparison(w.fiscal, total, setTotal, day.servicesGrosze + day.productsGrosze)}
-                <Button
-                  label={w.split}
-                  kind="link"
-                  expanded={split}
-                  onPress={() => {
-                    setSplit(!split);
-                    submitted.current = null;
-                    setSaved(false);
-                  }}
-                />
-                {split && (
-                  <>
-                    {comparison(w.services, services, setServices, day.servicesGrosze)}
-                    {comparison(w.products, products, setProducts, day.productsGrosze)}
-                    {parseCash(total) !== null &&
-                      parseCash(services) !== null &&
-                      parseCash(products) !== null &&
-                      !fiscal && <ErrorText>{w.mismatch}</ErrorText>}
-                  </>
-                )}
-                {till.close && (
-                  <Text style={s.muted}>
-                    {t.day.tillClosed} · {till.close.closedByName}
-                  </Text>
-                )}
-              </Card>
+              <>
+                <Card>
+                  {amountField(w.counted, counted, setCounted)}
+                  <Line label={w.expected} value={money(till.expectedCashGrosze)} />
+                  {result(counted, till.expectedCashGrosze)}
+                </Card>
+                <Card>
+                  {amountField(w.fiscal, total, setTotal)}
+                  <Line label={w.app} value={money(day.servicesGrosze + day.productsGrosze)} />
+                  {result(total, day.servicesGrosze + day.productsGrosze, w.report)}
+                  <Button
+                    label={w.split}
+                    kind="link"
+                    expanded={split}
+                    onPress={() => {
+                      setSplit(!split);
+                      submitted.current = null;
+                      setSaved(false);
+                    }}
+                  />
+                  {split && (
+                    <>
+                      {splitPart(w.services, services, setServices, day.servicesGrosze)}
+                      {splitPart(w.products, products, setProducts, day.productsGrosze)}
+                      {parseTillAmount(total) !== null &&
+                        parseTillAmount(services) !== null &&
+                        parseTillAmount(products) !== null &&
+                        !fiscal && <ErrorText>{w.mismatch}</ErrorText>}
+                    </>
+                  )}
+                  {till.close && (
+                    <Text style={s.muted}>
+                      {t.day.tillClosed} · {till.close.closedByName}
+                    </Text>
+                  )}
+                </Card>
+              </>
             )}
+            {people(true)}
+            <DayExtras day={day} t={t} money={money} />
           </>
         )
       )}
@@ -711,6 +918,5 @@ const s = StyleSheet.create({
     borderColor: colors.line,
     color: colors.ink,
   },
-  totals: { marginTop: 'auto', gap: 10, paddingTop: 16 },
-  divider: { height: 1, backgroundColor: colors.line, marginVertical: 10 },
+  note: { padding: 12, borderRadius: 12, backgroundColor: colors.soft },
 });

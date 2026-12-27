@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Response, Test } from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
@@ -11,7 +12,7 @@ import {
   type TestContext,
 } from './helpers';
 
-/** Task 490: "Bony podarunkowe" — gift vouchers sold at the salon's till. */
+/** Task 490: "Karty podarunkowe" — gift vouchers sold at the salon's till. */
 
 let ctx: TestContext;
 let owner: SignedInUser;
@@ -56,6 +57,165 @@ type Voucher = {
   status: string;
   validUntil: string | null;
 };
+
+// Hold the row until each real HTTP request is queued behind the previous one.
+async function queueOnRow(
+  table: 'appointment' | 'gift_voucher',
+  id: string,
+  requests: Test[],
+  beforeRelease?: () => void,
+): Promise<Response[]> {
+  const pending: Promise<Response>[] = [];
+  await ctx.prisma.$transaction(
+    async (tx) => {
+      if (table === 'appointment') {
+        await tx.$queryRaw`SELECT id FROM appointment WHERE id = ${id}::uuid FOR UPDATE`;
+      } else {
+        await tx.$queryRaw`SELECT id FROM gift_voucher WHERE id = ${id}::uuid FOR UPDATE`;
+      }
+      const waiting = async () => {
+        const rows = await ctx.prisma.$queryRaw<unknown[]>`
+          SELECT 1 FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'
+            AND query LIKE ${'%' + table + '%'}`;
+        return rows.length;
+      };
+      for (const request of requests) {
+        pending.push(request.then((r) => r));
+        await expect.poll(waiting, { timeout: 3000 }).toBe(pending.length);
+      }
+      beforeRelease?.();
+    },
+    { timeout: 10000 },
+  );
+  return Promise.all(pending);
+}
+
+describe('voucher sales and payments (C04)', () => {
+  const sell = () => ctx.http().post(base).set(owner.auth).send({ amountGrosze: 5000 });
+  const redeem = (id: string, amountGrosze = 1000) =>
+    ctx.http().post(`${base}/${id}/redeem`).set(staffUser.auth).send({ amountGrosze });
+
+  it('replays a lost sale response only with the same key', async () => {
+    const sale = () => sell().set('Idempotency-Key', 'sale-retry');
+    const first = await sale().expect(201);
+    expect((await sale().expect(201)).body).toEqual(first.body);
+    await sell().expect(201);
+    await sell().expect(201);
+    expect(await ctx.prisma.giftVoucher.count({ where: { locationId } })).toBe(3);
+  });
+
+  it('charges once for simultaneous retries and replays the original payment', async () => {
+    const { id } = (await sell().expect(201)).body as Voucher;
+    const pay = (amount = 1000) => redeem(id, amount).set('Idempotency-Key', 'payment-retry');
+    const responses = await Promise.all([pay(), pay()]);
+    const first = responses.find((r) => r.status === 200);
+    expect(first).toBeDefined();
+    for (const r of responses) {
+      if (r.status === 409) expectError(r.body, 'REQUEST_IN_PROGRESS');
+      else expect(r.body).toEqual(first!.body);
+    }
+    expect((await pay().expect(200)).body).toEqual(first!.body);
+    expectError((await pay(2000).expect(422)).body, 'IDEMPOTENCY_KEY_REUSED');
+    await redeem(id).expect(200);
+    const last = await redeem(id).expect(200);
+    expect(last.body.uses).toHaveLength(3);
+    expect(last.body.voucher.balanceGrosze).toBe(2000);
+  });
+
+  it('does not replay voucher details after the employee loses access to this salon', async () => {
+    const { id } = (await sell().expect(201)).body as Voucher;
+    const pay = () => redeem(id).set('Idempotency-Key', 'payment-before-transfer');
+    await pay().expect(200);
+    await ctx.prisma.membershipLocation.deleteMany({
+      where: { locationId, membership: { userId: staffUser.userId } },
+    });
+    await pay().expect(404);
+    const after = await ctx.http().get(`${base}/${id}`).set(owner.auth).expect(200);
+    expect(after.body.voucher.balanceGrosze).toBe(4000);
+    expect(after.body.uses).toHaveLength(1);
+  });
+
+  it('spends the last balance once and reverses the payment once', async () => {
+    const { id } = (await sell().expect(201)).body as Voucher;
+    const both = await Promise.all([redeem(id, 5000), redeem(id, 5000)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expectError(both.find((r) => r.status === 409)!.body, 'VOUCHER_BALANCE');
+    const [use] = await ctx.prisma.giftVoucherUse.findMany({ where: { voucherId: id } });
+    const undo = () => ctx.http().post(`${base}/${id}/uses/${use!.id}/undo`).set(owner.auth);
+    await Promise.all([undo().expect(200), undo().expect(200)]);
+    const after = await ctx.http().get(`${base}/${id}`).set(owner.auth).expect(200);
+    expect(after.body.voucher.balanceGrosze).toBe(5000);
+    expect(after.body.uses).toMatchObject([{ undoneByName: 'Anna Owner' }]);
+  });
+
+  it.each(['redeem', 'undo'] as const)(
+    'refuses a pending %s when cancellation wins',
+    async (action) => {
+      const { id } = (await sell().expect(201)).body as Voucher;
+      const paid = await redeem(id).expect(200);
+      const cancel = ctx.http().post(`${base}/${id}/cancel`).set(owner.auth);
+      const change =
+        action === 'redeem'
+          ? redeem(id)
+          : ctx.http().post(`${base}/${id}/uses/${paid.body.uses[0].id}/undo`).set(owner.auth);
+      const [cancelled, result] = await queueOnRow('gift_voucher', id, [cancel, change]);
+      expect(cancelled!.status).toBe(200);
+      expect(result!.status).toBe(409);
+      expectError(result!.body, 'VOUCHER_CANCELLED');
+      const after = await ctx.http().get(`${base}/${id}`).set(owner.auth).expect(200);
+      expect(after.body.voucher).toMatchObject({ status: 'cancelled', balanceGrosze: 4000 });
+      expect(after.body.uses).toEqual(paid.body.uses);
+    },
+  );
+
+  it('uses the salon day when the voucher lock is acquired, including the last minute', async () => {
+    const zone = 'Europe/Warsaw';
+    const today = localToday(Date.now(), zone);
+    const midnight = zonedToInstant(today, 0, zone);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(midnight - 1000);
+    try {
+      const sold = await ctx
+        .http()
+        .post(base)
+        .set(owner.auth)
+        .send({ amountGrosze: 5000, validUntil: addDays(today, -1) })
+        .expect(201);
+      const { id } = sold.body as Voucher;
+      await redeem(id, 1).expect(200);
+      const [result] = await queueOnRow('gift_voucher', id, [redeem(id, 1)], () =>
+        clock.mockReturnValue(midnight),
+      );
+      expect(result!.status).toBe(409);
+      expectError(result!.body, 'VOUCHER_EXPIRED');
+      const after = await ctx.http().get(`${base}/${id}`).set(owner.auth).expect(200);
+      expect(after.body.voucher).toMatchObject({ status: 'expired', balanceGrosze: 4999 });
+      expect(after.body.uses).toHaveLength(1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('lists the oldest voucher and includes it in both totals beyond 500 sales', async () => {
+    const today = localToday(Date.now(), 'Europe/Warsaw');
+    await ctx.prisma.giftVoucher.createMany({
+      data: Array.from({ length: 501 }, (_, i) => ({
+        locationId,
+        code: String(i).padStart(8, 'A'),
+        createdAt: new Date(1700000000000 + i),
+        amountGrosze: 100,
+        balanceGrosze: 100,
+        validUntil: i === 0 ? new Date(today) : null,
+      })),
+    });
+    const list = await ctx.http().get(base).set(owner.auth).expect(200);
+    expectShape('GiftVoucherList', list.body);
+    expect(list.body.vouchers).toHaveLength(501);
+    expect(list.body.vouchers.at(-1)).toMatchObject({ code: 'AAAAAAA0', status: 'active' });
+    expect(list.body.activeBalanceGrosze).toBe(50100);
+    expect(list.body.expiringSoon).toMatchObject({ count: 1, balanceGrosze: 100 });
+  });
+});
 
 describe('gift vouchers (task 490)', () => {
   it('sells a voucher, takes payments in parts until nothing is left', async () => {
@@ -186,7 +346,7 @@ describe('gift vouchers (task 490)', () => {
     expect(list.body.activeBalanceGrosze).toBe(0);
   });
 
-  it('"Zmień bon": owners and managers move the last day and fix who it is for (task 498)', async () => {
+  it('"Zmień kartę podarunkową": owners and managers move the last day and fix who it is for (task 498)', async () => {
     const today = localToday(Date.now(), 'Europe/Warsaw');
     const sold = (
       await ctx
@@ -453,7 +613,7 @@ describe('gift vouchers (task 490)', () => {
   });
 });
 
-describe('"Bony podarunkowe" in the report (task 493)', () => {
+describe('"Karty podarunkowe" in the report (task 493)', () => {
   it('counts the vouchers sold and the payments of the period, and what is left today', async () => {
     const sell = async (amountGrosze: number) =>
       (await ctx.http().post(base).set(owner.auth).send({ amountGrosze }).expect(201))
@@ -616,7 +776,7 @@ describe('"Bony podarunkowe" in the report (task 493)', () => {
   });
 });
 
-describe('"CSV bonów" (task 494)', () => {
+describe('"CSV kart podarunkowych" (task 494)', () => {
   const csv = (auth: Record<string, string>, locale?: string) =>
     ctx
       .http()
@@ -684,7 +844,7 @@ describe('"CSV bonów" (task 494)', () => {
         'Kwota',
         'Wykorzystano',
         'Pozostało',
-        'Ważny do',
+        'Ważna do',
         'Status',
         'Notatka',
         'Sposób płatności',
@@ -698,7 +858,7 @@ describe('"CSV bonów" (task 494)', () => {
         '50,50',
         '149,50',
         '',
-        'Aktywny',
+        'Aktywna',
         'Na urodziny',
         'Gotówka',
       ],
@@ -711,7 +871,7 @@ describe('"CSV bonów" (task 494)', () => {
         '0,00',
         '100,00',
         lastDay,
-        'Anulowany',
+        'Anulowana',
         '',
         '',
       ],
@@ -732,7 +892,7 @@ describe('"CSV bonów" (task 494)', () => {
   });
 });
 
-describe('"CSV płatności bonami" (task 533)', () => {
+describe('"CSV płatności kartami podarunkowymi" (task 533)', () => {
   const csv = (auth: Record<string, string>, locale?: string, at = base) =>
     ctx
       .http()
@@ -796,7 +956,7 @@ describe('"CSV płatności bonami" (task 533)', () => {
     expect(lines[0]).toEqual([
       'Data',
       'Godzina',
-      'Kod bonu',
+      'Kod karty podarunkowej',
       'Dla kogo',
       'Kwota',
       'Za co',
@@ -856,7 +1016,7 @@ describe('"CSV płatności bonami" (task 533)', () => {
   });
 });
 
-describe('"Sprawdź bon" for the client (task 536)', () => {
+describe('"Sprawdź kartę podarunkową" for the client (task 536)', () => {
   const sell = async (body: Record<string, unknown>) =>
     (await ctx.http().post(base).set(owner.auth).send(body).expect(201)).body as Voucher;
   const check = (code: string, onSlug = slug) =>
@@ -934,7 +1094,15 @@ describe('"Sprawdź bon" for the client (task 536)', () => {
   });
 });
 
-describe('"Zapłać bonem" in the visit card (task 540)', () => {
+it('"Sprawdź kartę podarunkową" in the salon: at most 20 checks an hour for one person', async () => {
+  const check = (user: SignedInUser) => ctx.http().get(`${base}/code/ZZZZZZZZ`).set(user.auth);
+  for (let i = 0; i < 20; i += 1) await check(staffUser).expect(404);
+  expectError((await check(staffUser).expect(429)).body, 'RATE_LIMITED');
+  // The whole salon has one address: a colleague is not stopped.
+  await check(owner).expect(404);
+});
+
+describe('"Zapłać kartą podarunkową" in the visit card (task 540)', () => {
   let locBase: string;
   let kasiaVisit: string;
   let olaVisit: string;
@@ -983,6 +1151,312 @@ describe('"Zapłać bonem" in the visit card (task 540)', () => {
     kasiaVisit = await book(kasiaId, 10);
     olaVisit = await book(olaId, 12);
   });
+
+  it('E031 declines a 99,999,999.99 bill above the voucher balance without losing the visit', async () => {
+    const where = { id: kasiaVisit };
+    await ctx.prisma.appointment.update({
+      where,
+      data: { status: 'completed', priceGrosze: 9_999_999 },
+    });
+    const path = locBase + '/appointments/' + kasiaVisit;
+    const product = await ctx
+      .http()
+      .post(locBase + '/products')
+      .set(owner.auth)
+      .send({ name: 'Set', priceGrosze: 10_000_000 })
+      .expect(201);
+    for (const quantity of [...Array<number>(10).fill(99), 9]) {
+      await ctx
+        .http()
+        .post(path + '/products')
+        .set(owner.auth)
+        .send({ productId: product.body.id, quantity })
+        .expect(201);
+    }
+    const { id, code } = (
+      await ctx.http().post(base).set(owner.auth).send({ amountGrosze: 10_000_000 }).expect(201)
+    ).body as Voucher;
+    const visit = await ctx.prisma.appointment.findUniqueOrThrow({ where });
+    const pay = (checkout: object) =>
+      ctx
+        .http()
+        .post(path + '/payment')
+        .set(owner.auth)
+        .send({
+          version: visit.version,
+          paid: true,
+          checkout: { tipGrosze: 0, totalGrosze: 9_999_999_999, ...checkout },
+        });
+    const refused = await pay({ method: 'voucher', voucherCode: code }).expect(409);
+    expectError(refused.body, 'VOUCHER_BALANCE');
+    expect(await ctx.prisma.appointment.findUniqueOrThrow({ where })).toEqual(visit);
+    expect(await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      balanceGrosze: 10_000_000,
+    });
+    expect(await ctx.prisma.giftVoucherUse.count({ where: { voucherId: id } })).toBe(0);
+    await pay({ method: 'mixed', cashGrosze: 1 }).expect(200);
+    const date = localToday(+visit.startAt, 'Europe/Warsaw');
+    const net = await ctx
+      .http()
+      .get(locBase + '/reports/day-net')
+      .set(owner.auth)
+      .query({ date })
+      .expect(200);
+    expect(net.body).toMatchObject({
+      revenueGrosze: 9_999_999_999,
+      payments: [
+        { method: 'card', amountGrosze: 9_999_999_998 },
+        { method: 'cash', amountGrosze: 1 },
+      ],
+    });
+  });
+
+  it.each([8001, 8002])(
+    'E031 uses exactly 8001 from a voucher worth %i, including the one-grosz tip',
+    async (amountGrosze) => {
+      const visit = await ctx.prisma.appointment.update({
+        where: { id: kasiaVisit },
+        data: { status: 'completed' },
+      });
+      const { id, code } = (
+        await ctx.http().post(base).set(owner.auth).send({ amountGrosze }).expect(201)
+      ).body as Voucher;
+      await ctx
+        .http()
+        .post(locBase + '/appointments/' + kasiaVisit + '/payment')
+        .set(owner.auth)
+        .send({
+          version: visit.version,
+          paid: true,
+          checkout: {
+            method: 'voucher',
+            voucherCode: code,
+            tipGrosze: 1,
+            payTipNow: false,
+            totalGrosze: 8001,
+          },
+        })
+        .expect(200);
+      expect(
+        await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id }, include: { uses: true } }),
+      ).toMatchObject({
+        balanceGrosze: amountGrosze - 8001,
+        uses: [{ appointmentId: kasiaVisit, amountGrosze: 8001 }],
+      });
+      const date = localToday(+visit.startAt, 'Europe/Warsaw');
+      const net = await ctx
+        .http()
+        .get(locBase + '/reports/day-net')
+        .set(owner.auth)
+        .query({ date })
+        .expect(200);
+      expect(net.body).toMatchObject({
+        revenueGrosze: 8000,
+        tipsGrosze: 1,
+        payments: [{ method: 'voucher', amountGrosze: 8000 }],
+      });
+    },
+  );
+
+  it('C01 refuses another salon’s visit or voucher without charging either', async () => {
+    const other = await signUp(ctx, 'other@example.com');
+    const salon = await createOrgWithLocation(ctx, other, 'Other');
+    const otherBase = `/v1/organizations/${salon.orgId}/locations/${salon.locationId}`;
+    const sold = await ctx
+      .http()
+      .post(otherBase + '/gift-vouchers')
+      .set(other.auth)
+      .send({ amountGrosze: 8000 })
+      .expect(201);
+    const { id, code } = sold.body as Voucher;
+    const where = { id: kasiaVisit };
+    const visit = await ctx.prisma.appointment.update({ where, data: { status: 'completed' } });
+    const pay = (salonBase: string, user: SignedInUser) =>
+      ctx
+        .http()
+        .post(`${salonBase}/appointments/${kasiaVisit}/payment`)
+        .set(user.auth)
+        .send({
+          version: visit.version,
+          paid: true,
+          checkout: { method: 'voucher', voucherCode: code, totalGrosze: 8000, tipGrosze: 0 },
+        });
+    await pay(otherBase, other).expect(404);
+    expectError((await pay(locBase, owner).expect(409)).body, 'VOUCHER_BALANCE');
+    expect(await ctx.prisma.appointment.findUniqueOrThrow({ where })).toEqual(visit);
+    const after = await ctx
+      .http()
+      .get(otherBase + '/gift-vouchers/' + id)
+      .set(other.auth)
+      .expect(200);
+    expect(after.body).toMatchObject({ voucher: { balanceGrosze: 8000 }, uses: [] });
+  });
+
+  it('C01 charges and refunds once across two managers, returning the tip on the next till day', async () => {
+    await ctx.prisma.membership.updateMany({
+      where: { userId: staffUser.userId, locations: { some: { locationId } } },
+      data: { role: 'manager' },
+    });
+    const { version } = await ctx.prisma.appointment.update({
+      where: { id: kasiaVisit },
+      data: { status: 'completed' },
+    });
+    const sold = await ctx
+      .http()
+      .post(base)
+      .set(owner.auth)
+      .send({ amountGrosze: 17000 })
+      .expect(201);
+    const { id, code } = sold.body as Voucher;
+    const checkout = {
+      method: 'voucher',
+      voucherCode: code,
+      tipGrosze: 201,
+      payTipNow: true,
+      totalGrosze: 8201,
+    };
+    const submit = (user: SignedInUser, current: number, paid: boolean) =>
+      ctx
+        .http()
+        .post(`${locBase}/appointments/${kasiaVisit}/payment`)
+        .set(user.auth)
+        .send({ version: current, paid, checkout: paid ? checkout : undefined });
+    const race = async (current: number, paid: boolean) => {
+      const both = await Promise.all([
+        submit(owner, current, paid),
+        submit(staffUser, current, paid),
+      ]);
+      expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    };
+    const balance = async () =>
+      (await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id } })).balanceGrosze;
+    const till = async (date: string) =>
+      (
+        await ctx
+          .http()
+          .get(locBase + '/reports/till-close')
+          .query({ date })
+          .set(owner.auth)
+          .expect(200)
+      ).body;
+    const zone = 'Europe/Warsaw';
+    const today = localToday(Date.now(), zone);
+    const yesterday = addDays(today, -1);
+    const midnight = zonedToInstant(today, 0, zone);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(midnight - 1000);
+    try {
+      await race(version, true);
+      expect(await balance()).toBe(8799);
+      clock.mockReturnValue(midnight);
+      await race(version + 1, false);
+      expect(await balance()).toBe(17000);
+      expect(await till(yesterday)).toMatchObject({
+        expectedCashGrosze: -201,
+        movements: [{ kind: 'out', amountGrosze: 201 }],
+      });
+      expect(await till(today)).toMatchObject({
+        expectedCashGrosze: 201,
+        movements: [{ kind: 'in', amountGrosze: 201 }],
+      });
+      await submit(owner, version + 2, true).expect(200);
+      expect(await balance()).toBe(8799);
+      expect((await till(today)).expectedCashGrosze).toBe(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('C01 rejects checkout if the voucher expires while waiting for its lock', async () => {
+    const zone = 'Europe/Warsaw';
+    const today = localToday(Date.now(), zone);
+    const midnight = zonedToInstant(today, 0, zone);
+    const { version } = await ctx.prisma.appointment.update({
+      where: { id: kasiaVisit },
+      data: { status: 'completed' },
+    });
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(midnight - 1000);
+    try {
+      const sold = await ctx
+        .http()
+        .post(base)
+        .set(owner.auth)
+        .send({ amountGrosze: 8000, validUntil: addDays(today, -1) })
+        .expect(201);
+      const { id, code } = sold.body as Voucher;
+      const pay = ctx
+        .http()
+        .post(`${locBase}/appointments/${kasiaVisit}/payment`)
+        .set(owner.auth)
+        .send({
+          paid: true,
+          version,
+          checkout: {
+            method: 'voucher',
+            voucherCode: code,
+            totalGrosze: 8000,
+            tipGrosze: 0,
+          },
+        });
+      const [result] = await queueOnRow('gift_voucher', id, [pay], () =>
+        clock.mockReturnValue(midnight),
+      );
+      expect(result!.status).toBe(409);
+      expectError(result!.body, 'VOUCHER_BALANCE');
+      expect(
+        await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: kasiaVisit } }),
+      ).toMatchObject({ version, paidAt: null });
+      expect(await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        balanceGrosze: 8000,
+      });
+      expect(await ctx.prisma.giftVoucherUse.count({ where: { voucherId: id } })).toBe(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it.each(['cancel', 'reschedule'] as const)(
+    'rechecks the visit after a concurrent %s (C04)',
+    async (action) => {
+      const sold = await ctx
+        .http()
+        .post(base)
+        .set(owner.auth)
+        .send({ amountGrosze: 5000 })
+        .expect(201);
+      const { id } = sold.body as Voucher;
+      const visit = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: kasiaVisit } });
+      const ola = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: olaVisit } });
+      const change = ctx
+        .http()
+        .post(`${locBase}/appointments/${kasiaVisit}/${action}`)
+        .set(owner.auth)
+        .send(
+          action === 'cancel'
+            ? { version: visit.version, reason: 'Cancelled by client' }
+            : {
+                version: visit.version,
+                staffId: ola.staffId,
+                start: visit.startAt.toISOString(),
+                allowOutsideHours: true,
+              },
+        );
+      const pay = ctx
+        .http()
+        .post(`${base}/${id}/redeem`)
+        .set(staffUser.auth)
+        .send({ amountGrosze: 1000, appointmentId: kasiaVisit });
+      const [changed, result] = await queueOnRow('appointment', kasiaVisit, [change, pay]);
+      expect(changed!.status).toBe(200);
+      if (action === 'cancel') {
+        expect(result!.status).toBe(409);
+        expectError(result!.body, 'VISIT_NOT_PAYABLE');
+      } else {
+        expect(result!.status).toBe(404);
+      }
+      const after = await ctx.http().get(`${base}/${id}`).set(owner.auth).expect(200);
+      expect(after.body).toMatchObject({ voucher: { balanceGrosze: 5000 }, uses: [] });
+    },
+  );
 
   it('remembers the visit a payment was for and lists the payments in its card', async () => {
     const voucher = (
@@ -1037,7 +1511,7 @@ describe('"Zapłać bonem" in the visit card (task 540)', () => {
     expect(after.body.payments[1].undoneDate).toBe(localToday(Date.now(), 'Europe/Warsaw'));
     expect((await payments(olaVisit, owner.auth).expect(200)).body.payments).toEqual([]);
 
-    // Task 543: "CSV płatności bonami" names the visit and its specialist; at the till — empty.
+    // Task 543: "CSV płatności kartami podarunkowymi" names the visit and its specialist; at the till — empty.
     const file = await ctx
       .http()
       .get(`${base}/uses.csv`)
@@ -1064,22 +1538,22 @@ describe('"Zapłać bonem" in the visit card (task 540)', () => {
     ]);
   });
 
-  it('only for a visit the member may see, and nothing is taken otherwise', async () => {
+  it('only for a visit the member works with, and nothing is taken otherwise', async () => {
     const voucher = (
       await ctx.http().post(base).set(owner.auth).send({ amountGrosze: 5000 }).expect(201)
     ).body as Voucher;
-    // Kasia does not see Ola's visits: neither paying for one nor its payments.
+    // Kasia only looks at Ola's visits in the calendar: neither paying for one nor its payments.
     await ctx
       .http()
       .post(`${base}/${voucher.id}/redeem`)
       .set(staffUser.auth)
       .send({ amountGrosze: 1000, appointmentId: olaVisit })
-      .expect(404);
+      .expect(403);
     await ctx
       .http()
       .get(`${locBase}/appointments/${olaVisit}/gift-voucher-payments`)
       .set(staffUser.auth)
-      .expect(404);
+      .expect(403);
     await ctx
       .http()
       .post(`${base}/${voucher.id}/redeem`)

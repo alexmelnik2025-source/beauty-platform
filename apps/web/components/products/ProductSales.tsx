@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { Product, ProductList, VisitProductSales } from '@/lib/types';
@@ -92,6 +92,20 @@ export function ProductSales({
     boxRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [problem]);
 
+  const retry = useRef<{ signature: string; key: string } | null>(null);
+  async function sell(productId: string, quantity: number) {
+    const signature = JSON.stringify([url, productId, quantity]);
+    if (retry.current?.signature !== signature)
+      retry.current = { signature, key: newIdempotencyKey() };
+    const result = await api<VisitProductSales>(url, {
+      method: 'POST',
+      body: { productId, quantity },
+      idempotencyKey: retry.current.key,
+    });
+    retry.current = null;
+    return result;
+  }
+
   async function run(action: () => Promise<VisitProductSales>, at: string, field?: SaleField) {
     setBusy(true);
     setError('');
@@ -101,7 +115,11 @@ export function ProductSales({
       setSales(await action());
       // Task 430: the pieces left in stock changed with the sale.
       if (canChange) {
-        setList(await api<ProductList>(`${base}/products`));
+        try {
+          setList(await api<ProductList>(`${base}/products`));
+        } catch {
+          setError(p.saleRefreshFailed);
+        }
       }
     } catch (err) {
       if (field && err instanceof ApiError && err.code === 'OUT_OF_STOCK') {
@@ -156,12 +174,7 @@ export function ProductSales({
       setProblem({ field: 'code', text: p.codeUnknown.replace('{code}', wanted) });
       return;
     }
-    run(
-      () =>
-        api<VisitProductSales>(url, { method: 'POST', body: { productId: found.id, quantity: 1 } }),
-      'code-add',
-      'code',
-    ).then(
+    run(() => sell(found.id, 1), 'code-add', 'code').then(
       () => setCode(''),
       () => undefined,
     );
@@ -270,6 +283,7 @@ export function ProductSales({
               <input
                 aria-label={p.saleByCode}
                 placeholder={p.saleByCode}
+                readOnly={busy}
                 value={code}
                 maxLength={40}
                 autoComplete="off"
@@ -306,12 +320,7 @@ export function ProductSales({
                   setProblem({ field: 'product', text: t.onboarding.fieldRequired });
                   return;
                 }
-                run(
-                  () =>
-                    api<VisitProductSales>(url, { method: 'POST', body: { productId, quantity } }),
-                  'add',
-                  'quantity',
-                ).then(
+                run(() => sell(productId, quantity), 'add', 'quantity').then(
                   () => {
                     setProductId('');
                     setQuantity(1);
@@ -322,6 +331,7 @@ export function ProductSales({
             >
               <select
                 aria-label={p.choose}
+                disabled={busy}
                 value={productId}
                 {...invalid('product')}
                 onChange={(e) => {
@@ -365,6 +375,7 @@ export function ProductSales({
                 max={99}
                 step={1}
                 inputMode="numeric"
+                disabled={busy}
                 value={quantity}
                 {...invalid('quantity')}
                 onChange={(e) => {

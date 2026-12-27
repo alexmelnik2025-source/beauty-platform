@@ -1,5 +1,8 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Response } from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { timesFor } from '../src/booking/appointment-writer';
 import { OutboxService } from '../src/booking/outbox.service';
+import type { ClientAppointmentResponse } from '../src/client/client.responses';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
   createOrgWithLocation,
@@ -130,6 +133,27 @@ async function signIn(email: string): Promise<{ Authorization: string }> {
   await requestCode(email).expect(202);
   const res = await verify(email, lastCode(email)).expect(200);
   return { Authorization: `Bearer ${res.body.token}` };
+}
+
+async function listVisits(
+  auth: { Authorization: string },
+  scope: 'upcoming' | 'past',
+): Promise<ClientAppointmentResponse[]> {
+  const res = await ctx
+    .http()
+    .get('/v1/client/appointments')
+    .query({ scope })
+    .set(auth)
+    .expect(200);
+  return res.body.items;
+}
+
+// Hold the row until the HTTP requests are queued in the intended order.
+async function waitingFor(table: string, count: number) {
+  const waiting = () => ctx.prisma.$queryRaw<unknown[]>`
+    SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+      AND wait_event_type = 'Lock' AND query LIKE ${'%' + table + '%'}`;
+  await expect.poll(waiting, { timeout: 3000 }).toHaveLength(count);
 }
 
 beforeAll(async () => {
@@ -267,6 +291,99 @@ describe('client app: sign in with an email code', () => {
       .expect(401);
   });
 
+  it('signing out on one phone leaves the other phone signed in', async () => {
+    const phone = await signIn(ANNA);
+    const other = await signIn(ANNA);
+    await ctx.http().post('/v1/client/auth/logout').set(phone).expect(204);
+    await ctx.http().get('/v1/client/me').set(phone).expect(401);
+    const me = await ctx.http().get('/v1/client/me').set(other).expect(200);
+    expect(me.body.email).toBe(ANNA);
+  });
+
+  it('E039: a background request touching a session during logout gets 401', async () => {
+    const phone = await signIn(ANNA);
+    const other = await signIn(ANNA);
+    let logout!: Promise<Response>;
+    let background!: Promise<Response>;
+    await ctx.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM client_session FOR UPDATE`;
+      logout = ctx
+        .http()
+        .post('/v1/client/auth/logout')
+        .set(phone)
+        .then((r) => r);
+      await waitingFor('client_session', 1);
+      // The next request crosses the hourly lastUsedAt boundary while DELETE waits.
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 2 * 3_600_000 });
+      try {
+        background = ctx
+          .http()
+          .get('/v1/client/me')
+          .set(phone)
+          .then((r) => r);
+        await waitingFor('client_session', 2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+    expect((await logout).status).toBe(204);
+    expect((await background).status).toBe(401);
+    await ctx.http().get('/v1/client/me').set(other).expect(200);
+  });
+
+  it('E039: two phones save complete preference pairs in database write order', async () => {
+    const a = await signIn(ANNA);
+    const b = await signIn(ANNA);
+    const firstEdit = { locale: 'uk', receiveVisitSummary: false };
+    const lastEdit = { locale: 'en', receiveVisitSummary: true };
+    let earlier!: Promise<Response>;
+    let later!: Promise<Response>;
+    await ctx.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM person FOR UPDATE`;
+      earlier = ctx
+        .http()
+        .patch('/v1/client/me')
+        .set(a)
+        .send(firstEdit)
+        .then((r) => r);
+      await waitingFor('person', 1);
+      later = ctx
+        .http()
+        .patch('/v1/client/me')
+        .set(b)
+        .send(lastEdit)
+        .then((r) => r);
+      await waitingFor('person', 2);
+    });
+    expect((await earlier).body).toMatchObject(firstEdit);
+    expect((await later).body).toMatchObject(lastEdit);
+    expect((await ctx.http().get('/v1/client/me').set(a).expect(200)).body).toMatchObject(lastEdit);
+  });
+
+  it('E039: activity leaves the 90-day expiry fixed and a new sign-in has its own term', async () => {
+    const now = Date.now();
+    const term = 90 * 86_400_000;
+    vi.useFakeTimers({ toFake: ['Date'], now });
+    try {
+      const phone = await signIn(ANNA);
+      const session = await ctx.prisma.clientSession.findFirstOrThrow();
+      expect(session.expiresAt.getTime()).toBe(now + term);
+      vi.setSystemTime(now + term - 1);
+      await ctx.http().get('/v1/client/me').set(phone).expect(200);
+      const touched = await ctx.prisma.clientSession.findUniqueOrThrow({
+        where: { id: session.id },
+      });
+      expect(touched.lastUsedAt.getTime()).toBe(now + term - 1);
+      expect(touched.expiresAt).toEqual(session.expiresAt);
+      const renewed = await signIn(ANNA);
+      vi.setSystemTime(now + term);
+      await ctx.http().get('/v1/client/me').set(phone).expect(401);
+      await ctx.http().get('/v1/client/me').set(renewed).expect(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('expired sessions do not work', async () => {
     const auth = await signIn(ANNA);
     await ctx.prisma.clientSession.updateMany({ data: { expiresAt: new Date(Date.now() - 1) } });
@@ -286,6 +403,160 @@ describe('client app: sign in with an email code', () => {
 });
 
 describe('client app: my visits in all salons', () => {
+  it('E039: sorts by instant and moves a visit to history at its end across local midnight', async () => {
+    const auth = await signIn(ANNA);
+    const tokyo = await book(first, at(day, 10));
+    const utc = await book(second, at(day, 11));
+    const midnight = Date.parse(`${day}T15:00:00Z`);
+    for (const [id, timezone, salon, offset] of [
+      [tokyo, 'Asia/Tokyo', first, 0],
+      [utc, 'UTC', second, 60],
+    ] as const) {
+      await ctx.prisma.location.update({ where: { id: salon.locationId }, data: { timezone } });
+      await ctx.prisma.appointment.update({
+        where: { id },
+        data: timesFor(midnight + offset * 60_000, { durationMinutes: 45, bufferMinutes: 15 }),
+      });
+    }
+    vi.useFakeTimers({ toFake: ['Date'], now: midnight - 1 });
+    try {
+      expect(await listVisits(auth, 'upcoming')).toMatchObject([
+        { id: tokyo, date: addDays(day, 1), time: '00:00' },
+        { id: utc, date: day, time: '16:00' },
+      ]);
+      vi.setSystemTime(midnight + 45 * 60_000);
+      expect(await listVisits(auth, 'upcoming')).toMatchObject([{ id: utc }]);
+      expect(await listVisits(auth, 'past')).toMatchObject([{ id: tokyo }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('E039: visits at the same instant keep their order when a new one enters the latest 50', async () => {
+    const salons = [
+      first,
+      second,
+      await setupSalon('third@example.com', 'Third'),
+      await setupSalon('fourth@example.com', 'Fourth'),
+    ];
+    const auth = await signIn(ANNA);
+    const duration = { durationMinutes: 45, bufferMinutes: 15 };
+    const rows = [];
+    for (const salon of salons) {
+      const { locationId, serviceId, staffId } = salon;
+      const id = await book(salon, at(day, 10));
+      const { customerId } = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
+      for (let i = 1; i < 150; i++) {
+        rows.push({
+          locationId,
+          serviceId,
+          staffId,
+          customerId,
+          ...duration,
+          priceGrosze: 8000,
+          status: 'confirmed' as const,
+          source: 'manual' as const,
+          ...timesFor(Date.parse(at(addDays(day, i), 10)), duration),
+        });
+      }
+    }
+    await ctx.prisma.appointment.createMany({ data: rows });
+    const ids = async (scope: 'upcoming' | 'past') =>
+      (await listVisits(auth, scope)).map((a) => a.id);
+    const upcoming = await ids('upcoming');
+    expect(new Set(upcoming).size).toBe(600);
+    expect(upcoming).toHaveLength(600);
+    const inserted = await ctx.prisma.appointment.create({
+      data: { ...rows[0]!, ...timesFor(Date.parse(at(day, 9)), duration) },
+    });
+    expect(await ids('upcoming')).toEqual([inserted.id, ...upcoming]);
+    await ctx.prisma.appointment.updateMany({
+      data: { status: 'cancelled', cancelledBy: 'salon' },
+    });
+    const before = await ids('past');
+    expect(before).toHaveLength(50);
+    const newest = await ctx.prisma.appointment.create({
+      data: {
+        ...rows[0]!,
+        ...timesFor(Date.parse(at(addDays(day, 150), 10)), duration),
+        status: 'cancelled',
+        cancelledBy: 'salon',
+      },
+    });
+    expect(await ids('past')).toEqual([newest.id, ...before.slice(0, 49)]);
+  }, 15000);
+
+  it('E039: reads the current card when erasure commits before the visit lookup', async () => {
+    const auth = await signIn(ANNA);
+    const id = await book(first, at(day, 10));
+    await ctx.prisma.appointment.update({ where: { id }, data: { status: 'cancelled' } });
+    let result!: Promise<Response>;
+    await ctx.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`LOCK TABLE appointment IN ACCESS EXCLUSIVE MODE`;
+      result = ctx
+        .http()
+        .get(`/v1/client/appointments/${id}`)
+        .set(auth)
+        .then((r) => r);
+      await waitingFor('appointment', 1);
+      await tx.customer.updateMany({
+        where: { email: ANNA },
+        data: { email: null, anonymizedAt: new Date() },
+      });
+    });
+    expect((await result).status).toBe(404);
+  });
+
+  it('E039: an erased card cannot contribute visits even if its old email remains', async () => {
+    const auth = await signIn(ANNA);
+    const active = await book(first, at(day, 10));
+    const erased = await book(second, at(day, 11));
+    await ctx.prisma.appointment.update({
+      where: { id: erased },
+      data: { status: 'completed', paidAt: new Date() },
+    });
+    await ctx.prisma.customer.updateMany({
+      where: { appointments: { some: { id: erased } } },
+      data: { anonymizedAt: new Date() },
+    });
+    const url = '/v1/client/appointments';
+    await ctx.http().get(`${url}/${active}`).set(auth).expect(200);
+    await ctx.http().get(`${url}/${erased}`).set(auth).expect(404);
+    await ctx.http().post(`${url}/${erased}/cancel`).set(auth).send({}).expect(404);
+    await ctx
+      .http()
+      .post(`${url}/${erased}/reschedule`)
+      .set(auth)
+      .send({ start: at(day, 14) })
+      .expect(404);
+    expect(await listVisits(auth, 'past')).toEqual([]);
+    expect(
+      (await ctx.http().get('/v1/client/me/summary').set(auth).expect(200)).body,
+    ).toMatchObject({
+      completed: 0,
+      salons: 0,
+      spent: [],
+    });
+  });
+
+  it('E039: rejects changes to another client’s booking in the second salon without writing', async () => {
+    await book(first, at(day, 10));
+    const id = await book(second, at(day, 11), BOB);
+    const auth = await signIn(ANNA);
+    const read = () =>
+      ctx.prisma.appointment.findUniqueOrThrow({ where: { id }, include: { events: true } });
+    const original = await read();
+    const url = `/v1/client/appointments/${id}`;
+    await ctx.http().post(`${url}/cancel`).set(auth).send({}).expect(404);
+    await ctx
+      .http()
+      .post(`${url}/reschedule`)
+      .set(auth)
+      .send({ start: at(day, 14) })
+      .expect(404);
+    expect(await read()).toEqual(original);
+  });
+
   it('lists upcoming visits from every salon, soonest first, only my own', async () => {
     const later = await book(first, at(day, 15));
     const sooner = await book(second, at(day, 10));
@@ -667,6 +938,23 @@ describe('client app: a signed-in client books without a code (task 180e)', () =
     locale: 'pl',
     acceptTerms: true,
   };
+
+  it('E039: rejects blank and 200-letter names and preserves emoji in the contact', async () => {
+    const auth = await signIn(ANNA);
+    const { holdId, holdToken } = await hold(first, at(day, 10));
+    const confirm = (name: string) =>
+      ctx
+        .http()
+        .post(`/v1/client/holds/${holdId}/confirm`)
+        .set(auth)
+        .send({ ...details, holdToken, name });
+    await confirm('   ').expect(400);
+    await confirm('Ł'.repeat(200)).expect(400);
+    await confirm('Anna 🌻').expect(200);
+    expect((await ctx.http().get('/v1/client/me/contact').set(auth).expect(200)).body.name).toBe(
+      'Anna 🌻',
+    );
+  });
 
   it('books with the email of the session, sends no code and the usual emails', async () => {
     const auth = await signIn(ANNA);

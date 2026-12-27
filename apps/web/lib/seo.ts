@@ -78,7 +78,7 @@ export async function publicSalonSlugs(): Promise<string[]> {
   try {
     for (let page = 1; page <= 200; page++) {
       const res = await fetch(`${apiUrl()}/v1/public/locations?page=${page}&pageSize=50`, {
-        next: { revalidate: 3600 },
+        cache: 'no-store',
       });
       if (!res.ok) break;
       const body = (await res.json()) as { items: { slug: string }[]; pageCount: number };

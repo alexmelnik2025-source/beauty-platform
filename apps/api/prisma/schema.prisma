@@ -69,6 +69,16 @@ enum StaffAccess {
   @@map("staff_access")
 }
 
+/// Who marks the clients at the end of the day: management only, or the specialists in a window
+/// that can be closed (reminder) or cannot (required).
+enum SettlementMode {
+  managers
+  reminder
+  required
+
+  @@map("settlement_mode")
+}
+
 enum MembershipStatus {
   invited
   active
@@ -364,6 +374,8 @@ model Organization {
   invitations     Invitation[]
   notifications   Notification[]
   loyaltyProgram  LoyaltyProgram?
+  referralSettings ReferralSettings?
+  referralCodes   ReferralCode[]
 
   @@map("organization")
 }
@@ -393,6 +405,7 @@ model Seller {
   locations    SellerLocation[]
   profile      SellerProfile?
   countries    SellerCountry[]
+  orders       ShopOrder[]
 
   @@unique([organizationId, id])
   @@map("seller")
@@ -533,6 +546,8 @@ model Notification {
   /// When it was sent as a push message (null = not yet, or the user has no device for push).
   pushedAt        DateTime? @map("pushed_at") @db.Timestamptz(3)
   pushAttempts    Int       @default(0) @map("push_attempts")
+  /// Taken by a server that is sending it; after this time (a crash) another one may.
+  pushLockedUntil DateTime? @map("push_locked_until") @db.Timestamptz(3)
   /// Devices (push subscription ids) that already got it: a retry after a partial failure skips them.
   pushDeliveredTo String[]  @default([]) @map("push_delivered_to") @db.Uuid
   /// Automation (08.12.2026): the salon's own alerts (morning summary, unclosed visits, …) carry
@@ -545,6 +560,7 @@ model Notification {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([createdAt])
   @@map("notification")
 }
 
@@ -617,7 +633,12 @@ model LocationDrink {
 /// A salon / branch. Booking settings live here.
 model Location {
   warehouse                   Warehouse?
+  /// Kept in step with settlementMode for the previous server release; do not read it.
   controlledAccounting        Boolean           @default(false) @map("controlled_accounting")
+  /// "Kto rozlicza dzień".
+  settlementMode              SettlementMode    @default(managers) @map("settlement_mode")
+  /// "Licz gotówkę": the evening count of the cash and the fiscal report, in any mode.
+  countCash                   Boolean           @default(false) @map("count_cash")
   shiftSettlements            ShiftSettlement[]
   shiftReminders              ShiftReminder[]
   shopOrders                  ShopOrder[]
@@ -660,6 +681,9 @@ model Location {
   birthdayEnabled             Boolean           @default(false) @map("birthday_enabled")
   birthdayDiscountPercent     Int               @default(10) @map("birthday_discount_percent")
   birthdayValidityDays        Int               @default(30) @map("birthday_validity_days")
+  /// Owner 26.12.2026: the gift goes this many days before the birthday (7) or on it (0).
+  /// Null = never chosen: sent on the birthday, and the salon app offers "7 days before" first.
+  birthdaySendDaysBefore      Int?              @map("birthday_send_days_before")
   winbackEnabled              Boolean           @default(false) @map("winback_enabled")
   winbackDays                 Int               @default(60) @map("winback_days")
   winbackText                 String?           @map("winback_text")
@@ -702,6 +726,7 @@ model Location {
   staffMembers        StaffMember[]
   appointments        Appointment[]
   happyHours          HappyHour[]
+  promoCodes          PromoCode[]
   timeBlocks          TimeBlock[]
   serviceCategories   ServiceCategory[]
   photos              Photo[]
@@ -714,14 +739,18 @@ model Location {
   staffAlertSettings  StaffAlertSettings?
   reviews             VisitReview[]
   tillCloses          TillClose[]
+  vatSettings         VatSetting[]
   tillCardCounts      TillCardCount[]
   tillMovements       TillMovement[]
   products            Product[]
   productSales        ProductSale[]
+  counterSales        CounterSale[]
   productReservations ProductReservation[]
   catalogProducts     CatalogProduct[]
   shopIntegrations    ShopIntegration[]
   giftVouchers        GiftVoucher[]
+  giftVoucherOrders   GiftVoucherOrder[]
+  giftVoucherSettings GiftVoucherSettings?
   shopFeedUploads     ShopFeedUpload[]
   oldSlugs            LocationSlugHistory[]
 
@@ -838,10 +867,26 @@ model StaffMember {
   portfolio    Photo[]                @relation("Portfolio")
   reviews      VisitReview[]
   photo        Photo?
+  monthlyGoal  StaffMonthlyGoal?
 
   @@unique([locationId, userId])
   @@index([locationId])
   @@map("staff_member")
+}
+
+/// «Мой анализ» (owner 26.12.2026): the monthly goal a specialist sets for themselves. It holds
+/// for every month until changed; null = removed (the row keeps the version). Not part of
+/// StaffMember, so the staff list never carries it.
+model StaffMonthlyGoal {
+  staffId      String   @id @map("staff_id") @db.Uuid
+  amountGrosze Int?     @map("amount_grosze")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  staff StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@map("staff_monthly_goal")
 }
 
 /// Photos for the booking page: the salon's gallery and one portrait per staff member.
@@ -995,6 +1040,31 @@ model TimeBlock {
   @@map("time_block")
 }
 
+model PromoCode {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  locationId      String    @map("location_id") @db.Uuid
+  code            String    @db.VarChar(20)
+  percent         Int?
+  amountGrosze    Int?      @map("amount_grosze")
+  serviceIds      String[]  @map("service_ids") @db.Uuid
+  validUntil      DateTime? @map("valid_until") @db.Date
+  stoppedAt       DateTime? @map("stopped_at") @db.Timestamptz(3)
+  /// Only for a client with no other visit in this company that is not cancelled.
+  firstVisitOnly  Boolean   @default(false) @map("first_visit_only")
+  /// A client may use the code on one visit only (a cancelled visit gives the use back).
+  oncePerClient   Boolean   @default(true) @map("once_per_client")
+  /// At most this many visits carry the code (cancelled ones do not count); null = no limit.
+  maxUses         Int?      @map("max_uses")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  version         Int       @default(1)
+
+  location        Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  visits          Appointment[]
+
+  @@unique([locationId, code])
+  @@map("promo_code")
+}
+
 /// Task 16: the salon's "happy hours" — a lower price on chosen weekdays and hours, for all or
 /// some staff members and services. The best matching rule sets the price of a new visit.
 model HappyHour {
@@ -1024,6 +1094,7 @@ model HappyHour {
 
 /// A salon's client. Belongs to the organization; no login in the MVP (client accounts come in 2.0).
 model Customer {
+  counterSales   CounterSale[]
   wishDrinkId    String?           @map("wish_drink_id") @db.Uuid
   wishDrinkName  String?           @map("wish_drink_name") @db.VarChar(30)
   selectedDrink  LocationDrink?    @relation(fields: [wishDrinkId], references: [id], onDelete: SetNull)
@@ -1058,6 +1129,7 @@ model Customer {
   consents        ConsentRecord[]
   loyaltyAccounts LoyaltyAccount[]
   guardReleases   CancellationGuardRelease[]
+  referralCode    ReferralCode?
 
   @@unique([organizationId, email])
   @@index([organizationId, name])
@@ -1124,7 +1196,19 @@ model Appointment {
   staffChosenByClient Boolean           @default(false) @map("staff_chosen_by_client")
   /// Snapshot at booking time; later price changes do not affect it.
   priceGrosze         Int               @map("price_grosze")
-  /// Task 10d: what the client's loyalty coupons take off the price (0 = none).
+  /// Keep the displayed code and amount independent of edits and checkout additions.
+  promoCodeId         String?           @map("promo_code_id") @db.Uuid
+  promoCode           PromoCode?        @relation(fields: [promoCodeId], references: [id], onDelete: NoAction)
+  promoCodeText       String?           @map("promo_code_text") @db.VarChar(20)
+  promoDiscountGrosze Int               @default(0) @map("promo_discount_grosze")
+  /// The code's percentage then; null = an amount code or a visit saved before this was kept.
+  promoPercent        Int?              @map("promo_percent")
+  /// "Refer a friend": the promo code on this visit is a client's personal code. The reward is
+  /// what that client was promised when the friend booked; it stays when the code itself is gone.
+  referralCodeId       String?          @map("referral_code_id") @db.Uuid
+  referralCode         ReferralCode?    @relation(fields: [referralCodeId], references: [id], onDelete: SetNull)
+  referralRewardGrosze Int?             @map("referral_reward_grosze")
+  /// Total discount on the visit, including any promotional code.
   /// The client pays priceGrosze - discountGrosze; loyalty is earned on that.
   discountGrosze      Int               @default(0) @map("discount_grosze")
   /// Task 10e: the part of discountGrosze that is the client's tier discount (0 = none), with
@@ -1138,6 +1222,11 @@ model Appointment {
   /// before it and the percentage, as they were at booking time.
   listPriceGrosze     Int?              @map("list_price_grosze")
   happyHourPercent    Int?              @map("happy_hour_percent")
+
+  /// The happy-hour discount a promo code replaced: priceGrosze is the full price meanwhile. It
+  /// comes back when the discounts used instead of it are gone or worth less.
+  replacedHappyHourPercent Int? @map("replaced_happy_hour_percent")
+
   note                String?
   /// Task 80: the client's wishes for this visit (seen like the visit note).
   wishMood            VisitMood?        @map("wish_mood")
@@ -1154,6 +1243,9 @@ model Appointment {
   paymentMethod       PaymentMethod?    @map("payment_method")
   /// Task 229: the tip the client left, as the staff noted it (0 = none). Not part of the revenue.
   tipGrosze           Int               @default(0) @map("tip_grosze")
+  /// What the staff noted about the payment ("paid 80, brings 20 tomorrow"). Personal data:
+  /// only for the staff, never returned to the client, cleared when the client is erased.
+  paymentNote         String?           @map("payment_note") @db.VarChar(300)
   /// Task 161b: booked online by a client the cancellation guard marks with "approval": the
   /// time is kept, but the visit waits until the salon accepts it (null = nothing to accept).
   approvalRequestedAt DateTime?         @map("approval_requested_at") @db.Timestamptz(3)
@@ -1318,17 +1410,92 @@ model Person {
   /// «Czym Cię stylizowaliśmy» (owner 08.12.2026): false = no list of the products used at a
   /// visit, neither by email nor by push ("Otrzymuj listę produktów użytych podczas wizyty").
   receiveVisitSummary Boolean  @default(true) @map("receive_visit_summary")
+  /// Owner 26.12.2026: "Mój dzień urodzin" typed by the client ("MM-DD", no year); copied to the
+  /// client's salon cards (Customer.birthday), where the salon may still change its own card.
+  birthday            String?  @db.Char(5)
 
   shopOrders  ShopOrder[]
+  orders      ClientOrder[]
   sessions    ClientSession[]
   favorites   ClientFavorite[]
   market      ClientMarket?
+  basket      MarketBasket?
   pushDevices ClientPushDevice[]
+  vouchers    GiftVoucher[]
+
+  voucherOrders GiftVoucherOrder[]
 
   @@map("person")
 }
 
 /// The active Market choice. All four address fields are null for a manual country.
+/// Task A19L: the one Market basket of a client account. It holds offers of several salons and
+/// never reserves stock. Lock this row before any product.
+model MarketBasket {
+  personId           String    @id @map("person_id") @db.Uuid
+  /// Every edit must send the revision it read, so two devices cannot overwrite each other.
+  revision           Int       @default(0)
+  /// The current calculation. A new one starts when its content changes or its time runs out.
+  calculationVersion String?   @map("calculation_version") @db.Uuid
+  calculationHash    String?   @map("calculation_hash")
+  expiresAt          DateTime? @map("expires_at") @db.Timestamptz(3)
+  confirmedAt        DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  person  Person                @relation(fields: [personId], references: [id], onDelete: Cascade)
+  items   MarketBasketItem[]
+  pickups MarketBasketPickup[]
+  merges  MarketBasketMerge[]
+
+  @@map("market_basket")
+}
+
+/// The names and the price are what the client last saw. They keep a withdrawn offer
+/// recognisable and show a price change; totals always use the current offer.
+model MarketBasketItem {
+  personId      String   @map("person_id") @db.Uuid
+  marketOfferId String   @map("market_offer_id") @db.Uuid
+  locationId    String   @map("location_id") @db.Uuid
+  quantity      Int
+  name          String
+  salonName     String   @map("salon_name")
+  priceGrosze   Int      @map("price_grosze")
+  currency      String   @db.Char(3)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  basket MarketBasket @relation(fields: [personId], references: [personId], onDelete: Cascade)
+
+  @@id([personId, marketOfferId])
+  @@map("market_basket_item")
+}
+
+/// When the client wants to collect the part of one salon.
+model MarketBasketPickup {
+  personId   String   @map("person_id") @db.Uuid
+  locationId String   @map("location_id") @db.Uuid
+  pickupAt   DateTime @map("pickup_at") @db.Timestamptz(3)
+
+  basket MarketBasket @relation(fields: [personId], references: [personId], onDelete: Cascade)
+
+  @@id([personId, locationId])
+  @@map("market_basket_pickup")
+}
+
+/// A guest basket already taken over at sign-in: a repeated request changes nothing.
+model MarketBasketMerge {
+  personId    String   @map("person_id") @db.Uuid
+  mergeId     String   @map("merge_id") @db.Uuid
+  requestHash String   @map("request_hash")
+  skipped     Json
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  basket MarketBasket @relation(fields: [personId], references: [personId], onDelete: Cascade)
+
+  @@id([personId, mergeId])
+  @@map("market_basket_merge")
+}
+
 model ClientMarket {
   personId    String  @id @map("person_id") @db.Uuid
   country     String  @db.Char(2)
@@ -1489,6 +1656,42 @@ model LoyaltyProgram {
   bonusRules   LoyaltyBonusRule[]
 
   @@map("loyalty_program")
+}
+
+/// "Refer a friend" (owner 26.12.2026): one switch and two numbers per salon (organization), next
+/// to its loyalty program. Works only while the loyalty program is switched on.
+model ReferralSettings {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @unique @map("organization_id") @db.Uuid
+  enabled        Boolean  @default(false)
+  /// The friend's discount on the service of the first visit.
+  friendPercent  Int      @default(15) @map("friend_percent")
+  /// What the client who invited gets as salon bonuses, in hundredths of the currency.
+  rewardGrosze   Int      @default(2000) @map("reward_grosze")
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("referral_settings")
+}
+
+/// A client's personal code in one salon, typed by a friend into the promo code field. Never
+/// equal to a promo code of the salon. Deleted when the client's data is erased.
+model ReferralCode {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  customerId     String   @unique @map("customer_id") @db.Uuid
+  code           String   @db.VarChar(20)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  visits       Appointment[]
+
+  @@unique([organizationId, code])
+  @@map("referral_code")
 }
 
 /// A fixed number of stamps or points for one service, instead of the program's general rule.
@@ -1820,6 +2023,8 @@ model StaffAlertSettings {
   syncFailure           Boolean  @default(true) @map("sync_failure")
   /// AU-C7: a product's stock dropped to its «Kończy się» level.
   lowStock              Boolean  @default(true) @map("low_stock")
+  /// A new shop order, or one its client cancelled.
+  shopOrders            Boolean  @default(true) @map("shop_orders")
   /// AU-C9: an online booking waits for approval longer than awaitingApprovalHours.
   awaitingApproval      Boolean  @default(true) @map("awaiting_approval")
   awaitingApprovalHours Int      @default(2) @map("awaiting_approval_hours")
@@ -1865,6 +2070,25 @@ model VisitReview {
   @@index([locationId, createdAt])
   @@index([staffId])
   @@map("visit_review")
+}
+
+/// What the owner says about VAT, by the salon-local day it applies from; no row = never answered.
+/// Read only through reports/vat.ts. Seen only by owners.
+model VatSetting {
+  locationId           String   @map("location_id") @db.Uuid
+  fromDate             DateTime @map("from_date") @db.Date
+  vatPayer             Boolean  @map("vat_payer")
+  serviceVatPermille   Int?     @map("service_vat_permille")
+  productVatPermille   Int?     @map("product_vat_permille")
+  /// The specialist's percent is counted from the price without VAT.
+  serviceCommissionNet Boolean  @default(false) @map("service_commission_net")
+  productCommissionNet Boolean  @default(false) @map("product_commission_net")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@id([locationId, fromDate])
+  @@map("vat_setting")
 }
 
 /// Task 232: "Zamknij kasę" — the cash the owner or a manager counted in the till at the end of
@@ -2285,6 +2509,8 @@ model ProductSale {
   id              String   @id @default(uuid(7)) @db.Uuid
   locationId      String   @map("location_id") @db.Uuid
   appointmentId   String?  @map("appointment_id") @db.Uuid
+  /// Set only for a sale over the counter: neither a visit nor an order.
+  counterSaleId   String?  @map("counter_sale_id") @db.Uuid
   /// null when the product was removed from the list later.
   productId       String?  @map("product_id") @db.Uuid
   name            String
@@ -2303,11 +2529,37 @@ model ProductSale {
   appointment Appointment?        @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   product     Product?            @relation(fields: [productId], references: [id], onDelete: SetNull)
   reservation ProductReservation?
+  counterSale CounterSale?        @relation(fields: [counterSaleId], references: [id], onDelete: Cascade)
 
   @@index([appointmentId])
+  @@index([counterSaleId])
   @@index([locationId])
   @@index([saleStaffId])
   @@map("product_sale")
+}
+
+/// Products sold together at the till without a visit or an order. The products are ProductSale
+/// rows with the same `createdAt`; cancelling removes them and leaves this row as the trace.
+model CounterSale {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  locationId        String        @map("location_id") @db.Uuid
+  paymentMethod     PaymentMethod @map("payment_method")
+  /// The client it was sold to; null = somebody from the street. The database accepts only a
+  /// client of the location's organization who was not erased. Erasing a client later empties
+  /// their card and keeps this link, as for visits.
+  customerId        String?       @map("customer_id") @db.Uuid
+  createdByUserId   String        @map("created_by_user_id") @db.Uuid
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  cancelledAt       DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  cancelledByUserId String?       @map("cancelled_by_user_id") @db.Uuid
+
+  location Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  customer Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  lines    ProductSale[]
+
+  @@index([locationId, createdAt])
+  @@index([customerId])
+  @@map("counter_sale")
 }
 
 enum SaleMarketSource {
@@ -2416,13 +2668,80 @@ model GiftVoucher {
   cancelledAt     DateTime?      @map("cancelled_at") @db.Timestamptz(3)
   /// Task 547: how the client paid for the voucher; cash goes into the till of the day it was sold.
   paymentMethod   PaymentMethod? @map("payment_method")
+  /// "Wallet" (owner 26.12.2026): the client account that keeps it in the app; the first one wins.
+  /// Whoever shows the code may still pay with it.
+  personId        String?        @map("person_id") @db.Uuid
 
   location Location         @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  person   Person?          @relation(fields: [personId], references: [id], onDelete: SetNull)
   uses     GiftVoucherUse[]
+  order    GiftVoucherOrder?
 
   @@unique([locationId, code])
+  @@index([personId])
+  @@index([code])
   @@index([locationId, createdAt])
   @@map("gift_voucher")
+}
+
+/// Owner 27.12.2026: selling gift vouchers in the client app, one row per salon. No row = off, with
+/// the default amounts.
+model GiftVoucherSettings {
+  locationId    String   @id @map("location_id") @db.Uuid
+  enabled       Boolean  @default(false)
+  /// The amounts offered as buttons, in hundredths of the salon currency.
+  presetsGrosze Int[]    @default([10000, 20000, 30000, 40000]) @map("presets_grosze")
+  /// The limits of an amount the client types.
+  minGrosze     Int      @default(5000) @map("min_grosze")
+  maxGrosze     Int      @default(200000) @map("max_grosze")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@map("gift_voucher_settings")
+}
+
+enum GiftVoucherOrderStatus {
+  waiting
+  paid
+  cancelled
+  expired
+}
+
+/// Owner 27.12.2026: a gift voucher a client ordered in the app and pays for at the salon. Not a
+/// voucher yet: it has no code. The voucher is made when the salon takes the money.
+model GiftVoucherOrder {
+  id           String                 @id @default(uuid(7)) @db.Uuid
+  locationId   String                 @map("location_id") @db.Uuid
+  /// The client account that ordered it; null = the account or its data was erased.
+  personId     String?                @map("person_id") @db.Uuid
+  /// What the client says at the till. Unique among the waiting orders of the salon (a partial
+  /// index in the migration).
+  number       Int
+  status       GiftVoucherOrderStatus @default(waiting)
+  amountGrosze Int                    @map("amount_grosze")
+  buyerName    String                 @map("buyer_name")
+  gift         Boolean
+  /// The card of a gift: only for the buyer and whoever adds the voucher. Never shown to the salon.
+  giftTo       String?                @map("gift_to")
+  giftMessage  String?                @map("gift_message")
+  giftFrom     String?                @map("gift_from")
+  createdAt    DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt    DateTime               @map("expires_at") @db.Timestamptz(3)
+  /// When it was paid, cancelled or expired.
+  closedAt     DateTime?              @map("closed_at") @db.Timestamptz(3)
+  voucherId    String?                @unique @map("voucher_id") @db.Uuid
+  /// When somebody else added the gift by its code. It moves from the buyer once.
+  claimedAt    DateTime?              @map("claimed_at") @db.Timestamptz(3)
+
+  location Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  person   Person?      @relation(fields: [personId], references: [id], onDelete: SetNull)
+  voucher  GiftVoucher? @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+
+  @@index([locationId, status, createdAt])
+  @@index([personId])
+  @@index([status, expiresAt])
+  @@map("gift_voucher_order")
 }
 
 /// Task 490: one payment with a gift voucher.
@@ -2602,7 +2921,29 @@ enum ShopOrderSource {
   @@map("shop_order_source")
 }
 
+/// Task A21: what a client ordered at once. Each ShopOrder in it is the part of one seller at one
+/// salon, with its own status, pickup and payment. A salon only ever reads its own part, never this.
+model ClientOrder {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  personId       String?  @map("person_id") @db.Uuid
+  /// Only for orders made from the Market basket: a repeated request finds the first order.
+  idempotencyKey String?  @map("idempotency_key")
+  /// The confirmed calculation this order was made from.
+  basketVersion  String?  @map("basket_version") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  person Person?     @relation(fields: [personId], references: [id], onDelete: SetNull)
+  parts  ShopOrder[]
+
+  @@unique([personId, idempotencyKey])
+  @@map("client_order")
+}
+
 model ShopOrder {
+  /// Null only for orders written by an older server while this version is being deployed.
+  clientOrderId  String?         @map("client_order_id") @db.Uuid
+  /// Null when unknown, or when an order of one salon mixes its sellers.
+  sellerId       String?         @map("seller_id") @db.Uuid
   source         ShopOrderSource @default(salon)
   messages       ShopOrderMail[]
   id             String          @id @default(uuid(7)) @db.Uuid
@@ -2634,8 +2975,12 @@ model ShopOrder {
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   location       Location        @relation(fields: [locationId], references: [id], onDelete: Cascade)
   person         Person?         @relation(fields: [personId], references: [id], onDelete: SetNull)
+  clientOrder    ClientOrder?    @relation(fields: [clientOrderId], references: [id], onDelete: SetNull)
+  seller         Seller?         @relation(fields: [sellerId], references: [id], onDelete: SetNull)
   items          ShopOrderItem[]
 
+  @@unique([clientOrderId, locationId, sellerId])
+  @@index([sellerId])
   @@index([locationId, createdAt])
   @@index([locationId, pickupAt])
   @@index([personId, createdAt])

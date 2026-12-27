@@ -1,6 +1,6 @@
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
-import { mockClientMarket, salonStock } from './market-fixture';
+import { mockClientMarket, mockEmptyBasket, salonStock } from './market-fixture';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import type { ClientAppointment } from '../../mobile-client/src/api';
 import { marketText } from '../../mobile-client/src/shop';
@@ -350,6 +350,7 @@ for (const locale of auditLocales) {
         return route.fulfill({ status: 404, json: {} });
       });
       await prepare(page, locale);
+      await mockEmptyBasket(page);
       const orderReads: string[] = [];
       await page.route('**/v1/client/shop/orders', (route) => {
         const request = route.request();
@@ -426,9 +427,10 @@ for (const locale of auditLocales) {
       await screen('shop', page.getByText(t.shop.empty, { exact: true }));
       await info.attach('audit', { body: findings.join('\n'), contentType: 'text/plain' });
       await expect.poll(() => orderReads).toEqual(['GET']);
+      // Without orders the Market home has no way to them.
       await expect(
-        page.getByRole('tab', { name: visitCopy[locale].ordersTab + ' (0)', exact: true }),
-      ).toBeVisible();
+        page.getByRole('button', { name: visitCopy[locale].ordersTab + ' (0)', exact: true }),
+      ).toHaveCount(0);
       expect(unexpected).toEqual([]);
       expect(findings).toEqual([]);
     });

@@ -1,7 +1,7 @@
 import { expect, test, type Route } from '@playwright/test';
 import { openMessageRow } from './message-row';
 import { pl } from '../../mobile-business/src/locales/pl';
-import { openBusinessMenu, serveApp } from './mobile-app';
+import { openBusinessMenu, openDay, serveApp, settleReads } from './mobile-app';
 
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true, locale: 'pl-PL' });
 
@@ -60,8 +60,11 @@ test.beforeEach(async ({ page }) => {
     }),
   );
   await page.route('**' + org + '/locations', (route) => route.fulfill({ json: [location] }));
-  await page.goto(app.url);
-  await page.getByRole('tab', { name: pl.navigation.more }).click();
+  await openDay(page, () => page.goto(app.url));
+  // The day could not read the salon, so the menu asks for it again.
+  await settleReads(page, '**' + locationPath, () =>
+    page.getByRole('tab', { name: pl.navigation.more }).click(),
+  );
 });
 
 test('typing and returning to message settings reuse the saved location', async ({ page }) => {
@@ -111,7 +114,7 @@ test('reading one notification and then all preserves the list on return', async
   await expect(read).toBeVisible();
   await expect(page.getByRole('button', { name: n.readAll })).toHaveCount(0);
   expect(reads).toBe(1);
-  expect(writes).toEqual([{ ids: ['Anna'] }, { all: true }]);
+  expect(writes).toEqual([{ ids: ['Anna'] }, { ids: ['Ewa', 'Ola'] }]);
 });
 
 test('history fetches each cursor once and reopens with both pages', async ({ page }) => {

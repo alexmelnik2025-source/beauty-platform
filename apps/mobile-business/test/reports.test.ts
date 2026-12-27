@@ -113,3 +113,20 @@ describe('"Dzień po dniu" (task 356)', () => {
     expect(shortDay('2026-11-02', 'en')).toMatch(/2/);
   });
 });
+
+describe('whole percentages in report details', () => {
+  it('rounds 29 online bookings out of 200 kept visits to 15%', () => {
+    expect(
+      onlineShare({ visits: 205, online: 29, cancelledByClient: 3, cancelledBySalon: 2 }),
+    ).toBe(15);
+  });
+
+  it.each([
+    [229, '+15%'],
+    [171, '−15%'],
+    [201, '+1%'],
+    [199, '−1%'],
+  ] as const)('rounds the change from 200 to %i to %s', (current, expected) => {
+    expect(change(current, 200)).toBe(expected);
+  });
+});

@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { dossier } from './cosmetics-fixture';
 import { afterAll, beforeAll, beforeEach, expect, it, onTestFinished } from 'vitest';
 import { generateToken, hashToken } from '../src/common/crypto';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
+import type { RequestTiming } from '../src/common/request-timing';
 import { publishMarket, suspendMarket } from './country-fixture';
 import { reconcileLot } from '../src/shop/stock-lots';
 import {
@@ -13,9 +15,11 @@ import {
   type SignedInUser,
   type TestContext,
 } from './helpers';
+import { clientLogin, createOffer, openSalon, pickupSlots } from './market-fixture';
 import { verifiedSeller } from './seller-fixture';
 
 let ctx: TestContext;
+const timings: RequestTiming[] = [];
 let owner: SignedInUser, admin: SignedInUser;
 let locationId: string, sellerId: string, productId: string, variantId: string, lotId: string;
 let marketOfferId: string;
@@ -95,7 +99,7 @@ const change = (id: string, data: object) =>
 const ship = { status: 'shipped', carrier: 'dpd', trackingNumber: 'ABC123' };
 
 beforeAll(async () => {
-  ctx = await createTestApp();
+  ctx = await createTestApp({ timing: (t) => timings.push(t) });
 });
 afterAll(async () => {
   await ctx.app.close();
@@ -421,6 +425,13 @@ it('requires local information and evidence, independent physical inspection and
     dossier,
   });
   const route = '/v1/admin/cosmetics/' + body.id;
+  await ctx.http().get(route).expect(401);
+  await ctx.http().patch(route).send(decision()).expect(401);
+  await ctx.http().get(route).set(owner.auth).expect(404);
+  expect((await ctx.http().get(route).set(admin.auth).expect(200)).body).toMatchObject({
+    id: body.id,
+    status: 'pending',
+  });
   await ctx.http().patch(route).set(owner.auth).send(decision()).expect(404);
   await ctx
     .http()
@@ -689,4 +700,485 @@ it('returns the remaining pieces to review after a till sale without a LOT', asy
       where: { productId, lotId: { in: lots }, quantityAfter: null },
     }),
   ).toBe(2);
+  const sale = await ctx.prisma.productSale.findFirstOrThrow({ where: { productId } });
+  await ctx
+    .http()
+    .delete(url + '/products/' + sale.id)
+    .set(owner.auth)
+    .expect(200);
+  const returned = await ctx
+    .http()
+    .get(base + '/shop/stock/products/' + productId)
+    .set(owner.auth)
+    .expect(200);
+  expect(returned.body).toMatchObject({ stockQuantity: 5, pending: 5, lots: [] });
+});
+
+it('the Market basket counts only approved LOTs and follows their expiry (A19L)', async () => {
+  const email = 'basket@example.org';
+  await ctx.http().post('/v1/client/auth/code').send({ email, locale: 'pl' }).expect(202);
+  const code = ctx.mail.lastTo(email)?.text.match(/\b\d{6}\b/)?.[0];
+  const { body: session } = await ctx
+    .http()
+    .post('/v1/client/auth/verify')
+    .send({ email, code, clientType: 'mobile' })
+    .expect(200);
+  const client = { Authorization: 'Bearer ' + session.token };
+  const url = '/v1/client/market/basket';
+  const set = (quantity: number, revision: number) =>
+    ctx
+      .http()
+      .put(url + '/items/' + marketOfferId)
+      .set(client)
+      .send({ quantity, revision });
+  await enableChecks();
+  lotId = await batch('L1', 2);
+  await set(1, 0).expect(404);
+  const id = await approve();
+  const basket = await set(2, 0).expect(200);
+  expect(basket.body.totalGrosze).toBe(5000);
+  // Five pieces are on the shelf, but only two belong to the approved LOT.
+  const refused = await set(3, 1).expect(409);
+  expect(refused.body.error.code).toBe('OUT_OF_STOCK');
+  await expire(id);
+  const { body } = await ctx.http().get(url).set(client).expect(200);
+  expect(body).toMatchObject({ totalGrosze: 0, unavailable: [{ reason: 'not_offered' }] });
+  expect(body.calculation.version).not.toBe(basket.body.calculation.version);
+  expect(await holds()).toEqual([]);
+});
+
+it('an order from the Market basket takes approved LOTs and rechecks them (A21)', async () => {
+  const email = 'order@example.org';
+  const client = await clientLogin(ctx, email);
+  const url = '/v1/client/market/basket';
+  await enableChecks();
+  lotId = await batch('L1', 2);
+  const id = await approve();
+  const { pickupAt } = await makeVisit();
+  const { slug } = await ctx.prisma.location.findUniqueOrThrow({ where: { id: locationId } });
+  const send = (method: 'put' | 'post', path: string, body: object) =>
+    ctx.http()[method](path).set(client).send(body);
+  await send('put', url + '/items/' + marketOfferId, { quantity: 2, revision: 0 }).expect(200);
+  await send('put', url + '/pickups/' + slug, { pickupAt, revision: 1 }).expect(200);
+  const agree = async () => {
+    const { version } = (await ctx.http().get(url).set(client).expect(200)).body.calculation;
+    await send('post', url + '/confirm', { version }).expect(200);
+    return version as string;
+  };
+  const order = (version: string) =>
+    send('post', '/v1/client/market/orders', { version }).set('Idempotency-Key', randomUUID());
+  const extend = () =>
+    ctx.prisma.cosmeticCompliance.update({
+      where: { id },
+      data: { validUntil: new Date(Date.now() + 86400000) },
+    });
+
+  // The permission ends between the confirmation and the order.
+  const stale = await agree();
+  await expire(id);
+  const refused = await order(stale).expect(409);
+  expect(refused.body).toMatchObject({
+    error: { code: 'BASKET_CHANGED' },
+    basket: { parts: [], unavailable: [{ reason: 'not_offered' }] },
+  });
+  expect(await holds()).toEqual([]);
+  await extend();
+
+  const { body } = await order(await agree()).expect(201);
+  expect(await holds()).toEqual([{ source: 'order', quantity: 2 }]);
+  expect(await ctx.prisma.lotAllocation.findMany()).toMatchObject([
+    { complianceId: id, quantity: 2 },
+  ]);
+  const [part] = body.order.parts;
+  // The permission is checked again when the part is handed over (A22).
+  await expire(id);
+  const blocked = await change(part.id, { status: 'delivered' }).expect(409);
+  expect(blocked.body.error.code).toBe('COMPLIANCE_REQUIRED');
+  expect(await ctx.prisma.productSale.count()).toBe(0);
+  expect(await holds()).toEqual([{ source: 'order', quantity: 2 }]);
+  await extend();
+  await change(part.id, { status: 'delivered' }).expect(200);
+  expect(await ctx.prisma.productSale.count()).toBe(1);
+  const lot = await ctx.prisma.stockBalance.findFirst({ where: { productId, lotId } });
+  expect(lot).toBeNull();
+});
+
+it('a cancelled part gives back its own LOT pieces, not those of the same LOT elsewhere (A22)', async () => {
+  await enableChecks();
+  lotId = await batch('L1', 2);
+  const approval = await approve();
+  const { pickupAt } = await makeVisit();
+  const first = await ctx.prisma.location.findUniqueOrThrow({ where: { id: locationId } });
+  // Another salon sells the same LOT with its own permission.
+  const second = await openSalon(ctx, await signUp(ctx, 'another@example.org'), 'Second');
+  const { catalogProductId } = await ctx.prisma.product.findUniqueOrThrow({
+    where: { id: productId },
+  });
+  const twin = await ctx.prisma.product.create({
+    data: {
+      locationId: second.locationId,
+      name: 'Mask',
+      catalogProductId,
+      priceGrosze: 2600,
+      stockQuantity: 2,
+      inSalonShop: true,
+      inMarketplace: true,
+      country: 'PL',
+      currency: 'PLN',
+    },
+  });
+  await reconcileLot(
+    ctx.prisma,
+    { productId: twin.id, warehouseId: second.locationId, sellerId: second.sellerId },
+    lotId,
+    2,
+  );
+  const { dossier, ...check } = await ctx.prisma.cosmeticCompliance.findUniqueOrThrow({
+    where: { id: approval },
+  });
+  await ctx.prisma.cosmeticCompliance.create({
+    data: {
+      ...check,
+      dossier: dossier!,
+      id: randomUUID(),
+      productId: twin.id,
+      sellerId: second.sellerId,
+    },
+  });
+
+  const url = '/v1/client/market/basket';
+  // Two pieces at each salon: all that is approved there.
+  const buy = async (email: string) => {
+    const client = await clientLogin(ctx, email);
+    const basket = async () => (await ctx.http().get(url).set(client).expect(200)).body;
+    const put = async (path: string, body: object) => {
+      const { revision } = await basket();
+      return ctx
+        .http()
+        .put(url + path)
+        .set(client)
+        .send({ ...body, revision });
+    };
+    const added = [];
+    for (const ref of [marketOfferId, twin.marketOfferId])
+      added.push((await put('/items/' + ref, { quantity: 2 })).status);
+    if (added[0] === 200) await put('/pickups/' + first.slug, { pickupAt });
+    if (added[1] === 200)
+      await put('/pickups/' + second.slug, { pickupAt: (await pickupSlots(ctx, second))[0] });
+    const { version } = (await basket()).calculation;
+    await ctx
+      .http()
+      .post(url + '/confirm')
+      .set(client)
+      .send({ version })
+      .expect(200);
+    const { body } = await ctx
+      .http()
+      .post('/v1/client/market/orders')
+      .set(client)
+      .set('Idempotency-Key', randomUUID())
+      .send({ version })
+      .expect(201);
+    return { added, order: body.order };
+  };
+  const held = () => ctx.prisma.$queryRaw`
+    SELECT h.product_id, c.lot_id, a.quantity FROM stock_hold h
+    JOIN lot_allocation a ON a.order_item_id = h.source_id
+    JOIN cosmetic_compliance c ON c.id = a.compliance_id ORDER BY h.product_id`;
+  const here = { product_id: productId, lot_id: lotId, quantity: 2 };
+  const there = { ...here, product_id: twin.id };
+
+  const { order } = await buy('one@example.org');
+  expect(await held()).toHaveLength(2);
+  expect(await held()).toEqual(expect.arrayContaining([here, there]));
+  const part = order.parts.find((p: { locationId: string }) => p.locationId === locationId);
+  await change(part.id, { status: 'cancelled' }).expect(200);
+  await change(part.id, { status: 'cancelled' }).expect(409);
+  expect(await held()).toEqual([there]);
+  // Only the freed pieces can be bought again.
+  const next = await buy('two@example.org');
+  expect(next.added).toEqual([200, 409]);
+  expect(await held()).toHaveLength(2);
+  expect(await held()).toEqual(expect.arrayContaining([here, there]));
+});
+
+it('a Market order of many cosmetics takes as many queries as an order of one', async () => {
+  await enableChecks();
+  const salon = await openSalon(ctx, await signUp(ctx, 'many@example.org'), 'Many');
+  const offers: { id: string; marketOfferId: string; checks: string[] }[] = [];
+  for (let n = 0; n < 6; n++) {
+    const { id, marketOfferId, catalogProductId } = await createOffer(ctx, salon, 'Mask ' + n, 100);
+    await ctx.prisma.catalogProduct.update({
+      where: { id: catalogProductId! },
+      data: { category: 'hair_care' },
+    });
+    const { variantId, product } = await ctx.prisma.sellerOffer.findUniqueOrThrow({
+      where: { legacyProductId: id },
+      include: { product: { include: { catalogProduct: true } } },
+    });
+    const checks = [];
+    for (const expiresOn of ['2099-01-01', '2098-01-01']) {
+      const lot = await ctx.prisma.lot.create({
+        data: {
+          variantId: variantId!,
+          code: expiresOn,
+          manufacturer: 'Lab',
+          expiresOn: new Date(expiresOn),
+        },
+      });
+      const scope = { productId: id, warehouseId: salon.locationId, sellerId: salon.sellerId };
+      await reconcileLot(ctx.prisma, scope, lot.id, 2);
+      const check = await ctx.prisma.cosmeticCompliance.create({
+        data: {
+          productId: id,
+          sellerId: salon.sellerId,
+          lotId: lot.id,
+          countryCode: 'PL',
+          settingsVersion: 1,
+          dossier,
+          barcode: product.barcode,
+          variantLabel: product.variantLabel,
+          cardUpdatedAt: product.catalogProduct!.updatedAt,
+          submittedBy: salon.owner.userId,
+          status: 'approved',
+          reviewedBy: admin.userId,
+          reviewedAt: new Date(Date.now() - 1000),
+          labelChecked: true,
+          validUntil: new Date(Date.now() + 86400000),
+        },
+      });
+      checks.push(check.id);
+    }
+    offers.push({ id, marketOfferId, checks });
+  }
+  const client = await clientLogin(ctx, 'many.client@example.org');
+  const url = '/v1/client/market/basket';
+  const send = (method: 'put' | 'post', path: string, body: object) =>
+    ctx.http()[method](path).set(client).send(body);
+  const [pickupAt] = await pickupSlots(ctx, salon);
+
+  /** The queries of reading, confirming and ordering a basket of these offers. */
+  const buy = async (chosen: typeof offers, quantity: number) => {
+    let { revision } = (await ctx.http().get(url).set(client).expect(200)).body;
+    for (const { marketOfferId } of chosen)
+      ({ revision } = (
+        await send('put', url + '/items/' + marketOfferId, { quantity, revision }).expect(200)
+      ).body);
+    await send('put', url + '/pickups/' + salon.slug, { pickupAt, revision }).expect(200);
+    timings.length = 0;
+    const { version } = (await ctx.http().get(url).set(client).expect(200)).body.calculation;
+    await send('post', url + '/confirm', { version }).expect(200);
+    const { body } = await send('post', '/v1/client/market/orders', { version })
+      .set('Idempotency-Key', randomUUID())
+      .expect(201);
+    expect(body.order.parts[0].items).toHaveLength(chosen.length);
+    expect(timings).toHaveLength(3);
+    return timings.map((t) => t.dbQueries);
+  };
+  // The first order holds a piece of the LOT that expires first.
+  const one = await buy(offers.slice(0, 1), 1);
+  expect(await buy(offers, 2)).toEqual(one);
+
+  // Every line took its own LOTs, the first to expire first, past what is held.
+  const allocated = async ({ id }: { id: string }, quantity: number) =>
+    (
+      await ctx.prisma.lotAllocation.findMany({
+        where: { orderItem: { productId: id, quantity } },
+      })
+    ).map((a) => [a.complianceId, a.quantity]);
+  const [first, ...others] = offers;
+  expect(await allocated(first!, 1)).toEqual([[first!.checks[1], 1]]);
+  expect((await allocated(first!, 2)).sort()).toEqual(first!.checks.map((id) => [id, 1]).sort());
+  for (const offer of others) expect(await allocated(offer, 2)).toEqual([[offer.checks[1], 2]]);
+});
+
+it('uses the salon calendar for the last usable day of a LOT', async () => {
+  await enableChecks();
+  lotId = await batch('Local', 1);
+  const id = await approve();
+  const now = Date.now();
+  const west = 'Pacific/Pago_Pago';
+  const east = 'Pacific/Kiritimati';
+  const expiry = localToday(now, west);
+  await ctx.prisma.lot.update({ where: { id: lotId }, data: { expiresOn: new Date(expiry) } });
+  for (const [timezone, status] of [
+    [west, 'approved'],
+    [east, 'invalid'],
+  ] as const) {
+    await ctx.prisma.location.update({ where: { id: locationId }, data: { timezone } });
+    const result = await ctx
+      .http()
+      .get(path + '/' + id)
+      .set(owner.auth)
+      .expect(200);
+    expect(result.body.status).toBe(status);
+  }
+  await place(await guest()).expect(409);
+  await submit(lotId, 2).expect(409);
+});
+
+it('debits the LOT expiring today in the salon before a later LOT on delivery', async () => {
+  await enableChecks();
+  const today = localToday(Date.now(), 'Europe/Warsaw');
+  const later = await batch('Later', 2);
+  const first = await batch('Today', 2);
+  for (const [id, expiry] of [
+    [later, addDays(today, 30)],
+    [first, today],
+  ] as const) {
+    await ctx.prisma.lot.update({ where: { id }, data: { expiresOn: new Date(expiry) } });
+    await approve(id);
+  }
+  const order = (await place(await guest()).expect(201)).body;
+  await change(order.id, { status: 'accepted' }).expect(200);
+  await change(order.id, ship).expect(200);
+  await change(order.id, { status: 'delivered' }).expect(200);
+  const balances = await ctx.prisma.stockBalance.findMany({ where: { productId } });
+  expect(Object.fromEntries(balances.map((b) => [b.lotId, b.quantity]))).toEqual({
+    [first]: 1,
+    [later]: 2,
+    null: 1,
+  });
+});
+
+it('balances LOTs and pending stock after each of 50 seeded sales, returns and receipts', async () => {
+  const { visit, url } = await makeVisit();
+  await ctx.prisma.appointment.update({ where: { id: visit.id }, data: { status: 'completed' } });
+  const scope = { warehouseId: locationId, sellerId, productId };
+  const id = await batch('Received', 3);
+  const sales: string[] = [];
+  let expected = 5;
+  let seed = 44;
+  for (let i = 0; i < 50; i++) {
+    seed = (seed * 16807) % 2147483647;
+    const action = seed % 3;
+    if (action === 0 && sales.length) {
+      await ctx
+        .http()
+        .delete(url + '/products/' + sales.pop())
+        .set(owner.auth)
+        .expect(200);
+      expected++;
+    } else if (action === 1 && expected > 0) {
+      const { body } = await ctx
+        .http()
+        .post(url + '/products')
+        .set(owner.auth)
+        .send({ productId, quantity: 1 })
+        .expect(201);
+      const sale = body.sales.find((row: { id: string }) => !sales.includes(row.id));
+      sales.push(sale.id);
+      expected--;
+    } else {
+      await ctx
+        .http()
+        .post(base + '/products/' + productId + '/restock')
+        .set(owner.auth)
+        .send({ quantity: 2 })
+        .expect(200);
+      expected += 2;
+      await reconcileLot(ctx.prisma, scope, id, expected);
+    }
+    const row = await ctx.prisma.product.findUniqueOrThrow({
+      where: { id: productId },
+      include: { stockBalances: true },
+    });
+    expect(row.stockQuantity).toBe(expected);
+    expect(row.stockBalances.reduce((sum, b) => sum + b.quantity, 0)).toBe(expected);
+  }
+}, 30_000);
+
+it('assigns the full 100,000 pieces to a LOT and returns them all to review on a zero count', async () => {
+  await ctx
+    .http()
+    .post(base + '/products/' + productId + '/restock')
+    .set(owner.auth)
+    .send({ quantity: 99_995 })
+    .expect(200);
+  const id = await batch('Full', 100_000);
+  const balances = async () =>
+    Object.fromEntries(
+      (await ctx.prisma.stockBalance.findMany({ where: { productId } })).map((b) => [
+        b.lotId,
+        b.quantity,
+      ]),
+    );
+  expect(await balances()).toEqual({ [id]: 100_000, null: 0 });
+  await reconcileLot(ctx.prisma, { warehouseId: locationId, sellerId, productId }, id, 0);
+  expect(await balances()).toEqual({ null: 100_000 });
+});
+
+it('keeps the Market reservation when a visit sale clears the LOT breakdown', async () => {
+  await enableChecks();
+  lotId = await batch('A', 3);
+  await approve();
+  const order = (await place(await guest(2)).expect(201)).body;
+  const stock = base + '/shop/stock/products/' + productId;
+  const read = async () => (await ctx.http().get(stock).set(owner.auth).expect(200)).body;
+  const before = await read();
+  expect(before.lots).toMatchObject([{ id: lotId, held: 2 }]);
+  const { visit, url } = await makeVisit();
+  await ctx.prisma.appointment.update({ where: { id: visit.id }, data: { status: 'completed' } });
+  const [sale, count] = await Promise.all([
+    ctx
+      .http()
+      .post(url + '/products')
+      .set(owner.auth)
+      .send({ productId, quantity: 1 }),
+    ctx
+      .http()
+      .patch(stock)
+      .set(owner.auth)
+      .send({ action: 'count', lotId, quantity: 2, version: before.version }),
+  ]);
+  expect(sale.status).toBe(201);
+  if (count.status === 409) expect(count.body.error.code).toBe('VERSION_CONFLICT');
+  else expect(count.status).toBe(200);
+  const review = await read();
+  expect(review).toMatchObject({ stockQuantity: 4, pending: 4, held: 2, lots: [] });
+  const recount = (quantity: number) =>
+    ctx.http().patch(stock).set(owner.auth).send({
+      action: 'add',
+      manufacturer: 'Lab',
+      code: 'A',
+      expiresOn: null,
+      paoMonths: 6,
+      quantity,
+      version: review.version,
+    });
+  const refused = await recount(1).expect(409);
+  expect(refused.body.error.code).toBe('OUT_OF_STOCK');
+  expect(await read()).toEqual(review);
+  expect((await recount(2).expect(200)).body.lots).toMatchObject([
+    { id: lotId, quantity: 2, held: 2 },
+  ]);
+  await change(order.id, { status: 'accepted' }).expect(200);
+  await change(order.id, ship).expect(200);
+});
+
+it('does not allocate the same LOT piece to a visit and a Market order', async () => {
+  await enableChecks();
+  lotId = await batch('A', 1);
+  const complianceId = await approve();
+  const { token, url } = await makeVisit();
+  await ctx
+    .http()
+    .post('/v1/public/appointments/' + token + '/products')
+    .send({ productId })
+    .expect(200);
+  const { id: reservationId } = await ctx.prisma.productReservation.findFirstOrThrow({
+    where: { productId },
+  });
+  await ctx.prisma.lotAllocation.create({ data: { reservationId, complianceId, quantity: 1 } });
+  const request = await guest();
+  const refused = await place(request).expect(409);
+  expect(refused.body.error.code).toBe('COMPLIANCE_REQUIRED');
+  expect(await holds()).toEqual([{ source: 'visit', quantity: 1 }]);
+  await ctx
+    .http()
+    .post(url + '/reservations/' + reservationId + '/cancel')
+    .set(owner.auth)
+    .expect(200);
+  await place(request).expect(201);
+  expect(await holds()).toEqual([{ source: 'order', quantity: 1 }]);
 });

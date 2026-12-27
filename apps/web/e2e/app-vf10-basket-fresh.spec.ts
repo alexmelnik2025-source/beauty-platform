@@ -4,7 +4,7 @@ import { basketWords } from '../../mobile-client/src/locales/basketWords';
 import { addressWords } from '../../mobile-client/src/locales/marketAddress';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { marketWords } from '../../mobile-client/src/screens/marketWords';
-import { pickupWords } from '../../mobile-client/src/screens/pickupWords';
+import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { openClientTab } from './client-tabs';
 import {
   cartSlot,
@@ -33,8 +33,10 @@ const sheet = (page: Page) => page.getByRole('dialog');
 const row = (page: Page, price: string, name = 'Krem') =>
   button(page, name + ', Studio, ' + price + ' zł');
 const total = (page: Page) =>
-  sheet(page).getByText('Razem', { exact: true }).filter({ visible: true }).locator('..');
-const submit = (page: Page) => button(page, pickupWords.pl.submit);
+  sheet(page)
+    .getByText(/^Do zapłaty (w salonie|przy odbiorze)$/)
+    .locator('..');
+const submit = (page: Page) => button(page, basketParts.pl.order);
 
 type Item = { id: string; name: string; available: boolean; priceGrosze: number };
 type Shop = { items: Item[]; status: number; shippingPriceGrosze?: number };
@@ -106,7 +108,7 @@ for (const [direction, grosze, price, double] of [
       await button(page, 'Koszyk, 1').click();
       await button(page, 'Zwiększ ilość: Krem, Studio').click();
       await expect(row(page, '50')).toBeVisible();
-      await chooseCartSlot(page, 'Kiedy odbiorę');
+      await chooseCartSlot(page);
       shop.items[0]!.priceGrosze = grosze;
       await submit(page).click();
       await expect(sheet(page).getByText(words.totalChanged)).toBeVisible();
@@ -149,12 +151,12 @@ test('a sold-out product stays marked in the basket and blocks the order until r
   });
   await button(page, 'Koszyk, 2').click();
   await button(page, 'Zwiększ ilość: Serum, Studio').click();
-  await chooseCartSlot(page, 'Kiedy odbiorę');
+  await chooseCartSlot(page);
   shop.items[0]!.available = false;
   await submit(page).click();
   await expect(sheet(page).getByText(words.soldOut)).toBeVisible();
   await expect(sheet(page).getByText(pl.shop.soldOut, { exact: true })).toHaveCount(1);
-  await expect(sheet(page).getByLabel('Liczba produktów: 3')).toBeVisible();
+  await expect(row(page, '50', 'Serum')).toBeVisible();
   await expect(submit(page)).toBeDisabled();
   expect(orders).toEqual([]);
   await button(page, 'Usuń z koszyka: Krem, Studio').click();
@@ -169,13 +171,13 @@ test('a product the salon withdrew is marked as sold out', async ({ page }) => {
   shop.items = [];
   await button(page, 'Koszyk, 1').click();
   await expect(sheet(page).getByText(words.soldOut)).toBeVisible();
-  await expect(submit(page)).toBeDisabled();
+  await expect(button(page, basketParts.pl.chooseTime)).toBeDisabled();
 });
 
 test('no order is sent when the current price cannot be read', async ({ page }) => {
   const { shop, orders } = await open(page);
   await button(page, 'Koszyk, 1').click();
-  await chooseCartSlot(page, 'Kiedy odbiorę');
+  await chooseCartSlot(page);
   shop.status = 503;
   await submit(page).click();
   await expect(sheet(page).getByText(pl.error.network)).toBeVisible();
@@ -190,17 +192,16 @@ test('a new courier fee is shown before the order is placed', async ({ page }) =
   const { shop, orders } = await open(page, { shippingPriceGrosze: 1500 });
   await button(page, 'Koszyk, 1').click();
   await button(page, marketWords.pl.courier).click();
-  await button(page, 'Adres dostawy').click();
   await sheet(page).getByLabel(pl.shipping.street, { exact: true }).fill('Polna 2');
   await sheet(page).getByLabel(pl.shipping.postalCode, { exact: true }).fill('00-001');
   await sheet(page).getByLabel(pl.shipping.city, { exact: true }).fill('Warszawa');
   await expect(total(page)).toContainText('40 zł');
   shop.shippingPriceGrosze = 2000;
-  await button(page, 'Zamów z dostawą').click();
+  await submit(page).click();
   await expect(sheet(page).getByText(words.totalChanged).filter({ visible: true })).toBeVisible();
   await expect(total(page)).toContainText('45 zł');
   expect(orders).toEqual([]);
-  await button(page, 'Zamów z dostawą').click();
+  await submit(page).click();
   await expect(sheet(page).getByRole('status')).toContainText(pl.shipping.done);
   expect(orders).toHaveLength(1);
 });
@@ -292,14 +293,15 @@ test('after sign-in the basket waits for the country and offers a retry when it 
   // Slow: the product is listed, neither refused nor ready to order.
   await expect(sheet(page).getByText('Krem × 2')).toBeVisible();
   await expect(sheet(page).getByText(addressWords.pl.unavailableItems)).toHaveCount(0);
-  await expect(submit(page)).toHaveCount(0);
+  for (const name of [basketParts.pl.order, basketParts.pl.chooseTime])
+    await expect(button(page, name)).toHaveCount(0);
   answer();
   await expect(sheet(page).getByText(words.countryFailed)).toBeVisible();
   await expect(sheet(page).getByText('Krem × 2')).toBeVisible();
   await expect(sheet(page).getByText(addressWords.pl.unavailableItems)).toHaveCount(0);
   await sheet(page).getByRole('button', { name: pl.retry, exact: true }).click();
   await expect(row(page, '50')).toBeVisible();
-  await expect(submit(page)).toBeVisible();
+  await expect(button(page, basketParts.pl.chooseTime)).toBeVisible();
 });
 
 test('a client without a chosen country is asked for one instead of being refused', async ({
@@ -323,7 +325,8 @@ test('a client without a chosen country is asked for one instead of being refuse
   await button(page, 'Koszyk, 1').click();
   await expect(sheet(page).getByText('Krem × 1')).toBeVisible();
   await expect(sheet(page).getByText(addressWords.pl.unavailableItems)).toHaveCount(0);
-  await expect(submit(page)).toHaveCount(0);
+  for (const name of [basketParts.pl.order, basketParts.pl.chooseTime])
+    await expect(button(page, name)).toHaveCount(0);
   await sheet(page).getByRole('button', { name: addressWords.pl.choose, exact: true }).click();
   await button(page, addressWords.pl.choose).click();
   await button(page, 'Polska').click();
@@ -369,7 +372,7 @@ test('a guest can resend an unanswered order that itself took the last piece', a
   await openClientTab(page, 'market');
   await button(page, 'Dodaj do koszyka: Krem, Studio').click();
   await button(page, 'Koszyk, 1').click();
-  await chooseCartSlot(page, 'Kiedy odbiorę');
+  await chooseCartSlot(page);
   await sheet(page).getByRole('textbox', { name: pl.signIn.email }).fill(person.email);
   await sheet(page).getByRole('button', { name: pl.signIn.sendCode, exact: true }).click();
   await sheet(page).getByRole('textbox', { name: pl.signIn.code }).fill('234567');

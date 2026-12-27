@@ -12,6 +12,7 @@ import { useShopInventory } from '../products/ProductsSection';
 import { matchesProductSearch } from '@/lib/barcode';
 import { useSession } from '../Session';
 import { ErrorBox, FieldError, Spinner } from '../ui';
+import { isOpenOrder, type ShippingOrder } from './ShippingOrderRow';
 
 const SHOP_CATEGORIES = [
   'hair_care',
@@ -91,11 +92,16 @@ export function MyShopSection({ base }: { base: string }) {
     };
   }, [base, products]);
 
-  /** Fix 3: how many products wait to be handed over — the way into "Zamówienia". */
+  /** Fix 3: how much waits in "Do wydania", shop orders included — the way into "Zamówienia". */
   const [toHand, setToHand] = useState<number | null>(null);
   useEffect(() => {
-    api<ShopOrders>(`${base}/shop/reservations?status=open`)
-      .then((d) => setToHand(d.openCount))
+    Promise.all([
+      api<ShopOrders>(`${base}/shop/reservations?status=open`),
+      api<{ orders: ShippingOrder[] }>(`${base}/shop/orders`),
+    ])
+      .then(([visits, shop]) =>
+        setToHand(visits.openCount + shop.orders.filter(isOpenOrder).length),
+      )
       .catch(() => setToHand(null));
   }, [base]);
 
@@ -364,25 +370,32 @@ export function MyShopSection({ base }: { base: string }) {
                         />
                         <span>{s.inSalonShop}</span>
                       </label>
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={x.inMarketplace}
-                          disabled={busy || inventory.busy || !canMarket}
-                          aria-describedby={
-                            rowError?.id === x.id ? `shop-product-${x.id}-error` : undefined
-                          }
-                          onChange={(e) => void patch(x.id, { inMarketplace: e.target.checked })}
-                        />
-                        <span>{s.inMarketplace}</span>
-                      </label>
-                      {!canMarket ? (
-                        <p className="small muted">
-                          {!x.inSalonShop ? s.marketNeedsSalonShop : s.marketNeedsCard}
-                        </p>
-                      ) : !x.inMarketplace ? (
-                        // QA 30.11 (B7): the salon page is not the app's "Sklep" tab.
-                        <p className="small muted">{s.marketTabHint}</p>
+                      {/* The server refuses the Market to a location it has not verified. */}
+                      {x.canPublishToMarket !== false || x.inMarketplace ? (
+                        <>
+                          <label className="check">
+                            <input
+                              type="checkbox"
+                              checked={x.inMarketplace}
+                              disabled={busy || inventory.busy || !canMarket}
+                              aria-describedby={
+                                rowError?.id === x.id ? `shop-product-${x.id}-error` : undefined
+                              }
+                              onChange={(e) =>
+                                void patch(x.id, { inMarketplace: e.target.checked })
+                              }
+                            />
+                            <span>{s.inMarketplace}</span>
+                          </label>
+                          {!canMarket ? (
+                            <p className="small muted">
+                              {!x.inSalonShop ? s.marketNeedsSalonShop : s.marketNeedsCard}
+                            </p>
+                          ) : !x.inMarketplace ? (
+                            // QA 30.11 (B7): the salon page is not the app's "Sklep" tab.
+                            <p className="small muted">{s.marketTabHint}</p>
+                          ) : null}
+                        </>
                       ) : null}
                       {card ? (
                         <div className="row" style={{ alignItems: 'center', gap: 12 }}>
@@ -395,7 +408,7 @@ export function MyShopSection({ base }: { base: string }) {
                               style={{ objectFit: 'cover', borderRadius: 8 }}
                             />
                           ) : null}
-                          {card.editable || card.photoId === null ? (
+                          {card.editable || (card.photoId === null && card.offeredHere) ? (
                             <label
                               className={`btn btn--quiet btn--small${busy ? ' is-disabled' : ''}`}
                             >

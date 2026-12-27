@@ -2,7 +2,7 @@ import { openClientTab } from './client-tabs';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import type { ClientAppointment, Slot, VisitProducts } from '../../mobile-client/src/api';
 import { formatDay } from '../../mobile-client/src/format';
-import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
+import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { auditLocales, enlargeText, expectFits } from './app-audit-client-fixture';
 import { serveApp } from './mobile-app';
 
@@ -158,10 +158,10 @@ for (const locale of auditLocales) {
       await expect(page.getByRole('alert')).toHaveText(t.visit.slotTaken);
       await expect(button(page, taken.time)).toHaveCount(0);
       await expect(
-        page.getByText(
-          formatDay(visit.date, locale) + ', ' + fill(t.visit.at, { time: visit.time }),
-          { exact: true },
-        ),
+        page.getByRole('heading', {
+          name: visit.time + ' · ' + formatDay(visit.date, locale),
+          exact: true,
+        }),
       ).toBeVisible();
       await expect(pickup).toBeVisible();
       await button(page, free.time).click();
@@ -180,14 +180,14 @@ for (const locale of auditLocales) {
       const cancel = await confirmOnce(cancelDialog, t.visit.cancelYes, cancels, 1);
       await cancel.fulfill({ status: 409, json: { error: { code: 'TOO_LATE_TO_CHANGE' } } });
       await expect(page.getByRole('alert')).toHaveText(t.visit.tooLate);
-      await expect(button(page, t.visit.cancel)).toBeDisabled();
+      await expect(button(page, t.visit.cancel)).toHaveCount(0);
       await expect(
-        page.getByText(
-          formatDay(visit.date, locale) + ', ' + fill(t.visit.at, { time: free.time }),
-          { exact: true },
-        ),
+        page.getByRole('heading', {
+          name: free.time + ' · ' + formatDay(visit.date, locale),
+          exact: true,
+        }),
       ).toBeVisible();
-      await expect(page.getByText(t.visits.status.confirmed, { exact: true })).toBeVisible();
+      await expect(page.getByText(t.visits.status.cancelled, { exact: true })).toHaveCount(0);
       await expect(pickup).toBeVisible();
       expect([moves.length, cancels.length]).toEqual([2, 1]);
     });

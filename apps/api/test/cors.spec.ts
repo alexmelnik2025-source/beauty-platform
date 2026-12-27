@@ -83,3 +83,28 @@ describe('CORS_ORIGINS setting', () => {
     expect(() => parseConfig({ ...base, CORS_ORIGINS: 'example.com' })).toThrow();
   });
 });
+
+it('matches a configured origin as serialized by a browser', async () => {
+  const { CORS_ORIGINS } = parseConfig({
+    DATABASE_URL: process.env.DATABASE_URL,
+    JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET,
+    CORS_ORIGINS: 'https://Partner.example.com:443/',
+  });
+  const ctx = await createTestApp({ cors: CORS_ORIGINS });
+  try {
+    const origin = 'https://partner.example.com';
+    const allowed = await ctx.http().get('/v1/health').set('Origin', origin);
+    expect(allowed.headers['access-control-allow-origin']).toBe(origin);
+    for (const other of [
+      'null',
+      'https://other.example.com',
+      'https://sub.partner.example.com',
+      origin + '.example.org',
+    ]) {
+      const res = await ctx.http().get('/v1/health').set('Origin', other);
+      expect(res.headers['access-control-allow-origin']).toBeUndefined();
+    }
+  } finally {
+    await ctx.app.close();
+  }
+});

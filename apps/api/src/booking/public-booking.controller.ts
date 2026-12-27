@@ -1,3 +1,4 @@
+import { promoQuoteSchema } from './promo.schemas';
 import { visitWishesInputSchema, type VisitWishesInput } from './visit-wishes';
 import {
   Body,
@@ -26,6 +27,8 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import {
   attendanceSchema,
+  holdPromoSchema,
+  type HoldPromoInput,
   clientCancelSchema,
   clientRescheduleSchema,
   confirmSchema,
@@ -103,6 +106,19 @@ export class PublicBookingController {
     return this.booking.sendCode(holdId, body, req.ip ?? null);
   }
 
+  @Post('holds/:holdId/promo-code')
+  @HttpCode(HttpStatus.OK)
+  @ApiZodBody(holdPromoSchema)
+  @ApiZodResponse(promoQuoteSchema)
+  previewPromo(
+    @Req() req: AppRequest,
+    @Param('holdId', holdIdPipe) id: string,
+    @Body(new ZodValidationPipe(holdPromoSchema)) body: HoldPromoInput,
+  ) {
+    this.booking.limitPromoAttempts(req.ip);
+    return this.booking.previewPromo(id, body.holdToken, body.code);
+  }
+
   @Post('holds/:holdId/confirm')
   @HttpCode(HttpStatus.OK)
   @Idempotent()
@@ -123,6 +139,9 @@ export class PublicBookingController {
     @Param('holdId', holdIdPipe) holdId: string,
     @Body(new ZodValidationPipe(confirmSchema)) body: ConfirmInput,
   ): Promise<BookingConfirmedResponse> {
+    if (body.promoCode) {
+      this.booking.limitPromoAttempts(req.ip);
+    }
     this.limiter.hit(`confirm:ip:${req.ip}`, 30, 10 * MINUTE);
     const { appointment, manageToken, clientSession, products } = await this.booking.confirm(
       holdId,

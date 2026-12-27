@@ -32,7 +32,7 @@ export function outgoing(message: MailMessage, mailFrom: string): OutgoingMail {
     from: senderMailbox(mailFrom, message.senderName),
     to: message.to,
     ...(message.replyTo ? { replyTo: message.replyTo } : {}),
-    subject: message.subject,
+    subject: message.subject.replace(/[\r\n]+/g, ' '),
     text: message.text,
     html: textToHtml(message.text, message.lang, message.actions, message.items),
   };
@@ -87,7 +87,7 @@ export class SmtpMailService extends MailService {
         : {}),
     });
     // Log the type of mail, never its content (it may contain codes or links).
-    this.logger.log(`Sent "${message.subject}"`);
+    this.logger.log('Email sent');
   }
 }
 
@@ -123,7 +123,7 @@ export class ResendMailService extends MailService {
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
     if (response.ok) {
-      this.logger.log(`Sent "${message.subject}"`);
+      this.logger.log('Email sent');
       return;
     }
     let name = '';

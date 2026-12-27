@@ -231,11 +231,11 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           return route.abort('connectionreset');
         });
         await button(page, 'Anna').click();
-        await target(button(page, s.editWeek), s.editWeek);
+        await target(button(page, s.saveWeek), s.saveWeek);
         await target(button(page, p.edit), p.edit);
-        await expect(page.getByText(s.noTimeOff, { exact: true })).toHaveCount(0);
+        await expect(button(page, s.absence)).toHaveCount(0);
         await button(page, t.offline.retry).click();
-        await expect(page.getByText('Holiday')).toBeVisible();
+        await expect(page.getByText('Holiday', { exact: true })).toBeVisible();
         expect(hourReads).toBe(1);
         await button(page, p.edit).click();
         await expect(page.getByText(p.servicesHint)).toHaveCount(0);
@@ -266,7 +266,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         expect(photoDeletes).toBe(1);
         await page.getByRole('button', { name: new RegExp('^' + s.remove + ':') }).click();
         await button(page, s.yes).click();
-        await expect(page.getByText(s.noTimeOff, { exact: true })).toBeVisible();
+        await expect(page.getByText('Holiday', { exact: true })).toHaveCount(0);
         await expect(page.getByText(t.blocks.removed, { exact: true })).toBeVisible();
         expect(offDeletes).toBe(1);
         expect(services).toBe(2);
@@ -299,7 +299,7 @@ test('a summary without profile lists leaves the schedule visible until profile 
   await button(page, 'Anna').click();
   const retry = button(page, t.retry + ': ' + t.staffProfile.title);
   await expect(retry).toBeVisible();
-  await expect(button(page, t.schedule.editWeek)).toBeVisible();
+  await expect(button(page, t.schedule.saveWeek)).toBeVisible();
   await expect(button(page, t.staffProfile.edit)).toHaveCount(0);
   await retry.click();
   await expect(button(page, t.staffProfile.edit)).toBeVisible();

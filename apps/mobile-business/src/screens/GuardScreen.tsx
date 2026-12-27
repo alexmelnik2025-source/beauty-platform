@@ -198,6 +198,7 @@ export function GuardScreen(props: {
       } else if (e instanceof ApiError && e.status === 409) {
         settingsCache.clear(salon);
         clientsCache.clear(salon);
+        setMarked(null);
         setError(g.conflict);
         await refresh();
       } else {
@@ -251,6 +252,15 @@ export function GuardScreen(props: {
       const next = { ...current };
       if (savedForm[key] === value) delete next[key];
       else next[key] = value;
+      // A colleague can disable a rule while its threshold is being edited.
+      // Keep that input visible for review after a version conflict.
+      const keepToggle = (toggle: 'changesOn' | 'lateOn' | 'noShowsOn', edited: boolean) => {
+        if (edited) next[toggle] ??= savedForm[toggle];
+        else if (next[toggle] === savedForm[toggle]) delete next[toggle];
+      };
+      keepToggle('changesOn', next.changes !== undefined || next.windowDays !== undefined);
+      keepToggle('lateOn', next.lateMinutes !== undefined);
+      keepToggle('noShowsOn', next.noShows !== undefined);
       return next;
     });
   }
@@ -273,16 +283,23 @@ export function GuardScreen(props: {
     void run(
       async (signal) => {
         let released = false;
-        if (uncertain.current.has(customerId)) {
+        const client = marked?.items.find((item) => item.customerId === customerId);
+        const previous = client?.releasedAt ?? null;
+        // Automatic marks disappear when another manager releases them. A personal
+        // booking rule can keep the client on the list even after a release.
+        const beforeRetry = uncertain.current.get(customerId);
+        if (client?.rule === 'salon' || beforeRetry !== undefined) {
           const list = await withNetworkTimeout(
             api.guardedClients(salon.orgId, salon.locationId, signal),
             signal,
           );
-          released = alreadyReleased(list, customerId, uncertain.current.get(customerId) ?? null);
+          released = alreadyReleased(
+            list,
+            customerId,
+            beforeRetry === undefined ? previous : beforeRetry,
+          );
         }
         if (!released) {
-          const previous =
-            marked?.items.find((item) => item.customerId === customerId)?.releasedAt ?? null;
           uncertain.current.set(customerId, previous);
           try {
             await withNetworkTimeout(
@@ -742,7 +759,7 @@ function Field(props: {
 const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   field: { gap: 4, minWidth: 0 },
-  pairedField: { flexBasis: 140, flexGrow: 1 },
+  pairedField: { flexBasis: 140, flexGrow: 1, maxWidth: '100%' },
   toggleLabel: { flexShrink: 1 },
   toggle: {
     minHeight: 44,
@@ -752,7 +769,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   box: {
-    width: 24,
+    minWidth: 24,
     minHeight: 24,
     borderRadius: 6,
     borderWidth: 1,
@@ -763,6 +780,7 @@ const styles = StyleSheet.create({
   },
   boxOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   choice: {
+    maxWidth: '100%',
     minHeight: 44,
     justifyContent: 'center',
     borderWidth: 1,

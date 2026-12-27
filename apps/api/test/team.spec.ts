@@ -6,6 +6,7 @@ import {
   createTestApp,
   expectError,
   LEGAL_TEXTS,
+  LOCATION,
   resetState,
   signUp,
   type SignedInUser,
@@ -292,6 +293,125 @@ describe('inviting staff and managers', () => {
     await ctx.http().delete(`${invitations()}/${second.body.id}`).set(owner.auth).expect(204);
     await ctx.http().post(`/v1/invitations/${secondToken}/accept`).set(kasia.auth).expect(410);
     expect((await ctx.http().get(invitations()).set(owner.auth).expect(200)).body).toHaveLength(0);
+  });
+
+  it('parallel resends leave a single valid invitation for this address', async () => {
+    const body = { email: 'kasia@example.com', role: 'staff', locationIds: [locationId] };
+    await invite(body).expect(201);
+    await Promise.all(Array.from({ length: 4 }, () => invite(body).expect(201)));
+    const pending = await ctx.prisma.invitation.count({
+      where: { organizationId: orgId, email: body.email, acceptedAt: null, revokedAt: null },
+    });
+    expect(pending).toBe(1);
+  });
+
+  it('only one concurrent acceptance succeeds and the owner cannot revoke it afterwards', async () => {
+    const email = 'kasia@example.com';
+    const sent = await invite({ email, role: 'staff', locationIds: [locationId] }).expect(201);
+    const url = `/v1/invitations/${inviteToken(email)}/accept`;
+    const kasia = await signUp(ctx, email);
+    const results = await Promise.all([
+      ctx.http().post(url).set(kasia.auth),
+      ctx.http().post(url).set(kasia.auth),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 410]);
+
+    const revoke = await ctx.http().delete(`${invitations()}/${sent.body.id}`).set(owner.auth);
+    expect(
+      await ctx.prisma.auditLog.count({
+        where: { action: 'invitation.revoked', entityId: sent.body.id },
+      }),
+    ).toBe(0);
+    expect(revoke.status).toBe(410);
+    await ctx.http().get(base).set(kasia.auth).expect(200);
+  });
+
+  async function managerOfFirstLocation() {
+    const manager = await signUp(ctx, 'manager@example.com');
+    await ctx.prisma.membership.create({
+      data: {
+        userId: manager.userId,
+        organizationId: orgId,
+        role: 'manager',
+        locations: { create: [{ locationId }] },
+      },
+    });
+    const other = await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/locations`)
+      .set(owner.auth)
+      .send({ ...LOCATION, name: 'Wola' })
+      .expect(201);
+    return { manager, otherId: other.body.id as string };
+  }
+
+  it('checks team actions by role and hides the other organization for every role', async () => {
+    const { manager } = await managerOfFirstLocation();
+    const specialist = await joinAsStaff('kasia@example.com', kasiaId);
+    const reception = await joinAsStaff('ola@example.com', olaId);
+    await ctx.prisma.membership.updateMany({
+      where: { userId: reception.userId, organizationId: orgId },
+      data: { staffAccess: 'reception' },
+    });
+    const otherOwner = await signUp(ctx, 'other@example.com');
+    const other = await createOrgWithLocation(ctx, otherOwner, 'Other');
+    const ownUrl = `/v1/organizations/${orgId}`;
+    const otherUrl = `/v1/organizations/${other.orgId}`;
+    for (const [user, access, listTeam, createCategory] of [
+      [owner, 'owner', 200, 201],
+      [manager, 'manager', 200, 403],
+      [reception, 'reception', 403, 403],
+      [specialist, 'specialist', 403, 403],
+    ] as const) {
+      const catalog = await ctx.http().get(`${ownUrl}/permissions`).set(user.auth).expect(200);
+      expect(catalog.body.me.access).toBe(access);
+      await ctx.http().get(`${ownUrl}/members`).set(user.auth).expect(listTeam);
+      await ctx.http().get(`${otherUrl}/members`).set(user.auth).expect(404);
+      const create = (url: string) =>
+        ctx.http().post(`${url}/staff-categories`).set(user.auth).send({ name: access });
+      await create(ownUrl).expect(createCategory);
+      await create(otherUrl).expect(404);
+    }
+    expect(await ctx.prisma.staffCategory.count({ where: { organizationId: other.orgId } })).toBe(
+      0,
+    );
+  });
+
+  it('resending cannot replace an invitation the manager cannot revoke', async () => {
+    const { manager, otherId } = await managerOfFirstLocation();
+    for (const body of [
+      { email: 'boss@example.com', role: 'manager', locationIds: [locationId] },
+      { email: 'both@example.com', role: 'staff', locationIds: [locationId, otherId] },
+    ]) {
+      const sent = await invite(body).expect(201);
+      await invite(
+        { email: body.email, role: 'staff', locationIds: [locationId] },
+        manager.auth,
+      ).expect(403);
+      const rows = await ctx.prisma.invitation.findMany({ where: { email: body.email } });
+      expect(rows).toMatchObject([{ id: sent.body.id, revokedAt: null }]);
+    }
+  });
+
+  it('a manager cannot grant reception access in a second location through a shared member', async () => {
+    const { manager, otherId } = await managerOfFirstLocation();
+    const email = 'both@example.com';
+    await invite({ email, role: 'staff', locationIds: [locationId, otherId] }).expect(201);
+    const token = inviteToken(email);
+    const user = await signUp(ctx, email);
+    await ctx.http().post(`/v1/invitations/${token}/accept`).set(user.auth).expect(200);
+    const member = await ctx.prisma.membership.findFirstOrThrow({
+      where: { userId: user.userId, organizationId: orgId },
+    });
+    const other = `/v1/organizations/${orgId}/locations/${otherId}`;
+    await ctx.http().get(other).set(user.auth).expect(200);
+    await ctx.http().get(other).set(manager.auth).expect(404);
+    const url = `/v1/organizations/${orgId}/members/${member.id}/permissions`;
+    const body = { version: member.version, staffCategoryId: null, access: 'reception' };
+    await ctx.http().put(url).set(user.auth).send(body).expect(403);
+    await ctx.http().put(url).set(manager.auth).send(body).expect(403);
+    const updated = await ctx.http().put(url).set(owner.auth).send(body).expect(200);
+    expect(updated.body.access).toBe('reception');
   });
 
   it('an expired link is refused', async () => {
@@ -630,7 +750,9 @@ describe('notification feed', () => {
       });
       expect(message.body).toContain('10:00');
       expect(message.body).toContain('Strzyżenie');
-      expect(message.body).toContain('Anna Kowalska');
+      // A locked screen: the first name, never the surname.
+      expect(message.body).toContain(' · Anna · ');
+      expect(JSON.stringify(message)).not.toContain('Kowalska');
       expect(JSON.stringify(message)).not.toContain('600100200');
       expect(JSON.stringify(message)).not.toContain('anna@example.com');
 
@@ -677,14 +799,24 @@ describe('notification feed', () => {
       expect(row?.pushedAt).not.toBeNull();
     });
 
-    it('gives up after 3 attempts', async () => {
+    it('stops after five failures and still sends the next booking to that device', async () => {
       const kasia = await joinAsStaff('kasia@example.com', kasiaId);
       await subscribe(kasia, device('laptop'));
       ctx.push.failing.add(device('laptop'));
       await bookOnline(kasiaId, 10);
-      for (let i = 0; i < 5; i += 1) await deliver();
-      const [row] = await ctx.prisma.notification.findMany({ where: { userId: kasia.userId } });
-      expect(row).toMatchObject({ pushAttempts: 3, pushedAt: null });
+      for (let i = 0; i < 5; i += 1) expect(await deliver()).toBe(1);
+      const row = await ctx.prisma.notification.findFirstOrThrow({
+        where: { userId: kasia.userId },
+      });
+      expect(row).toMatchObject({ pushAttempts: 5, pushedAt: null, pushLockedUntil: null });
+      ctx.push.failing.clear();
+      await bookOnline(kasiaId, 12);
+      expect(await deliver()).toBe(1);
+      expect(ctx.push.sent.map((m) => m.body)).toEqual([expect.stringContaining('12:00')]);
+      expect(await deliver()).toBe(0);
+      expect(await ctx.prisma.notification.findUniqueOrThrow({ where: { id: row.id } })).toEqual(
+        row,
+      );
     });
 
     it('only https push addresses; a device is removed only by its owner', async () => {

@@ -6,6 +6,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openDay } from './mobile-app';
 
 const url = useAuditPreview();
 const base = '**' + auditBase;
@@ -45,7 +46,7 @@ for (const locale of LOCALES)
         page,
       }) => {
         await installAuditSession(page, role);
-        await page.goto(url());
+        await openDay(page, () => page.goto(url()));
         const more = page.getByRole('tab', { name: t.navigation.more, exact: true });
         await more.click();
         const open = button(page, u.open);
@@ -105,7 +106,7 @@ for (const locale of LOCALES)
         expect([reads, categoryReads, staff, rates]).toEqual([1, 1, 2, 2]);
         await target(edit);
         await edit.click();
-        await expect(field(page, fill(u.ownPrice, { name: 'Anna', currency: 'PLN' }))).toHaveValue(
+        await expect(field(page, fill(u.ownPrice, { name: 'Anna', currency: 'zł' }))).toHaveValue(
           /^35/,
         );
         await button(page, u.cancel).click();
@@ -137,7 +138,7 @@ test.describe('catalog writes', () => {
     );
     await page.route(base + '/services', (r) => r.fulfill({ json: [service] }));
     await page.route(base + '/service-categories', (r) => r.fulfill({ json: [category] }));
-    await page.goto(url());
+    await openDay(page, () => page.goto(url()));
     await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
   });
   test('keeps a conflicting edit and confirms lost patch and delete responses', async ({
@@ -165,7 +166,7 @@ test.describe('catalog writes', () => {
     await button(page, u.open).click();
     await button(page, service.name).click();
     await button(page, u.edit + ': ' + service.name).click();
-    const price = field(page, fill(u.price, { currency: 'PLN' }));
+    const price = field(page, fill(u.price, { currency: 'zł' }));
     await price.fill('70');
     const save = button(page, u.save);
     await save.click();
@@ -281,7 +282,7 @@ test.describe('catalog writes', () => {
     await button(page, u.open).click();
     await button(page, service.name).click();
     await button(page, u.edit + ': ' + service.name).click();
-    await field(page, fill(u.ownPrice, { name: 'Anna', currency: 'PLN' })).fill('40');
+    await field(page, fill(u.ownPrice, { name: 'Anna', currency: 'zł' })).fill('40');
     await field(page, fill(u.ownDuration, { name: 'Anna' })).fill('45');
     const save = button(page, u.save);
     await save.click();

@@ -1,3 +1,4 @@
+import { saleSheet } from './sale-sheet';
 import { stepCalendarDay } from './calendar-day-navigation';
 import type {
   BookingConfirmed,
@@ -19,13 +20,14 @@ import {
 } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import type { DaySummary } from '../../mobile-business/src/api';
+import type { DayReport } from '../../mobile-business/src/api';
 import { addDays } from '../../mobile-business/src/day';
 import { freshAddress } from './addresses';
 import { expectAuditTextFits } from './audit-business';
 import { createRoleSalon } from './app-roles-business-fixture';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const serum = 'Serum do brody';
 const balm = 'Balsam do brody';
@@ -311,53 +313,65 @@ async function performVisit(page: Page, outcome: Outcome) {
     await expect(page.getByText('Klient nie przyszedł', { exact: true })).toBeVisible();
     await expect(pickup).toHaveCount(0);
   } else {
-    await button(page, 'Klient jest').click();
+    await button(page, 'Przyszedł').click();
     await expect(page.getByText('Odbyła się', { exact: true })).toBeVisible();
     const sales = page.getByTestId('visit-products');
     await expectAuditTextFits(button(page, 'Wydaj — ' + balm));
     if (outcome !== 'not collected') {
       await button(page, 'Wydaj — ' + serum).click();
       await button(page, 'Gotowe, wydano').click();
-      await expect(sales.getByText(serum, { exact: true })).toBeVisible();
       await expect(pickup.getByText(/Razem: 45,00\s*zł/)).toBeVisible();
     }
     if (outcome === 'all') {
       await button(page, 'Wydaj — ' + balm).click();
       await button(page, 'Gotowe, wydano').click();
-      await expect(sales.getByText(balm + ' × 3', { exact: true })).toBeVisible();
       await expect(pickup.getByText('✓ Wydano', { exact: true })).toHaveCount(2);
-      await expect(button(page, 'Dodaj produkt — ' + balm)).toBeDisabled();
-      await expect(button(page, 'Dodaj produkt — ' + serum)).toContainText('zostało 1 szt.');
+    }
+    const checkout = visitCheckout(page);
+    await checkout.openProducts();
+    if (outcome !== 'not collected')
+      await expect(sales.getByText(serum, { exact: true })).toBeVisible();
+    if (outcome === 'all') {
+      await expect(sales.getByText(balm + ' × 3', { exact: true })).toBeVisible();
+      const picker = saleSheet(page);
+      await picker.open.click();
+      await expect(picker.product(balm)).toBeDisabled();
+      await expect(picker.product(serum)).toContainText('zostało 1 szt.');
+      await picker.close.click();
     }
     // Uncollected rows stay reserved for the salon's pickup period.
-    await page.getByRole('radio', { name: 'Gotówka', exact: true }).click();
-    await button(page, 'Opłacono').click();
-    await expect(page.getByText('✓ Opłacono · Gotówka', { exact: true })).toBeVisible();
+    await checkout.method('cash').click();
+    await checkout.pay.click();
+    await expect(page.getByText('✓ Opłacono · gotówka', { exact: true })).toBeVisible();
   }
   await button(page, '‹ Wróć').click();
 }
 
 async function openSummary(page: Page, role: 'staff' | 'owner', services: number, goods: number) {
-  const response = page.waitForResponse('**/reports/day-summary?*');
+  const response = page.waitForResponse('**/reports/day-report?*');
   await page.getByTestId('calendar-summary-action').click();
-  const report: DaySummary = await (await response).json();
-  const till = page.getByTestId('till');
+  const report: DayReport = await (await response).json();
   const panel = page.getByTestId('day-money');
+  const total = services + goods;
+  await expect(panel).toContainText(new RegExp(`Przychód[\\s›]*${total}\\s*zł`));
+  await expect(panel).toContainText(new RegExp(`Gotówka\\s*${total}\\s*zł`));
   if (role === 'owner') {
-    await expect(till.getByText(/^Gotówka /)).toBeVisible();
-    if (goods === 0) await expect(till.getByText('Kasa dnia: ' + money(services))).toBeVisible();
-    await expect(panel).toContainText(money(services + goods));
+    await expect(page.getByRole('button', { name: 'Zamknij kasę' })).toBeVisible();
     return;
   }
-  // Verify cash and services on the wire. Staff see their payout only.
-  expect(report.scope).toBe('own');
-  expect(report.payments).toEqual([{ method: 'cash', amountGrosze: (services + goods) * 100 }]);
+  // Verify cash and services on the wire: a specialist gets their own day and no salon money.
+  expect(report).toMatchObject({ scope: 'own', sale: null, net: null });
+  expect(report.payments).toEqual([{ method: 'cash', amountGrosze: total * 100 }]);
   expect(report.staff).toHaveLength(1);
-  const person = report.staff[0]!;
-  expect(person.services.reduce((sum, item) => sum + item.amountGrosze, 0)).toBe(services * 100);
-  await expect(panel).toContainText('Otrzymasz' + money(person.payoutGrosze / 100));
-  await expect(panel).not.toContainText(money(services));
-  await expect(till).toHaveCount(0);
+  expect(report.staff[0]).toMatchObject({
+    revenueGrosze: total * 100,
+    vatGrosze: null,
+    purchaseCostGrosze: null,
+    netGrosze: null,
+  });
+  expect(report.servicesGrosze).toBe(services * 100);
+  await expect(panel).not.toContainText(/salon/i);
+  await expect(page.getByTestId('till')).toHaveCount(0);
 }
 
 async function closeDay(
@@ -376,7 +390,7 @@ async function closeDay(
       form.getByText('W tym produkty sprzedane przy wizytach: ' + money(goods) + '.'),
     ).toBeVisible();
   await expectAuditTextFits(form.getByRole('button', { name: 'Zapisz', exact: true }));
-  await form.getByLabel('Gotówka w kasie (PLN)').fill(String(total));
+  await form.getByLabel('Gotówka w kasie (zł)').fill(String(total));
   await form.getByRole('button', { name: 'Zapisz', exact: true }).click();
   await expect(till.getByTestId('till-diff')).toHaveText('Zgadza się');
   const report = await json<TillClose>(

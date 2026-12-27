@@ -234,12 +234,12 @@ describe('weekly blocks (task 342)', () => {
     expect(SERIES_WEEKS).toEqual({ min: 2, max: 26, start: 8 });
   });
 
-  it('says how many were blocked and which days stayed free', () => {
+  it('says how many were blocked and which dates were skipped', () => {
     expect(seriesDoneText({ items: [1, 2, 3], skippedDates: [] }, pl)).toBe(
       'Zablokowano 3 razy, co tydzień.',
     );
     expect(seriesDoneText({ items: [1, 2], skippedDates: ['2026-11-12', '2026-11-19'] }, pl)).toBe(
-      'Zablokowano 2 razy. Te dni zostały wolne, bo są w nich wizyty: 12.11, 19.11.',
+      'Dodane blokady: 2. Pominięto z powodu wizyt: 12.11, 19.11.',
     );
   });
 });

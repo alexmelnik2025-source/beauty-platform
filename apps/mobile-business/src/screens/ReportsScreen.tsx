@@ -1,12 +1,14 @@
 import { renderFormScroll } from '../FormScrollView';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { BackHandler, RefreshControl, FlatList, StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Locale, SalonReport } from '../api';
+import type { BusinessApi, Locale, SalonReport, StaffList } from '../api';
+import { AnalysisScreen } from './AnalysisScreen';
 import { ReportRows, ReportList, ShowAllLabel } from './ReportList';
 import { reportDates, reportLabels, reportDate } from './reportLabels';
 import { ReportTeam } from './ReportTeam';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
+import { pluralForm } from '../plural';
 import {
   change,
   dayBars,
@@ -33,6 +35,7 @@ import { ClientScreen } from './ClientScreen';
 import { CommissionsSection } from './CommissionsSection';
 import { csvTools } from './csvTools';
 import { ClientsScreen } from './ClientsScreen';
+import { counterSaleWords } from './counterSaleWords';
 import type { SalonChoice } from './SalonsScreen';
 
 /**
@@ -84,6 +87,8 @@ export function ReportsScreen(props: {
   today: string;
   /** Task 217: a top client's card opens with the salon's time zone. */
   timeZone: string;
+  /** The salon's specialists: the ones without visits in the period have an analysis too. */
+  team?: StaffList;
   onBack: () => void;
   /** Task 358: a day of "Dzień po dniu" opens in the calendar. */
   onOpenDay?: (date: string) => void;
@@ -106,6 +111,7 @@ export function ReportsScreen(props: {
   const [noShowsOpen, setNoShowsOpen] = useState(false);
   // Task 271: "Pokaż, kto był tylko raz" opens the client list with "Byli tylko raz" on.
   const [onceOpen, setOnceOpen] = useState(false);
+  const [person, setPerson] = useState<{ id: string; name: string } | null>(null);
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvInfo, setCsvInfo] = useState<{ kind: CsvKind; message: string } | null>(null);
   const [customRange, setCustomRange] = useState(() => reportRange('thisMonth', today));
@@ -180,7 +186,7 @@ export function ReportsScreen(props: {
     };
   }, [reload, role, locale]);
 
-  const hidden = !!clientId || newcomersOpen || overdueOpen || noShowsOpen || onceOpen;
+  const hidden = !!clientId || newcomersOpen || overdueOpen || noShowsOpen || onceOpen || !!person;
   useEffect(() => {
     csvLifetime.current = new AbortController();
     setCsvBusy(false);
@@ -241,7 +247,11 @@ export function ReportsScreen(props: {
   }, [back, hidden]);
 
   const currency = report?.location.currency ?? salon.currency;
-  const money = useMemo(() => reportMoney(currency, locale), [currency, locale]);
+  const money = useMemo(() => {
+    const format = reportMoney(currency, locale);
+    // Let enlarged amounts wrap between digit groups and before the currency.
+    return (grosze: number) => format(grosze).replace(/[\u00a0\u202f]/g, ' ');
+  }, [currency, locale]);
   const shown = report && report.from === range.from && report.to === range.to ? report : null;
   const totals = shown?.totals;
 
@@ -535,7 +545,7 @@ export function ReportsScreen(props: {
               {shown.products.margin ? (
                 // Task 449: "Marża" — only pieces sold with a purchase price.
                 <Text style={styles.name} testID="report-products-margin">
-                  {fill(r.margin, {
+                  {fill(shown.products.margin.withoutVat ? r.marginNet : r.margin, {
                     amount: money(shown.products.margin.marginGrosze),
                     n: String(shown.products.margin.quantity),
                     sales: money(shown.products.margin.salesGrosze),
@@ -995,12 +1005,15 @@ export function ReportsScreen(props: {
         });
       }
       if (shown.leadTime.visits > 0) {
+        const median = shown.leadTime.medianDays ?? 0;
         items.push({
           key: 'lead-time',
           render: () => (
             <View style={{ gap: 6 }} testID="report-lead-time">
               <Text style={styles.section}>
-                {fill(r.leadTime, { n: String(shown.leadTime.medianDays ?? 0) })}
+                {fill(pluralForm(locale, median) === 'one' ? r.leadTimeOne : r.leadTime, {
+                  n: String(median),
+                })}
               </Text>
               {shown.leadTime.buckets.map((b) => (
                 <View key={b.key} style={styles.weekday}>
@@ -1169,6 +1182,23 @@ export function ReportsScreen(props: {
                   </View>
                 )}
               </ReportRows>
+            </View>
+          ),
+        });
+      }
+      const counter = shown.counterSales;
+      if (counter) {
+        items.push({
+          key: 'counter-sales',
+          render: () => (
+            <View style={{ gap: 6 }} testID="report-counter-sales">
+              <Text style={styles.section}>{counterSaleWords[locale].reportTitle}</Text>
+              {counter.payments.map((p) => (
+                <View key={p.method} style={styles.cardTop}>
+                  <Text style={styles.name}>{t.visit.paymentMethods[p.method]}</Text>
+                  <Text style={styles.muted}>{money(p.amountGrosze)}</Text>
+                </View>
+              ))}
             </View>
           ),
         });
@@ -1351,6 +1381,20 @@ export function ReportsScreen(props: {
     );
   }
 
+  if (person) {
+    return (
+      <AnalysisScreen
+        api={api}
+        t={t}
+        locale={locale}
+        salon={salon}
+        person={person}
+        back={labels.team}
+        onBack={() => setPerson(null)}
+      />
+    );
+  }
+
   const header = (
     <View style={styles.header}>
       <View style={{ alignItems: 'flex-start' }}>
@@ -1455,7 +1499,17 @@ export function ReportsScreen(props: {
       {shown?.scope === 'own' && <Text style={styles.muted}>{r.ownHint}</Text>}
       {page === 'team' && (
         <>
-          {shown && <ReportTeam report={shown} r={r} locale={locale} money={money} />}
+          {shown && (
+            <ReportTeam
+              report={shown}
+              r={r}
+              locale={locale}
+              money={money}
+              team={props.team}
+              analysisLabel={t.analysis.ofPerson}
+              onAnalysis={setPerson}
+            />
+          )}
           {shown && (
             <CommissionsSection
               api={commissionApi}
@@ -1820,6 +1874,7 @@ const styles = StyleSheet.create({
   header: { gap: 12 },
   row: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   period: {
+    maxWidth: '100%',
     flexGrow: 1,
     minWidth: 44,
     paddingHorizontal: 2,
@@ -1856,12 +1911,12 @@ const styles = StyleSheet.create({
   value: { fontSize: 17, fontWeight: '700', color: colors.ink },
   section: { fontSize: 16, fontWeight: '700', color: colors.ink },
   muted: { maxWidth: '100%', color: colors.muted, fontSize: 15 },
-  small: { color: colors.muted, fontSize: 13 },
+  small: { maxWidth: '100%', color: colors.muted, fontSize: 13 },
   tableRow: { gap: 4 },
   tableDivider: { marginTop: 4, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8 },
   inventory: { alignItems: 'center', paddingVertical: 6 },
   cardTop: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
-  name: { fontSize: 16, fontWeight: '600', color: colors.ink, flexShrink: 1 },
+  name: { maxWidth: '100%', fontSize: 16, fontWeight: '600', color: colors.ink, flexShrink: 1 },
   trend: { fontSize: 13, fontWeight: '600', color: colors.danger },
   trendUp: { color: colors.ink },
   weekday: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
@@ -1869,7 +1924,7 @@ const styles = StyleSheet.create({
   bar: { flex: 1, height: 8, backgroundColor: colors.line, borderRadius: 4, overflow: 'hidden' },
   barFill: { height: '100%', backgroundColor: colors.tabActive },
   dayRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
-  dayName: { width: 60, color: colors.ink, fontSize: 13 },
+  dayName: { minWidth: 60, maxWidth: '100%', color: colors.ink, fontSize: 13 },
   dayValue: { minWidth: 84, maxWidth: '100%', textAlign: 'right', color: colors.ink, fontSize: 13 },
   dayVisits: {
     minWidth: 22,

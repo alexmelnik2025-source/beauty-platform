@@ -268,8 +268,8 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
       route.fulfill({ json: { reservations: [], currency: 'PLN' } }),
     );
     await visit.click();
-    await expectLargeTextToFit(app.getByText('Produkty do odbioru: 0', { exact: true }));
     await expectTouchTarget(app.getByRole('button', { name: 'Umów ponownie' }));
+    await expect(app.getByText('Produkty do odbioru: 0', { exact: true })).toHaveCount(0);
     await expect(app.getByRole('button', { name: 'Wybierz nowy termin' })).toHaveCount(0);
     await app.getByRole('button', { name: '‹ Wróć' }).click();
     await app.unroute(productsUrl);
@@ -291,17 +291,17 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
       .getByRole('button', { name: /^\d{2}:\d{2}$/ })
       .first()
       .click();
+    await app.getByRole('button', { name: 'Pomiń', exact: true }).click();
     const editContact = app.getByRole('button', { name: 'Zmień', exact: true });
     await expect(editContact).toBeVisible();
     await expect(editContact.locator('..').getByText(CLIENT, { exact: true })).toBeVisible();
     await expect(app.getByRole('button', { name: 'Wyślij kod' })).toHaveCount(0);
-    await app.getByRole('button', { name: 'Dalej', exact: true }).click();
-    await app.getByRole('button', { name: 'Pomiń', exact: true }).click();
     await app.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(app.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
-    await expect(
-      app.getByText('✓ Produkty czekają na Ciebie w salonie: 1. Zapłacisz przy odbiorze.'),
-    ).toBeVisible();
+    const booked = app.getByTestId('booked-products');
+    await expect(booked.getByRole('heading', { name: 'Odłożyliśmy dla Ciebie' })).toBeVisible();
+    await expect(booked.getByText(/ × 1$/)).toBeVisible();
+    await expect(booked.getByText(/, płatność w salonie$/)).toBeVisible();
     await shot(app, 'Q3-move-app-booked');
     await phone.close();
   } finally {

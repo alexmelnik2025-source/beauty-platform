@@ -161,7 +161,10 @@ export function seriesDoneText(
   t: Dictionary,
 ): string {
   if (made.skippedDates.length === 0) {
-    return fill(t.blocks.seriesAdded, { count: String(made.items.length) });
+    const count = made.items.length;
+    return fill(count === 1 ? t.blocks.seriesAddedOne : t.blocks.seriesAdded, {
+      count: String(count),
+    });
   }
   const dates = made.skippedDates.map((d) => `${d.slice(8, 10)}.${d.slice(5, 7)}`).join(', ');
   return fill(t.blocks.seriesSkipped, { count: String(made.items.length), dates });

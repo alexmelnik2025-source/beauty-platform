@@ -85,7 +85,7 @@ test('an offline catalog retries to empty and distinguishes a sold-out item from
   await expect(page.getByRole('alert')).toHaveText(pl.error.network);
   await page.getByRole('button', { name: pl.retry }).click();
   await expect(page.getByRole('status')).toHaveText(pl.shop.empty);
-  await page.getByRole('button', { name: pl.salon.back }).click();
+  await openClientTab(page, 'home');
   await entry.click();
   await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }));
   await expectFits(page.getByRole('button', { name: /Serum regenerujące, 0\s*zł/ }));
@@ -163,7 +163,6 @@ test('reserving the last piece updates the catalog until cancellation on the vis
   await page.getByRole('button', { name: pl.salon.back, exact: true }).click();
   await page.getByRole('button', { name: pl.salon.back, exact: true }).first().click();
   await page.getByRole('button', { name: pl.shop.backToShop, exact: true }).click();
-  await page.getByRole('button', { name: pl.salon.back }).click();
   await openClientTab(page, 'visits');
   await page.getByRole('button', { name: /Strzyżenie, Salon IB/ }).click();
   const card = page.getByRole('region', { name: labels.title, exact: true });

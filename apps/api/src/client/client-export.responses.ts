@@ -9,7 +9,10 @@ import {
 } from '../common/enums.schemas';
 import { loyaltyTransactionTypeSchema } from '../loyalty/loyalty.responses';
 import { visitDrinkSchema, visitMoodSchema } from '../booking/visit-wishes';
+import { exportedOrder } from '../shop/order-export';
 import { RESERVATION_STATUSES } from '../shop/shop.schemas';
+import { giftCardSchema, VOUCHER_ORDER_STATUSES } from '../vouchers/voucher-orders.schemas';
+import { GIFT_VOUCHER_STATUSES } from '../vouchers/vouchers.schemas';
 import { waitlistStatusSchema } from '../waitlist/waitlist.responses';
 
 /**
@@ -23,6 +26,7 @@ const exportVisitSchema = z.strictObject({
   salon: z.string().describe('The salon place (location) name'),
   date: z.string().describe('Local date at the salon, YYYY-MM-DD'),
   time: z.string().describe('Local wall-clock time at the salon, HH:MM'),
+  timezone: z.string().optional().describe('IANA time zone of the visit location'),
   start: z.string().describe('Instant, ISO 8601 UTC'),
   durationMinutes: z.number().int(),
   service: z.string(),
@@ -129,7 +133,7 @@ const exportSalonSchema = z.strictObject({
       birthday: z
         .string()
         .nullable()
-        .describe('"MM-DD", no year, if the salon wrote it down (task 240)'),
+        .describe('"MM-DD", no year, if the salon or the client wrote it down (task 240)'),
       createdAt: z.string(),
       wishes: z
         .strictObject({
@@ -158,12 +162,68 @@ export const clientExportSchema = responseSchema(
     person: z.strictObject({
       email: z.string(),
       locale: localeSchema,
+      birthday: z
+        .string()
+        .nullable()
+        .describe('"Mój dzień urodzin": "MM-DD" typed by the client in the app; null = none'),
       createdAt: z.string(),
     }),
     salons: z.array(exportSalonSchema),
+    vouchers: z
+      .array(
+        z.strictObject({
+          salon: z.string(),
+          code: z.string(),
+          amountGrosze: z.number().int(),
+          balanceGrosze: z.number().int(),
+          currency: z.string(),
+          validUntil: z.string().nullable(),
+          soldDate: z.string(),
+          status: z.enum(GIFT_VOUCHER_STATUSES),
+          gift: giftCardSchema.nullable(),
+          payments: z.array(
+            z.strictObject({
+              date: z.string(),
+              amountGrosze: z.number().int(),
+              service: z.string().nullable().describe('Only for my own visits'),
+            }),
+          ),
+        }),
+      )
+      .describe('Gift vouchers in the client’s account, as in the "Wallet" of the app'),
+    voucherOrders: z
+      .array(
+        z.strictObject({
+          salon: z.string(),
+          number: z.number().int(),
+          name: z.string().describe('The name the salon saw'),
+          status: z.enum(VOUCHER_ORDER_STATUSES),
+          amountGrosze: z.number().int(),
+          currency: z.string(),
+          gift: giftCardSchema.nullable(),
+          orderedAt: z.string(),
+        }),
+      )
+      .describe('Gift vouchers I ordered in the app, paid or not'),
     favorites: z
       .array(z.strictObject({ salon: z.string(), since: z.string() }))
       .describe('Task 617: salons the client marked as favorite'),
+    basket: z
+      .array(
+        z.strictObject({
+          product: z.string(),
+          salon: z.string(),
+          quantity: z.number().int(),
+          priceGrosze: z.number().int(),
+          currency: z.string(),
+          addedAt: z.string(),
+          pickupAt: z.string().nullable(),
+        }),
+      )
+      .describe('Task A19L: the client’s Market basket, with the prices last shown'),
+    orders: z
+      .array(exportedOrder.extend({ orderId: z.uuid() }))
+      .describe('Task A21: shop orders, a row per salon; rows ordered at once share `orderId`'),
     sessions: z
       .array(exportSessionSchema)
       .describe('Task 617: where the client is signed in right now (no tokens)'),

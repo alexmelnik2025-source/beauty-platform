@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import type { TokenStore } from './api';
+import type { Locale, TokenStore } from './api';
 import { parseRecent, type RecentSalon } from './recent';
 
 const KEY = 'beauty.client.session';
@@ -121,4 +121,48 @@ export const bookingRulesStore = {
       /* Ask again if storage is unavailable. */
     }
   },
+};
+
+/** Task A20L: requests about the Market basket that may have to be repeated after a restart. */
+export type SavedMerge = {
+  personId: string;
+  mergeId: string;
+  items: { marketOfferId: string; quantity: number }[];
+};
+export type SavedOrder = { personId: string; key: string; version: string; locale: Locale };
+
+function savedRequest<T extends { personId: string }>(key: string) {
+  let pending: Promise<unknown> = Promise.resolve();
+  // Writes keep their order: a slow save must not overtake the removal that follows it.
+  const next = <R>(work: () => Promise<R>, otherwise: R) => {
+    const result = pending.then(work).catch(() => otherwise);
+    pending = result;
+    return result;
+  };
+  return {
+    /** Another person's request is never repeated. */
+    get: (personId: string) =>
+      next<T | undefined>(async () => {
+        const raw =
+          Platform.OS === 'web'
+            ? globalThis.localStorage?.getItem(key)
+            : await SecureStore.getItemAsync(key);
+        const saved = JSON.parse(raw ?? 'null') as T | null;
+        return saved?.personId === personId ? saved : undefined;
+      }, undefined),
+    // Without storage the request can still be repeated until the app is closed.
+    set: (value: T | null) =>
+      next(async () => {
+        const text = value && JSON.stringify(value);
+        if (Platform.OS === 'web') {
+          if (text) globalThis.localStorage?.setItem(key, text);
+          else globalThis.localStorage?.removeItem(key);
+        } else if (text) await SecureStore.setItemAsync(key, text);
+        else await SecureStore.deleteItemAsync(key);
+      }, undefined),
+  };
+}
+export const marketRequests = {
+  merge: savedRequest<SavedMerge>('beauty.market.merge'),
+  order: savedRequest<SavedOrder>('beauty.market.order'),
 };

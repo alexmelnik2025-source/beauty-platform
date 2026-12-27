@@ -2,12 +2,17 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
+import { hasText, likeText } from '../common/same-text';
+import { serializable } from '../common/serializable';
 import type { Customer, PaymentMethod, Prisma } from '../generated/prisma/client';
+import { LocationAccessService } from '../organizations/location-access.service';
+import { worksWithAllVisits } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
 import type {
   CreateCustomerInput,
   ListCustomersQuery,
+  ListMyClientsQuery,
   UpdateCustomerInput,
 } from './booking.schemas';
 import type {
@@ -15,6 +20,7 @@ import type {
   CustomerResponse,
   CustomerSegmentsResponse,
   CustomerTagsResponse,
+  MyClientListResponse,
 } from './booking.responses';
 
 export type { CustomerDetailResponse, CustomerResponse } from './booking.responses';
@@ -30,6 +36,20 @@ interface Page {
 
 const slicePage = <T>(rows: T[], page: Page | null): T[] =>
   page ? rows.slice(page.offset, page.offset + page.limit) : rows;
+
+function customerSearch(search?: string): Prisma.CustomerWhereInput {
+  if (!search) return {};
+  const phone = search.replace(/[\s()-]/g, '');
+  return {
+    OR: [
+      { name: hasText(search) },
+      // A separator alone would otherwise match every phone number.
+      ...(phone ? [{ phone: { contains: likeText(phone) } }] : []),
+      { email: { contains: likeText(search.toLowerCase()) } },
+      { tags: { has: search } },
+    ],
+  };
+}
 
 const clientExists = (code: string, message: string, existingId: string): AppException =>
   new AppException(HttpStatus.CONFLICT, code, message, [
@@ -48,18 +68,72 @@ export const customerAnonymized = (): AppException =>
  * Clients belong to the organization. Owners see all of them; managers see
  * clients who have (had) appointments in their locations. Staff members see the
  * card of a client they have (had) an appointment with — or anyone in their
- * location with viewAllAppointments — and only the parts their permissions allow.
+ * location when they also work with everyone's visits — and only the parts their permissions allow.
  */
 @Injectable()
 export class CustomersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly access: LocationAccessService,
   ) {}
 
   async list(m: MembershipContext, query: ListCustomersQuery): Promise<CustomerResponse[]> {
     const rows = await this.matching(m, query, { offset: query.offset, limit: query.limit });
     return rows.map((c) => toCustomer(c, m));
+  }
+
+  /**
+   * «Мои клиенты»: the clients who came to the caller at this location, the latest visit first.
+   * The specialist is always the caller's own profile, never a parameter. A visit counts once it
+   * has started; cancelled visits and no-shows are not visits. The search looks at the name only,
+   * so it cannot be used to check a phone or an email, and no contacts are returned.
+   */
+  async listMine(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    query: ListMyClientsQuery,
+  ): Promise<MyClientListResponse> {
+    await this.access.readable(m, locationId);
+    const visit = {
+      locationId,
+      staff: { userId, locationId },
+      status: { in: ['confirmed', 'completed'] },
+      startAt: { lte: new Date() },
+    } satisfies Prisma.AppointmentWhereInput;
+    const client: Prisma.CustomerWhereInput = {
+      organizationId: m.organizationId,
+      anonymizedAt: null,
+      ...(query.search ? { name: hasText(query.search) } : {}),
+    };
+    const [total, groups] = await Promise.all([
+      this.prisma.customer.count({ where: { ...client, appointments: { some: visit } } }),
+      this.prisma.appointment.groupBy({
+        by: ['customerId'],
+        where: { ...visit, customer: client },
+        _count: { _all: true },
+        _max: { startAt: true },
+        // The id keeps clients with the same latest visit in one order from page to page.
+        orderBy: [{ _max: { startAt: 'desc' } }, { customerId: 'asc' }],
+        skip: query.offset,
+        take: query.limit,
+      }),
+    ]);
+    const cards = await this.prisma.customer.findMany({
+      where: { id: { in: groups.flatMap((g) => g.customerId ?? []) } },
+      select: { id: true, name: true },
+    });
+    const names = new Map(cards.map((c) => [c.id, c.name]));
+    return {
+      total,
+      items: groups.map((g) => ({
+        id: g.customerId!,
+        name: names.get(g.customerId!) ?? '',
+        visits: g._count._all,
+        lastVisitAt: g._max.startAt!.toISOString(),
+      })),
+    };
   }
 
   /**
@@ -90,17 +164,6 @@ export class CustomersService {
     const noShows = query.noShows ? await this.noShows(m) : null;
     // Task 270: clients who came once and did not come back, the most recent first.
     const once = query.once ? await this.once(m) : null;
-    const search = query.search
-      ? {
-          OR: [
-            { name: { contains: query.search, mode: 'insensitive' as const } },
-            // Task 622: phones are kept without spaces, brackets and dashes.
-            { phone: { contains: query.search.replace(/[\s()-]/g, '') } },
-            { email: { contains: query.search.toLowerCase() } },
-            { tags: { has: query.search } },
-          ],
-        }
-      : {};
     const ordered = Boolean(newcomers || overdue || noShows || once);
     // Task 279: by the latest visit or by the number of visits (in the caller's salons).
     // Task 283: who paid the most — only for those who see the money (the list is for owners and
@@ -119,7 +182,7 @@ export class CustomersService {
       where: {
         AND: [
           await this.visibleTo(m, null),
-          search,
+          customerSearch(query.search),
           { anonymizedAt: null },
           query.inactiveDays ? this.inactiveSince(m, query.inactiveDays) : {},
           query.tag ? { tags: { has: query.tag } } : {},
@@ -350,15 +413,7 @@ export class CustomersService {
         AND: [
           await this.visibleTo(m, null),
           { anonymizedAt: null, birthday: { in: [...days.keys()] } },
-          query.search
-            ? {
-                OR: [
-                  { name: { contains: query.search, mode: 'insensitive' as const } },
-                  { phone: { contains: query.search.replace(/\s/g, '') } },
-                  { email: { contains: query.search.toLowerCase() } },
-                ],
-              }
-            : {},
+          customerSearch(query.search),
           query.tag ? { tags: { has: query.tag } } : {},
           query.marketing ? { id: { in: await this.consented(m.organizationId) } } : {},
         ],
@@ -451,7 +506,7 @@ export class CustomersService {
     const [consent, visits, summary, products] = await Promise.all([
       this.prisma.consentRecord.findFirst({
         where: { customerId, type: 'marketing' },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       }),
       this.prisma.appointment.findMany({
         where,
@@ -460,7 +515,20 @@ export class CustomersService {
         take: 100,
       }),
       this.summary(where, m.role !== 'staff'),
-      this.products(where),
+      this.products(where, {
+        customerId,
+        location: { organizationId: m.organizationId },
+        ...(m.role === 'owner' ? {} : { locationId: { in: m.locationIds } }),
+        // Without the client's history a specialist sees only what they sold themselves.
+        ...(ownStaff
+          ? {
+              OR: [
+                { createdByUserId: userId },
+                { lines: { some: { saleStaffId: { in: ownStaff } } } },
+              ],
+            }
+          : {}),
+      }),
     ]);
     return {
       ...toCustomer(customer, m),
@@ -480,24 +548,30 @@ export class CustomersService {
 
   /**
    * Task 424: "Kupione produkty" — what the client bought at the visits the caller may see
-   * (task 394: name and price as at the time of the sale), latest visit first, with the totals.
+   * (task 394: name and price as at the time of the sale) and over the counter, latest first, with
+   * the totals.
    */
   private async products(
     where: Prisma.AppointmentWhereInput,
+    counter: Prisma.CounterSaleWhereInput,
   ): Promise<CustomerDetailResponse['products']> {
     const sales = await this.prisma.productSale.findMany({
-      where: { appointment: where },
+      where: { OR: [{ appointment: where }, { counterSale: counter }] },
       select: {
         appointmentId: true,
+        createdAt: true,
         name: true,
         quantity: true,
         unitPriceGrosze: true,
         appointment: { select: { startAt: true } },
         location: { select: { currency: true } },
       },
-      orderBy: [{ appointment: { startAt: 'desc' } }, { createdAt: 'asc' }, { id: 'asc' }],
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 2000,
     });
+    const soldAt = (s: (typeof sales)[number]) => s.appointment?.startAt ?? s.createdAt;
+    // Stable: the products of one visit stay in the order they were sold.
+    sales.reverse().sort((a, b) => soldAt(b).getTime() - soldAt(a).getTime());
     const totals = new Map<string, { amountGrosze: number; quantity: number }>();
     for (const s of sales) {
       const sum = totals.get(s.location.currency) ?? { amountGrosze: 0, quantity: 0 };
@@ -508,8 +582,8 @@ export class CustomersService {
     }
     return {
       purchases: sales.slice(0, 50).map((s) => ({
-        appointmentId: s.appointmentId!,
-        start: s.appointment!.startAt.toISOString(),
+        appointmentId: s.appointmentId,
+        start: soldAt(s).toISOString(),
         name: s.name,
         quantity: s.quantity,
         totalGrosze: s.quantity * s.unitPriceGrosze,
@@ -729,31 +803,34 @@ export class CustomersService {
     input: CreateCustomerInput,
   ): Promise<CustomerDetailResponse> {
     const { allowDuplicatePhone, ...data } = input;
-    if (data.email) {
-      const sameEmail = await this.prisma.customer.findFirst({
-        where: { organizationId: m.organizationId, email: data.email },
-      });
-      if (sameEmail) {
-        throw clientExists(
-          'CUSTOMER_EMAIL_EXISTS',
-          'A client with this email exists',
-          sameEmail.id,
-        );
+    // Retry from both duplicate checks if another request creates the card first.
+    const created = await serializable(this.prisma, async (tx) => {
+      if (data.email) {
+        const sameEmail = await tx.customer.findFirst({
+          select: { id: true },
+          where: { organizationId: m.organizationId, email: data.email },
+        });
+        if (sameEmail) {
+          throw clientExists(
+            'CUSTOMER_EMAIL_EXISTS',
+            'A client with this email exists',
+            sameEmail.id,
+          );
+        }
       }
-    }
-    if (!allowDuplicatePhone) {
-      const samePhone = await this.prisma.customer.findFirst({
-        where: { organizationId: m.organizationId, phone: data.phone },
-      });
-      if (samePhone) {
-        throw clientExists(
-          'CUSTOMER_PHONE_EXISTS',
-          'A client with this phone number exists; send allowDuplicatePhone=true to add anyway',
-          samePhone.id,
-        );
+      if (!allowDuplicatePhone) {
+        const samePhone = await tx.customer.findFirst({
+          select: { id: true },
+          where: { organizationId: m.organizationId, phone: data.phone },
+        });
+        if (samePhone) {
+          throw clientExists(
+            'CUSTOMER_PHONE_EXISTS',
+            'A client with this phone number exists; send allowDuplicatePhone=true to add anyway',
+            samePhone.id,
+          );
+        }
       }
-    }
-    const created = await this.prisma.$transaction(async (tx) => {
       const customer = await tx.customer.create({
         data: { ...data, organizationId: m.organizationId },
       });
@@ -848,7 +925,7 @@ export class CustomersService {
     userId: string | null,
   ): Promise<Prisma.CustomerWhereInput> {
     if (m.role === 'owner') return { organizationId: m.organizationId };
-    if (m.role === 'manager' || m.permissions.viewAllAppointments) {
+    if (m.role === 'manager' || worksWithAllVisits(m.permissions)) {
       return {
         organizationId: m.organizationId,
         appointments: { some: { locationId: { in: m.locationIds } } },
@@ -859,6 +936,14 @@ export class CustomersService {
       organizationId: m.organizationId,
       appointments: { some: { staffId: { in: own } } },
     };
+  }
+
+  /** A client this member finds in the client list; an erased one is gone. */
+  async requireListed(m: MembershipContext, customerId: string): Promise<void> {
+    const found = await this.prisma.customer.count({
+      where: { AND: [{ id: customerId, anonymizedAt: null }, await this.visibleTo(m, null)] },
+    });
+    if (!found) throw notFound('Customer');
   }
 
   private async findVisible(

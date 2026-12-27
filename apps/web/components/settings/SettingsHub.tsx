@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSession } from '@/components/Session';
 import { LanguagePicker } from '@/components/Languages';
 import { SalonPhotos } from '@/components/SalonPhotos';
-import { ShareBooking } from '@/components/ShareBooking';
+import { CopyField, ShareBooking } from '@/components/ShareBooking';
 import { ErrorBox, FieldError, Sheet, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { formatCoordinates, parseCoordinates } from '@/lib/coordinates';
@@ -70,6 +70,7 @@ const FIELD_SECTION = {
   birthdayEnabled: 'rebook',
   birthdayDiscountPercent: 'rebook',
   birthdayValidityDays: 'rebook',
+  birthdaySendDaysBefore: 'rebook',
   winbackEnabled: 'rebook',
   winbackDays: 'rebook',
   winbackText: 'rebook',
@@ -120,7 +121,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   const [preview, setPreview] = useState<{ subject: string; text: string } | null>(null);
   const [previewError, setPreviewError] = useState<{ kind: string; text: string } | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const templateRequests = useRef<Record<LegalKey, number>>({ bookingTerms: 0, privacyPolicy: 0 });
   const [coordinates, setCoordinates] = useState('');
   const [templateNote, setTemplateNote] = useState(false);
   /**
@@ -184,6 +185,9 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   // Task 191: a salon without a place is only in the catalogue's list, not on its map.
   const loadedWithoutPlace = loc.latitude === null || loc.longitude === null;
   const link = `${window.location.origin}/${locale}/b/${loc.slug}`;
+  // Owner 26.12.2026: never chosen (null) — a salon that already sends the gift keeps "on the
+  // birthday"; one that switches it on for the first time is offered "7 days before".
+  const birthdaySendDays = form.birthdaySendDaysBefore ?? (loc.birthdayEnabled ? 0 : 7);
   /** Editing a field takes its error away. */
   const clear = (key: keyof LocationSettings) => {
     if (problem?.field === key) setProblem(null);
@@ -194,6 +198,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
     clear(key);
   };
   const text = (key: keyof LocationSettings) => (e: { target: { value: string } }) => {
+    if (key === 'bookingTerms' || key === 'privacyPolicy') templateRequests.current[key]++;
     setForm({ ...form, [key]: e.target.value });
     clear(key);
   };
@@ -211,7 +216,12 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   function fieldText(field: SettingsField): string {
     const range = NUMBER_RANGE[field];
     if (range) return fill(t.guard.numberRange, { min: String(range[0]), max: String(range[1]) });
-    if (field === 'winbackText' || field === 'birthdayEnabled' || field === 'winbackEnabled')
+    if (
+      field === 'winbackText' ||
+      field === 'birthdayEnabled' ||
+      field === 'birthdaySendDaysBefore' ||
+      field === 'winbackEnabled'
+    )
       return t.delivery.invalid;
     if (field === 'phone') return t.booking.phoneInvalid;
     if (field === 'postalCode' && form?.postalCode.trim()) return t.settings.postalCodeInvalid;
@@ -225,7 +235,12 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
         f[field] === 0
       )
         continue;
-      if (field === 'birthdayEnabled' || field === 'winbackEnabled' || field === 'winbackText')
+      if (
+        field === 'birthdayEnabled' ||
+        field === 'birthdaySendDaysBefore' ||
+        field === 'winbackEnabled' ||
+        field === 'winbackText'
+      )
         continue;
       if (
         !f.birthdayEnabled &&
@@ -258,7 +273,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (!form || !loc) return;
+    if (!form || !loc || busy) return;
     const point = parseCoordinates(coordinates);
     if (point === 'invalid') {
       // The error stays at its field (task Q6), so its card opens.
@@ -316,6 +331,11 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
           ...(form.birthdayEnabled && {
             birthdayDiscountPercent: form.birthdayDiscountPercent,
             birthdayValidityDays: form.birthdayValidityDays,
+            // Sent once it differs from what is saved — also "never chosen" (null), so a salon
+            // switching the gift on saves the choice it saw.
+            ...(birthdaySendDays !== (loc.birthdaySendDaysBefore ?? null) && {
+              birthdaySendDaysBefore: birthdaySendDays,
+            }),
           }),
           winbackEnabled: !!form.winbackEnabled,
           ...(form.winbackEnabled && {
@@ -357,8 +377,17 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
         drinkMenu: updatedMenu.map(({ id, name, photoUrl }) => ({ id: id!, name, photoUrl })),
       };
       setLoc(withPhotos);
-      setForm(withPhotos);
-      setCoordinates(formatCoordinates(saved.latitude, saved.longitude));
+      // Merge edits made while the PATCH or drink photos were in flight onto the new version.
+      setForm((current) => {
+        if (!current || current === form) return withPhotos;
+        const edits = Object.entries(current).filter(
+          ([key, value]) => !Object.is(value, form[key as keyof LocationSettings]),
+        );
+        return { ...withPhotos, ...Object.fromEntries(edits) };
+      });
+      setCoordinates((current) =>
+        current === coordinates ? formatCoordinates(saved.latitude, saved.longitude) : current,
+      );
       setTemplateNote(false);
       if (updatedMenu.some((row) => row.error)) setSection('wishes');
       else setMessage(t.actions.saved);
@@ -385,12 +414,15 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   async function insertTemplate(key: LegalKey) {
     if (!form) return;
     if (form[key]?.trim() && !window.confirm(t.legal.replaceAsk)) return;
+    const request = ++templateRequests.current[key];
     setTemplateError(null);
     try {
       const templates = await api<LegalTemplates>(`${url}/legal-templates`);
-      setForm({ ...form, [key]: templates[key] });
+      if (request !== templateRequests.current[key]) return;
+      setForm((current) => current && { ...current, [key]: templates[key] });
       setTemplateNote(true);
     } catch (err) {
+      if (request !== templateRequests.current[key]) return;
       setTemplateError({ key, text: errorText(t, err) });
     }
   }
@@ -469,6 +501,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   function discard() {
     if (!loc) return;
     setCountryError(false);
+    for (const key of LEGAL_KEYS) templateRequests.current[key]++;
     setMenu((loc.drinkMenu ?? []).map((d) => ({ ...d, key: d.id })));
     setForm(loc);
     setCoordinates(formatCoordinates(loc.latitude, loc.longitude));
@@ -540,7 +573,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
             ‹ {hubTitle}
           </button>
           {dirty ? null : <ErrorBox>{error}</ErrorBox>}
-          {message ? (
+          {message && !dirty ? (
             <p className="note" role="status">
               {message}
             </p>
@@ -557,20 +590,8 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                 <span>{t.settings.enabled}</span>
               </label>
               <div className="field">
-                <span>{t.settings.link}</span>
-                <div className="copy-field">
-                  <input className="input" readOnly value={link} aria-label={t.settings.link} />
-                  <button
-                    type="button"
-                    className="btn btn--quiet"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(link);
-                      setCopied(true);
-                    }}
-                  >
-                    {copied ? t.actions.copied : t.actions.copy}
-                  </button>
-                </div>
+                <span id="settings-booking-link">{t.settings.link}</span>
+                <CopyField value={link} labelledBy="settings-booking-link" />
               </div>
               <div className="row">
                 <label className="field">
@@ -714,6 +735,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                     setForm({
                       ...form,
                       country: c.country,
+                      timezone: c.country === loc.country ? loc.timezone : c.timezone,
                       currency: c.country === loc.country ? loc.currency : c.currency,
                     });
                     setCountryError(false);
@@ -907,6 +929,24 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                         <>
                           {campaignNumber('birthdayDiscountPercent')}
                           {campaignNumber('birthdayValidityDays')}
+                          <label className="field">
+                            <span>{t.reminders.birthdaySendDaysBefore}</span>
+                            <select
+                              value={birthdaySendDays}
+                              {...invalid('birthdaySendDaysBefore')}
+                              onChange={(e) => {
+                                setForm({
+                                  ...form,
+                                  birthdaySendDaysBefore: Number(e.target.value),
+                                });
+                                clear('birthdaySendDaysBefore');
+                              }}
+                            >
+                              <option value={7}>{t.reminders.birthdaySendBefore}</option>
+                              <option value={0}>{t.reminders.birthdaySendOnDay}</option>
+                            </select>
+                            {fieldError('birthdaySendDaysBefore')}
+                          </label>
                         </>
                       ) : (
                         <>

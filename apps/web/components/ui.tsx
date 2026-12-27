@@ -19,7 +19,17 @@ export function Wordmark({ href }: { href?: string }) {
  * other languages (the public pages offer all of them, the salon dashboard only its fully
  * translated ones); `query` (e.g. "?embed=1") is kept. Ukrainian is "UA".
  */
-export function LanguageSwitch({ query = '' }: { query?: string }) {
+export function LanguageSwitch({
+  query = '',
+  onLanguage,
+}: {
+  query?: string;
+  /**
+   * Called just before the language changes without reloading the page, so that a form can hand
+   * what was typed over to its new copy. Without it the links reload the page.
+   */
+  onLanguage?: () => void;
+}) {
   const { locale, t } = useI18n();
   const pathname = usePathname() ?? `/${locale}`;
   const rest = pathname.replace(/^\/[a-z]{2}(?=\/|$)/, '');
@@ -32,11 +42,24 @@ export function LanguageSwitch({ query = '' }: { query?: string }) {
         {code(locale)} <span aria-hidden="true">▾</span>
       </summary>
       <nav className="lang-menu__list" aria-label={t.common.language}>
-        {(dashboard ? DASHBOARD_LOCALES : LOCALES).map((l) => (
-          <a key={l} href={`/${l}${rest}${query}`} aria-current={l === locale} lang={l}>
-            {code(l)}
-          </a>
-        ))}
+        {(dashboard ? DASHBOARD_LOCALES : LOCALES).map((l) => {
+          const link = {
+            href: `/${l}${rest}${query}`,
+            'aria-current': l === locale,
+            lang: l,
+            children: code(l),
+          };
+          return onLanguage ? (
+            <Link
+              key={l}
+              {...link}
+              prefetch={false}
+              onNavigate={l === locale ? undefined : onLanguage}
+            />
+          ) : (
+            <a key={l} {...link} />
+          );
+        })}
       </nav>
     </details>
   );
@@ -145,7 +168,11 @@ export function Sheet({
       const first = items[0];
       const last = items[items.length - 1];
       if (!first || !last) return;
-      if (e.shiftKey && (active === first || active === sheet)) {
+      // A disabled submit button can still be active until the browser blurs it to body.
+      if (active === document.body || active?.matches(':disabled')) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && (active === first || active === sheet)) {
         e.preventDefault();
         last.focus();
       } else if (!e.shiftKey && active === last) {

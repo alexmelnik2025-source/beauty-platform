@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactElement } from 'react';
 import { Text, View } from 'react-native';
 import {
   ApiError,
@@ -55,6 +55,8 @@ export function VisitBonus({
   disabled,
   onSessionEnded,
   onSelect,
+  fit = (amount) => amount,
+  row,
 }: {
   api: ClientApi;
   hold?: Hold;
@@ -66,6 +68,16 @@ export function VisitBonus({
   disabled: boolean;
   onSessionEnded: () => void;
   onSelect: (amount: number, retry: boolean) => void | Promise<void>;
+  /** The part of the amount a price lowered by a promo code still takes. */
+  fit?: (amount: number) => number;
+  /** Draws the bonuses as a line of the payment card instead of a button. */
+  row?: (line: {
+    amount: number;
+    on: boolean;
+    disabled: boolean;
+    toggle?: () => void;
+    label?: string;
+  }) => ReactElement;
 }) {
   const [available, setAvailable] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -96,13 +108,15 @@ export function VisitBonus({
       live = false;
     };
   }, [api, hold, selected, attempt]);
+  if (paid && row) return row({ amount: paid, on: true, disabled: true, label: label.paid });
   if (paid)
     return (
       <Text>
         {label.paid} {formatPrice(paid, 'PLN', locale)}
       </Text>
     );
-  const amount = selected || (quoted ?? available);
+  const full = selected || (quoted ?? available);
+  const amount = fit(full);
   if (!amount && loadError)
     return (
       <FormFeedback
@@ -118,7 +132,7 @@ export function VisitBonus({
     setBusy(true);
     setError('');
     try {
-      await onSelect(selected ? 0 : amount, retry.current);
+      await onSelect(selected ? 0 : full, retry.current);
       retry.current = false;
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return onSessionEnded();
@@ -131,13 +145,22 @@ export function VisitBonus({
   }
   return (
     <View style={{ gap: 6 }}>
-      <Button
-        kind="secondary"
-        disabled={disabled || busy}
-        a11yLabel={selected ? label.cancel + ' · ' + sum : undefined}
-        label={selected ? '✓ ' + label.cancel + ' · ' + sum : label.pay + ' ' + sum}
-        onPress={() => void toggle()}
-      />
+      {row ? (
+        row({
+          amount,
+          on: selected > 0 !== busy,
+          disabled: disabled || busy,
+          toggle: () => void toggle(),
+        })
+      ) : (
+        <Button
+          kind="secondary"
+          disabled={disabled || busy}
+          a11yLabel={selected ? label.cancel + ' · ' + sum : undefined}
+          label={selected ? '✓ ' + label.cancel + ' · ' + sum : label.pay + ' ' + sum}
+          onPress={() => void toggle()}
+        />
+      )}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </View>
   );

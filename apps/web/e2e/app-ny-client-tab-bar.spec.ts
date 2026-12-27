@@ -1,6 +1,7 @@
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
+import { mockEmptyBasket } from './market-fixture';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -16,6 +17,7 @@ for (const width of [320, 390]) {
     await page.route('**/v1/**', (r) =>
       r.fulfill({ json: { items: [], salons: [], total: 0, openNowCount: 0 } }),
     );
+    await mockEmptyBasket(page);
     await page.route('**/client/auth/code', (r) =>
       r.fulfill({ json: { codeExpiresAt: new Date(Date.now() + 600000).toISOString() } }),
     );

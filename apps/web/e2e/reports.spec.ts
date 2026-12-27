@@ -710,7 +710,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     // "Co ile dni wracają klienci" in the app too (task 247).
     await app.getByText('Co ile dni wracają klienci').scrollIntoViewIfNeeded();
     await expect(app.getByTestId('report-return-interval')).toContainText(
-      'zwykle co 39 dni · średnio 39 · powroty: 1',
+      'Zwykle (dni): 39 · średnia: 39 · powroty: 1',
     );
     await shot(app, '247-a-business-app-reports-return-interval');
     // "Najlepsi klienci" in the app too (task 215).
@@ -757,7 +757,9 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     await dayCard.click();
     await expect(app.getByRole('heading', { name: visitDay })).toBeVisible();
     await app.getByTestId('calendar-summary-action').click();
-    await expect(app.getByRole('group', { name: 'Wizyty (4)', exact: true })).toBeVisible();
+    await expect(app.getByTestId('day-summary-screen')).toBeVisible();
+    await expect(app.getByRole('heading', { name: visitDay })).toBeVisible();
+    await expect(app.getByTestId('day-top')).toContainText(/usług/);
 
     await app.getByTestId('day-summary-back').click();
     // Task 358: a day of "Dzień po dniu" opens in the calendar. Back to today first.
@@ -789,7 +791,9 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     await dayRow.click();
     await expect(app.getByRole('heading', { name: visitDay })).toBeVisible();
     await app.getByTestId('calendar-summary-action').click();
-    await expect(app.getByRole('group', { name: 'Wizyty (4)', exact: true })).toBeVisible();
+    await expect(app.getByTestId('day-summary-screen')).toBeVisible();
+    await expect(app.getByRole('heading', { name: visitDay })).toBeVisible();
+    await expect(app.getByTestId('day-top')).toContainText(/usług/);
   } finally {
     businessApp.server.close();
   }

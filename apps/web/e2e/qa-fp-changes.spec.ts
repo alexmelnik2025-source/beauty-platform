@@ -204,7 +204,14 @@ test('FP: change time by link, reassign in the cabinet, then cancel, transfer an
     await expect(client.getByText('Termin zmieniony.')).toBeVisible();
     await expect(products.getByRole('listitem').filter({ hasText: wax })).toHaveCount(1);
     const before = await checkCard(desk, date, '11:00', 'Kasia FP');
-    await expect(await calendar(master, date)).toHaveCount(0);
+    // Until the visit is Ola's, she only sees it (owner 27.12.2026): no moving, no product.
+    const colleague = await calendar(master, date);
+    await expect(colleague).toHaveCount(1);
+    await colleague.click();
+    const look = master.getByRole('dialog');
+    await expect(look.getByText('Kasia FP', { exact: true })).toBeVisible();
+    await expect(look.getByRole('button', { name: 'Przenieś', exact: true })).toHaveCount(0);
+    await expect(look.getByTestId('visit-to-hand')).toHaveCount(0);
     await before.getByRole('button', { name: 'Przenieś', exact: true }).click();
     await before.getByLabel('Specjalista').selectOption({ label: 'Ola FP' });
     await before.getByLabel('Godzina').fill('14:00');

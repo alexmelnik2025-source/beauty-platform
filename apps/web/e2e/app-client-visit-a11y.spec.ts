@@ -253,7 +253,8 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const row = page.getByRole('button', { name: new RegExp(serviceName) });
     await row.click();
-    const heading = page.getByRole('heading', { name: serviceName });
+    // The upcoming visit is titled by its time; the service stands on the next line.
+    const heading = page.getByText(new RegExp(`^${serviceName} · ${staffName} · `));
     await expect(heading).toBeVisible();
     const originalSize = await heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     await enlargeText(page);
@@ -262,7 +263,6 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
     await expectFits(heading);
     const visits = page.getByRole('tabpanel', { name: t.appTitle, exact: true });
     await expectFits(visits.getByText(`${addressLine}, Warszawa`, { exact: true }));
-    await expectFits(page.getByText(staffName, { exact: true }));
     await expectTarget(button(t.visit.move));
     await expectTarget(button(t.visit.cancel));
 

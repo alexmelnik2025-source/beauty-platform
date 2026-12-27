@@ -59,7 +59,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       await page.goto(app.url + path.replace('/pl/', '/' + locale + '/'));
       await enlargeText(page.getByRole('heading', { name: b.chooseMaster, exact: true }), width);
       await button(/^Ola,/).click();
-      await expect(page.locator('[aria-current="step"]')).toHaveText(b.stepTime);
+      await expect(page.getByRole('heading', { name: b.pickTime, exact: true })).toBeVisible();
       const times = page.getByRole('group', { name: b.evening, exact: true }).getByRole('button');
 
       const next = page.getByTestId('booking-step-footer').getByRole('button', { name: b.next });
@@ -69,7 +69,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         finishLoading();
       }
       await expect(page.getByText(b.noSlotsDay, { exact: true })).toBeVisible();
-      await expect(next).toBeDisabled();
+      await expect(next).toHaveCount(0);
       await button(formatDay(slot.date, locale)).click();
       await expect(times).toHaveCount(36);
       const last = button(/^23:50/);

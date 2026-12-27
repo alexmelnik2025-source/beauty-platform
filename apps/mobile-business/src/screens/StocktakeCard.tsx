@@ -1,13 +1,27 @@
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Platform,
+  type LayoutChangeEvent,
+  useWindowDimensions,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { ApiError, type BusinessApi, type Product, type Stocktake } from '../api';
 import { errorText } from '../errors';
 import { invalidateSaleStock } from './ProductSalesSection';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { screenRead } from '../network';
-import { stocktakeCount, type DeliveryLine } from '../stock';
+import {
+  stockSubmission,
+  stockRejected,
+  type StockDraft,
+  stocktakeCount,
+  type DeliveryLine,
+} from '../stock';
 import { Button, colors, ErrorText } from '../ui';
 import { useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
@@ -51,7 +65,8 @@ export function loadStocktake(
   return { controller, request };
 }
 
-const EMPTY_COUNTS: Record<string, string> = {};
+// Plain strings are drafts from older versions.
+const EMPTY_COUNTS: Record<string, string | { value: string; before: number | null }> = {};
 
 const StocktakeRow = memo(function StocktakeRow({
   product,
@@ -60,6 +75,8 @@ const StocktakeRow = memo(function StocktakeRow({
   count,
   saveError,
   p,
+  stack,
+  measure,
   onChange,
 }: {
   product: Product;
@@ -68,7 +85,9 @@ const StocktakeRow = memo(function StocktakeRow({
   count: number | null | undefined;
   saveError: string | undefined;
   p: Dictionary['products'];
-  onChange: (id: string, value: string) => void;
+  stack: boolean;
+  measure: ((event: LayoutChangeEvent) => void) | undefined;
+  onChange: (id: string, value: string, before: number | null) => void;
 }) {
   const { id, name, stockQuantity } = product;
   const diff = typeof count === 'number' && stockQuantity !== null ? count - stockQuantity : 0;
@@ -77,8 +96,8 @@ const StocktakeRow = memo(function StocktakeRow({
   const errorId = `stocktake-error-${id}`;
   return (
     <View style={styles.product} testID="stocktake-row">
-      <View style={styles.row}>
-        <View style={styles.details}>
+      <View style={[styles.row, stack && styles.stacked]}>
+        <View style={stack ? undefined : styles.details}>
           <Text style={styles.name}>{name}</Text>
           <Text style={styles.muted}>
             {stockQuantity === null
@@ -89,8 +108,9 @@ const StocktakeRow = memo(function StocktakeRow({
               : ''}
           </Text>
         </View>
-        <FormGroup style={styles.field}>
+        <FormGroup style={[styles.field, stack && styles.fullWidth]}>
           <TextInput
+            onLayout={measure}
             accessibilityLabel={fill(p.stocktakeCount, { name })}
             accessibilityHint={fieldError}
             aria-invalid={Boolean(fieldError)}
@@ -100,7 +120,7 @@ const StocktakeRow = memo(function StocktakeRow({
             keyboardType="number-pad"
             editable={!busy}
             value={draft ?? String(stockQuantity ?? '')}
-            onChangeText={(value) => onChange(id, value)}
+            onChangeText={(value) => onChange(id, value, stockQuantity)}
             style={[styles.input, Boolean(fieldError) && styles.invalidInput]}
           />
           {fieldError ? (
@@ -128,15 +148,27 @@ export function StocktakeCard(props: {
   onSaved: (result: Stocktake) => void;
 }) {
   const { api, t, salon, products } = props;
+  const { fontScale } = useWindowDimensions();
+  // Browser text adjustment changes the input height without changing fontScale.
+  const [largeInput, setLargeInput] = useState(false);
+  const stack = fontScale >= 1.5 || largeInput;
+  const measureInput = useCallback(
+    ({ nativeEvent }: LayoutChangeEvent) => {
+      const large = nativeEvent.layout.height > 50;
+      if (large !== largeInput) setLargeInput(large);
+    },
+    [largeInput],
+  );
   const p = t.products;
   const [drafts, setDrafts] = useFormDraft(
     `stocktake.${salon.orgId}.${salon.locationId}.counts`,
     EMPTY_COUNTS,
   );
-  const [unconfirmed, setUnconfirmed] = useFormDraft<DeliveryLine[] | null>(
+  const [submission, setUnconfirmed] = useFormDraft<StockDraft>(
     `stocktake.${salon.orgId}.${salon.locationId}.unconfirmed`,
     null,
   );
+  const unconfirmed = Array.isArray(submission) ? submission : (submission?.lines ?? null);
   const lifetime = useScreenLifetime(salon);
   const saving = useRef(false);
   const [restored] = useState(() => Object.keys(drafts).length > 0);
@@ -186,31 +218,42 @@ export function StocktakeCard(props: {
   }, [restored, api, salon, attempt, retry, t]);
 
   const changeCount = useCallback(
-    (id: string, value: string) => {
+    (id: string, value: string, before: number | null) => {
       setUnconfirmed(null);
-      setDrafts((previous) => ({ ...previous, [id]: value }));
+      setDrafts((previous) => ({ ...previous, [id]: { value, before } }));
       setError((previous) => (previous?.productId && previous.productId !== id ? previous : null));
     },
     [setDrafts, setUnconfirmed],
   );
 
-  const changes: { productId: string; quantity: number }[] = [];
+  const changes: DeliveryLine[] = [];
   let invalid = false;
-  const rows = products.map((product) => {
-    const draft = drafts[product.id];
+  const rows = products.map((product, index) => {
+    const entry = drafts[product.id];
+    const draft = typeof entry === 'string' ? entry : entry?.value;
+    const stale = typeof entry === 'object' && entry.before !== product.stockQuantity;
+    if (stale) invalid = true;
     const count = stocktakeCount(draft, product.stockQuantity);
     if (count === undefined) invalid = true;
     else if (typeof count === 'number' && count !== product.stockQuantity) {
-      changes.push({ productId: product.id, quantity: count });
+      changes.push({ productId: product.id, quantity: count, before: product.stockQuantity });
     }
     return (
       <StocktakeRow
+        stack={stack}
+        measure={Platform.OS === 'web' && index === 0 ? measureInput : undefined}
         key={product.id}
         product={product}
         draft={draft}
         busy={busy}
         count={count}
-        saveError={error?.productId === product.id ? error.message : undefined}
+        saveError={
+          stale
+            ? t.clients.bonus.changed
+            : error?.productId === product.id
+              ? error.message
+              : undefined
+        }
         p={p}
         onChange={changeCount}
       />
@@ -232,7 +275,6 @@ export function StocktakeCard(props: {
       if (signal.aborted) return;
       const saved = confirmedStocktake(unconfirmed, fresh.products);
       if (saved) return complete(saved, signal);
-      setUnconfirmed(null);
       const previous = new Map(products.map((x) => [x.id, x.stockQuantity]));
       if (
         fresh.products.length !== products.length ||
@@ -243,20 +285,32 @@ export function StocktakeCard(props: {
         return;
       }
       if (!changes.length) return;
-      setUnconfirmed(changes.map((x) => ({ ...x, before: previous.get(x.productId) ?? null })));
+      const attempt = stockSubmission(submission, changes);
+      setUnconfirmed(attempt);
+      const counts = attempt.lines.map(({ productId, quantity, before }) => ({
+        productId,
+        quantity,
+        expectedQuantity: before,
+      }));
       try {
         const result = await withNetworkTimeout(
-          api.stocktake(salon.orgId, salon.locationId, changes),
+          api.stocktake(salon.orgId, salon.locationId, counts, attempt.key),
         );
         complete(result, signal);
       } catch (cause) {
-        if (
-          cause instanceof ApiError &&
-          cause.status >= 400 &&
-          cause.status < 500 &&
-          cause.status !== 408
-        )
-          setUnconfirmed(null);
+        if (stockRejected(cause)) setUnconfirmed(null);
+        if (cause instanceof ApiError && cause.code === 'STOCK_CHANGED' && !signal.aborted) {
+          // ApiError does not expose changedProducts. Read current quantities for all rows.
+          const latest = await withNetworkTimeout(
+            api.products(salon.orgId, salon.locationId, signal),
+            signal,
+          );
+          if (!signal.aborted) {
+            props.onRefresh(latest.products);
+            setError({ message: t.clients.bonus.changed });
+          }
+          return;
+        }
         throw cause;
       }
     } catch (e) {
@@ -311,6 +365,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '700', color: colors.ink },
   product: { marginTop: 8 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
+  fullWidth: { width: '100%' },
   details: { flex: 1, minWidth: 0 },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
@@ -318,6 +374,7 @@ const styles = StyleSheet.create({
   invalidInput: { borderColor: colors.danger },
   field: { width: 116, maxWidth: '100%' },
   input: {
+    minWidth: 0,
     minHeight: 44,
     backgroundColor: colors.card,
     borderWidth: 1,

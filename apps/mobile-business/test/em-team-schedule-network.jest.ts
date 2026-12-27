@@ -1,15 +1,17 @@
 import { expect, it, jest } from '@jest/globals';
 import { Children, isValidElement, type ReactNode } from 'react';
-import { ApiError, type BusinessApi, type Calendar, type WorkingHours } from '../src/api';
+import { ApiError, type BusinessApi, type WorkingHours } from '../src/api';
+import { fill } from '../src/i18n';
 import { pl as t } from '../src/locales/pl';
 import { TeamScreen } from '../src/screens/TeamScreen';
 import { TeamHoursScreen } from '../src/screens/TeamHoursScreen';
 import { ScheduleScreen } from '../src/screens/ScheduleScreen';
-import { ShiftReminderScreen } from '../src/screens/ShiftReminderScreen';
+import { SettleWindow } from '../src/screens/SettleWindow';
 
 jest.mock('react-native', () => ({
   ...jest.requireActual<object>('react-native-web'),
   BackHandler: { addEventListener: jest.fn() },
+  Keyboard: { dismiss: jest.fn(), addListener: () => ({ remove: jest.fn() }) },
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
@@ -48,12 +50,19 @@ type Control = {
   label?: string;
   accessibilityLabel?: string;
   children?: ReactNode;
+  onChange?: (value: { start: string; end: string }) => void;
+  onToggle?: (on: boolean) => void;
+  onPick?: (date: string) => void;
+  value?: unknown;
   onPress?: () => void;
   onChangeText?: (text: string) => void;
   onAccessibilityAction?: (event: { nativeEvent: { actionName: string } }) => void;
   error?: string;
   busy?: boolean;
   staffId?: string;
+  onBlock?: () => void;
+  onBack?: () => void;
+  count?: number;
 };
 function controls(node: ReactNode): Control[] {
   return Children.toArray(node).flatMap((child) =>
@@ -180,6 +189,7 @@ it('keeps the confirmed order after a gateway timeout', async () => {
 });
 
 const s = t.schedule;
+const saveToday = fill(s.saveDates, { dates: '23 grudnia' });
 it('maps the submitted day after a day off and verifies a lost weekly save', async () => {
   let saved = hours;
   const setWorkingHours = jest.fn(
@@ -195,16 +205,22 @@ it('maps the submitted day after a day off and verifies a lost weekly save', asy
     setWorkingHours,
   } as unknown as BusinessApi;
   const { get, press, render } = await mount(() => ScheduleScreen({ ...props, api }));
-  await press(s.editWeek);
-  get('wtorek').onChangeText!('9-17');
+  get('wtorek').onToggle!(true);
+  expect(get('wtorek').value).toMatchObject({ start: '09:00', end: '17:00' });
   await press(s.saveWeek);
   expect(get('wtorek').error).toBeTruthy();
   expect(get('poniedziałek').error).toBeUndefined();
   expect(get(s.saveWeek).busy).toBe(false);
-  get('wtorek').onChangeText!('9-18');
+  get('wtorek').onChange!({ start: '09:00', end: '18:00' });
   await press(s.saveWeek);
   await press(s.saveWeek);
   expect(render().some((c) => c.children === s.weekSaved)).toBe(true);
+  expect(setWorkingHours).toHaveBeenCalledTimes(2);
+  expect(setWorkingHours).toHaveBeenLastCalledWith('o', 'l', 'a', [
+    { weekday: 2, intervals: [{ start: '09:00', end: '18:00' }] },
+  ]);
+  // Nothing left to save: no request that could overwrite someone else's change.
+  await press(s.saveWeek);
   expect(setWorkingHours).toHaveBeenCalledTimes(2);
 });
 
@@ -225,52 +241,151 @@ it.each(['start', 'end', 'note'])(
       addTimeOff,
     } as unknown as BusinessApi;
     const { get, press, render } = await mount(() => ScheduleScreen({ ...props, api }));
-    await press(s.add);
-    await press(s.save);
+    await press(s.absence);
+    expect(get(s.save)).toMatchObject({ disabled: true });
+    render().find((c) => c.onPick)!.onPick!(today);
+    await press(saveToday);
     if (path === 'note') expect(get(s.note).error).toBe(t.error.generic);
-    else expect(get(path === 'start' ? s.from : s.to)).toMatchObject({ 'aria-invalid': true });
-    expect(get(s.save).busy).toBe(false);
-    await press(s.save);
-    await press(s.save);
+    else expect(get(s.absence)).toMatchObject({ 'aria-invalid': true });
+    expect(get(saveToday).busy).toBe(false);
+    await press(saveToday);
+    await press(saveToday);
     expect(render().some((c) => c.children === s.added)).toBe(true);
     expect(addTimeOff).toHaveBeenCalledTimes(2);
   },
 );
 
-it('retries snooze once on a double tap and clears the error', async () => {
-  const snooze = jest
-    .fn<() => Promise<void>>()
-    .mockRejectedValueOnce(new Error('lost'))
-    .mockResolvedValue(undefined);
-  const refresh = jest.fn<() => Promise<void>>();
-  const reminder = {
-    date: today,
-    staffId: 'a',
-    end: '17:00',
-    visits: 2,
-    missing: 1,
-    canSnooze: true,
-    locked: false,
-  } as NonNullable<Calendar['reminder']>;
-  const { get, press } = await mount(() =>
-    ShiftReminderScreen({
-      ...props,
-      reminder,
-      open: props.onBack,
-      snooze,
-      refresh,
-      refreshing: false,
-      error: '',
-    }),
-  );
-  await press(t.reminder.snooze);
-  const retry = get(t.retry).onPress!;
-  retry();
-  retry();
+it('asks before a day off covers visits and saves it once after a lost answer', async () => {
+  let saved: unknown[] = [];
+  const sent: { checkAppointments?: boolean; start: string; end: string }[] = [];
+  const addTimeOff = async (_o: string, _l: string, _id: string, body: (typeof sent)[number]) => {
+    sent.push(body);
+    if (body.checkAppointments)
+      throw new ApiError(409, 'busy', 'APPOINTMENTS_IN_THE_WAY', [], sent.length + 1);
+    if (sent.length === 4) throw new Error('lost');
+    const off = { ...body, id: 'off', startsAt: body.start + 'Z', endsAt: body.end + 'Z' };
+    saved = [off];
+    return off;
+  };
+  const api = {
+    workingHours: async () => hours,
+    timeOff: async () => saved,
+    addTimeOff,
+  } as unknown as BusinessApi;
+  const { press, render } = await mount(() => ScheduleScreen({ ...props, api }));
+  const ask = () => render().find((c) => c.onBlock);
+  await press(s.absence);
+  render().find((c) => c.onPick)!.onPick!(today);
+  await press(saveToday);
+  expect(ask()!.count).toBe(2);
+  ask()!.onBack!();
+  expect(ask()).toBeUndefined();
+  expect(saved).toEqual([]);
+  // The form is as it was, and saving it again asks again.
+  await press(saveToday);
+  await press(saveToday);
+  ask()!.onBlock!();
   await settle();
-  expect(snooze).toHaveBeenCalledTimes(2);
-  expect(refresh).not.toHaveBeenCalled();
-  expect(get(t.retry)).toBeUndefined();
+  expect(ask()).toBeUndefined();
+  expect(render().some((c) => c.children === t.error.network)).toBe(true);
+  // Agreed already: the same request, no second question.
+  await press(saveToday);
+  expect(ask()).toBeUndefined();
+  expect(render().some((c) => c.children === s.added)).toBe(true);
+  const range = { start: today + 'T00:00', end: '2026-12-24T00:00' };
+  const checked = { ...range, checkAppointments: true };
+  expect(sent).toEqual([checked, checked, checked, range, range]);
+});
+
+it('repeats an unanswered day off with the same key and adds it again with a new one', async () => {
+  const keys: (string | undefined)[] = [];
+  let saved: unknown[] = [];
+  const addTimeOff = async (...args: unknown[]) => {
+    keys.push(args[4] as string | undefined);
+    if (keys.length < 3) throw new Error('lost');
+    const body = args[3] as { start: string; end: string };
+    const off = { ...body, id: 'off', startsAt: body.start + 'Z', endsAt: body.end + 'Z' };
+    saved = [off];
+    return off;
+  };
+  const api = {
+    workingHours: async () => hours,
+    timeOff: async () => saved,
+    addTimeOff,
+  } as unknown as BusinessApi;
+  const { press, render } = await mount(() => ScheduleScreen({ ...props, api }));
+  const pick = async () => {
+    await press(s.absence);
+    render().find((c) => c.onPick)!.onPick!(today);
+  };
+  await pick();
+  for (let i = 0; i < 3; i += 1) await press(saveToday);
+  expect(render().some((c) => c.children === s.added)).toBe(true);
+  saved = [];
+  await pick();
+  await press(saveToday);
+  expect(keys).toHaveLength(4);
+  expect(keys[0]).toMatch(/^[A-Za-z0-9_-]{8,100}$/);
+  expect(keys.slice(1, 3)).toEqual([keys[0], keys[0]]);
+  expect(keys[3]).not.toBe(keys[0]);
+});
+
+it('lets someone without access to the visits of others add a day off', async () => {
+  const sent: object[] = [];
+  const addTimeOff = async (_o: string, _l: string, _id: string, body: object) => {
+    sent.push(body);
+    if ('checkAppointments' in body) throw new ApiError(403, 'no', 'FORBIDDEN');
+    return { ...body, id: 'off' };
+  };
+  const api = {
+    workingHours: async () => hours,
+    timeOff: async () => [],
+    addTimeOff,
+  } as unknown as BusinessApi;
+  const salon = { ...props.salon, role: 'staff' } as const;
+  const { press, render } = await mount(() =>
+    ScheduleScreen({ ...props, salon, manageTeam: true, api }),
+  );
+  await press(s.absence);
+  render().find((c) => c.onPick)!.onPick!(today);
+  await press(saveToday);
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).not.toHaveProperty('checkAppointments');
+  expect(render().some((c) => c.children === s.added)).toBe(true);
+});
+
+it('puts a closable settlement window off and leaves a required one nothing to close it with', async () => {
+  const settle = { date: today, staffId: 'a', required: false, missing: 13, missingGrosze: 104000 };
+  const onSettle = jest.fn();
+  const onClose = jest.fn();
+  const show = (required: boolean) =>
+    mount(() =>
+      SettleWindow({
+        t,
+        locale: 'pl',
+        today,
+        currency: 'PLN',
+        settle: { ...settle, required },
+        onSettle,
+        onClose,
+        onChangeSalon: jest.fn(),
+        onSignOut: jest.fn(),
+      }),
+    );
+  const closable = await show(false);
+  await closable.press(t.reminder.later);
+  await closable.press(t.visit.close);
+  expect(onClose).toHaveBeenCalledTimes(2);
+  await closable.press(t.reminder.now);
+  expect(onSettle).toHaveBeenCalledTimes(1);
+  const required = await show(true);
+  expect(required.get(t.reminder.later)).toBeUndefined();
+  expect(required.get(t.visit.close)).toBeUndefined();
+  expect(required.get(t.changeSalon)).toBeDefined();
+  expect(required.get(t.signOut)).toBeDefined();
+  await required.press(t.reminder.open);
+  expect(onSettle).toHaveBeenCalledTimes(2);
+  expect(onClose).toHaveBeenCalledTimes(2);
 });
 
 it('releases Save without posting when the absence check stalls', async () => {
@@ -281,13 +396,14 @@ it('releases Save without posting when the absence check stalls', async () => {
   const addTimeOff = jest.fn();
   const api = { workingHours: async () => hours, timeOff, addTimeOff } as unknown as BusinessApi;
   const { get, press, render } = await mount(() => ScheduleScreen({ ...props, api }));
-  await press(s.add);
+  await press(s.absence);
+  render().find((c) => c.onPick)!.onPick!(today);
   jest.useFakeTimers();
   try {
-    get(s.save).onPress!();
-    expect(get(s.save).busy).toBe(true);
+    get(saveToday).onPress!();
+    expect(get(saveToday).busy).toBe(true);
     await jest.advanceTimersByTimeAsync(30000);
-    expect(get(s.save).busy).toBe(false);
+    expect(get(saveToday).busy).toBe(false);
     expect(render().some((c) => c.children === t.error.network)).toBe(true);
     expect(addTimeOff).not.toHaveBeenCalled();
   } finally {

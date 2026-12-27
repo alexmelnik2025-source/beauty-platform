@@ -72,8 +72,8 @@ test('retry repeats the failed inbox operation and keeps read receipts on a stal
   await expect(page.getByText(t.notifications.empty)).toHaveCount(0);
   await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
   await scaleAuditText(page, page.getByRole('heading', { name: t.notifications.title }));
-  await expect(page.getByText('niedziela, 29 marca, 00:15')).toBeVisible();
-  await expect(page.getByText('niedziela, 25 października, 02:15')).toBeVisible();
+  await expect(page.getByText('Niedz., 29 marca, 00:15')).toBeVisible();
+  await expect(page.getByText('Niedz., 25 października, 02:15')).toBeVisible();
   await expectAuditTextFits(page.getByText('Alicja · ' + serviceName + ' · Maria').first());
   await page.getByRole('button', { name: /Nowe: .*00:15/ }).click();
   await expect(retry).toBeVisible();

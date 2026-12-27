@@ -77,7 +77,10 @@ export const ReportOverview = memo(function ReportOverview({
   const labels = reportLabels[locale];
   const titles = reportTitles(r, locale);
   const { series = [], totals, products, stocktakes, deliveries, staff, payouts } = report;
-  const dates = useMemo(() => series.map((item) => reportDate(item.key, locale)), [series, locale]);
+  const dates = useMemo(() => {
+    const repeatedMonth = report.granularity === 'month' && series.length > 12;
+    return series.map((item) => reportDate(item.key, locale, repeatedMonth));
+  }, [series, locale, report.granularity]);
   const highest = Math.max(0, ...series.map((p) => p.revenueGrosze));
   const lowest = Math.min(0, ...series.map((p) => p.revenueGrosze));
   const span = highest - lowest || 1;
@@ -266,11 +269,11 @@ const styles = StyleSheet.create({
   },
   title: { color: colors.ink, fontSize: 15, fontWeight: '600', flexGrow: 1, maxWidth: '100%' },
   value: { color: colors.muted, fontSize: 15, marginLeft: 'auto', maxWidth: '100%' },
-  label: { color: colors.muted, fontSize: 14 },
+  label: { maxWidth: '100%', color: colors.muted, fontSize: 14 },
   amount: { color: colors.ink, fontWeight: '800', fontSize: 30 },
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: 6 },
   metric: { maxWidth: '100%', flexGrow: 1 },
-  action: { marginLeft: 'auto', justifyContent: 'center' },
+  action: { maxWidth: '100%', marginLeft: 'auto', justifyContent: 'center' },
   actionText: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   chart: {
     ...(Platform.OS === 'web' ? { touchAction: 'pan-y' } : {}),

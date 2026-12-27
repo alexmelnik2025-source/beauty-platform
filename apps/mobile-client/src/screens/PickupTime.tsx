@@ -1,17 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { ApiError, newRequestKey, parseEmail, type ClientApi, type Locale } from '../api';
 import { errorText, isCodeError } from '../errors';
 import { LOCALE_TAGS } from '../format';
 import { fill, type Dictionary } from '../i18n';
+import { basketParts } from '../locales/basketParts';
 import { invalidateProductLists, cartText } from '../shop';
-import { Button, Card, Chip, Pressable, colors, ErrorText, FieldInput } from '../ui';
+import { Button, Chip, Pressable, colors, ErrorText, FieldInput } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { marketOrders, orderPickup, pickupSchedule, type Schedule } from './pickupOrder';
 import { useAnnounceSelection } from './booking/useAnnounceSelection';
 import { pickupWords } from './pickupWords';
 import { OrderSummary, type CartCheckout } from './market/OrderSummary';
-import { Address } from './market/MarketProduct';
+import { pickupMoment, TimeRow } from './market/BasketFooter';
 
 export function PickupTime({
   api,
@@ -25,6 +26,7 @@ export function PickupTime({
   confirm,
   soldOut,
   notice,
+  hidden,
 }: CartCheckout & {
   api: ClientApi;
   signedIn: boolean;
@@ -32,9 +34,9 @@ export function PickupTime({
   t: Dictionary;
 }) {
   const slug = order.offer.salon.slug;
-  const labels = cartText[locale];
-  const words = pickupWords[locale];
+  const words = basketParts[locale];
   const [pickupAt, setPickupAt] = useState('');
+  const [timezone, setTimezone] = useState('');
   const [rejectedDay, setRejectedDay] = useState('');
   const [revision, reload] = useState(0);
   const [email, setEmail] = useState('');
@@ -160,10 +162,8 @@ export function PickupTime({
     fontSize: 16,
   };
   return (
-    <View style={{ gap: 10 }}>
-      <Card>
-        <Text style={{ fontWeight: '600' }}>{labels.point}</Text>
-        <Address api={api} locale={locale} offer={order.offer} />
+    <>
+      <View style={{ gap: 10 }}>
         <PickupPicker
           key={revision}
           initialDay={rejectedDay}
@@ -174,77 +174,87 @@ export function PickupTime({
           t={t}
           busy={lock.busy}
           pickupAt={pickupAt}
-          onChange={(value, day) => {
+          onChange={(value, day, zone) => {
             setRejectedDay(day);
+            setTimezone(zone);
             setPickupAt(value);
             setFailure('');
           }}
+          row={({ expanded, onPress }) => (
+            <TimeRow
+              locale={locale}
+              salon={order.offer.salon.name}
+              value={pickupAt ? pickupMoment(pickupAt, timezone, locale) : undefined}
+              expanded={expanded}
+              disabled={lock.busy}
+              onPress={onPress}
+            />
+          )}
         />
-        <Text style={{ borderTopWidth: 1, borderColor: colors.line, paddingTop: 10, marginTop: 6 }}>
-          {labels.payment}
-        </Text>
-      </Card>
-      {!!pickupAt &&
-        !signedIn &&
-        (sent ? (
-          <>
-            <Text>{fill(t.signIn.sent, { email: sent })}</Text>
+        {!!pickupAt &&
+          !signedIn &&
+          (sent ? (
+            <>
+              <Text>{fill(t.signIn.sent, { email: sent })}</Text>
+              <FieldInput
+                style={field}
+                accessibilityLabel={t.signIn.code}
+                placeholder={t.signIn.code}
+                value={code}
+                editable={!lock.busy}
+                keyboardType="number-pad"
+                maxLength={6}
+                error={blocked ? t.signIn.badCode : fieldError}
+                onChangeText={(value) => {
+                  setCode(value);
+                  setFieldError('');
+                }}
+              />
+              <Button
+                kind="link"
+                label={t.signIn.resend}
+                disabled={lock.busy}
+                onPress={() => void submit(true)}
+              />
+              <Button
+                kind="link"
+                label={t.signIn.otherEmail}
+                disabled={lock.busy}
+                onPress={() => {
+                  setSent('');
+                  setFieldError('');
+                }}
+              />
+            </>
+          ) : (
             <FieldInput
               style={field}
-              accessibilityLabel={t.signIn.code}
-              placeholder={t.signIn.code}
-              value={code}
+              accessibilityLabel={t.signIn.email}
+              placeholder={t.signIn.email}
+              value={email}
+              autoCapitalize="none"
+              keyboardType="email-address"
               editable={!lock.busy}
-              keyboardType="number-pad"
-              maxLength={6}
-              error={blocked ? t.signIn.badCode : fieldError}
+              error={fieldError}
               onChangeText={(value) => {
-                setCode(value);
+                setEmail(value);
                 setFieldError('');
               }}
             />
-            <Button
-              kind="link"
-              label={t.signIn.resend}
-              disabled={lock.busy}
-              onPress={() => void submit(true)}
-            />
-            <Button
-              kind="link"
-              label={t.signIn.otherEmail}
-              disabled={lock.busy}
-              onPress={() => {
-                setSent('');
-                setFieldError('');
-              }}
-            />
-          </>
-        ) : (
-          <FieldInput
-            style={field}
-            accessibilityLabel={t.signIn.email}
-            placeholder={t.signIn.email}
-            value={email}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            editable={!lock.busy}
-            error={fieldError}
-            onChangeText={(value) => {
-              setEmail(value);
-              setFieldError('');
-            }}
-          />
-        ))}
-      {!!failure && <ErrorText>{failure}</ErrorText>}
+          ))}
+        {!!failure && <ErrorText>{failure}</ErrorText>}
+      </View>
       <OrderSummary
         order={order}
         locale={locale}
-        label={signedIn || sent || !pickupAt ? words.submit : t.signIn.sendCode}
-        disabled={lock.busy || !pickupAt || blocked || soldOut}
+        label={!pickupAt ? words.chooseTime : signedIn || sent ? words.order : t.signIn.sendCode}
+        disabled={!pickupAt || blocked || soldOut}
+        busy={lock.busy}
         notice={notice}
+        hidden={hidden}
         submit={() => void submit()}
       />
-    </View>
+    </>
   );
 }
 
@@ -258,16 +268,19 @@ export function PickupPicker({
   expired: rejected,
   initialOpen,
   initialDay = '',
+  row,
 }: {
   slug: string;
   locale: Locale;
   t: Dictionary;
   busy: boolean;
   pickupAt: string;
-  onChange: (value: string, day: string) => void;
+  onChange: (value: string, day: string, timezone: string) => void;
   initialDay?: string;
   expired: boolean;
   initialOpen: boolean;
+  /** One line with the chosen time instead of the heading; the times are read when it opens. */
+  row?: (press: { expanded: boolean; onPress: () => void }) => ReactNode;
 }) {
   const labels = cartText[locale];
   const [readError, setReadError] = useState('');
@@ -278,8 +291,12 @@ export function PickupPicker({
   const [day, setDay] = useState(initialDay);
   const [expired, setExpired] = useState(rejected);
 
-  const selected = schedule?.days.find((d) => d.date === day);
+  const selected = schedule?.days.find((d) =>
+    row && !day ? d.slots.some((slot) => slot.pickupAt === pickupAt) : d.date === day,
+  );
+  const needed = !row || expanded;
   useEffect(() => {
+    if (!needed) return;
     const controller = new AbortController();
     setSchedule(undefined);
     setReadError('');
@@ -295,7 +312,7 @@ export function PickupPicker({
       },
     );
     return () => controller.abort();
-  }, [slug, attempt, t]);
+  }, [slug, attempt, t, needed]);
 
   const dateLabel = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
     timeZone: 'UTC',
@@ -307,36 +324,40 @@ export function PickupPicker({
   const selection = selected
     ? [dateLabel.format(new Date(selected.date)), chosen?.time].filter(Boolean).join(' · ')
     : '';
-  useAnnounceSelection(selection);
+  useAnnounceSelection(row ? '' : selection);
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded, disabled: busy }}
-        aria-expanded={expanded}
-        accessibilityLabel={labels.when}
-        accessibilityValue={selection ? { text: selection } : undefined}
-        aria-invalid={expired}
-        disabled={busy}
-        onPress={() => setExpanded(!expanded)}
-        style={{
-          borderTopWidth: 1,
-          borderColor: expired ? colors.danger : colors.line,
-          paddingVertical: 10,
-          marginTop: 6,
-          justifyContent: 'center',
-          gap: 3,
-        }}
-      >
-        <Text style={{ fontWeight: '600' }}>
-          {labels.when} {expanded ? '⌃' : '›'}
-        </Text>
-        <Text aria-live="polite" style={{ color: colors.muted }}>
-          {selected && chosen ? selection : words.day + ' · ' + words.time} (±15 min)
-        </Text>
-      </Pressable>
+      {row ? (
+        row({ expanded, onPress: () => setExpanded(!expanded) })
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded, disabled: busy }}
+          aria-expanded={expanded}
+          accessibilityLabel={labels.when}
+          accessibilityValue={selection ? { text: selection } : undefined}
+          aria-invalid={expired}
+          disabled={busy}
+          onPress={() => setExpanded(!expanded)}
+          style={{
+            borderTopWidth: 1,
+            borderColor: expired ? colors.danger : colors.line,
+            paddingVertical: 10,
+            marginTop: 6,
+            justifyContent: 'center',
+            gap: 3,
+          }}
+        >
+          <Text style={{ fontWeight: '600' }}>
+            {labels.when} {expanded ? '⌃' : '›'}
+          </Text>
+          <Text aria-live="polite" style={{ color: colors.muted }}>
+            {selected && chosen ? selection : words.day + ' · ' + words.time} ({words.margin})
+          </Text>
+        </Pressable>
+      )}
       {expired && <ErrorText>{words.expired}</ErrorText>}
-      {readError || schedule?.days.length === 0 ? (
+      {needed && (readError || schedule?.days.length === 0) ? (
         <View>
           {readError ? <ErrorText>{readError}</ErrorText> : <Text>{words.empty}</Text>}
           <Button
@@ -361,20 +382,22 @@ export function PickupPicker({
               {schedule.days.map((d) => (
                 <Chip
                   key={d.date}
-                  pressed={d.date === day}
+                  pressed={d === selected}
                   disabled={busy}
                   label={dateLabel.format(new Date(d.date))}
                   onPress={() => {
                     setDay(d.date);
                     setExpired(false);
-                    onChange('', d.date);
+                    onChange('', d.date, schedule.timezone);
                   }}
                 />
               ))}
             </ScrollView>
             {selected && (
               <>
-                <Text style={{ fontWeight: '600' }}>{words.time} (±15 min)</Text>
+                <Text style={{ fontWeight: '600' }}>
+                  {words.time} ({words.margin})
+                </Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {selected.slots.map((slot) => (
                     <Chip
@@ -384,7 +407,7 @@ export function PickupPicker({
                       label={slot.time}
                       onPress={() => {
                         setExpired(false);
-                        onChange(slot.pickupAt, day);
+                        onChange(slot.pickupAt, selected.date, schedule.timezone);
                         setExpanded(false);
                       }}
                     />

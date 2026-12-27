@@ -1,3 +1,5 @@
+import { saleProductsWords } from '../../mobile-business/src/screens/saleProductsWords';
+import { saleSheet } from './sale-sheet';
 import { simpleShopWords } from '../../mobile-business/src/screens/simpleShopWords';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Product } from '../../mobile-business/src/api';
@@ -10,6 +12,7 @@ import {
   scaleAuditText,
 } from './audit-business';
 import { serveApp } from './mobile-app';
+import { visitCheckout } from './visit-checkout';
 
 const p = pl.products;
 const productsPath = '**' + auditBase + '/products';
@@ -138,7 +141,7 @@ test('a zero shelf count survives a failed save and has feedback at its field', 
   await expect(page.getByTestId('stocktake-done')).toHaveText(
     fill(p.stocktakeDone, { changed: '1', missing: '2', extra: '0' }),
   );
-  const payload = { counts: [{ productId: wax.id, quantity: 0 }] };
+  const payload = { counts: [{ productId: wax.id, quantity: 0, expectedQuantity: 2 }] };
   expect(writes).toEqual([payload, payload]);
 });
 
@@ -256,13 +259,20 @@ test('a visit distinguishes a sold-out scan from a refused handover and removes 
   const hand = page.getByTestId('visit-to-hand');
   await scaleAuditText(page, hand.getByRole('heading', { name: p.toHandTitle }));
   const sales = page.getByTestId('visit-products');
-  await expect(button(sales, named(p.addSaleFor))).toBeDisabled();
-  const code = sales.getByRole('textbox', { name: p.saleByCode });
+  const picker = saleSheet(page);
+  const checkout = visitCheckout(page);
+  await checkout.openProducts();
+  await button(sales, saleProductsWords.pl.add).click();
+  await expect(picker.product(wax.name)).toBeDisabled();
+  await expect(picker.product(wax.name)).toContainText(saleProductsWords.pl.none);
+  const code = picker.search;
   await code.fill(' ic-002 ');
   await code.press('Enter');
-  await expect(code).toHaveAccessibleDescription('! ' + p.outOfStock);
+  await expect(picker.sheet.getByRole('alert')).toHaveText(p.outOfStock);
   await expect(code).toHaveValue(' ic-002 ');
-  await expectAuditTextFits(sales.getByRole('alert'));
+  await expectAuditTextFits(picker.sheet);
+  await picker.close.click();
+  await checkout.close.click();
   await button(hand, named(p.toHandGiveFor)).click();
   await pressTwice(button(page, pl.businessMenu.orders.confirmHand));
   await expect(hand.getByRole('alert')).toHaveAccessibleName(

@@ -8,9 +8,10 @@ export interface ClientPushMessage {
   body: string;
   /**
    * What the app opens on a tap: `{ type, appointmentId }`, or `{ type, waitlistEntryId }` for a
-   * waiting-list offer (owner 08.12.2026).
+   * waiting-list offer (owner 08.12.2026), or `{ type, organizationId }` for a birthday gift
+   * and a "Refer a friend" reward.
    */
-  data: { type: string; appointmentId?: string; waitlistEntryId?: string };
+  data: { type: string; appointmentId?: string; waitlistEntryId?: string; organizationId?: string };
 }
 
 /** Expo's answer for one message: accepted (with a receipt id) or refused. */
@@ -108,10 +109,18 @@ export class ExpoClientPushSender extends ClientPushSender {
   async receipts(ids: string[]): Promise<Map<string, ClientPushReceipt>> {
     const result = new Map<string, ClientPushReceipt>();
     for (let i = 0; i < ids.length; i += RECEIPT_CHUNK) {
-      const answer = (await this.post(EXPO_RECEIPTS, { ids: ids.slice(i, i + RECEIPT_CHUNK) })) as {
-        data?: Record<string, ExpoTicket>;
-      };
-      for (const [id, item] of Object.entries(answer.data ?? {})) {
+      const chunk = ids.slice(i, i + RECEIPT_CHUNK);
+      let answer: { data?: Record<string, ExpoTicket | null> } | null;
+      try {
+        answer = (await this.post(EXPO_RECEIPTS, { ids: chunk })) as typeof answer;
+      } catch {
+        // Missing receipts stay pending until the next poll (at most 24 hours).
+        this.logger.warn('Expo receipt batch unavailable');
+        continue;
+      }
+      for (const id of chunk) {
+        const item = answer?.data?.[id];
+        if (item?.status !== 'ok' && item?.status !== 'error') continue;
         result.set(id, item.status === 'ok' ? { ok: true } : refused(item));
       }
     }

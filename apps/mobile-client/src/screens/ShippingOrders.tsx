@@ -115,13 +115,17 @@ export function ShippingOrders({
   const previous = snapshot?.api === api && snapshot.session === session ? snapshot : null;
   const orders = previous ? rows : null;
   const [loading, setLoading] = useState(false);
+  const dictionary = useRef(t);
+  useEffect(() => {
+    dictionary.current = t;
+  }, [t]);
   useEffect(() => {
     if (!open) return;
 
     if (previous && previous.attempt === attempt && Date.now() < previous.until) return;
     const request = new AbortController();
     setFailure('');
-    setLoading(true);
+    setLoading(orders !== null);
     withNetworkTimeout(api.shippingOrders(request.signal))
       .then((result) => {
         if (request.signal.aborted || api.sessionId !== session) return;
@@ -133,12 +137,12 @@ export function ShippingOrders({
       .catch((e) => {
         if (!request.signal.aborted && api.sessionId === session) {
           setLoading(false);
-          setFailure(errorText(e, t));
+          setFailure(errorText(e, dictionary.current));
         }
         request.abort();
       });
     return () => request.abort();
-  }, [open, api, session, t, attempt, previous, orders]);
+  }, [open, api, session, attempt, previous, orders]);
   return (
     <View style={{ gap: 8 }}>
       <Button

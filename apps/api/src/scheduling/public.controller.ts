@@ -29,6 +29,7 @@ import {
 import { availabilityQuerySchema, type AvailabilityQuery } from './scheduling.schemas';
 import { formatClock } from './time';
 import { todayHoursOf } from './today-hours';
+import { voucherOffer } from '../vouchers/voucher-orders.schemas';
 import { PUBLIC_REVIEW_WHERE } from '../reviews/took-place';
 
 /**
@@ -84,7 +85,7 @@ export class PublicLocationsController {
     const location = await this.findBookable(slug);
     // Task 610: the page's first request — everything that does not depend on the specialists is
     // read at the same time as them, then what depends on them, in two rounds instead of seven.
-    const [staff, allCategories, photos, collects, loyalty] = await Promise.all([
+    const [staff, allCategories, photos, collects, loyalty, vouchers] = await Promise.all([
       this.prisma.staffMember.findMany({
         where: { locationId: location.id, active: true },
         include: {
@@ -120,6 +121,7 @@ export class PublicLocationsController {
         where: { organizationId: location.organizationId },
         select: { enabled: true },
       }),
+      this.prisma.giftVoucherSettings.findUnique({ where: { locationId: location.id } }),
     ]);
     const listed = staff.filter((s) => s.services.length > 0);
     const offered = new Set(staff.flatMap((s) => s.services.map((x) => x.serviceId)));
@@ -163,6 +165,7 @@ export class PublicLocationsController {
       defaultLocale: location.defaultLocale,
       languages: location.languages,
       description: location.description,
+      voucherOffer: voucherOffer(vouchers),
       openingHours: openingHours(listed.flatMap((s) => s.workingHours)),
       todayHours,
       photos: photos.map((p) => ({ id: p.id, url: photoUrl(p.id) })),

@@ -236,6 +236,7 @@ for (const [locale, t] of Object.entries({ en, uk, ru })) {
         await button(page, t.rights.save).click();
         await expect(page.getByText(t.rights.categorySaved)).toBeVisible();
         await button(page, t.rights.change + ': ' + email).click();
+        await button(page, t.rights.tune).click();
         await button(page, 'Senior').click();
         const key = t.rights.names.viewOwnEarnings;
         const group = page.getByRole('radiogroup', { name: key });

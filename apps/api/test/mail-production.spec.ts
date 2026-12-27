@@ -39,6 +39,17 @@ describe('sender, reply-to and HTML', () => {
     expect(senderMailbox('no-reply@hairgestalt.pl', '')).toBe('no-reply@hairgestalt.pl');
   });
 
+  it('keeps the subject on one line and preserves the salon name in both bodies', () => {
+    const name = 'Barber <A> &\r\nStudio';
+    const mail = outgoing(
+      { to: 'client@example.com', subject: name + ': reminder', text: name },
+      'salon@example.com',
+    );
+    expect(mail.subject).toBe('Barber <A> & Studio: reminder');
+    expect(mail.text).toBe(name);
+    expect(mail.html).toContain('Barber &lt;A&gt; &amp;<br>Studio');
+  });
+
   it('the HTML version has the same words, clickable links and nothing executable', () => {
     const html = textToHtml(
       'Twoja wizyta jest potwierdzona.\n\nUsługa: <b>Strzyżenie</b> & broda\nZmień lub odwołaj wizytę:\nhttps://rezerwacje.example.pl/pl/m/abc_123',

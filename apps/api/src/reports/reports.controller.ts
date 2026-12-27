@@ -3,9 +3,11 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   ParseUUIDPipe,
   Post,
   Put,
@@ -15,6 +17,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiExcludeEndpoint,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
@@ -31,23 +34,34 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { CurrentMembership, MembershipGuard } from '../organizations/membership.guard';
 import { CommissionsService } from './commissions.service';
 import {
+  dayNetSchema,
+  dayReportSchema,
   daySummarySchema,
   salonReportSchema,
   staffCommissionsSchema,
+  teamRatesSchema,
   tillCloseSchema,
+  type DayNet,
+  type DayReport,
   type SalonReport,
   type StaffCommissionsResponse,
+  type TeamRatesResponse,
   type TillCloseResponse,
 } from './reports.responses';
 import {
   closeTillSchema,
+  rateChangeSchema,
+  dayMoneyQuery,
+  type RateChange,
   reportQuerySchema,
+  sharedRuleSchema,
   staffCommissionSchema,
   tillCloseQuerySchema,
   tillMovementSchema,
   visitsCsvQuerySchema,
   type CloseTillInput,
   type ReportQuery,
+  type SharedRuleInput,
   type StaffCommissionInput,
   type TillCloseQuery,
   type TillMovementInput,
@@ -58,6 +72,13 @@ import { ReportsService } from './reports.service';
 import { settlementSchema, finishSchema, type Finish } from './settlement';
 import { reminderActionSchema, type ReminderAction } from './shift-reminders';
 import { TillCloseService } from './till-close.service';
+import {
+  VatSettingsService,
+  vatSettingsInput,
+  vatSettingsSchema,
+  type VatSettingsInput,
+  type VatSettingsResponse,
+} from './vat-settings.service';
 
 const locationIdPipe = new ParseUUIDPipe({ exceptionFactory: () => notFound('Location') });
 const staffIdPipe = new ParseUUIDPipe({ exceptionFactory: () => notFound('Staff member') });
@@ -72,6 +93,7 @@ export class ReportsController {
     private readonly reports: ReportsService,
     private readonly till: TillCloseService,
     private readonly commissions: CommissionsService,
+    private readonly vat: VatSettingsService,
   ) {}
 
   @Get()
@@ -145,9 +167,74 @@ export class ReportsController {
     @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', locationIdPipe) locationId: string,
-    @Query(new ZodValidationPipe(tillCloseQuerySchema)) query: TillCloseQuery,
+    @Query(new ZodValidationPipe(dayMoneyQuery)) query: TillCloseQuery & { withSteps?: string },
   ) {
-    return this.reports.daySummary(m, auth.userId, locationId, query.date);
+    return this.reports.daySummary(m, auth.userId, locationId, query.date, query.withSteps === '1');
+  }
+
+  @Get('day-net')
+  @ApiOperation({
+    summary: 'What a salon-local day brought and what stays with the salon, line by line',
+    description:
+      'Owners only (403 otherwise): VAT and purchase costs. The same visits, sales, shop orders and commissions as day-summary.',
+  })
+  @ApiQuery({ name: 'date', example: '2026-12-25' })
+  @ApiZodResponse(dayNetSchema)
+  dayNet(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Query(new ZodValidationPipe(tillCloseQuerySchema)) query: TillCloseQuery,
+  ): Promise<DayNet> {
+    return this.reports.dayNet(m, auth.userId, locationId, query.date);
+  }
+
+  @Get('day-report')
+  @ApiOperation({
+    summary: 'A salon-local day by specialist, with the products sold without one',
+    description:
+      'The money of day-summary and day-net, each amount exactly once. Managers get no VAT, purchase costs or net; a specialist only their own day, with "own earnings" allowed.',
+  })
+  @ApiQuery({ name: 'date', example: '2026-12-26' })
+  @ApiZodResponse(dayReportSchema)
+  dayReport(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Query(new ZodValidationPipe(tillCloseQuerySchema)) query: TillCloseQuery,
+  ): Promise<DayReport> {
+    return this.reports.dayReport(m, auth.userId, locationId, query.date);
+  }
+
+  @Get('vat-settings')
+  @ApiOperation({
+    summary: 'VAT of the location and what the percents of specialists are counted from',
+    description: 'Owners only (403 otherwise).',
+  })
+  @ApiZodResponse(vatSettingsSchema)
+  vatSettings(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+  ): Promise<VatSettingsResponse> {
+    return this.vat.get(m, locationId);
+  }
+
+  @Put('vat-settings')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Set VAT and what the percents of specialists are counted from',
+    description:
+      "Owners only (403 otherwise). A VAT payer needs both rates; percents have at most one decimal place. A field left out (or a null rate) stays as it was. The change applies from today in the salon's time and the last one of a day wins; the VAT answer of the first day also covers all earlier days, a commission base never does.",
+  })
+  @ApiZodBody(vatSettingsInput)
+  @ApiZodResponse(vatSettingsSchema)
+  setVatSettings(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Body(new ZodValidationPipe(vatSettingsInput)) body: VatSettingsInput,
+  ): Promise<VatSettingsResponse> {
+    return this.vat.set(m, auth.userId, locationId, body);
   }
 
   @Get('visits-csv')
@@ -345,8 +432,9 @@ export class ReportsController {
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', locationIdPipe) locationId: string,
     @Body(new ZodValidationPipe(tillMovementSchema)) body: TillMovementInput,
+    @Headers('idempotency-key') key?: string,
   ): Promise<TillCloseResponse> {
-    return this.till.addMovement(m, auth.userId, locationId, body);
+    return this.till.addMovement(m, auth.userId, locationId, body, key);
   }
 
   @Delete('till-movements/:movementId')
@@ -361,6 +449,46 @@ export class ReportsController {
     @Param('movementId', movementIdPipe) movementId: string,
   ): Promise<TillCloseResponse> {
     return this.till.removeMovement(m, locationId, movementId);
+  }
+
+  // Private business app views. Keep the existing fixed commission API unchanged.
+  @Get('rate-steps')
+  @ApiExcludeEndpoint()
+  rates(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+  ) {
+    return this.commissions.rates(m, auth.userId, locationId);
+  }
+
+  @Patch('commissions/:staffId')
+  @ApiExcludeEndpoint()
+  updateRates(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Param('staffId', staffIdPipe) staffId: string,
+    @Body(new ZodValidationPipe(rateChangeSchema)) body: RateChange,
+  ) {
+    return this.commissions.set(m, auth.userId, locationId, staffId, body, true);
+  }
+
+  @Patch('commissions')
+  @ApiOperation({
+    summary: 'Give several specialists the same commission rule, all or nobody',
+    description:
+      "Owners only. `rule` is one fixed percent of services, steps by monthly revenue, or the percent of products sold; the other percent stays as it is. Each specialist gets it as if it was set for them alone: same start, history and audit entry. `before` is the rule shown to the owner: when it is no longer the current one, 409 COMMISSION_CHANGED and nothing is saved. A specialist who already has the rule is left alone, so a repeated request is safe. Active specialists of this location only (404 for others, 409 STAFF_INACTIVE for an archived one). Answers the whole team's rates.",
+  })
+  @ApiZodBody(sharedRuleSchema)
+  @ApiZodResponse(teamRatesSchema)
+  shareRule(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Body(new ZodValidationPipe(sharedRuleSchema)) body: SharedRuleInput,
+  ): Promise<TeamRatesResponse> {
+    return this.commissions.setMany(m, auth.userId, locationId, body);
   }
 
   @Get('commissions')
@@ -382,7 +510,7 @@ export class ReportsController {
   @ApiOperation({
     summary: "Set or remove (null) a specialist's commission in percent",
     description:
-      'Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is.',
+      'Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.',
   })
   @ApiZodBody(staffCommissionSchema)
   @ApiZodResponse(staffCommissionsSchema)

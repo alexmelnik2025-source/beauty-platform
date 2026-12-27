@@ -1,8 +1,11 @@
+import { applyPromo } from '../booking/visit-promo';
+import type { PromoRequest } from '../booking/promo.schemas';
 import { locationWithMenu } from '../organizations/location-drinks';
 import type { VisitWishesInput } from '../booking/visit-wishes';
 import { randomInt } from 'node:crypto';
-import { HttpStatus, Injectable } from '@nestjs/common';
-import { AppException, notFound } from '../common/app-exception';
+import { Injectable } from '@nestjs/common';
+import { loginCodeAttempt } from '../auth/code-login.service';
+import { notFound } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type {
@@ -41,7 +44,6 @@ import type {
 
 const MINUTE_MS = 60_000;
 const CODE_MINUTES = 10;
-const MAX_CODE_ATTEMPTS = 5;
 const PAST_LIMIT = 50;
 
 /** Statuses a client sees in "My visits" (never holds that were not confirmed). */
@@ -117,36 +119,26 @@ export class ClientService {
     userAgent: string | null,
   ): Promise<ClientSessionIssued> {
     const stored = await this.prisma.clientLoginCode.findUnique({ where: { email: input.email } });
-    if (!stored) {
-      throw new AppException(HttpStatus.BAD_REQUEST, 'CODE_NOT_SENT', 'Request a code first');
-    }
-    if (stored.expiresAt.getTime() <= Date.now()) {
-      throw new AppException(HttpStatus.GONE, 'CODE_EXPIRED', 'The code has expired');
-    }
-    if (stored.attempts >= MAX_CODE_ATTEMPTS) {
-      throw new AppException(
-        HttpStatus.TOO_MANY_REQUESTS,
-        'TOO_MANY_ATTEMPTS',
-        'Too many wrong codes. Request a new one',
-      );
-    }
-    if (stored.codeHash !== this.codeHash(input.email, input.code)) {
-      await this.prisma.clientLoginCode.update({
-        where: { id: stored.id },
+    const attempt = loginCodeAttempt(stored);
+    if (attempt.issuance.codeHash !== this.codeHash(input.email, input.code)) {
+      const [updated] = await this.prisma.clientLoginCode.updateManyAndReturn({
+        where: attempt.active(),
         data: { attempts: { increment: 1 } },
+        select: { attempts: true },
       });
-      throw new AppException(HttpStatus.BAD_REQUEST, 'INVALID_CODE', 'Wrong code', [
-        { path: 'code', message: `${MAX_CODE_ATTEMPTS - stored.attempts - 1} attempts left` },
-      ]);
+      if (!updated) {
+        throw attempt.conflict(
+          await this.prisma.clientLoginCode.findUnique({ where: attempt.issuance }),
+        );
+      }
+      throw attempt.wrong(updated.attempts);
     }
 
     const session = await this.prisma.$transaction(async (tx) => {
       // The code is single use, even when two requests race with it.
-      const used = await tx.clientLoginCode.deleteMany({
-        where: { id: stored.id, codeHash: stored.codeHash },
-      });
+      const used = await tx.clientLoginCode.deleteMany({ where: attempt.active() });
       if (used.count !== 1) {
-        throw new AppException(HttpStatus.BAD_REQUEST, 'CODE_NOT_SENT', 'Request a code first');
+        throw attempt.conflict(await tx.clientLoginCode.findUnique({ where: attempt.issuance }));
       }
       return createClientSession(tx, {
         email: input.email,
@@ -171,10 +163,12 @@ export class ClientService {
     if (!session || session.expiresAt.getTime() <= Date.now()) return null;
     // Touch at most once an hour to keep reads cheap.
     if (Date.now() - session.lastUsedAt.getTime() > 60 * MINUTE_MS) {
-      await this.prisma.clientSession.update({
+      const touched = await this.prisma.clientSession.updateMany({
         where: { id: session.id },
         data: { lastUsedAt: new Date() },
       });
+      // Sign-out can delete the session between the read and the hourly touch.
+      if (!touched.count || session.expiresAt.getTime() <= Date.now()) return null;
     }
     return {
       personId: session.personId,
@@ -205,17 +199,31 @@ export class ClientService {
   }
 
   async updateMe(auth: ClientAuth, input: UpdatePersonInput): Promise<PersonResponse> {
-    return this.toPerson(
-      await this.prisma.person.update({
+    const { birthday } = input;
+    const person = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.person.update({
         where: { id: auth.personId },
         data: {
           ...(input.locale ? { locale: input.locale } : {}),
           ...(input.receiveVisitSummary !== undefined
             ? { receiveVisitSummary: input.receiveVisitSummary }
             : {}),
+          ...(birthday !== undefined ? { birthday } : {}),
         },
-      }),
-    );
+      });
+      if (birthday !== undefined) {
+        // "Mój dzień urodzin": the salons keep the birthday on their own card of the client, so
+        // the client's date goes to every card with this email (erased cards stay empty). The
+        // version moves on, so a salon's form opened before this is asked to reload;
+        // `updated_at` stays: it tells which card's name and phone are the latest (`contact`).
+        await tx.$executeRaw`
+          UPDATE customer SET birthday = ${birthday}, version = version + 1
+          WHERE email = ${auth.email} AND anonymized_at IS NULL
+            AND birthday IS DISTINCT FROM ${birthday}`;
+      }
+      return saved;
+    });
+    return this.toPerson(person);
   }
 
   // ── Visits ────────────────────────────────────────────
@@ -225,13 +233,13 @@ export class ClientService {
     query: ListClientAppointmentsInput,
   ): Promise<{ items: ClientAppointmentResponse[] }> {
     const now = new Date();
-    const mine = await this.mineWhere(auth);
+    const mine = this.mineWhere(auth);
     const items =
       query.scope === 'upcoming'
         ? await this.prisma.appointment.findMany({
             where: { ...mine, status: 'confirmed', endAt: { gt: now } },
             include,
-            orderBy: { startAt: 'asc' },
+            orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
           })
         : await this.prisma.appointment.findMany({
             where: {
@@ -240,7 +248,7 @@ export class ClientService {
               NOT: { status: 'confirmed', endAt: { gt: now } },
             },
             include,
-            orderBy: { startAt: 'desc' },
+            orderBy: [{ startAt: 'desc' }, { id: 'desc' }],
             take: PAST_LIMIT,
           });
     const [coupons, toRate] = await Promise.all([
@@ -258,7 +266,7 @@ export class ClientService {
    * cancelled visits left out), per currency.
    */
   async summary(auth: ClientAuth): Promise<ClientVisitSummaryResponse> {
-    const mine = await this.mineWhere(auth);
+    const mine = this.mineWhere(auth);
     const [done, paid] = await Promise.all([
       this.prisma.appointment.groupBy({
         by: ['locationId'],
@@ -313,6 +321,48 @@ export class ClientService {
       ...(a.status === 'confirmed' && !a.reservedBonusGrosze && a.startAt.getTime() > Date.now()
         ? { availableBonusGrosze: await this.ledger.availableForVisit(this.prisma, a) }
         : {}),
+      ...(a.status === 'completed' && a.paidAt ? { payment: await this.payment(auth, a) } : {}),
+    };
+  }
+
+  /** "Wallet": what bonuses and my vouchers paid for the visit, and what came back as bonuses. */
+  private async payment(
+    auth: ClientAuth,
+    a: LoadedAppointment,
+  ): Promise<NonNullable<ClientAppointmentResponse['payment']>> {
+    const [earned, uses] = await Promise.all([
+      this.prisma.loyaltyTransaction.aggregate({
+        where: { appointmentId: a.id, type: 'earn', reversedBy: null },
+        _sum: { points: true },
+      }),
+      this.prisma.giftVoucherUse.findMany({
+        where: { appointmentId: a.id, undoneAt: null },
+        select: {
+          voucherId: true,
+          amountGrosze: true,
+          voucher: { select: { balanceGrosze: true, personId: true } },
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
+    const vouchers = new Map<string, { amountGrosze: number; balanceGrosze: number }>();
+    let otherVouchersGrosze = 0;
+    for (const use of uses) {
+      if (use.voucher.personId !== auth.personId) {
+        otherVouchersGrosze += use.amountGrosze;
+        continue;
+      }
+      const before = vouchers.get(use.voucherId)?.amountGrosze ?? 0;
+      vouchers.set(use.voucherId, {
+        amountGrosze: before + use.amountGrosze,
+        balanceGrosze: use.voucher.balanceGrosze,
+      });
+    }
+    return {
+      bonusGrosze: a.bonusServiceGrosze + a.bonusProductGrosze,
+      earnedBonusGrosze: earned._sum.points ?? 0,
+      vouchers: [...vouchers].map(([id, sums]) => ({ id, ...sums })),
+      ...(otherVouchersGrosze ? { otherVouchersGrosze } : {}),
     };
   }
 
@@ -331,6 +381,15 @@ export class ClientService {
       });
       if (!changed.count) throw tooLate();
       await this.ledger.reserve(tx, visit, amount);
+    });
+    return this.get(auth, id);
+  }
+
+  async usePromo(auth: ClientAuth, id: string, input: PromoRequest) {
+    const visit = await this.changeable(auth, id);
+    await this.prisma.$transaction(async (tx) => {
+      const price = await applyPromo(tx, visit, input);
+      if (price) await this.ledger.repriceReservation(tx, visit, price);
     });
     return this.get(auth, id);
   }
@@ -413,7 +472,6 @@ export class ClientService {
 
   // ── Helpers ───────────────────────────────────────────
 
-  /** Appointments of salon customer cards with the person's confirmed email. */
   /** Task 80j: the example photos of one of my visits ("Pokaż, co chcesz"). */
   async photos(auth: ClientAuth, id: string): Promise<VisitPhotoListResponse> {
     return this.visitPhotos.listForVisit(await this.mine(auth, id));
@@ -424,12 +482,9 @@ export class ClientService {
     await this.visitPhotos.removeFromVisit(await this.mine(auth, id), photoId);
   }
 
-  private async mineWhere(auth: ClientAuth): Promise<Prisma.AppointmentWhereInput> {
-    const customers = await this.prisma.customer.findMany({
-      where: { email: auth.email },
-      select: { id: true },
-    });
-    return { customerId: { in: customers.map((c) => c.id) } };
+  /** Check the live card in the appointment query itself, so erasure cannot leave stale IDs. */
+  private mineWhere(auth: ClientAuth): Prisma.AppointmentWhereInput {
+    return { customer: { email: auth.email, anonymizedAt: null } };
   }
 
   /** Task Q3: one of my visits for "Produkty do odbioru" in the client app (else 404). */
@@ -440,7 +495,7 @@ export class ClientService {
   /** Someone else's appointment looks exactly like a missing one. */
   private async mine(auth: ClientAuth, id: string): Promise<LoadedAppointment> {
     const appointment = await this.prisma.appointment.findFirst({
-      where: { id, ...(await this.mineWhere(auth)), status: { in: VISIBLE } },
+      where: { id, ...this.mineWhere(auth), status: { in: VISIBLE } },
       include,
     });
     if (!appointment) throw notFound('Appointment');
@@ -465,7 +520,6 @@ export class ClientService {
       canRate,
       reservedBonusGrosze: a.reservedBonusGrosze,
       paidBonusGrosze: a.bonusServiceGrosze + a.bonusProductGrosze,
-      discountGrosze: a.discountGrosze,
       coupons: coupons.map((c) => ({
         id: c.id,
         code: c.code,
@@ -488,6 +542,7 @@ export class ClientService {
       email: person.email,
       locale: person.locale,
       receiveVisitSummary: person.receiveVisitSummary,
+      birthday: person.birthday,
     };
   }
 
@@ -503,6 +558,8 @@ function couponVisit(a: LoadedAppointment) {
     serviceId: a.serviceId,
     customerId: a.customerId,
     priceGrosze: a.priceGrosze,
+    promoDiscountGrosze: a.promoDiscountGrosze,
+    replacedHappyHourPercent: a.replacedHappyHourPercent,
     tierDiscountGrosze: a.tierDiscountGrosze,
     tierName: a.tierName,
     tierDiscountPercent: a.tierDiscountPercent,

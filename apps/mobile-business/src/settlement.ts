@@ -1,7 +1,7 @@
 import { ApiError, type FiscalReport, type Locale, type Shift } from './api';
 import { fill, type Dictionary } from './i18n';
 import { pluralForm } from './plural';
-import { parseCash } from './tillClose';
+import { parseTillAmount } from './tillCheck';
 
 export function quantity(n: number, locale: Locale, t: Dictionary, mark = false) {
   const w = t.accounting;
@@ -21,11 +21,11 @@ export function fiscalReport(
   services: string,
   products: string,
 ): FiscalReport | null {
-  const totalGrosze = parseCash(total);
+  const totalGrosze = parseTillAmount(total);
   if (totalGrosze === null) return null;
   if (!split) return { totalGrosze };
-  const servicesGrosze = parseCash(services);
-  const productsGrosze = parseCash(products);
+  const servicesGrosze = parseTillAmount(services);
+  const productsGrosze = parseTillAmount(products);
   if (
     servicesGrosze === null ||
     productsGrosze === null ||
@@ -40,9 +40,13 @@ export function settlementFailure(error: unknown, reading: boolean) {
   if (reading || !(error instanceof ApiError)) return 'refresh';
   if (
     error.status === 409 &&
-    ['VOUCHER_BALANCE', 'VOUCHER_EXPIRED', 'VOUCHER_CANCELLED'].includes(error.code ?? '')
+    ['VOUCHER_BALANCE', 'VOUCHER_BALANCE_CHANGED', 'VOUCHER_EXPIRED', 'VOUCHER_CANCELLED'].includes(
+      error.code ?? '',
+    )
   )
     return 'voucher';
+  // The first tap went through with other details: only a fresh read tells with which.
+  if (error.code === 'IDEMPOTENCY_KEY_REUSED') return 'refresh';
   if (error.status === 400 || error.status === 422) {
     return error.details.some((detail) => detail.path === 'voucherCode') ? 'voucher' : 'input';
   }

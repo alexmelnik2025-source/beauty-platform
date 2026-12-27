@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 import { openBusinessMenu } from './mobile-app';
+import { pickLastDay, saveDates, setHours } from './schedule-form';
 
 const url = useAuditPreview();
 const org = '**/v1/organizations/org';
@@ -68,18 +69,18 @@ for (const width of [320, 390]) {
       await button(z.cancel).click();
       await button(s.teamOpen).click();
       await button('Anna').click();
-      await button(s.editWeek).click();
-      await field('wtorek').fill('9-17');
+      await setHours(page, 'wtorek', '09:00', '17:00');
       await button(s.saveWeek).click();
       await expect(page.getByText(pl.error.network, { exact: true })).toBeVisible();
       await button(s.saveWeek).click();
       await expect(page.getByText(s.weekSaved, { exact: true })).toBeVisible();
       expect(puts).toBe(1);
-      await button(s.add).click();
+      await button(s.absence).click();
+      await pickLastDay(page);
       await field(s.note).fill('Urlop');
-      await button(s.save).click();
+      await saveDates(page).click();
       await expect(field(s.note)).toHaveAttribute('aria-invalid', 'true');
-      await expect(button(s.save)).toBeEnabled();
+      await expect(saveDates(page)).toBeEnabled();
     });
   });
 }

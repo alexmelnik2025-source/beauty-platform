@@ -494,10 +494,7 @@ export function renderPointsExpiringEmail(
   input: { salonName: string; points: number; expiresAt: Date; timeZone: string },
 ): { subject: string; text: string } {
   const [subject, body] = BONUS_EXPIRING[locale];
-  const amount = new Intl.NumberFormat(LOCALE_TAGS[locale], {
-    style: 'currency',
-    currency: 'PLN',
-  }).format(input.points / 100);
+  const amount = formatPrice(input.points, 'PLN', locale);
   const date = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
     timeZone: input.timeZone,
     day: 'numeric',

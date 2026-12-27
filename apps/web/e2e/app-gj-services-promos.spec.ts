@@ -79,7 +79,7 @@ for (const locale of ['pl', 'en'] as const) {
       await expect(page.getByText(t.products.title, { exact: true })).toHaveCount(0);
       await button(page, u.addService).click();
       await field(page, u.name).fill(name);
-      const price = field(page, fill(u.price, { currency: 'PLN' }));
+      const price = field(page, fill(u.price, { currency: 'zł' }));
       const duration = field(page, u.duration);
       const save = button(page, u.save);
       await price.fill('3,456');
