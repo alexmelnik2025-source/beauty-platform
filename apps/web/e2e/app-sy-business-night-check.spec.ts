@@ -87,10 +87,7 @@ for (const locale of ['pl', 'ru'] as const)
         const button = (name: string) => page.getByRole('button', { name, exact: true });
         const tab = (name: string) => page.getByRole('tab', { name, exact: true });
         await page.getByTestId('calendar-summary-action').click();
-        const summary = button(t.day.summary);
-        await expect(summary).toHaveAttribute('aria-expanded', 'false');
-        await expectAuditTextFits(summary);
-        await expectAuditTextFits(page.getByRole('group', { name: t.day.visits + ' (1)' }));
+        await expectAuditTextFits(page.getByTestId('day-summary-screen'));
         await page.getByTestId('day-summary-back').click();
         const dateButton = page.getByTestId('calendar-date');
         await expect(page.getByTestId('day-' + date)).toHaveAttribute('aria-pressed', 'true');

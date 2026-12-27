@@ -443,7 +443,7 @@ export interface paths {
         get?: never;
         /**
          * Set a staff member's access level, category and personal exceptions (owner, manager)
-         * @description Access level: specialist, specialist_pro (with the sections switched on in `overrides`) or reception. A manager — for the people of their own locations. Takes effect on the staff member’s next request, without signing in again.
+         * @description Access level: specialist, specialist_pro (with the sections switched on in `overrides`) or reception. A manager — for the people of their own locations. Only the owner may change `sellVouchers` (403); left out, it stays as it was. Takes effect on the staff member’s next request, without signing in again.
          */
         put: operations["PermissionsController_setMemberPermissions"];
         post?: never;
@@ -3816,15 +3816,72 @@ export interface paths {
         };
         /**
          * My gift vouchers in all salons
-         * @description Vouchers added by code and those that paid for one of my visits. Payments for other people show only the date and the amount.
+         * @description Vouchers added by code and those that paid for one of my visits. Payments for other people show only the date and the amount. `orders` are the vouchers I ordered in the app and have not paid for yet: no code until then.
          */
         get: operations["ClientVouchersController_list"];
         put?: never;
         /**
          * Add a gift voucher to my account by its code
-         * @description Adding my own voucher again changes nothing. 404 for an unknown code and, just the same, for a voucher in another account. The salon still takes the code from anyone. At most 10 tries an hour for an account; tries also count to the 20 checks an hour from one address of "Sprawdź bon" (429 RATE_LIMITED).
+         * @description Adding my own voucher again changes nothing. 404 for an unknown code and, just the same, for a voucher in another account; only a voucher bought in the app as a gift moves from its buyer, once. The salon still takes the code from anyone. At most 10 tries an hour for an account; tries also count to the 20 checks an hour from one address of "Sprawdź bon" (429 RATE_LIMITED).
          */
         post: operations["ClientVouchersController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/gift-voucher-salons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Salons I know (visited or favourite) that sell gift vouchers */
+        get: operations["ClientVoucherOrdersController_salons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/gift-voucher-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Order a gift voucher to pay for at the salon
+         * @description The voucher and its code are made when the salon takes the money; unpaid orders are kept 14 days and are in GET client/gift-vouchers. Salon that does not sell in the app → 404; amount not offered → 400 VOUCHER_AMOUNT; no salon knows my name → 400 VOUCHER_NAME_REQUIRED (send buyerName); a fourth unpaid order in the salon → 409 VOUCHER_ORDERS_LIMIT. At most 10 an hour (429 RATE_LIMITED).
+         */
+        post: operations["ClientVoucherOrdersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/gift-voucher-orders/{orderId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel my unpaid order
+         * @description Again: nothing changes. Already paid → 409 VOUCHER_ORDER_PAID.
+         */
+        post: operations["ClientVoucherOrdersController_cancel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4909,6 +4966,272 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The salon’s gift vouchers, newest first
+         * @description Task 490. Owners and managers. With what is left on the ones still to be used.
+         */
+        get: operations["VouchersController_list"];
+        put?: never;
+        /**
+         * "Nowy bon": a gift voucher sold at the salon’s till
+         * @description Task 490. Owners, managers and staff with the right "sellVouchers". The code (8 letters and digits) is made by the server. A last day before today → 400 VOUCHER_DATE_PAST.
+         */
+        post: operations["VouchersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/export.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "CSV bonów": every gift voucher of the salon, for the accountant
+         * @description Task 494. Owners and managers. One line per voucher, oldest first — code, sold on, sold by, for whom, amount, used, left, valid until, status, note. Same file format as visits-csv.
+         */
+        get: operations["VouchersController_csv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/uses.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "CSV płatności bonami": every payment with the salon’s gift vouchers
+         * @description Task 533. Owners and managers. One line per payment, oldest first — date, time, voucher code, for whom, amount, paid for, taken by, the day it was undone (empty if not); task 543: the visit it paid for (date and time) and its specialist, empty for a payment at the till. Same file format as visits-csv.
+         */
+        get: operations["VouchersController_usesCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/code/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Sprawdź bon": a voucher by the code the client shows, with its payments
+         * @description Task 490. Everyone in the salon. Letter case, spaces and dashes do not matter. Unknown code → 404.
+         */
+        get: operations["VouchersController_byCode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A gift voucher with its payments (everyone in the salon) */
+        get: operations["VouchersController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * "Zmień bon": the last day, who it is for, the note
+         * @description Task 498. Owners and managers. Not the amount. A field left out stays; null clears it. A last day before today → 400 VOUCHER_DATE_PAST; a cancelled voucher → 409 VOUCHER_CANCELLED.
+         */
+        patch: operations["VouchersController_update"];
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Zapłać bonem": take a payment from what is left
+         * @description Task 490. Everyone in the salon. In one step, so two payments at the same moment never use more than is left. Cancelled → 409 VOUCHER_CANCELLED; past its last day → 409 VOUCHER_EXPIRED; more than is left → 409 VOUCHER_BALANCE. Task 540: with `appointmentId` the payment belongs to that visit (one the member may see, else 404).
+         */
+        post: operations["VouchersController_redeem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/uses/{useId}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Cofnij płatność": undo a payment with the voucher noted by mistake
+         * @description Task 530. Owners and managers. What the payment took goes back to the voucher; the payment stays in the list, marked as undone. Undoing it again changes nothing. A cancelled voucher → 409 VOUCHER_CANCELLED.
+         */
+        post: operations["VouchersController_undoUse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a gift voucher (sold by mistake, money returned)
+         * @description Task 490. Owners and managers. It cannot be used afterwards; its payments stay.
+         */
+        post: operations["VouchersController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-voucher-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Sell in the app": the switch and the amounts clients are offered */
+        get: operations["VoucherOrdersController_settings"];
+        /**
+         * Change "Sell in the app" (owner)
+         * @description Switching it off only stops new orders; the ones already waiting can still be paid. Amounts are whole units of the currency; a button may be outside the limits of a typed amount.
+         */
+        put: operations["VoucherOrdersController_saveSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-voucher-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gift vouchers ordered in the app that wait for payment
+         * @description Owners, managers and staff with the right "sellVouchers". No code: the voucher does not exist until it is paid for.
+         */
+        get: operations["VoucherOrdersController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-voucher-orders/{orderId}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The client paid for the ordered voucher
+         * @description Makes the voucher (a usual sale at the till, in the day of the payment) and puts it into the buyer’s account; they get a push. Once: a second payment → 409 VOUCHER_ORDER_PAID, cancelled by the client → 409 VOUCHER_ORDER_CANCELLED, not paid in 14 days → 409 VOUCHER_ORDER_EXPIRED.
+         */
+        post: operations["VoucherOrdersController_pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/gift-voucher-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payments with gift vouchers for the visit (whoever sees the visit)
+         * @description Task 540. Oldest first, undone ones included (marked); the total leaves them out. A payment belongs to a visit when "Zapłać bonem" was given its appointmentId.
+         */
+        get: operations["VisitVouchersController_visitPayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/locations/{slug}/gift-vouchers/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Sprawdź bon": what is left on a gift voucher, by its code
+         * @description Task 536. Letter case, spaces and dashes do not matter. Unknown code or salon → 404. At most 20 checks an hour from one address (429 RATE_LIMITED).
+         */
+        get: operations["PublicVouchersController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/push-subscriptions/public-key": {
         parameters: {
             query?: never;
@@ -5044,6 +5367,26 @@ export interface paths {
          * @description Owners only (403 otherwise): VAT and purchase costs. The same visits, sales, shop orders and commissions as day-summary.
          */
         get: operations["ReportsController_dayNet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/day-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A salon-local day by specialist, with the products sold without one
+         * @description The money of day-summary and day-net, each amount exactly once. Managers get no VAT, purchase costs or net; a specialist only their own day, with "own earnings" allowed.
+         */
+        get: operations["ReportsController_dayReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5383,211 +5726,6 @@ export interface paths {
          * @description Field names only, never their values. Visits have their own history.
          */
         get: operations["AuditLogController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The salon’s gift vouchers, newest first
-         * @description Task 490. Owners and managers. With what is left on the ones still to be used.
-         */
-        get: operations["VouchersController_list"];
-        put?: never;
-        /**
-         * "Nowy bon": a gift voucher sold at the salon’s till
-         * @description Task 490. Owners and managers. The code (8 letters and digits) is made by the server. A last day before today → 400 VOUCHER_DATE_PAST.
-         */
-        post: operations["VouchersController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/export.csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * "CSV bonów": every gift voucher of the salon, for the accountant
-         * @description Task 494. Owners and managers. One line per voucher, oldest first — code, sold on, sold by, for whom, amount, used, left, valid until, status, note. Same file format as visits-csv.
-         */
-        get: operations["VouchersController_csv"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/uses.csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * "CSV płatności bonami": every payment with the salon’s gift vouchers
-         * @description Task 533. Owners and managers. One line per payment, oldest first — date, time, voucher code, for whom, amount, paid for, taken by, the day it was undone (empty if not); task 543: the visit it paid for (date and time) and its specialist, empty for a payment at the till. Same file format as visits-csv.
-         */
-        get: operations["VouchersController_usesCsv"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/code/{code}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * "Sprawdź bon": a voucher by the code the client shows, with its payments
-         * @description Task 490. Everyone in the salon. Letter case, spaces and dashes do not matter. Unknown code → 404.
-         */
-        get: operations["VouchersController_byCode"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A gift voucher with its payments (everyone in the salon) */
-        get: operations["VouchersController_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * "Zmień bon": the last day, who it is for, the note
-         * @description Task 498. Owners and managers. Not the amount. A field left out stays; null clears it. A last day before today → 400 VOUCHER_DATE_PAST; a cancelled voucher → 409 VOUCHER_CANCELLED.
-         */
-        patch: operations["VouchersController_update"];
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/redeem": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * "Zapłać bonem": take a payment from what is left
-         * @description Task 490. Everyone in the salon. In one step, so two payments at the same moment never use more than is left. Cancelled → 409 VOUCHER_CANCELLED; past its last day → 409 VOUCHER_EXPIRED; more than is left → 409 VOUCHER_BALANCE. Task 540: with `appointmentId` the payment belongs to that visit (one the member may see, else 404).
-         */
-        post: operations["VouchersController_redeem"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/uses/{useId}/undo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * "Cofnij płatność": undo a payment with the voucher noted by mistake
-         * @description Task 530. Owners and managers. What the payment took goes back to the voucher; the payment stays in the list, marked as undone. Undoing it again changes nothing. A cancelled voucher → 409 VOUCHER_CANCELLED.
-         */
-        post: operations["VouchersController_undoUse"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Cancel a gift voucher (sold by mistake, money returned)
-         * @description Task 490. Owners and managers. It cannot be used afterwards; its payments stay.
-         */
-        post: operations["VouchersController_cancel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/gift-voucher-payments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Payments with gift vouchers for the visit (whoever sees the visit)
-         * @description Task 540. Oldest first, undone ones included (marked); the total leaves them out. A payment belongs to a visit when "Zapłać bonem" was given its appointmentId.
-         */
-        get: operations["VisitVouchersController_visitPayments"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/public/locations/{slug}/gift-vouchers/{code}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * "Sprawdź bon": what is left on a gift voucher, by its code
-         * @description Task 536. Letter case, spaces and dashes do not matter. Unknown code or salon → 404. At most 20 checks an hour from one address (429 RATE_LIMITED).
-         */
-        get: operations["PublicVouchersController_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7086,12 +7224,34 @@ export interface components {
                 soldDate: string;
                 /** @enum {string} */
                 status: "active" | "used" | "expired" | "cancelled";
+                gift: {
+                    to: string;
+                    message: string | null;
+                    from: string | null;
+                } | null;
                 payments: {
                     date: string;
                     amountGrosze: number;
                     /** @description Only for my own visits */
                     service: string | null;
                 }[];
+            }[];
+            /** @description Gift vouchers I ordered in the app, paid or not */
+            voucherOrders: {
+                salon: string;
+                number: number;
+                /** @description The name the salon saw */
+                name: string;
+                /** @enum {string} */
+                status: "waiting" | "paid" | "cancelled" | "expired";
+                amountGrosze: number;
+                currency: string;
+                gift: {
+                    to: string;
+                    message: string | null;
+                    from: string | null;
+                } | null;
+                orderedAt: string;
             }[];
             /** @description Task 617: salons the client marked as favorite */
             favorites: {
@@ -7460,6 +7620,16 @@ export interface components {
                 status: "active" | "used" | "expired" | "cancelled";
                 /** @description YYYY-MM-DD in the salon’s own time */
                 soldDate: string;
+                /** @description My order it was made from; null = not ordered by me */
+                orderId: string | null;
+                /** @description The card of a voucher ordered as a gift, for the buyer and whoever added it */
+                gift: {
+                    to: string;
+                    message: string | null;
+                    from: string | null;
+                } | null;
+                /** @description I bought it as a gift and nobody else has added it: send the code */
+                canGive: boolean;
                 /** @description Payments with the voucher, newest first; undone ones are left out */
                 uses: {
                     id: string;
@@ -7499,6 +7669,16 @@ export interface components {
                 status: "active" | "used" | "expired" | "cancelled";
                 /** @description YYYY-MM-DD in the salon’s own time */
                 soldDate: string;
+                /** @description My order it was made from; null = not ordered by me */
+                orderId: string | null;
+                /** @description The card of a voucher ordered as a gift, for the buyer and whoever added it */
+                gift: {
+                    to: string;
+                    message: string | null;
+                    from: string | null;
+                } | null;
+                /** @description I bought it as a gift and nobody else has added it: send the code */
+                canGive: boolean;
                 /** @description Payments with the voucher, newest first; undone ones are left out */
                 uses: {
                     id: string;
@@ -7509,6 +7689,74 @@ export interface components {
                     /** @description Only for my own visit; null = paid at the till or for someone else */
                     serviceName: string | null;
                 }[];
+            }[];
+            /** @description My orders waiting for payment, newest first */
+            orders: {
+                id: string;
+                salonName: string;
+                /** @description Say it at the till */
+                number: number;
+                /** @description To pay at the salon, in hundredths of the salon currency */
+                amountGrosze: number;
+                /** @description ISO 4217 */
+                currency: string;
+                /** @description null = for myself */
+                gift: {
+                    to: string;
+                    message: string | null;
+                    from: string | null;
+                } | null;
+                /** @enum {string} */
+                status: "waiting" | "paid" | "cancelled" | "expired";
+                /** @description YYYY-MM-DD in the salon’s own time */
+                createdDate: string;
+                /** @description Kept until this day, YYYY-MM-DD in the salon’s own time */
+                expiresDate: string;
+            }[];
+        };
+        ClientVoucherOrder: {
+            id: string;
+            salonName: string;
+            /** @description Say it at the till */
+            number: number;
+            /** @description To pay at the salon, in hundredths of the salon currency */
+            amountGrosze: number;
+            /** @description ISO 4217 */
+            currency: string;
+            /** @description null = for myself */
+            gift: {
+                to: string;
+                message: string | null;
+                from: string | null;
+            } | null;
+            /** @enum {string} */
+            status: "waiting" | "paid" | "cancelled" | "expired";
+            /** @description YYYY-MM-DD in the salon’s own time */
+            createdDate: string;
+            /** @description Kept until this day, YYYY-MM-DD in the salon’s own time */
+            expiresDate: string;
+        };
+        ClientVoucherSalonList: {
+            /** @description Only salons I visited or marked as favourite that sell gift vouchers in the app */
+            items: {
+                slug: string;
+                name: string;
+                city: string;
+                /** @description ISO 4217 */
+                currency: string;
+                /** @description true = I have been there; false = only a favourite */
+                visited: boolean;
+                /** @description Average stars; null = no reviews */
+                rating: number | null;
+                offer: {
+                    presetsGrosze: number[];
+                    /** @description The smallest amount to type, in hundredths of the salon currency */
+                    minGrosze: number;
+                    /** @description The largest amount to type, in hundredths of the salon currency */
+                    maxGrosze: number;
+                    /** @description How long the voucher may be used, from the payment */
+                    validMonths: number;
+                };
             }[];
         };
         ClientWaitlist: {
@@ -7915,6 +8163,18 @@ export interface components {
                     amountGrosze: number;
                 }[];
             }[];
+            /** @description Gift vouchers the client ordered in the app; the card of a gift is theirs alone */
+            voucherOrders: {
+                place: string;
+                number: number;
+                name: string;
+                /** @enum {string} */
+                status: "waiting" | "paid" | "cancelled" | "expired";
+                amountGrosze: number;
+                currency: string;
+                gift: boolean;
+                orderedAt: string;
+            }[];
             /** @description Shop orders at this company, by the client’s e-mail */
             orders: {
                 salon: string;
@@ -8117,6 +8377,282 @@ export interface components {
             vouchersSoldGrosze: number;
             /** @description Courier delivery collected with orders, outside revenue, in hundredths of the salon currency */
             deliveryFeesGrosze: number;
+        };
+        DayReport: {
+            date: string;
+            currency: string;
+            /** @enum {string} */
+            scope: "location" | "own";
+            /** @description Specialists settle their day themselves */
+            settles: boolean;
+            /** @description Different people served that day; a visit without a client card counts on its own */
+            clients: number;
+            /** @description Visits that took place, paid or not */
+            services: number;
+            /** @description Services after discounts + products; no tips, vouchers sold or delivery, in hundredths of the salon currency */
+            revenueGrosze: number;
+            /** @description Only those used, most money first; they add up to the revenue */
+            payments: {
+                method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
+                /** @description Amount, in hundredths of the salon currency */
+                amountGrosze: number;
+            }[];
+            /** @description Services in the revenue, in hundredths of the salon currency */
+            servicesGrosze: number;
+            /** @description Products in the revenue, in hundredths of the salon currency */
+            productsGrosze: number;
+            /** @description The specialists' part, with the month's top-ups, in hundredths of the salon currency */
+            commissionGrosze: number;
+            staff: {
+                /** @description Services after discounts + products credited here, however they were paid, in hundredths of the salon currency */
+                revenueGrosze: number;
+                /** @description Only those used, most money first; they add up to the revenue */
+                payments: {
+                    method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
+                    /** @description Amount, in hundredths of the salon currency */
+                    amountGrosze: number;
+                }[];
+                /** @description Owners only: VAT of the revenue, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                vatGrosze: number | null;
+                /** @description Owners only: purchase cost of the products, where known, in hundredths of the salon currency */
+                purchaseCostGrosze: number | null;
+                /** @description Owners only: pieces sold without a known purchase price */
+                productsWithoutCost: number | null;
+                /** @description Owners only: what stays with the salon, in hundredths of the salon currency */
+                netGrosze: number | null;
+                id: string;
+                name: string;
+                clients: number;
+                services: number;
+                /** @description Services + products + top-up; no tips, in hundredths of the salon currency */
+                commissionGrosze: number;
+                /** @description From services, without the top-up, in hundredths of the salon currency */
+                serviceCommissionGrosze: number;
+                /** @description null = none set, or paid by steps */
+                servicePercent: number | null;
+                /**
+                 * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                 * @enum {string}
+                 */
+                serviceBase?: "net" | "mixed";
+                /** @description From products, in hundredths of the salon currency */
+                productCommissionGrosze: number;
+                productPercent: number | null;
+                /**
+                 * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                 * @enum {string}
+                 */
+                productBase?: "net" | "mixed";
+                /** @description The month's top-up; 0 = none that day, in hundredths of the salon currency */
+                monthTopUpGrosze: number;
+                /** @description Tips, outside the revenue, in hundredths of the salon currency */
+                tipsGrosze: number;
+                /** @description Commission + the tips still to be handed over, in hundredths of the salon currency */
+                payoutGrosze: number;
+                /** @description null = specialists do not settle, or there is nothing to settle */
+                settled: boolean | null;
+                /** @description Salon time */
+                settledAt: string | null;
+                /** @description Oldest first; the paid ones add up to the revenue */
+                rows: {
+                    id: string;
+                    /** @description The visit to open; null = there is none to open */
+                    visitId: string | null;
+                    /** @enum {string} */
+                    source: "visit" | "pickup" | "courier" | "counter";
+                    /** @description Salon time */
+                    time: string;
+                    customer: string | null;
+                    items: {
+                        name: string;
+                        quantity: number;
+                    }[];
+                    /** @description What it brought here; of an unpaid visit what is still due, in hundredths of the salon currency */
+                    amountGrosze: number;
+                    methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
+                    /** @description What the staff noted about the payment of their visit */
+                    note: string | null;
+                    /** @description false = the visit is over and not paid: it is in no amount */
+                    paid: boolean;
+                }[];
+            }[];
+            /** @description Products sold without a specialist; null = none, or a specialist asks */
+            sale: {
+                /** @description Services after discounts + products credited here, however they were paid, in hundredths of the salon currency */
+                revenueGrosze: number;
+                /** @description Only those used, most money first; they add up to the revenue */
+                payments: {
+                    method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
+                    /** @description Amount, in hundredths of the salon currency */
+                    amountGrosze: number;
+                }[];
+                /** @description Owners only: VAT of the revenue, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                vatGrosze: number | null;
+                /** @description Owners only: purchase cost of the products, where known, in hundredths of the salon currency */
+                purchaseCostGrosze: number | null;
+                /** @description Owners only: pieces sold without a known purchase price */
+                productsWithoutCost: number | null;
+                /** @description Owners only: what stays with the salon, in hundredths of the salon currency */
+                netGrosze: number | null;
+                /** @description Pieces */
+                quantity: number;
+                rows: {
+                    id: string;
+                    /** @description The visit to open; null = there is none to open */
+                    visitId: string | null;
+                    /** @enum {string} */
+                    source: "visit" | "pickup" | "courier" | "counter";
+                    /** @description Salon time */
+                    time: string;
+                    customer: string | null;
+                    items: {
+                        name: string;
+                        quantity: number;
+                    }[];
+                    /** @description What it brought here; of an unpaid visit what is still due, in hundredths of the salon currency */
+                    amountGrosze: number;
+                    methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
+                    /** @description What the staff noted about the payment of their visit */
+                    note: string | null;
+                    /** @description false = the visit is over and not paid: it is in no amount */
+                    paid: boolean;
+                }[];
+            } | null;
+            /** @description Owners only */
+            net: {
+                date: string;
+                currency: string;
+                /** @description false = the owner has not set VAT: net is without it */
+                vatConfigured: boolean;
+                /** @description On this day; null = not set */
+                vatPayer: boolean | null;
+                /** @description Revenue − VAT − commissions − top-ups − purchase cost, in hundredths of the salon currency */
+                netGrosze: number;
+                /** @description Services after discounts + products; no tips, vouchers sold or delivery, in hundredths of the salon currency */
+                revenueGrosze: number;
+                /** @description Only those used, most money first; they add up to the revenue */
+                payments: {
+                    method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
+                    /** @description Amount, in hundredths of the salon currency */
+                    amountGrosze: number;
+                }[];
+                /** @description VAT of the revenue, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                vatGrosze: number | null;
+                /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                commissionGrosze: number;
+                /** @description The month's top-up; 0 = none that day, in hundredths of the salon currency */
+                monthTopUpGrosze: number;
+                /** @description Purchase cost of the products sold, where known, in hundredths of the salon currency */
+                purchaseCostGrosze: number;
+                /** @description Pieces sold without a purchase price: their cost is not in purchaseCostGrosze */
+                productsWithoutCost: number;
+                services: {
+                    /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                    grossGrosze: number;
+                    /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    vatGrosze: number | null;
+                    /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    withoutVatGrosze: number | null;
+                    /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                    commissionPercent: number | null;
+                    /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                    commissionGrosze: number;
+                    /** @description What stays with the salon, in hundredths of the salon currency */
+                    netGrosze: number;
+                    vatPercent: number | null;
+                    /**
+                     * @description The percent is counted from the price with VAT (gross) or without (net)
+                     * @enum {string}
+                     */
+                    commissionBase: "gross" | "net";
+                    /** @description The month reached a higher step for all its visits: the difference for its earlier days; services only, 0 = none, in hundredths of the salon currency */
+                    monthTopUpGrosze: number;
+                    /** @description Purchase cost of the products sold, where known, in hundredths of the salon currency */
+                    purchaseCostGrosze: number;
+                    /** @description Newest first; they add up to the amounts above */
+                    lines: {
+                        /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                        grossGrosze: number;
+                        /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                        vatGrosze: number | null;
+                        /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                        withoutVatGrosze: number | null;
+                        /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                        commissionPercent: number | null;
+                        /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                        commissionGrosze: number;
+                        /** @description What stays with the salon, in hundredths of the salon currency */
+                        netGrosze: number;
+                        id: string;
+                        name: string;
+                        quantity: number;
+                        /** @description Salon time: the start of the visit, or the hand-over of an order */
+                        time: string;
+                        /** @description null = without a specialist, a shop order too */
+                        staffName: string | null;
+                        /** @description How it was paid; empty when there was nothing to pay */
+                        methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
+                        /** @description null = not written with the sale; always null for a service */
+                        purchaseCostGrosze: number | null;
+                    }[];
+                };
+                products: {
+                    /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                    grossGrosze: number;
+                    /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    vatGrosze: number | null;
+                    /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    withoutVatGrosze: number | null;
+                    /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                    commissionPercent: number | null;
+                    /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                    commissionGrosze: number;
+                    /** @description What stays with the salon, in hundredths of the salon currency */
+                    netGrosze: number;
+                    vatPercent: number | null;
+                    /**
+                     * @description The percent is counted from the price with VAT (gross) or without (net)
+                     * @enum {string}
+                     */
+                    commissionBase: "gross" | "net";
+                    /** @description The month reached a higher step for all its visits: the difference for its earlier days; services only, 0 = none, in hundredths of the salon currency */
+                    monthTopUpGrosze: number;
+                    /** @description Purchase cost of the products sold, where known, in hundredths of the salon currency */
+                    purchaseCostGrosze: number;
+                    /** @description Newest first; they add up to the amounts above */
+                    lines: {
+                        /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                        grossGrosze: number;
+                        /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                        vatGrosze: number | null;
+                        /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                        withoutVatGrosze: number | null;
+                        /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                        commissionPercent: number | null;
+                        /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                        commissionGrosze: number;
+                        /** @description What stays with the salon, in hundredths of the salon currency */
+                        netGrosze: number;
+                        id: string;
+                        name: string;
+                        quantity: number;
+                        /** @description Salon time: the start of the visit, or the hand-over of an order */
+                        time: string;
+                        /** @description null = without a specialist, a shop order too */
+                        staffName: string | null;
+                        /** @description How it was paid; empty when there was nothing to pay */
+                        methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
+                        /** @description null = not written with the sale; always null for a service */
+                        purchaseCostGrosze: number | null;
+                    }[];
+                };
+                /** @description Tips: wholly the specialists', outside revenue, in hundredths of the salon currency */
+                tipsGrosze: number;
+                /** @description Gift vouchers sold that day, outside revenue, in hundredths of the salon currency */
+                vouchersSoldGrosze: number;
+                /** @description Courier delivery collected with orders, outside revenue, in hundredths of the salon currency */
+                deliveryFeesGrosze: number;
+            } | null;
         };
         DaySales: {
             date: string;
@@ -8401,6 +8937,52 @@ export interface components {
                 /** @description What is left on them, in hundredths of the salon currency */
                 balanceGrosze: number;
             };
+        };
+        GiftVoucherOrder: {
+            id: string;
+            /** @description What the client says at the till */
+            number: number;
+            clientName: string;
+            /** @description To take from the client, in hundredths of the salon currency */
+            amountGrosze: number;
+            /** @description true = as a gift; who it is for and the wish stay with the client */
+            gift: boolean;
+            /** @description The day it was ordered, YYYY-MM-DD in the salon’s own time */
+            date: string;
+            /** @description HH:MM in the salon’s own time */
+            time: string;
+            /** @enum {string} */
+            status: "waiting" | "paid" | "cancelled" | "expired";
+        };
+        GiftVoucherOrderList: {
+            /** @description ISO 4217 */
+            currency: string;
+            /** @description Waiting for payment, newest first */
+            orders: {
+                id: string;
+                /** @description What the client says at the till */
+                number: number;
+                clientName: string;
+                /** @description To take from the client, in hundredths of the salon currency */
+                amountGrosze: number;
+                /** @description true = as a gift; who it is for and the wish stay with the client */
+                gift: boolean;
+                /** @description The day it was ordered, YYYY-MM-DD in the salon’s own time */
+                date: string;
+                /** @description HH:MM in the salon’s own time */
+                time: string;
+                /** @enum {string} */
+                status: "waiting" | "paid" | "cancelled" | "expired";
+            }[];
+        };
+        GiftVoucherSettings: {
+            /** @description Clients can order gift vouchers in the app; off by default */
+            enabled: boolean;
+            presetsGrosze: number[];
+            /** @description The smallest amount the client may type, in hundredths of the salon currency */
+            minGrosze: number;
+            /** @description The largest amount the client may type, in hundredths of the salon currency */
+            maxGrosze: number;
         };
         GuardedClient: {
             customerId: string;
@@ -9275,6 +9857,7 @@ export interface components {
                 manageTeam?: boolean;
                 viewReports?: boolean;
                 manageSettings?: boolean;
+                sellVouchers?: boolean;
             };
             /** @description Effective: override, else category, else default */
             permissions: {
@@ -9295,6 +9878,7 @@ export interface components {
                 viewReports: boolean;
                 manageSettings: boolean;
                 frontDesk: boolean;
+                sellVouchers: boolean;
             };
             version: number;
         };
@@ -9334,6 +9918,7 @@ export interface components {
                 manageTeam?: boolean;
                 viewReports?: boolean;
                 manageSettings?: boolean;
+                sellVouchers?: boolean;
             };
             /** @description Effective: override, else category, else default */
             permissions: {
@@ -9354,6 +9939,7 @@ export interface components {
                 viewReports: boolean;
                 manageSettings: boolean;
                 frontDesk: boolean;
+                sellVouchers: boolean;
             };
             version: number;
         }[];
@@ -9551,10 +10137,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "voucher.order_new" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -9569,7 +10155,7 @@ export interface components {
                 serviceName?: string;
                 /** @description Appointment kinds; summary.morning / visits.unclosed: the one specialist */
                 staffName?: string;
-                /** @description Appointment kinds only */
+                /** @description Appointment kinds; voucher.order_new: who ordered it */
                 customerName?: string | null;
                 /**
                  * @description Appointment kinds: who made the change
@@ -9634,6 +10220,13 @@ export interface components {
                         date: string;
                         time: string;
                     } | null;
+                };
+                /** @description voucher.order_new: a gift voucher ordered in the client app, to be paid here */
+                voucherOrder?: {
+                    id: string;
+                    number: number;
+                    amountGrosze: number;
+                    currency: string;
                 };
                 /** @description appointment.awaiting_approval (AU-C9): hours the booking has waited */
                 waitingHours?: number;
@@ -9690,10 +10283,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "voucher.order_new" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -9708,7 +10301,7 @@ export interface components {
                 serviceName?: string;
                 /** @description Appointment kinds; summary.morning / visits.unclosed: the one specialist */
                 staffName?: string;
-                /** @description Appointment kinds only */
+                /** @description Appointment kinds; voucher.order_new: who ordered it */
                 customerName?: string | null;
                 /**
                  * @description Appointment kinds: who made the change
@@ -9773,6 +10366,13 @@ export interface components {
                         date: string;
                         time: string;
                     } | null;
+                };
+                /** @description voucher.order_new: a gift voucher ordered in the client app, to be paid here */
+                voucherOrder?: {
+                    id: string;
+                    number: number;
+                    amountGrosze: number;
+                    currency: string;
                 };
                 /** @description appointment.awaiting_approval (AU-C9): hours the booking has waited */
                 waitingHours?: number;
@@ -9925,6 +10525,7 @@ export interface components {
                     viewReports: boolean;
                     manageSettings: boolean;
                     frontDesk: boolean;
+                    sellVouchers: boolean;
                 };
             };
         };
@@ -10380,6 +10981,16 @@ export interface components {
             languages: ("pl" | "uk" | "ru" | "be" | "en")[];
             /** @description What the salon writes about itself */
             description: string | null;
+            /** @description Gift vouchers a client can order in the app; null = not sold there */
+            voucherOffer: {
+                presetsGrosze: number[];
+                /** @description The smallest amount to type, in hundredths of the salon currency */
+                minGrosze: number;
+                /** @description The largest amount to type, in hundredths of the salon currency */
+                maxGrosze: number;
+                /** @description How long the voucher may be used, from the payment */
+                validMonths: number;
+            } | null;
             /** @description Monday to Sunday, from the team’s regular weekly hours */
             openingHours: {
                 /** @description ISO weekday: 1 = Monday … 7 = Sunday */
@@ -13639,6 +14250,7 @@ export interface operations {
                         manageTeam?: boolean;
                         viewReports?: boolean;
                         manageSettings?: boolean;
+                        sellVouchers?: boolean;
                     };
                 };
             };
@@ -19681,6 +20293,78 @@ export interface operations {
             };
         };
     };
+    ClientVoucherOrdersController_salons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientVoucherSalonList"];
+                };
+            };
+        };
+    };
+    ClientVoucherOrdersController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    slug: string;
+                    amountGrosze: number;
+                    gift?: {
+                        to: string;
+                        message?: string | null;
+                        from?: string | null;
+                    } | null;
+                    buyerName?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientVoucherOrder"];
+                };
+            };
+        };
+    };
+    ClientVoucherOrdersController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientVoucherOrder"];
+                };
+            };
+        };
+    };
     WaitlistController_join: {
         parameters: {
             query?: never;
@@ -21665,6 +22349,403 @@ export interface operations {
             };
         };
     };
+    VouchersController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucherList"];
+                };
+            };
+        };
+    };
+    VouchersController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    amountGrosze: number;
+                    validUntil?: string | null;
+                    recipient?: string | null;
+                    note?: string | null;
+                    /** @enum {string} */
+                    paymentMethod?: "cash" | "card" | "blik" | "transfer" | "other";
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucher"];
+                };
+            };
+        };
+    };
+    VouchersController_csv: {
+        parameters: {
+            query?: {
+                locale?: "pl" | "uk" | "ru" | "en";
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    VouchersController_usesCsv: {
+        parameters: {
+            query?: {
+                locale?: "pl" | "uk" | "ru" | "en";
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    VouchersController_byCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucherDetails"];
+                };
+            };
+        };
+    };
+    VouchersController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                voucherId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucherDetails"];
+                };
+            };
+        };
+    };
+    VouchersController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                voucherId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    validUntil?: string | null;
+                    recipient?: string | null;
+                    note?: string | null;
+                    paymentMethod?: ("cash" | "card" | "blik" | "transfer" | "other") | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucher"];
+                };
+            };
+        };
+    };
+    VouchersController_redeem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                voucherId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    amountGrosze: number;
+                    note?: string;
+                    /** Format: uuid */
+                    appointmentId?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucherDetails"];
+                };
+            };
+        };
+    };
+    VouchersController_undoUse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                voucherId: string;
+                useId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucherDetails"];
+                };
+            };
+        };
+    };
+    VouchersController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                voucherId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucher"];
+                };
+            };
+        };
+    };
+    VoucherOrdersController_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucherSettings"];
+                };
+            };
+        };
+    };
+    VoucherOrdersController_saveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                    presetsGrosze: number[];
+                    minGrosze: number;
+                    maxGrosze: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucherSettings"];
+                };
+            };
+        };
+    };
+    VoucherOrdersController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucherOrderList"];
+                };
+            };
+        };
+    };
+    VoucherOrdersController_pay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    paymentMethod: "cash" | "card" | "blik";
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucherOrder"];
+                };
+            };
+        };
+    };
+    VisitVouchersController_visitPayments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitVoucherPayments"];
+                };
+            };
+        };
+    };
+    PublicVouchersController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicGiftVoucher"];
+                };
+            };
+        };
+    };
     PushController_publicKey: {
         parameters: {
             query?: never;
@@ -21886,6 +22967,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DayNet"];
+                };
+            };
+        };
+    };
+    ReportsController_dayReport: {
+        parameters: {
+            query: {
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayReport"];
                 };
             };
         };
@@ -22422,302 +23526,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditLog"];
-                };
-            };
-        };
-    };
-    VouchersController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GiftVoucherList"];
-                };
-            };
-        };
-    };
-    VouchersController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    amountGrosze: number;
-                    validUntil?: string | null;
-                    recipient?: string | null;
-                    note?: string | null;
-                    /** @enum {string} */
-                    paymentMethod?: "cash" | "card" | "blik" | "transfer" | "other";
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GiftVoucher"];
-                };
-            };
-        };
-    };
-    VouchersController_csv: {
-        parameters: {
-            query?: {
-                locale?: "pl" | "uk" | "ru" | "en";
-            };
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-        };
-    };
-    VouchersController_usesCsv: {
-        parameters: {
-            query?: {
-                locale?: "pl" | "uk" | "ru" | "en";
-            };
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-        };
-    };
-    VouchersController_byCode: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-                code: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GiftVoucherDetails"];
-                };
-            };
-        };
-    };
-    VouchersController_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-                voucherId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GiftVoucherDetails"];
-                };
-            };
-        };
-    };
-    VouchersController_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-                voucherId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    validUntil?: string | null;
-                    recipient?: string | null;
-                    note?: string | null;
-                    paymentMethod?: ("cash" | "card" | "blik" | "transfer" | "other") | null;
-                };
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GiftVoucher"];
-                };
-            };
-        };
-    };
-    VouchersController_redeem: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-                voucherId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    amountGrosze: number;
-                    note?: string;
-                    /** Format: uuid */
-                    appointmentId?: string;
-                };
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GiftVoucherDetails"];
-                };
-            };
-        };
-    };
-    VouchersController_undoUse: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-                voucherId: string;
-                useId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GiftVoucherDetails"];
-                };
-            };
-        };
-    };
-    VouchersController_cancel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-                voucherId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GiftVoucher"];
-                };
-            };
-        };
-    };
-    VisitVouchersController_visitPayments: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                locationId: string;
-                appointmentId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VisitVoucherPayments"];
-                };
-            };
-        };
-    };
-    PublicVouchersController_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-                code: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublicGiftVoucher"];
                 };
             };
         };

@@ -11,7 +11,7 @@ export const dayNetWords = {
     specialists: 'Мастерам',
     specialist: 'Мастеру',
     cost: 'Закупка',
-    productCost: 'Закупка косметики',
+    productCost: 'Закупка товаров',
     noCost: 'не указана',
     withoutCost: 'не указана для {n} шт.',
     rungUp: 'Пробито',
@@ -19,7 +19,6 @@ export const dayNetWords = {
     ofGross: '{percent} от полной цены',
     ofNet: '{percent} от цены без VAT',
     seller: 'продал {name}',
-    terminal: 'Терминал',
     other: 'Другим способом',
     tips: 'Чаевые {amount}: целиком мастерам, в выручку не входят',
     vouchers: 'Продано сертификатов на {amount}: в выручку не входят',
@@ -50,7 +49,7 @@ export const dayNetWords = {
     specialists: 'Майстрам',
     specialist: 'Майстру',
     cost: 'Закупівля',
-    productCost: 'Закупівля косметики',
+    productCost: 'Закупівля товарів',
     noCost: 'не вказана',
     withoutCost: 'не вказана для {n} шт.',
     rungUp: 'Пробито',
@@ -58,7 +57,6 @@ export const dayNetWords = {
     ofGross: '{percent} від повної ціни',
     ofNet: '{percent} від ціни без VAT',
     seller: 'продаж: {name}',
-    terminal: 'Термінал',
     other: 'Іншим способом',
     tips: 'Чайові {amount}: повністю майстрам, у виторг не входять',
     vouchers: 'Продано сертифікатів на {amount}: у виторг не входять',
@@ -90,7 +88,7 @@ export const dayNetWords = {
     specialists: 'Dla specjalistów',
     specialist: 'Dla specjalisty',
     cost: 'Zakup',
-    productCost: 'Zakup kosmetyków',
+    productCost: 'Zakup produktów',
     noCost: 'nie podano',
     withoutCost: 'nie podano dla {n} szt.',
     rungUp: 'Nabito',
@@ -98,7 +96,6 @@ export const dayNetWords = {
     ofGross: '{percent} od pełnej ceny',
     ofNet: '{percent} od ceny bez VAT',
     seller: 'sprzedaż: {name}',
-    terminal: 'Terminal',
     other: 'Inaczej',
     tips: 'Napiwki {amount}: w całości dla specjalistów, poza przychodem',
     vouchers: 'Sprzedane bony {amount}: poza przychodem',
@@ -130,7 +127,7 @@ export const dayNetWords = {
     specialists: 'To specialists',
     specialist: 'To specialist',
     cost: 'Purchase cost',
-    productCost: 'Cost of cosmetics',
+    productCost: 'Cost of products',
     noCost: 'not given',
     withoutCost: 'not given for {n} pcs',
     rungUp: 'Rung up',
@@ -138,7 +135,6 @@ export const dayNetWords = {
     ofGross: '{percent} of the full price',
     ofNet: '{percent} of the price without VAT',
     seller: 'sold by {name}',
-    terminal: 'Card terminal',
     other: 'Other',
     tips: 'Tips {amount}: all to specialists, not in revenue',
     vouchers: 'Vouchers sold {amount}: not in revenue',
@@ -175,15 +171,17 @@ export function percentOf(
 }
 
 /** How the owner's day names the ways it was paid. */
-export function methodName(
-  method: DayNet['payments'][number]['method'],
-  locale: Locale,
-  t: Dictionary,
-) {
+type Method = DayNet['payments'][number]['method'];
+const usual: Method[] = ['cash', 'card', 'blik'];
+const place = (method: Method) => usual.indexOf(method) + 1 || usual.length + 1;
+/** Cash, card and BLIK always stand in this order; the other ways keep theirs after them. */
+export const byMethod = (a: Method, b: Method) => place(a) - place(b);
+
+export function methodName(method: Method, locale: Locale, t: Dictionary) {
   const w = dayNetWords[locale];
   switch (method) {
     case 'card':
-      return w.terminal;
+      return t.visit.paymentMethods.card;
     case 'other':
       return w.other;
     case 'unknown':

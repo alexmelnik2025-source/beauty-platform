@@ -19,6 +19,7 @@ import {
 import {
   ClientApi,
   type ClientPerson,
+  type ClientVoucherOrder,
   type Locale,
   type Specialty,
   type PublicLocation,
@@ -43,6 +44,10 @@ import { HomeScreen } from './screens/HomeScreen';
 import { LanguageRow } from './LanguageRow';
 import { SignInForm } from './screens/SignInScreen';
 import { VisitsScreen } from './screens/VisitsScreen';
+import { BuyVoucher } from './screens/voucher/BuyVoucher';
+import { VoucherOrderScreen } from './screens/voucher/VoucherOrderScreen';
+import type { WalletTab } from './screens/WalletTabs';
+import type { VoucherSalon } from './voucherBuy';
 import { ProfileCatalogContext } from './screens/ProfileEmpty';
 import { rememberViewed, type RecentSalon } from './recent';
 import { recentSalonsStore, tokenStore } from './storage';
@@ -64,10 +69,18 @@ type Finder =
       bestRated?: boolean;
     }
   | { kind: 'pushVisit'; id: string }
+  | { kind: 'buyVoucher'; salon?: VoucherSalon }
+  | { kind: 'voucherOrder'; order: ClientVoucherOrder }
   | { kind: 'shop'; cardId?: string }
   | { kind: 'salon'; slug: string; name: string }
   | { kind: 'open'; slug: string; name: string; preset?: BookingPreset }
   | { kind: 'book'; salon: PublicLocation; preset?: BookingPreset };
+
+/** Screens that show the signed-in client's own things. */
+const isPrivate = (screen: Finder) =>
+  screen.kind === 'pushVisit' ||
+  screen.kind === 'voucherOrder' ||
+  (screen.kind === 'buyVoucher' && !screen.salon);
 
 const deviceLocale = pickLocale(Intl.DateTimeFormat().resolvedOptions().locale);
 
@@ -119,7 +132,13 @@ export default function App() {
   const finder = finderPath.at(-1);
   const catalog = finderPath.find((screen) => screen.kind === 'catalog');
   const [baseTab, setBaseTab] = useState<'home' | 'visits' | 'profile'>('home');
-  const [bonusRequest, setBonusRequest] = useState(0);
+  // Each request opens the wallet afresh at that tab.
+  const [wallet, setWallet] = useState<{ request: number; tab?: WalletTab }>({ request: 0 });
+  const openWallet = useCallback((tab: WalletTab) => {
+    setWallet(({ request }) => ({ request: request + 1, tab }));
+    setBaseTab('profile');
+    setFinderPath([]);
+  }, []);
   const [visitsPage, setVisitsPage] = useState<{ key: number; offerEntryId?: string }>({ key: 0 });
   useClientPush(
     api,
@@ -135,11 +154,8 @@ export default function App() {
       setFinderPath([]);
     },
     // The birthday gift: "Moje bonusy", where the salon's coupon is.
-    () => {
-      setBonusRequest((request) => request + 1);
-      setBaseTab('profile');
-      setFinderPath([]);
-    },
+    () => openWallet('bonuses'),
+    () => openWallet('vouchers'),
   );
   const resumeVisit = useRef<{ personId: string; id: string } | null>(null);
   const [visitsLogin, setVisitsLogin] = useState(false);
@@ -174,9 +190,11 @@ export default function App() {
     }
   };
   useEffect(() => {
-    if (Platform.OS !== 'android' || finder?.kind === 'book') return;
+    if (Platform.OS !== 'android' || finder?.kind === 'book' || finder?.kind === 'buyVoucher')
+      return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (finder?.kind === 'shop') closeMarket();
+      else if (finder?.kind === 'voucherOrder') openWallet('vouchers');
       else if (finder) back();
       else if (visitsLogin) {
         resumeVisit.current = null;
@@ -186,7 +204,7 @@ export default function App() {
       return true;
     });
     return () => sub.remove();
-  }, [back, baseTab, closeMarket, finder, visitsLogin]);
+  }, [back, baseTab, closeMarket, finder, openWallet, visitsLogin]);
   const openSalon = ({ slug, name }: { slug: string; name: string }) =>
     setFinderPath([...finderPath, { kind: 'salon', slug, name }]);
   const reloadVisits = () => setVisitsPage(({ key }) => ({ key: key + 1 }));
@@ -213,6 +231,11 @@ export default function App() {
     (query?: string) => setFinderPath([{ kind: 'catalog', bestRated: true, query }]),
     [],
   );
+  const openVoucherOrder = useCallback(
+    (order: ClientVoucherOrder) => setFinderPath([{ kind: 'voucherOrder', order }]),
+    [],
+  );
+  const buyVoucher = useCallback(() => setFinderPath([{ kind: 'buyVoucher' }]), []);
   const openBooking = useCallback(
     (slug: string, name: string, preset?: BookingPreset) =>
       setFinderPath([{ kind: 'open', slug, name, preset }]),
@@ -274,7 +297,7 @@ export default function App() {
   const signedIn = useCallback((person: ClientPerson) => {
     // The language the client chose last time (it is also the language of the salons' emails).
     setLocale(appLocale(person.locale));
-    setBonusRequest(0);
+    setWallet({ request: 0 });
     setVisitsLogin(false);
     const pending = resumeVisit.current;
     resumeVisit.current = null;
@@ -338,7 +361,7 @@ export default function App() {
     await api.signOut();
     resumeVisit.current = null;
     setVisitsPage({ key: 0 });
-    setFinderPath((path) => path.filter((screen) => screen.kind !== 'pushVisit'));
+    setFinderPath((path) => path.filter((screen) => !isPrivate(screen)));
     setStage({ kind: 'signIn' });
   }, [api]);
 
@@ -351,7 +374,7 @@ export default function App() {
       setVisitsLogin(true);
     }
     setVisitsPage({ key: 0 });
-    setFinderPath((path) => path.filter((screen) => screen.kind !== 'pushVisit'));
+    setFinderPath((path) => path.filter((screen) => !isPrivate(screen)));
     setStage({ kind: 'signIn' });
   }, [api, personId, pushId]);
 
@@ -389,8 +412,10 @@ export default function App() {
     if (stage.kind !== 'visits') return null;
     return (
       <VisitsScreen
-        key={section === 'profile' ? `${visitsPage.key}-${bonusRequest}` : visitsPage.key}
-        initialBonuses={section === 'profile' && bonusRequest > 0}
+        key={section === 'profile' ? `${visitsPage.key}-${wallet.request}` : visitsPage.key}
+        initialWallet={section === 'profile' ? wallet.tab : undefined}
+        onVoucherOrder={openVoucherOrder}
+        onBuyVoucher={buyVoucher}
         offerEntryId={section === 'visits' ? visitsPage.offerEntryId : undefined}
         section={section}
         onDetailChange={section === 'visits' ? setVisitDetail : undefined}
@@ -572,6 +597,30 @@ export default function App() {
               onChanged={reloadVisits}
             />
           )}
+          {finder?.kind === 'buyVoucher' ? (
+            <BuyVoucher
+              api={api}
+              t={t}
+              locale={locale}
+              salon={finder.salon}
+              signedIn={stage.kind === 'visits'}
+              onSignedIn={signedIn}
+              onSessionEnded={sessionEnded}
+              onBack={back}
+              onOrdered={openVoucherOrder}
+            />
+          ) : null}
+          {finder?.kind === 'voucherOrder' && stage.kind === 'visits' ? (
+            <VoucherOrderScreen
+              key={finder.order.id}
+              api={api}
+              t={t}
+              locale={locale}
+              order={finder.order}
+              onBack={() => openWallet('vouchers')}
+              onSessionEnded={sessionEnded}
+            />
+          ) : null}
           {finder?.kind === 'open' ? (
             <OpenBooking
               key={finder.slug}
@@ -623,11 +672,10 @@ export default function App() {
               }
               signedIn={stage.kind === 'visits'}
               onFavoriteChanged={favoriteChanged}
-              onBonuses={() => {
-                setBonusRequest((request) => request + 1);
-                setBaseTab('profile');
-                setFinderPath([]);
-              }}
+              onBonuses={() => openWallet('bonuses')}
+              onBuyVoucher={(salon) =>
+                setFinderPath([...finderPath, { kind: 'buyVoucher', salon }])
+              }
               onViewed={salonViewed}
               onOpenSalon={(s) =>
                 setFinderPath([

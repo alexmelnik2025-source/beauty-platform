@@ -69,6 +69,8 @@ import { NearbySalons } from './NearbySalons';
 import { PhotoThumbnail, StaffPortfolio } from '../SalonPhotos';
 import { SalonReviews } from './SalonReviews';
 import { VoucherCheck } from './VoucherCheck';
+import { buyWords } from './voucher/buyWords';
+import type { VoucherSalon } from '../voucherBuy';
 import { SalonMap } from '../SalonMap';
 import { hasCoordinates } from '../location';
 import { Button, Card, colors, ErrorText, Heading, Pressable, useProductSurface } from '../ui';
@@ -90,6 +92,8 @@ export function SalonScreen(props: {
   /** Signed in: the "Add to favourites" button is shown. */
   signedIn: boolean;
   onBonuses: () => void;
+  /** "Bon podarunkowy" under the services: only where the salon sells vouchers in the app. */
+  onBuyVoucher: (salon: VoucherSalon) => void;
   /** The salon was saved or removed: "Favourites" in "My visits" reloads. */
   onFavoriteChanged: () => void;
   /** Task 401: a salon from "Inne salony w pobliżu" was tapped. */
@@ -540,6 +544,26 @@ export function SalonScreen(props: {
                 onPress={() => setAllServices(true)}
               />
             )}
+            {salon.voucherOffer ? (
+              <Pressable
+                role="button"
+                accessibilityLabel={buyWords[locale].gift}
+                onPress={() =>
+                  props.onBuyVoucher({
+                    slug: salon.slug,
+                    name: salon.name,
+                    currency: salon.currency,
+                    offer: salon.voucherOffer!,
+                  })
+                }
+                style={styles.voucher}
+              >
+                <Text style={styles.voucherText}>{buyWords[locale].gift}</Text>
+                <Text aria-hidden style={styles.voucherText}>
+                  ›
+                </Text>
+              </Pressable>
+            ) : null}
           </Section>
         </View>
         <View
@@ -885,6 +909,18 @@ function Section(props: { title: string; children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  voucher: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 4,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    borderRadius: 16,
+    backgroundColor: colors.ink,
+  },
+  voucherText: { flexShrink: 1, color: colors.card, fontSize: 16, fontWeight: '700' },
   stack: { flexDirection: 'column', alignItems: 'stretch' },
   productRow: {
     flexDirection: 'row',

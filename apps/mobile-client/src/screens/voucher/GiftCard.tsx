@@ -1,0 +1,82 @@
+import type { ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import type { ClientVoucher, Locale } from '../../api';
+import { formatPrice } from '../../format';
+import { fill } from '../../i18n';
+import { colors } from '../../ui';
+import { spacedCode, voucherDay } from '../../voucherBuy';
+import { wrapText } from '../profile/text';
+import { buyWords } from './buyWords';
+
+/** The black card: a preview while buying, and the finished card with its code. */
+export function GiftCard(props: {
+  locale: Locale;
+  salonName: string;
+  amountGrosze: number | null;
+  currency: string;
+  gift?: ClientVoucher['gift'];
+  code?: string;
+  validUntil?: string | null;
+}) {
+  const { locale, gift, code, validUntil } = props;
+  const words = buyWords[locale];
+  const name = gift?.to.trim();
+  const from = gift?.from?.trim();
+  return (
+    <View style={styles.card}>
+      <Text style={styles.quiet}>{name ? fill(words.forName, { name }) : words.gift}</Text>
+      <Text style={styles.amount}>
+        {props.amountGrosze === null
+          ? '—'
+          : formatPrice(props.amountGrosze, props.currency, locale)}
+      </Text>
+      {gift?.message?.trim() ? <Text style={styles.wish}>{gift.message.trim()}</Text> : null}
+      {code ? (
+        <>
+          <View style={styles.cut} />
+          <Text selectable style={styles.code}>
+            {spacedCode(code)}
+          </Text>
+        </>
+      ) : null}
+      <Text style={gift || code ? styles.quiet : styles.salon}>
+        {[
+          props.salonName,
+          code
+            ? validUntil && fill(words.until, { date: voucherDay(validUntil, locale) })
+            : from && fill(words.fromName, { name: from }),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </Text>
+    </View>
+  );
+}
+
+/** The white dashed card of a voucher that is not paid for yet. */
+export function WaitingCard(props: { children: ReactNode; centered?: boolean }) {
+  return (
+    <View style={[styles.waiting, props.centered && { alignItems: 'center' }]}>
+      {props.children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { backgroundColor: colors.ink, borderRadius: 18, padding: 18, gap: 10 },
+  quiet: { ...wrapText, color: colors.silverBorder, fontSize: 14 },
+  amount: { ...wrapText, color: colors.card, fontSize: 36, fontWeight: '800' },
+  wish: { ...wrapText, color: colors.card, fontSize: 15 },
+  salon: { ...wrapText, color: colors.card, fontSize: 15, fontWeight: '700' },
+  cut: { borderTopWidth: 1, borderStyle: 'dashed', borderColor: colors.muted, marginVertical: 4 },
+  code: { ...wrapText, color: colors.card, fontSize: 24, fontWeight: '700', letterSpacing: 2 },
+  waiting: {
+    backgroundColor: colors.card,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.ink,
+    borderRadius: 18,
+    padding: 18,
+    gap: 6,
+  },
+});

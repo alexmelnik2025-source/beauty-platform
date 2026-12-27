@@ -3,6 +3,7 @@ import { portfolioSchema } from './profile-photos.schemas';
 import { z } from 'zod';
 import { languageSchema, specialtySchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
+import { voucherOfferSchema } from '../vouchers/voucher-orders.schemas';
 
 const interval = z.strictObject({
   /** Local wall-clock time, HH:MM. */
@@ -36,6 +37,9 @@ export const publicLocationSchema = responseSchema(
         .array(languageSchema)
         .describe('Languages the salon speaks with clients, in the salon’s order'),
       description: z.string().nullable().describe('What the salon writes about itself'),
+      voucherOffer: voucherOfferSchema
+        .nullable()
+        .describe('Gift vouchers a client can order in the app; null = not sold there'),
       openingHours: z
         .array(openingDaySchema)
         .describe('Monday to Sunday, from the team’s regular weekly hours'),

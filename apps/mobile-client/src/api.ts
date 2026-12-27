@@ -85,6 +85,8 @@ export type PlacedMarketOrder = components['schemas']['PlacedMarketOrder'];
 /** "Portfel": a gift voucher in the client's account. */
 export type ClientVoucherAdded = components['schemas']['ClientVoucherAdded'];
 export type ClientVoucher = components['schemas']['ClientVoucherList']['items'][number];
+/** A gift voucher ordered in the app, to be paid for at the salon. */
+export type ClientVoucherOrder = components['schemas']['ClientVoucherOrder'];
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 export type ShippingAddress = {
   name: string;
@@ -659,6 +661,37 @@ export class ClientApi {
     return this.authed<components['schemas']['ClientVoucherList']>(
       'GET',
       '/v1/client/gift-vouchers',
+    );
+  }
+
+  /** Salons the client knows (visited or favourite) that sell gift vouchers in the app. */
+  voucherSalons() {
+    return this.authed<components['schemas']['ClientVoucherSalonList']>(
+      'GET',
+      '/v1/client/gift-voucher-salons',
+    );
+  }
+
+  /** Orders a voucher to pay for at the salon. One key per order: a repeat does not make a second. */
+  orderVoucher(
+    input: {
+      slug: string;
+      amountGrosze: number;
+      gift: { to: string; message: string | null; from: string | null } | null;
+      buyerName?: string;
+    },
+    key: string,
+  ) {
+    return this.authed<ClientVoucherOrder>('POST', '/v1/client/gift-voucher-orders', input, {
+      'idempotency-key': key,
+    });
+  }
+
+  /** Cancels an unpaid order; again → the same answer. */
+  cancelVoucherOrder(id: string) {
+    return this.authed<ClientVoucherOrder>(
+      'POST',
+      `/v1/client/gift-voucher-orders/${encodeURIComponent(id)}/cancel`,
     );
   }
 

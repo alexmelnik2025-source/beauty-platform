@@ -48,7 +48,7 @@ test('loads the till alongside the shift and switches staff without rereading th
   });
   await page.goto(preview());
   await page.getByTestId('calendar-summary-action').click();
-  const open = button(t.accounting.till + ' · 22.12');
+  const open = button(t.day.tillClose);
   await expect(open).toBeVisible();
   tills = 0;
   await open.click();

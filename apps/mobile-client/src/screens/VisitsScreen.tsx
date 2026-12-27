@@ -18,6 +18,7 @@ import {
 } from 'react';
 import {
   AccessibilityInfo,
+  AppState,
   BackHandler,
   FlatList,
   Platform,
@@ -34,6 +35,7 @@ import {
   type ClientPerson,
   type ClientVisitSummary,
   type ClientVoucher,
+  type ClientVoucherOrder,
   type ClientWaitlistEntry,
   type FavoriteSalon,
   type Locale,
@@ -52,7 +54,7 @@ import { withNetworkTimeout } from '../withNetworkTimeout';
 import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } from '../ui';
 import { BonusesView } from './BonusesView';
 import { VouchersView } from './VouchersView';
-import { WalletTabs } from './WalletTabs';
+import { WalletTabs, type WalletTab } from './WalletTabs';
 import { walletWords } from './walletWords';
 import { profileWords } from './profile/words';
 import { FavoritesView, registerFavoriteSession, removeEntry } from './FavoritesView';
@@ -76,7 +78,7 @@ type TabData =
   | { tab: 'past'; items: ClientAppointment[]; summary: ClientVisitSummary }
   | { tab: 'orders'; items: ShippingOrder[] }
   | { tab: 'bonuses'; items: ClientLoyaltyCard[] }
-  | { tab: 'vouchers'; items: ClientVoucher[] }
+  | { tab: 'vouchers'; items: ClientVoucher[]; orders?: ClientVoucherOrder[] }
   | { tab: 'favorites'; items: FavoriteSalon[] };
 
 type Removal = { tab: 'upcoming' | 'favorites'; id: string };
@@ -150,7 +152,7 @@ async function loadTab(
 ): Promise<TabData> {
   if (tab === 'orders') return { tab, items: (await api.shippingOrders()).orders };
   if (tab === 'bonuses') return { tab, items: (await api.loyalty()).items };
-  if (tab === 'vouchers') return { tab, items: (await api.vouchers()).items };
+  if (tab === 'vouchers') return { tab, ...(await api.vouchers()) };
   if (tab === 'favorites') return { tab, items: (await api.favorites()).items };
   if (tab === 'past') {
     const [visits, summary] = await Promise.all([past(), api.visitSummary()]);
@@ -257,7 +259,10 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   /** Grows when a salon is saved or removed elsewhere (its page): "Favourites" reloads. */
   favoritesVersion: number;
   section: 'visits' | 'profile';
-  initialBonuses?: boolean;
+  /** Opens the wallet at this tab instead of the profile. */
+  initialWallet?: WalletTab;
+  onVoucherOrder: (order: ClientVoucherOrder) => void;
+  onBuyVoucher: () => void;
   visible?: boolean;
   offerEntryId?: string;
   onDetailChange?: (open: boolean) => void;
@@ -278,8 +283,8 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     if (!profile) return registerFavoriteSession(api, onSessionEnded);
   }, [api, profile, onSessionEnded]);
   const [previousSection, setPreviousSection] = useState(section);
-  const [tab, setTab] = useState<Tab>(profile ? 'bonuses' : 'upcoming');
-  const [profileOverview, setProfileOverview] = useState(profile && !props.initialBonuses);
+  const [tab, setTab] = useState<Tab>(profile ? (props.initialWallet ?? 'bonuses') : 'upcoming');
+  const [profileOverview, setProfileOverview] = useState(profile && !props.initialWallet);
   const [data, setData] = useState<TabData | null>(null);
   const panel = !profileOverview && data?.tab === tab ? data : null;
   // Task 298: the history of one salon only (its slug); null = every salon.
@@ -439,6 +444,22 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     });
     return () => sub.remove();
   }, [wallet, visible, closeWallet]);
+  // The salon may take the money while the client looks at the wallet.
+  const waitingOrders = visible && panel?.tab === 'vouchers' ? (panel.orders?.length ?? 0) : 0;
+  useEffect(() => {
+    if (!waitingOrders) return;
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'background') return;
+      void withNetworkTimeout(api.vouchers())
+        .then((list) => {
+          if ((list.orders?.length ?? 0) !== waitingOrders) void load(true);
+        })
+        .catch(() => {
+          if (!api.signedIn) onSessionEnded();
+        });
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [api, waitingOrders, load, onSessionEnded]);
   const voucherAdded = useCallback((voucher: ClientVoucher) => {
     // An answer still on its way was read before the voucher was added.
     latestLoad.current++;
@@ -659,6 +680,9 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           t={t}
           locale={locale}
           items={panel.items}
+          orders={panel.orders}
+          onOrder={props.onVoucherOrder}
+          onBuy={props.onBuyVoucher}
           onAdded={voucherAdded}
           onSessionEnded={onSessionEnded}
         />

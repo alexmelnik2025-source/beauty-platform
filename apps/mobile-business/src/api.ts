@@ -86,6 +86,10 @@ export type Checkout = NonNullable<
 
 export type GiftVoucher = components['schemas']['GiftVoucher'];
 export type GiftVoucherList = components['schemas']['GiftVoucherList'];
+/** Ordered in the client app, waiting to be paid for here. */
+export type GiftVoucherOrder = components['schemas']['GiftVoucherOrder'];
+export type GiftVoucherOrderList = components['schemas']['GiftVoucherOrderList'];
+export type GiftVoucherSettings = components['schemas']['GiftVoucherSettings'];
 export type GiftVoucherDetails = components['schemas']['GiftVoucherDetails'];
 /** Task Q4: Base (BaseLinker) of the salon — never the token, only its last 4 characters. */
 export type BaseIntegration = components['schemas']['BaseIntegration'];
@@ -202,6 +206,7 @@ export type Shift = DaySettlement['staff'][number];
 export type FiscalReport = NonNullable<NonNullable<TillClose['close']>['fiscal']>;
 export type DaySummary = components['schemas']['DaySummary'];
 export type DayNet = components['schemas']['DayNet'];
+export type DayReport = components['schemas']['DayReport'];
 export type VatSettings = components['schemas']['VatSettings'];
 /** Task 201: the salon's reviews (task 165b) in the app. */
 export type SalonReviews = components['schemas']['SalonReviews'];
@@ -1568,6 +1573,43 @@ export class BusinessApi {
       'POST',
       `${voucherPath(orgId, locationId)}/${enc(voucherId)}/uses/${enc(useId)}/undo`,
     );
+  }
+
+  /** Gift vouchers ordered in the client app that wait for payment, newest first. */
+  voucherOrders(orgId: string, locationId: string): Promise<GiftVoucherOrderList> {
+    return this.authed<GiftVoucherOrderList>('GET', voucherOrdersPath(orgId, locationId));
+  }
+
+  /** The client paid at the till: the voucher starts to work (409 VOUCHER_ORDER_… when closed). */
+  payVoucherOrder(
+    orgId: string,
+    locationId: string,
+    orderId: string,
+    paymentMethod: 'cash' | 'card' | 'blik',
+    idempotencyKey: string,
+  ): Promise<GiftVoucherOrder> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { paymentMethod }, true);
+      init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${voucherOrdersPath(orgId, locationId)}/${enc(orderId)}/pay`,
+        init,
+        readJson<GiftVoucherOrder>,
+      );
+    });
+  }
+
+  /** "Sprzedawaj w aplikacji": read by owners and managers, changed by the owner. */
+  voucherSettings(orgId: string, locationId: string): Promise<GiftVoucherSettings> {
+    return this.authed<GiftVoucherSettings>('GET', voucherSettingsPath(orgId, locationId));
+  }
+
+  saveVoucherSettings(
+    orgId: string,
+    locationId: string,
+    body: GiftVoucherSettings,
+  ): Promise<GiftVoucherSettings> {
+    return this.authed<GiftVoucherSettings>('PUT', voucherSettingsPath(orgId, locationId), body);
   }
 
   /**
@@ -3267,6 +3309,10 @@ const staffPath = (orgId: string, locationId: string, staffId: string) =>
   `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/staff/${enc(staffId)}`;
 const voucherPath = (orgId: string, locationId: string) =>
   `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/gift-vouchers`;
+const voucherOrdersPath = (orgId: string, locationId: string) =>
+  `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/gift-voucher-orders`;
+const voucherSettingsPath = (orgId: string, locationId: string) =>
+  `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/gift-voucher-settings`;
 
 const counterPath = (orgId: string, locationId: string) =>
   `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/counter-sales`;

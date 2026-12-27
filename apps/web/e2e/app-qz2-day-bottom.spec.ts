@@ -102,7 +102,7 @@ for (const width of [320, 390]) {
         service: { name: 'Strzyżenie' },
       };
       await page.getByTestId('calendar-summary-action').click();
-      await expect(page.getByRole('group', { name: 'Wizyty (0)' })).toBeVisible();
+      await expect(page.getByRole('button', { name: '0 · wolne okna' })).toBeVisible();
       // Only now: the first read of the day may still be on its way when the calendar shows.
       await page.route('**' + auditBase + '/calendar?*', (route) =>
         route.fulfill({
@@ -142,7 +142,6 @@ for (const width of [320, 390]) {
         }),
       );
       await refreshCalendarDay(page);
-      await expect(page.getByRole('group', { name: 'Wizyty (2)' })).toBeVisible();
       await expect(page.getByRole('group', { name: 'Klienci (1)' })).toBeVisible();
       await expect(page.getByText('Przyszło 1 z 2 · zarobione ~125,00 zł')).toBeVisible();
       const forecast = page.getByText('~215,00 zł', { exact: true });

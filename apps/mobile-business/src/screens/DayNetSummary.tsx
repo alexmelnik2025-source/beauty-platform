@@ -17,8 +17,8 @@ import { minus, result } from '../dayNet';
 import { fill, type Dictionary } from '../i18n';
 import { Card, colors, Pressable } from '../ui';
 import { calendarHeaderWords } from './calendarHeaderWords';
-import { dayMoneyWords } from './dayMoneyWords';
-import { dayNetWords, methodName } from './dayNetWords';
+import { dayReportWords } from './dayReportWords';
+import { byMethod, dayNetWords, methodName } from './dayNetWords';
 import { rateStepWords } from './rateStepWords';
 
 type Kind = 'services' | 'products';
@@ -34,7 +34,7 @@ export function Rows({ children }: { children: ReactNode }) {
 }
 
 /** An amount that breaks only between its parts; a screen reader gets it whole. */
-function Amount({ style, children }: { style: StyleProp<TextStyle>; children: string }) {
+export function Amount({ style, children }: { style: StyleProp<TextStyle>; children: string }) {
   return (
     <Text accessibilityLabel={children} style={style}>
       {wrapAmount(children)}
@@ -42,7 +42,7 @@ function Amount({ style, children }: { style: StyleProp<TextStyle>; children: st
   );
 }
 
-function MoneyRow(props: {
+export function MoneyRow(props: {
   label: string;
   value: string;
   hint?: string;
@@ -70,12 +70,36 @@ function MoneyRow(props: {
   );
 }
 
-/** The owner's day: what was rung up, what is taken from it and what stays with the salon. */
+/** The ways it was paid, in small print. */
+export function Payments({
+  payments,
+  first,
+  locale,
+  money,
+  t,
+}: Omit<Shared, 'net'> & { payments: DayNet['payments']; first?: boolean }) {
+  if (!payments.length) return null;
+  return (
+    <View style={[s.payments, !first && s.line]}>
+      {[...payments]
+        .sort((a, b) => byMethod(a.method, b.method))
+        .map((p) => (
+          <View key={p.method} style={s.payment}>
+            <Text style={s.hint}>{methodName(p.method, locale, t)}</Text>
+            <Amount style={[s.hint, s.right]}>{money(p.amountGrosze)}</Amount>
+          </View>
+        ))}
+    </View>
+  );
+}
+
+/** How the owner's revenue, shown above it, turns into the net: the parts taken from it. */
 export function DayNetSummary(props: Shared & { onVat?: () => void }) {
   const { net, locale, money, t, onVat } = props;
   const [open, setOpen] = useState<Kind | null>(null);
   const w = dayNetWords[locale];
-  const names = dayMoneyWords[locale];
+  const names = dayReportWords[locale];
+  const first = !net.payments.length;
   const outside = [
     [w.tips, net.tipsGrosze],
     [w.vouchers, net.vouchersSoldGrosze],
@@ -83,28 +107,24 @@ export function DayNetSummary(props: Shared & { onVat?: () => void }) {
   ] as const;
   return (
     <>
-      <Card>
-        <Text style={s.hint}>{w.net}</Text>
-        <Amount style={s.hero}>{result(net.netGrosze, money)}</Amount>
-      </Card>
       <Rows>
-        <MoneyRow first bold label={w.revenue} value={money(net.revenueGrosze)} />
-        {net.payments.length > 0 && (
-          <View style={[s.payments, s.line]}>
-            {net.payments.map((p) => (
-              <View key={p.method} style={s.payment}>
-                <Text style={s.hint}>{methodName(p.method, locale, t)}</Text>
-                <Amount style={[s.hint, s.right]}>{money(p.amountGrosze)}</Amount>
-              </View>
-            ))}
-          </View>
-        )}
+        <Payments first payments={net.payments} locale={locale} money={money} t={t} />
         {!net.vatConfigured ? (
-          <MoneyRow label="VAT" hint={w.vatMissing} value={w.setUp + ' ›'} onPress={onVat} />
+          <MoneyRow
+            first={first}
+            label="VAT"
+            hint={w.vatMissing}
+            value={w.setUp + ' ›'}
+            onPress={onVat}
+          />
         ) : net.vatGrosze !== null ? (
-          <MoneyRow label="VAT" value={minus(net.vatGrosze, money)} onPress={onVat} />
+          <MoneyRow first={first} label="VAT" value={minus(net.vatGrosze, money)} onPress={onVat} />
         ) : null}
-        <MoneyRow label={w.specialists} value={minus(net.commissionGrosze, money)} />
+        <MoneyRow
+          first={first && net.vatConfigured && net.vatGrosze === null}
+          label={w.specialists}
+          value={minus(net.commissionGrosze, money)}
+        />
         {net.monthTopUpGrosze !== 0 && (
           <MoneyRow
             label={rateStepWords[locale].topUp}
@@ -120,7 +140,6 @@ export function DayNetSummary(props: Shared & { onVat?: () => void }) {
           }
           value={minus(net.purchaseCostGrosze, money)}
         />
-        <MoneyRow bold label={w.net} value={result(net.netGrosze, money)} />
       </Rows>
       <Rows>
         {(['services', 'products'] as const).map((kind, index) => (
@@ -153,7 +172,7 @@ function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
   const [sales, setSales] = useState<Kind | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const w = dayNetWords[locale];
-  const names = dayMoneyWords[locale];
+  const names = dayReportWords[locale];
   const back = sales ? names[sales] : calendarHeaderWords[locale].title;
   const goBack = () => (sales ? setSales(null) : close());
 
@@ -341,8 +360,7 @@ const s = StyleSheet.create({
     textAlign: 'right',
   },
   hint: { color: colors.muted, fontSize: 14 },
-  hero: { fontSize: 32, fontWeight: '800', color: colors.ink },
-  payments: { paddingVertical: 8, paddingLeft: 14 },
+  payments: { paddingVertical: 8 },
   payment: {
     flexDirection: 'row',
     flexWrap: 'wrap',

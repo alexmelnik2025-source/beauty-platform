@@ -160,10 +160,12 @@ test('staff without the right to see all sees only their own appointments in the
   await expect(page.getByTestId('calendar-filter')).toHaveCount(0);
   await expect(page.getByTestId('calendar-summary')).toContainText('1 wizyta');
   await page.getByTestId('calendar-summary-action').click();
-  await expect(
-    page.getByTestId('day-summary-screen').getByText('Klient 1', { exact: true }),
-  ).toBeVisible();
+  // The summary has no list of visits; nobody else's may appear there either.
+  await expect(page.getByTestId('day-summary-screen')).toBeVisible();
   await expect(page.getByText(/^Klient [0234]$/)).toHaveCount(0);
+  await page.getByTestId('day-summary-back').click();
+  await page.getByTestId('calendar-visit-v1').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('calendar-visit-v1')).toBeInViewport();
 });
 
 test('five specialists leave part of the next column visible on a 402px screen', async ({

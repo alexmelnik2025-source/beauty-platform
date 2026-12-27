@@ -36,6 +36,8 @@ it.each(['pl', 'en', 'uk', 'ru'] as const)(
           onOpenSalon: vi.fn(),
           onSessionEnded: vi.fn(),
           onSignOut: vi.fn(),
+          onVoucherOrder: vi.fn(),
+          onBuyVoucher: vi.fn(),
         }),
       );
       const tabs = vi

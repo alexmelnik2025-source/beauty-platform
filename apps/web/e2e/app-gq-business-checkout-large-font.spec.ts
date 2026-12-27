@@ -336,7 +336,7 @@ test('day settlement keeps method labels and voucher action readable at 200%', a
   );
   await openLarge(page);
   await page.getByTestId('calendar-summary-action').click();
-  await button(page, pl.accounting.till + ' · 15.12').click();
+  await button(page, pl.day.tillClose).click();
   const cover = button(page, fill(pl.accounting.cover, { name: 'Anna' }));
   await fits(cover);
   await cover.click();

@@ -315,7 +315,7 @@ test('vouchers in the till: a visit paid partly with a voucher, a voucher sold f
     await phone.getByTestId('calendar-sheet').getByRole('button', { name: 'Dziś' }).click();
     await openBusinessMenu(phone, 'Bony podarunkowe');
     await expect(phone.getByRole('heading', { name: 'Bony podarunkowe' })).toBeVisible();
-    await phone.getByRole('button', { name: 'Nowy bon', exact: true }).click();
+    await phone.getByRole('button', { name: '+ Sprzedaj bon', exact: true }).click();
     await expect(phone.getByText('Jak klient zapłacił za bon').first()).toBeVisible();
     await expect(phone.getByText(/Dla: Ewa · zapłacono: Gotówka/)).toBeVisible();
     await expect(phone.getByText(/Dla: Marek · zapłacono: BLIK/)).toBeVisible();

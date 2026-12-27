@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { parseTip as parseAmount } from '@/components/calendar/TipField';
 import { useVoucherPost } from '@/components/vouchers/VisitVouchers';
+import { WaitingVoucherOrders } from '@/components/vouchers/WaitingVoucherOrders';
 import { useSession } from '@/components/Session';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api, ApiError, apiResponse } from '@/lib/api';
@@ -950,6 +951,7 @@ export default function VouchersPage() {
             void load();
           }}
         />
+        <WaitingVoucherOrders onPaid={() => void load()} />
         {manager ? (
           <>
             <NewVoucher onSold={() => void load()} />

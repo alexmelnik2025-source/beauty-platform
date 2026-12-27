@@ -1,34 +1,29 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, type TextProps, View } from 'react-native';
 import {
   ApiError,
   type ClientApi,
   type ClientVoucher,
   type ClientVoucherAdded,
+  type ClientVoucherOrder,
   type Locale,
 } from '../api';
 import { errorText } from '../errors';
 import { FormFeedback } from '../FormFeedback';
-import { formatPrice, LOCALE_TAGS } from '../format';
+import { formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, FieldInput, Pressable } from '../ui';
+import { spacedCode, voucherDay } from '../voucherBuy';
 import { voucherLookupCode, voucherStatus } from '../voucherCode';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { wrapText } from './profile/text';
 import { useBatchedRows } from './useBatchedRows';
 import { useLargeText } from './useLargeText';
+import { buyWords } from './voucher/buyWords';
+import { WaitingCard } from './voucher/GiftCard';
+import { ShareVoucher } from './voucher/ShareVoucher';
 import { WalletProgress } from './WalletProgress';
 import { walletWords } from './walletWords';
-
-/** "27.12.2027": a day in the salon's own time, whatever the phone's zone. */
-function voucherDay(date: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
-    timeZone: 'UTC',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(new Date(`${date}T00:00:00Z`));
-}
 
 /** "Portfel" → "Bony" (owner 26.12.2026): what is left on the client's gift vouchers. */
 export const VouchersView = memo(function VouchersView(props: {
@@ -36,14 +31,21 @@ export const VouchersView = memo(function VouchersView(props: {
   t: Dictionary;
   locale: Locale;
   items: ClientVoucher[];
+  /** Ordered in the app and not paid for yet. */
+  orders?: ClientVoucherOrder[];
+  onOrder: (order: ClientVoucherOrder) => void;
+  onBuy: () => void;
   onAdded: (voucher: ClientVoucher) => void;
   onSessionEnded: () => void;
 }) {
-  const { t, locale, items } = props;
+  const { t, locale, items, orders = [] } = props;
   const words = walletWords[locale];
   return (
     <View style={{ gap: 16 }}>
-      {items.length === 0 ? (
+      {orders.map((order) => (
+        <OrderCard key={order.id} order={order} locale={locale} onPress={props.onOrder} />
+      ))}
+      {items.length + orders.length === 0 ? (
         <View style={{ gap: 4, paddingVertical: 12 }}>
           <Text role="status" style={styles.empty}>
             {words.empty}
@@ -55,6 +57,7 @@ export const VouchersView = memo(function VouchersView(props: {
         <VoucherCard key={voucher.id} voucher={voucher} t={t} locale={locale} />
       ))}
       <AddVoucher {...props} />
+      <Button label={buyWords[locale].buy} onPress={props.onBuy} />
     </View>
   );
 });
@@ -99,7 +102,7 @@ const VoucherCard = memo(function VoucherCard({
         </View>
         {showCode ? (
           <Text selectable style={[styles.code, ink]}>
-            {voucher.code.replace(/(.{4})(?=.)/g, '$1 ')}
+            {spacedCode(voucher.code)}
           </Text>
         ) : null}
         <Text style={quiet}>
@@ -118,7 +121,9 @@ const VoucherCard = memo(function VoucherCard({
             ? fill(t.voucherCheck.validUntil, { date: voucherDay(voucher.validUntil, locale) })
             : t.voucherCheck.noEnd}
         </Text>
+        {voucher.gift ? <GiftLine voucher={voucher} locale={locale} style={quiet} /> : null}
       </View>
+      {voucher.canGive ? <ShareVoucher voucher={voucher} locale={locale} /> : null}
       {active ? (
         <Text role="heading" aria-level={3} style={[styles.section, { marginTop: 6 }]}>
           {t.bonuses.history}
@@ -141,6 +146,44 @@ const VoucherCard = memo(function VoucherCard({
     </View>
   );
 });
+
+/** The buyer sees who it is for; the person it was given to, who it is from. */
+function GiftLine(props: { voucher: ClientVoucher; locale: Locale; style: TextProps['style'] }) {
+  const { gift, canGive } = props.voucher;
+  const words = buyWords[props.locale];
+  if (!gift) return null;
+  const who = canGive
+    ? fill(words.forName, { name: gift.to })
+    : gift.from && fill(words.fromName, { name: gift.from });
+  const text = [who, gift.message].filter(Boolean).join(' · ');
+  return text ? <Text style={props.style}>{text}</Text> : null;
+}
+
+function OrderCard(props: {
+  order: ClientVoucherOrder;
+  locale: Locale;
+  onPress: (order: ClientVoucherOrder) => void;
+}) {
+  const { order, locale } = props;
+  const words = buyWords[locale];
+  const amount = formatPrice(order.amountGrosze, order.currency, locale);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={fill(words.openOrder, { salon: order.salonName, amount })}
+      onPress={() => props.onPress(order)}
+    >
+      <WaitingCard>
+        <View style={styles.waitingTop}>
+          <Text style={[styles.muted, { flexShrink: 1 }]}>{order.salonName}</Text>
+          <Text style={styles.waitingText}>{words.waiting}</Text>
+        </View>
+        <Text style={[styles.balance, styles.onLight, { marginTop: 0 }]}>{amount}</Text>
+        <Text style={styles.muted}>{words.waitingHint}</Text>
+      </WaitingCard>
+    </Pressable>
+  );
+}
 
 function Uses({ voucher, locale }: { voucher: ClientVoucher; locale: Locale }) {
   const words = walletWords[locale];
@@ -316,6 +359,14 @@ function AddVoucher({
 }
 
 const styles = StyleSheet.create({
+  waitingTop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: 12,
+  },
+  waitingText: { ...wrapText, color: colors.ink, fontSize: 14, fontWeight: '700' },
   card: { padding: 18, borderRadius: 18, gap: 8 },
   active: { backgroundColor: colors.ink },
   inactive: { backgroundColor: colors.soft },
