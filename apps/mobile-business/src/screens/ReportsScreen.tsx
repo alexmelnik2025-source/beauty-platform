@@ -8,6 +8,7 @@ import { reportDates, reportLabels, reportDate } from './reportLabels';
 import { ReportTeam } from './ReportTeam';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
+import { pluralForm } from '../plural';
 import {
   change,
   dayBars,
@@ -1004,12 +1005,15 @@ export function ReportsScreen(props: {
         });
       }
       if (shown.leadTime.visits > 0) {
+        const median = shown.leadTime.medianDays ?? 0;
         items.push({
           key: 'lead-time',
           render: () => (
             <View style={{ gap: 6 }} testID="report-lead-time">
               <Text style={styles.section}>
-                {fill(r.leadTime, { n: String(shown.leadTime.medianDays ?? 0) })}
+                {fill(pluralForm(locale, median) === 'one' ? r.leadTimeOne : r.leadTime, {
+                  n: String(median),
+                })}
               </Text>
               {shown.leadTime.buckets.map((b) => (
                 <View key={b.key} style={styles.weekday}>

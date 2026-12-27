@@ -43,7 +43,8 @@ export function agoText(iso: string | null, t: Dictionary, now = new Date()): st
   if (minutes < 60) return fill(s.minutesAgo, { n: String(minutes) });
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return fill(s.hoursAgo, { n: String(hours) });
-  return fill(s.daysAgo, { n: String(Math.floor(hours / 24)) });
+  const days = Math.floor(hours / 24);
+  return fill(days === 1 ? s.dayAgo : s.daysAgo, { n: String(days) });
 }
 
 /** The renewal went through, but left out products saved for another country or currency. */
