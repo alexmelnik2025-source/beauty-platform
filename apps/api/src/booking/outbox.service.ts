@@ -20,10 +20,15 @@ import {
   isAppointmentPushType,
   waitlistOfferPushText,
 } from '../client-push/client-push.texts';
-import { REFERRAL_REWARD, type ReferralRewardPayload } from '../loyalty/loyalty-ledger';
+import {
+  creditDueBy,
+  REFERRAL_REWARD,
+  type ReferralRewardPayload,
+} from '../loyalty/loyalty-ledger';
 import { referralRewardPush } from '../loyalty/referral';
 import { holdMinutesFor, timeOfDay } from '../waitlist/waitlist-rules';
 import {
+  optedOut,
   VISIT_SUMMARY,
   visitSummaryCovers,
   visitSummaryMessages,
@@ -43,6 +48,7 @@ import {
 } from '../waitlist/waitlist-outbox';
 import { membershipPermissions } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
+import { addDays, localToday, zonedToInstant } from '../scheduling/time';
 import {
   formatPrice,
   formatWhen,
@@ -291,6 +297,13 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           const slot: PushSlot = {};
           const messages = await this.render(row, slot);
           if (messages === null) {
+            // A skipped warning must not block a later one, when a coupon is cancelled.
+            if (row.type === POINTS_EXPIRING) {
+              await this.prisma.notificationOutbox.update({
+                where: { id: row.id },
+                data: { dedupeKey: row.id },
+              });
+            }
             await this.finish(row.id, 'skipped');
             continue;
           }
@@ -460,7 +473,10 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     return true;
   }
 
-  /** "Your points expire soon" to the client, from the salon; skipped when nothing is left. */
+  /**
+   * "Your points expire soon" to the client, from the salon. Built from the account as it is
+   * now: only what is still unspent, not held for a visit and still expires on that day.
+   */
   private async renderPointsExpiring(row: ClaimedRow): Promise<MailMessage[] | null> {
     const payload = row.payload as unknown as PointsExpiringNotification;
     const account = await this.prisma.loyaltyAccount.findUnique({
@@ -477,16 +493,32 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       },
     });
     const email = account?.customer.email;
-    if (!account || !email || account.balance <= 0 || !account.program.enabled) return null;
+    if (!account || !email || account.customer.anonymizedAt || !account.program.enabled)
+      return null;
+    if (await optedOut(this.prisma, account.customer.id)) return null;
     const organization = account.program.organization;
     const location = organization.locations[0];
     const salonName = location?.name ?? organization.name;
     const locale = account.customer.locale;
+    const timeZone = location?.timezone ?? 'Europe/Warsaw';
+    const expiresAt = new Date(payload.expiresAt);
+    // The mail names one day's total; mails queued before `through` cover that local day.
+    const nextDay = addDays(localToday(expiresAt.getTime(), timeZone), 1);
+    const through = payload.through
+      ? new Date(payload.through)
+      : new Date(zonedToInstant(nextDay, 0, timeZone) - 1);
+    // Already past ones do not expire "soon", also before the hourly job takes them off.
+    const before = new Date(Math.max(expiresAt.getTime() - 1, Date.now()));
+    const available = account.balance - account.reservedGrosze;
+    const points =
+      (await creditDueBy(this.prisma, account.id, available, through)) -
+      (await creditDueBy(this.prisma, account.id, available, before));
+    if (points <= 0) return null;
     const { subject, text } = renderPointsExpiringEmail(locale, {
       salonName,
-      points: Math.min(payload.points, account.balance),
-      expiresAt: new Date(payload.expiresAt),
-      timeZone: location?.timezone ?? 'Europe/Warsaw',
+      points,
+      expiresAt,
+      timeZone,
     });
     return [
       {
@@ -890,6 +922,8 @@ export interface PointsExpiringNotification {
   accountId: string;
   points: number;
   expiresAt: string;
+  /** The last moment the total covers: several deadlines of one local day are one mail. */
+  through?: string;
 }
 
 /** Thrown by tests through `afterSend` to simulate the process dying mid-way. */
