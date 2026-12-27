@@ -325,7 +325,7 @@ export function MessagesScreen(props: {
               on={!custom && Number(value) === n}
               onPress={() => {
                 setOther({ ...other, [field]: false });
-                setFieldError(null);
+                if (fieldError === field) setFieldError(null);
                 edit({ [field]: String(n) });
               }}
             />
@@ -574,7 +574,7 @@ export function MessagesScreen(props: {
                             label={n ? m.birthdaySendBefore : m.birthdaySendOnDay}
                             on={(form.birthdaySendDaysBefore ?? birthdaySendDays(location!)) === n}
                             onPress={() => {
-                              setFieldError(null);
+                              if (fieldError === 'birthdaySendDaysBefore') setFieldError(null);
                               edit({ birthdaySendDaysBefore: n });
                             }}
                           />
