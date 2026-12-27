@@ -21058,6 +21058,275 @@
       }
     },
     "/v1/organizations/{orgId}/locations/{locationId}/reports/commissions": {
+      "patch": {
+        "description": "Owners only. `rule` is one fixed percent of services, steps by monthly revenue, or the percent of products sold; the other percent stays as it is. Each specialist gets it as if it was set for them alone: same start, history and audit entry. `before` is the rule shown to the owner: when it is no longer the current one, 409 COMMISSION_CHANGED and nothing is saved. A specialist who already has the rule is left alone, so a repeated request is safe. Active specialists of this location only (404 for others, 409 STAFF_INACTIVE for an archived one). Answers the whole team's rates.",
+        "operationId": "ReportsController_shareRule",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "rule": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "commissionPercent": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "commissionPercent"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "ratePlan": {
+                                "type": "object",
+                                "properties": {
+                                  "wholeMonth": {
+                                    "type": "boolean"
+                                  },
+                                  "steps": {
+                                    "minItems": 2,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "fromGrosze": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 2147483647
+                                        },
+                                        "percent": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 100
+                                        }
+                                      },
+                                      "required": [
+                                        "fromGrosze",
+                                        "percent"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "wholeMonth",
+                                  "steps"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "ratePlan"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "staff": {
+                        "minItems": 1,
+                        "maxItems": 200,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "staffId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "before": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "commissionPercent": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 100
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "commissionPercent"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "ratePlan": {
+                                      "type": "object",
+                                      "properties": {
+                                        "wholeMonth": {
+                                          "type": "boolean"
+                                        },
+                                        "steps": {
+                                          "minItems": 2,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "fromGrosze": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "maximum": 2147483647
+                                              },
+                                              "percent": {
+                                                "type": "number",
+                                                "minimum": 0,
+                                                "maximum": 100
+                                              }
+                                            },
+                                            "required": [
+                                              "fromGrosze",
+                                              "percent"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "wholeMonth",
+                                        "steps"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": [
+                                    "ratePlan"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "staffId",
+                            "before"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "rule",
+                      "staff"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "rule": {
+                        "type": "object",
+                        "properties": {
+                          "productCommissionPercent": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "productCommissionPercent"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "staff": {
+                        "minItems": 1,
+                        "maxItems": 200,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "staffId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "before": {
+                              "type": "object",
+                              "properties": {
+                                "productCommissionPercent": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                }
+                              },
+                              "required": [
+                                "productCommissionPercent"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "staffId",
+                            "before"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "rule",
+                      "staff"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamRates"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Give several specialists the same commission rule, all or nobody",
+        "tags": [
+          "reports"
+        ]
+      },
       "get": {
         "description": "Task 373. Owners and managers of the location only (a specialist gets 403): a commission is a team member's pay. The report then shows each specialist's revenue × commission.",
         "operationId": "ReportsController_listCommissions",
@@ -46018,6 +46287,93 @@
         },
         "required": [
           "error"
+        ],
+        "additionalProperties": false
+      },
+      "TeamRates": {
+        "type": "object",
+        "properties": {
+          "staff": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "staffId": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "active": {
+                  "type": "boolean",
+                  "description": "false = does not take clients (still listed)"
+                },
+                "commissionPercent": {
+                  "nullable": true,
+                  "description": "0–100 in steps of 0.1; null = not set (no commission in the report)",
+                  "type": "number"
+                },
+                "productCommissionPercent": {
+                  "type": "number",
+                  "description": "Owner 08.12.2026: % of the products sold at their visits, 0–100 in steps of 0.1; 0 = none"
+                },
+                "ratePlan": {
+                  "description": "Steps by monthly revenue; left out for one fixed percent",
+                  "type": "object",
+                  "properties": {
+                    "wholeMonth": {
+                      "type": "boolean",
+                      "description": "true = the reached percent pays the whole month, false = only the excess"
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "fromGrosze": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "percent": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "fromGrosze",
+                          "percent"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "wholeMonth",
+                    "steps"
+                  ],
+                  "additionalProperties": false
+                },
+                "monthServicesGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Paid services of this month, with steps only, in hundredths of the salon currency"
+                }
+              },
+              "required": [
+                "staffId",
+                "displayName",
+                "active",
+                "commissionPercent",
+                "productCommissionPercent"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every specialist of the location, in the salon's order"
+          }
+        },
+        "required": [
+          "staff"
         ],
         "additionalProperties": false
       },

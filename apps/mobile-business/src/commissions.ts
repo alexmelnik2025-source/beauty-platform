@@ -1,5 +1,6 @@
-import type { RatePlan } from './rateStepsApi';
+import type { RatePlan, RateRule, TeamRatesData } from './rateStepsApi';
 import { fill, type Dictionary } from './i18n';
+import { pluralForm } from './plural';
 import type { SalonReport, StaffCommissions } from './api';
 
 /**
@@ -128,7 +129,7 @@ export function stepExample({ steps, wholeMonth }: RatePlan) {
 }
 
 export function serviceRateLabel(
-  person: Rates & { ratePlan?: RatePlan },
+  person: Pick<Rates, 'commissionPercent'> & Partial<Rates> & { ratePlan?: RatePlan },
   locale: keyof typeof INTL_LOCALE,
 ) {
   const steps = person.ratePlan?.steps;
@@ -140,3 +141,81 @@ export function serviceRateLabel(
     );
   return person.commissionPercent === null ? '—' : percentText(person.commissionPercent, locale);
 }
+
+type Person = TeamRatesData['staff'][number];
+
+export function samePlan(a?: RatePlan, b?: RatePlan) {
+  if (!a || !b) return a === b;
+  return (
+    a.wholeMonth === b.wholeMonth &&
+    a.steps.length === b.steps.length &&
+    a.steps.every((step, index) => {
+      const other = b.steps[index]!;
+      return step.percent === other.percent && step.fromGrosze === other.fromGrosze;
+    })
+  );
+}
+
+/** The rule a specialist has now, of services or of products. */
+export function currentRule(person: Person, services: boolean): RateRule {
+  if (!services) return { productCommissionPercent: person.productCommissionPercent ?? 0 };
+  return person.ratePlan
+    ? { ratePlan: person.ratePlan }
+    : { commissionPercent: person.commissionPercent };
+}
+
+export function sameRule(a: RateRule, b: RateRule): boolean {
+  if ('ratePlan' in a) return 'ratePlan' in b && samePlan(a.ratePlan, b.ratePlan);
+  if ('commissionPercent' in a)
+    return 'commissionPercent' in b && a.commissionPercent === b.commissionPercent;
+  return (
+    'productCommissionPercent' in b && a.productCommissionPercent === b.productCommissionPercent
+  );
+}
+
+/** What the chosen specialists have and will have; `amount` writes a threshold with its currency. */
+export function ruleNotes(
+  people: Person[],
+  rule: RateRule,
+  locale: keyof typeof INTL_LOCALE,
+  words: Record<'change' | 'unset' | 'same' | 'wholeShort' | 'excessShort' | 'from', string>,
+  amount: (grosze: number) => string,
+): string[] {
+  const short = (value: RateRule) =>
+    'productCommissionPercent' in value
+      ? percentText(value.productCommissionPercent, locale)
+      : serviceRateLabel({ commissionPercent: null, ...value }, locale);
+  const full = (value: RateRule) => {
+    if (!('ratePlan' in value)) return short(value);
+    const { steps, wholeMonth } = value.ratePlan;
+    const parts = steps.map(
+      (step, i) =>
+        (i ? words.from + ' ' + amount(step.fromGrosze) + ' ' : '') +
+        percentText(step.percent, locale),
+    );
+    return parts.join(', ') + ' (' + (wholeMonth ? words.wholeShort : words.excessShort) + ')';
+  };
+  const changes: string[] = [];
+  const unset: string[] = [];
+  const same: string[] = [];
+  for (const person of people) {
+    const now = currentRule(person, !('productCommissionPercent' in rule));
+    if (sameRule(now, rule)) same.push(person.displayName);
+    else if ('commissionPercent' in now && now.commissionPercent === null)
+      unset.push(person.displayName);
+    else {
+      // The same range can hide other thresholds or another way to count.
+      const text = short(now) === short(rule) ? full : short;
+      changes.push(
+        fill(words.change, { name: person.displayName, before: text(now), after: text(rule) }),
+      );
+    }
+  }
+  if (unset.length) changes.push(fill(words.unset, { names: unset.join(', ') }));
+  if (same.length) changes.push(fill(words.same, { names: same.join(', ') }));
+  return changes;
+}
+
+/** `words` = the form after 1, 21, 31… and the form after every other number. */
+export const forPeople = (words: string[], n: number, locale: keyof typeof INTL_LOCALE) =>
+  fill(words[pluralForm(locale, n) === 'one' ? 0 : 1]!, { n: String(n) });

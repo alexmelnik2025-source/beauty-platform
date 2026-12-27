@@ -119,4 +119,38 @@ export const rateChangeSchema = z.union([
   staffCommissionSchema.strict(),
 ]);
 export type RateChange = StaffCommissionInput & { ratePlan?: z.infer<typeof ratePlanSchema> };
+
+const fixedRule = z.strictObject({ commissionPercent: percentSchema });
+const planRule = z.strictObject({ ratePlan: ratePlanSchema });
+const productRule = z.strictObject({ productCommissionPercent: percentSchema });
+const servicesBefore = z.union([
+  z.strictObject({ commissionPercent: percentSchema.nullable() }),
+  planRule,
+]);
+/** Far above any salon's team; keeps the one transaction short. */
+export const MAX_SHARED_RULE_STAFF = 200;
+const people = <T extends z.ZodType>(before: T) =>
+  z
+    .array(
+      z.strictObject({
+        staffId: z.uuid().transform((id) => id.toLowerCase()),
+        before,
+      }),
+    )
+    .min(1)
+    .max(MAX_SHARED_RULE_STAFF)
+    .refine(
+      (staff) => new Set(staff.map((s) => s.staffId)).size === staff.length,
+      'Name each specialist once',
+    );
+
+/**
+ * One rule for several specialists: of services, or of products sold. `before` is the rule the
+ * owner was shown for each of them, so that a newer one is never overwritten unseen.
+ */
+export const sharedRuleSchema = z.union([
+  z.strictObject({ rule: z.union([fixedRule, planRule]), staff: people(servicesBefore) }),
+  z.strictObject({ rule: productRule, staff: people(productRule) }),
+]);
+export type SharedRuleInput = z.infer<typeof sharedRuleSchema>;
 export const dayMoneyQuery = tillCloseQuerySchema.extend({ withSteps: z.literal('1').optional() });
