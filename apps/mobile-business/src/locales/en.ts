@@ -1907,6 +1907,7 @@ export const en: Dictionary = {
     },
   },
   happyHours: {
+    missingStaff: 'Staff member missing from team list',
     missingService: 'Service missing from catalog',
     open: 'Promotions',
     title: 'Promotions',
@@ -2112,6 +2113,7 @@ export const en: Dictionary = {
     bonusChange: 'Change extra rules',
     bonusName: 'Name of rule {n}',
     bonusStaff: 'Specialists (none chosen = everyone)',
+    bonusChoice: '{label} · rule {n}',
     bonusDays: 'Days (none chosen = every day)',
     bonusMultiplier: 'Multiplier × (rule {n})',
     bonusExtra: 'Extra amount (zł) · {n}',

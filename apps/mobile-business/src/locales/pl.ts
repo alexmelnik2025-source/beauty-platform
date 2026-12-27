@@ -1906,6 +1906,7 @@ export const pl = {
     },
   },
   happyHours: {
+    missingStaff: 'Brak osoby na liście zespołu',
     missingService: 'Brak usługi w katalogu',
     open: 'Promocje',
     title: 'Promocje',
@@ -2112,6 +2113,7 @@ export const pl = {
     bonusChange: 'Zmień zasady dodatkowe',
     bonusName: 'Nazwa zasady {n}',
     bonusStaff: 'Specjaliści (nic nie zaznaczone = wszyscy)',
+    bonusChoice: '{label} · zasada {n}',
     bonusDays: 'Dni (nic nie zaznaczone = codziennie)',
     bonusMultiplier: 'Mnożnik × (zasada {n})',
     bonusExtra: 'Dodatkowo (zł) · {n}',
