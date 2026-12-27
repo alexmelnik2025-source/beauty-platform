@@ -197,6 +197,10 @@ export function visitVoucherAmount(toPayGrosze: number | null, paidGrosze: numbe
 export function uncertainVoucherWrite(error: unknown): boolean {
   return (
     !(error instanceof ApiError) ||
+    // The server knows the key: the first request is still running, or it was applied and only its
+    // answer is lost. Neither is a refusal.
+    error.code === 'REQUEST_IN_PROGRESS' ||
+    error.code === 'CONFLICT' ||
     error.status < 400 ||
     error.status === 408 ||
     error.status >= 500
@@ -216,6 +220,45 @@ export function hasCounterPayment(uses: GiftVoucherDetails['uses'], attempt: Cou
       !use.undoneDate &&
       !use.appointmentId &&
       use.amountGrosze === attempt.amountGrosze,
+  );
+}
+
+/**
+ * One unfinished sale or payment and its Idempotency-Key. The key belongs to that operation only:
+ * once the salon's records show it, the next identical one is a new operation with a new key.
+ */
+export interface VoucherAttempt {
+  request: string;
+  key: string;
+  amountGrosze: number;
+  /** Payment: the payments of the voucher before it. */
+  priorIds?: string[];
+  /**
+   * Sale: the newest voucher of the same amount before it, null = there was none. Missing = the
+   * list was not loaded, so only the person can tell.
+   */
+  priorSale?: string | null;
+}
+
+/** The newest voucher of the amount; the list starts with the newest and an amount never changes. */
+export function newestSale(list: GiftVoucherList | null, amountGrosze: number) {
+  return list
+    ? (list.vouchers.find((x) => x.amountGrosze === amountGrosze)?.id ?? null)
+    : undefined;
+}
+
+/** The list shows a voucher the unfinished sale may have made. */
+export function saleListed(list: GiftVoucherList, attempt: VoucherAttempt): boolean {
+  return (
+    attempt.priorSale !== undefined && newestSale(list, attempt.amountGrosze) !== attempt.priorSale
+  );
+}
+
+/** The history shows the unfinished payment, even one a manager has undone since. */
+export function paymentListed(uses: GiftVoucherDetails['uses'], attempt: VoucherAttempt): boolean {
+  const prior = new Set(attempt.priorIds);
+  return uses.some(
+    (use) => !prior.has(use.id) && !use.appointmentId && use.amountGrosze === attempt.amountGrosze,
   );
 }
 

@@ -31,6 +31,7 @@ export const colors = {
   cancelledText: '#762e28',
   cancelledBorder: '#d9aaa5',
   success: '#2e7d32',
+  successSoft: '#edf7ee',
   loyaltyPanel: '#f6f5f3',
   loyaltyBorder: '#bfbcb7',
   tierBronze: '#eeeae6',

@@ -26,7 +26,7 @@ const candidateInclude = {
     select: {
       status: true,
       startAt: true,
-      customer: { select: { name: true, email: true, phone: true } },
+      customer: { select: { name: true, email: true, phone: true, updatedAt: true } },
     },
   },
   product: { select: { externalRef: true, catalogProduct: { select: { ean: true } } } },
@@ -150,8 +150,17 @@ export class BaseOrdersService {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
     });
-    const work = rows.filter((r) => r.baseOrderId === null || wantedState(r) !== 'reserved');
-    if (work.length === 0) return 0;
+    const work = rows.filter((r) => {
+      if (r.baseOrderId !== null) return wantedState(r) !== 'reserved';
+      // Another process may still be awaiting addOrder (20 s timeout). A crash
+      // leaves this marker too, so allow reconciliation after one minute.
+      return (
+        r.baseOrderState !== SENDING ||
+        r.baseOrderError !== null ||
+        Date.now() - r.updatedAt.getTime() >= 60_000
+      );
+    });
+    if (work.length === 0 || !(await this.stillEnabled(integration))) return 0;
 
     const run = await this.prisma.shopSyncRun.create({
       data: { integrationId: integration.id, trigger: 'orders', checked: work.length },
@@ -160,10 +169,10 @@ export class BaseOrdersService {
     let firstError: unknown;
     const token = this.box.open(integration.tokenCiphertext);
     for (const r of work) {
+      if (r !== work[0] && !(await this.stillEnabled(integration))) break;
       try {
         if (!token) throw new Error('Paste the Base API token again');
-        await this.send(integration, token, prefix, r);
-        changed += 1;
+        if (await this.send(integration, token, prefix, r)) changed += 1;
       } catch (error: unknown) {
         firstError ??= error;
         await this.prisma.productReservation.update({
@@ -179,12 +188,24 @@ export class BaseOrdersService {
     return changed;
   }
 
+  private async stillEnabled(integration: ShopIntegration) {
+    return this.prisma.shopIntegration.findFirst({
+      where: {
+        id: integration.id,
+        tokenCiphertext: integration.tokenCiphertext,
+        inventoryId: integration.inventoryId,
+        ordersEnabled: true,
+      },
+      select: { id: true },
+    });
+  }
+
   private async send(
     integration: ShopIntegration,
     token: string,
     prefix: string,
     r: Candidate,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const wanted = wantedState(r);
     let orderId = r.baseOrderId;
     if (orderId === null) {
@@ -197,9 +218,13 @@ export class BaseOrdersService {
             token,
             r.id,
             new Date(r.createdAt.getTime() - 60_000),
-            r.appointment.customer?.email ?? null,
+            // Never restrict recovery to an address edited after the reservation.
+            r.appointment.customer && r.appointment.customer.updatedAt <= r.createdAt
+              ? r.appointment.customer.email
+              : null,
           )
         : null;
+      if (maybeInBase && !(await this.stillEnabled(integration))) return false;
       if (found) {
         orderId = found;
         await this.prisma.productReservation.update({
@@ -217,14 +242,22 @@ export class BaseOrdersService {
           where: { id: r.id },
           data: { baseOrderState: null, baseOrderFails: 0, baseOrderError: null },
         });
-        return;
+        return true;
       }
     }
     if (orderId === null) {
-      await this.prisma.productReservation.update({
-        where: { id: r.id },
-        data: { baseOrderState: SENDING },
+      // Claim the exact version we inspected. Two workers can both have seen
+      // it before either started sending, even after a successful lookup.
+      const claimed = await this.prisma.productReservation.updateMany({
+        where: {
+          id: r.id,
+          baseOrderId: null,
+          updatedAt: r.updatedAt,
+          baseOrderState: r.baseOrderState,
+        },
+        data: { baseOrderState: SENDING, baseOrderError: null },
       });
+      if (!claimed.count) return false;
       const added = await this.base.addOrder(token, {
         statusId: integration.orderStatusNewId as string,
         currency: r.location.currency,
@@ -251,9 +284,9 @@ export class BaseOrdersService {
           baseOrderError: null,
         },
       });
-      return;
+      return true;
     }
-    if (wanted === 'reserved') return;
+    if (wanted === 'reserved') return true;
     const statusId =
       wanted === 'handed' ? integration.orderStatusHandedId : integration.orderStatusCancelledId;
     // No status chosen for this end: nothing to tell Base, the seller handles it there.
@@ -262,6 +295,7 @@ export class BaseOrdersService {
       where: { id: r.id },
       data: { baseOrderState: wanted, baseOrderFails: 0, baseOrderError: null },
     });
+    return true;
   }
 
   /** "21.11.2026 14:00" in the salon's time. */

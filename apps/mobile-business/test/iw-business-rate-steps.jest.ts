@@ -36,6 +36,8 @@ function render(props: Partial<Parameters<typeof RateSteps>[0]> = {}) {
       busy: false,
       whole: true,
       choose: jest.fn(),
+      choosing: true,
+      openChoice: jest.fn(),
       rows,
       update,
       ...props,

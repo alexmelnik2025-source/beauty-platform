@@ -1,10 +1,17 @@
-import { readRates, saveRates, type RatePlan, type TeamRatesData } from '../rateStepsApi';
+import {
+  readRates,
+  saveRates,
+  shareRate,
+  type RateRule,
+  type TeamRatesData,
+} from '../rateStepsApi';
 import { currencySign, moneyLocale } from '../money';
 import { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
   Platform,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -14,6 +21,11 @@ import { ApiError, type BusinessApi, type Locale } from '../api';
 import { withNetworkTimeout } from './HistoryScreen';
 import {
   commissionChanges,
+  currentRule,
+  forPeople,
+  ruleNotes,
+  samePlan,
+  sameRule,
   parsePercent,
   parseSteps,
   serviceRateLabel,
@@ -23,14 +35,15 @@ import {
   rateFields,
   type RateDraft,
 } from '../commissions';
-import { RateProgress, RateSteps } from './RateSteps';
+import { money, RateProgress, RateSteps } from './RateSteps';
 import { rateStepWords } from './rateStepWords';
 import { amountDigits } from '../day';
 import { errorText } from '../errors';
 import { FormField } from '../formFields';
 import { FormScrollView } from '../FormScrollView';
 import { fill, type Dictionary } from '../i18n';
-import { Button, Card, colors, Pressable } from '../ui';
+import { Button, Card, colors, ErrorText, Pressable } from '../ui';
+import { chipStyles } from './chipStyles';
 import { commissionsCache } from './CommissionsSection';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -43,6 +56,10 @@ type Props = {
   t: Dictionary;
   locale: Locale;
   onSaved: (result: TeamRatesData) => void;
+  /** Everybody's rates, to give the same rule to others. */
+  team?: TeamRatesData['staff'];
+  /** The rule was saved for `count` specialists, this one included. */
+  onShared?: (count: number) => void;
 };
 
 export function TeamRates(props: Props) {
@@ -113,18 +130,6 @@ export function TeamRates(props: Props) {
   );
 }
 
-function samePlan(a?: RatePlan, b?: RatePlan) {
-  if (!a || !b) return a === b;
-  return (
-    a.wholeMonth === b.wholeMonth &&
-    a.steps.length === b.steps.length &&
-    a.steps.every((step, index) => {
-      const other = b.steps[index]!;
-      return step.percent === other.percent && step.fromGrosze === other.fromGrosze;
-    })
-  );
-}
-
 function RateSheet({
   large,
   hasPlans,
@@ -136,6 +141,8 @@ function RateSheet({
   initial,
   close,
   onSaved,
+  team = [],
+  onShared,
 }: Props & { large: boolean; initial: Rate; close: () => void }) {
   const [draft, setDraft] = useState({
     commissionPercent: percentInput(person.commissionPercent, locale),
@@ -161,10 +168,25 @@ function RateSheet({
   const [error, setError] = useState<{ field: Rate; message: string }>();
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [picked, pick] = useState<string[]>([]);
+  // The rates of the whole team did not save: said next to the button, not at one field.
+  const [problem, setProblem] = useState('');
+  const [opened] = useState(person);
+  const others = person.active
+    ? team.filter((row) => row.active && row.staffId !== person.staffId)
+    : [];
+  const chosen = others.filter((row) => picked.includes(row.staffId));
+  const everyone = chosen.length === others.length;
+  const choosePeople = (ids: string[]) => {
+    pick(ids);
+    setProblem('');
+  };
   const result = commissionChanges(person, draft);
   const fields = services
     ? (['commissionPercent'] as const)
-    : person.ratePlan
+    : person.ratePlan || others.length
       ? (['productCommissionPercent'] as const)
       : rateFields;
   const change =
@@ -180,14 +202,90 @@ function RateSheet({
     ('ratePlan' in change
       ? samePlan(person.ratePlan, change.ratePlan)
       : !Object.keys(change).length);
+  const percent = parsePercent(draft[initial]);
+  /** What the others get; an empty services field never takes their percent away. */
+  const rule: RateRule | undefined =
+    services && stepped
+      ? parsed.steps && { ratePlan: { steps: parsed.steps, wholeMonth: whole } }
+      : services
+        ? percent != null
+          ? { commissionPercent: percent }
+          : undefined
+        : percent !== undefined
+          ? { productCommissionPercent: percent ?? 0 }
+          : undefined;
+  const changedHere = !sameRule(currentRule(opened, services), currentRule(person, services));
+  const notes = rule
+    ? ruleNotes(changedHere ? [person, ...chosen] : chosen, rule, locale, w, (amount) =>
+        money(amount, { locale, currency: salon.currency }),
+      )
+    : [];
   const dismiss = () => {
     if (!writing.current) close();
   };
+  function showInvalid(field: Rate) {
+    if (services && stepped) attempt(true);
+    else setError({ field, message: t.reports.commissionInvalid });
+    // The button stays in place while the field may be scrolled away.
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }
+  async function share(rule: RateRule) {
+    const people = [person, ...chosen];
+    writing.current = true;
+    setBusy(true);
+    setProblem('');
+    // Nothing is known to be saved until the answer: other screens must read again.
+    commissionsCache.clear(salon);
+    try {
+      let updated: TeamRatesData;
+      try {
+        updated = await withNetworkTimeout(
+          shareRate(
+            api,
+            salon,
+            rule,
+            people.map((row) => ({ staffId: row.staffId, before: currentRule(row, services) })),
+          ),
+        );
+      } catch (e) {
+        // Either the answer was lost, or somebody else changed the team: show what is stored now.
+        updated = await withNetworkTimeout(readRates(api, salon)).catch(() => {
+          throw e;
+        });
+        const applied = people.every(({ staffId }) => {
+          const row = updated.staff.find((entry) => entry.staffId === staffId);
+          return row && sameRule(currentRule(row, services), rule);
+        });
+        const refused =
+          e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408;
+        if (refused || !applied) {
+          onSaved(updated);
+          throw e;
+        }
+      }
+      commissionsCache.set(salon, updated);
+      onSaved(updated);
+      close();
+      onShared?.(people.length);
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : '';
+      setProblem(
+        code === 'COMMISSION_CHANGED'
+          ? w.changed
+          : code === 'STAFF_INACTIVE' || code === 'NOT_FOUND'
+            ? w.team
+            : errorText(e, t) || t.error.network,
+      );
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  }
   async function save() {
     if (writing.current || salon.role !== 'owner') return;
-    if (services && stepped && parsed.error) return attempt(true);
-    if (!(services && stepped) && result.invalid)
-      return setError({ field: result.invalid, message: t.reports.commissionInvalid });
+    if (chosen.length) return rule ? share(rule) : showInvalid(initial);
+    if (services && stepped && parsed.error) return showInvalid(initial);
+    if (!(services && stepped) && result.invalid) return showInvalid(result.invalid);
     if (!change) return;
     writing.current = true;
     setBusy(true);
@@ -265,12 +363,14 @@ function RateSheet({
           onPress={dismiss}
         />
         <View style={styles.sheet}>
-          <FormScrollView contentContainerStyle={styles.content}>
+          <FormScrollView ref={scroll} contentContainerStyle={styles.content}>
             <View style={styles.handle} />
             <Text role="heading" style={styles.title}>
               {services
                 ? fill(w.title, { name: person.displayName })
-                : t.team.earns + ' ' + person.displayName}
+                : fields.length === 1
+                  ? fill(w.productsTitle, { name: person.displayName })
+                  : t.team.earns + ' ' + person.displayName}
             </Text>
             {services && (
               <View style={[styles.modes, large && { flexDirection: 'column' }]}>
@@ -311,7 +411,12 @@ function RateSheet({
                   setRows(items);
                   setError(undefined);
                 }}
-                choose={choose}
+                choosing={choosing}
+                openChoice={() => setChoosing(true)}
+                choose={(all) => {
+                  choose(all);
+                  setChoosing(false);
+                }}
                 whole={whole}
                 steps={parsed.steps}
                 currency={salon.currency}
@@ -381,20 +486,98 @@ function RateSheet({
                 )}
               </>
             )}
+            {others.length > 0 && (
+              <View style={styles.others}>
+                <Text role="heading" aria-level={2} style={styles.name}>
+                  {w.others}
+                </Text>
+                <View style={styles.chips}>
+                  <Chip
+                    label={w.everyone}
+                    on={everyone}
+                    busy={busy}
+                    onPress={() => choosePeople(everyone ? [] : others.map((row) => row.staffId))}
+                  />
+                  {others.map(({ staffId, displayName }) => {
+                    const on = picked.includes(staffId);
+                    return (
+                      <Chip
+                        key={staffId}
+                        label={displayName}
+                        on={on}
+                        busy={busy}
+                        onPress={() =>
+                          choosePeople(
+                            on ? picked.filter((id) => id !== staffId) : [...picked, staffId],
+                          )
+                        }
+                      />
+                    );
+                  })}
+                </View>
+                {(chosen.length > 0 || changedHere) && (
+                  <View style={styles.example} testID="rate-notes">
+                    {[...notes, services ? w.productsStay : w.servicesStay].map((note, i) => (
+                      <Text key={i} style={styles.caption}>
+                        {note}
+                      </Text>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
+          </FormScrollView>
+          <View style={styles.footer}>
+            <ErrorText>{problem}</ErrorText>
             <Button
-              label={t.reports.commissionSave}
+              label={
+                chosen.length
+                  ? forPeople(w.save, chosen.length + 1, locale)
+                  : t.reports.commissionSave
+              }
               busy={busy}
-              disabled={unchanged}
+              disabled={!chosen.length && unchanged}
               onPress={() => void save()}
             />
-          </FormScrollView>
+          </View>
         </View>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
+function Chip(props: { label: string; on: boolean; busy: boolean; onPress: () => void }) {
+  const { label, on, busy } = props;
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: on, disabled: busy }}
+      disabled={busy}
+      style={[chipStyles.button, styles.chip, on && styles.chipOn]}
+      onPress={props.onPress}
+    >
+      <Text style={[chipStyles.label, styles.chipText, on && { color: colors.card }]}>
+        {on ? '✓ ' + label : label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  others: { gap: 12 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: colors.card,
+  },
+  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipText: { fontSize: 15, fontWeight: '600', color: colors.ink },
+  footer: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32, gap: 8 },
   modes: { backgroundColor: colors.background, padding: 4, borderRadius: 16, flexDirection: 'row' },
   mode: {
     flex: 1,
@@ -423,7 +606,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     maxHeight: '95%',
   },
-  content: { padding: 16, paddingTop: 10, paddingBottom: 32, gap: 16 },
+  content: { padding: 16, paddingTop: 10, paddingBottom: 8, gap: 16 },
   handle: {
     backgroundColor: colors.line,
     borderRadius: 2,

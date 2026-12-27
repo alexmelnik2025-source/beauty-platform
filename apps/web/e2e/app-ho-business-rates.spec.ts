@@ -67,6 +67,8 @@ test('team rates and thresholds fit at 200% on 320px', async ({ page }) => {
   await expectAuditTextFits(button('+ Dodaj próg'));
   await button('+ Dodaj próg').click();
   await button('Usuń próg 3').click();
+  await expectAuditTextFits(button('Nowy procent naliczaj od całego obrotu'));
+  await button('Nowy procent naliczaj od całego obrotu').click();
   await expectAuditTextFits(page.getByRole('radio', { name: /Tylko od nadwyżki/ }));
   await expectAuditTextFits(button('Zapisz'));
 });

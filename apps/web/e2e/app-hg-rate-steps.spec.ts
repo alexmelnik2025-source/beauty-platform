@@ -41,6 +41,7 @@ test('the owner can compare both methods, save steps and restore a fixed service
   await field('od zł 3').fill('16000');
   await field('Z usług % 3').fill('55');
   await expect(page.getByText(/8\s?800 zł/)).toBeVisible();
+  await button('Nowy procent naliczaj od całego obrotu').click();
   await page.getByRole('radio', { name: /Tylko od nadwyżki/ }).click();
   await expect(page.getByText(/7\s?350 zł/)).toBeVisible();
   await button('Zapisz').click();
