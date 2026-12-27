@@ -153,6 +153,7 @@ export function SalonScreen(props: {
 
   // null = not known yet (or not signed in): no button.
   const [saved, setSaved] = useState<boolean | null>(null);
+  const savingFavorite = useRef(false);
   const [saving, setSaving] = useState(false);
   const [favoriteError, setFavoriteError] = useState('');
   const [shareInfo, setShareInfo] = useState('');
@@ -233,7 +234,8 @@ export function SalonScreen(props: {
   }, [api, signedIn, props.slug, favoriteAttempt]);
 
   const toggleFavorite = useCallback(async () => {
-    if (saved === null) return;
+    if (saved === null || savingFavorite.current) return;
+    savingFavorite.current = true;
     setSaving(true);
     setFavoriteError('');
     try {
@@ -243,6 +245,7 @@ export function SalonScreen(props: {
     } catch (e) {
       setFavoriteError(favoriteFailure(api, e, tRef.current));
     } finally {
+      savingFavorite.current = false;
       setSaving(false);
     }
   }, [api, saved, props.slug, onFavoriteChanged]);
@@ -577,13 +580,18 @@ export function SalonScreen(props: {
             <Section title={t.salon.team}>
               {salon.staff.map((m) => {
                 const codes = staffLanguageCodes(m.languages, t);
+                const availabilityLabel = freeToday?.has(m.id) ? t.salon.freeToday : null;
+                const rating =
+                  m.rating != null && m.reviewCount > 0
+                    ? ratingText(m, t.catalog.rating, locale)
+                    : null;
                 return (
                   <View key={m.id} style={{ gap: 6 }}>
                     <Pressable
                       role="button"
-                      accessibilityLabel={
-                        codes ? m.displayName + ', ' + codes.label : m.displayName
-                      }
+                      accessibilityLabel={[m.displayName, codes?.label, availabilityLabel, rating]
+                        .filter(Boolean)
+                        .join(', ')}
                       onPress={() => props.onBook(salon, { staffId: m.id })}
                       style={[styles.person, large && styles.stack]}
                     >
@@ -601,18 +609,14 @@ export function SalonScreen(props: {
                             </Text>
                           </View>
                         )}
-                        {m.rating != null && m.reviewCount > 0 && (
-                          <Text style={styles.ratingBadge}>
-                            {ratingText(m, t.catalog.rating, locale)}
-                          </Text>
-                        )}
+                        {rating && <Text style={styles.ratingBadge}>{rating}</Text>}
                       </View>
                       <View style={large ? undefined : { flex: 1, minWidth: 0 }}>
                         <Text style={body}>{m.displayName}</Text>
                         {codes && <Text style={styles.small}>{codes.text}</Text>}
-                        {freeToday?.has(m.id) ? (
+                        {availabilityLabel ? (
                           <Text role="note" style={styles.freeToday}>
-                            ● {t.salon.freeToday}
+                            ● {availabilityLabel}
                           </Text>
                         ) : null}
                         {specialtyText(m, t.specialty) ? (
