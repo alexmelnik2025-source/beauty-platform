@@ -23,6 +23,7 @@ const data = {
   visits: [],
   loyalty: [],
   orders: [],
+  vouchers: [],
 } as CustomerExport;
 
 describe('the client’s data (task 334)', () => {
