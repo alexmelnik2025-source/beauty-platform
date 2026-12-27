@@ -1286,7 +1286,7 @@ export const ru: Dictionary = {
     historyFor: 'История склада — {name}',
     historyEmpty: 'Изменений на складе пока нет.',
     historyKinds: {
-      sale: 'Продажа на визите',
+      sale: 'Продажа',
       sale_removed: 'Продажа удалена',
       delivery: 'Поставка',
       correction: 'Изменение вручную',
@@ -2323,6 +2323,8 @@ export const ru: Dictionary = {
     system: 'Система',
     day: 'день: {date}',
     actions: {
+      'counter_sale.created': 'Продажа без визита',
+      'counter_sale.cancelled': 'Отменена продажа без визита',
       'organization.created': 'Создана компания',
       'organization.updated': 'Изменены данные компании',
       'location.created': 'Добавлен салон',

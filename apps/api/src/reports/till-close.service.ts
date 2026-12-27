@@ -1,3 +1,4 @@
+import { counterSales } from './counter-sales';
 import { deliveredOrders } from './shop-orders';
 import { finishShift, readDay, settlementConflict, type Finish } from './settlement';
 import { settlesShifts, staffSettles } from './settlement-mode';
@@ -39,7 +40,7 @@ export async function otherPaymentsOfDay(
   const methods: PaymentMethod[] = [...OTHER_METHODS];
   const from = new Date(zonedToInstant(date, 0, location.timezone));
   const to = new Date(zonedToInstant(addDays(date, 1), 0, location.timezone));
-  const [visits, vouchers, orders] = await Promise.all([
+  const [visits, vouchers, orders, counter] = await Promise.all([
     prisma.appointment.findMany({
       where: {
         locationId: location.id,
@@ -75,10 +76,12 @@ export async function otherPaymentsOfDay(
       _sum: { amountGrosze: true },
     }),
     deliveredOrders(prisma, location.id, { gte: from, lt: to }),
+    counterSales(prisma, location.id, { gte: from, lt: to }),
   ]);
   return OTHER_METHODS.map((method) => {
     const collected = method === 'other' ? orders.pickupsGrosze : 0;
     const cod = method === 'other' ? orders.courierGrosze : 0;
+    const sales = counter.byMethod.get(method) ?? 0;
     const own = visits.filter((a) => a.paymentMethod === method);
     const tenders = own.map(visitTender);
     const productsGrosze = tenders.reduce(
@@ -96,11 +99,12 @@ export async function otherPaymentsOfDay(
       method,
       visits: own.length,
       visitsGrosze,
-      productsGrosze: productsGrosze + collected,
+      productsGrosze: productsGrosze + collected + sales,
       vouchers: sold?._count._all ?? 0,
       vouchersGrosze,
+      ...(sales ? { counterSalesGrosze: sales } : {}),
       ...(cod ? { cashOnDeliveryGrosze: cod } : {}),
-      totalGrosze: visitsGrosze + vouchersGrosze + cod + collected,
+      totalGrosze: visitsGrosze + vouchersGrosze + cod + collected + sales,
     };
   }).filter((row) => row.visits > 0 || row.vouchers > 0 || row.totalGrosze > 0);
 }
@@ -397,6 +401,7 @@ export class TillCloseService {
       controlled: location.countCash,
       expectedCashGrosze: cash.expected,
       visitsCashGrosze: cash.visits,
+      ...(cash.counter ? { counterSalesCashGrosze: cash.counter } : {}),
       visitsVoucherGrosze: cash.visitsVouchers,
       visitsProductsGrosze: cash.products,
       vouchersCashGrosze: cash.vouchers,
@@ -447,7 +452,7 @@ export class TillCloseService {
    */
   private async unclosedDay(location: Location, date: string): Promise<string | null> {
     const from = addDays(date, -UNCLOSED_LOOKBACK_DAYS);
-    const [visit, movement, voucher] = await Promise.all([
+    const [visit, movement, voucher, counter] = await Promise.all([
       this.prisma.appointment.findFirst({
         where: {
           locationId: location.id,
@@ -483,11 +488,25 @@ export class TillCloseService {
         orderBy: { createdAt: 'desc' },
         select: { createdAt: true },
       }),
+      this.prisma.counterSale.findFirst({
+        where: {
+          locationId: location.id,
+          paymentMethod: 'cash',
+          cancelledAt: null,
+          createdAt: {
+            gte: new Date(zonedToInstant(from, 0, location.timezone)),
+            lt: new Date(zonedToInstant(date, 0, location.timezone)),
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      }),
     ]);
     const days = [
       visit ? instantToLocal(visit.startAt.getTime(), location.timezone).date : '',
       movement ? movement.date.toISOString().slice(0, 10) : '',
       voucher ? instantToLocal(voucher.createdAt.getTime(), location.timezone).date : '',
+      counter ? instantToLocal(counter.createdAt.getTime(), location.timezone).date : '',
     ];
     const latest = days.sort().at(-1);
     if (!latest) return null;
@@ -502,30 +521,42 @@ export class TillCloseService {
 
   /**
    * What should be in the till: the visits of the day that took place and were paid in cash
-   * (price minus discounts, with the products sold at them), plus cash put in, minus cash taken out (task 236).
+   * (price minus discounts, with the products sold at them) and the counter sales paid in cash,
+   * plus cash put in, minus cash taken out (task 236).
    */
   private async cash(location: Location, date: string, db: Prisma.TransactionClient = this.prisma) {
-    const [{ cash: visits, vouchers: visitsVouchers, products }, vouchers, movements] =
-      await Promise.all([
-        this.visitsCash(location, date, db),
-        this.vouchersCash(location, date, db),
-        db.tillMovement.findMany({
-          where: { locationId: location.id, date: new Date(`${date}T00:00:00Z`) },
-          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        }),
-      ]);
+    const [
+      { cash: visits, vouchers: visitsVouchers, products },
+      { byMethod },
+      vouchers,
+      movements,
+    ] = await Promise.all([
+      this.visitsCash(location, date, db),
+      counterSales(db, location.id, {
+        gte: new Date(zonedToInstant(date, 0, location.timezone)),
+        lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
+      }),
+      this.vouchersCash(location, date, db),
+      db.tillMovement.findMany({
+        where: { locationId: location.id, date: new Date(`${date}T00:00:00Z`) },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
     const sum = (kind: 'in' | 'out') =>
       movements.filter((mv) => mv.kind === kind).reduce((s, mv) => s + mv.amountGrosze, 0);
     const cashIn = sum('in');
     const cashOut = sum('out');
+    const counter = byMethod.get('cash') ?? 0;
     return {
-      visits,
+      // The apps add up the lines of the till, so counter sales are in the two sums they know.
+      visits: visits + counter,
       visitsVouchers,
-      products,
+      products: products + counter,
+      counter,
       vouchers,
       cashIn,
       cashOut,
-      expected: visits + vouchers + cashIn - cashOut,
+      expected: visits + counter + vouchers + cashIn - cashOut,
       movements,
     };
   }

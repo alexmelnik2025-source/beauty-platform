@@ -24,7 +24,7 @@ test.each(['owner', 'manager', 'staff'] as const)(
     ];
     expect(ids).toEqual(
       role === 'staff'
-        ? ['schedule', 'myClients', 'myWaitlist', 'myLink', 'reviews', 'vouchers']
+        ? ['schedule', 'myClients', 'myWaitlist', 'myLink', 'reviews', 'vouchers', 'shop']
         : management,
     );
     expect(new Set(rows.map((row) => row.label)).size).toBe(rows.length);
@@ -41,7 +41,7 @@ test('a specialist sees work, clients, then whatever the owner opened in the sal
   expect(sections({})).toEqual([
     ['schedule'],
     ['myClients', 'myWaitlist', 'myLink', 'reviews', 'vouchers'],
-    [],
+    ['shop'],
   ]);
   expect(
     sections({

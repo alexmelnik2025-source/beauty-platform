@@ -40,6 +40,7 @@ jest.mock('../src/ui', () => ({
 jest.mock('../src/screens/ShopOrdersScreen', () => ({
   ShopOrdersScreen: (props: object) => mockOrders(props),
 }));
+jest.mock('../src/screens/StaffShopScreen', () => ({ StaffShopScreen: () => null }));
 jest.mock('../src/screens/WaitlistSection', () => ({
   WaitlistSection: (props: object) => mockWaitlist(props),
 }));
@@ -177,6 +178,7 @@ it('switches menu pages and releases the back handler when the tab becomes inact
           date,
           today: date,
           timeZone,
+          mayFindClients: true,
           reload: 0,
           onBook: jest.fn(),
         }),

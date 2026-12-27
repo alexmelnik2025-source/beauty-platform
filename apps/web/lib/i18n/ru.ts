@@ -1074,6 +1074,8 @@ export const ru: Dict = {
     system: 'Система',
     day: 'день: {date}',
     actions: {
+      'counter_sale.created': 'Продажа без визита',
+      'counter_sale.cancelled': 'Отменена продажа без визита',
       'seller.status_changed': 'Изменён статус проверки продавца',
       'organization.created': 'Создана компания',
       'organization.updated': 'Изменены данные компании',
@@ -2274,7 +2276,7 @@ export const ru: Dict = {
     historyFor: 'История склада — {name}',
     historyEmpty: 'Изменений на складе пока нет.',
     historyKinds: {
-      sale: 'Продажа на визите',
+      sale: 'Продажа',
       sale_removed: 'Продажа удалена',
       delivery: 'Поставка',
       correction: 'Изменение вручную',
@@ -2563,6 +2565,7 @@ export const ru: Dict = {
     tillClosesTotal: 'Разница всего: {sum}',
     tillClosesHint:
       'Дни, когда кассу закрыли в «Касса дня»: посчитанные наличные и то, что должно было быть в кассе (визиты, оплаченные наличными, плюс внесения минус выплаты). Минус — не хватало наличных.',
+    counterSale: 'Продажа без визита',
     paymentsUnknown: 'Не указано',
     paymentsHint:
       'Оплаченные визиты по способу оплаты, отмеченному при «Оплачено». «Не указано» — визиты без отмеченного способа.',

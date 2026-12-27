@@ -374,7 +374,14 @@ export function NotificationsScreen(props: {
     );
   }
   if (destination?.screen === 'stock')
-    return <MyShopScreen {...props} canEdit={access.settings} onBack={closeDestination} />;
+    return (
+      <MyShopScreen
+        {...props}
+        canEdit={access.settings}
+        mayFindClients={access.clients}
+        onBack={closeDestination}
+      />
+    );
   if (destination?.screen === 'orders')
     return <ShopOrdersScreen {...props} onBack={closeDestination} />;
   if (destination?.screen === 'shopSettings')

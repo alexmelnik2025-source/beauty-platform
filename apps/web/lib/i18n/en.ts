@@ -1072,6 +1072,8 @@ export const en: Dict = {
     system: 'System',
     day: 'day: {date}',
     actions: {
+      'counter_sale.created': 'Sale without a visit',
+      'counter_sale.cancelled': 'Sale without a visit cancelled',
       'seller.status_changed': 'Seller verification status changed',
       'organization.created': 'Business created',
       'organization.updated': 'Business details changed',
@@ -2278,7 +2280,7 @@ export const en: Dict = {
     historyFor: 'Stock history — {name}',
     historyEmpty: 'No stock changes yet.',
     historyKinds: {
-      sale: 'Sold at a visit',
+      sale: 'Sale',
       sale_removed: 'Sale removed',
       delivery: 'Delivery',
       correction: 'Changed by hand',
@@ -2569,6 +2571,7 @@ export const en: Dict = {
     tillClosesTotal: 'Total difference: {sum}',
     tillClosesHint:
       'Days whose till was closed in "Till": the cash counted and what should have been there (visits paid in cash plus cash in minus cash out). Minus — cash was missing.',
+    counterSale: 'Sale without a visit',
     paymentsUnknown: 'Not given',
     paymentsHint:
       'Paid visits by the payment method marked with "Paid". "Not given" — visits without a method.',

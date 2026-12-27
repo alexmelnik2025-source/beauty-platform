@@ -720,7 +720,7 @@ function Reports() {
               </section>
             ) : null}
 
-            {report.payments.length > 0 || report.bonusPayment ? (
+            {report.payments.length > 0 || report.bonusPayment || report.counterSales ? (
               <section className="section" data-testid="report-payments">
                 <h2>{t.reports.payments}</h2>
                 <ol className="report-days">
@@ -766,6 +766,14 @@ function Reports() {
                       </li>
                     );
                   })}
+                  {report.counterSales?.payments.map((p) => (
+                    <li key={`counter-${p.method}`}>
+                      <span className="small">
+                        {t.reports.counterSale} · {t.appointment.paymentMethods[p.method]}
+                      </span>
+                      <span className="small">{money(p.amountGrosze)}</span>
+                    </li>
+                  ))}
                 </ol>
                 <p className="small muted">{t.reports.paymentsHint}</p>
               </section>

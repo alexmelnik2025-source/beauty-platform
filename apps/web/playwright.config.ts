@@ -117,6 +117,7 @@ const mockedApps = [
   'cu-vouchers-check',
   'cv-delivery-bonus-check',
   'cw-till-happyhours-check',
+  'counter-sale',
   'cy-visit-sales-check',
   'da-services-check',
   'day-cards-speed',

@@ -46,6 +46,8 @@ for (const language of ['pl', 'en'] as const) {
           await expect(heading(level === 'owner' ? t.appTitle : t.mySpace.work)).toHaveCount(
             level === 'reception' ? 0 : 1,
           );
+          // The owner has the shop as a tab; everybody else looks at it and sells from here.
+          await expect(button(t.shop.open)).toHaveCount(level === 'owner' ? 0 : 1);
           await expect(button(`${t.notifications.open} (3)`)).toBeVisible();
           await expect(tab(t.clients.open)).toHaveCount(level === 'specialist' ? 0 : 1);
           await expect(button(t.schedule.open)).toHaveCount(level === 'specialist' ? 1 : 0);

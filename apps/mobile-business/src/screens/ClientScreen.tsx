@@ -1228,6 +1228,8 @@ export const ClientHistory = memo(function ClientHistory({
   const byVisit = useMemo(() => {
     const groups = new Map<string, Purchase[]>();
     for (const purchase of products.purchases) {
+      // Bought over the counter, not at a visit.
+      if (!purchase.appointmentId) continue;
       const group = groups.get(purchase.appointmentId);
       if (group) group.push(purchase);
       else groups.set(purchase.appointmentId, [purchase]);
@@ -1278,7 +1280,7 @@ export const ClientHistory = memo(function ClientHistory({
             more={t.navigation.more}
             renderRow={(p, i) => (
               <PurchaseRow
-                key={p.appointmentId + '-' + i}
+                key={`${p.appointmentId}-${i}`}
                 p={p}
                 t={t}
                 locale={locale}

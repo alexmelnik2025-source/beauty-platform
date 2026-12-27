@@ -1289,7 +1289,7 @@ export const en: Dictionary = {
     historyFor: 'Stock history — {name}',
     historyEmpty: 'No stock changes yet.',
     historyKinds: {
-      sale: 'Sold at a visit',
+      sale: 'Sale',
       sale_removed: 'Sale removed',
       delivery: 'Delivery',
       correction: 'Changed by hand',
@@ -2324,6 +2324,8 @@ export const en: Dictionary = {
     system: 'System',
     day: 'day: {date}',
     actions: {
+      'counter_sale.created': 'Sale without a visit',
+      'counter_sale.cancelled': 'Sale without a visit cancelled',
       'organization.created': 'Business created',
       'organization.updated': 'Business details changed',
       'location.created': 'Salon added',

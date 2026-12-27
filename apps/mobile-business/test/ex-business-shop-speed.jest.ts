@@ -39,7 +39,16 @@ function setup() {
     orgName: 'Org',
     locationName: 'Salon',
   };
-  const props = { api, t: pl, locale: 'pl' as const, salon, onBack: jest.fn(), canEdit: true };
+  const props = {
+    api,
+    t: pl,
+    locale: 'pl' as const,
+    salon,
+    onBack: jest.fn(),
+    canEdit: true,
+    timeZone: 'Europe/Warsaw',
+    mayFindClients: true,
+  };
   return {
     api,
     shop: () => mount(() => MyShopScreen(props)),

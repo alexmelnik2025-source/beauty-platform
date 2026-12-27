@@ -1068,6 +1068,8 @@ export const uk: Dict = {
     system: 'Система',
     day: 'день: {date}',
     actions: {
+      'counter_sale.created': 'Продаж без візиту',
+      'counter_sale.cancelled': 'Скасовано продаж без візиту',
       'seller.status_changed': 'Змінено статус перевірки продавця',
       'organization.created': 'Створено компанію',
       'organization.updated': 'Змінено дані компанії',
@@ -2264,7 +2266,7 @@ export const uk: Dict = {
     historyFor: 'Історія складу — {name}',
     historyEmpty: 'Змін на складі ще немає.',
     historyKinds: {
-      sale: 'Продаж на візиті',
+      sale: 'Продаж',
       sale_removed: 'Продаж видалено',
       delivery: 'Поставка',
       correction: 'Зміна вручну',
@@ -2553,6 +2555,7 @@ export const uk: Dict = {
     tillClosesTotal: 'Різниця разом: {sum}',
     tillClosesHint:
       'Дні, коли касу закрили в «Каса дня»: пораховану готівку і те, що мало бути в касі (візити, оплачені готівкою, плюс внесення мінус виплати). Мінус — бракувало готівки.',
+    counterSale: 'Продаж без візиту',
     paymentsUnknown: 'Не вказано',
     paymentsHint:
       'Оплачені візити за способом оплати, позначеним при «Оплачено». «Не вказано» — візити без позначеного способу.',

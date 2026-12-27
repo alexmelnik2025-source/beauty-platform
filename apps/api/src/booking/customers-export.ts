@@ -274,8 +274,15 @@ export class CustomersExportService {
       }),
       // Task 427: the products the client bought at visits — as "Kupione produkty" in the card.
       this.prisma.productSale.findMany({
-        where: { location: { organizationId }, appointment: { customerId: { not: null } } },
+        where: {
+          location: { organizationId },
+          OR: [
+            { appointment: { customerId: { not: null } } },
+            { counterSale: { customerId: { not: null } } },
+          ],
+        },
         select: {
+          counterSale: { select: { customerId: true } },
           locationId: true,
           quantity: true,
           unitPriceGrosze: true,
@@ -335,7 +342,7 @@ export class CustomersExportService {
     );
     const productsBy = byCurrency(
       sold.map((row) => ({
-        customerId: row.appointment?.customerId ?? null,
+        customerId: row.appointment?.customerId ?? row.counterSale?.customerId ?? null,
         locationId: row.locationId,
         grosze: row.quantity * row.unitPriceGrosze,
       })),

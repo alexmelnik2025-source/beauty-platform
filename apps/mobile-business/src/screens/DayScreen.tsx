@@ -587,6 +587,8 @@ export function DayScreen(props: {
                 shop: access.shop ? (
                   <MyShopScreen
                     canEdit={access.settings}
+                    timeZone={props.timeZone}
+                    mayFindClients={access.clients}
                     api={api}
                     t={t}
                     locale={props.locale}
@@ -1102,6 +1104,7 @@ export function DayScreen(props: {
       <MenuDetail
         {...props}
         page={page}
+        mayFindClients={access.clients}
         date={date < today ? today : date}
         today={today}
         reload={reloads}
@@ -1181,6 +1184,7 @@ export function DayScreen(props: {
         timeZone={props.timeZone}
         canChange={mayChangeOpenVisit}
         lookOnly={lookOnly}
+        ownStaffId={mineId}
         onBack={() => setOpenId(null)}
         onChanged={() => void load()}
         onBookAgain={
@@ -1229,6 +1233,7 @@ export function DayScreen(props: {
       schedule: () => setScheduleOpen(true),
       analysis: () => setAnalysisOpen(true),
       services: () => setServicesOpen(true),
+      shop: () => setDetail('shop'),
       link: () => setLinkOpen(true),
       myClients: () => setMine('clients'),
       myWaitlist: () => setMine('waitlist'),

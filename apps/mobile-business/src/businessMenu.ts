@@ -26,6 +26,8 @@ export function businessMenuAccess(role: Me['role'], permissions: Grants = {}) {
     reports: can('viewReports') || can('viewOwnEarnings'),
     history: role === 'owner',
     shop: can('manageShop'),
+    // A specialist without the shop tab sees the products of the salon and sells them.
+    sell: role === 'staff' && !permissions.manageShop,
     orders: can('manageShop') || can('frontDesk'),
     waitlist: manages,
     messages: manages,
@@ -48,6 +50,7 @@ export function businessMenuSections(
       { id: 'team', label: t.businessMenu.teamAndHours, visible: access.team },
       { id: 'schedule', label: t.schedule.open, visible: hasProfile && access.schedule },
       { id: 'analysis', label: t.analysis.open, visible: hasProfile && access.analysis },
+      { id: 'shop', label: t.shop.open, visible: access.sell && (hasProfile || access.clients) },
       { id: 'services', label: t.services.open, visible: access.services },
       { id: 'guard', label: t.guard.open, visible: access.settings },
       { id: 'history', label: t.history.open, visible: access.history },
