@@ -157,32 +157,29 @@ for (const [locale, width, role, currency, cash] of [
       await page.goto(preview());
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       await page.getByTestId('calendar-summary-action').click();
-      const summary = button(t.day.summary);
-      if (!own) await target(summary);
       const card = page.getByTestId('clients-now');
       if (own) await expect(card).toHaveCount(0);
       else
         await expect(
           card.getByRole('heading', { name: t.clientsNow.label }),
         ).toHaveAccessibleDescription(t.salon.onlineOff);
-      await expect(
-        page.getByRole('group', { name: t.day.visits + ' (0)', exact: true }),
-      ).toBeVisible();
-      if (!own) await summary.click();
-      const close = button(t.day.summaryClose);
+      const close = button(t.day.tillClose);
       if (own) {
-        await expect(page.getByTestId('day-money')).toContainText('Ви отримаєте');
-        await expect(page.getByTestId('day-money')).toContainText(await money(0));
+        // Nothing done yet: said in words, without a salon's total.
+        await expect(page.getByTestId('day-money')).toHaveText(t.accounting.empty);
         await expect(page.getByTestId('till')).toHaveCount(0);
         await expect(close).toHaveCount(0);
-        await expect(button(t.day.tillClose)).toHaveCount(0);
       } else {
+        const top = page.getByTestId('day-top');
+        await target(top);
+        await expectAuditTextFits(top);
         await target(close);
         await close.click();
-        const form = summary.locator('..').getByTestId('till-close-form');
+        const form = page.getByTestId('till').getByTestId('till-close-form');
         await expect(form).toContainText(fill(t.day.tillExpected, { sum: await money(cash) }));
         await expectAuditTextFits(form);
-        await summary.click();
+        await top.click();
+        await page.getByTestId('day-team-back').click();
         await expect(page.getByTestId('till-close-form')).toHaveCount(1);
       }
       await page.getByTestId('day-summary-back').click();

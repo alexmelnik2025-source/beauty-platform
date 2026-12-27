@@ -20,7 +20,7 @@ import {
 } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import type { DaySummary } from '../../mobile-business/src/api';
+import type { DayReport } from '../../mobile-business/src/api';
 import { addDays } from '../../mobile-business/src/day';
 import { freshAddress } from './addresses';
 import { expectAuditTextFits } from './audit-business';
@@ -348,26 +348,30 @@ async function performVisit(page: Page, outcome: Outcome) {
 }
 
 async function openSummary(page: Page, role: 'staff' | 'owner', services: number, goods: number) {
-  const response = page.waitForResponse('**/reports/day-summary?*');
+  const response = page.waitForResponse('**/reports/day-report?*');
   await page.getByTestId('calendar-summary-action').click();
-  const report: DaySummary = await (await response).json();
-  const till = page.getByTestId('till');
+  const report: DayReport = await (await response).json();
   const panel = page.getByTestId('day-money');
+  const total = services + goods;
+  await expect(panel).toContainText(new RegExp(`Przychód[\\s›]*${total}\\s*zł`));
+  await expect(panel).toContainText(new RegExp(`Gotówka\\s*${total}\\s*zł`));
   if (role === 'owner') {
-    await expect(till.getByText(/^Gotówka /)).toBeVisible();
-    if (goods === 0) await expect(till.getByText('Kasa dnia: ' + money(services))).toBeVisible();
-    await expect(panel).toContainText(money(services + goods));
+    await expect(page.getByRole('button', { name: 'Zamknij kasę' })).toBeVisible();
     return;
   }
-  // Verify cash and services on the wire. Staff see their payout only.
-  expect(report.scope).toBe('own');
-  expect(report.payments).toEqual([{ method: 'cash', amountGrosze: (services + goods) * 100 }]);
+  // Verify cash and services on the wire: a specialist gets their own day and no salon money.
+  expect(report).toMatchObject({ scope: 'own', sale: null, net: null });
+  expect(report.payments).toEqual([{ method: 'cash', amountGrosze: total * 100 }]);
   expect(report.staff).toHaveLength(1);
-  const person = report.staff[0]!;
-  expect(person.services.reduce((sum, item) => sum + item.amountGrosze, 0)).toBe(services * 100);
-  await expect(panel).toContainText('Otrzymasz' + money(person.payoutGrosze / 100));
-  await expect(panel).not.toContainText(money(services));
-  await expect(till).toHaveCount(0);
+  expect(report.staff[0]).toMatchObject({
+    revenueGrosze: total * 100,
+    vatGrosze: null,
+    purchaseCostGrosze: null,
+    netGrosze: null,
+  });
+  expect(report.servicesGrosze).toBe(services * 100);
+  await expect(panel).not.toContainText(/salon/i);
+  await expect(page.getByTestId('till')).toHaveCount(0);
 }
 
 async function closeDay(

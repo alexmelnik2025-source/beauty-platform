@@ -1,8 +1,25 @@
 import type { DayNet, DaySummary } from './reports.responses';
 import type { DayRules } from './vat';
+import type { TenderPart } from './visit-tender';
 
 type Kind = 'service' | 'product';
 type Method = DaySummary['payments'][number]['method'];
+
+/** Where a line comes from, for the lists of the day report. */
+export type LineSource =
+  | {
+      kind: 'visit';
+      visitId: string;
+      /** The specialist of the visit, who may not be the seller. */
+      staffId: string;
+      staffUserId: string | null;
+      /** What the staff noted about its payment. */
+      note: string | null;
+      customerId: string | null;
+      customerName: string | null;
+    }
+  | { kind: 'pickup' | 'courier' }
+  | { kind: 'counter'; customerName: string | null };
 
 /** One paid visit or product sale, as the day summary counts it. */
 export interface DayLine {
@@ -19,6 +36,10 @@ export interface DayLine {
   base: number;
   /** Purchase cost, already without VAT; null = not written with the sale. Services have none. */
   cost: number | null;
+  /** How `gross` was paid, adding up to it; left out = wholly by the first of `methods`. */
+  tenders?: TenderPart[];
+  /** Left out = sold over the counter to somebody from the street. */
+  from?: LineSource;
 }
 
 /** What one specialist earned on services or products of the day: rounded once, as it is paid. */
@@ -45,7 +66,45 @@ export function allocate(total: number, weights: number[]): number[] {
   return parts;
 }
 
+/** Only the methods used, most money first; "unknown" comes last. */
+export const paymentList = (payments: Map<Method, number>) =>
+  [...payments]
+    .filter(([, amountGrosze]) => amountGrosze !== 0)
+    .map(([method, amountGrosze]) => ({ method, amountGrosze }))
+    .sort(
+      (a, b) =>
+        Number(a.method === 'unknown') - Number(b.method === 'unknown') ||
+        b.amountGrosze - a.amountGrosze,
+    );
+
 const add = (values: number[]) => values.reduce((a, b) => a + b, 0);
+
+/** The money of each line; the pay of a specialist is split so that the parts add up to it. */
+export function lineMoney(rules: DayRules, lines: DayLine[], pays: DayPay[]) {
+  const earned = new Map<DayLine, { commission: number; permille: number | null }>();
+  for (const pay of pays) {
+    const own = lines.filter((l) => l.kind === pay.kind && l.staff?.id === pay.staffId);
+    const parts = allocate(
+      pay.commission,
+      pay.shares.map((share) => share.weight),
+    );
+    own.forEach((line, i) =>
+      earned.set(line, { commission: parts[i]!, permille: pay.shares[i]!.permille }),
+    );
+  }
+  return (line: DayLine) => {
+    const { vat } = line.kind === 'service' ? rules.services : rules.products;
+    const tax = vat(line.gross);
+    const pay = earned.get(line);
+    const commission = pay?.commission ?? 0;
+    return {
+      tax,
+      commission,
+      permille: pay?.permille ?? null,
+      net: line.gross - tax - commission - (line.cost ?? 0),
+    };
+  };
+}
 
 /** "Чистыми салону": the money of a day, from its lines, so every detail adds up to the total. */
 export function dayNet(
@@ -62,25 +121,13 @@ export function dayNet(
   lines: DayLine[],
   pays: DayPay[],
 ): DayNet {
-  const earned = new Map<DayLine, { commission: number; permille: number | null }>();
-  for (const pay of pays) {
-    const own = lines.filter((l) => l.kind === pay.kind && l.staff?.id === pay.staffId);
-    const parts = allocate(
-      pay.commission,
-      pay.shares.map((share) => share.weight),
-    );
-    own.forEach((line, i) =>
-      earned.set(line, { commission: parts[i]!, permille: pay.shares[i]!.permille }),
-    );
-  }
+  const moneyOf = lineMoney(rules, lines, pays);
 
   function category(kind: Kind) {
-    const { permille, base, vat } = kind === 'service' ? rules.services : rules.products;
+    const { permille, base } = kind === 'service' ? rules.services : rules.products;
     const own = lines.filter((line) => line.kind === kind).sort((a, b) => b.at - a.at);
     const rows = own.map((line) => {
-      const tax = vat(line.gross);
-      const pay = earned.get(line);
-      const commission = pay?.commission ?? 0;
+      const { tax, commission, permille: rate, net } = moneyOf(line);
       return {
         id: line.id,
         name: line.name,
@@ -91,10 +138,10 @@ export function dayNet(
         grossGrosze: line.gross,
         vatGrosze: permille === null ? null : tax,
         withoutVatGrosze: permille === null ? null : line.gross - tax,
-        commissionPercent: pay?.permille == null ? null : pay.permille / 10,
+        commissionPercent: rate === null ? null : rate / 10,
         commissionGrosze: commission,
         purchaseCostGrosze: line.cost,
-        netGrosze: line.gross - tax - commission - (line.cost ?? 0),
+        netGrosze: net,
       };
     });
     const gross = add(rows.map((r) => r.grossGrosze));
@@ -130,14 +177,7 @@ export function dayNet(
     vatConfigured: !!rules.settings,
     vatPayer: rules.settings?.vatPayer ?? null,
     revenueGrosze: both((c) => c.grossGrosze),
-    payments: [...day.payments]
-      .filter(([, amountGrosze]) => amountGrosze !== 0)
-      .map(([method, amountGrosze]) => ({ method, amountGrosze }))
-      .sort(
-        (a, b) =>
-          Number(a.method === 'unknown') - Number(b.method === 'unknown') ||
-          b.amountGrosze - a.amountGrosze,
-      ),
+    payments: paymentList(day.payments),
     vatGrosze: rules.settings?.vatPayer ? both((c) => c.vatGrosze ?? 0) : null,
     commissionGrosze: both((c) => c.commissionGrosze),
     monthTopUpGrosze: day.monthTopUp,

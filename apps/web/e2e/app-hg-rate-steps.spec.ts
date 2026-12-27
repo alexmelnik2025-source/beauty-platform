@@ -134,11 +134,12 @@ test('a specialist sees only personal progress and the top-up without editing ra
   await page.reload();
   await page.getByTestId('calendar-summary-action').click();
   const panel = page.getByTestId('day-money');
-  await expect(panel).toContainText('686,00');
-  await expect(panel).toContainText('40,00');
-  await expect(panel).toContainText(/Dopłata za miesiąc.*646,00/);
+  // The whole amount, then what it is made of; steps have no single percent.
+  await expect(panel).toContainText(/Dla specjalisty\s*686\s*zł/);
+  await expect(panel).toContainText(/Z usług, 50%\s*40\s*zł/);
+  await expect(panel).toContainText(/Dopłata za miesiąc\s*646\s*zł/);
   await expect(panel).not.toContainText('Napiwki');
-  await expect(panel).not.toContainText('80,00');
+  await expect(panel).not.toContainText(/salon/i);
 });
 
 function emptyReport(url: URL) {

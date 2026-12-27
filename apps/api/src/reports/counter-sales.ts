@@ -17,6 +17,7 @@ export async function counterSales(
       createdAt: true,
       paymentMethod: true,
       createdByUserId: true,
+      customer: { select: { name: true } },
       lines: {
         select: {
           id: true,

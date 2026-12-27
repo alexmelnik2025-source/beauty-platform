@@ -128,6 +128,7 @@ const mockedApps = [
   'dd-block-guard-reviews-check',
   'de-rights-messages-check',
   'day-net',
+  'day-report',
   'di-client-visit-network-check',
   'ek-visits-start',
   'e023-voucher-key',

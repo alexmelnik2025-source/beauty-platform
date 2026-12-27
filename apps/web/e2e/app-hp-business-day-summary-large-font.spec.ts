@@ -53,8 +53,7 @@ for (const locale of LOCALES) {
       await page.getByTestId('calendar-summary-action').tap();
       await expect(page.getByTestId('day-money')).toBeVisible();
       const heading = page.getByRole('heading', {
-        name: calendarHeaderWords[locale].title,
-        exact: true,
+        name: calendarHeaderWords[locale].title + ', ',
       });
       const size = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
       const normal = await size();

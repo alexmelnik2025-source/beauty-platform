@@ -116,7 +116,7 @@ for (const locale of LOCALES) {
             await page.getByTestId('calendar-summary-action').click();
             const button = (name: string) => page.getByRole('button', { name, exact: true });
             const title = (own ? w.myDay : w.till) + ' · 17.12';
-            await button(title).click();
+            await button(own ? title : t.day.tillClose).click();
             await enlargeText(page.getByRole('heading', { name: title }), width);
             const counted = page.getByLabel(w.counted, { exact: true }),
               fiscal = page.getByLabel(w.fiscal, { exact: true });

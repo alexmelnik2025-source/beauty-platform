@@ -2,7 +2,7 @@ import { createElement, type ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 import type { BusinessApi } from '../src/api';
 import { pl } from '../src/locales/pl';
-import { DaySummaryPanel } from '../src/screens/DaySummaryPanel';
+import { DayReport } from '../src/screens/DayReport';
 
 vi.mock('react-native-safe-area-context', () => vi.importActual('react-native-web'));
 vi.mock('react-native', () => vi.importActual('react-native-web'));
@@ -12,7 +12,7 @@ it('names the open day summary while its report is loading', async () => {
     renderToStaticMarkup(node: ReactNode): string;
   }>('react-dom/server');
   const html = renderToStaticMarkup(
-    createElement(DaySummaryPanel, {
+    createElement(DayReport, {
       api: {} as BusinessApi,
       salon: {
         orgId: 'org',
@@ -24,10 +24,14 @@ it('names the open day summary while its report is loading', async () => {
         currency: 'PLN',
       },
       date: '2026-12-05',
-      currency: 'PLN',
       locale: 'pl',
       t: pl,
       refresh: 1,
+      enabled: true,
+      hidden: false,
+      refreshProps: {},
+      onBack: () => {},
+      onVisit: () => {},
     }),
   );
   expect(html).toContain('role="progressbar"');
