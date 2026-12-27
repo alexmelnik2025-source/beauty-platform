@@ -34,6 +34,11 @@ export function CalendarGesture(props: CalendarGestureProps) {
     gesture.current = null;
     props.onLock(false);
   }
+  function cancel() {
+    if (!gesture.current) return;
+    clear();
+    props.onCancel();
+  }
   function finish(event: GestureResponderEvent, released: boolean) {
     const g = gesture.current;
     if (!g) return;
@@ -41,9 +46,7 @@ export function CalendarGesture(props: CalendarGestureProps) {
     const dx = event.nativeEvent.pageX - g.pageX;
     if (g.armed) props.onDrag(g.y, dy, released, g.x + dx);
     else if (Math.abs(dy) > 7 || Math.abs(dx) > 7) {
-      clear();
-      props.onCancel();
-      return;
+      return cancel();
     } else if (released && !props.holdOnly) props.onTap(g.y);
     if (released) clear();
   }
@@ -74,13 +77,14 @@ export function CalendarGesture(props: CalendarGestureProps) {
           props.onDrag(g.y, 0, false, g.x);
         }, 500);
       }}
+      onResponderStart={({ nativeEvent }) => {
+        // The last finger to lift can supply the release coordinates.
+        if (nativeEvent.touches.length > 1) cancel();
+      }}
       onResponderMove={(event) => finish(event, false)}
       onResponderRelease={(event) => finish(event, true)}
       onResponderTerminationRequest={() => !gesture.current?.armed}
-      onResponderTerminate={() => {
-        clear();
-        props.onCancel();
-      }}
+      onResponderTerminate={cancel}
     >
       <View pointerEvents="none" style={{ flex: 1 }}>
         {props.children}
