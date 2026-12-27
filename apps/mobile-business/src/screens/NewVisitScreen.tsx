@@ -1,3 +1,4 @@
+import { useSettleHold } from '../settleHold';
 import { useReducedMotion } from '../useReducedMotion';
 import { saveVisitLabel } from './visitPrimaryAction';
 import { VisitActionLayout } from './VisitActionLayout';
@@ -148,6 +149,7 @@ export function NewVisitScreen(props: {
   onCreated: (visit: Pick<AppointmentDetail, 'id' | 'date'>) => void;
 }) {
   const { api, t, salon, me, mineId, onBack, preset } = props;
+  useSettleHold();
   const n = t.newVisit;
   const network = useContext(BusinessNetworkContext);
   const redirecting = useRef(false);

@@ -85,6 +85,8 @@ export class SalonDraft {
   static restore(location: Location, stored: StoredSalonEdits | null) {
     const saved = settingsForm(location);
     const { reviewedTerms, originals, ...edits } = stored ?? {};
+    // A draft of the two-way setting this one replaced.
+    delete (edits as { controlledAccounting?: boolean }).controlledAccounting;
     // Older drafts have no record of the terms the owner reviewed.
     if (
       edits.onlineBookingEnabled &&

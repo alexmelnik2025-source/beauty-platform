@@ -32,10 +32,12 @@ import {
   applyVisitCouponSchema,
   removeVisitCouponSchema,
   setPaidSchema,
+  setPaymentNoteSchema,
   setTipSchema,
   type ApplyVisitCouponInput,
   type RemoveVisitCouponInput,
   type SetPaidInput,
+  type SetPaymentNoteInput,
   type SetTipInput,
 } from '../loyalty/loyalty.schemas';
 import {
@@ -256,6 +258,25 @@ export class AppointmentsController {
     @Body(new ZodValidationPipe(setTipSchema)) body: SetTipInput,
   ): Promise<AppointmentDetailResponse> {
     return this.appointments.setTip(m, auth.userId, locationId, appointmentId, body);
+  }
+
+  @Put(':appointmentId/payment-note')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Note something about the payment of a "came" visit (null = remove)',
+    description:
+      'Only for the staff; the client never sees it. Whoever may change the payment may change the note. The version of the visit stays, so a finished shift stays finished. 409 NOT_COMPLETED: only completed visits.',
+  })
+  @ApiZodBody(setPaymentNoteSchema)
+  @ApiZodResponse(appointmentDetailSchema)
+  setPaymentNote(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('appointmentId', uuid('Appointment')) appointmentId: string,
+    @Body(new ZodValidationPipe(setPaymentNoteSchema)) body: SetPaymentNoteInput,
+  ): Promise<AppointmentDetailResponse> {
+    return this.appointments.setPaymentNote(m, auth.userId, locationId, appointmentId, body);
   }
 
   @Get(':appointmentId/coupons')

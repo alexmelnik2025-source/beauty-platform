@@ -368,6 +368,8 @@ const mockedApps = [
   'visit-sections-speed',
   'wallet',
   'week-visit-block-a11y',
+  'tip-note',
+  'who-settles',
 ].map((name) => `**/app-${name}.spec.ts`);
 
 /**

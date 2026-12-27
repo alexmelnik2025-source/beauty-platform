@@ -81,7 +81,9 @@ for (const width of [320, 390]) {
       await page.route('**' + auditBase, async (r) => {
         if (r.request().method() !== 'PATCH') return r.fallback();
         writes.push(r.request().postDataJSON());
-        return r.fulfill({ json: { ...(await location), version: 2, controlledAccounting: true } });
+        return r.fulfill({
+          json: { ...(await location), version: 2, settlementMode: 'reminder', countCash: true },
+        });
       });
       await page.goto(preview());
       await page.getByTestId('calendar-summary-action').click();
@@ -89,17 +91,22 @@ for (const width of [320, 390]) {
       await expect(page.getByText(/4 klientów · 644,90\s*zł/)).toBeVisible();
       await page.getByTestId('day-summary-back').click();
       await openBusinessMenu(page, 'Ustawienia');
-      await page.getByRole('button', { name: 'Tryb rozliczeń' }).click();
-      await enlargeText(page.getByText('Tryb rozliczeń', { exact: true }), width);
+      await page.getByRole('button', { name: 'Kto rozlicza dzień' }).click();
+      await enlargeText(page.getByText('Kto rozlicza dzień', { exact: true }), width);
       await expect(page.getByText('Wizyta kończy się sama 30 min po zakończeniu')).toBeVisible();
-      await expect(page.getByRole('radio', { name: 'Prosty' })).toBeChecked();
-      const control = page.getByRole('radio', { name: 'Z kontrolą' });
+      await expect(page.getByRole('radio', { name: 'Menedżer lub ja' })).toBeChecked();
+      const required = page.getByRole('radio', { name: 'Specjaliści, obowiązkowo' });
+      await fits(required, width);
+      const control = page.getByRole('radio', { name: 'Specjaliści, z przypomnieniem' });
       await fits(control, width);
       await control.click();
       await expect(control).toBeChecked();
+      await page.getByRole('switch', { name: 'Licz gotówkę' }).click();
       await page.getByRole('button', { name: 'Zapisz', exact: true }).click();
       await expect(page.getByText('Zapisano.', { exact: true })).toBeVisible();
-      await expect.poll(() => writes).toEqual([{ version: 1, controlledAccounting: true }]);
+      await expect
+        .poll(() => writes)
+        .toEqual([{ version: 1, settlementMode: 'reminder', countCash: true }]);
     });
     test('simple mode needs no count today and keeps voluntary reconciliation for past days', async ({
       page,
@@ -258,7 +265,7 @@ for (const width of [320, 390]) {
         await expect(page.getByText(/🔒 Bonusy/)).toBeVisible();
         for (const name of ['Gotówka', 'Karta', 'BLIK', 'Bon']) await fits(button(name), width);
         await button('Karta').click();
-        await page.getByLabel('Napiwek (poza przychodem)').fill('10');
+        await page.getByLabel('Napiwek', { exact: true }).fill('10');
         await expect(button(/Rozlicz · 110,00/)).toBeDisabled();
         await button('Tak, teraz').click();
         await button(/Rozlicz · 110,00/).click();
@@ -270,13 +277,13 @@ for (const width of [320, 390]) {
         if (own) {
           await expect(button('Zmiana zakończona')).toBeDisabled();
           expect(tillReads).toBe(0);
-          await expect(page.getByText('Raport dobowy')).toHaveCount(0);
+          await expect(page.getByLabel('Kwota raportu dobowego')).toHaveCount(0);
         } else {
           await expect(page.getByText('✓ rozliczył')).toBeVisible();
-          await page.getByLabel('Policzono w kasie').fill('530');
-          await expect(page.getByText(/−10,00/)).toBeVisible();
-          await page.getByLabel('Raport dobowy').fill('110');
-          await expect(page.getByText(/\+10,00/)).toBeVisible();
+          await page.getByLabel('Ile gotówki jest w kasie?').fill('530');
+          await expect(page.getByText('Brakuje').locator('..')).toContainText(/10,00/);
+          await page.getByLabel('Kwota raportu dobowego').fill('110');
+          await expect(page.getByText('Nadwyżka').locator('..')).toContainText(/10,00/);
           await button('Usługi i kosmetyki osobno').click();
           await page.getByLabel('Usługi', { exact: true }).fill('100');
           await expect(button('Zamknij kasę')).toBeDisabled();

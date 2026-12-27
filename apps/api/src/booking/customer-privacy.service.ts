@@ -59,6 +59,7 @@ export const customerExportSchema = responseSchema(
         currency: z.string(),
         paid: z.boolean(),
         note: z.string().nullable(),
+        paymentNote: z.string().nullable().optional(),
         cancelReason: z.string().nullable(),
       }),
     ),
@@ -200,6 +201,7 @@ export class CustomerPrivacyService {
         currency: a.location.currency,
         paid: a.paidAt !== null,
         note: a.note,
+        paymentNote: a.paymentNote,
         cancelReason: a.cancelReason,
       })),
       loyalty: accounts.map((account) => ({
@@ -329,6 +331,7 @@ export class CustomerPrivacyService {
           where: { id: { in: ids } },
           data: {
             note: null,
+            paymentNote: null,
             cancelReason: null,
             holdContact: Prisma.DbNull,
             wishMood: null,

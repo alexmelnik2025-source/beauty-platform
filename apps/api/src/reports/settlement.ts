@@ -7,6 +7,7 @@ import type { MembershipContext } from '../common/request-context';
 import type { Location, Prisma } from '../generated/prisma/client';
 import { localDateSchema } from '../scheduling/scheduling.schemas';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
+import { settlesShifts, staffSettles } from './settlement-mode';
 import { deliveredOrders } from './shop-orders';
 import { visitTender } from './visit-tender';
 
@@ -39,6 +40,14 @@ const shiftSchema = z.strictObject({
       completed: z.boolean(),
       paid: z.boolean(),
       marked: z.boolean(),
+      ended: z
+        .boolean()
+        .optional()
+        .describe('The time of a visit nobody has marked as "came" yet is over'),
+      noteLocked: z
+        .boolean()
+        .optional()
+        .describe('Only an owner or a manager may still change the note about this payment'),
       method: z.string().nullable(),
       amountGrosze: amount,
       dueGrosze: amount,
@@ -53,10 +62,25 @@ export const settlementSchema = responseSchema(
   'DaySettlement',
   z.strictObject({
     date: z.string(),
-    controlled: z.boolean(),
+    controlled: z.boolean().describe('The day is settled shift by shift'),
+    countCash: z.boolean().optional().describe('The till is counted after the shifts'),
     scope: z.enum(['own', 'location']),
     servicesGrosze: amount,
     productsGrosze: amount,
+    tipsGrosze: amount.optional().describe('Tips the clients left; not a part of the revenue'),
+    notes: z
+      .array(
+        z.strictObject({
+          visitId: z.string(),
+          staffId: z.string(),
+          time: z.string(),
+          customer: z.string(),
+          amountGrosze: amount,
+          note: z.string(),
+        }),
+      )
+      .optional()
+      .describe('What the staff noted about the payments of the day; outside the snapshots'),
     staff: z.array(shiftSchema),
   }),
 );
@@ -82,12 +106,19 @@ export async function readDay(
 // Keep scheduling metadata outside the financial snapshot: old confirmations remain valid.
 export async function readShifts(
   db: Prisma.TransactionClient,
-  location: Pick<Location, 'id' | 'timezone' | 'controlledAccounting'>,
+  location: Pick<Location, 'id' | 'timezone' | 'settlementMode' | 'countCash'>,
   date: string,
   ownUserId?: string,
 ) {
   const ends = new Map<string, { end: number; userId: string | null }>();
-  const { id: locationId, timezone, controlledAccounting: controlled } = location;
+  const { id: locationId, timezone, countCash } = location;
+  // Counting the till opens the shifts to management, never to the specialists.
+  const controlled = ownUserId ? staffSettles(location) : settlesShifts(location);
+  const now = Date.now();
+  const ended = new Set<string>();
+  const noteLocked = new Set<string>();
+  const notes: NonNullable<DaySettlement['notes']> = [];
+  let tipsGrosze = 0;
   const period = {
     gte: new Date(zonedToInstant(date, 0, timezone)),
     lt: new Date(zonedToInstant(addDays(date, 1), 0, timezone)),
@@ -115,6 +146,8 @@ export async function readShifts(
       select: {
         id: true,
         version: true,
+        paymentNote: true,
+        autoCompletedAt: true,
         endAt: true,
         staff: { select: { id: true, displayName: true, userId: true } },
         customerId: true,
@@ -183,6 +216,21 @@ export async function readShifts(
     const paid = !!v.paidAt;
     const method = v.checkoutMethod ?? v.paymentMethod;
     const marked = completed && ((paid && !!method) || tender.received === 0);
+    const { time } = instantToLocal(v.startAt.getTime(), timezone);
+    if (completed) {
+      tipsGrosze += v.tipGrosze;
+      if (v.paymentNote)
+        notes.push({
+          visitId: v.id,
+          staffId: row.id,
+          time,
+          customer: v.customer?.name ?? '',
+          amountGrosze: tender.service + tender.products,
+          note: v.paymentNote,
+        });
+      // The same rule as for the payment itself, see assertCorrection.
+      if (ownUserId && paid && v.autoCompletedAt) noteLocked.add(v.id);
+    }
     row.clients = customers.get(row.id)!.add(v.customerId ?? v.id).size;
     // A booking estimate is never a payment or a cash movement.
     row.totalGrosze += tender.service + (paid ? tender.products : 0);
@@ -200,10 +248,11 @@ export async function readShifts(
       end: Math.max(ends.get(row.id)?.end ?? -Infinity, +v.endAt),
       userId: v.staff.userId,
     });
+    if (!completed && +v.endAt <= now) ended.add(v.id);
     row.visits.push({
       id: v.id,
       version: v.version,
-      time: instantToLocal(v.startAt.getTime(), timezone).time,
+      time,
       customer: v.customer?.name ?? '',
       completed,
       paid,
@@ -233,6 +282,11 @@ export async function readShifts(
 
     row.snapshot = createHash('sha256').update(JSON.stringify(row)).digest('hex');
     row.settled = !row.missing && confirmed.get(row.id) === row.snapshot;
+    // Neither the clock nor the notes may be a part of the snapshot.
+    for (const v of row.visits) {
+      if (ended.has(v.id)) v.ended = true;
+      if (noteLocked.has(v.id)) v.noteLocked = true;
+    }
   }
   // The fiscal report of the day has the shop orders too. They belong to no shift.
   if (controlled && !ownUserId)
@@ -241,8 +295,11 @@ export async function readShifts(
     date,
     scope: ownUserId ? 'own' : 'location',
     controlled,
+    countCash,
     servicesGrosze,
     productsGrosze,
+    tipsGrosze,
+    notes,
     staff: [...staff.values()],
   };
   return { day: result, ends };
@@ -256,7 +313,7 @@ export async function finishShift(
   input: Finish,
 ) {
   if (m.role === 'staff' && !m.permissions.changeOwnAppointments) throw forbidden();
-  if (!location.controlledAccounting) throw forbidden();
+  if (!(m.role === 'staff' ? staffSettles(location) : settlesShifts(location))) throw forbidden();
   if (input.date > localToday(Date.now(), location.timezone)) throw settlementConflict();
   const day = await readDay(db, location, input.date, m.role === 'staff' ? userId : undefined);
   const row = day.staff.find((s) => s.id === input.staffId);

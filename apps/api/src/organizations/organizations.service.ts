@@ -8,6 +8,7 @@ import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Location, MembershipRole, Organization } from '../generated/prisma/client';
+import { settlementChange, staffSettles } from '../reports/settlement-mode';
 import { PrismaService } from '../prisma/prisma.service';
 import type {
   CreateLocationInput,
@@ -112,6 +113,7 @@ function toLocation(
 ): LocationResponse {
   return {
     ...location,
+    controlledAccounting: staffSettles(location),
     // Legal drafts can contain company details and are not yet on the booking page.
     ...(!membership.permissions.manageSettings && !location.onlineBookingEnabled
       ? { bookingTerms: null, privacyPolicy: null }
@@ -308,10 +310,15 @@ export class OrganizationsService {
     await this.access.writable(
       membership,
       locationId,
-      input.controlledAccounting === undefined ? 'manageSettings' : undefined,
+      [input.controlledAccounting, input.settlementMode, input.countCash].every(
+        (value) => value === undefined,
+      )
+        ? 'manageSettings'
+        : undefined,
     );
 
-    const { version, drinkMenu, ...fields } = input;
+    const { version, drinkMenu, controlledAccounting, settlementMode, countCash, ...fields } =
+      input;
     assertCoordinatePair(fields);
     try {
       const location = await this.prisma.$transaction(async (tx) => {
@@ -324,6 +331,8 @@ export class OrganizationsService {
             slug: true,
             reminderDaysBefore: true,
             reminderHoursBefore: true,
+            settlementMode: true,
+            countCash: true,
           },
         });
         // Never rewrite a legacy currency when saving unrelated settings. Moving to a
@@ -337,7 +346,12 @@ export class OrganizationsService {
         }
         const result = await tx.location.updateMany({
           where: { id: locationId, organizationId: membership.organizationId, version },
-          data: { ...fields, version: { increment: 1 } },
+          data: {
+            ...fields,
+            ...(before &&
+              settlementChange(before, { controlledAccounting, settlementMode, countCash })),
+            version: { increment: 1 },
+          },
         });
         if (result.count !== 1) {
           throw new AppException(

@@ -1355,6 +1355,20 @@ export class BusinessApi {
     });
   }
 
+  /** Changes no amount, so a finished shift stays finished. */
+  setPaymentNote(
+    orgId: string,
+    locationId: string,
+    id: string,
+    paymentNote: string | null,
+  ): Promise<AppointmentDetail> {
+    return this.authed<AppointmentDetail>(
+      'PUT',
+      `${appointmentPath(orgId, locationId, id)}/payment-note`,
+      { paymentNote },
+    );
+  }
+
   /** Task 492: the salon's gift vouchers, newest first (owners and managers). */
   giftVouchers(orgId: string, locationId: string): Promise<GiftVoucherList> {
     return this.authed<GiftVoucherList>('GET', voucherPath(orgId, locationId));
@@ -1572,11 +1586,20 @@ export class BusinessApi {
     );
   }
 
-  checkout(org: string, loc: string, id: string, version: number, checkout: Checkout) {
+  checkout(
+    org: string,
+    loc: string,
+    id: string,
+    version: number,
+    checkout: Checkout,
+    /** Only for the staff; undefined leaves the note as it is. */
+    paymentNote?: string | null,
+  ) {
     return this.authed<AppointmentDetail>('POST', appointmentPath(org, loc, id) + '/payment', {
       version,
       paid: true,
       checkout,
+      ...(paymentNote !== undefined && { paymentNote }),
     });
   }
 
@@ -1590,11 +1613,12 @@ export class BusinessApi {
     /** Task 227: how the client paid; on a paid visit another method only changes it. */
     method?: PaymentMethod | null,
     bonusGrosze?: number,
+    paymentNote?: string | null,
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/payment`,
-      paymentBody(version, paid, method, bonusGrosze),
+      paymentBody(version, paid, method, bonusGrosze, paymentNote),
     );
   }
 

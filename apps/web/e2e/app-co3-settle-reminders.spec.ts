@@ -54,7 +54,7 @@ async function setup(page: Page, role: 'staff' | 'owner', locked: boolean, delay
         ]
       : [];
   const writes: unknown[] = [];
-  let snoozed = delayed,
+  let hidden = delayed,
     settled = false,
     unlocked = false;
   await page.route(base + '/calendar?*', (r) => {
@@ -74,25 +74,14 @@ async function setup(page: Page, role: 'staff' | 'owner', locked: boolean, delay
         appointments: [],
         timeOff: [],
         blocks: [],
-        reminder:
-          role === 'staff' && !settled && !snoozed
+        settle:
+          role === 'staff' && !settled && !hidden
             ? {
                 date,
                 staffId: 'staff',
-                end: '19:00',
-                visits: 7,
+                required: locked,
                 missing: locked ? 0 : 3,
-                locked,
-                canSnooze: !locked && !writes.length,
-                ...(locked
-                  ? {
-                      today,
-                      schedule: [
-                        { time: '10:00', customer: 'Tomasz' },
-                        { time: '11:30', customer: 'Marek' },
-                      ],
-                    }
-                  : {}),
+                missingGrosze: locked ? 0 : 36000,
               }
             : undefined,
       },
@@ -102,7 +91,6 @@ async function setup(page: Page, role: 'staff' | 'owner', locked: boolean, delay
     expect(r.request().method()).toBe('PUT');
     const data = r.request().postDataJSON();
     writes.push(data);
-    if (data.action === 'snooze') snoozed = true;
     if (data.action === 'unlock') unlocked = true;
     return r.fulfill({ status: 204 });
   });
@@ -149,7 +137,7 @@ async function setup(page: Page, role: 'staff' | 'owner', locked: boolean, delay
   return {
     writes,
     expire: () => {
-      snoozed = false;
+      hidden = false;
     },
   };
 }
@@ -164,7 +152,7 @@ test.describe('VF7 reminders during the day summary', () => {
     await expect(button(page, 'Mój dzień · 18.12')).toBeVisible();
     expire();
     await page.clock.fastForward(30_000);
-    await button(page, 'Rozlicz wczoraj').click();
+    await button(page, 'Zakończ zmianę').click();
     await expect(page.getByRole('heading', { name: 'Mój dzień · 17.12' })).toBeVisible();
     await button(page, 'Zakończ zmianę').click();
     await expect(button(page, 'Zmiana zakończona')).toBeDisabled();
@@ -184,7 +172,7 @@ test.describe('VF7 reminders during the day summary', () => {
     const refreshed = page.waitForResponse(base + '/calendar?*');
     await page.clock.fastForward(30_000);
     const calendar = await refreshed;
-    expect((await calendar.json()).reminder.date).toBe(date);
+    expect((await calendar.json()).settle.date).toBe(date);
     await expect(code).toHaveValue('GOOD1234');
     await button(page, '‹ Wróć').click();
     await button(page, 'Rozlicz teraz').click();
@@ -195,44 +183,40 @@ test.describe('VF7 reminders during the day summary', () => {
 for (const width of [320, 390]) {
   test.describe('CO3 ' + width, () => {
     test.use({ viewport: { width, height: 800 }, isMobile: true, locale: 'pl-PL' });
-    test('shows the last end and counters, snoozes once and opens the correct shift', async ({
+    test('shows how much is unmarked, can be put off and opens the correct shift', async ({
       page,
     }) => {
-      const { writes, expire } = await setup(page, 'staff', false);
+      const { writes } = await setup(page, 'staff', false);
       const heading = page.getByRole('heading', { name: 'Rozlicz swój dzień' });
       await enlargeText(heading, width);
       await expectAuditTextFits(heading);
-      await expect(page.getByText(/Zmiana zakończyła się o 19:00/)).toBeVisible();
-      await expect(page.getByText('7', { exact: true })).toBeVisible();
-      await expect(page.getByText('3', { exact: true })).toBeVisible();
-      const later = button(page, 'Przypomnij za 30 min (jeszcze 1 raz)');
+      await expect(page.getByText('3 wizyty', { exact: true })).toBeVisible();
+      await expect(page.getByText(/^360\s*zł$/)).toBeVisible();
+      const later = button(page, 'Zamknij, zrobię to później');
       await expectAuditTextFits(later);
       await expectAuditTextFits(button(page, 'Rozlicz teraz'));
       await later.click();
       await expect(heading).toHaveCount(0);
-      expect(writes).toEqual([{ date, staffId: 'staff', action: 'snooze' }]);
-      expire();
+      const strip = page.getByText('17.12 nierozliczony · 3', { exact: true });
+      await expectAuditTextFits(strip);
+      expect(writes).toEqual([]);
       await page.reload();
       await expect(heading).toBeVisible();
-      await expect(later).toHaveCount(0);
       await button(page, 'Rozlicz teraz').click();
       await expect(page.getByRole('heading', { name: 'Mój dzień · 17.12' })).toBeVisible();
     });
-    test('shows only the schedule and restores booking after confirming yesterday', async ({
+    test('covers the calendar and restores booking after confirming yesterday', async ({
       page,
     }) => {
       const { writes } = await setup(page, 'staff', true);
-      const heading = page.getByRole('heading', { name: 'Najpierw rozlicz 17.12' });
+      const heading = page.getByRole('heading', { name: 'Rozlicz 17 grudnia' });
       await enlargeText(heading, width);
       await expectAuditTextFits(heading);
-      for (const text of ['10:00', 'Tomasz', '11:30', 'Marek'])
-        await expect(page.getByText(text, { exact: true })).toBeVisible();
       const actions = button(page, 'Działania kalendarza');
       const create = button(page, 'Nowa wizyta');
       await expect(actions).toHaveCount(0);
       await expect(create).toHaveCount(0);
-      await expect(page.getByText(/zł|Combo|Przypomnij za/)).toHaveCount(0);
-      const settle = button(page, 'Rozlicz wczoraj');
+      const settle = button(page, 'Zakończ zmianę');
       await expectAuditTextFits(settle);
       await settle.click();
       await expect(page.getByRole('heading', { name: 'Mój dzień · 17.12' })).toBeVisible();
