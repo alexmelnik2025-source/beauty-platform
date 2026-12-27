@@ -52,7 +52,7 @@ test('a specialist sees work, clients, then whatever the owner opened in the sal
       manageShop: true,
     }),
   ).toEqual([
-    ['schedule', 'reports'],
+    ['schedule', 'analysis', 'reports'],
     ['myClients', 'myWaitlist', 'myLink', 'reviews', 'vouchers'],
     ['team', 'services', 'guard', 'settings', 'happy', 'loyalty', 'orders'],
   ]);
