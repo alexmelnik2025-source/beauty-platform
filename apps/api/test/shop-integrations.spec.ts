@@ -27,6 +27,7 @@ let owner: SignedInUser;
 let staffUser: SignedInUser;
 let base: string;
 let locationId: string;
+let orgId: string;
 
 const TOKEN = '3001234-3005678-DEVONLYFAKETOKEN0000000000';
 const OTHER_TOKEN = '3009999-3009999-DEVONLYFAKETOKEN9999999999';
@@ -156,6 +157,7 @@ beforeEach(async () => {
   owner = await signUp(ctx, 'owner@example.com');
   const salon = await createOrgWithLocation(ctx, owner, 'Barber');
   locationId = salon.locationId;
+  orgId = salon.orgId;
   base = `/v1/organizations/${salon.orgId}/locations/${salon.locationId}/shop/integrations/base`;
   staffUser = await signUp(ctx, 'kasia@example.com');
   await ctx.prisma.membership.create({
@@ -185,6 +187,32 @@ const shape = (name: string, body: unknown) =>
 const connect = async (token = TOKEN) =>
   (await ctx.http().put(base).set(owner.auth).send({ token }).expect(200)).body;
 
+const addManager = async () => {
+  const manager = await signUp(ctx, 'manager@example.com');
+  await ctx.prisma.membership.create({
+    data: {
+      userId: manager.userId,
+      organizationId: orgId,
+      role: 'manager',
+      locations: { create: [{ locationId }] },
+    },
+  });
+  return manager;
+};
+
+// Keep the first HTTP request in flight until a second request has committed.
+function duringBaseReply(method: string, action: () => Promise<void>) {
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const reply = await answer(input, init);
+    if (new URLSearchParams(String(init?.body)).get('method') === method) {
+      vi.mocked(fetch).mockImplementation(answer);
+      await action();
+    }
+    return reply;
+  });
+}
+
 const configure = async () =>
   (
     await ctx
@@ -196,6 +224,122 @@ const configure = async () =>
   ).body;
 
 describe('Connecting Base (…/shop/integrations/base)', () => {
+  it('rejects a 5000-character token locally and trims a valid one before use', async () => {
+    const long = TOKEN.padEnd(5000, 'x');
+    const rejected = await ctx.http().put(base).set(owner.auth).send({ token: long }).expect(400);
+    expect(JSON.stringify(rejected.body)).not.toContain(TOKEN);
+    expect(calls).toEqual([]);
+    expect(await ctx.prisma.shopIntegration.count()).toBe(0);
+    const status = await connect('  ' + TOKEN + '  ');
+    expect(status.tokenHint).toBe(TOKEN.slice(-4));
+    expect(JSON.stringify(status)).not.toContain(TOKEN);
+    expect(calls).toEqual([['getInventories', TOKEN, {}]]);
+  });
+
+  it('allows the assigned manager and refuses reception, specialists and another organization', async () => {
+    const manager = await addManager();
+    await ctx.http().put(base).set(manager.auth).send({ token: TOKEN }).expect(200);
+    await configure();
+    const stranger = await signUp(ctx, 'stranger@example.com');
+    await createOrgWithLocation(ctx, stranger, 'Other');
+    const before = await ctx.prisma.shopIntegration.findFirstOrThrow();
+    calls = [];
+    for (const role of ['specialist', 'reception', 'stranger'] as const) {
+      const foreign = role === 'stranger';
+      if (!foreign)
+        await ctx.prisma.membership.updateMany({
+          where: { userId: staffUser.userId, organizationId: orgId },
+          data: { staffAccess: role },
+        });
+      const auth = foreign ? stranger.auth : staffUser.auth;
+      const status = foreign ? 404 : 403;
+      await ctx.http().put(base).set(auth).send({ token: OTHER_TOKEN }).expect(status);
+      await ctx
+        .http()
+        .post(base + '/sync')
+        .set(auth)
+        .expect(status);
+      await ctx
+        .http()
+        .post(base + '/import')
+        .set(auth)
+        .send({ items: [{ externalId: '9002' }] })
+        .expect(status);
+      await ctx.http().delete(base).set(auth).expect(status);
+    }
+    expect(calls).toEqual([]);
+    expect(await ctx.prisma.shopIntegration.findFirstOrThrow()).toEqual(before);
+    expect(await ctx.prisma.shopSyncRun.count()).toBe(0);
+    await ctx
+      .http()
+      .post(base + '/import')
+      .set(manager.auth)
+      .send({ items: [{ externalId: '9002' }] })
+      .expect(200);
+    await ctx
+      .http()
+      .post(base + '/sync')
+      .set(manager.auth)
+      .expect(200);
+    await ctx.http().delete(base).set(manager.auth).expect(200);
+    expect(await ctx.prisma.shopIntegration.count()).toBe(0);
+  });
+
+  it.each(['first connection', 'replacement'])(
+    'rejects a late token check during %s',
+    async (kind) => {
+      const manager = await addManager();
+      if (kind === 'replacement') await connect();
+      duringBaseReply('getInventories', async () => {
+        await ctx.http().put(base).set(manager.auth).send({ token: OTHER_TOKEN }).expect(200);
+      });
+      const late = await ctx.http().put(base).set(owner.auth).send({ token: TOKEN });
+      expect(late.status).toBe(409);
+      expect(JSON.stringify(late.body)).not.toContain(TOKEN);
+      expect(await ctx.prisma.shopIntegration.count()).toBe(1);
+      expect((await ctx.http().get(base).set(owner.auth).expect(200)).body.tokenHint).toBe('9999');
+      await ctx
+        .http()
+        .get(base + '/options')
+        .set(owner.auth)
+        .expect(200);
+      expect(calls.at(-1)?.[1]).toBe(OTHER_TOKEN);
+    },
+  );
+
+  it.each(['catalogue', 'orders'])(
+    'discards late %s choices validated with the previous token',
+    async (kind) => {
+      await connect();
+      await configure();
+      fakeBase.getOrderStatusList = { statuses: [{ id: 8, name: 'New' }] };
+      duringBaseReply(kind === 'orders' ? 'getOrderStatusList' : 'getInventories', async () => {
+        await connect(OTHER_TOKEN);
+      });
+      const late =
+        kind === 'orders'
+          ? await ctx
+              .http()
+              .put(base + '/orders')
+              .set(owner.auth)
+              .send({ enabled: true, newStatusId: '8' })
+          : await ctx.http().patch(base).set(owner.auth).send({
+              inventoryId: '308',
+              priceGroupId: '105',
+              warehouseId: 'bl_201',
+              syncEveryMinutes: 15,
+            });
+      expect(late.status).toBe(409);
+      expect(await ctx.prisma.shopIntegration.findFirstOrThrow()).toMatchObject({
+        tokenHint: '9999',
+        inventoryId: '307',
+        syncEveryMinutes: 60,
+        ordersEnabled: false,
+        orderStatusNewId: null,
+      });
+    },
+  );
+
   it('checks the token with Base, keeps it encrypted and never sends it back', async () => {
     const empty = await ctx.http().get(base).set(owner.auth).expect(200);
     shape('BaseIntegration', empty.body);
@@ -1039,6 +1183,120 @@ describe('Renewing prices and stock from Base (part 2)', () => {
       0, 1,
     ]);
     expect(await ctx.prisma.shopSyncRun.count({ where: { trigger: 'schedule' } })).toBe(1);
+  });
+
+  it('closes abandoned runs after restart and renews only once across three servers', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const { id: integrationId } = await ctx.prisma.shopIntegration.findFirstOrThrow();
+    const now = new Date();
+    const startedAt = new Date(now.getTime() - 61 * 60_000);
+    await ctx.prisma.shopIntegration.update({
+      where: { id: integrationId },
+      data: { lastSyncAt: startedAt },
+    });
+    const abandoned = await ctx.prisma.shopSyncRun.create({
+      data: { integrationId, trigger: 'schedule', startedAt },
+    });
+    const recent = await ctx.prisma.shopSyncRun.create({
+      data: { integrationId, trigger: 'import', startedAt: now },
+    });
+    const others = await Promise.all([createTestApp(), createTestApp()]);
+    try {
+      const ran = await Promise.all(
+        [ctx, ...others].map((server) => server.app.get(ShopIntegrationsService).syncDue(now)),
+      );
+      expect(ran.sort()).toEqual([0, 0, 1]);
+      expect(calls.filter(([method]) => method === 'getInventoryProductsList')).toHaveLength(1);
+      const log = await ctx
+        .http()
+        .get(base + '/runs')
+        .set(owner.auth)
+        .expect(200);
+      expect(log.body.runs).toContainEqual(
+        expect.objectContaining({
+          id: abandoned.id,
+          finishedAt: expect.any(String),
+          errorCode: expect.any(String),
+        }),
+      );
+      expect(log.body.runs).toContainEqual(
+        expect.objectContaining({ id: recent.id, finishedAt: null }),
+      );
+    } finally {
+      await Promise.all(others.map((server) => server.app.close()));
+    }
+  });
+
+  it('does not apply stock or prices from a late reply after token replacement', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const before = await ctx.prisma.product.findMany({ orderBy: { id: 'asc' } });
+    changeBoth();
+    duringBaseReply('getInventoryProductsList', async () => {
+      await connect(OTHER_TOKEN);
+    });
+    const run = await sync().expect(200);
+    expect(run.body).toMatchObject({ changed: 0, errorCode: 'BASE_NOT_CONNECTED' });
+    expect(await ctx.prisma.product.findMany({ orderBy: { id: 'asc' } })).toEqual(before);
+  });
+
+  it('keeps the newer prices if an expired worker returns after its replacement', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    duringBaseReply('getInventoryProductsList', async () => {
+      changeBoth();
+      const later = new Date(Date.now() + 61 * 60_000);
+      expect(await ctx.app.get(ShopIntegrationsService).syncDue(later)).toBe(1);
+    });
+    const expired = await sync().expect(200);
+    expect(
+      await ctx.prisma.product.findFirstOrThrow({ where: { externalRef: 'base:307:9001' } }),
+    ).toMatchObject({ priceGrosze: 5900, stockQuantity: 7 });
+    expect(expired.body).toMatchObject({ changed: 0, errorCode: 'INTERNAL' });
+  });
+
+  it('checks the token inside the import write even if it changed while waiting for the transaction', async () => {
+    await connect();
+    await configure();
+    const transaction = ctx.prisma.$transaction.bind(ctx.prisma) as (...args: unknown[]) => unknown;
+    vi.spyOn(ctx.prisma, '$transaction').mockImplementationOnce((async (...args: unknown[]) => {
+      await connect(OTHER_TOKEN);
+      return transaction(...args);
+    }) as never);
+    await fails(
+      ctx
+        .http()
+        .post(base + '/import')
+        .set(owner.auth)
+        .send({ items: [{ externalId: '9002' }] }),
+      409,
+      'BASE_NOT_CONNECTED',
+    );
+    expect(await ctx.prisma.product.count()).toBe(0);
+  });
+
+  it('discards a late import when the token changes while fetching manufacturers', async () => {
+    await connect();
+    await configure();
+    duringBaseReply('getInventoryManufacturers', async () => {
+      await connect(OTHER_TOKEN);
+    });
+    await fails(
+      ctx
+        .http()
+        .post(base + '/import')
+        .set(owner.auth)
+        .send({ items: [{ externalId: '9001' }] }),
+      409,
+      'BASE_NOT_CONNECTED',
+    );
+    expect(await ctx.prisma.product.count()).toBe(0);
+    expect(await ctx.prisma.stockMovement.count()).toBe(0);
+    expect((await ctx.prisma.shopIntegration.findFirstOrThrow()).lastImportAt).toBeNull();
   });
 
   it('keeps pieces sold or written off during a repeat import', async () => {
