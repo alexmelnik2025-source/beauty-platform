@@ -53,6 +53,10 @@ test('rechecks an empty inbox once and reuses a populated day until refresh', as
   await back.click();
   await openBusinessMenu(page, n.open);
   const summary = page.getByRole('button', { name: new RegExp(n.alerts.morning) });
+  await expect(summary).toBeVisible();
+  // The calendar behind the inbox reads today as well: count only what the inbox reads from here.
+  await page.waitForLoadState('networkidle');
+  days = 0;
   for (let i = 0; i < 2; i++) {
     await summary.click();
     await expect(page.getByRole('button', { name: /Eva 1/ })).toBeVisible();
