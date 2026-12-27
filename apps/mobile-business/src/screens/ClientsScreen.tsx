@@ -1,7 +1,16 @@
 import { useTabPage } from '../tabPage';
 import { FormScrollView } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
-import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { BackHandler, Platform, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import type {
   BusinessApi,
@@ -862,6 +871,8 @@ const ClientRow = memo(function ClientRow({
   timeZone: string;
   onOpen: (id: string) => void;
 }) {
+  const contactsId = useId();
+  const contacts = [client.phone, client.email].filter(Boolean).join(' · ');
   const [lastVisit, setLastVisit] = useState<string | null>(null);
   useEffect(() => {
     if (!visible || client.anonymizedAt) return;
@@ -877,6 +888,8 @@ const ClientRow = memo(function ClientRow({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${c.card}: ${client.name}`}
+      accessibilityValue={contacts ? { text: contacts } : undefined}
+      aria-describedby={contacts ? contactsId : undefined}
       onPress={() => onOpen(client.id)}
       style={({ pressed }) => [
         styles.clientRow,
@@ -889,9 +902,9 @@ const ClientRow = memo(function ClientRow({
       </View>
       <View style={[styles.rowDetails, stacked && styles.fullDetails]}>
         <Text style={styles.name}>{client.name}</Text>
-        {client.phone || client.email ? (
-          <Text style={styles.muted}>
-            {[client.phone, client.email].filter(Boolean).join(' · ')}
+        {contacts ? (
+          <Text nativeID={contactsId} style={styles.muted}>
+            {contacts}
           </Text>
         ) : null}
         {client.birthday ? (
