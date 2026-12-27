@@ -1,3 +1,4 @@
+import { Linking } from 'react-native';
 import { useEffect, useState, isValidElement, type ReactElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, ClientApi } from '../src/api';
@@ -219,4 +220,48 @@ it('offers guest refresh only while a salon has an active order with a status to
   const closed = useMarketOrders(false, t);
   expect(closed.count).toBe(0);
   expect(closed.refresh).toBeUndefined();
+});
+
+it('opens directions once per attempt and lets the client retry after failure', async () => {
+  const opening = Promise.withResolvers<void>();
+  const open = vi
+    .spyOn(Linking, 'openURL')
+    .mockReturnValueOnce(opening.promise)
+    .mockResolvedValue(undefined);
+  const element = OrderTicket({
+    order: { ...order, salonAddress: 'Polna 2' },
+    t,
+    locale: 'pl',
+    signedIn: true,
+    onChange,
+  });
+  const render = element.type as (props: unknown) => ReactElement;
+  const route = buttons(render(element.props))[w.route]!;
+  route();
+  route();
+  expect(open).toHaveBeenCalledTimes(1);
+  opening.reject(new Error());
+  await tick();
+  await route();
+  expect(open).toHaveBeenCalledTimes(2);
+  open.mockRestore();
+});
+
+it('does not announce an old empty shipping list when refresh fails', () => {
+  const api = new ClientApi('', { get: async () => null, set: async () => {} });
+  vi.mocked(useState)
+    .mockReturnValueOnce([true, update])
+    .mockReturnValueOnce([1, update])
+    .mockReturnValueOnce([[], update])
+    .mockReturnValueOnce([t.error.network, update])
+    .mockReturnValueOnce([{ api, session: api.sessionId, attempt: 0, until: 0 }, update]);
+  const view = ShippingOrders({ api, t, locale: 'pl' });
+  function messages(node: unknown): string[] {
+    if (Array.isArray(node)) return node.flatMap(messages);
+    if (isValidElement<{ children?: unknown }>(node)) return messages(node.props.children);
+    return typeof node === 'string' ? [node] : [];
+  }
+  expect(messages(view)).toContain(t.error.network);
+  expect(messages(view)).not.toContain(t.shipping.empty);
+  expect(buttons(view)[t.retry]).toBeDefined();
 });
