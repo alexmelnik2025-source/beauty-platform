@@ -27,10 +27,11 @@ export async function readInboxPage(
   salon: { orgId: string; locationId: string },
   before?: string,
   signal?: AbortSignal,
-  unreadOnly = false,
+  { unreadOnly = false, filter }: { unreadOnly?: boolean; filter?: { locationId: string } } = {},
 ): Promise<InboxPage> {
   // The shared session transport handles auth and cancellation for the existing cursor endpoint.
   const query = new URLSearchParams({ limit: String(pageSize) });
+  if (filter) query.set('locationId', filter.locationId);
   if (before) query.set('before', before);
   if (unreadOnly) query.set('unreadOnly', 'true');
   const page = await api['authed']<NotificationList>(
@@ -39,7 +40,7 @@ export async function readInboxPage(
     undefined,
     signal,
   );
-  // The server pages across all salons. Its last row can belong to a different salon.
+  // Keep the server cursor even if a legacy response includes other salons.
   const last = page.length === pageSize ? page.at(-1)?.id : undefined;
   return {
     notices: noticesOfSalon(page, salon.orgId, salon.locationId),
