@@ -1,11 +1,9 @@
 import { useReducedMotion } from '../useReducedMotion';
 import { useCalendarNavigation } from '../calendarNavigation';
-import { weekStripId } from '../usePagerDrag';
-import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
   Platform,
-  PanResponder,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -18,6 +16,7 @@ import type { Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
 import { ClientFiltersSheet } from './ClientFiltersSheet';
 import { calendarHeaderWords } from './calendarHeaderWords';
+import { WeekStrip } from './WeekStrip';
 import { badge } from '../notifications';
 import { monthStart, weekStart } from '../week';
 
@@ -61,20 +60,6 @@ export function CalendarHeader(props: {
       ...options,
     }).format(new Date(day));
   const title = date === today ? t.day.today : format(date, { day: 'numeric', month: 'long' });
-  const swipe = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_, g) =>
-          Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-        onPanResponderRelease: (_, g) => {
-          if (Math.abs(g.dx) > 32) {
-            setMonth(null);
-            onDate(addDays(date, g.dx < 0 ? 7 : -7));
-          }
-        },
-      }),
-    [date, onDate],
-  );
   const monday = weekStart(date);
   return (
     <>
@@ -261,35 +246,15 @@ export function CalendarHeader(props: {
           <Button label={t.day.today} kind="secondary" onPress={() => select(today)} />
         </ClientFiltersSheet>
       )}
-      <View
-        ref={navigation.strip}
-        collapsable={false}
-        nativeID={weekStripId}
-        testID={'week-' + date}
-        style={s.week}
-        {...swipe.panHandlers}
-      >
-        {Array.from({ length: 7 }, (_, i) => {
-          const day = addDays(monday, i);
-          return (
-            <Pressable
-              key={day}
-              testID={'day-' + day}
-              accessibilityRole="button"
-              accessibilityLabel={dayTitle(day, locale)}
-              accessibilityState={{ selected: day === date }}
-              aria-pressed={day === date}
-              style={s.day}
-              onPress={() => (day === date ? openDate() : select(day))}
-            >
-              <Text style={s.subtitle}>{format(day, { weekday: 'short' })}</Text>
-              <Text style={[s.number, day === date && s.selected, day === today && s.today]}>
-                {Number(day.slice(-2))}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <WeekStrip
+        strip={navigation.strip}
+        date={date}
+        today={today}
+        locale={locale}
+        weekday={(day) => format(day, { weekday: 'short' })}
+        onDate={select}
+        onOpen={openDate}
+      />
     </>
   );
 }
