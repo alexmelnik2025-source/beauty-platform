@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import type { MembershipContext } from '../common/request-context';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { settleWindow } from '../reports/settle-window';
 import { addDays, datesBetween, formatClock, isoWeekday, zonedToInstant } from '../scheduling/time';
 import { AppointmentsService } from './appointments.service';
 import type { CalendarResponse } from './booking.responses';
@@ -59,7 +60,7 @@ export class CalendarService {
     const rangeStart = new Date(zonedToInstant(query.from, 0, location.timezone));
     const rangeEnd = new Date(zonedToInstant(addDays(query.to, 1), 0, location.timezone));
 
-    const [timeOff, { appointments, reminder }, blocks, pickups] = await Promise.all([
+    const [timeOff, { appointments, reminder }, settle, blocks, pickups] = await Promise.all([
       this.prisma.timeOff.findMany({
         where: {
           staffId: { in: staffIds },
@@ -69,6 +70,7 @@ export class CalendarService {
         orderBy: { startsAt: 'asc' },
       }),
       this.appointments.calendarVisits(m, userId, location, query),
+      settleWindow(this.prisma, location, m, userId),
       this.blocks.list(m, userId, locationId, query),
       m.permissions.manageShop
         ? this.prisma.shopOrder.findMany({
@@ -121,6 +123,7 @@ export class CalendarService {
       ...(pickups.length ? { pickupTimes: pickups.map((p) => p.pickupAt!.toISOString()) } : {}),
       appointments,
       ...(reminder ? { reminder } : {}),
+      ...(settle ? { settle } : {}),
       blocks,
     };
     const etag = `"${createHash('sha256').update(JSON.stringify(body)).digest('base64url').slice(0, 27)}"`;

@@ -1,5 +1,6 @@
 import { deliveredOrders } from './shop-orders';
 import { finishShift, readDay, settlementConflict, type Finish } from './settlement';
+import { settlesShifts, staffSettles } from './settlement-mode';
 import { changeReminder, ownerDay, shiftReminder, type ReminderAction } from './shift-reminders';
 import { visitTender } from './visit-tender';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -138,11 +139,11 @@ export class TillCloseService {
 
   async day(m: MembershipContext, userId: string, locationId: string, date: string) {
     const location = await this.access.readable(m, locationId);
-    if (m.role === 'staff' && !location.controlledAccounting && !m.permissions.viewOwnEarnings)
+    if (m.role === 'staff' && !staffSettles(location) && !m.permissions.viewOwnEarnings)
       throw forbidden();
     const now = Date.now();
     const yesterday = addDays(localToday(now, location.timezone), -1);
-    if (location.controlledAccounting && m.role === 'owner' && date === yesterday)
+    if (settlesShifts(location) && m.role === 'owner' && date === yesterday)
       return ownerDay(this.prisma, location, date, now);
     if (date !== yesterday && (await shiftReminder(this.prisma, location, m, userId)))
       throw forbidden();
@@ -169,7 +170,7 @@ export class TillCloseService {
 
   async get(m: MembershipContext, locationId: string, date: string): Promise<TillCloseResponse> {
     const location = await this.access.writable(m, locationId, 'viewReports');
-    if (location.controlledAccounting && m.role === 'staff') throw forbidden();
+    if (settlesShifts(location) && m.role === 'staff') throw forbidden();
     return this.view(location, date);
   }
 
@@ -186,7 +187,7 @@ export class TillCloseService {
     const closedByName = await this.userName(userId);
     await this.settle(async (tx) => {
       const current = await tx.location.findUniqueOrThrow({ where: { id: locationId } });
-      if (current.controlledAccounting) {
+      if (current.countCash) {
         const day = await readDay(tx, current, input.date);
         if (!input.fiscal || day.staff.some((s) => !s.settled)) throw settlementConflict();
       } else if (input.fiscal) throw settlementConflict();
@@ -304,7 +305,7 @@ export class TillCloseService {
     query: VisitsCsvQuery,
   ): Promise<{ csv: string; fileName: string }> {
     const location = await this.access.writable(m, locationId, 'viewReports');
-    if (location.controlledAccounting && m.role === 'staff') throw forbidden();
+    if (settlesShifts(location) && m.role === 'staff') throw forbidden();
     const days = {
       gte: new Date(`${query.from}T00:00:00Z`),
       lte: new Date(`${query.to}T00:00:00Z`),
@@ -393,7 +394,7 @@ export class TillCloseService {
     return {
       date,
       currency: location.currency,
-      controlled: location.controlledAccounting,
+      controlled: location.countCash,
       expectedCashGrosze: cash.expected,
       visitsCashGrosze: cash.visits,
       visitsVoucherGrosze: cash.visitsVouchers,

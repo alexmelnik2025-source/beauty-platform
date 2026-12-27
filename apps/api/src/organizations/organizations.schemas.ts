@@ -2,6 +2,7 @@ import { menuInput } from './location-drinks';
 import { offeredDrinkSchema } from '../booking/visit-wishes';
 import { z } from 'zod';
 import { LOCALES } from '../auth/auth.schemas';
+import { SETTLEMENT_MODES } from '../reports/settlement-mode';
 import { CURRENCIES } from '../common/currency';
 
 const country = z.string().regex(/^[A-Z]{2}$/);
@@ -193,7 +194,14 @@ export const updateLocationSchema = z
   .extend({
     shopLowStockAt: z.number().int().min(0).max(100_000).nullable().optional(),
     shopPaused: z.boolean().optional(),
-    controlledAccounting: z.boolean().optional(),
+    controlledAccounting: z
+      .boolean()
+      .optional()
+      .describe(
+        'For older apps. A changed value sets settlementMode and countCash: true = required and counting, false = managers and no counting. Ignored next to the new fields.',
+      ),
+    settlementMode: z.enum(SETTLEMENT_MODES).optional(),
+    countCash: z.boolean().optional(),
     drinkMenu: menuInput.optional(),
     /** The version you read; a mismatch means someone else changed the location meanwhile. */
     version: z.number().int().min(1),

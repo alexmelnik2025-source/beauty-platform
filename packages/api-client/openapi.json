@@ -1707,6 +1707,18 @@
                     "type": "boolean"
                   },
                   "controlledAccounting": {
+                    "description": "For older apps. A changed value sets settlementMode and countCash: true = required and counting, false = managers and no counting. Ignored next to the new fields.",
+                    "type": "boolean"
+                  },
+                  "settlementMode": {
+                    "type": "string",
+                    "enum": [
+                      "managers",
+                      "reminder",
+                      "required"
+                    ]
+                  },
+                  "countCash": {
                     "type": "boolean"
                   },
                   "drinkMenu": {
@@ -25224,6 +25236,42 @@
             ],
             "additionalProperties": false
           },
+          "settle": {
+            "description": "A shift that is over and that this specialist has not settled yet",
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "staffId": {
+                "type": "string"
+              },
+              "required": {
+                "type": "boolean",
+                "description": "The window cannot be closed"
+              },
+              "missing": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Visits not marked yet"
+              },
+              "missingGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "What these visits come to"
+              }
+            },
+            "required": [
+              "date",
+              "staffId",
+              "required",
+              "missing",
+              "missingGrosze"
+            ],
+            "additionalProperties": false
+          },
           "pickupTimes": {
             "type": "array",
             "items": {
@@ -31134,6 +31182,11 @@
             "type": "string"
           },
           "controlled": {
+            "type": "boolean",
+            "description": "The day is settled shift by shift"
+          },
+          "countCash": {
+            "description": "The till is counted after the shifts",
             "type": "boolean"
           },
           "scope": {
@@ -31229,6 +31282,10 @@
                         "type": "boolean"
                       },
                       "marked": {
+                        "type": "boolean"
+                      },
+                      "ended": {
+                        "description": "The time of a visit nobody has marked as \"came\" yet is over",
                         "type": "boolean"
                       },
                       "method": {
@@ -32685,6 +32742,20 @@
         "type": "object",
         "properties": {
           "controlledAccounting": {
+            "description": "For older apps: true when settlementMode is \"reminder\" or \"required\"",
+            "type": "boolean"
+          },
+          "settlementMode": {
+            "description": "Who settles the day: \"managers\" — specialists are never asked; \"reminder\" — a window that can be closed; \"required\" — a window that cannot",
+            "type": "string",
+            "enum": [
+              "managers",
+              "reminder",
+              "required"
+            ]
+          },
+          "countCash": {
+            "description": "Management counts the till and enters the fiscal report once the day is settled",
             "type": "boolean"
           },
           "id": {
@@ -33078,6 +33149,20 @@
           "type": "object",
           "properties": {
             "controlledAccounting": {
+              "description": "For older apps: true when settlementMode is \"reminder\" or \"required\"",
+              "type": "boolean"
+            },
+            "settlementMode": {
+              "description": "Who settles the day: \"managers\" — specialists are never asked; \"reminder\" — a window that can be closed; \"required\" — a window that cannot",
+              "type": "string",
+              "enum": [
+                "managers",
+                "reminder",
+                "required"
+              ]
+            },
+            "countCash": {
+              "description": "Management counts the till and enters the fiscal report once the day is settled",
               "type": "boolean"
             },
             "id": {
@@ -46174,6 +46259,7 @@
         "type": "object",
         "properties": {
           "controlled": {
+            "description": "\"Licz gotówkę\" is on: closing needs all shifts settled and the fiscal report",
             "type": "boolean"
           },
           "date": {

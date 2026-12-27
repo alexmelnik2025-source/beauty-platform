@@ -238,7 +238,7 @@ describe('shop orders in the total of the day', () => {
     await paidVisit(today);
     await ctx.prisma.location.update({
       where: { id: locationId },
-      data: { controlledAccounting: true },
+      data: { settlementMode: 'required', countCash: true },
     });
     const before = await get('/settlement', { date: today });
     const own = await get('/settlement', { date: today }, staff.auth);

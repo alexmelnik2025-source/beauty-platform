@@ -7,6 +7,7 @@ import type { MembershipContext } from '../common/request-context';
 import type { Location, Prisma } from '../generated/prisma/client';
 import { localDateSchema } from '../scheduling/scheduling.schemas';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
+import { settlesShifts, staffSettles } from './settlement-mode';
 import { deliveredOrders } from './shop-orders';
 import { visitTender } from './visit-tender';
 
@@ -39,6 +40,10 @@ const shiftSchema = z.strictObject({
       completed: z.boolean(),
       paid: z.boolean(),
       marked: z.boolean(),
+      ended: z
+        .boolean()
+        .optional()
+        .describe('The time of a visit nobody has marked as "came" yet is over'),
       method: z.string().nullable(),
       amountGrosze: amount,
       dueGrosze: amount,
@@ -53,7 +58,8 @@ export const settlementSchema = responseSchema(
   'DaySettlement',
   z.strictObject({
     date: z.string(),
-    controlled: z.boolean(),
+    controlled: z.boolean().describe('The day is settled shift by shift'),
+    countCash: z.boolean().optional().describe('The till is counted after the shifts'),
     scope: z.enum(['own', 'location']),
     servicesGrosze: amount,
     productsGrosze: amount,
@@ -82,12 +88,16 @@ export async function readDay(
 // Keep scheduling metadata outside the financial snapshot: old confirmations remain valid.
 export async function readShifts(
   db: Prisma.TransactionClient,
-  location: Pick<Location, 'id' | 'timezone' | 'controlledAccounting'>,
+  location: Pick<Location, 'id' | 'timezone' | 'settlementMode' | 'countCash'>,
   date: string,
   ownUserId?: string,
 ) {
   const ends = new Map<string, { end: number; userId: string | null }>();
-  const { id: locationId, timezone, controlledAccounting: controlled } = location;
+  const { id: locationId, timezone, countCash } = location;
+  // Counting the till opens the shifts to management, never to the specialists.
+  const controlled = ownUserId ? staffSettles(location) : settlesShifts(location);
+  const now = Date.now();
+  const ended = new Set<string>();
   const period = {
     gte: new Date(zonedToInstant(date, 0, timezone)),
     lt: new Date(zonedToInstant(addDays(date, 1), 0, timezone)),
@@ -200,6 +210,7 @@ export async function readShifts(
       end: Math.max(ends.get(row.id)?.end ?? -Infinity, +v.endAt),
       userId: v.staff.userId,
     });
+    if (!completed && +v.endAt <= now) ended.add(v.id);
     row.visits.push({
       id: v.id,
       version: v.version,
@@ -233,6 +244,8 @@ export async function readShifts(
 
     row.snapshot = createHash('sha256').update(JSON.stringify(row)).digest('hex');
     row.settled = !row.missing && confirmed.get(row.id) === row.snapshot;
+    // Depends on the clock, so it must not be a part of the snapshot.
+    for (const v of row.visits) if (ended.has(v.id)) v.ended = true;
   }
   // The fiscal report of the day has the shop orders too. They belong to no shift.
   if (controlled && !ownUserId)
@@ -241,6 +254,7 @@ export async function readShifts(
     date,
     scope: ownUserId ? 'own' : 'location',
     controlled,
+    countCash,
     servicesGrosze,
     productsGrosze,
     staff: [...staff.values()],
@@ -256,7 +270,7 @@ export async function finishShift(
   input: Finish,
 ) {
   if (m.role === 'staff' && !m.permissions.changeOwnAppointments) throw forbidden();
-  if (!location.controlledAccounting) throw forbidden();
+  if (!(m.role === 'staff' ? staffSettles(location) : settlesShifts(location))) throw forbidden();
   if (input.date > localToday(Date.now(), location.timezone)) throw settlementConflict();
   const day = await readDay(db, location, input.date, m.role === 'staff' ? userId : undefined);
   const row = day.staff.find((s) => s.id === input.staffId);

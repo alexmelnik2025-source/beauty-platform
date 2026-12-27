@@ -625,7 +625,7 @@ describe('gift vouchers in the till (tasks 546–547)', () => {
     });
     await ctx.prisma.location.update({
       where: { id: locationId },
-      data: { controlledAccounting: true },
+      data: { settlementMode: 'required', countCash: true },
     });
     const day = await ctx
       .http()

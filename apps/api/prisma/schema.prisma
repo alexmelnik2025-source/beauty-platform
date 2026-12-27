@@ -69,6 +69,16 @@ enum StaffAccess {
   @@map("staff_access")
 }
 
+/// Who marks the clients at the end of the day: management only, or the specialists in a window
+/// that can be closed (reminder) or cannot (required).
+enum SettlementMode {
+  managers
+  reminder
+  required
+
+  @@map("settlement_mode")
+}
+
 enum MembershipStatus {
   invited
   active
@@ -620,7 +630,12 @@ model LocationDrink {
 /// A salon / branch. Booking settings live here.
 model Location {
   warehouse                   Warehouse?
+  /// Kept in step with settlementMode for the previous server release; do not read it.
   controlledAccounting        Boolean           @default(false) @map("controlled_accounting")
+  /// "Kto rozlicza dzień".
+  settlementMode              SettlementMode    @default(managers) @map("settlement_mode")
+  /// "Licz gotówkę": the evening count of the cash and the fiscal report, in any mode.
+  countCash                   Boolean           @default(false) @map("count_cash")
   shiftSettlements            ShiftSettlement[]
   shiftReminders              ShiftReminder[]
   shopOrders                  ShopOrder[]

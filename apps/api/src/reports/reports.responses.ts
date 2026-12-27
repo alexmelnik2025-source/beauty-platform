@@ -787,7 +787,10 @@ export type SalonReport = z.infer<typeof salonReportSchema>;
 export const tillCloseSchema = responseSchema(
   'TillClose',
   z.strictObject({
-    controlled: z.boolean().optional(),
+    controlled: z
+      .boolean()
+      .optional()
+      .describe('"Licz gotówkę" is on: closing needs all shifts settled and the fiscal report'),
     date: z.string(),
     currency: z.string(),
     expectedCashGrosze: money(

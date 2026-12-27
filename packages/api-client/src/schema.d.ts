@@ -6201,6 +6201,17 @@ export interface components {
                     customer: string;
                 }[];
             };
+            /** @description A shift that is over and that this specialist has not settled yet */
+            settle?: {
+                date: string;
+                staffId: string;
+                /** @description The window cannot be closed */
+                required: boolean;
+                /** @description Visits not marked yet */
+                missing: number;
+                /** @description What these visits come to */
+                missingGrosze: number;
+            };
             pickupTimes?: string[];
             staff: {
                 id: string;
@@ -7649,7 +7660,10 @@ export interface components {
         };
         DaySettlement: {
             date: string;
+            /** @description The day is settled shift by shift */
             controlled: boolean;
+            /** @description The till is counted after the shifts */
+            countCash?: boolean;
             /** @enum {string} */
             scope: "own" | "location";
             servicesGrosze: number;
@@ -7674,6 +7688,8 @@ export interface components {
                     completed: boolean;
                     paid: boolean;
                     marked: boolean;
+                    /** @description The time of a visit nobody has marked as "came" yet is over */
+                    ended?: boolean;
                     method: string | null;
                     amountGrosze: number;
                     dueGrosze: number;
@@ -8056,7 +8072,15 @@ export interface components {
             missing: string[];
         };
         Location: {
+            /** @description For older apps: true when settlementMode is "reminder" or "required" */
             controlledAccounting?: boolean;
+            /**
+             * @description Who settles the day: "managers" — specialists are never asked; "reminder" — a window that can be closed; "required" — a window that cannot
+             * @enum {string}
+             */
+            settlementMode?: "managers" | "reminder" | "required";
+            /** @description Management counts the till and enters the fiscal report once the day is settled */
+            countCash?: boolean;
             id: string;
             organizationId: string;
             name: string;
@@ -8149,7 +8173,15 @@ export interface components {
             expectedCurrency: string | null;
         }[];
         LocationList: {
+            /** @description For older apps: true when settlementMode is "reminder" or "required" */
             controlledAccounting?: boolean;
+            /**
+             * @description Who settles the day: "managers" — specialists are never asked; "reminder" — a window that can be closed; "required" — a window that cannot
+             * @enum {string}
+             */
+            settlementMode?: "managers" | "reminder" | "required";
+            /** @description Management counts the till and enters the fiscal report once the day is settled */
+            countCash?: boolean;
             id: string;
             organizationId: string;
             name: string;
@@ -11515,6 +11547,7 @@ export interface components {
             };
         };
         TillClose: {
+            /** @description "Licz gotówkę" is on: closing needs all shifts settled and the fiscal report */
             controlled?: boolean;
             date: string;
             currency: string;
@@ -12661,7 +12694,11 @@ export interface operations {
                     privacyPolicy?: string | null;
                     shopLowStockAt?: number | null;
                     shopPaused?: boolean;
+                    /** @description For older apps. A changed value sets settlementMode and countCash: true = required and counting, false = managers and no counting. Ignored next to the new fields. */
                     controlledAccounting?: boolean;
+                    /** @enum {string} */
+                    settlementMode?: "managers" | "reminder" | "required";
+                    countCash?: boolean;
                     drinkMenu?: {
                         /** Format: uuid */
                         id?: string;
