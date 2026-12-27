@@ -810,3 +810,214 @@ describe('"Zamówienia do Base" (task Q4, part 5)', () => {
     ).toBe(3);
   });
 });
+
+describe('Base order delivery (E062)', () => {
+  async function reserve() {
+    await turnOn({ enabled: true, newStatusId: '502', cancelledStatusId: '504' }).expect(200);
+    const visit = await book(10);
+    await putAside(visit.token);
+    calls = [];
+    return ctx.prisma.productReservation.findFirstOrThrow();
+  }
+
+  it('reaches order 201 behind 200 unchanged open orders, including its later cancellation', async () => {
+    const row = await reserve();
+    await ctx.prisma.productReservation.createMany({
+      data: Array.from({ length: 200 }, (_, i) => ({
+        locationId: row.locationId,
+        appointmentId: row.appointmentId,
+        productId: row.productId,
+        name: row.name,
+        quantity: 1,
+        unitPriceGrosze: row.unitPriceGrosze,
+        createdAt: new Date(row.createdAt.getTime() - 1000),
+        baseOrderId: String(1000 + i),
+        baseOrderState: 'reserved',
+      })),
+    });
+    expect(await push()).toBe(1);
+    expect(ordersInBase).toMatchObject([{ extra_field_1: row.id }]);
+    await ctx.prisma.productReservation.update({
+      where: { id: row.id },
+      data: { status: 'cancelled' },
+    });
+    expect(await push()).toBe(1);
+    expect(calls.at(-1)).toEqual(['setOrderStatus', { order_id: 7001, status_id: 504 }]);
+    expect(await push()).toBe(0);
+  });
+
+  it.each(['💈', 'z\u0307'])('keeps %s whole at both Base field limits', async (letter) => {
+    const name = 'Ł'.repeat(99);
+    const comment = 'ą'.repeat(499);
+    await ctx.app.get(BaseApi).addOrder(TOKEN, {
+      statusId: '502',
+      currency: 'PLN',
+      fullName: name + letter,
+      comment: comment + letter,
+      email: null,
+      phone: null,
+      reference: 'test',
+      product: {
+        productId: '9001',
+        name: 'Pomada',
+        ean: null,
+        price: 69.99,
+        quantity: 1,
+        warehouseId: 'bl_201',
+      },
+    });
+    expect(calls[0]?.[1]).toMatchObject({ delivery_fullname: name, admin_comments: comment });
+  });
+
+  it('does not send erased contacts when the owner erases the card during a retry lookup', async () => {
+    const row = await reserve();
+    failOrders = true;
+    expect(await push()).toBe(0);
+    failOrders = false;
+    const past = new Date(Date.now() - 3600000);
+    const end = new Date(past.getTime() + 1800000);
+    await ctx.prisma.appointment.update({
+      where: { id: row.appointmentId },
+      data: { startAt: past, endAt: end, blockedUntil: end },
+    });
+    const customer = await ctx.prisma.customer.findFirstOrThrow({ where: { email: CLIENT.email } });
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementationOnce(async (input, init) => {
+      const result = await answer(input, init);
+      await ctx
+        .http()
+        .post(`/v1/organizations/${customer.organizationId}/customers/${customer.id}/anonymize`)
+        .set(owner.auth)
+        .send({ version: customer.version })
+        .expect(200);
+      return result;
+    });
+    calls = [];
+    await push();
+    await push();
+    expect(methods().filter((m) => m === 'addOrder')).toHaveLength(1);
+    expect(calls.at(-1)?.[1]).toMatchObject({ email: '', phone: '' });
+    expect(calls.at(-1)?.[1].delivery_fullname).not.toBe(CLIENT.name);
+  });
+
+  it('does not retry while Base is still processing a timed-out addOrder', async () => {
+    const row = await reserve();
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(controller.signal);
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    let finish!: () => Promise<Response>;
+    vi.mocked(fetch).mockImplementationOnce(async (input, init) => {
+      finish = () => answer(input, init);
+      controller.abort(new DOMException('Timed out', 'TimeoutError'));
+      throw init!.signal!.reason;
+    });
+    expect(await push()).toBe(0);
+    expect(timeout).toHaveBeenCalledWith(20_000);
+    // Another sync before the original write is visible must not add a second order.
+    await push();
+    expect(ordersInBase).toHaveLength(0);
+    // Base finishes at 60 s. Advance the age of the pending write for the next round.
+    await finish();
+    await ctx.prisma.productReservation.update({
+      where: { id: row.id },
+      data: { updatedAt: new Date(Date.now() - 61_000) },
+    });
+    expect(await push()).toBe(1);
+    expect(await ctx.prisma.productReservation.findFirstOrThrow()).toMatchObject({
+      baseOrderId: '7001',
+      baseOrderFails: 0,
+    });
+    expect(ordersInBase).toHaveLength(1);
+  });
+
+  it.each([429, 500, 'empty', 'html', 'currency'])('recovers once after %s', async (failure) => {
+    const row = await reserve();
+    const currency = failure === 'currency' ? 'EUR' : 'PLN';
+    if (failure === 'currency') {
+      await ctx.prisma.location.update({ where: { id: row.locationId }, data: { currency } });
+    }
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementationOnce(async (input, init) => {
+      if (failure === 'currency')
+        return Response.json({ status: 'ERROR', error_code: 'ERROR_CURRENCY' });
+      if (failure === 429) return new Response('Slow down', { status: 429 });
+      await answer(input, init);
+      return new Response(failure === 'html' ? '<html>Error</html>' : '', {
+        status: failure === 500 ? 500 : 200,
+      });
+    });
+    expect(await push()).toBe(0);
+    expect(await ctx.prisma.productReservation.findFirstOrThrow()).toMatchObject({
+      baseOrderId: null,
+      baseOrderFails: 1,
+      baseOrderError: failure === 'currency' ? 'Base: ERROR_CURRENCY' : expect.any(String),
+    });
+    expect(await push()).toBe(1);
+    expect(await push()).toBe(0);
+    expect(ordersInBase).toMatchObject([{ extra_field_1: row.id }]);
+    expect(await ctx.prisma.productReservation.findFirstOrThrow()).toMatchObject({
+      baseOrderId: '7001',
+      baseOrderFails: 0,
+    });
+    expect(calls.find(([m]) => m === 'addOrder')?.[1].currency).toBe(currency);
+  });
+
+  it('ignores a late failed lookup from another worker after the order was recovered', async () => {
+    await reserve();
+    loseAnswer = true;
+    expect(await push()).toBe(0);
+    loseAnswer = false;
+    const api = ctx.app.get(BaseApi);
+    const other = new BaseOrdersService(
+      ctx.prisma,
+      api,
+      ctx.app.get(SecretBox),
+      ctx.app.get(APP_CONFIG),
+    );
+    let recovered: number | undefined;
+    vi.spyOn(api, 'findOrder').mockImplementationOnce(async () => {
+      recovered = await other.pushDue();
+      throw new Error('Late lookup failure');
+    });
+    expect(await push()).toBe(0);
+    expect(recovered).toBe(1);
+    expect(await ctx.prisma.productReservation.findFirstOrThrow()).toMatchObject({
+      baseOrderId: '7001',
+      baseOrderFails: 0,
+      baseOrderError: null,
+    });
+    expect(ordersInBase).toHaveLength(1);
+  });
+
+  it('sends one order from two simultaneous workers', async () => {
+    await reserve();
+    const other = new BaseOrdersService(
+      ctx.prisma,
+      ctx.app.get(BaseApi),
+      ctx.app.get(SecretBox),
+      ctx.app.get(APP_CONFIG),
+    );
+    const sent = await Promise.all([push(), other.pushDue()]);
+    expect(sent.sort()).toEqual([0, 1]);
+    expect(methods()).toEqual(['addOrder']);
+    expect(ordersInBase).toHaveLength(1);
+  });
+
+  it('refuses another salon owner without changing the order or calling Base', async () => {
+    const row = await reserve();
+    const stranger = await signUp(ctx, 'other-owner@example.com');
+    await createOrgWithLocation(ctx, stranger, 'Other salon');
+    await ctx.http().post(`${integrations}/sync`).set(stranger.auth).expect(404);
+    await ctx
+      .http()
+      .put(`${integrations}/orders`)
+      .set(stranger.auth)
+      .send({ enabled: false })
+      .expect(404);
+    expect(await ctx.prisma.productReservation.findFirstOrThrow()).toEqual(row);
+    expect(await ctx.prisma.shopIntegration.findFirstOrThrow()).toMatchObject({
+      ordersEnabled: true,
+    });
+    expect(calls).toEqual([]);
+  });
+});

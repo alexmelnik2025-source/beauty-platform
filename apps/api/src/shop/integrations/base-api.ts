@@ -6,6 +6,21 @@ import { APP_CONFIG, type AppConfig } from '../../config/config';
 /** How long one call to Base may take before the seller sees "Base nie odpowiada". */
 const TIMEOUT_MS = 20_000;
 
+const graphemes = new Intl.Segmenter();
+
+/** Keep the existing field limits without cutting through an emoji or a combining mark. */
+function orderText(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  return text.slice(0, graphemes.segment(text).containing(limit)!.index);
+}
+
+/** Base may still be creating the order after our request times out. */
+export class BaseOrderTimeout extends AppException {
+  constructor() {
+    super(HttpStatus.BAD_GATEWAY, 'BASE_UNREACHABLE', 'Base did not answer');
+  }
+}
+
 /** Task 606: how many pages of 100 orders `findOrder` reads looking for an order made before. */
 const FIND_ORDER_PAGES = 50;
 
@@ -270,13 +285,13 @@ export class BaseApi {
       payment_method_cod: false,
       paid: false,
       user_comments: '',
-      admin_comments: order.comment.slice(0, 500),
+      admin_comments: orderText(order.comment, 500),
       email: order.email ?? '',
       phone: order.phone ?? '',
       user_login: '',
       delivery_method: 'Odbiór w salonie',
       delivery_price: 0,
-      delivery_fullname: order.fullName.slice(0, 100),
+      delivery_fullname: orderText(order.fullName, 100),
       delivery_company: '',
       delivery_address: '',
       delivery_city: '',
@@ -354,21 +369,19 @@ export class BaseApi {
   }
 
   private async call(token: string, method: string, parameters: Json): Promise<Json> {
+    const signal = AbortSignal.timeout(TIMEOUT_MS);
     let response: Response;
+    let body: Json;
     try {
       response = await fetch(this.config.BASE_API_URL, {
         method: 'POST',
         headers: { 'X-BLToken': token, 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ method, parameters: JSON.stringify(parameters) }).toString(),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal,
       });
-    } catch {
-      throw baseUnreachable();
-    }
-    let body: Json;
-    try {
       body = (await response.json()) as Json;
     } catch {
+      if (method === 'addOrder' && signal.aborted) throw new BaseOrderTimeout();
       throw baseUnreachable();
     }
     if (!body || typeof body !== 'object') throw baseUnreachable();

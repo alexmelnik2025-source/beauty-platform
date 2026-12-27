@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../config/config';
-import type { Prisma, ShopIntegration } from '../../generated/prisma/client';
+import type { AppointmentStatus, Prisma, ShopIntegration } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { BaseApi } from './base-api';
+import { BaseApi, BaseOrderTimeout } from './base-api';
 import { SecretBox } from './secret-box';
 import { closeRun } from './sync-runs';
 
@@ -19,14 +19,13 @@ export const MAX_ORDER_FAILS = 5;
 export const SENDING = 'sending';
 
 /** A visit that still counts (the same as for holding pieces). */
-const LIVE_STATUSES = new Set(['confirmed', 'completed']);
+const LIVE_STATUSES: AppointmentStatus[] = ['confirmed', 'completed'];
 
 const candidateInclude = {
   appointment: {
     select: {
       status: true,
       startAt: true,
-      customer: { select: { name: true, email: true, phone: true, updatedAt: true } },
     },
   },
   product: { select: { externalRef: true, catalogProduct: { select: { ean: true } } } },
@@ -35,13 +34,26 @@ const candidateInclude = {
 
 type Candidate = Prisma.ProductReservationGetPayload<{ include: typeof candidateInclude }>;
 
+/** Never let a late response overwrite a newer attempt on another server. */
+const versionOf = ({
+  id,
+  updatedAt,
+  baseOrderId,
+  baseOrderState,
+}: Pick<Candidate, 'id' | 'updatedAt' | 'baseOrderId' | 'baseOrderState'>) => ({
+  id,
+  updatedAt,
+  baseOrderId,
+  baseOrderState,
+});
+
 /** What Base should know now: waiting, handed over or gone (taken back, expired, visit off). */
 export const wantedState = (r: {
   status: string;
-  appointment: { status: string };
+  appointment: { status: AppointmentStatus };
 }): BaseOrderState => {
   if (r.status === 'handed') return 'handed';
-  if (r.status !== 'reserved' || !LIVE_STATUSES.has(r.appointment.status)) return 'cancelled';
+  if (r.status !== 'reserved' || !LIVE_STATUSES.includes(r.appointment.status)) return 'cancelled';
   return 'reserved';
 };
 
@@ -133,32 +145,41 @@ export class BaseOrdersService {
 
   private async pushOnce(integration: ShopIntegration, inventoryId: string): Promise<number> {
     const prefix = `base:${inventoryId}:`;
-    const rows = await this.prisma.productReservation.findMany({
+    // Apply eligibility before the batch limit: open orders can stay unchanged for weeks.
+    const work = await this.prisma.productReservation.findMany({
       where: {
         locationId: integration.locationId,
         baseOrderFails: { lt: MAX_ORDER_FAILS },
         product: { externalRef: { startsWith: prefix } },
         OR: [
-          { baseOrderId: null, status: 'reserved', appointment: { status: 'confirmed' } },
-          // Task 606: an addOrder whose answer never came back, on a reservation that ended
-          // meanwhile — the order may be in Base and must be found and cancelled there.
-          { baseOrderId: null, baseOrderState: SENDING },
-          { baseOrderId: { not: null }, baseOrderState: 'reserved' },
+          {
+            baseOrderId: null,
+            status: 'reserved',
+            appointment: { status: 'confirmed' },
+            OR: [{ baseOrderState: null }, { baseOrderState: { not: SENDING } }],
+          },
+          // Also reconcile ended reservations. Give a pending write a minute to finish.
+          {
+            baseOrderId: null,
+            baseOrderState: SENDING,
+            OR: [
+              { baseOrderError: { not: null } },
+              { updatedAt: { lte: new Date(Date.now() - 60_000) } },
+            ],
+          },
+          {
+            baseOrderId: { not: null },
+            baseOrderState: 'reserved',
+            OR: [
+              { status: { not: 'reserved' } },
+              { appointment: { status: { notIn: LIVE_STATUSES } } },
+            ],
+          },
         ],
       },
       include: candidateInclude,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
-    });
-    const work = rows.filter((r) => {
-      if (r.baseOrderId !== null) return wantedState(r) !== 'reserved';
-      // Another process may still be awaiting addOrder (20 s timeout). A crash
-      // leaves this marker too, so allow reconciliation after one minute.
-      return (
-        r.baseOrderState !== SENDING ||
-        r.baseOrderError !== null ||
-        Date.now() - r.updatedAt.getTime() >= 60_000
-      );
     });
     if (work.length === 0 || !(await this.stillEnabled(integration))) return 0;
 
@@ -174,14 +195,18 @@ export class BaseOrdersService {
         if (!token) throw new Error('Paste the Base API token again');
         if (await this.send(integration, token, prefix, r)) changed += 1;
       } catch (error: unknown) {
-        firstError ??= error;
-        await this.prisma.productReservation.update({
-          where: { id: r.id },
+        const failed = await this.prisma.productReservation.updateMany({
+          where: versionOf(r),
           data: {
             baseOrderFails: { increment: 1 },
-            baseOrderError: (error instanceof Error ? error.message : String(error)).slice(0, 300),
+            // Keep the in-flight marker on timeout. The run still records the error.
+            baseOrderError:
+              error instanceof BaseOrderTimeout
+                ? null
+                : (error instanceof Error ? error.message : String(error)).slice(0, 300),
           },
         });
+        if (failed.count) firstError ??= error;
       }
     }
     await closeRun(this.prisma, run.id, { checked: work.length, changed }, firstError);
@@ -213,22 +238,25 @@ export class BaseOrdersService {
       // timeout, a crash between addOrder and writing the id down). Ask Base before adding the
       // order again, so a reservation never becomes two orders.
       const maybeInBase = r.baseOrderState === SENDING || r.baseOrderFails > 0;
-      const found = maybeInBase
-        ? await this.base.findOrder(
-            token,
-            r.id,
-            new Date(r.createdAt.getTime() - 60_000),
-            // Never restrict recovery to an address edited after the reservation.
-            r.appointment.customer && r.appointment.customer.updatedAt <= r.createdAt
-              ? r.appointment.customer.email
-              : null,
-          )
-        : null;
-      if (maybeInBase && !(await this.stillEnabled(integration))) return false;
+      let found: string | null = null;
+      if (maybeInBase) {
+        // Read contact data only when needed: earlier orders in the batch can take minutes.
+        const { customer } = await this.prisma.appointment.findUniqueOrThrow({
+          where: { id: r.appointmentId },
+          select: { customer: { select: { email: true, updatedAt: true } } },
+        });
+        found = await this.base.findOrder(
+          token,
+          r.id,
+          new Date(r.createdAt.getTime() - 60_000),
+          customer && customer.updatedAt <= r.createdAt ? customer.email : null,
+        );
+        if (!(await this.stillEnabled(integration))) return false;
+      }
       if (found) {
         orderId = found;
-        await this.prisma.productReservation.update({
-          where: { id: r.id },
+        const [recovered] = await this.prisma.productReservation.updateManyAndReturn({
+          where: versionOf(r),
           data: {
             baseOrderId: found,
             baseOrderState: 'reserved',
@@ -236,34 +264,39 @@ export class BaseOrdersService {
             baseOrderError: null,
           },
         });
+        if (!recovered) return false;
+        Object.assign(r, versionOf(recovered));
       } else if (wanted !== 'reserved') {
         // Nothing reached Base and the reservation is over: there is nothing to send.
-        await this.prisma.productReservation.update({
-          where: { id: r.id },
+        const cleared = await this.prisma.productReservation.updateMany({
+          where: versionOf(r),
           data: { baseOrderState: null, baseOrderFails: 0, baseOrderError: null },
         });
-        return true;
+        return cleared.count > 0;
       }
     }
     if (orderId === null) {
       // Claim the exact version we inspected. Two workers can both have seen
       // it before either started sending, even after a successful lookup.
-      const claimed = await this.prisma.productReservation.updateMany({
-        where: {
-          id: r.id,
-          baseOrderId: null,
-          updatedAt: r.updatedAt,
-          baseOrderState: r.baseOrderState,
-        },
+      const [claimed] = await this.prisma.productReservation.updateManyAndReturn({
+        where: versionOf(r),
         data: { baseOrderState: SENDING, baseOrderError: null },
+        include: {
+          appointment: {
+            select: { customer: { select: { name: true, email: true, phone: true } } },
+          },
+        },
       });
-      if (!claimed.count) return false;
+      if (!claimed) return false;
+      Object.assign(r, versionOf(claimed));
+      // The client may have been erased while findOrder was in progress.
+      const { customer } = claimed.appointment;
       const added = await this.base.addOrder(token, {
         statusId: integration.orderStatusNewId as string,
         currency: r.location.currency,
-        fullName: r.appointment.customer?.name ?? 'Klient salonu',
-        email: r.appointment.customer?.email ?? null,
-        phone: r.appointment.customer?.phone ?? null,
+        fullName: customer?.name ?? 'Klient salonu',
+        email: customer?.email ?? null,
+        phone: customer?.phone ?? null,
         comment: `Odbiór przy wizycie ${this.when(r)} · ${r.location.name} · Beauty Platform`,
         reference: r.id,
         product: {
