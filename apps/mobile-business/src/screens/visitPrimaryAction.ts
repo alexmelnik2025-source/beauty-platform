@@ -15,7 +15,8 @@ export function visitPrimaryAction(visit: Visit, canChange: boolean, now = Date.
     if (Date.parse(visit.start) > now) return 'upcoming';
     return visit.priceGrosze === null ? 'arrival' : 'payment';
   }
-  if (visit.status === 'completed' && !visit.paidAt) return 'payment';
+  // Completed visits always expose the price to editors. The calendar's permission can be stale.
+  if (visit.status === 'completed' && !visit.paidAt && visit.priceGrosze !== null) return 'payment';
   return null;
 }
 
