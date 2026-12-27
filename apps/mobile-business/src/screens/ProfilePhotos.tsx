@@ -84,7 +84,14 @@ function PickPhoto({
 }) {
   const [pending, setPending] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<
+    'photoTooLarge' | 'photoBadType' | { cause: unknown } | null
+  >(null);
+  const error =
+    typeof failure === 'string'
+      ? t.salon[failure]
+      : failure &&
+        (uploadErrorText(failure.cause, t) ?? (errorText(failure.cause, t) || t.error.network));
   const lifetime = useScreenLifetime(salon);
   const submitting = useRef(false);
   async function submit(asset: ImagePicker.ImagePickerAsset | null) {
@@ -93,7 +100,7 @@ function PickPhoto({
     const signal = lifetime.current!.signal;
     setBusy(true);
     onBusyChange?.(true);
-    setError(null);
+    setFailure(null);
     try {
       if (!asset) {
         const picked = await ImagePicker.launchImageLibraryAsync({
@@ -111,13 +118,13 @@ function PickPhoto({
       if (signal.aborted) return;
       if (blob.size > 3 * 1024 * 1024) {
         setPending(null);
-        setError(t.salon.photoTooLarge);
+        setFailure('photoTooLarge');
         return;
       }
       const type = checkedPhotoType(blob, asset.mimeType);
       if (!type) {
         setPending(null);
-        setError(t.salon.photoBadType);
+        setFailure('photoBadType');
         return;
       }
       await save(new Upload(blob, type));
@@ -126,9 +133,8 @@ function PickPhoto({
       onSaved?.();
     } catch (e) {
       if (!signal.aborted) {
-        const problem = uploadErrorText(e, t);
-        if (problem) setPending(null);
-        setError(problem ?? (errorText(e, t) || t.error.network));
+        if (uploadErrorText(e, t)) setPending(null);
+        setFailure({ cause: e });
       }
     } finally {
       submitting.current = false;
@@ -155,7 +161,7 @@ function PickPhoto({
           onPress={() => {
             onCancel?.();
             setPending(null);
-            setError(null);
+            setFailure(null);
           }}
         />
       )}
@@ -171,7 +177,8 @@ export function ServiceImage({
   service,
   onChange,
 }: Props & { service: ServiceList[number]; onChange: (photoUrl: string | null) => void }) {
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const error = failure && (errorText(failure.cause, t) || t.error.network);
   const [busy, setBusy] = useState(false);
   const lifetime = useScreenLifetime(salon, service.id);
   const args = [salon.orgId, salon.locationId, service.id] as const;
@@ -179,7 +186,7 @@ export function ServiceImage({
 
   async function refresh() {
     const { signal } = lifetime.current!;
-    setError('');
+    setFailure(null);
     setBusy(true);
     try {
       const current = await api.service(...args);
@@ -188,7 +195,7 @@ export function ServiceImage({
         onChange(current.photoUrl ?? null);
       }
     } catch (e) {
-      if (!signal.aborted) setError(errorText(e, t) || t.error.network);
+      if (!signal.aborted) setFailure({ cause: e });
     } finally {
       if (!signal.aborted) setBusy(false);
     }
@@ -196,7 +203,7 @@ export function ServiceImage({
 
   async function write(file: Upload | null) {
     const { signal } = lifetime.current!;
-    setError('');
+    setFailure(null);
     const verify = async () => {
       const url = (await api.service(...args)).photoUrl ?? null;
       if (signal.aborted) return true;
@@ -251,7 +258,7 @@ export function ServiceImage({
             try {
               await write(null);
             } catch (e) {
-              if (!signal.aborted) setError(errorText(e, t) || t.error.network);
+              if (!signal.aborted) setFailure({ cause: e });
             } finally {
               if (!signal.aborted) setBusy(false);
             }
@@ -302,7 +309,7 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
   const [serviceError, setServiceError] = useState('');
   const [attempt, retry] = useState(0);
   const [serviceAttempt, retryServices] = useState(0);
-  const [info, setInfo] = useState('');
+  const [info, setInfo] = useState<'photoAdded' | 'photoRemoved' | null>(null);
   const [reading, setReading] = useState(true);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const pendingDelete = useRef<string | null>(null);
@@ -319,7 +326,7 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
         if (!active) return;
         setRows(works);
         if (pendingDelete.current && !works.some((work) => work.id === pendingDelete.current)) {
-          setInfo(t.salon.photoRemoved);
+          setInfo('photoRemoved');
           setRemoving('');
         }
         pendingDelete.current = null;
@@ -358,7 +365,7 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
   async function add(file: Upload) {
     if (!rows || !chosen) throw new Error();
     const { signal } = lifetime.current!;
-    setInfo('');
+    setInfo(null);
     if (before) {
       const current = await api.portfolio(...args);
       if (signal.aborted) return;
@@ -386,7 +393,7 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
   async function remove(id: string) {
     const { signal } = lifetime.current!;
     setDeleteBusy(true);
-    setInfo('');
+    setInfo(null);
     setError('');
     try {
       try {
@@ -403,7 +410,7 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
       pendingDelete.current = null;
       setRows((list) => list?.filter((x) => x.id !== id) ?? null);
       setRemoving('');
-      setInfo(t.salon.photoRemoved);
+      setInfo('photoRemoved');
     } catch (e) {
       if (!signal.aborted) setError(errorText(e, t) || t.error.network);
     } finally {
@@ -413,47 +420,54 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
   const locked = uploading || reading || deleteBusy || !!before || !!error;
   return (
     <View style={{ gap: 8 }}>
-      {rows && rows.length > 0 && <Text>{rows.length} / 20</Text>}
-      {rows?.map((work) => (
-        <View key={work.id} style={{ gap: 4 }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={work.caption + ' · ' + work.serviceName}
-            onPress={() => setSelected(work)}
-          >
-            <Thumbnail url={api.absoluteUrl(work.url)} label={work.caption} />
-            <Text>
-              {work.caption} · {work.serviceName}
-            </Text>
-          </Pressable>
-          {editable &&
-            (removing === work.id ? (
-              <>
-                <Text>{t.salon.photoRemoveAsk}</Text>
-                <Button
-                  busy={deleteBusy}
-                  disabled={locked}
-                  label={t.salon.photoRemoveYes}
-                  onPress={() => remove(work.id)}
-                />
+      {rows && (!editable || rows.length > 0) && <Text>{rows.length} / 20</Text>}
+      {rows?.map((work, index) => {
+        const position = rows.some(
+          (other) => other.id !== work.id && other.caption === work.caption,
+        )
+          ? ' · ' + (index + 1) + ' / ' + rows.length
+          : '';
+        return (
+          <View key={work.id} style={{ gap: 4 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={work.caption + ' · ' + work.serviceName + position}
+              onPress={() => setSelected(work)}
+            >
+              <Thumbnail url={api.absoluteUrl(work.url)} label={work.caption} />
+              <Text>
+                {work.caption} · {work.serviceName}
+              </Text>
+            </Pressable>
+            {editable &&
+              (removing === work.id ? (
+                <>
+                  <Text>{t.salon.photoRemoveAsk}</Text>
+                  <Button
+                    busy={deleteBusy}
+                    disabled={locked}
+                    label={t.salon.photoRemoveYes}
+                    onPress={() => remove(work.id)}
+                  />
+                  <Button
+                    kind="link"
+                    disabled={locked}
+                    label={t.salon.replaceNo}
+                    onPress={() => setRemoving('')}
+                  />
+                </>
+              ) : (
                 <Button
                   kind="link"
                   disabled={locked}
-                  label={t.salon.replaceNo}
-                  onPress={() => setRemoving('')}
+                  label={t.staffProfile.photoRemove}
+                  a11yLabel={t.staffProfile.photoRemove + ' · ' + work.caption + position}
+                  onPress={() => setRemoving(work.id)}
                 />
-              </>
-            ) : (
-              <Button
-                kind="link"
-                disabled={locked}
-                label={t.staffProfile.photoRemove}
-                a11yLabel={t.staffProfile.photoRemove + ' · ' + work.caption}
-                onPress={() => setRemoving(work.id)}
-              />
-            ))}
-        </View>
-      ))}
+              ))}
+          </View>
+        );
+      })}
       {rows && editable && rows.length < 20 && (
         <>
           <Text>{p.service}</Text>
@@ -489,14 +503,14 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
             onSaved={() => {
               setCaption('');
               setBefore(null);
-              setInfo(t.salon.photoAdded);
+              setInfo('photoAdded');
             }}
           />
         </>
       )}
       {info && (
         <Text role="status" style={{ color: colors.success }}>
-          {info}
+          {t.salon[info]}
         </Text>
       )}
       {(error || serviceError) && (

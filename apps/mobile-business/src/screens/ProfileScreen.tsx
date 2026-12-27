@@ -141,6 +141,7 @@ function StaffProfile(props: ProfileProps) {
       setSaved(true);
     } catch (e) {
       setSaveFailure({ cause: e });
+      if (errorText(e, t)) setExpanded(true);
     } finally {
       saving.current = false;
       setBusy(false);
