@@ -117,6 +117,7 @@ export function SignInScreen(props: {
     }
   }
 
+  const delivery = challenge ? deliveryMessage(challenge, t) : undefined;
   const invalid = error !== null && 'field' in error;
   const message =
     error &&
@@ -170,13 +171,13 @@ export function SignInScreen(props: {
       ) : (
         <FormSection>
           <Text nativeID="signin-delivery" accessibilityLiveRegion="polite" style={styles.text}>
-            {deliveryMessage(challenge, t)}
+            {delivery}
           </Text>
           <FormGroup style={styles.field}>
             <TextInput
               ref={codeInput}
               accessibilityLabel={t.signIn.code}
-              accessibilityHint={message ?? undefined}
+              accessibilityHint={message || delivery}
               editable={!busy}
               aria-invalid={invalid}
               aria-describedby={message ? 'signin-error' : 'signin-delivery'}
@@ -220,6 +221,7 @@ export function SignInScreen(props: {
               disabled={busy}
               label={t.signIn.otherContact}
               onPress={() => {
+                if (inFlight.current) return;
                 returningToContact.current = true;
                 setChallenge(null);
                 setError(null);
