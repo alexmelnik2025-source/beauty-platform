@@ -18,6 +18,7 @@ import type {
   ApplyVisitCouponInput,
   RemoveVisitCouponInput,
   SetPaidInput,
+  SetPaymentNoteInput,
   SetTipInput,
 } from '../loyalty/loyalty.schemas';
 import {
@@ -743,11 +744,20 @@ export class AppointmentsService {
       )
         throw versionConflict();
       // Task 227: a paid visit keeps its loyalty; only how it was paid changes.
-      if (input.paid && input.method !== undefined && input.method !== appointment.paymentMethod) {
+      const changed = input.method !== undefined && input.method !== appointment.paymentMethod;
+      if (input.paid && !changed && input.paymentNote !== undefined)
+        return this.setPaymentNote(m, userId, locationId, appointmentId, {
+          paymentNote: input.paymentNote,
+        });
+      if (input.paid && changed) {
         await this.prisma.$transaction(async (tx) => {
           const result = await tx.appointment.updateMany({
             where: { id: appointment.id, version: input.version, paidAt: { not: null } },
-            data: { paymentMethod: input.method ?? null, version: { increment: 1 } },
+            data: {
+              paymentMethod: input.method ?? null,
+              paymentNote: input.paymentNote,
+              version: { increment: 1 },
+            },
           });
           if (result.count !== 1) throw versionConflict();
           await this.writer.event(tx, appointment.id, 'payment_method', 'staff', userId, {
@@ -772,6 +782,8 @@ export class AppointmentsService {
           bonusProductGrosze: 0,
           paidByUserId: input.paid ? userId : null,
           paymentMethod: input.paid ? (input.method ?? null) : null,
+          // undefined keeps the note: a payment taken back and made again is the same story.
+          paymentNote: input.paymentNote,
           version: { increment: 1 },
         },
       });
@@ -877,6 +889,39 @@ export class AppointmentsService {
         from: appointment.tipGrosze,
         to: input.tipGrosze,
       });
+    });
+    return this.get(m, userId, locationId, appointmentId);
+  }
+
+  /**
+   * The note about the payment. It changes no amount, so the version stays: the specialist's
+   * finished shift is confirmed together with the versions of its visits.
+   */
+  async setPaymentNote(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    appointmentId: string,
+    { paymentNote }: SetPaymentNoteInput,
+  ): Promise<AppointmentDetailResponse> {
+    const appointment = await this.findVisible(m, userId, locationId, appointmentId);
+    await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    if (appointment.paidAt) assertCorrection(m, appointment);
+    await this.prisma.$transaction(async (tx) => {
+      const result = await tx.appointment.updateMany({
+        where: { id: appointment.id, status: 'completed' },
+        data: { paymentNote },
+      });
+      if (result.count !== 1) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'NOT_COMPLETED',
+          'Only a visit marked as "came" can have a payment note',
+        );
+      }
+      // The text itself is personal data, so the history only tells that it changed.
+      if (paymentNote !== appointment.paymentNote)
+        await this.writer.event(tx, appointment.id, 'payment_note', 'staff', userId);
     });
     return this.get(m, userId, locationId, appointmentId);
   }
@@ -1358,6 +1403,7 @@ export class AppointmentsService {
       paidAt: a.paidAt?.toISOString() ?? null,
       paymentMethod: a.paidAt ? a.paymentMethod : null,
       tipGrosze: a.tipGrosze,
+      paymentNote: m.role !== 'staff' || mayChange(a.staffId) ? a.paymentNote : null,
       reservedProducts: a.productReservations.map((r) => ({
         id: r.id,
         productId: r.productId,

@@ -1601,6 +1601,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/payment-note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Note something about the payment of a "came" visit (null = remove)
+         * @description Only for the staff; the client never sees it. Whoever may change the payment may change the note. The version of the visit stays, so a finished shift stays finished. 409 NOT_COMPLETED: only completed visits.
+         */
+        put: operations["AppointmentsController_setPaymentNote"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/coupons": {
         parameters: {
             query?: never;
@@ -5597,6 +5617,8 @@ export interface components {
             paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
             /** @description Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price */
             tipGrosze: number;
+            /** @description What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit */
+            paymentNote?: string | null;
             /** @description Products the client put aside for this visit that wait to be handed over ("Dodaj produkt do wizyty", "Odbiorę przy wizycie"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling */
             reservedProducts?: {
                 /** @description The reservation */
@@ -5718,6 +5740,8 @@ export interface components {
             paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
             /** @description Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price */
             tipGrosze: number;
+            /** @description What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit */
+            paymentNote?: string | null;
             /** @description Products the client put aside for this visit that wait to be handed over ("Dodaj produkt do wizyty", "Odbiorę przy wizycie"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling */
             reservedProducts?: {
                 /** @description The reservation */
@@ -5866,6 +5890,8 @@ export interface components {
             paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
             /** @description Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price */
             tipGrosze: number;
+            /** @description What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit */
+            paymentNote?: string | null;
             /** @description Products the client put aside for this visit that wait to be handed over ("Dodaj produkt do wizyty", "Odbiorę przy wizycie"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling */
             reservedProducts?: {
                 /** @description The reservation */
@@ -6338,6 +6364,8 @@ export interface components {
                 paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
                 /** @description Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price */
                 tipGrosze: number;
+                /** @description What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit */
+                paymentNote?: string | null;
                 /** @description Products the client put aside for this visit that wait to be handed over ("Dodaj produkt do wizyty", "Odbiorę przy wizycie"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling */
                 reservedProducts?: {
                     /** @description The reservation */
@@ -7438,6 +7466,7 @@ export interface components {
                 currency: string;
                 paid: boolean;
                 note: string | null;
+                paymentNote?: string | null;
                 cancelReason: string | null;
             }[];
             loyalty: {
@@ -7668,6 +7697,17 @@ export interface components {
             scope: "own" | "location";
             servicesGrosze: number;
             productsGrosze: number;
+            /** @description Tips the clients left; not a part of the revenue */
+            tipsGrosze?: number;
+            /** @description What the staff noted about the payments of the day; outside the snapshots */
+            notes?: {
+                visitId: string;
+                staffId: string;
+                time: string;
+                customer: string;
+                amountGrosze: number;
+                note: string;
+            }[];
             staff: {
                 id: string;
                 name: string;
@@ -7690,6 +7730,8 @@ export interface components {
                     marked: boolean;
                     /** @description The time of a visit nobody has marked as "came" yet is over */
                     ended?: boolean;
+                    /** @description Only an owner or a manager may still change the note about this payment */
+                    noteLocked?: boolean;
                     method: string | null;
                     amountGrosze: number;
                     dueGrosze: number;
@@ -15193,6 +15235,7 @@ export interface operations {
                     };
                     bonusGrosze?: number;
                     method?: ("cash" | "card" | "blik" | "transfer" | "other") | null;
+                    paymentNote?: string | null;
                 };
             };
         };
@@ -15222,6 +15265,34 @@ export interface operations {
                 "application/json": {
                     version: number;
                     tipGrosze: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentDetail"];
+                };
+            };
+        };
+    };
+    AppointmentsController_setPaymentNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    paymentNote: string | null;
                 };
             };
         };

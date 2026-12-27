@@ -129,6 +129,16 @@ export const adjustLoyaltyBalanceSchema = z.object({
 
 export const cancelLoyaltyCouponSchema = z.object({ version: z.number().int().min(1) });
 
+/** What the staff wants to remember about a payment; an empty text removes it. */
+const paymentNote = z
+  .string()
+  .trim()
+  .max(300)
+  .nullable()
+  .transform((text) => text || null);
+export const setPaymentNoteSchema = z.strictObject({ paymentNote });
+export type SetPaymentNoteInput = z.infer<typeof setPaymentNoteSchema>;
+
 export const setPaidSchema = z
   .object({
     version: z.number().int().min(1),
@@ -140,6 +150,7 @@ export const setPaidSchema = z
      * paid=true with another method only changes the method; null clears it.
      */
     method: paymentMethodSchema.nullable().optional(),
+    paymentNote: paymentNote.optional(),
   })
   .refine((v) => !v.checkout || (v.paid && v.method === undefined && !v.bonusGrosze), {
     path: ['checkout'],
@@ -147,6 +158,10 @@ export const setPaidSchema = z
   })
   .refine((v) => v.paid || v.bonusGrosze === undefined, {
     path: ['bonusGrosze'],
+    message: 'Only for a paid visit',
+  })
+  .refine((v) => v.paid || v.paymentNote === undefined, {
+    path: ['paymentNote'],
     message: 'Only for a paid visit',
   })
   .refine((v) => v.paid || v.method === undefined || v.method === null, {

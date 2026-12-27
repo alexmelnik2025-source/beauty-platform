@@ -44,6 +44,10 @@ const shiftSchema = z.strictObject({
         .boolean()
         .optional()
         .describe('The time of a visit nobody has marked as "came" yet is over'),
+      noteLocked: z
+        .boolean()
+        .optional()
+        .describe('Only an owner or a manager may still change the note about this payment'),
       method: z.string().nullable(),
       amountGrosze: amount,
       dueGrosze: amount,
@@ -63,6 +67,20 @@ export const settlementSchema = responseSchema(
     scope: z.enum(['own', 'location']),
     servicesGrosze: amount,
     productsGrosze: amount,
+    tipsGrosze: amount.optional().describe('Tips the clients left; not a part of the revenue'),
+    notes: z
+      .array(
+        z.strictObject({
+          visitId: z.string(),
+          staffId: z.string(),
+          time: z.string(),
+          customer: z.string(),
+          amountGrosze: amount,
+          note: z.string(),
+        }),
+      )
+      .optional()
+      .describe('What the staff noted about the payments of the day; outside the snapshots'),
     staff: z.array(shiftSchema),
   }),
 );
@@ -98,6 +116,9 @@ export async function readShifts(
   const controlled = ownUserId ? staffSettles(location) : settlesShifts(location);
   const now = Date.now();
   const ended = new Set<string>();
+  const noteLocked = new Set<string>();
+  const notes: NonNullable<DaySettlement['notes']> = [];
+  let tipsGrosze = 0;
   const period = {
     gte: new Date(zonedToInstant(date, 0, timezone)),
     lt: new Date(zonedToInstant(addDays(date, 1), 0, timezone)),
@@ -125,6 +146,8 @@ export async function readShifts(
       select: {
         id: true,
         version: true,
+        paymentNote: true,
+        autoCompletedAt: true,
         endAt: true,
         staff: { select: { id: true, displayName: true, userId: true } },
         customerId: true,
@@ -193,6 +216,21 @@ export async function readShifts(
     const paid = !!v.paidAt;
     const method = v.checkoutMethod ?? v.paymentMethod;
     const marked = completed && ((paid && !!method) || tender.received === 0);
+    const { time } = instantToLocal(v.startAt.getTime(), timezone);
+    if (completed) {
+      tipsGrosze += v.tipGrosze;
+      if (v.paymentNote)
+        notes.push({
+          visitId: v.id,
+          staffId: row.id,
+          time,
+          customer: v.customer?.name ?? '',
+          amountGrosze: tender.service + tender.products,
+          note: v.paymentNote,
+        });
+      // The same rule as for the payment itself, see assertCorrection.
+      if (ownUserId && paid && v.autoCompletedAt) noteLocked.add(v.id);
+    }
     row.clients = customers.get(row.id)!.add(v.customerId ?? v.id).size;
     // A booking estimate is never a payment or a cash movement.
     row.totalGrosze += tender.service + (paid ? tender.products : 0);
@@ -214,7 +252,7 @@ export async function readShifts(
     row.visits.push({
       id: v.id,
       version: v.version,
-      time: instantToLocal(v.startAt.getTime(), timezone).time,
+      time,
       customer: v.customer?.name ?? '',
       completed,
       paid,
@@ -244,8 +282,11 @@ export async function readShifts(
 
     row.snapshot = createHash('sha256').update(JSON.stringify(row)).digest('hex');
     row.settled = !row.missing && confirmed.get(row.id) === row.snapshot;
-    // Depends on the clock, so it must not be a part of the snapshot.
-    for (const v of row.visits) if (ended.has(v.id)) v.ended = true;
+    // Neither the clock nor the notes may be a part of the snapshot.
+    for (const v of row.visits) {
+      if (ended.has(v.id)) v.ended = true;
+      if (noteLocked.has(v.id)) v.noteLocked = true;
+    }
   }
   // The fiscal report of the day has the shop orders too. They belong to no shift.
   if (controlled && !ownUserId)
@@ -257,6 +298,8 @@ export async function readShifts(
     countCash,
     servicesGrosze,
     productsGrosze,
+    tipsGrosze,
+    notes,
     staff: [...staff.values()],
   };
   return { day: result, ends };

@@ -605,6 +605,7 @@ export const ru: Dict = {
       unpaid: 'Оплата отменена',
       payment_method: 'Изменён способ оплаты',
       tip: 'Изменены чаевые',
+      payment_note: 'Изменена заметка об оплате',
       coupon_applied: 'Использован купон',
       coupon_removed: 'Купон снят',
       tier_discount_applied: 'Применена скидка уровня',

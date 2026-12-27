@@ -7551,6 +7551,17 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "paymentNote": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 300
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -7650,6 +7661,78 @@
           }
         ],
         "summary": "Note the tip the client left on a \"came\" visit (0 = none)",
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/payment-note": {
+      "put": {
+        "description": "Only for the staff; the client never sees it. Whoever may change the payment may change the note. The version of the visit stays, so a finished shift stays finished. 409 NOT_COMPLETED: only completed visits.",
+        "operationId": "AppointmentsController_setPaymentNote",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "paymentNote": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 300
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "paymentNote"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Note something about the payment of a \"came\" visit (null = remove)",
         "tags": [
           "appointments"
         ]
@@ -22888,6 +22971,11 @@
             "maximum": 9007199254740991,
             "description": "Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price"
           },
+          "paymentNote": {
+            "description": "What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit",
+            "nullable": true,
+            "type": "string"
+          },
           "reservedProducts": {
             "description": "Products the client put aside for this visit that wait to be handed over (\"Dodaj produkt do wizyty\", \"Odbiorę przy wizycie\"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling",
             "type": "array",
@@ -23340,6 +23428,11 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price"
+          },
+          "paymentNote": {
+            "description": "What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit",
+            "nullable": true,
+            "type": "string"
           },
           "reservedProducts": {
             "description": "Products the client put aside for this visit that wait to be handed over (\"Dodaj produkt do wizyty\", \"Odbiorę przy wizycie\"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling",
@@ -23929,6 +24022,11 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991,
               "description": "Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price"
+            },
+            "paymentNote": {
+              "description": "What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit",
+              "nullable": true,
+              "type": "string"
             },
             "reservedProducts": {
               "description": "Products the client put aside for this visit that wait to be handed over (\"Dodaj produkt do wizyty\", \"Odbiorę przy wizycie\"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling",
@@ -25736,6 +25834,11 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price"
+                },
+                "paymentNote": {
+                  "description": "What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit",
+                  "nullable": true,
+                  "type": "string"
                 },
                 "reservedProducts": {
                   "description": "Products the client put aside for this visit that wait to be handed over (\"Dodaj produkt do wizyty\", \"Odbiorę przy wizycie\"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling",
@@ -30236,6 +30339,10 @@
                   "nullable": true,
                   "type": "string"
                 },
+                "paymentNote": {
+                  "nullable": true,
+                  "type": "string"
+                },
                 "cancelReason": {
                   "nullable": true,
                   "type": "string"
@@ -31206,6 +31313,50 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "tipsGrosze": {
+            "description": "Tips the clients left; not a part of the revenue",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "notes": {
+            "description": "What the staff noted about the payments of the day; outside the snapshots",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "visitId": {
+                  "type": "string"
+                },
+                "staffId": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                },
+                "customer": {
+                  "type": "string"
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "note": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "visitId",
+                "staffId",
+                "time",
+                "customer",
+                "amountGrosze",
+                "note"
+              ],
+              "additionalProperties": false
+            }
+          },
           "staff": {
             "type": "array",
             "items": {
@@ -31286,6 +31437,10 @@
                       },
                       "ended": {
                         "description": "The time of a visit nobody has marked as \"came\" yet is over",
+                        "type": "boolean"
+                      },
+                      "noteLocked": {
+                        "description": "Only an owner or a manager may still change the note about this payment",
                         "type": "boolean"
                       },
                       "method": {
