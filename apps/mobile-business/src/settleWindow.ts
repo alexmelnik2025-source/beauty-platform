@@ -7,31 +7,21 @@ export type Settle = NonNullable<Calendar['settle']>;
 /** A closed window comes back after this long, or at once when the app is opened again. */
 export const RETURN_MS = 10 * 60_000;
 
-export type Closed = { key: string; at: number };
-
 export const settleKey = (settle: Settle) => `${settle.date}:${settle.staffId}`;
-
-/** How long until the closed window is due again: 0 — now, null — it was not closed. */
-export function returnsIn(settle: Settle, closed: Closed | null, now: number) {
-  if (settle.required || !closed || closed.key !== settleKey(settle)) return null;
-  // A clock set back must not keep the window away.
-  if (now < closed.at) return 0;
-  return Math.max(0, closed.at + RETURN_MS - now);
-}
 
 export function windowOpen(state: {
   settle: Settle | null;
-  closed: Closed | null;
+  /** The shift whose window was closed less than RETURN_MS ago. */
+  closed: string | null;
   /** The day being settled right now. */
   settling: string | undefined;
   /** A checkout or a booking form is being filled in. */
   held: boolean;
-  now: number;
 }) {
-  const { settle, closed, settling, held, now } = state;
+  const { settle, closed, settling, held } = state;
   if (!settle || held || settling === settle.date) return false;
   if (settle.required) return true;
-  return !settling && !returnsIn(settle, closed, now);
+  return !settling && closed !== settleKey(settle);
 }
 
 type SettlementRules = Pick<Location, 'settlementMode' | 'countCash' | 'controlledAccounting'>;

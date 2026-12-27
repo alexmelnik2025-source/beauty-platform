@@ -1,6 +1,7 @@
 import {
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -12,7 +13,7 @@ import type { Calendar, Locale } from '../api';
 import { todayIn } from '../day';
 import type { Dictionary } from '../i18n';
 import { SettleContext, type Gate, type Screen } from '../settleHold';
-import { returnsIn, settleKey, windowOpen, type Closed, type Settle } from '../settleWindow';
+import { RETURN_MS, settleKey, windowOpen, type Settle } from '../settleWindow';
 import type { SalonChoice } from './SalonsScreen';
 import { SettleWindow } from './SettleWindow';
 
@@ -48,10 +49,9 @@ export function SettleGate(props: {
   children: ReactNode;
 }) {
   const [settle, setSettle] = useState<Settle | null>(null);
-  const [closed, setClosed] = useState<Closed | null>(null);
+  const [closed, setClosed] = useState<string | null>(null);
   const [holds, setHolds] = useState(0);
   const [settling, setSettling] = useState<string>();
-  const [, tick] = useState(0);
   const openDay = useRef<Screen['open']>(() => undefined);
   const back = useRef<(() => void) | null>(null);
   const gate = useMemo<Gate>(
@@ -78,22 +78,23 @@ export function SettleGate(props: {
     return () => subscription.remove();
   }, []);
 
-  const now = Date.now();
-  const wait = settle && returnsIn(settle, closed, now);
+  // The timer changes the state: were `open` read from the clock while rendering, React could
+  // show the window without running the effects below.
   useEffect(() => {
-    if (!wait) return;
-    const timer = setTimeout(() => tick((n) => n + 1), wait);
+    if (!closed) return;
+    const timer = setTimeout(() => setClosed(null), RETURN_MS);
     return () => clearTimeout(timer);
-  }, [wait]);
+  }, [closed]);
 
   const open =
-    props.salon.role === 'staff' && windowOpen({ settle, closed, settling, held: holds > 0, now });
+    props.salon.role === 'staff' && windowOpen({ settle, closed, settling, held: holds > 0 });
   const close = () => {
-    if (settle && !settle.required) setClosed({ key: settleKey(settle), at: Date.now() });
+    if (settle && !settle.required) setClosed(settleKey(settle));
   };
   const latestClose = useRef(close);
   latestClose.current = close;
-  useEffect(() => {
+  // Before the window is painted: not one Back may slip through to the calendar.
+  useLayoutEffect(() => {
     if (!open) return;
     let subscription: { remove: () => void } | undefined;
     back.current = () => {

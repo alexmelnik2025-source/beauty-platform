@@ -5,7 +5,6 @@ import {
   countsCash,
   monthDay,
   RETURN_MS,
-  returnsIn,
   settlementMode,
   settleKey,
   windowOpen,
@@ -20,31 +19,21 @@ const settle: Settle = {
   missingGrosze: 104000,
 };
 const required = { ...settle, required: true };
-const idle = { settle, closed: null, settling: undefined, held: false, now: 0 };
+const idle = { settle, closed: null, settling: undefined, held: false };
 
 it('is shown once the server names an unsettled shift', () => {
   expect(windowOpen(idle)).toBe(true);
   expect(windowOpen({ ...idle, settle: null })).toBe(false);
 });
 
-it('comes back ten minutes after it was closed', () => {
-  const closed = { key: settleKey(settle), at: 1000 };
-  expect(windowOpen({ ...idle, closed, now: 1000 })).toBe(false);
-  expect(returnsIn(settle, closed, 1000)).toBe(RETURN_MS);
-  expect(windowOpen({ ...idle, closed, now: 999 + RETURN_MS })).toBe(false);
-  expect(windowOpen({ ...idle, closed, now: 1000 + RETURN_MS })).toBe(true);
-  // The clock of the phone was set back.
-  expect(windowOpen({ ...idle, closed, now: 0 })).toBe(true);
-});
-
-it('closing one day does not hide another', () => {
-  const closed = { key: settleKey({ ...settle, date: '2026-12-25' }), at: 0 };
-  expect(windowOpen({ ...idle, closed })).toBe(true);
+it('stays away while closed, but only for that day', () => {
+  expect(windowOpen({ ...idle, closed: settleKey(settle) })).toBe(false);
+  expect(windowOpen({ ...idle, closed: settleKey({ ...settle, date: '2026-12-25' }) })).toBe(true);
+  expect(RETURN_MS).toBe(600_000);
 });
 
 it('a required window ignores an earlier closing', () => {
-  const closed = { key: settleKey(settle), at: 0 };
-  expect(windowOpen({ ...idle, settle: required, closed })).toBe(true);
+  expect(windowOpen({ ...idle, settle: required, closed: settleKey(settle) })).toBe(true);
 });
 
 it.each([settle, required])('waits for a checkout or a booking form (required: $required)', (s) => {
