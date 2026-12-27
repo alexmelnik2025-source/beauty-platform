@@ -47,6 +47,18 @@ function checkLogin(
   return null;
 }
 
+/**
+ * What was typed, on its way to the same page in another language. Kept in memory only: a password
+ * must never reach the address or the browser's storage.
+ */
+let typedBefore: {
+  mode: 'password' | 'code';
+  email: string;
+  password: string;
+  codeSent: boolean;
+  code: string;
+} | null = null;
+
 export default function LoginPage() {
   const { t, locale } = useI18n();
   const router = useRouter();
@@ -54,11 +66,11 @@ export default function LoginPage() {
    * B2 (QA 30.11.2026): people invited to a team join with a code and have no password, so the
    * page also signs in with a one-time code from the e-mail — the same one the business app uses.
    */
-  const [mode, setMode] = useState<'password' | 'code'>('password');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [codeSent, setCodeSent] = useState(false);
-  const [code, setCode] = useState('');
+  const [mode, setMode] = useState(typedBefore?.mode ?? 'password');
+  const [email, setEmail] = useState(typedBefore?.email ?? '');
+  const [password, setPassword] = useState(typedBefore?.password ?? '');
+  const [codeSent, setCodeSent] = useState(typedBefore?.codeSent ?? false);
+  const [code, setCode] = useState(typedBefore?.code ?? '');
   const [error, setError] = useState('');
   /** An error shown at its own field; typing in that field takes it away. */
   const [problem, setProblem] = useState<{ field: Field; text: string } | null>(null);
@@ -72,6 +84,7 @@ export default function LoginPage() {
   /** The page's query ("next", "via"), read after the first render so it matches the server's. */
   const [search, setSearch] = useState('');
   useEffect(() => {
+    typedBefore = null;
     setSearch(window.location.search);
     if (new URLSearchParams(window.location.search).get('via') === 'code') setMode('code');
   }, []);
@@ -85,6 +98,7 @@ export default function LoginPage() {
   }
 
   function signedIn(accessToken: string) {
+    typedBefore = null;
     setAccessToken(accessToken);
     // Only paths inside this site: never redirect to another address. Without one — straight to
     // the calendar (task 428: no extra hop through /app).
@@ -240,7 +254,12 @@ export default function LoginPage() {
   );
 
   return (
-    <AuthPage>
+    <AuthPage
+      query={mode === 'code' ? '?via=code' : ''}
+      onLanguage={() => {
+        typedBefore = { mode, email, password, codeSent, code };
+      }}
+    >
       <div className="stack">
         <h1>{t.auth.loginTitle}</h1>
         <p className="muted">{mode === 'code' ? t.auth.codeLead : t.auth.loginLead}</p>
