@@ -10,7 +10,7 @@ import { pushMessage } from '../src/push/push-texts';
 import { StaffAlertsJobs } from '../src/staff-alerts/staff-alerts.jobs';
 import { STAFF_SYNC_FAILED, syncFailedMail } from '../src/staff-alerts/sync-failed-mail';
 import { at, dayAhead, deliverPush, drainNow, setUpSalon, type Salon } from './audit-notif-helpers';
-import { createTestApp, resetState, type SignedInUser, type TestContext } from './helpers';
+import { createTestApp, resetState, signUp, type SignedInUser, type TestContext } from './helpers';
 
 let ctx: TestContext;
 let salon: Salon;
@@ -334,6 +334,159 @@ describe('AU-C2 visits not closed at 22:00', () => {
     await visit(day, 12);
     await settings(salon.owner, { unclosedVisits: false });
     expect(await jobs().run(new Date(at(day, 22, 0)))).toBe(0);
+  });
+});
+
+describe('visits not closed as they are now, and the bell of one salon', () => {
+  const pathOf = (name: string, locationId = salon.locationId) =>
+    `/v1/me/notifications/${name}locationId=${locationId}`;
+  const open = async (user: SignedInUser, query = '') =>
+    (
+      await ctx
+        .http()
+        .get(pathOf('open-visits?') + query)
+        .set(user.auth)
+        .expect(200)
+    ).body as {
+      total: number;
+      days: { date: string; count: number }[];
+      visits: { appointmentId: string; staffName: string }[];
+    };
+  const ids = (list: { visits: { appointmentId: string }[] }) =>
+    list.visits.map((v) => v.appointmentId);
+  const unread = async (user: SignedInUser, query = '') =>
+    (await ctx.http().get(`/v1/me/notifications/unread-count${query}`).set(user.auth).expect(200))
+      .body.unread as number;
+
+  /** Booked ahead (the API takes no visits in the past), then moved to a day already over. */
+  async function pastVisit(date: string, hh: number, staffId = salon.staffId) {
+    const id = await visit(day, hh, 0, staffId);
+    await ctx.prisma.appointment.update({
+      where: { id },
+      data: {
+        startAt: new Date(at(date, hh)),
+        endAt: new Date(at(date, hh, 30)),
+        blockedUntil: new Date(at(date, hh, 30)),
+      },
+    });
+    return id;
+  }
+
+  it('counts only what is still open on the days of the reminders, newest day first', async () => {
+    await grantLocationAccess();
+    const [older, newer, silent] = [dayAhead(-5), dayAhead(-2), dayAhead(-3)];
+    const a = await pastVisit(older, 10);
+    const b = await pastVisit(newer, 14);
+    const c = await pastVisit(newer, 9, salon.otherStaffId);
+    const d = await pastVisit(newer, 11);
+    expect(await open(salon.owner)).toEqual({ total: 0, days: [], visits: [] });
+    await jobs().run(new Date(at(older, 22)));
+    await jobs().run(new Date(at(newer, 22)));
+    // A day nobody was reminded of stays out, as in the reminders.
+    await pastVisit(silent, 12);
+
+    const all = await open(salon.owner);
+    expect(all).toMatchObject({
+      total: 4,
+      days: [
+        { date: newer, count: 3 },
+        { date: older, count: 1 },
+      ],
+    });
+    expect(ids(all)).toEqual([c, d, b, a]);
+    expect(all.visits[0]).toEqual({
+      appointmentId: c,
+      date: newer,
+      time: '09:00',
+      staffName: 'Ola',
+      serviceName: 'Strzyżenie',
+      customerName: 'Jan Nowak',
+    });
+    expect(ids(await open(salon.manager))).toEqual([c, d, b, a]);
+    // The numbers stay whole when the list is cut.
+    const cut = await open(salon.owner, '&limit=1');
+    expect(ids(cut)).toEqual([c]);
+    expect(cut).toMatchObject({ total: 4, days: all.days });
+
+    // Paid, no-show, cancelled, moved ahead: closed on any phone, for everybody.
+    const close = (id: string, data: Parameters<typeof ctx.prisma.appointment.update>[0]['data']) =>
+      ctx.prisma.appointment.update({ where: { id }, data });
+    await close(a, { status: 'no_show' });
+    await close(b, { status: 'completed' });
+    expect(ids(await open(salon.owner))).toEqual([c, d, b]);
+    await close(b, { paidAt: new Date() });
+    await close(c, { status: 'cancelled', cancelledAt: new Date(), cancelledBy: 'salon' });
+    expect(await open(salon.manager)).toMatchObject({
+      total: 1,
+      days: [{ date: newer, count: 1 }],
+      visits: [{ appointmentId: d }],
+    });
+    await close(d, {
+      startAt: new Date(at(day, 16)),
+      endAt: new Date(at(day, 16, 30)),
+      blockedUntil: new Date(at(day, 16, 30)),
+    });
+    expect(await open(salon.owner)).toEqual({ total: 0, days: [], visits: [] });
+  });
+
+  it('a specialist gets only their own visits; strangers and former members nothing', async () => {
+    await grantLocationAccess();
+    const past = dayAhead(-1);
+    const own = await pastVisit(past, 10);
+    const other = await pastVisit(past, 12, salon.otherStaffId);
+    await jobs().run(new Date(at(past, 22)));
+    expect(ids(await open(salon.kasia))).toEqual([own]);
+    expect(await open(salon.kasia)).toMatchObject({ total: 1, days: [{ date: past, count: 1 }] });
+    expect(ids(await open(salon.owner))).toEqual([own, other]);
+    // Given to a colleague: not hers any more.
+    await ctx.prisma.appointment.update({
+      where: { id: own },
+      data: { staffId: salon.otherStaffId },
+    });
+    expect(await open(salon.kasia)).toEqual({ total: 0, days: [], visits: [] });
+
+    const stranger = await signUp(ctx, 'stranger@example.com', 'Stranger');
+    const refused = (user: SignedInUser) =>
+      ctx.http().get(pathOf('open-visits?')).set(user.auth).expect(404);
+    await refused(stranger);
+    await ctx.http().get(pathOf('open-visits?')).expect(401);
+    await ctx.http().get('/v1/me/notifications/open-visits').set(salon.owner.auth).expect(400);
+    await ctx.prisma.membership.updateMany({
+      where: { userId: salon.manager.userId },
+      data: { status: 'invited' },
+    });
+    await refused(salon.manager);
+  });
+
+  it('the bell of a salon: its own news, no reminders of visits, no summary of a past day', async () => {
+    const today = dayAhead(0);
+    const second = await ctx
+      .http()
+      .post(`/v1/organizations/${salon.orgId}/locations`)
+      .set(salon.owner.auth)
+      .send({ name: 'Drugi', addressLine: 'ul. Inna 1', city: 'Warszawa', postalCode: '00-001' })
+      .expect(201);
+    const row = (type: string, date: string, locationId = salon.locationId) => ({
+      userId: salon.owner.userId,
+      organizationId: salon.orgId,
+      type,
+      data: { locationId, date, time: '10:00' },
+    });
+    await ctx.prisma.notification.deleteMany();
+    await ctx.prisma.notification.createMany({
+      data: [
+        row('appointment.booked', dayAhead(5)),
+        row('shop.low_stock', dayAhead(-9)),
+        row('summary.morning', today),
+        row('summary.morning', dayAhead(-1)),
+        row('visits.unclosed', today),
+        row('appointment.booked', today, second.body.id),
+      ],
+    });
+    expect(await unread(salon.owner)).toBe(6);
+    expect(await unread(salon.owner, `?locationId=${salon.locationId}`)).toBe(3);
+    expect(await unread(salon.owner, `?locationId=${second.body.id}`)).toBe(1);
+    expect(await unread(salon.kasia, `?locationId=${salon.locationId}`)).toBe(0);
   });
 });
 

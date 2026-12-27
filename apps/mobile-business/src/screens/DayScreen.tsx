@@ -295,7 +295,9 @@ export function DayScreen(props: {
     }
     function readUnread() {
       const { signal } = startUnread(readUnread);
-      void boundedRead(network, signal, () => api.unreadNotifications()).then(
+      void boundedRead(network, signal, () =>
+        api.unreadNotifications({ locationId: salon.locationId }),
+      ).then(
         ({ unread }) => {
           if (!signal.aborted) setUnread(unread);
         },
@@ -878,6 +880,12 @@ export function DayScreen(props: {
         salon={salon}
         timeZone={props.timeZone}
         canChange={canChange}
+        ownName={
+          salon.role === 'staff'
+            ? (staffList.find((person) => person.id === mineId)?.displayName ?? null)
+            : undefined
+        }
+        showSalon={props.canChangeSalon}
         onBack={() => {
           setBellOpen(false);
           void load();

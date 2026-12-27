@@ -116,6 +116,7 @@ export type GuardedClients = components['schemas']['GuardedClients'];
 export type TimeBlock = components['schemas']['TimeBlock'];
 export type TimeBlockList = components['schemas']['TimeBlockList'];
 export type TimeBlockSeries = components['schemas']['TimeBlockSeries'];
+export type OpenVisits = components['schemas']['OpenVisits'];
 export type NotificationList = components['schemas']['NotificationList'];
 export type RebookOffer = components['schemas']['RebookOffer'];
 /** Task 80b: the client's example photos for a visit (signed links, valid for an hour). */
@@ -1610,6 +1611,17 @@ export class BusinessApi {
     return this.authed<NotificationList>(
       'GET',
       `/v1/me/notifications?limit=${limit}${suffix ? '&' + suffix : ''}`,
+      undefined,
+      signal,
+    );
+  }
+
+  /** Visits this person was reminded of that are still not closed, in one salon. */
+  openVisits(locationId: string, limit: number, signal?: AbortSignal): Promise<OpenVisits> {
+    const query = new URLSearchParams({ locationId, limit: String(limit) });
+    return this.authed<OpenVisits>(
+      'GET',
+      `/v1/me/notifications/open-visits?${query}`,
       undefined,
       signal,
     );

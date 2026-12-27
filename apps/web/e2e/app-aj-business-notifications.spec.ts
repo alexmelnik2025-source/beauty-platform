@@ -1,3 +1,4 @@
+import { todayIn } from '../../mobile-business/src/day';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
@@ -9,7 +10,8 @@ import {
 } from './audit-business';
 
 const preview = useAuditPreview();
-const date = '2026-12-15';
+// The plan of a day is news on that day only.
+const date = todayIn();
 const service = 'KonsultacjaIndywidualnaZPielęgnacjąIModelowaniemWłosów';
 const summary = {
   id: 'summary',

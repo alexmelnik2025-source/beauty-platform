@@ -720,6 +720,17 @@ describe('notifications, push, photos, email queue and health match the document
       (await ctx.http().get('/v1/me/notifications/unread-count').set(kasia.auth).expect(200)).body,
     );
     expectShape(
+      'OpenVisits',
+      (
+        await ctx
+          .http()
+          .get('/v1/me/notifications/open-visits')
+          .query({ locationId: base.split('/').at(-1) })
+          .set(owner.auth)
+          .expect(200)
+      ).body,
+    );
+    expectShape(
       'NotificationsMarked',
       (
         await ctx

@@ -9038,7 +9038,15 @@
     "/v1/me/notifications/unread-count": {
       "get": {
         "operationId": "NotificationsController_unread",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": false,
+            "in": "query",
+            "description": "Only the news of this salon, as the salon app lists them: without visits.unclosed (see open-visits) and without summary.morning of past days",
+            "schema": {}
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -9057,6 +9065,47 @@
           }
         ],
         "summary": "Number for the bell badge",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/notifications/open-visits": {
+      "get": {
+        "description": "The days I was reminded of, as they are now: owners and managers of the salon see all its open visits, a specialist only their own. Never client contacts.",
+        "operationId": "NotificationsController_openVisits",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenVisits"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Visits of my visits.unclosed reminders in one salon that are still not closed",
         "tags": [
           "me"
         ]
@@ -37074,6 +37123,84 @@
         },
         "required": [
           "updated"
+        ],
+        "additionalProperties": false
+      },
+      "OpenVisits": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "All visits not closed yet, also those not listed"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "date",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Location-local days with open visits, newest first"
+          },
+          "visits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "appointmentId": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string",
+                  "description": "HH:MM, location-local"
+                },
+                "staffName": {
+                  "type": "string"
+                },
+                "serviceName": {
+                  "type": "string"
+                },
+                "customerName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string",
+                  "description": "Location-local, YYYY-MM-DD"
+                }
+              },
+              "required": [
+                "appointmentId",
+                "time",
+                "staffName",
+                "serviceName",
+                "customerName",
+                "date"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Newest day first, by time within a day; at most `limit`"
+          }
+        },
+        "required": [
+          "total",
+          "days",
+          "visits"
         ],
         "additionalProperties": false
       },

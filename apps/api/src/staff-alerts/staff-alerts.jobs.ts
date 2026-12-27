@@ -5,9 +5,9 @@ import { Prisma, type StaffAlertSettings } from '../generated/prisma/client';
 import { HALF_HOUR, pendingShifts } from '../reports/shift-reminders';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
+import { alertMembership } from './alert-membership';
 import type { AlertType } from './alert-push';
 import {
-  alertMembership,
   dueMonth,
   MonthlyReports,
   statementOf,
@@ -16,6 +16,7 @@ import {
   summaryOf,
   type MonthlyMailPayload,
 } from './monthly';
+import { openVisitWhere } from './open-visits';
 import { alertSwitches } from './staff-alerts.service';
 import { STAFF_SYNC_FAILED, type SyncFailedPayload } from './sync-failed-mail';
 
@@ -368,16 +369,14 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
   // ── AU-C2: visits not closed, 22:00 ─────────
 
   /**
-   * A visit is closed when it is paid («Opłacono»), marked «Nie przyszedł» or cancelled. At 22:00
-   * the visits of the day that have started and are none of these are listed; nothing changes
-   * on its own (money rules stay with the people).
+   * At 22:00 the visits of the day that are still open (`openVisitWhere`) are listed; nothing
+   * changes on its own (money rules stay with the people).
    */
   async unclosedVisits(location: SalonLocation, now: Date): Promise<number> {
     const date = this.dueDay(location.timezone, now, UNCLOSED_MINUTE, UNCLOSED_LATEST);
     if (!date) return 0;
     const visits = await this.dayVisits(location, date, {
-      startAt: { lte: now },
-      OR: [{ status: 'confirmed' }, { status: 'completed', paidAt: null }],
+      ...openVisitWhere(now),
     });
     if (visits.length === 0) return 0;
     const time = instantToLocal(now.getTime(), location.timezone).time;

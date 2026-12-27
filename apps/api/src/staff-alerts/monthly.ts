@@ -4,13 +4,13 @@ import { AppException, forbidden, notFound } from '../common/app-exception';
 import { formatMoney } from '../common/currency';
 import type { MembershipContext } from '../common/request-context';
 import type { NotificationData } from '../common/system.responses';
-import type { Prisma } from '../generated/prisma/client';
 import type { MailMessage } from '../mail/mail.service';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { SalonReport } from '../reports/reports.responses';
 import { ReportsService } from '../reports/reports.service';
 import { addDays, instantToLocal } from '../scheduling/time';
+import { alertMembership } from './alert-membership';
 import { monthLabel, reportsUrl } from './alert-push';
 import { fill, MONTHLY_WORDS } from './staff-alert-texts';
 
@@ -28,18 +28,6 @@ export interface MonthlyMailPayload {
   userId: string;
   locationId: string;
   data: NotificationData;
-}
-
-/** Same location scope as LocationAccessService.readable, including for queued mail. */
-export function alertMembership(
-  organizationId: string,
-  locationId: string,
-): Prisma.MembershipWhereInput {
-  return {
-    organizationId,
-    status: 'active',
-    OR: [{ role: 'owner' }, { locations: { some: { locationId } } }],
-  };
 }
 
 /** "2026-11" → its first and last day. */

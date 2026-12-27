@@ -276,6 +276,7 @@ const mockedApps = [
   'nm-market',
   'np-client-salon-page',
   'nq-business-language',
+  'ntf-open-visits',
   'nu-business-shop-design',
   'nv-business-more-menu',
   'ny-client-tab-bar',

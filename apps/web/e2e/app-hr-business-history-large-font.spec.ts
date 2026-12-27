@@ -1,4 +1,5 @@
 import { openBusinessMenu } from './mobile-app';
+import { todayIn } from '../../mobile-business/src/day';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import {
@@ -41,7 +42,7 @@ async function fits(control: Locator) {
 }
 test('morning notice opens a readable day', async ({ page }) => {
   await owner(page);
-  const date = '2026-12-15';
+  const date = todayIn(); // The plan of a day is news on that day only.
   const n = pl.notifications;
   await page.route('**/v1/me/notifications?*', (route) =>
     route.fulfill({
