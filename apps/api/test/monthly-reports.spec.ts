@@ -3,13 +3,19 @@
  * «Podsumowanie miesiąca» and each specialist with an account gets «Twoje rozliczenie» — feed
  * row, push and e-mail, once. A specialist sees only their own numbers, never anyone else's.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pushMessage } from '../src/push/push-texts';
 import { addDays } from '../src/scheduling/time';
 import { dueMonth, monthRange } from '../src/staff-alerts/monthly';
 import { StaffAlertsJobs } from '../src/staff-alerts/staff-alerts.jobs';
 import { at, dayAhead, deliverPush, drainNow, setUpSalon, type Salon } from './audit-notif-helpers';
-import { createTestApp, resetState, type SignedInUser, type TestContext } from './helpers';
+import {
+  createTestApp,
+  LOCATION,
+  resetState,
+  type SignedInUser,
+  type TestContext,
+} from './helpers';
 
 let ctx: TestContext;
 let salon: Salon;
@@ -29,7 +35,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await resetState(ctx);
   salon = await setUpSalon(ctx);
-  day = dayAhead(3);
+  day = dayAhead(0);
   month = day.slice(0, 7);
   first = addDays(monthRange(month).to, 1);
   await ctx.prisma.staffMember.update({
@@ -67,14 +73,21 @@ async function paidVisit(staffId: string): Promise<string> {
     .send({
       serviceId: salon.serviceId,
       staffId,
-      start: at(day, hour),
+      start: at(dayAhead(3), hour),
       allowOutsideHours: true,
       customer: { name: 'Jan Nowak', phone: '+48600000002', email: 'jan@example.com' },
     })
     .expect(201);
   await ctx.prisma.appointment.update({
     where: { id: res.body.id },
-    data: { status: 'completed', paidAt: new Date(at(day, hour)), paymentMethod: 'cash' },
+    // Book a future slot, then put the completed visit in the statement month.
+    data: {
+      startAt: new Date(at(day, hour)),
+      endAt: new Date(at(day, hour, 30)),
+      status: 'completed',
+      paidAt: new Date(at(day, hour)),
+      paymentMethod: 'cash',
+    },
   });
   return res.body.id as string;
 }
@@ -329,6 +342,71 @@ describe('AU-C10 «Moje rozliczenie» page', () => {
       .get(url(`month=${month}`))
       .set(salon.owner.auth)
       .expect(404);
+  });
+
+  it('rejects next month instead of returning a zero statement', async () => {
+    await kasiaInLocation();
+    const next = first.slice(0, 7);
+    const res = await ctx
+      .http()
+      .get(url(`month=${next}`))
+      .set(salon.kasia.auth)
+      .expect(400);
+    expect(res.body.error).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      message: expect.stringContaining('future'),
+    });
+  });
+
+  it('opens the new month at midnight in the salon time zone', async () => {
+    await kasiaInLocation();
+    await ctx.prisma.location.update({
+      where: { id: salon.locationId },
+      data: { timezone: 'America/New_York' },
+    });
+    const clock = vi.spyOn(Date, 'now');
+    try {
+      clock.mockReturnValue(Date.parse('2026-01-01T04:59:59Z'));
+      await ctx.http().get(url('month=2026-01')).set(salon.kasia.auth).expect(400);
+      clock.mockReturnValue(Date.parse('2026-01-01T05:00:00Z'));
+      await ctx.http().get(url('month=2026-01')).set(salon.kasia.auth).expect(200);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('keeps past earnings for the owner when the specialist leaves and scopes managers to their branch', async () => {
+    await kasiaInLocation();
+    day = addDays(monthRange(month).from, -1);
+    hour = 9;
+    await paidVisit(salon.staffId);
+    const query = `month=${day.slice(0, 7)}&staffId=${salon.staffId}`;
+    const branch = await ctx
+      .http()
+      .post(`/v1/organizations/${salon.orgId}/locations`)
+      .set(salon.owner.auth)
+      .send(LOCATION)
+      .expect(201);
+    await ctx
+      .http()
+      .get(`/v1/organizations/${salon.orgId}/locations/${branch.body.id}/my-statement?${query}`)
+      .set(salon.manager.auth)
+      .expect(404);
+    for (const user of [salon.manager, salon.kasia]) {
+      const res = await ctx.http().get(url(query)).set(user.auth).expect(200);
+      expect(res.body.payoutGrosze).toBe(3200);
+    }
+    const member = await ctx.prisma.membership.findFirstOrThrow({
+      where: { userId: salon.kasia.userId },
+    });
+    await ctx
+      .http()
+      .delete(`/v1/organizations/${salon.orgId}/members/${member.id}`)
+      .set(salon.owner.auth)
+      .expect(204);
+    await ctx.http().get(url(query)).set(salon.kasia.auth).expect(404);
+    const retained = await ctx.http().get(url(query)).set(salon.owner.auth).expect(200);
+    expect(retained.body.payoutGrosze).toBe(3200);
   });
 
   it('a stranger to the location gets nothing', async () => {

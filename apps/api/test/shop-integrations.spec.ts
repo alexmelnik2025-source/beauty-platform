@@ -399,6 +399,15 @@ describe('Importing products from Base', () => {
     ]);
   });
 
+  it('lists a product given under two keys once and keeps every grosz of its price', async () => {
+    await connect();
+    await configure();
+    const listed = { id: 9001, name: 'Pomade', prices: { 105: 1.005 }, stock: {} };
+    fakeBase.getInventoryProductsList = { products: { 9001: listed, copy: listed } };
+    const res = await ctx.http().get(`${base}/products`).set(owner.auth).expect(200);
+    expect(res.body.products).toMatchObject([{ externalId: '9001', priceGrosze: 101 }]);
+  });
+
   it('refuses to import prices if the configured group has switched currency', async () => {
     await connect();
     await configure();

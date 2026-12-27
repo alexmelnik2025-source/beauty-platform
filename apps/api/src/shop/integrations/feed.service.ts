@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { AppException, notFound } from '../../common/app-exception';
+import { inHundredths } from '../../common/currency';
 import type { MembershipContext } from '../../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../../config/config';
 import { LocationAccessService } from '../../organizations/location-access.service';
@@ -113,7 +114,7 @@ async function readFeedBody(req: Request): Promise<Buffer> {
 }
 
 /** null = no price; 0 is none too: nothing is imported as free (owner, 25.12.2026). */
-const hundredths = (row: FeedRow): number | null => Math.round((row.price ?? 0) * 100) || null;
+const hundredths = (row: FeedRow): number | null => inHundredths(row.price ?? 0) || null;
 
 const toGrosze = (row: FeedRow, salonCurrency: string): number | null =>
   row.currency !== null && row.currency !== salonCurrency.toUpperCase() ? null : hundredths(row);
