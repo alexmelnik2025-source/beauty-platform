@@ -83,10 +83,11 @@ for (const width of [320, 390]) {
         const input = await page.context().newCDPSession(page);
         const point = { x: strip.x + strip.width - 30, y: strip.y + strip.height / 2 };
         await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-        for (const dx of [20, 50, 80, 110])
+        // Past the middle of the strip: a shorter drag turns the week only when it is quick enough.
+        for (const part of [0.1, 0.25, 0.45, 0.65])
           await input.send('Input.dispatchTouchEvent', {
             type: 'touchMove',
-            touchPoints: [{ ...point, x: point.x - dx }],
+            touchPoints: [{ ...point, x: point.x - strip.width * part }],
           });
         await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await input.detach();
