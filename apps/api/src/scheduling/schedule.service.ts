@@ -211,16 +211,22 @@ export class ScheduleService {
   /** Time off that has not ended yet. */
   async listTimeOff(
     m: MembershipContext,
+    userId: string,
     locationId: string,
     staffId: string,
   ): Promise<TimeOffResponse[]> {
     const location = await this.access.readable(m, locationId);
-    await this.catalog.findStaff(locationId, staffId);
+    const staff = await this.catalog.findStaff(locationId, staffId);
+    // The dates are for everyone; why a colleague is away — for them and whoever runs the team.
+    const mayReadNotes =
+      m.permissions.manageTeam || m.permissions.manageAllAppointments || staff.userId === userId;
     const rows = await this.prisma.timeOff.findMany({
       where: { staffId, endsAt: { gt: new Date() } },
       orderBy: { startsAt: 'asc' },
     });
-    return rows.map((row) => this.toTimeOff(row, location.timezone));
+    return rows.map((row) =>
+      this.toTimeOff(mayReadNotes ? row : { ...row, note: null }, location.timezone),
+    );
   }
 
   async addTimeOff(

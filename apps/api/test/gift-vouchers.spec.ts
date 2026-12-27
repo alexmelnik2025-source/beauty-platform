@@ -1530,22 +1530,22 @@ describe('"Zapłać bonem" in the visit card (task 540)', () => {
     ]);
   });
 
-  it('only for a visit the member may see, and nothing is taken otherwise', async () => {
+  it('only for a visit the member works with, and nothing is taken otherwise', async () => {
     const voucher = (
       await ctx.http().post(base).set(owner.auth).send({ amountGrosze: 5000 }).expect(201)
     ).body as Voucher;
-    // Kasia does not see Ola's visits: neither paying for one nor its payments.
+    // Kasia only looks at Ola's visits in the calendar: neither paying for one nor its payments.
     await ctx
       .http()
       .post(`${base}/${voucher.id}/redeem`)
       .set(staffUser.auth)
       .send({ amountGrosze: 1000, appointmentId: olaVisit })
-      .expect(404);
+      .expect(403);
     await ctx
       .http()
       .get(`${locBase}/appointments/${olaVisit}/gift-voucher-payments`)
       .set(staffUser.auth)
-      .expect(404);
+      .expect(403);
     await ctx
       .http()
       .post(`${base}/${voucher.id}/redeem`)

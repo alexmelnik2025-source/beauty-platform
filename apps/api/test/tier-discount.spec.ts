@@ -472,8 +472,8 @@ describe('tier discount on a visit', () => {
     const own = await booked();
     const olas = await booked({ staffId: olaStaffId });
     await useTier(own, own.version, kasia.auth).expect(200);
-    // Someone else's visit is not even visible to her.
-    await useTier(olas, olas.version, kasia.auth).expect(404);
+    // Someone else's visit is only to look at.
+    await useTier(olas, olas.version, kasia.auth).expect(403);
   });
 });
 

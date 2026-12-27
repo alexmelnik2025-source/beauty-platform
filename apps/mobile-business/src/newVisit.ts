@@ -26,14 +26,29 @@ export type MyRights = PermissionCatalog['me'];
 
 /**
  * May this person add visits at all? An owner or manager — always; a specialist with
- * "creates own visits" — only when they are one of the salon's specialists.
+ * "creates own visits" — only when they are one of the salon's specialists; reception (or whoever
+ * may change everyone's visits) — also without a specialist's profile.
  */
 export function mayAddVisits(me: MyRights, mineId: string | null): boolean {
   if (me.role !== 'staff') return true;
   return (
-    mineId !== null &&
-    (me.permissions.createOwnAppointments || me.permissions.manageAllAppointments)
+    me.permissions.manageAllAppointments ||
+    (mineId !== null && me.permissions.createOwnAppointments)
   );
+}
+
+/** Rights in one specialist's column: the own one, or a colleague's with "changes others' visits". */
+export function mayInColumn(
+  me: MyRights | null,
+  mineId: string | null,
+  staffId: string | null | undefined,
+  own: 'createOwnAppointments' | 'changeOwnAppointments',
+): boolean {
+  if (!me) return false;
+  if (me.role !== 'staff') return true;
+  return !!staffId && staffId === mineId
+    ? me.permissions[own]
+    : me.permissions.manageAllAppointments;
 }
 
 /** An owner or manager looks the client up in the salon's base; a specialist types a new one. */

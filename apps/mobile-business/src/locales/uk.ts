@@ -1660,8 +1660,8 @@ export const uk: Dictionary = {
     levels: { specialist: 'Майстер', specialist_pro: 'Майстер Pro', reception: 'Ресепшн' },
     /** True to what the server allows each level (apps/api, organizations/permissions.ts). */
     levelHints: {
-      specialist: 'Свій календар і свої записи',
-      specialist_pro: 'Своє та розділи салону, які ви йому відкриєте',
+      specialist: 'Свої записи. Календар колег — лише перегляд',
+      specialist_pro: 'Як майстер та розділи салону, які ви йому відкриєте',
       reception: 'Календар усіх і клієнти. Без налаштувань і звітів',
     },
     tune: 'Налаштувати окремо',

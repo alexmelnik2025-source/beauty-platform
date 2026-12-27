@@ -1,7 +1,7 @@
 import { useReducedMotion } from '../useReducedMotion';
 import { useCalendarNavigation } from '../calendarNavigation';
 import { weekStripId } from '../usePagerDrag';
-import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Platform,
@@ -32,6 +32,8 @@ export function CalendarHeader(props: {
   t: Dictionary;
   onDate: (date: string) => void;
   canFilter: boolean;
+  /** A specialist's switch between everyone and the own column. */
+  scope?: ReactNode;
   staff: { id: string; displayName: string }[];
   staffId: string | null;
   onStaff: (id: string | null) => void;
@@ -147,6 +149,7 @@ export function CalendarHeader(props: {
           </Pressable>
         </View>
       </View>
+      {props.scope}
       {props.canFilter && (
         <ScrollView
           horizontal

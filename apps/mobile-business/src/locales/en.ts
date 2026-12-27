@@ -1658,8 +1658,8 @@ export const en: Dictionary = {
     levels: { specialist: 'Specialist', specialist_pro: 'Pro Specialist', reception: 'Reception' },
     /** True to what the server allows each level (apps/api, organizations/permissions.ts). */
     levelHints: {
-      specialist: 'Own calendar and own appointments',
-      specialist_pro: 'Their own and the salon sections you open for them',
+      specialist: 'Own appointments. Colleagues’ calendar is view only',
+      specialist_pro: 'As a specialist, plus the salon sections you open for them',
       reception: 'Everyone’s calendar and clients. No settings or reports',
     },
     tune: 'Set separately',

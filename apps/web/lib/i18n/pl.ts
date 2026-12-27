@@ -1629,8 +1629,9 @@ export const pl = {
     accessHint: {
       reception:
         'Kalendarz wszystkich specjalistów, wizyty, klienci i wydawanie produktów. Bez ustawień, raportów i zarobków.',
-      specialist_pro: 'Swój kalendarz i klienci oraz sekcje włączone niżej.',
-      specialist: 'Swój kalendarz i swoi klienci.',
+      specialist_pro:
+        'Własne wizyty i klienci, podgląd kalendarza innych oraz sekcje włączone niżej.',
+      specialist: 'Własne wizyty i klienci. Kalendarz innych — tylko podgląd.',
     },
     sections: 'Sekcje',
     permCategory: 'Kategoria uprawnień',

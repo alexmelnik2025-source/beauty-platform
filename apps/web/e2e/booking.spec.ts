@@ -1711,14 +1711,15 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   ).toBeVisible();
   await shot(ownerMobile, '12b-owner-install-app');
 
-  // ── Kasia's own calendar on her phone: the visit, but not the client's phone ──
+  // ── The calendar on Kasia's phone: the visit, but not the client's phone ──
   const staffPhone = await browser.newContext({ viewport: PHONE, locale: 'pl-PL', isMobile: true });
   const kasiaPage = await staffPhone.newPage();
   await signIn(kasiaPage, KASIA);
   await kasiaPage.goto(`/pl/app/calendar?date=${visit!.date}`);
   const own = kasiaPage.getByRole('button', { name: /Anna Kowalska/ });
   await expect(own).toBeVisible();
-  await expect(kasiaPage.getByRole('button', { name: /Jan Kowalski/ })).toHaveCount(0);
+  // Ola's visit at 20:00 is in the calendar too, only to look at.
+  await expect(kasiaPage.getByRole('button', { name: /Jan Kowalski/ })).toBeVisible();
   await shot(kasiaPage, '13-staff-calendar-phone');
   await own.click();
   const staffDialog = kasiaPage.getByRole('dialog');

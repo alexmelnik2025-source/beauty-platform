@@ -1,6 +1,6 @@
 import { expect, test } from '@jest/globals';
 import type { Calendar, StaffList } from '../src/api';
-import { calendarCards, calendarForTeam } from '../src/calendarColumns';
+import { calendarCards, calendarForTeam, onlyColumn } from '../src/calendarColumns';
 import { gridItems } from '../src/calendarTouch';
 import { visitsOfDay } from '../src/day';
 
@@ -70,7 +70,7 @@ test('staff never sees other or unassigned visits, including before the account 
   expect(calendarForTeam(day, team, salon, null)).toMatchObject({ staff: [], appointments: [] });
 });
 
-test('view-all keeps off-roster cards reachable without exposing other active columns or unassigned visits', () => {
+test('with the right to see all, every active column is shown, the own one first', () => {
   const salon = { locationId: 'salon', role: 'staff' } as const;
   const former = {
     ...day.appointments[1]!,
@@ -78,9 +78,35 @@ test('view-all keeps off-roster cards reachable without exposing other active co
     staff: { id: '3', displayName: 'Inactive' },
   };
   const response = { ...day, appointments: [...day.appointments, former] };
-  const personal = calendarForTeam(response, team, salon, '1');
-  expect(personal.appointments.map((v) => v.id)).toEqual(['visit1']);
-  const allowed = calendarForTeam(response, team, salon, '1', true);
-  expect(allowed.staff.map((s) => s.id)).toEqual(['1']);
-  expect(allowed.appointments.map((v) => v.id)).toEqual(['visit1', 'old']);
+  const columns = (mine: string | null, everyone: boolean) =>
+    calendarForTeam(response, team, salon, mine, everyone).staff.map((s) => s.displayName);
+  expect(columns('1', true)).toEqual(['Alexandr', 'Ilian', 'Nazar']);
+  // Reception without a specialist's profile: the salon's order.
+  expect(columns(null, true)).toEqual(['Ilian', 'Alexandr', 'Nazar']);
+  expect(columns('1', false)).toEqual(['Alexandr']);
+  // A former specialist's card stays reachable; a visit without a specialist is for the managers.
+  const everyone = calendarForTeam(response, team, salon, '1', true);
+  expect(everyone.appointments.map((v) => v.id)).toEqual(['visit1', 'visit2', 'visit3', 'old']);
+  expect(calendarForTeam(response, team, salon, '1').appointments.map((v) => v.id)).toEqual([
+    'visit1',
+  ]);
+  // Also before the team directory is read.
+  expect(calendarForTeam(response, [], salon, '0', true).staff.map((s) => s.id)).toEqual([
+    '0',
+    '1',
+  ]);
+});
+
+test('the own column keeps its absences and blocks, and those of the whole salon', () => {
+  const part = (id: string, staffId: string | null) => ({ id, staffId });
+  const own = onlyColumn(
+    {
+      ...day,
+      blocks: [part('a', '1'), part('b', '2'), part('c', null)],
+      timeOff: [part('d', '1'), part('e', '2')],
+    } as unknown as Calendar,
+    '1',
+  );
+  expect(own.blocks?.map((b) => b.id)).toEqual(['a', 'c']);
+  expect(own.timeOff?.map((o) => o.id)).toEqual(['d']);
 });

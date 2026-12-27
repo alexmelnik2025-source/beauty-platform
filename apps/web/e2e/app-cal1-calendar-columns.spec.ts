@@ -12,7 +12,7 @@ const preview = useAuditPreview();
 const date = '2026-12-15';
 
 async function openCalendar(page: Page, role: 'owner' | 'staff') {
-  await installAuditSession(page, role, { viewAllAppointments: true });
+  await installAuditSession(page, role, { viewAllAppointments: role !== 'staff' });
   await page.clock.setFixedTime(new Date(date + 'T09:00:00Z'));
   const team = ['Ilian', 'Alexandr', 'Ilya', 'Nazar', 'Inactive'].map((displayName, sortOrder) => ({
     id: displayName,
@@ -149,7 +149,9 @@ for (const width of [320, 390]) {
   });
 }
 
-test('staff sees only their own appointments in the grid and list', async ({ page }) => {
+test('staff without the right to see all sees only their own appointments in the grid and list', async ({
+  page,
+}) => {
   await openCalendar(page, 'staff');
   await expect(page.getByTestId(/^calendar-column-/)).toHaveCount(1);
   await expect(page.getByTestId('calendar-visit-v1')).toHaveCSS('height', '72px');

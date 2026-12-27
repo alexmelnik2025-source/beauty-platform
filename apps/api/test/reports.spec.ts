@@ -2268,7 +2268,7 @@ describe('salon report', () => {
       registeredResponseSchema('VisitProductSales').safeParse(first.body).error,
     ).toBeUndefined();
     expect(first.body.totalGrosze).toBe(9000);
-    // Kasia notes a sale at her own visit; Ola's visit is not hers to see.
+    // Kasia notes a sale at her own visit; Ola's visit is only to look at.
     await ctx
       .http()
       .post(sales(kasiaVisit))
@@ -2280,7 +2280,7 @@ describe('salon report', () => {
       .post(sales(olaVisit))
       .set(kasiaUser.auth)
       .send({ productId: shampoo.id })
-      .expect(404);
+      .expect(403);
     const olaSale = await ctx
       .http()
       .post(sales(olaVisit))

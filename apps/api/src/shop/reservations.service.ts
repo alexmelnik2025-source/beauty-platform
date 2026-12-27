@@ -535,8 +535,8 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
   /**
    * Fix 3 (28.11.2026): "Mój sklep" → "Zamówienia" — every product put aside or ordered for a
    * visit at the location, in one list, with the same rules as "Do wydania klientowi": the member
-   * sees the rows of the visits they may see (a specialist without "viewAllAppointments" — their
-   * own), and hands over or cancels where they may change the visit. One query for the rows.
+   * sees the rows of the visits they work with (a specialist who may not change others' visits —
+   * their own), and hands over or cancels where they may change the visit. One query for the rows.
    */
   async forLocation(
     m: MembershipContext,

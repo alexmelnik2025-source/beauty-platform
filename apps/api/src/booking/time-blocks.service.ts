@@ -110,7 +110,17 @@ export class TimeBlocksService {
       },
       orderBy: [{ startAt: 'asc' }],
     });
-    return rows.map((row) => toResponse(row, location));
+    // Why a colleague is busy is their own business: only "blocked" is shown.
+    const known =
+      m.role === 'staff' && !m.permissions.manageAllAppointments
+        ? await this.ownStaffIds(userId, locationId)
+        : null;
+    return rows.map((row) => {
+      const block = toResponse(row, location);
+      return known && row.staffId && !known.includes(row.staffId)
+        ? { ...block, reason: null }
+        : block;
+    });
   }
 
   async create(

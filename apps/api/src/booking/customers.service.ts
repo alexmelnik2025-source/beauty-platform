@@ -6,6 +6,7 @@ import { hasText, likeText } from '../common/same-text';
 import { serializable } from '../common/serializable';
 import type { Customer, PaymentMethod, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
+import { worksWithAllVisits } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
 import type {
@@ -67,7 +68,7 @@ export const customerAnonymized = (): AppException =>
  * Clients belong to the organization. Owners see all of them; managers see
  * clients who have (had) appointments in their locations. Staff members see the
  * card of a client they have (had) an appointment with — or anyone in their
- * location with viewAllAppointments — and only the parts their permissions allow.
+ * location when they also work with everyone's visits — and only the parts their permissions allow.
  */
 @Injectable()
 export class CustomersService {
@@ -905,7 +906,7 @@ export class CustomersService {
     userId: string | null,
   ): Promise<Prisma.CustomerWhereInput> {
     if (m.role === 'owner') return { organizationId: m.organizationId };
-    if (m.role === 'manager' || m.permissions.viewAllAppointments) {
+    if (m.role === 'manager' || worksWithAllVisits(m.permissions)) {
       return {
         organizationId: m.organizationId,
         appointments: { some: { locationId: { in: m.locationIds } } },
