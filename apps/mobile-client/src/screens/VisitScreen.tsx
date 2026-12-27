@@ -625,6 +625,7 @@ function VisitDetails(props: VisitScreenProps) {
           ))}
           {visit.status !== 'cancelled' &&
           !payment?.vouchers.length &&
+          !payment?.otherVouchersGrosze &&
           (visit.discountGrosze > 0 ||
             (visit.reservedBonusGrosze ?? 0) > 0 ||
             (visit.paidBonusGrosze ?? 0) > 0) ? (
