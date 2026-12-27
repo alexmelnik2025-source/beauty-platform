@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { ClientVoucher, Locale } from '../../api';
 import { shareSalon } from '../../share';
@@ -10,31 +10,53 @@ import { buyWords } from './buyWords';
 /** "Send the card" with the phone's share sheet, and "Copy the code". */
 export function ShareVoucher({ voucher, locale }: { voucher: ClientVoucher; locale: Locale }) {
   const words = buyWords[locale];
-  const [info, setInfo] = useState('');
-  async function send() {
-    setInfo('');
-    const result = await shareSalon(voucherShare(voucher, locale), shareTools(), 'message');
-    if (result === 'copied') setInfo(words.copied);
-    else if (result === 'failed') setInfo(words.shareFailed);
-  }
-  async function copy() {
+  const [info, setInfo] = useState<'copied' | 'copyFailed' | 'shareFailed'>();
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+
+  async function run(action: 'send' | 'copy') {
+    // Sending can also write to the clipboard when sharing is unavailable.
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setInfo(undefined);
     try {
-      const tool = shareTools().copy;
-      if (!tool) throw new Error('No clipboard');
-      await tool(spacedCode(voucher.code));
-      setInfo(words.copied);
+      const tools = shareTools();
+      if (action === 'send') {
+        const result = await shareSalon(voucherShare(voucher, locale), tools, 'message');
+        if (result === 'copied') setInfo('copied');
+        else if (result === 'failed') setInfo('shareFailed');
+      } else if (tools.copy) {
+        await tools.copy(spacedCode(voucher.code));
+        setInfo('copied');
+      } else {
+        setInfo('copyFailed');
+      }
     } catch {
-      // The code is on the card and can be selected there.
-      setInfo('');
+      setInfo(action === 'copy' ? 'copyFailed' : 'shareFailed');
+    } finally {
+      pending.current = false;
+      setBusy(false);
     }
   }
   return (
     <View style={{ gap: 10 }}>
-      {voucher.canGive ? <Button label={words.send} onPress={() => void send()} /> : null}
-      <Button kind="secondary" label={words.copy} onPress={() => void copy()} />
+      {voucher.canGive ? (
+        <Button label={words.send} disabled={busy} onPress={() => void run('send')} />
+      ) : null}
+      <Button
+        kind="secondary"
+        label={words.copy}
+        disabled={busy}
+        onPress={() => void run('copy')}
+      />
       {info ? (
-        <Text role="status" style={{ color: colors.muted, fontSize: 14, textAlign: 'center' }}>
-          {info}
+        <Text
+          role={info === 'copied' ? 'status' : 'alert'}
+          accessibilityLiveRegion="polite"
+          style={{ color: colors.muted, fontSize: 14, textAlign: 'center' }}
+        >
+          {words[info]}
         </Text>
       ) : null}
     </View>
