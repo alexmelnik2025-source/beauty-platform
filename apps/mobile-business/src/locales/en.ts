@@ -848,6 +848,7 @@ export const en: Dictionary = {
     wholeDay: 'All day',
   },
   blocks: {
+    targetUnavailable: 'The selected specialist is no longer available.',
     noResults: 'No results',
     reasonRequired: 'Enter a reason',
     title: 'Blocked time',

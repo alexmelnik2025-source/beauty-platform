@@ -177,6 +177,7 @@ export function BlockScreen(props: {
         : localToIso(last, to, props.timeZone);
     return Date.parse(start) < Date.parse(end) ? { start, end } : null;
   }, [first, last, from, to, props.timeZone, wholeDay, edit]);
+  const targetError = currentTarget ? fields.staffId : b.targetUnavailable;
   const endError = submitted && !range ? b.badRange : fields.end;
   const reasonError = !touch && submitted && !reason.trim() ? b.reasonRequired : fields.reason;
   const [busy, setBusy] = useState(false);
@@ -219,7 +220,7 @@ export function BlockScreen(props: {
     setSubmitted(true);
     setError('');
     setFields({});
-    if (!range || (!touch && !reason.trim())) return;
+    if (!currentTarget || !range || (!touch && !reason.trim())) return;
     saving.current = true;
     setBusy(true);
     try {
@@ -496,7 +497,7 @@ export function BlockScreen(props: {
       <Heading>{absence ? t.touch.absence : edit ? t.touch.edit : b.add}</Heading>
       {!touch && <Text style={styles.muted}>{title}</Text>}
 
-      {props.targets.length > 1 ? (
+      {props.targets.length > 1 || !currentTarget ? (
         <>
           <Text
             style={styles.label}
@@ -507,11 +508,11 @@ export function BlockScreen(props: {
           <View
             role="group"
             accessibilityLabel={targetLabel}
-            aria-invalid={!!fields.staffId}
-            aria-describedby={fields.staffId ? 'block-staffId-error' : undefined}
+            aria-invalid={!!targetError}
+            aria-describedby={targetError ? 'block-staffId-error' : undefined}
             style={[
               stackTargets ? styles.stepper : styles.targetRow,
-              fields.staffId && styles.invalidRange,
+              targetError && styles.invalidRange,
             ]}
           >
             {!searchable && salonOption && (
@@ -524,25 +525,27 @@ export function BlockScreen(props: {
                 />
               </View>
             )}
-            <View style={!stackTargets && styles.segment}>
-              {staff.length === 1 ? (
-                <ChoiceButton
-                  label={staff[0]!.name ?? t.touch.employee}
-                  selected={staffId !== null}
-                  disabled={busy}
-                  onPress={() => chooseTarget(staff[0]!.staffId)}
-                />
-              ) : (
-                <Button
-                  kind="secondary"
-                  label={pickerLabel + ' ▾'}
-                  a11yLabel={targetLabel + ' · ' + pickerLabel}
-                  expanded={pickerOpen}
-                  disabled={busy}
-                  onPress={openPicker}
-                />
-              )}
-            </View>
+            {staff.length > 0 && (
+              <View style={!stackTargets && styles.segment}>
+                {staff.length === 1 ? (
+                  <ChoiceButton
+                    label={staff[0]!.name ?? t.touch.employee}
+                    selected={staffId === staff[0]!.staffId}
+                    disabled={busy}
+                    onPress={() => chooseTarget(staff[0]!.staffId)}
+                  />
+                ) : (
+                  <Button
+                    kind="secondary"
+                    label={pickerLabel + ' ▾'}
+                    a11yLabel={targetLabel + ' · ' + pickerLabel}
+                    expanded={pickerOpen}
+                    disabled={busy}
+                    onPress={openPicker}
+                  />
+                )}
+              </View>
+            )}
           </View>
           {pickerOpen && (
             <Modal
@@ -590,13 +593,13 @@ export function BlockScreen(props: {
               </View>
             </Modal>
           )}
-          {fieldError('staffId', fields.staffId)}
+          {fieldError('staffId', targetError)}
         </>
       ) : null}
 
-      {props.targets.length === 1 && (
+      {props.targets.length === 1 && currentTarget && (
         <Text>
-          {targetLabel} · {props.targets[0]?.name ?? b.wholeSalon}
+          {targetLabel} · {currentTarget.name ?? b.wholeSalon}
         </Text>
       )}
       {touch && (
@@ -757,6 +760,7 @@ export function BlockScreen(props: {
           <FormButton
             label={absence ? t.schedule.save : edit ? t.salon.save : b.save}
             busy={busy}
+            disabled={!currentTarget}
             onPress={() => save()}
           />
           <Button

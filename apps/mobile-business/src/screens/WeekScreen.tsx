@@ -1,6 +1,14 @@
 import { calendarLoadWords } from '../locales/calendarLoadWords';
 import { useEffect, useId, useMemo, useState } from 'react';
-import { BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  BackHandler,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import type { CalendarViewport } from '../CalendarGrid';
 import { onlyColumn } from '../calendarColumns';
 import { useCalendarNavigation } from '../calendarNavigation';
@@ -148,7 +156,7 @@ export function WeekScreen({
       anchor: month ? monthStart(anchor, step) : addDays(anchor, step * 7),
       action: 'browse',
     }));
-  function range(first: string, full: boolean) {
+  function range(first: string, detail: 'short' | 'full' | 'year') {
     const format = (date: string, options: Intl.DateTimeFormatOptions) =>
       new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {
         ...options,
@@ -159,7 +167,12 @@ export function WeekScreen({
       return name.charAt(0).toUpperCase() + name.slice(1) + ' ' + first.slice(0, 4);
     }
     const last = addDays(first, 6);
-    if (full) return dayTitle(first, locale) + ' – ' + dayTitle(last, locale);
+    if (detail === 'year') {
+      const dateWithYear = (date: string) =>
+        format(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      return dateWithYear(first) + ' – ' + dateWithYear(last);
+    }
+    if (detail === 'full') return dayTitle(first, locale) + ' – ' + dayTitle(last, locale);
     const day = (date: string) => format(date, { day: 'numeric', month: 'long' });
     return (
       (monthStart(first) === monthStart(last) ? Number(first.slice(-2)) : day(first)) +
@@ -243,12 +256,11 @@ export function WeekScreen({
         <View style={s.period}>
           <Text
             accessibilityLiveRegion="polite"
-            accessibilityLabel={range(visible, true)}
-            accessibilityHint={years || undefined}
+            accessibilityLabel={range(visible, Platform.OS !== 'web' && years ? 'year' : 'full')}
             aria-describedby={years ? rangeId : undefined}
             style={[s.periodTitle, ink]}
           >
-            {range(visible, false)}
+            {range(visible, 'short')}
           </Text>
           {years ? (
             <Text nativeID={rangeId} accessible={false} aria-hidden style={{ color: theme.muted }}>
@@ -265,7 +277,7 @@ export function WeekScreen({
       {error ? (
         <View style={s.message}>
           <Text accessibilityRole="alert" style={{ color: theme.danger }}>
-            {visible === from ? error : range(from, true) + '. ' + error}
+            {visible === from ? error : range(from, 'year') + '. ' + error}
           </Text>
           {control(t.retry, reload)}
         </View>

@@ -848,6 +848,7 @@ export const ru: Dictionary = {
     wholeDay: 'Весь день',
   },
   blocks: {
+    targetUnavailable: 'Выбранный мастер больше недоступен.',
     noResults: 'Ничего не найдено',
     reasonRequired: 'Укажите причину блокировки',
     title: 'Заблокированное время',

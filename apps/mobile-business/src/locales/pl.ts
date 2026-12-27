@@ -844,6 +844,7 @@ export const pl = {
     wholeDay: 'Cały dzień',
   },
   blocks: {
+    targetUnavailable: 'Wybrana osoba jest już niedostępna.',
     noResults: 'Brak wyników',
     reasonRequired: 'Podaj powód blokady',
     title: 'Zablokowany czas',
