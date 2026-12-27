@@ -173,6 +173,239 @@ const datesInYear = (year: number) =>
 const report = (auth = owner.auth, query: object = { from, to: today }) =>
   ctx.http().get(`${base}/reports`).query(query).set(auth);
 
+describe('report access and salon dates (E055)', () => {
+  async function otherLocations() {
+    const locations = `/v1/organizations/${orgId}/locations`;
+    const second = await ctx.http().post(locations).set(owner.auth).send(LOCATION).expect(201);
+    const other = await createOrgWithLocation(ctx, await signUp(ctx, 'other@example.com'), 'Other');
+    return { locations, secondId: second.body.id as string, foreignId: other.locationId };
+  }
+
+  it('keeps controlled till figures out of the period report even with the reports section enabled', async () => {
+    await ctx.prisma.membership.update({
+      where: { id: kasiaMembershipId },
+      data: { staffAccess: 'specialist_pro', permissionOverrides: { viewReports: true } },
+    });
+    const date = addDays(today, -1);
+    const period = { from: addDays(date, -365), to: date };
+    await ctx
+      .http()
+      .put(`${base}/reports/till-close`)
+      .set(owner.auth)
+      .send({ date, countedCashGrosze: 4321 })
+      .expect(200);
+    const visible = { days: [{ date, countedCashGrosze: 4321 }], differenceGrosze: 4321 };
+    expect((await report(kasiaUser.auth, period).expect(200)).body.tillCloses).toMatchObject(
+      visible,
+    );
+
+    for (const data of [
+      { settlementMode: 'managers', countCash: true },
+      { settlementMode: 'reminder', countCash: false },
+      { settlementMode: 'required', countCash: false },
+    ] as const) {
+      await ctx.prisma.location.update({ where: { id: locationId }, data });
+      await ctx
+        .http()
+        .get(`${base}/reports/till-close`)
+        .set(kasiaUser.auth)
+        .query({ date })
+        .expect(403);
+      await ctx
+        .http()
+        .get(`${base}/reports/till-csv`)
+        .set(kasiaUser.auth)
+        .query(period)
+        .expect(403);
+      const result = await report(kasiaUser.auth, period).expect(200);
+      expect(result.body.scope).toBe('location');
+      expect(result.body.tillCloses).toEqual({ days: [], differenceGrosze: 0 });
+      expect((await report(owner.auth, period).expect(200)).body.tillCloses).toMatchObject(visible);
+    }
+  });
+
+  it('checks the branch before the role on every report and export', async () => {
+    const { locations, secondId, foreignId } = await otherLocations();
+    const member = async (access: 'manager' | 'reception') => {
+      const user = await signUp(ctx, `${access}@example.com`);
+      await ctx.prisma.membership.create({
+        data: {
+          userId: user.userId,
+          organizationId: orgId,
+          role: access === 'manager' ? 'manager' : 'staff',
+          staffAccess: access === 'manager' ? 'specialist' : 'reception',
+          locations: { create: [{ locationId }] },
+        },
+      });
+      return user;
+    };
+    const manager = await member('manager');
+    const reception = await member('reception');
+    await ctx.prisma.membership.update({
+      where: { id: kasiaMembershipId },
+      data: { permissionOverrides: { viewOwnEarnings: true } },
+    });
+    await visit({ date: from, staffId: olaId, status: 'completed', paid: true });
+
+    const period = { from, to: today };
+    const day = { date: from };
+    // Default settlement mode. Reception has no reports. The specialist has own earnings only.
+    for (const [path, query, managerStatus, specialistStatus] of [
+      ['', period, 200, 200],
+      ['/settlement', day, 200, 200],
+      ['/day-summary', day, 200, 200],
+      ['/day-report', day, 200, 200],
+      ['/day-net', day, 403, 403],
+      ['/vat-settings', {}, 403, 403],
+      ['/visits-csv', period, 200, 200],
+      ['/products-csv', period, 200, 200],
+      ['/payout-csv', period, 200, 403],
+      ['/stock-history-csv', period, 200, 403],
+      ['/till-csv', period, 200, 403],
+      ['/till-close', day, 200, 403],
+      ['/rate-steps', {}, 200, 200],
+      ['/commissions', {}, 200, 403],
+    ] as const) {
+      const get = (user: SignedInUser, id = locationId) =>
+        ctx.http().get(`${locations}/${id}/reports${path}`).set(user.auth).query(query);
+      await get(owner).expect(200);
+      const sibling = await get(owner, secondId).expect(200);
+      expect(sibling.text).not.toContain('Ola');
+      await get(owner, foreignId).expect(404);
+      for (const [user, status] of [
+        [manager, managerStatus],
+        [reception, 403],
+        [kasiaUser, specialistStatus],
+      ] as const) {
+        await get(user, secondId).expect(404);
+        const result = await get(user).expect(status);
+        if (user === kasiaUser && status === 200) expect(result.text).not.toContain('Ola');
+      }
+    }
+  }, 20_000);
+
+  it('refuses writes to unassigned and foreign locations before changing anything', async () => {
+    const { locations, secondId, foreignId } = await otherLocations();
+    const date = from;
+    const rate = { commissionPercent: 40 };
+    for (const [auth, id] of [
+      [kasiaUser.auth, secondId],
+      [owner.auth, foreignId],
+    ] as const) {
+      const url = `${locations}/${id}/reports`;
+      const { id: staffId } = await ctx.prisma.staffMember.create({
+        data: { locationId: id, displayName: 'Anna' },
+      });
+      const movement = await ctx.prisma.tillMovement.create({
+        data: {
+          locationId: id,
+          date: new Date(date),
+          kind: 'in',
+          note: 'Change',
+          amountGrosze: 100,
+          createdByName: 'Anna',
+        },
+      });
+      for (const [method, path, body] of [
+        ['put', 'settlement', { date, staffId, snapshot: '0'.repeat(64) }],
+        ['put', 'settlement/reminder', { date, staffId, action: 'snooze' }],
+        ['put', 'vat-settings', { vatPayer: false }],
+        ['put', 'till-close', { date, countedCashGrosze: 99 }],
+        ['post', 'till-movements', { date, kind: 'in', note: 'Change', amountGrosze: 99 }],
+        [
+          'patch',
+          'commissions',
+          { rule: rate, staff: [{ staffId, before: { commissionPercent: null } }] },
+        ],
+        ['patch', `commissions/${staffId}`, rate],
+        ['put', `commissions/${staffId}`, rate],
+      ] as const) {
+        await ctx.http()[method](`${url}/${path}`).set(auth).send(body).expect(404);
+      }
+      await ctx.http().delete(`${url}/till-movements/${movement.id}`).set(auth).expect(404);
+    }
+    expect(await ctx.prisma.tillMovement.count()).toBe(2);
+    expect(await ctx.prisma.tillClose.count()).toBe(0);
+    expect(await ctx.prisma.shiftSettlement.count()).toBe(0);
+    expect(await ctx.prisma.shiftReminder.count()).toBe(0);
+    expect(
+      await ctx.prisma.staffMember.count({ where: { commissionPermille: { not: null } } }),
+    ).toBe(0);
+  });
+
+  it.each([
+    ['2024-03-09', '2024-03-10', '2024-03-10T03:00Z', '2024-03-10T08:00Z', 300],
+    ['2024-11-02', '2024-11-03', '2024-11-03T02:00Z', '2024-11-03T09:00Z', 420],
+  ] as const)(
+    'counts elapsed minutes on a New York night shift starting %s',
+    (start, end, begin, finish, minutes) => {
+      // The calendar stores 22:00–04:00 as two local intervals split at midnight.
+      const schedule = {
+        weekly: new Map(),
+        overrides: new Map([
+          [start, [{ startMinute: 1320, endMinute: 1440 }]],
+          [end, [{ startMinute: 0, endMinute: 240 }]],
+        ]),
+        away: [],
+      };
+      const visits = [{ start: Date.parse(begin), end: Date.parse(finish) }];
+      expect(occupancy(schedule, visits, start, end, 'America/New_York')).toEqual({
+        workMinutes: minutes,
+        bookedMinutes: minutes,
+      });
+      expect(occupancy(schedule, visits, end, end, 'America/New_York')).toEqual({
+        workMinutes: minutes - 120,
+        bookedMinutes: minutes - 120,
+      });
+    },
+  );
+
+  it('keeps the last New York evening and a former specialist in a 366-day report after erasure', async () => {
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { timezone: 'America/New_York' },
+    });
+    const date = addDays(today, -10);
+    const id = await visit({ date, status: 'completed', paid: true });
+    const midnight = zonedToInstant(addDays(date, 1), 0, 'America/New_York');
+    const end = new Date(midnight);
+    const { customer } = await ctx.prisma.appointment.update({
+      where: { id },
+      data: { startAt: new Date(midnight - 30 * 60_000), endAt: end, blockedUntil: end },
+      select: { customer: true },
+    });
+    await ctx.prisma.staffMember.update({ where: { id: kasiaId }, data: { active: false } });
+    await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/customers/${customer!.id}/anonymize`)
+      .set(owner.auth)
+      .send({ version: customer!.version })
+      .expect(200);
+    const period = { from: addDays(date, -365), to: date };
+    const result = await report(owner.auth, period).expect(200);
+    expect(result.body.days).toHaveLength(366);
+    expect(result.body.days.at(-1)).toMatchObject({ date, completed: 1, revenueGrosze: 8000 });
+    expect(result.body.staff).toMatchObject([{ id: kasiaId, revenueGrosze: 8000 }]);
+    expect(result.text).not.toContain('Jan Nowak');
+    const daily = await ctx
+      .http()
+      .get(`${base}/reports/day-report`)
+      .set(owner.auth)
+      .query({ date })
+      .expect(200);
+    expect(daily.body.staff[0].rows[0]).toMatchObject({ time: '23:30', amountGrosze: 8000 });
+    expect(daily.text).not.toContain('Jan Nowak');
+    const csv = await ctx
+      .http()
+      .get(`${base}/reports/visits-csv`)
+      .set(owner.auth)
+      .query(period)
+      .expect(200);
+    expect(csv.text).toContain('23:30');
+    expect(csv.text).not.toContain('Jan Nowak');
+  });
+});
+
 describe('salon report', () => {
   it('counts visits, revenue, clients, specialists, services and days', async () => {
     const d1 = addDays(today, -5);
@@ -877,7 +1110,16 @@ describe('salon report', () => {
       .query({ from, to: today })
       .set(stranger.auth)
       .expect(404);
-    await report(owner.auth, { from: addDays(today, -366), to: today }).expect(400);
+    const long = await report(owner.auth, { from: addDays(today, -366), to: today }).expect(400);
+    expect(long.body.error.details).toContainEqual({
+      path: 'to',
+      message: 'at most 366 days per report',
+    });
+    const malformed = await report(owner.auth, { from: '01/01/2024', to: today }).expect(400);
+    expect(malformed.body.error.details).toContainEqual({
+      path: 'from',
+      message: 'use YYYY-MM-DD',
+    });
     await report(owner.auth, { from: today, to: from }).expect(400);
     await report(owner.auth, { from: addDays(today, -365), to: today }).expect(200);
   });
