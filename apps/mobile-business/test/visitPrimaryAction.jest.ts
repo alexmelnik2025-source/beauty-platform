@@ -31,3 +31,11 @@ it.each<[number, string]>([
     'Zapisz wizytę · ' + label,
   );
 });
+
+it('does not offer checkout when the calendar still allows edits but the completed visit is now read-only', () => {
+  // A colleague took over the visit. The newer detail hides both price and payment.
+  const detail = { ...base, status: 'completed', priceGrosze: null } as const;
+  expect(visitPrimaryAction(detail, true)).toBeNull();
+  // A visible zero is a real price, e.g. for a free service with products to settle.
+  expect(visitPrimaryAction({ ...detail, priceGrosze: 0 }, true)).toBe('payment');
+});
