@@ -120,7 +120,7 @@ export function WeekStrip(props: {
       return;
     }
     if (web) setEngaged(false);
-    if (page === index || !touched.current) return;
+    if (page === index || !touched.current || committed.current === page * width) return;
     committed.current = page * width;
     onDate(addDays(date, 7 * (page - index)));
   }
@@ -150,6 +150,7 @@ export function WeekStrip(props: {
   return (
     <View
       ref={props.strip}
+      style={s.strip}
       collapsable={false}
       nativeID={weekStripId}
       testID={'week-' + date}
@@ -221,7 +222,13 @@ export function WeekStrip(props: {
                     style={s.day}
                     onPress={() => (day === date ? props.onOpen() : onDate(day))}
                   >
-                    <Text style={s.weekday}>{props.weekday(day)}</Text>
+                    <Text
+                      adjustsFontSizeToFit
+                      numberOfLines={web ? undefined : 1}
+                      style={s.weekday}
+                    >
+                      {props.weekday(day)}
+                    </Text>
                     <Text style={[s.number, selected && s.selected, day === today && s.today]}>
                       {Number(day.slice(-2))}
                     </Text>
@@ -241,9 +248,11 @@ const snap = { scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain' } a
 const snapPage = { scrollSnapAlign: 'start', scrollSnapStop: 'always' } as ViewStyle;
 
 const s = StyleSheet.create({
+  // Use up to six points of the day screen's padding on each side at 320.
+  strip: { alignSelf: 'center', width: '100%', minWidth: 7 * 44 },
   week: { flexDirection: 'row' },
   day: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  weekday: { fontSize: 12, color: colors.muted },
+  weekday: { maxWidth: '100%', textAlign: 'center', fontSize: 12, color: colors.muted },
   number: {
     fontWeight: '700',
     minWidth: 32,
