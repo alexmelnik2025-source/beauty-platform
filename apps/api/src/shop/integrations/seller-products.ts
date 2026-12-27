@@ -43,6 +43,7 @@ export const cut = (value: string, max: number) => storable(value.trim().slice(0
 export const plainText = (html: string | null, max: number): string | null => {
   if (!html) return null;
   const text = html
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
     .replace(/<\s*(br|\/p|\/li|\/h\d)\s*\/?>/gi, '\n')
     .replace(/<[^<>]*>/g, ' ')
     .replace(/&nbsp;/g, ' ')
