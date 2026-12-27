@@ -204,6 +204,9 @@ export type ReviewSettings = components['schemas']['ReviewSettings'];
 export type Availability = components['schemas']['Availability'];
 /** Task 94: clients waiting for a free time (owner and manager only). */
 export type SalonWaitlist = components['schemas']['SalonWaitlist'];
+/** «Мои клиенты» and «Ждут места ко мне»: only the signed-in specialist's own. */
+export type MyClientList = components['schemas']['MyClientList'];
+export type MyWaitlist = components['schemas']['MyWaitlist'];
 /** What the salon sends to book a client (phone call, walk-in); see NewVisitScreen. */
 export interface NewAppointment {
   allowOutsideHours?: boolean;
@@ -213,6 +216,8 @@ export interface NewAppointment {
   start: string;
   customerId?: string;
   customer?: { name: string; phone: string; email?: string; locale?: Locale };
+  /** A client from «Ждут места ко мне»: the server knows their contacts. */
+  waitlistEntryId?: string;
   note?: string;
   /** A walk-in entered afterwards (today or yesterday): saved as "came". */
   alreadyHappened?: boolean;
@@ -1355,6 +1360,20 @@ export class BusinessApi {
     });
   }
 
+  /** Changes no amount, so a finished shift stays finished. */
+  setPaymentNote(
+    orgId: string,
+    locationId: string,
+    id: string,
+    paymentNote: string | null,
+  ): Promise<AppointmentDetail> {
+    return this.authed<AppointmentDetail>(
+      'PUT',
+      `${appointmentPath(orgId, locationId, id)}/payment-note`,
+      { paymentNote },
+    );
+  }
+
   /** Task 492: the salon's gift vouchers, newest first (owners and managers). */
   giftVouchers(orgId: string, locationId: string): Promise<GiftVoucherList> {
     return this.authed<GiftVoucherList>('GET', voucherPath(orgId, locationId));
@@ -1572,11 +1591,20 @@ export class BusinessApi {
     );
   }
 
-  checkout(org: string, loc: string, id: string, version: number, checkout: Checkout) {
+  checkout(
+    org: string,
+    loc: string,
+    id: string,
+    version: number,
+    checkout: Checkout,
+    /** Only for the staff; undefined leaves the note as it is. */
+    paymentNote?: string | null,
+  ) {
     return this.authed<AppointmentDetail>('POST', appointmentPath(org, loc, id) + '/payment', {
       version,
       paid: true,
       checkout,
+      ...(paymentNote !== undefined && { paymentNote }),
     });
   }
 
@@ -1590,11 +1618,12 @@ export class BusinessApi {
     /** Task 227: how the client paid; on a paid visit another method only changes it. */
     method?: PaymentMethod | null,
     bonusGrosze?: number,
+    paymentNote?: string | null,
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/payment`,
-      paymentBody(version, paid, method, bonusGrosze),
+      paymentBody(version, paid, method, bonusGrosze, paymentNote),
     );
   }
 
@@ -2258,6 +2287,36 @@ export class BusinessApi {
     return this.authed<SalonWaitlist>(
       'GET',
       `${waitlistPath(orgId, locationId)}?${query}`,
+      undefined,
+      signal,
+    );
+  }
+
+  /** Who waits for the signed-in specialist, or for anyone they can serve. */
+  myWaitlist(orgId: string, locationId: string, signal?: AbortSignal): Promise<MyWaitlist> {
+    return this.authed<MyWaitlist>(
+      'GET',
+      `${waitlistPath(orgId, locationId)}/mine`,
+      undefined,
+      signal,
+    );
+  }
+
+  /** The clients who came to the signed-in specialist, found by name only. */
+  myClients(
+    orgId: string,
+    locationId: string,
+    query: { search: string; limit: number; offset: number },
+    signal?: AbortSignal,
+  ): Promise<MyClientList> {
+    const params = new URLSearchParams({
+      ...(query.search ? { search: query.search } : {}),
+      limit: String(query.limit),
+      offset: String(query.offset),
+    }).toString();
+    return this.authed<MyClientList>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/my-clients?${params}`,
       undefined,
       signal,
     );

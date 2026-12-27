@@ -191,9 +191,10 @@ describe('the menu row', () => {
     );
   it('follows the owner’s switch, right below «Мой график»', () => {
     expect(ids('staff')).toEqual(['schedule']);
-    expect(ids('staff', { viewOwnEarnings: true })).toEqual(['schedule', 'analysis']);
+    // The reports of the same right stand in «Работа» too, after it.
+    expect(ids('staff', { viewOwnEarnings: true })).toEqual(['schedule', 'analysis', 'reports']);
     expect(ids('staff', { viewOwnEarnings: false })).toEqual(['schedule']);
-    expect(ids('staff', { viewOwnEarnings: true }, false)).toEqual([]);
+    expect(ids('staff', { viewOwnEarnings: true }, false)).toEqual(['reports']);
   });
   it('is not added for owners and managers', () => {
     expect(ids('owner')).not.toContain('analysis');

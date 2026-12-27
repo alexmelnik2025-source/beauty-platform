@@ -5,11 +5,13 @@ import type { MembershipContext } from '../common/request-context';
 import { hasText, likeText } from '../common/same-text';
 import { serializable } from '../common/serializable';
 import type { Customer, PaymentMethod, Prisma } from '../generated/prisma/client';
+import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
 import type {
   CreateCustomerInput,
   ListCustomersQuery,
+  ListMyClientsQuery,
   UpdateCustomerInput,
 } from './booking.schemas';
 import type {
@@ -17,6 +19,7 @@ import type {
   CustomerResponse,
   CustomerSegmentsResponse,
   CustomerTagsResponse,
+  MyClientListResponse,
 } from './booking.responses';
 
 export type { CustomerDetailResponse, CustomerResponse } from './booking.responses';
@@ -71,11 +74,65 @@ export class CustomersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly access: LocationAccessService,
   ) {}
 
   async list(m: MembershipContext, query: ListCustomersQuery): Promise<CustomerResponse[]> {
     const rows = await this.matching(m, query, { offset: query.offset, limit: query.limit });
     return rows.map((c) => toCustomer(c, m));
+  }
+
+  /**
+   * «Мои клиенты»: the clients who came to the caller at this location, the latest visit first.
+   * The specialist is always the caller's own profile, never a parameter. A visit counts once it
+   * has started; cancelled visits and no-shows are not visits. The search looks at the name only,
+   * so it cannot be used to check a phone or an email, and no contacts are returned.
+   */
+  async listMine(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    query: ListMyClientsQuery,
+  ): Promise<MyClientListResponse> {
+    await this.access.readable(m, locationId);
+    const visit = {
+      locationId,
+      staff: { userId, locationId },
+      status: { in: ['confirmed', 'completed'] },
+      startAt: { lte: new Date() },
+    } satisfies Prisma.AppointmentWhereInput;
+    const client: Prisma.CustomerWhereInput = {
+      organizationId: m.organizationId,
+      anonymizedAt: null,
+      ...(query.search ? { name: hasText(query.search) } : {}),
+    };
+    const [total, groups] = await Promise.all([
+      this.prisma.customer.count({ where: { ...client, appointments: { some: visit } } }),
+      this.prisma.appointment.groupBy({
+        by: ['customerId'],
+        where: { ...visit, customer: client },
+        _count: { _all: true },
+        _max: { startAt: true },
+        // The id keeps clients with the same latest visit in one order from page to page.
+        orderBy: [{ _max: { startAt: 'desc' } }, { customerId: 'asc' }],
+        skip: query.offset,
+        take: query.limit,
+      }),
+    ]);
+    const cards = await this.prisma.customer.findMany({
+      where: { id: { in: groups.flatMap((g) => g.customerId ?? []) } },
+      select: { id: true, name: true },
+    });
+    const names = new Map(cards.map((c) => [c.id, c.name]));
+    return {
+      total,
+      items: groups.map((g) => ({
+        id: g.customerId!,
+        name: names.get(g.customerId!) ?? '',
+        visits: g._count._all,
+        lastVisitAt: g._max.startAt!.toISOString(),
+      })),
+    };
   }
 
   /**

@@ -164,6 +164,7 @@ function validBody(route: Route): object {
   if (p.endsWith('/appointments/:appointmentId/approve')) return { version: 1 };
   if (p.endsWith('/appointments/:appointmentId/payment')) return { version: 1, paid: true };
   if (p.endsWith('/appointments/:appointmentId/tip')) return { version: 1, tipGrosze: 1000 };
+  if (p.endsWith('/appointments/:appointmentId/payment-note')) return { paymentNote: 'x' };
   if (p.endsWith('/reports/settlement/reminder'))
     return { date: DATE, staffId: currentIds?.staffId, action: 'unlock' };
   if (p.endsWith('/reports/settlement'))
@@ -1033,8 +1034,12 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId',
     'GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/code/:code',
     'GET /v1/organizations/:orgId/locations/:locationId/happy-hours',
+    // «Мои клиенты»: one's own only, no contacts (specialist-clients.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/my-clients',
     // AU-C10: one's own statement only (another specialist's → 403, monthly-reports.spec.ts).
     'GET /v1/organizations/:orgId/locations/:locationId/my-statement',
+    // «Ждут места ко мне»: one's own only (specialist-clients.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/waitlist/mine',
     'GET /v1/organizations/:orgId/locations/:locationId/photos',
     'GET /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId',
     'GET /v1/organizations/:orgId/locations/:locationId/photos/profile',
@@ -1062,6 +1067,7 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/status',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/payment',
     'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tip',
+    'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/payment-note',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/rebook-offer',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons/:couponId/remove',

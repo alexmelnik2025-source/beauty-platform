@@ -1,7 +1,9 @@
+import type { ReactNode } from 'react';
 import { useTabPage } from '../tabPage';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
-import { businessMenuSections, type businessMenuAccess } from '../businessMenu';
+import { businessMenuSections, businessMenuTitles, type businessMenuAccess } from '../businessMenu';
+import { fill } from '../i18n';
 import type { Dictionary } from '../i18n';
 import { clientInitials } from '../clients';
 import { badge } from '../notifications';
@@ -15,6 +17,9 @@ export type MenuDestination =
   | 'schedule'
   | 'analysis'
   | 'services'
+  | 'myClients'
+  | 'myWaitlist'
+  | 'myLink'
   | 'link'
   | 'guard'
   | 'happy'
@@ -38,6 +43,8 @@ export function BusinessMenu({
   api,
   salon,
   salonName,
+  personName,
+  waiting = 0,
   access,
   hasProfile,
   canChangeSalon,
@@ -49,6 +56,10 @@ export function BusinessMenu({
   api: BusinessApi;
   salon: SalonChoice;
   salonName: string;
+  /** The specialist's own name; shown instead of the salon's. */
+  personName?: string;
+  /** How many clients wait for this specialist. */
+  waiting?: number;
   locale: Locale;
   onLocale: (locale: Locale) => void;
   access: ReturnType<typeof businessMenuAccess>;
@@ -59,35 +70,51 @@ export function BusinessMenu({
   onSignOut: () => void;
 }) {
   const active = useTabPage();
-  const m = t.businessMenu;
-  function row(id: MenuDestination, label: string, visible = true) {
+  const mine = access.specialist;
+  function row(id: MenuDestination, label: string, visible = true, last = false) {
+    const count = id === 'myWaitlist' ? waiting : 0;
     return visible ? (
       <Pressable
         key={id}
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={
+          count ? fill(t.mySpace.waitingCount, { label, count: String(count) }) : label
+        }
         onPress={() => open(id)}
-        style={styles.row}
+        style={[styles.row, mine && styles.mineRow, last && styles.lastRow]}
       >
-        <Text style={styles.label}>{label}</Text>
+        <Text style={[styles.label, mine && styles.mineLabel]}>{label}</Text>
+        {count ? (
+          <Text aria-hidden style={styles.waiting}>
+            {badge(count)}
+          </Text>
+        ) : null}
         <Text aria-hidden>›</Text>
       </Pressable>
     ) : null;
   }
+  const group = (rows: ReactNode) =>
+    mine ? <View style={styles.mineCard}>{rows}</View> : <Card>{rows}</Card>;
+  const titles = businessMenuTitles(t, mine);
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <Text accessibilityRole="header" style={styles.section}>
         {t.navigation.more}
       </Text>
       <View style={styles.header}>
-        <View style={styles.avatar} aria-hidden>
-          <Text style={styles.initials}>{clientInitials(salonName)}</Text>
-        </View>
+        {!mine && (
+          <View style={styles.avatar} aria-hidden>
+            <Text style={styles.initials}>{clientInitials(salonName)}</Text>
+          </View>
+        )}
         <View style={styles.identity}>
           <Text accessibilityRole="header" style={styles.name}>
-            {salonName}
+            {(mine && personName) || salonName}
           </Text>
-          <Text style={styles.role}>{t.salons.role[salon.role]}</Text>
+          <Text style={styles.role}>
+            {t.salons.role[salon.role]}
+            {mine ? ` · ${salonName}` : ''}
+          </Text>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -117,14 +144,26 @@ export function BusinessMenu({
           rows.length > 0 && (
             <View key={index} style={{ gap: 8 }}>
               <Text accessibilityRole="header" style={styles.section}>
-                {index === 0 ? t.appTitle : m.clientsAndSales}
+                {titles[index]}
               </Text>
-              <Card>{rows.map((item) => row(item.id, item.label))}</Card>
+              {group(rows.map((item, i) => row(item.id, item.label, true, i === rows.length - 1)))}
             </View>
           ),
       )}
-      {row('profile', t.profile.open, hasProfile)}
-      {row('changeSalon', t.changeSalon, canChangeSalon)}
+      {mine ? (
+        (hasProfile || canChangeSalon) &&
+        group(
+          <>
+            {row('profile', t.profile.open, hasProfile, !canChangeSalon)}
+            {row('changeSalon', t.changeSalon, canChangeSalon, true)}
+          </>,
+        )
+      ) : (
+        <>
+          {row('profile', t.profile.open, hasProfile)}
+          {row('changeSalon', t.changeSalon, canChangeSalon)}
+        </>
+      )}
       <LanguagePicker t={t} locale={locale} onLocale={onLocale} />
       <Button kind="link" label={t.signOut} onPress={onSignOut} />
     </ScrollView>
@@ -193,5 +232,27 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
   },
+  lastRow: { borderBottomWidth: 0 },
   label: { fontWeight: '600', color: colors.ink, flexShrink: 1 },
+  mineCard: {
+    paddingHorizontal: 16,
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  mineRow: { minHeight: 54, paddingVertical: 10 },
+  mineLabel: { flexGrow: 1, flexBasis: 0, fontSize: 16 },
+  waiting: {
+    minWidth: 26,
+    borderRadius: 13,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    overflow: 'hidden',
+    textAlign: 'center',
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.card,
+    backgroundColor: colors.ink,
+  },
 });

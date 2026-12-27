@@ -18,6 +18,7 @@ import type {
   ApplyVisitCouponInput,
   RemoveVisitCouponInput,
   SetPaidInput,
+  SetPaymentNoteInput,
   SetTipInput,
 } from '../loyalty/loyalty.schemas';
 import {
@@ -63,6 +64,7 @@ export type {
 import { BUSY_STATUSES } from '../scheduling/slots';
 import { offerFor } from '../scheduling/staff-prices';
 import { moveChosenToVisit } from '../shop/put-aside';
+import { inWindow } from '../waitlist/waitlist-rules';
 import { birthdayWindow, customerAnonymized } from './customers.service';
 
 type Loaded = Appointment & {
@@ -354,7 +356,9 @@ export class AppointmentsService {
       // The exclusion constraint covers held and confirmed visits only. Check completed
       // visits under the same staff lock, even when working hours are overridden.
       await this.assertSlotFree(tx, staff.id, times);
-      const customer = await this.resolveCustomer(tx, m, userId, input);
+      const customer = input.waitlistEntryId
+        ? await this.takeFromWaitlist(tx, m, userId, location, input, durationMinutes)
+        : await this.resolveCustomer(tx, m, userId, input);
       const appointment = await tx.appointment.create({
         data: {
           locationId,
@@ -373,7 +377,7 @@ export class AppointmentsService {
         },
       });
       // The insert now holds the FK lock. Erasure may have committed since the card was read.
-      if (input.customerId || input.customer?.email) {
+      if (input.customerId || input.customer?.email || input.waitlistEntryId) {
         await this.checkBookedCustomer(tx, location.organizationId, customer.id);
       }
       if (input.alreadyHappened) {
@@ -743,11 +747,20 @@ export class AppointmentsService {
       )
         throw versionConflict();
       // Task 227: a paid visit keeps its loyalty; only how it was paid changes.
-      if (input.paid && input.method !== undefined && input.method !== appointment.paymentMethod) {
+      const changed = input.method !== undefined && input.method !== appointment.paymentMethod;
+      if (input.paid && !changed && input.paymentNote !== undefined)
+        return this.setPaymentNote(m, userId, locationId, appointmentId, {
+          paymentNote: input.paymentNote,
+        });
+      if (input.paid && changed) {
         await this.prisma.$transaction(async (tx) => {
           const result = await tx.appointment.updateMany({
             where: { id: appointment.id, version: input.version, paidAt: { not: null } },
-            data: { paymentMethod: input.method ?? null, version: { increment: 1 } },
+            data: {
+              paymentMethod: input.method ?? null,
+              paymentNote: input.paymentNote,
+              version: { increment: 1 },
+            },
           });
           if (result.count !== 1) throw versionConflict();
           await this.writer.event(tx, appointment.id, 'payment_method', 'staff', userId, {
@@ -772,6 +785,8 @@ export class AppointmentsService {
           bonusProductGrosze: 0,
           paidByUserId: input.paid ? userId : null,
           paymentMethod: input.paid ? (input.method ?? null) : null,
+          // undefined keeps the note: a payment taken back and made again is the same story.
+          paymentNote: input.paymentNote,
           version: { increment: 1 },
         },
       });
@@ -877,6 +892,39 @@ export class AppointmentsService {
         from: appointment.tipGrosze,
         to: input.tipGrosze,
       });
+    });
+    return this.get(m, userId, locationId, appointmentId);
+  }
+
+  /**
+   * The note about the payment. It changes no amount, so the version stays: the specialist's
+   * finished shift is confirmed together with the versions of its visits.
+   */
+  async setPaymentNote(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    appointmentId: string,
+    { paymentNote }: SetPaymentNoteInput,
+  ): Promise<AppointmentDetailResponse> {
+    const appointment = await this.findVisible(m, userId, locationId, appointmentId);
+    await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    if (appointment.paidAt) assertCorrection(m, appointment);
+    await this.prisma.$transaction(async (tx) => {
+      const result = await tx.appointment.updateMany({
+        where: { id: appointment.id, status: 'completed' },
+        data: { paymentNote },
+      });
+      if (result.count !== 1) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'NOT_COMPLETED',
+          'Only a visit marked as "came" can have a payment note',
+        );
+      }
+      // The text itself is personal data, so the history only tells that it changed.
+      if (paymentNote !== appointment.paymentNote)
+        await this.writer.event(tx, appointment.id, 'payment_note', 'staff', userId);
     });
     return this.get(m, userId, locationId, appointmentId);
   }
@@ -1222,6 +1270,64 @@ export class AppointmentsService {
     if (card.erased) throw customerAnonymized();
   }
 
+  /**
+   * «Ждут места ко мне»: the waiting client whose entry this visit answers. The entry must be for
+   * this specialist or anyone, and the visit for the service, day and hours the client asked for —
+   * nobody asks them again. The entry is marked in the same transaction, so two people cannot book
+   * one client and an offer sent meanwhile is not overwritten.
+   */
+  private async takeFromWaitlist(
+    tx: Prisma.TransactionClient,
+    m: MembershipContext,
+    userId: string,
+    location: Location,
+    input: CreateAppointmentInput,
+    durationMinutes: number,
+  ): Promise<Customer> {
+    const own = await this.ownStaffIds(m, userId, location.id);
+    const entry = await tx.waitlistEntry.findFirst({
+      where: {
+        id: input.waitlistEntryId,
+        locationId: location.id,
+        OR: [{ staffId: input.staffId }, { staffId: null }],
+      },
+    });
+    // A specialist takes clients into their own column only, whatever else they may book.
+    if (!entry || (own && !own.includes(input.staffId))) throw notFound('Waiting list entry');
+    const { date, time } = instantToLocal(input.start, location.timezone);
+    if (
+      entry.serviceId !== input.serviceId ||
+      entry.date.toISOString().slice(0, 10) !== date ||
+      inWindow(entry, [{ start: '', time }], durationMinutes).length === 0
+    ) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'WAITLIST_TIME',
+        'The client waits for another service, day or hours',
+      );
+    }
+    if (!entry.phone) {
+      throw new AppException(HttpStatus.BAD_REQUEST, 'PHONE_REQUIRED', 'The client left no phone');
+    }
+    const taken = await tx.waitlistEntry.updateMany({
+      where: { id: entry.id, status: { in: ['waiting', 'notified'] } },
+      data: { status: 'booked' },
+    });
+    if (taken.count === 0) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'WAITLIST_CHANGED',
+        'The client is no longer waiting. Reload the list',
+      );
+    }
+    return this.customerByContacts(tx, m.organizationId, {
+      name: entry.name,
+      phone: entry.phone,
+      email: entry.email,
+      locale: entry.locale,
+    });
+  }
+
   private async resolveCustomer(
     tx: Prisma.TransactionClient,
     m: MembershipContext,
@@ -1250,7 +1356,14 @@ export class AppointmentsService {
       if (existing.anonymizedAt) throw customerAnonymized();
       return existing;
     }
-    const c = input.customer!;
+    return this.customerByContacts(tx, organizationId, input.customer!);
+  }
+
+  private async customerByContacts(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    c: NonNullable<CreateAppointmentInput['customer']>,
+  ): Promise<Customer> {
     if (!c.email) return tx.customer.create({ data: { organizationId, ...c } });
 
     // A booking is not a card edit. Concurrent bookings with the same new email
@@ -1358,6 +1471,7 @@ export class AppointmentsService {
       paidAt: a.paidAt?.toISOString() ?? null,
       paymentMethod: a.paidAt ? a.paymentMethod : null,
       tipGrosze: a.tipGrosze,
+      paymentNote: m.role !== 'staff' || mayChange(a.staffId) ? a.paymentNote : null,
       reservedProducts: a.productReservations.map((r) => ({
         id: r.id,
         productId: r.productId,

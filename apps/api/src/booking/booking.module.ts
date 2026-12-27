@@ -7,7 +7,11 @@ import { OrganizationsModule } from '../organizations/organizations.module';
 import { SchedulingModule } from '../scheduling/scheduling.module';
 import { AutoCompleteService } from './auto-complete.service';
 import { AppointmentWriter } from './appointment-writer';
-import { AppointmentsController, CustomersController } from './appointments.controller';
+import {
+  AppointmentsController,
+  CustomersController,
+  MyClientsController,
+} from './appointments.controller';
 import { AppointmentsService } from './appointments.service';
 import { CalendarController } from './calendar.controller';
 import { CalendarService } from './calendar.service';
@@ -40,6 +44,7 @@ import { RebookReminderService } from './rebook-reminder.service';
     PublicBookingController,
     AppointmentsController,
     CustomersController,
+    MyClientsController,
     CustomerPrivacyController,
     TimeBlocksController,
     CalendarController,

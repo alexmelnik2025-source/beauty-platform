@@ -21,6 +21,7 @@ import { addDays, instantToLocal, localToday } from '../scheduling/time';
 import type {
   ClientWaitlistEntryResponse,
   ClientWaitlistResponse,
+  MyWaitlistResponse,
   PublicWaitlistEntryResponse,
   SalonWaitlistEntryResponse,
   SalonWaitlistResponse,
@@ -470,6 +471,48 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
     return {
       from,
       items: rows.map((e) => toSalon(e, location.timezone, held.get(e.offerAppointmentId ?? ''))),
+    };
+  }
+
+  /**
+   * «Ждут места ко мне»: clients waiting from today on for the caller, or for anyone when the
+   * caller performs the service. The profile is the caller's own, never a parameter.
+   */
+  async listMine(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+  ): Promise<MyWaitlistResponse> {
+    const location = await this.access.readable(m, locationId);
+    const mine = { userId, locationId, active: true };
+    const rows = await this.prisma.waitlistEntry.findMany({
+      where: {
+        locationId,
+        status: { in: ['waiting', 'notified', 'offered'] },
+        date: { gte: toDate(localToday(Date.now(), location.timezone)) },
+        service: { active: true },
+        OR: [{ staff: mine }, { staffId: null, service: { staff: { some: { staff: mine } } } }],
+      },
+      include: SALON_INCLUDE,
+      orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
+      take: 500,
+    });
+    const contacts = m.permissions.viewClientContacts;
+    return {
+      items: rows.map((e) => ({
+        id: e.id,
+        date: fromDate(e.date),
+        serviceId: e.serviceId,
+        serviceName: e.service.name,
+        anyStaff: e.staffId === null,
+        firstName: e.name.trim().split(/\s+/)[0]!,
+        phone: contacts ? e.phone : null,
+        email: contacts ? e.email : null,
+        status: e.status,
+        createdAt: e.createdAt.toISOString(),
+        ...windowOf(e),
+        needsPhone: !e.phone,
+      })),
     };
   }
 

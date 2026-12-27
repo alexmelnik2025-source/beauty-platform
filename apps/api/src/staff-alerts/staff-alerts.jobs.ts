@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nest
 import type { NotificationData } from '../common/system.responses';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { Prisma, type StaffAlertSettings } from '../generated/prisma/client';
+import { staffSettles, type SettlementRules } from '../reports/settlement-mode';
 import { HALF_HOUR, pendingShifts } from '../reports/shift-reminders';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
@@ -111,13 +112,14 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
         organizationId: true,
         timezone: true,
         staffAlertSettings: true,
-        controlledAccounting: true,
+        settlementMode: true,
+        countCash: true,
       },
     });
     let made = 0;
     for (const location of locations) {
       const on = alertSwitches(location.staffAlertSettings);
-      if (location.controlledAccounting) made += await this.settlementReminders(location, now);
+      if (staffSettles(location)) made += await this.settlementReminders(location, now);
       if (on.morningSummary) made += await this.morningSummary(location, now);
       if (on.unclosedVisits) made += await this.unclosedVisits(location, now);
       if (on.awaitingApproval) {
@@ -135,10 +137,7 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
     return made;
   }
 
-  private async settlementReminders(
-    location: SalonLocation & { controlledAccounting: boolean },
-    now: Date,
-  ) {
+  private async settlementReminders(location: SalonLocation & SettlementRules, now: Date) {
     const { id: locationId, organizationId, timezone } = location;
     const local = instantToLocal(+now, timezone);
     const morning = this.dueDay(timezone, now, 8 * 60, EVERY_MS / 60000);

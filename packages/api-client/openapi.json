@@ -1707,6 +1707,18 @@
                     "type": "boolean"
                   },
                   "controlledAccounting": {
+                    "description": "For older apps. A changed value sets settlementMode and countCash: true = required and counting, false = managers and no counting. Ignored next to the new fields.",
+                    "type": "boolean"
+                  },
+                  "settlementMode": {
+                    "type": "string",
+                    "enum": [
+                      "managers",
+                      "reminder",
+                      "required"
+                    ]
+                  },
+                  "countCash": {
                     "type": "boolean"
                   },
                   "drinkMenu": {
@@ -7025,6 +7037,11 @@
                       "phone"
                     ]
                   },
+                  "waitlistEntryId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
                   "note": {
                     "type": "string",
                     "maxLength": 500
@@ -7539,6 +7556,17 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "paymentNote": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 300
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -7638,6 +7666,78 @@
           }
         ],
         "summary": "Note the tip the client left on a \"came\" visit (0 = none)",
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/payment-note": {
+      "put": {
+        "description": "Only for the staff; the client never sees it. Whoever may change the payment may change the note. The version of the visit stays, so a finished shift stays finished. 409 NOT_COMPLETED: only completed visits.",
+        "operationId": "AppointmentsController_setPaymentNote",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "paymentNote": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 300
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "paymentNote"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Note something about the payment of a \"came\" visit (null = remove)",
         "tags": [
           "appointments"
         ]
@@ -8428,6 +8528,62 @@
           }
         ],
         "summary": "Edit a client. Send the version you read",
+        "tags": [
+          "customers"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/my-clients": {
+      "get": {
+        "description": "Name, number of visits and the date of the latest one; cancelled visits, no-shows and visits ahead do not count. Erased clients are not listed. Contacts are not returned and the search looks at the name only.",
+        "operationId": "MyClientsController_list",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Part of the name",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyClientList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Clients who came to the signed-in specialist here, the latest visit first",
         "tags": [
           "customers"
         ]
@@ -15711,6 +15867,43 @@
           }
         ],
         "summary": "Who waits for a free time at this location (from a day on, by day)",
+        "tags": [
+          "booking"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/waitlist/mine": {
+      "get": {
+        "description": "From today on, by day. Only the caller’s own active profile at this location counts; contacts need viewClientContacts. To book one, POST …/appointments with waitlistEntryId.",
+        "operationId": "WaitlistSalonController_mine",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyWaitlist"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who waits for the signed-in specialist: asked for them, or for anyone they can serve",
         "tags": [
           "booking"
         ]
@@ -23392,6 +23585,11 @@
             "maximum": 9007199254740991,
             "description": "Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price"
           },
+          "paymentNote": {
+            "description": "What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit",
+            "nullable": true,
+            "type": "string"
+          },
           "reservedProducts": {
             "description": "Products the client put aside for this visit that wait to be handed over (\"Dodaj produkt do wizyty\", \"Odbiorę przy wizycie\"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling",
             "type": "array",
@@ -23844,6 +24042,11 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price"
+          },
+          "paymentNote": {
+            "description": "What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit",
+            "nullable": true,
+            "type": "string"
           },
           "reservedProducts": {
             "description": "Products the client put aside for this visit that wait to be handed over (\"Dodaj produkt do wizyty\", \"Odbiorę przy wizycie\"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling",
@@ -24433,6 +24636,11 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991,
               "description": "Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price"
+            },
+            "paymentNote": {
+              "description": "What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit",
+              "nullable": true,
+              "type": "string"
             },
             "reservedProducts": {
               "description": "Products the client put aside for this visit that wait to be handed over (\"Dodaj produkt do wizyty\", \"Odbiorę przy wizycie\"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling",
@@ -25740,6 +25948,42 @@
             ],
             "additionalProperties": false
           },
+          "settle": {
+            "description": "A shift that is over and that this specialist has not settled yet",
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "staffId": {
+                "type": "string"
+              },
+              "required": {
+                "type": "boolean",
+                "description": "The window cannot be closed"
+              },
+              "missing": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Visits not marked yet"
+              },
+              "missingGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "What these visits come to"
+              }
+            },
+            "required": [
+              "date",
+              "staffId",
+              "required",
+              "missing",
+              "missingGrosze"
+            ],
+            "additionalProperties": false
+          },
           "pickupTimes": {
             "type": "array",
             "items": {
@@ -26204,6 +26448,11 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price"
+                },
+                "paymentNote": {
+                  "description": "What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit",
+                  "nullable": true,
+                  "type": "string"
                 },
                 "reservedProducts": {
                   "description": "Products the client put aside for this visit that wait to be handed over (\"Dodaj produkt do wizyty\", \"Odbiorę przy wizycie\"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling",
@@ -31171,6 +31420,10 @@
                   "nullable": true,
                   "type": "string"
                 },
+                "paymentNote": {
+                  "nullable": true,
+                  "type": "string"
+                },
                 "cancelReason": {
                   "nullable": true,
                   "type": "string"
@@ -32182,6 +32435,11 @@
             "type": "string"
           },
           "controlled": {
+            "type": "boolean",
+            "description": "The day is settled shift by shift"
+          },
+          "countCash": {
+            "description": "The till is counted after the shifts",
             "type": "boolean"
           },
           "scope": {
@@ -32200,6 +32458,50 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
+          },
+          "tipsGrosze": {
+            "description": "Tips the clients left; not a part of the revenue",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "notes": {
+            "description": "What the staff noted about the payments of the day; outside the snapshots",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "visitId": {
+                  "type": "string"
+                },
+                "staffId": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                },
+                "customer": {
+                  "type": "string"
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "note": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "visitId",
+                "staffId",
+                "time",
+                "customer",
+                "amountGrosze",
+                "note"
+              ],
+              "additionalProperties": false
+            }
           },
           "staff": {
             "type": "array",
@@ -32277,6 +32579,14 @@
                         "type": "boolean"
                       },
                       "marked": {
+                        "type": "boolean"
+                      },
+                      "ended": {
+                        "description": "The time of a visit nobody has marked as \"came\" yet is over",
+                        "type": "boolean"
+                      },
+                      "noteLocked": {
+                        "description": "Only an owner or a manager may still change the note about this payment",
                         "type": "boolean"
                       },
                       "method": {
@@ -33733,6 +34043,20 @@
         "type": "object",
         "properties": {
           "controlledAccounting": {
+            "description": "For older apps: true when settlementMode is \"reminder\" or \"required\"",
+            "type": "boolean"
+          },
+          "settlementMode": {
+            "description": "Who settles the day: \"managers\" — specialists are never asked; \"reminder\" — a window that can be closed; \"required\" — a window that cannot",
+            "type": "string",
+            "enum": [
+              "managers",
+              "reminder",
+              "required"
+            ]
+          },
+          "countCash": {
+            "description": "Management counts the till and enters the fiscal report once the day is settled",
             "type": "boolean"
           },
           "id": {
@@ -34126,6 +34450,20 @@
           "type": "object",
           "properties": {
             "controlledAccounting": {
+              "description": "For older apps: true when settlementMode is \"reminder\" or \"required\"",
+              "type": "boolean"
+            },
+            "settlementMode": {
+              "description": "Who settles the day: \"managers\" — specialists are never asked; \"reminder\" — a window that can be closed; \"required\" — a window that cannot",
+              "type": "string",
+              "enum": [
+                "managers",
+                "reminder",
+                "required"
+              ]
+            },
+            "countCash": {
+              "description": "Management counts the till and enters the fiscal report once the day is settled",
               "type": "boolean"
             },
             "id": {
@@ -37346,6 +37684,146 @@
           "previousToDate",
           "previous",
           "returning"
+        ],
+        "additionalProperties": false
+      },
+      "MyClientList": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "All clients found, not only this page"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "visits": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Visits with this specialist that took place"
+                },
+                "lastVisitAt": {
+                  "type": "string",
+                  "description": "Start of the latest of these visits"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "visits",
+                "lastVisitAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "MyWaitlist": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string",
+                  "description": "YYYY-MM-DD in the salon time zone"
+                },
+                "serviceId": {
+                  "type": "string"
+                },
+                "serviceName": {
+                  "type": "string"
+                },
+                "anyStaff": {
+                  "type": "boolean",
+                  "description": "true = any specialist; false = asked for the caller"
+                },
+                "firstName": {
+                  "type": "string"
+                },
+                "phone": {
+                  "nullable": true,
+                  "description": "null when the caller may not see client contacts",
+                  "type": "string"
+                },
+                "email": {
+                  "nullable": true,
+                  "description": "null when the caller may not see client contacts",
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "waiting",
+                    "notified",
+                    "cancelled",
+                    "offered",
+                    "booked",
+                    "declined",
+                    "missed"
+                  ],
+                  "description": "notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)"
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "windowFrom": {
+                  "nullable": true,
+                  "description": "HH:MM in the salon time zone; null = whole day",
+                  "type": "string"
+                },
+                "windowTo": {
+                  "nullable": true,
+                  "description": "HH:MM in the salon time zone; null = whole day",
+                  "type": "string"
+                },
+                "needsPhone": {
+                  "type": "boolean",
+                  "description": "The client left no phone, so POST …/appointments cannot book them by entry"
+                }
+              },
+              "required": [
+                "id",
+                "date",
+                "serviceId",
+                "serviceName",
+                "anyStaff",
+                "firstName",
+                "phone",
+                "email",
+                "status",
+                "createdAt",
+                "windowFrom",
+                "windowTo",
+                "needsPhone"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
         ],
         "additionalProperties": false
       },
@@ -47651,6 +48129,7 @@
         "type": "object",
         "properties": {
           "controlled": {
+            "description": "\"Licz gotówkę\" is on: closing needs all shifts settled and the fiscal report",
             "type": "boolean"
           },
           "date": {

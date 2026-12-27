@@ -121,6 +121,13 @@ export const appointmentSchema = responseSchema(
       .describe(
         'Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price',
       ),
+    paymentNote: z
+      .string()
+      .nullable()
+      .optional()
+      .describe(
+        'What the staff noted about the payment; staff only. null when there is none or the caller may not change this visit',
+      ),
     reservedProducts: z
       .array(
         z.strictObject({
@@ -209,6 +216,23 @@ export const customerSchema = responseSchema(
 export type CustomerResponse = z.infer<typeof customerSchema>;
 
 export const customerListSchema = responseSchema('CustomerList', z.array(customerSchema));
+
+/** «Мои клиенты»: who came to this specialist. Contacts are never part of the list. */
+export const myClientListSchema = responseSchema(
+  'MyClientList',
+  z.strictObject({
+    total: z.number().int().describe('All clients found, not only this page'),
+    items: z.array(
+      z.strictObject({
+        id: z.string(),
+        name: z.string(),
+        visits: z.number().int().describe('Visits with this specialist that took place'),
+        lastVisitAt: z.string().describe('Start of the latest of these visits'),
+      }),
+    ),
+  }),
+);
+export type MyClientListResponse = z.infer<typeof myClientListSchema>;
 
 /** Task 224: the labels the salon gave its clients, to filter the client list by one. */
 export const customerTagsSchema = responseSchema(
@@ -483,6 +507,16 @@ export const calendarSchema = responseSchema(
         schedule: z.array(z.strictObject({ time: z.string(), customer: z.string() })).optional(),
       })
       .optional(),
+    settle: z
+      .strictObject({
+        date: z.string(),
+        staffId: z.string(),
+        required: z.boolean().describe('The window cannot be closed'),
+        missing: z.number().int().describe('Visits not marked yet'),
+        missingGrosze: z.number().int().describe('What these visits come to'),
+      })
+      .optional()
+      .describe('A shift that is over and that this specialist has not settled yet'),
     pickupTimes: z.array(z.string()).optional(),
     staff: z.array(calendarStaffSchema),
     timeOff: z.array(

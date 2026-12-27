@@ -496,7 +496,16 @@ describe('CO3', () => {
       missing: 1,
       schedule: [{ time: '10:00', customer: 'Tomasz' }],
     });
-    expect(JSON.stringify(locked.body)).not.toMatch(/Combo|12000|48123456789/);
+    // The window shows what yesterday's unmarked visits come to; today's stay hidden.
+    const { settle, ...schedule } = locked.body;
+    expect(settle).toEqual({
+      staffId: anna,
+      date: yesterday,
+      required: true,
+      missing: 1,
+      missingGrosze: 12000,
+    });
+    expect(JSON.stringify(schedule)).not.toMatch(/Combo|12000|48123456789/);
     expect((await calendar(manager)).body.appointments).toHaveLength(2);
     await ctx
       .http()

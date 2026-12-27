@@ -1,3 +1,4 @@
+import { PaymentNote } from './PaymentNote';
 import { VisitCheckout } from './VisitCheckout';
 import { currencySign } from '../money';
 import { CANCEL_WINDOW_MS, cancelRequiresOwner } from '../visitCancelRule';
@@ -782,6 +783,28 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           <View style={styles.visitNote}>
             <Text style={styles.label}>{v.note}</Text>
             <Text style={styles.value}>{visit.note}</Text>
+          </View>
+        ) : null}
+
+        {completed && (visit.paymentNote || (paid && props.canChange && mayCorrect)) ? (
+          <View style={{ gap: 4 }}>
+            {visit.paymentNote ? <Text style={styles.label}>{t.checkout.noteTitle}</Text> : null}
+            <PaymentNote
+              t={t}
+              note={visit.paymentNote ?? ''}
+              about={visit.time + ' ' + (visit.customer?.name ?? t.day.walkIn)}
+              save={
+                props.canChange && (mayCorrect || !paid)
+                  ? async (note) => {
+                      const next = await api.setPaymentNote(orgId, locationId, id, note);
+                      // Nothing else of the open card may move with it.
+                      setVisit(
+                        (current) => current && { ...current, paymentNote: next.paymentNote },
+                      );
+                    }
+                  : undefined
+              }
+            />
           </View>
         ) : null}
 

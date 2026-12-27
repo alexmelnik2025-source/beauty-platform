@@ -237,17 +237,25 @@ describe('SettlementScreen', () => {
       true,
     );
     await press(t.visit.paymentMethods.cash);
-    await input(t.checkout.noRevenue, '٢٫٥٠');
+    await input(t.checkout.tip, '٢٫٥٠');
     expect(button(t.checkout.settle + ' · ' + money(4250)).disabled).toBeFalsy();
-    await input(t.checkout.noRevenue, '2,50');
+    await input(t.checkout.tip, '2,50');
+    await input(t.checkout.note, ' Reszta jutro ');
     const label = t.checkout.settle + ' · ' + money(4250);
     await press(label, true);
     expect(pay).toHaveBeenCalledTimes(1);
-    expect(pay).toHaveBeenCalledWith('org', 'loc', 'v', 3, {
-      method: 'cash',
-      tipGrosze: 250,
-      totalGrosze: 4250,
-    });
+    expect(pay).toHaveBeenCalledWith(
+      'org',
+      'loc',
+      'v',
+      3,
+      {
+        method: 'cash',
+        tipGrosze: 250,
+        totalGrosze: 4250,
+      },
+      'Reszta jutro',
+    );
     expect(texts()).toContain(t.error.network);
     expect(button(label).disabled).toBe(true);
     await press(t.day.refresh);

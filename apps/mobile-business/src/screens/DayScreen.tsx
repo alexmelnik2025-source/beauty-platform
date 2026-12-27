@@ -45,7 +45,8 @@ import { tillOf } from '../till';
 import { dayPlanText } from '../dayPlan';
 import { shareText, type TextShareTools } from '../share';
 import { errorText } from '../errors';
-import { ShiftReminderScreen } from './ShiftReminderScreen';
+import { useSettleDay } from './SettleGate';
+import { SettleStrip } from './SettleWindow';
 import { SettlementEntry, SettlementScreen } from './SettlementScreen';
 import { screenRead, OfflineError } from '../network';
 import { boundedRead, DayOverview } from './DayOverview';
@@ -75,7 +76,10 @@ import { TeamScreen } from './TeamScreen';
 import { VatSettingsScreen } from './VatSettingsScreen';
 import { HistoryScreen } from './HistoryScreen';
 import { ReviewsScreen } from './ReviewsScreen';
-import { BookingLinkScreen } from './BookingLinkScreen';
+import { BookingLinkScreen, MyLinkScreen } from './BookingLinkScreen';
+import { useWaitingCount } from '../waitingCount';
+import { MyClientsScreen } from './MyClientsScreen';
+import { MyWaitlistScreen } from './MyWaitlistScreen';
 import { GuardScreen } from './GuardScreen';
 import { VouchersScreen } from './VouchersScreen';
 import { MyShopScreen } from './MyShopScreen';
@@ -199,6 +203,9 @@ export function DayScreen(props: {
   const [info, setInfo] = useState('');
   const [canChange, setCanChange] = useState(salon.role !== 'staff');
   const [userId, setUserId] = useState<string | null>(null);
+  const [userName, setUserName] = useState('');
+  /** A specialist's own screen opened from «Ещё». */
+  const [mine, setMine] = useState<'clients' | 'waitlist' | 'link' | null>(null);
   const mineId = userId ? myStaffId(staffList, userId) : null;
   const [filterId, setStaffId] = useState(() => calendarFilters.get(salon) ?? null);
   const calendar = useMemo(
@@ -261,7 +268,10 @@ export function DayScreen(props: {
     );
     const stopProfile = setup(
       (signal) => boundedRead(network, signal, () => api.me()),
-      (me) => setUserId(me.user.id),
+      (me) => {
+        setUserId(me.user.id);
+        setUserName(me.user.name);
+      },
     );
     const stopStaff = setup(
       (signal) => boundedRead(network, signal, () => api.staff(salon.orgId, salon.locationId)),
@@ -399,6 +409,11 @@ export function DayScreen(props: {
 
   const canBrowseSalon = salon.role !== 'staff';
   const access = businessMenuAccess(salon.role, myPerms?.permissions);
+  const waiting = useWaitingCount(
+    api,
+    salon,
+    tab === 'more' && !mine && !!mineId && access.specialist,
+  );
   const filterStaff = calendar?.staff ?? staffList.filter((person) => person.active);
   const selectedStaff = filterStaff.find((staff) => staff.id === filterId);
   const staffId = canBrowseSalon ? (selectedStaff?.id ?? null) : null;
@@ -694,10 +709,12 @@ export function DayScreen(props: {
     if (fresh.from !== date || activeDate.current !== date) throw new Error('Day changed');
     return fresh;
   }
-  const reminder =
-    dayResponse?.from === date && salon.role === 'staff' ? dayResponse?.reminder : undefined;
+  const settle = useSettleDay(dayResponse?.from === date ? dayResponse : null, {
+    settling: settlementDate,
+    open: setSettlementDate,
+  });
   let summaryDetail: ReactNode = null;
-  if (settlementDate && (!reminder?.locked || settlementDate === reminder.date)) {
+  if (settlementDate) {
     summaryDetail = (
       <SettlementScreen
         key={settlementDate}
@@ -706,39 +723,12 @@ export function DayScreen(props: {
         t={t}
         locale={props.locale}
         date={settlementDate}
-        onBack={() => {
+        onBack={(settled) => {
           setSettlementDate(undefined);
+          // Do not ask again for the shift that has just been finished.
+          if (settled) setCalendar((day) => day && { ...day, settle: undefined });
           void load();
         }}
-      />
-    );
-  } else if (reminder) {
-    summaryDetail = (
-      <ShiftReminderScreen
-        key={reminder.date + reminder.staffId}
-        t={t}
-        locale={props.locale}
-        reminder={reminder}
-        open={() => setSettlementDate(reminder.date)}
-        refresh={load}
-        refreshing={loading}
-        error={error}
-        changeSalon={props.canChangeSalon ? props.onChangeSalon : undefined}
-        snooze={() =>
-          perform(
-            reminder,
-            checkDay,
-            () =>
-              api.changeReminder(
-                salon.orgId,
-                salon.locationId,
-                reminder.date,
-                reminder.staffId,
-                'snooze',
-              ),
-            load,
-          )
-        }
       />
     );
   } else if (vatOpen && summaryOpen) {
@@ -1046,6 +1036,24 @@ export function DayScreen(props: {
     );
   }
 
+  if (mine && mineId) {
+    const own = { api, t, salon, onBack: () => setMine(null) };
+    if (mine === 'link')
+      return <MyLinkScreen {...own} staff={staffList.find((person) => person.id === mineId)!} />;
+    if (mine === 'clients')
+      return <MyClientsScreen {...own} locale={props.locale} timeZone={props.timeZone} />;
+    return (
+      <MyWaitlistScreen
+        {...own}
+        locale={props.locale}
+        timeZone={props.timeZone}
+        staffId={mineId}
+        canBook={!!myPerms?.permissions.createOwnAppointments}
+        onBooked={() => void load()}
+      />
+    );
+  }
+
   if (linkOpen) {
     return <BookingLinkScreen api={api} t={t} salon={salon} onBack={() => setLinkOpen(false)} />;
   }
@@ -1175,6 +1183,9 @@ export function DayScreen(props: {
       analysis: () => setAnalysisOpen(true),
       services: () => setServicesOpen(true),
       link: () => setLinkOpen(true),
+      myClients: () => setMine('clients'),
+      myWaitlist: () => setMine('waitlist'),
+      myLink: () => setMine('link'),
       guard: () => setGuardOpen(true),
       happy: () => setHappyOpen(true),
       vouchers: () => setVouchersOpen(true),
@@ -1194,8 +1205,10 @@ export function DayScreen(props: {
       <BusinessMenu
         {...props}
         salonName={salonName}
+        personName={staffList.find((person) => person.id === mineId)?.displayName || userName}
         access={access}
         hasProfile={!!mineId}
+        waiting={waiting}
         unread={unread}
         open={(destination) => destinations[destination]()}
       />
@@ -1396,6 +1409,9 @@ export function DayScreen(props: {
         summary={summary}
         onSummary={() => setSummaryOpen(true)}
       />
+      {settle && (
+        <SettleStrip settle={settle} t={t} onSettle={() => setSettlementDate(settle.date)} />
+      )}
       {calendar?.from === date &&
         (calendar.staff.length > 0 ||
           calendar.blocks?.some((block) => !block.deleted && !block.staffId)) && (

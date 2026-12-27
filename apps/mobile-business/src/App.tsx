@@ -28,6 +28,7 @@ import { errorText } from './errors';
 import { DICTIONARIES } from './i18n';
 import { CalendarNavigation } from './calendarNavigation';
 import { DayScreen } from './screens/DayScreen';
+import { SettleGate } from './screens/SettleGate';
 import type { OrganizationAttempt } from './newSalon';
 import {
   clearCompletedSalons,
@@ -347,17 +348,30 @@ export default function App() {
                 <FormDrafts key={stage.accessVersion} store={stage.salon.drafts}>
                   <CalendarNavigation timeZone={stage.salon.timeZone}>
                     <SalonCurrencyContext.Provider value={updateCurrency}>
-                      <DayScreen
-                        api={api}
+                      <SettleGate
                         t={t}
                         locale={locale}
                         salon={stage.salon}
                         timeZone={stage.salon.timeZone}
-                        canChangeSalon={stage.choices.length > 1}
-                        onChangeSalon={() => setStage({ kind: 'salons', choices: stage.choices })}
+                        onChangeSalon={
+                          stage.choices.length > 1
+                            ? () => setStage({ kind: 'salons', choices: stage.choices })
+                            : undefined
+                        }
                         onSignOut={signOut}
-                        onLocale={chooseLocale}
-                      />
+                      >
+                        <DayScreen
+                          api={api}
+                          t={t}
+                          locale={locale}
+                          salon={stage.salon}
+                          timeZone={stage.salon.timeZone}
+                          canChangeSalon={stage.choices.length > 1}
+                          onChangeSalon={() => setStage({ kind: 'salons', choices: stage.choices })}
+                          onSignOut={signOut}
+                          onLocale={chooseLocale}
+                        />
+                      </SettleGate>
                     </SalonCurrencyContext.Provider>
                   </CalendarNavigation>
                 </FormDrafts>

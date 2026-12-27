@@ -69,6 +69,16 @@ enum StaffAccess {
   @@map("staff_access")
 }
 
+/// Who marks the clients at the end of the day: management only, or the specialists in a window
+/// that can be closed (reminder) or cannot (required).
+enum SettlementMode {
+  managers
+  reminder
+  required
+
+  @@map("settlement_mode")
+}
+
 enum MembershipStatus {
   invited
   active
@@ -623,7 +633,12 @@ model LocationDrink {
 /// A salon / branch. Booking settings live here.
 model Location {
   warehouse                   Warehouse?
+  /// Kept in step with settlementMode for the previous server release; do not read it.
   controlledAccounting        Boolean           @default(false) @map("controlled_accounting")
+  /// "Kto rozlicza dzień".
+  settlementMode              SettlementMode    @default(managers) @map("settlement_mode")
+  /// "Licz gotówkę": the evening count of the cash and the fiscal report, in any mode.
+  countCash                   Boolean           @default(false) @map("count_cash")
   shiftSettlements            ShiftSettlement[]
   shiftReminders              ShiftReminder[]
   shopOrders                  ShopOrder[]
@@ -1224,6 +1239,9 @@ model Appointment {
   paymentMethod       PaymentMethod?    @map("payment_method")
   /// Task 229: the tip the client left, as the staff noted it (0 = none). Not part of the revenue.
   tipGrosze           Int               @default(0) @map("tip_grosze")
+  /// What the staff noted about the payment ("paid 80, brings 20 tomorrow"). Personal data:
+  /// only for the staff, never returned to the client, cleared when the client is erased.
+  paymentNote         String?           @map("payment_note") @db.VarChar(300)
   /// Task 161b: booked online by a client the cancellation guard marks with "approval": the
   /// time is kept, but the visit waits until the salon accepts it (null = nothing to accept).
   approvalRequestedAt DateTime?         @map("approval_requested_at") @db.Timestamptz(3)

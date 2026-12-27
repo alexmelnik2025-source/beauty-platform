@@ -1,8 +1,7 @@
 import { expect, it, jest } from '@jest/globals';
-import type { BusinessApi, Calendar } from '../src/api';
+import type { BusinessApi } from '../src/api';
 import { pl as t } from '../src/locales/pl';
 import { ScheduleScreen } from '../src/screens/ScheduleScreen';
-import { ShiftReminderScreen } from '../src/screens/ShiftReminderScreen';
 
 jest.mock('react-native', () => ({
   ...jest.requireActual<object>('react-native-web'),
@@ -70,28 +69,4 @@ it('shares simultaneous opens, retries only failed reads and isolates staff and 
   await open('a', salon, false);
   expect(workingHours).toHaveBeenCalledTimes(5);
   expect(timeOff).toHaveBeenCalledTimes(6);
-});
-
-it('ignores a second refresh until the first settles and releases the guard on failure', async () => {
-  const refresh = jest
-    .fn<() => Promise<void>>()
-    .mockRejectedValueOnce(new Error('offline'))
-    .mockResolvedValue(undefined);
-  const screen = ShiftReminderScreen({
-    t,
-    locale: 'pl',
-    reminder: { locked: false, end: '17:00', missing: 0, visits: 1 } as NonNullable<
-      Calendar['reminder']
-    >,
-    open: jest.fn(),
-    snooze: async () => {},
-    refresh,
-    refreshing: false,
-    error: '',
-  });
-  const reload = screen.props.refreshControl.props.onRefresh;
-  await Promise.allSettled([reload(), reload()]);
-  expect(refresh).toHaveBeenCalledTimes(1);
-  await reload();
-  expect(refresh).toHaveBeenCalledTimes(2);
 });

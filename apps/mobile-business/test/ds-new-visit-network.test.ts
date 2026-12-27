@@ -25,6 +25,8 @@ const { reload, draft, clear } = vi.hoisted(() => ({
   clear: vi.fn(),
 }));
 vi.mock('expo', () => ({ reloadAppAsync: reload }));
+// Every context of this harness is the network.
+vi.mock('../src/settleHold', () => ({ useSettleHold: () => {} }));
 vi.mock('../src/formDrafts', () => ({
   useClearFormDraft: () => clear,
   useFormDraft: (key: string, initial: unknown) => {

@@ -346,6 +346,7 @@ const mockedApps = [
   'sx-client-night-check',
   'sy-business-night-check',
   'sz-business-loyalty-check',
+  'specialist-space',
   'td-client-keyboard',
   'te-client-catalog-polish',
   'tf-business-keyboard-rest',
@@ -368,6 +369,8 @@ const mockedApps = [
   'visit-sections-speed',
   'wallet',
   'week-visit-block-a11y',
+  'tip-note',
+  'who-settles',
 ].map((name) => `**/app-${name}.spec.ts`);
 
 /**

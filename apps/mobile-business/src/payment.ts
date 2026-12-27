@@ -29,11 +29,19 @@ export function paymentBody(
   paid: boolean,
   method?: PaymentMethod | null,
   bonusGrosze?: number,
-): { version: number; paid: boolean; method?: PaymentMethod | null; bonusGrosze?: number } {
+  paymentNote?: string | null,
+): {
+  version: number;
+  paid: boolean;
+  method?: PaymentMethod | null;
+  bonusGrosze?: number;
+  paymentNote?: string | null;
+} {
   return {
     version,
     paid,
     ...(paid && method !== undefined && { method }),
     ...(paid && bonusGrosze !== undefined && { bonusGrosze }),
+    ...(paid && paymentNote !== undefined && { paymentNote }),
   };
 }
