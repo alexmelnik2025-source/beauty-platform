@@ -352,6 +352,7 @@ export function HomeScreen(props: {
           <SectionTitle
             title={t.catalog.recent}
             action={t.catalog.clearLanguages}
+            actionLabel={`${t.catalog.clearLanguages}: ${t.catalog.recent}`}
             onPress={props.onClear}
           />
           {cards(recent, 'recent')}
