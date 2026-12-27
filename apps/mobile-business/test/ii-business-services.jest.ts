@@ -2,6 +2,7 @@ import { afterEach, expect, it, jest } from '@jest/globals';
 import React, { createElement, type ReactNode } from 'react';
 import { ApiError, type BusinessApi, type ServiceList } from '../src/api';
 import * as fields from '../src/formFields';
+import { ru } from '../src/locales/ru';
 import { fill } from '../src/i18n';
 import { pl as t } from '../src/locales/pl';
 import { ServicesScreen } from '../src/screens/ServicesScreen';
@@ -75,11 +76,13 @@ function screen(initial: ServiceList = []) {
   const api = {
     services: jest.fn(async () => initial),
     serviceCategories: jest.fn(async () => []),
-    staff: jest.fn(async () => []),
+    staff: jest.fn(async (): Promise<{ id: string; displayName: string; active: boolean }[]> => []),
     staffPrices: jest.fn(async () => ({ prices: [], durations: [] })),
     createService: jest.fn<BusinessApi['createService']>(async () => saved),
     createServiceCategory: jest.fn<BusinessApi['createServiceCategory']>(),
   };
+  const controls = jest.spyOn(ui, 'Pressable');
+  let words = t;
   const buttons = jest.spyOn(ui, 'Button');
   const inputs = jest.spyOn(fields, 'FormField');
 
@@ -113,8 +116,8 @@ function screen(initial: ServiceList = []) {
       return ServicesScreen({
         api: api as unknown as BusinessApi,
         salon,
-        t,
-        locale: 'pl',
+        t: words,
+        locale: words === ru ? 'ru' : 'pl',
         onBack: jest.fn(),
       });
     } finally {
@@ -123,6 +126,7 @@ function screen(initial: ServiceList = []) {
     }
   }
   function render() {
+    controls.mockClear();
     buttons.mockClear();
     inputs.mockClear();
     return renderToStaticMarkup(createElement(Screen));
@@ -155,7 +159,24 @@ function screen(initial: ServiceList = []) {
     change(price, '90,50');
     change(u.duration, '45');
   }
-  return { api, load, press, field, change, draft };
+  function expand() {
+    const row = controls.mock.calls.find(([p]) => p.accessibilityLabel === saved.name)![0];
+    row.onPress!({} as never);
+    return render();
+  }
+  return {
+    api,
+    load,
+    press,
+    field,
+    change,
+    draft,
+    expand,
+    switchToRussian() {
+      words = ru;
+      return render();
+    },
+  };
 }
 
 it('lists the salon services and filters out disabled rows', async () => {
@@ -278,4 +299,59 @@ it('reuses the category key on a stale read and changes it for a different name'
   expect(retry).toEqual(first);
   expect(next![3]).toBeTruthy();
   expect(next![3]).not.toBe(first![3]);
+});
+
+it('only suggests adding the first service while Add is available', async () => {
+  const s = screen();
+  s.api.staff.mockRejectedValueOnce(new TypeError('offline'));
+  expect(await s.load()).not.toContain(u.none);
+  expect(await s.press(t.day.refresh)).toContain(u.none);
+});
+
+it('hides the first-service prompt while its form is open', async () => {
+  const s = screen();
+  await s.load();
+  expect(await s.press(u.addService)).not.toContain(u.none);
+  expect(await s.press(u.cancel)).toContain(u.none);
+});
+
+it('translates a visible validation error when the language changes', async () => {
+  const s = screen();
+  await s.load();
+  await s.press(u.addService);
+  expect(await s.press(u.save)).toContain(u.problem.name);
+  s.switchToRussian();
+  expect(s.field(ru.services.name).error).toBe(ru.services.problem.name);
+});
+
+it('includes inactive status in the assigned specialist checkbox label', async () => {
+  const s = screen([{ ...saved, staffIds: ['a'] }]);
+  s.api.staff.mockResolvedValue([{ id: 'a', displayName: 'Anna', active: false }]);
+  await s.load();
+  s.expand();
+  const editor = await s.press(u.edit);
+  expect(editor).toContain(`aria-label="Anna · ${u.inactive}"`);
+});
+
+it.each<[string, string]>([
+  ['description', u.problem.description],
+  ['bufferMinutes', u.problem.buffer],
+])('shows server errors for inherited %s in the copy card', async (path, message) => {
+  const s = screen([saved]);
+  await s.load();
+  s.expand();
+  await s.press(u.duplicate);
+  s.api.createService.mockRejectedValueOnce(
+    new ApiError(422, 'invalid', 'VALIDATION_ERROR', [{ path, message: 'invalid' }]),
+  );
+  const copy = await s.press(u.save);
+  expect(s.api.createService).toHaveBeenCalledTimes(1);
+  expect(copy.includes(message)).toBe(true);
+});
+
+it('sends one create for two save taps before rendering', async () => {
+  const s = screen();
+  await s.draft();
+  await Promise.all([s.press(u.save), s.press(u.save)]);
+  expect(s.api.createService).toHaveBeenCalledTimes(1);
 });

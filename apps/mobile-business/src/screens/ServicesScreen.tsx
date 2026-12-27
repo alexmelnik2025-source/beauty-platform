@@ -122,12 +122,15 @@ export function ServicesScreen(props: {
   const [categories, setCategories] = useState<ServiceCategoryList>([]);
   const groups = useMemo(() => services && priceList(services, categories), [services, categories]);
   const [fieldError, setFieldError] = useState<{
-    field: string;
-    message: string;
+    field: keyof typeof u.problem | 'newCategory' | 'newCategoryName';
+    name?: string;
     staffId?: string;
   } | null>(null);
-  const problemAt = (field: string, staffId?: string) =>
-    fieldError?.field === field && fieldError.staffId === staffId ? fieldError.message : undefined;
+  function problemAt(field: NonNullable<typeof fieldError>['field'], staffId?: string) {
+    if (fieldError?.field !== field || fieldError.staffId !== staffId) return undefined;
+    const key = field === 'newCategory' || field === 'newCategoryName' ? 'category' : field;
+    return fill(u.problem[key], { name: fieldError.name ?? '' });
+  }
   const [error, setError] = useState('');
   const network = useContext(BusinessNetworkContext);
   const notice = useSyncExternalStore(
@@ -292,7 +295,7 @@ export function ServicesScreen(props: {
       if (path) {
         const field = fields[path as keyof typeof fields];
         if (newDraft && field === 'buffer') setServiceOptions(true);
-        setFieldError({ field, message: u.problem[field] });
+        setFieldError({ field });
         return;
       }
     }
@@ -464,7 +467,7 @@ export function ServicesScreen(props: {
       setError('');
       setFieldError(null);
       if (!checked.ok) {
-        return setFieldError({ field: checked.problem, message: u.problem[checked.problem] });
+        return setFieldError({ field: checked.problem });
       }
       const people = staffChange(service, form.staffIds);
       // Task 318: own prices and durations — checked against the new price and duration.
@@ -483,7 +486,7 @@ export function ServicesScreen(props: {
         return setFieldError({
           field: own.problem,
           staffId: own.staffId,
-          message: fill(u.problem[own.problem], { name: who }),
+          name: who,
         });
       }
       if (
@@ -554,8 +557,7 @@ export function ServicesScreen(props: {
     const checked = serviceCopy(source, copy);
     setError('');
     setFieldError(null);
-    if (!checked.ok)
-      return setFieldError({ field: checked.problem, message: u.problem[checked.problem] });
+    if (!checked.ok) return setFieldError({ field: checked.problem });
     if (!beginWrite(source.id)) return;
     let created: Service | undefined;
     let sourceRates: RatesForm = {};
@@ -633,7 +635,7 @@ export function ServicesScreen(props: {
     if (!category) return clearCategoryEdit();
     const name = categoryName(categoryEdit.name ?? category.name);
     setFieldError(null);
-    if (!name) return setFieldError({ field: 'category', message: u.problem.category });
+    if (!name) return setFieldError({ field: 'category' });
     if (name === category.name) {
       clearCategoryEdit();
       return setInfo(u.nothing);
@@ -717,7 +719,7 @@ export function ServicesScreen(props: {
     setFieldError(null);
     if (!checked.ok) {
       if (checked.problem === 'buffer') setServiceOptions(true);
-      return setFieldError({ field: checked.problem, message: u.problem[checked.problem] });
+      return setFieldError({ field: checked.problem });
     }
     if (!beginWrite()) return;
     try {
@@ -751,20 +753,21 @@ export function ServicesScreen(props: {
         <Text style={styles.label}>{u.performers}</Text>
         {staffChoices(staff, staffIds).map((member) => {
           const on = staffIds.includes(member.id);
+          const label = member.active
+            ? member.displayName
+            : `${member.displayName} · ${u.inactive}`;
           return (
             <View key={member.id} style={{ gap: 6 }}>
               <Pressable
                 accessibilityRole="checkbox"
-                accessibilityLabel={member.displayName}
+                accessibilityLabel={label}
                 accessibilityState={{ checked: on }}
                 aria-checked={on}
                 onPress={() => onChange(toggled(staffIds, member.id))}
                 style={styles.check}
               >
                 <Text style={[styles.box, on && styles.boxOn]}>{on ? '✓' : ''}</Text>
-                <Text style={[styles.text, { flexShrink: 1 }]}>
-                  {member.active ? member.displayName : `${member.displayName} · ${u.inactive}`}
-                </Text>
+                <Text style={[styles.text, { flexShrink: 1 }]}>{label}</Text>
               </Pressable>
               {on && under ? under(member.id, member.displayName) : null}
             </View>
@@ -895,7 +898,7 @@ export function ServicesScreen(props: {
   async function addCategory() {
     const name = categoryName(newCategory);
     setFieldError(null);
-    if (!name) return setFieldError({ field: 'newCategory', message: u.problem.category });
+    if (!name) return setFieldError({ field: 'newCategory' });
     if (!beginWrite('newCategory')) return;
     try {
       await createCategory(name);
@@ -946,7 +949,7 @@ export function ServicesScreen(props: {
     if (form.newCategoryName === undefined) return form.categoryId;
     const name = categoryName(form.newCategoryName);
     if (!name) {
-      setFieldError({ field: 'newCategoryName', message: u.problem.category });
+      setFieldError({ field: 'newCategoryName' });
       return undefined;
     }
     const existing = categories.find((row) => row.name === name);
@@ -1261,9 +1264,11 @@ export function ServicesScreen(props: {
           <Text style={styles.muted}>{t.loading}</Text>
         ) : null
       ) : groups.length === 0 ? (
-        <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
-          {u.none}
-        </Text>
+        canCreate && !fresh ? (
+          <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+            {u.none}
+          </Text>
+        ) : null
       ) : visibleGroups.length === 0 ? (
         <Text style={styles.muted} role="status" accessibilityLiveRegion="polite">
           {t.navigation.noServices}
@@ -1424,7 +1429,10 @@ export function ServicesScreen(props: {
             locale={locale}
             expanded={rowOptions === service.id}
             onToggle={toggleRow}
-            error={errorAt === service.id ? error : ''}
+            error={
+              (copy && (problemAt('description') || problemAt('buffer'))) ||
+              (errorAt === service.id ? error : '')
+            }
           >
             {form && canEdit ? (
               <View style={{ gap: 10, marginTop: 6 }}>
