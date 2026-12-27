@@ -3,6 +3,8 @@ import { act, createElement as h, isValidElement, type ReactNode } from 'react';
 import { ApiError, type BusinessApi, type Location, type SellerProfile } from '../src/api';
 import { DICTIONARIES, fill } from '../src/i18n';
 import { OfflineError } from '../src/network';
+import { ShippingSettingsCard } from '../src/screens/ShippingSettingsCard';
+import { simpleShopWords } from '../src/screens/simpleShopWords';
 import { SellerProfileCard } from '../src/screens/SellerProfileCard';
 import { ShopPolicyRows } from '../src/screens/ShopPolicyRows';
 import { shopPolicyWords } from '../src/screens/shopPolicyWords';
@@ -11,6 +13,7 @@ import { shopPolicyWords } from '../src/screens/shopPolicyWords';
 type Control = {
   children?: ReactNode;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
   accessibilityRole?: string;
   accessibilityState?: { checked?: boolean };
   'aria-describedby'?: string;
@@ -162,6 +165,38 @@ async function openSeller(result: SellerProfile = data, empty = false) {
   await press(s.title);
   return api;
 }
+
+it('announces the courier and payment terms on the native shipping disclosure', () => {
+  act(() =>
+    root.render(
+      h(ShippingSettingsCard, {
+        api: {} as BusinessApi,
+        salon,
+        t,
+        locale: 'en',
+        canEdit: true,
+        location: { shopFulfillment: ['shipping'] } as Location,
+        onSaved: jest.fn(),
+        onRefresh: jest.fn(),
+      }),
+    ),
+  );
+  const heading = [...mockControls].find(
+    (c) => c.accessibilityRole === 'button' && c.accessibilityLabel !== t.shipping.save,
+  );
+  expect(heading?.accessibilityLabel).toContain(simpleShopWords.en.courier);
+  expect(heading?.accessibilityLabel).toContain(simpleShopWords.en.payment);
+});
+
+it('exposes missing consent on the focused checkbox until it is checked', async () => {
+  await openSeller();
+  await press(s.submit);
+  expect(control('checkbox')['aria-invalid']).toBe(true);
+  expect(control('checkbox').accessibilityHint).toBe(s.consent);
+  await press('checkbox');
+  expect(control('checkbox')['aria-invalid']).toBe(false);
+  expect(control('checkbox').accessibilityHint).toBeUndefined();
+});
 
 it('creates a draft for an empty salon and flags only required fields and consent', async () => {
   const api = await openSeller(
