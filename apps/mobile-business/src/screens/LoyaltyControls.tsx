@@ -83,6 +83,7 @@ export function LoyaltySheet({
 
 export function Choice({
   label,
+  accessibilityLabel = label,
   checked,
   select,
   hint,
@@ -90,6 +91,7 @@ export function Choice({
   disabled,
 }: {
   label: string;
+  accessibilityLabel?: string;
   checked: boolean;
   select: () => void;
   hint?: string;
@@ -101,7 +103,7 @@ export function Choice({
       accessibilityRole={role}
       aria-checked={checked}
       accessibilityHint={hint}
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked, disabled }}
       disabled={disabled}
       onPress={select}

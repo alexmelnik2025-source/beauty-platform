@@ -1908,6 +1908,7 @@ export const ru: Dictionary = {
     },
   },
   happyHours: {
+    missingStaff: 'Мастера нет в списке сотрудников',
     missingService: 'Услуги нет в каталоге',
     open: 'Акции',
     title: 'Акции',
@@ -2114,6 +2115,7 @@ export const ru: Dictionary = {
     bonusChange: 'Изменить дополнительные правила',
     bonusName: 'Название правила {n}',
     bonusStaff: 'Мастера (ничего не выбрано = все)',
+    bonusChoice: '{label} · правило {n}',
     bonusDays: 'Дни (ничего не выбрано = каждый день)',
     bonusMultiplier: 'Множитель × (правило {n})',
     bonusExtra: 'Дополнительно (zł) · {n}',

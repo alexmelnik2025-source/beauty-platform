@@ -1910,6 +1910,7 @@ export const uk: Dictionary = {
     },
   },
   happyHours: {
+    missingStaff: 'Майстра немає у списку працівників',
     missingService: 'Послуги немає в каталозі',
     open: 'Акції',
     title: 'Акції',
@@ -2116,6 +2117,7 @@ export const uk: Dictionary = {
     bonusChange: 'Змінити додаткові правила',
     bonusName: 'Назва правила {n}',
     bonusStaff: 'Майстри (нічого не вибрано = усі)',
+    bonusChoice: '{label} · правило {n}',
     bonusDays: 'Дні (нічого не вибрано = щодня)',
     bonusMultiplier: 'Множник × (правило {n})',
     bonusExtra: 'Додатково (zł) · {n}',
