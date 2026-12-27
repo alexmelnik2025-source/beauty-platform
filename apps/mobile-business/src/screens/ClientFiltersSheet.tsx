@@ -54,17 +54,23 @@ export function ClientFiltersSheet({
   return (
     <Modal
       transparent
+      accessibilityLabel={typeof title === 'string' ? title : undefined}
       animationType={reducedMotion ? 'none' : 'slide'}
       onRequestClose={onClose}
       onShow={onShow}
     >
       <View style={styles.overlay}>
-        <Pressable
-          accessible={false}
-          focusable={false}
-          onPress={onClose}
-          style={StyleSheet.absoluteFill}
-        />
+        {Platform.OS === 'web' ? (
+          // The web modal focuses the first focusable descendant, even with tabIndex=-1.
+          <View aria-hidden style={StyleSheet.absoluteFill} {...{ onClick: onClose }} />
+        ) : (
+          <Pressable
+            accessible={false}
+            focusable={false}
+            onPress={onClose}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
         <View
           testID={testID}
           style={styles.sheet}
