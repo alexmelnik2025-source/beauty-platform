@@ -154,14 +154,17 @@ export class ClientPushService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async deliver(notice: ClientPushNotice): Promise<number> {
-    const devices = await this.prisma.clientPushDevice.findMany({
-      where: {
-        session: { expiresAt: { gt: new Date() } },
-        person: { email: notice.email.toLowerCase() },
-      },
-      select: { id: true, token: true, locale: true },
-      orderBy: { id: 'asc' },
-    });
+    // An expired session is signed out, also before the hourly cleanup removes it with its phone.
+    // The clock is the database's, as in that cleanup.
+    const devices = await this.prisma.$queryRaw<
+      { id: string; token: string; locale: Locale | null }[]
+    >`
+      SELECT d.id::text AS id, d.token, d.locale::text AS locale
+      FROM client_push_device d
+      JOIN person p ON p.id = d.person_id
+      JOIN client_session s ON s.id = d.session_id
+      WHERE p.email = ${notice.email.toLowerCase()} AND s.expires_at > now()
+      ORDER BY d.id`;
     if (devices.length === 0) return 0;
     const texts = new Map<Locale, PushText>();
     const messages: ClientPushMessage[] = devices.map((device) => {
