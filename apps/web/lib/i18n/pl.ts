@@ -1280,7 +1280,7 @@ export const pl = {
     title: 'Mój sklep',
     hint: 'Produkty, które klienci widzą na stronie salonu i mogą odebrać przy wizycie. Ceny i stan magazynu zmieniasz w „Mój sklep” → „Produkty”.',
     pickupOnly: 'Na start klient odbiera i płaci w salonie — bez płatności online i bez wysyłki.',
-    summary: 'Pokazane klientom: {shown} z {all} produktów.',
+    summary: 'Produkty pokazane klientom: {shown} z {all}.',
     empty:
       'Nie ma jeszcze produktów. Dodaj pierwszy przyciskiem „+ Dodaj produkt” u góry lub w „Mój sklep” → „Produkty”.',
     pieces: '{n} szt.',
