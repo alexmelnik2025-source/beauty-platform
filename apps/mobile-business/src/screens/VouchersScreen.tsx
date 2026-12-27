@@ -22,6 +22,10 @@ import {
   hasCounterPayment,
   uncertainVoucherWrite,
   markCancelled,
+  newestSale,
+  paymentListed,
+  saleListed,
+  type VoucherAttempt,
   parseValidUntil,
   voucherAmount,
   voucherLookupCode,
@@ -64,6 +68,37 @@ export function replaceVoucher(list: GiftVoucherList, next: GiftVoucher): GiftVo
 
 // Returning to the screen must not read the ledger before the previous write settles.
 const writes = new PendingVisitWrites();
+
+// Keep the key alongside the form across navigation, restarts and stale ledger reads — for a retry
+// of the same operation only. `body` is what the form would send now, null while it is not valid.
+function useVoucherRetry(
+  field: string,
+  body: { amountGrosze: number } | null,
+  empty: boolean,
+  busy: boolean,
+) {
+  const [attempt, setAttempt, clearAttempt] = useFormDraft<VoucherAttempt | null>(field, null);
+  const request = body && JSON.stringify(body);
+  // A cleared or edited form describes another operation, even if it is typed back later.
+  const abandoned = !!attempt && !busy && (request ? request !== attempt.request : empty);
+  useEffect(() => {
+    if (abandoned) clearAttempt();
+  }, [abandoned, clearAttempt]);
+  function begin(
+    sent: { amountGrosze: number },
+    prior: Pick<VoucherAttempt, 'priorIds' | 'priorSale'>,
+  ) {
+    const next = JSON.stringify(sent);
+    if (attempt?.request === next) return attempt.key;
+    const key = `voucher-${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+    setAttempt({ request: next, key, amountGrosze: sent.amountGrosze, ...prior });
+    return key;
+  }
+  function finish(key: string) {
+    setAttempt((current) => (current?.key === key ? null : current));
+  }
+  return { attempt, begin, finish, clearAttempt };
+}
 
 function VoucherHint({ label, text }: { label: string; text: string }) {
   const [expanded, setExpanded] = useState(false);
@@ -190,6 +225,22 @@ function VoucherCard(props: {
     `voucher.${voucher.id}.pending`,
     null,
   );
+  const paymentGrosze = voucherAmount(amount, 'payment');
+  const payment =
+    paymentGrosze === null
+      ? null
+      : { amountGrosze: paymentGrosze, note: note.trim().slice(0, 120) };
+  const {
+    attempt: paymentAttempt,
+    begin: beginPayment,
+    finish: finishPayment,
+    clearAttempt: clearPayment,
+  } = useVoucherRetry(
+    `voucher.${voucher.id}.retry`,
+    payment,
+    !amount.trim(),
+    saving || props.refreshing || !!pending,
+  );
   const beforePayment = useRef<GiftVoucherDetails | null>(null);
   const busy = saving || props.refreshing || !!pending;
   const [undoError, setUndoError] = useState('');
@@ -230,22 +281,37 @@ function VoucherCard(props: {
   }, [api, salon.orgId, salon.locationId, voucher.code]);
 
   useEffect(() => {
-    if (!pending || beforePayment.current?.uses === details.uses) return;
-    if (hasCounterPayment(details.uses, pending)) {
+    // The first read after a lost answer can be too early: keep looking in every later one.
+    const lost = pending ?? paymentAttempt;
+    if (!lost || (pending ? beforePayment.current?.uses === details.uses : busy)) return;
+    if (paymentAttempt && paymentListed(details.uses, paymentAttempt)) clearPayment();
+    if (hasCounterPayment(details.uses, { priorIds: [], ...lost })) {
       clearAmount();
       clearNote();
       setPaymentError('');
       setInfo(
         fill(v.paid, {
-          amount: formatPrice(pending.amountGrosze, salon.currency, locale),
+          amount: formatPrice(lost.amountGrosze, salon.currency, locale),
           left: formatPrice(details.voucher.balanceGrosze, salon.currency, locale),
         }),
       );
-    } else {
+    } else if (pending) {
       setPaymentError(v.checkPayment);
     }
-    clearPending();
-  }, [pending, details, clearAmount, clearNote, clearPending, v, salon.currency, locale]);
+    if (pending) clearPending();
+  }, [
+    pending,
+    paymentAttempt,
+    busy,
+    details,
+    clearPayment,
+    clearAmount,
+    clearNote,
+    clearPending,
+    v,
+    salon.currency,
+    locale,
+  ]);
 
   async function undo(useId: string, amountGrosze: number) {
     if (writing.current || busy) return;
@@ -306,10 +372,11 @@ function VoucherCard(props: {
     if (writing.current || busy) return;
     setPaymentError('');
     setInfo('');
-    const grosze = voucherAmount(amount, 'payment');
-    if (grosze === null) return setPaymentError(v.wrongAmount);
+    if (!payment) return setPaymentError(v.wrongAmount);
+    const grosze = payment.amountGrosze;
     writing.current = true;
     setSaving(true);
+    const key = beginPayment(payment, { priorIds: uses.map((use) => use.id) });
     try {
       const next = await api.redeemGiftVoucher(
         salon.orgId,
@@ -317,7 +384,10 @@ function VoucherCard(props: {
         voucher.id,
         grosze,
         note,
+        undefined,
+        key,
       );
+      finishPayment(key);
       props.onChange(next);
       clearAmount();
       clearNote();
@@ -568,6 +638,30 @@ export function VouchersScreen(props: {
   const [reviewSale, setReviewSale, clearReview] = useFormDraft('vouchers.reviewSale', false);
   const sellingRef = useRef(false);
   const [selling, setSelling] = useState(false);
+  const saleGrosze = voucherAmount(amount, 'sale');
+  const saleUntil = parseValidUntil(validUntil);
+  const saleBody =
+    saleGrosze === null || saleUntil === undefined
+      ? null
+      : {
+          amountGrosze: saleGrosze,
+          validUntil: saleUntil,
+          recipient: recipient.trim() || null,
+          note: note.trim() || null,
+          ...(payment ? { paymentMethod: payment } : {}),
+        };
+  const {
+    attempt: saleAttempt,
+    begin: beginSale,
+    finish: finishSale,
+    clearAttempt: clearSaleAttempt,
+  } = useVoucherRetry('vouchers.saleRetry', saleBody, !amount.trim(), selling);
+  useEffect(() => {
+    if (!list || !saleAttempt || selling || !saleListed(list, saleAttempt)) return;
+    // The next sale is a new one. If the list was already checked, it has to be looked at again.
+    clearSaleAttempt();
+    setReviewSale(true);
+  }, [list, saleAttempt, selling, clearSaleAttempt, setReviewSale]);
   const [confirm, setConfirm] = useState<string | null>(null);
   const cancellingRef = useRef(false);
   const [cancelling, setCancelling] = useState(false);
@@ -717,23 +811,19 @@ export function VouchersScreen(props: {
     if (sellingRef.current || reviewSale) return;
     setSellError('');
     setSold(null);
-    const grosze = voucherAmount(amount, 'sale');
-    const until = parseValidUntil(validUntil);
-    setInvalidAmount(grosze === null);
-    setDateError(until === undefined ? 'wrongDate' : null);
-    if (grosze === null || until === undefined) return;
+    setInvalidAmount(saleGrosze === null);
+    setDateError(saleUntil === undefined ? 'wrongDate' : null);
+    if (!saleBody) return;
     voucherLists.clear(salon);
     sellingRef.current = true;
     setSelling(true);
     setReviewSale(true);
+    const key = beginSale(saleBody, {
+      priorSale: newestSale(ledger.current, saleBody.amountGrosze),
+    });
     try {
-      const voucher = await api.sellGiftVoucher(salon.orgId, salon.locationId, {
-        amountGrosze: grosze,
-        validUntil: until,
-        recipient: recipient.trim() || null,
-        note: note.trim() || null,
-        ...(payment ? { paymentMethod: payment } : {}),
-      });
+      const voucher = await api.sellGiftVoucher(salon.orgId, salon.locationId, saleBody, key);
+      finishSale(key);
       setReviewSale(false);
       setSold(voucher);
       setList((current) => (current?.vouchers.length ? current : null));
@@ -753,6 +843,15 @@ export function VouchersScreen(props: {
       sellingRef.current = false;
       setSelling(false);
     }
+  }
+
+  /**
+   * "Lista sprawdzona". The key stays only when the list was compared and does not have the sale:
+   * selling again is then a retry of it (the first request may still be on its way).
+   */
+  function checkedList() {
+    clearReview();
+    if (saleAttempt?.priorSale === undefined) clearSaleAttempt();
   }
 
   /** Task 503: "Pokaż" — the voucher's card from the list, without typing the code. */
@@ -945,7 +1044,7 @@ export function VouchersScreen(props: {
                     kind="secondary"
                     label={saleOffline ? t.retry : v.checkedList}
                     disabled={!saleOffline && (!list || loadingList || !!loadError)}
-                    onPress={saleOffline ? () => void load() : clearReview}
+                    onPress={saleOffline ? () => void load() : checkedList}
                   />
                 </>
               ) : null}

@@ -126,6 +126,7 @@ const mockedApps = [
   'day-net',
   'di-client-visit-network-check',
   'ek-visits-start',
+  'e023-voucher-key',
   'el-booking',
   'em-loyalty',
   'en-newvisit-till',
