@@ -76,8 +76,9 @@ test('team button announces visible availability and rating at 200%', async ({ p
   const person = page.getByRole('button', { name: /^Anna/ });
   await expectFits(person.getByText(pl.salon.freeToday));
   await expectFits(person.getByText(/4,5.*17/));
-  await expect.soft(person).toHaveAccessibleName(new RegExp(pl.salon.freeToday));
-  await expect.soft(person).toHaveAccessibleName(/4,5.*17/);
+  await expect.soft(person).toHaveAccessibleName(`Anna, ${pl.salon.staffSpeaks}: ${pl.spoken.uk}`);
+  await expect.soft(person).toHaveAccessibleDescription(new RegExp(pl.salon.freeToday));
+  await expect.soft(person).toHaveAccessibleDescription(/4,5.*17/);
 });
 
 test('two immediate presses save a favorite once', async ({ page }) => {

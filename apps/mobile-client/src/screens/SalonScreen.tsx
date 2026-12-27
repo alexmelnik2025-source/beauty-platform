@@ -11,6 +11,7 @@ import { pluralForm } from '../plural';
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -111,6 +112,7 @@ export function SalonScreen(props: {
   const currentDate = () =>
     salon && availability ? salonNow(Date.now(), salon.timezone).date : null;
   const today = useSyncExternalStore(subscribeToClock, currentDate, currentDate);
+  const teamId = useId();
   const freeToday = availability?.date === today ? availability.ids : null;
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -580,6 +582,9 @@ export function SalonScreen(props: {
             <Section title={t.salon.team}>
               {salon.staff.map((m) => {
                 const codes = staffLanguageCodes(m.languages, t);
+                const name = codes ? m.displayName + ', ' + codes.label : m.displayName;
+                const availabilityId = `${teamId}-today-${m.id}`;
+                const ratingId = `${teamId}-rating-${m.id}`;
                 const availabilityLabel = freeToday?.has(m.id) ? t.salon.freeToday : null;
                 const rating =
                   m.rating != null && m.reviewCount > 0
@@ -589,9 +594,16 @@ export function SalonScreen(props: {
                   <View key={m.id} style={{ gap: 6 }}>
                     <Pressable
                       role="button"
-                      accessibilityLabel={[m.displayName, codes?.label, availabilityLabel, rating]
-                        .filter(Boolean)
-                        .join(', ')}
+                      accessibilityLabel={
+                        Platform.OS === 'web'
+                          ? name
+                          : [name, availabilityLabel, rating].filter(Boolean).join(', ')
+                      }
+                      aria-describedby={
+                        [availabilityLabel && availabilityId, rating && ratingId]
+                          .filter(Boolean)
+                          .join(' ') || undefined
+                      }
                       onPress={() => props.onBook(salon, { staffId: m.id })}
                       style={[styles.person, large && styles.stack]}
                     >
@@ -609,13 +621,17 @@ export function SalonScreen(props: {
                             </Text>
                           </View>
                         )}
-                        {rating && <Text style={styles.ratingBadge}>{rating}</Text>}
+                        {rating && (
+                          <Text nativeID={ratingId} style={styles.ratingBadge}>
+                            {rating}
+                          </Text>
+                        )}
                       </View>
                       <View style={large ? undefined : { flex: 1, minWidth: 0 }}>
                         <Text style={body}>{m.displayName}</Text>
                         {codes && <Text style={styles.small}>{codes.text}</Text>}
                         {availabilityLabel ? (
-                          <Text role="note" style={styles.freeToday}>
+                          <Text nativeID={availabilityId} role="note" style={styles.freeToday}>
                             ● {availabilityLabel}
                           </Text>
                         ) : null}
