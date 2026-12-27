@@ -1081,3 +1081,88 @@ export const dayNetSchema = responseSchema(
   }),
 );
 export type DayNet = z.infer<typeof dayNetSchema>;
+
+const partOfDay = {
+  revenueGrosze: money('Services after discounts + products credited here, however they were paid'),
+  payments: z
+    .array(z.strictObject({ method: tenderMethod, amountGrosze: money('Amount') }))
+    .describe('Only those used, most money first; they add up to the revenue'),
+  vatGrosze: nullableVat('Owners only: VAT of the revenue'),
+  purchaseCostGrosze: money('Owners only: purchase cost of the products, where known').nullable(),
+  productsWithoutCost: z
+    .number()
+    .int()
+    .nullable()
+    .describe('Owners only: pieces sold without a known purchase price'),
+  netGrosze: money('Owners only: what stays with the salon').nullable(),
+};
+const dayRow = z.strictObject({
+  id: z.string(),
+  visitId: z.string().nullable().describe('The visit to open; null = there is none to open'),
+  source: z.enum(['visit', 'pickup', 'courier', 'counter']),
+  time: z.string().describe('Salon time'),
+  customer: z.string().nullable(),
+  items: z.array(z.strictObject({ name: z.string(), quantity: z.number().int() })),
+  amountGrosze: money('What it brought here; of an unpaid visit what is still due'),
+  methods: z.array(tenderMethod),
+  note: z.string().nullable().describe('What the staff noted about the payment of their visit'),
+  paid: z.boolean().describe('false = the visit is over and not paid: it is in no amount'),
+});
+
+/** The day of a salon taken apart: every amount belongs to one specialist or to `sale`. */
+export const dayReportSchema = responseSchema(
+  'DayReport',
+  z.strictObject({
+    date: z.string(),
+    currency: z.string(),
+    scope: z.enum(['location', 'own']),
+    settles: z.boolean().describe('Specialists settle their day themselves'),
+    clients: z
+      .number()
+      .int()
+      .describe(
+        'Different people served that day; a visit without a client card counts on its own',
+      ),
+    services: z.number().int().describe('Visits that took place, paid or not'),
+    revenueGrosze: money('Services after discounts + products; no tips, vouchers sold or delivery'),
+    payments: partOfDay.payments,
+    servicesGrosze: money('Services in the revenue'),
+    productsGrosze: money('Products in the revenue'),
+    commissionGrosze: money("The specialists' part, with the month's top-ups"),
+    staff: z.array(
+      z.strictObject({
+        ...partOfDay,
+        id: z.string(),
+        name: z.string(),
+        clients: z.number().int(),
+        services: z.number().int(),
+        commissionGrosze: money('Services + products + top-up; no tips'),
+        serviceCommissionGrosze: money('From services, without the top-up'),
+        servicePercent: z.number().nullable().describe('null = none set, or paid by steps'),
+        serviceBase: commissionBaseSchema,
+        productCommissionGrosze: money('From products'),
+        productPercent: z.number().nullable(),
+        productBase: commissionBaseSchema,
+        monthTopUpGrosze: money("The month's top-up; 0 = none that day"),
+        tipsGrosze: money('Tips, outside the revenue'),
+        payoutGrosze: money('Commission + the tips still to be handed over'),
+        settled: z
+          .boolean()
+          .nullable()
+          .describe('null = specialists do not settle, or there is nothing to settle'),
+        settledAt: z.string().nullable().describe('Salon time'),
+        rows: z.array(dayRow).describe('Oldest first; the paid ones add up to the revenue'),
+      }),
+    ),
+    sale: z
+      .strictObject({
+        ...partOfDay,
+        quantity: z.number().int().describe('Pieces'),
+        rows: z.array(dayRow),
+      })
+      .nullable()
+      .describe('Products sold without a specialist; null = none, or a specialist asks'),
+    net: dayNetSchema.nullable().describe('Owners only'),
+  }),
+);
+export type DayReport = z.infer<typeof dayReportSchema>;

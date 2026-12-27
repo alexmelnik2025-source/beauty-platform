@@ -20547,6 +20547,51 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/day-report": {
+      "get": {
+        "description": "The money of day-summary and day-net, each amount exactly once. Managers get no VAT, purchase costs or net; a specialist only their own day, with \"own earnings\" allowed.",
+        "operationId": "ReportsController_dayReport",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-26"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayReport"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A salon-local day by specialist, with the products sold without one",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/reports/vat-settings": {
       "get": {
         "description": "Owners only (403 otherwise).",
@@ -32327,6 +32372,1168 @@
           "tipsGrosze",
           "vouchersSoldGrosze",
           "deliveryFeesGrosze"
+        ],
+        "additionalProperties": false
+      },
+      "DayReport": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "location",
+              "own"
+            ]
+          },
+          "settles": {
+            "type": "boolean",
+            "description": "Specialists settle their day themselves"
+          },
+          "clients": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Different people served that day; a visit without a client card counts on its own"
+          },
+          "services": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Visits that took place, paid or not"
+          },
+          "revenueGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Services after discounts + products; no tips, vouchers sold or delivery, in hundredths of the salon currency"
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "method": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "cash",
+                        "card",
+                        "blik",
+                        "transfer",
+                        "other"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "unknown",
+                        "voucher",
+                        "bonus"
+                      ]
+                    }
+                  ]
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Amount, in hundredths of the salon currency"
+                }
+              },
+              "required": [
+                "method",
+                "amountGrosze"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Only those used, most money first; they add up to the revenue"
+          },
+          "servicesGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Services in the revenue, in hundredths of the salon currency"
+          },
+          "productsGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Products in the revenue, in hundredths of the salon currency"
+          },
+          "commissionGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The specialists' part, with the month's top-ups, in hundredths of the salon currency"
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "revenueGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Services after discounts + products credited here, however they were paid, in hundredths of the salon currency"
+                },
+                "payments": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "method": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "cash",
+                              "card",
+                              "blik",
+                              "transfer",
+                              "other"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "voucher",
+                              "bonus"
+                            ]
+                          }
+                        ]
+                      },
+                      "amountGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Amount, in hundredths of the salon currency"
+                      }
+                    },
+                    "required": [
+                      "method",
+                      "amountGrosze"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Only those used, most money first; they add up to the revenue"
+                },
+                "vatGrosze": {
+                  "nullable": true,
+                  "description": "Owners only: VAT of the revenue, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "purchaseCostGrosze": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Owners only: purchase cost of the products, where known, in hundredths of the salon currency"
+                },
+                "productsWithoutCost": {
+                  "nullable": true,
+                  "description": "Owners only: pieces sold without a known purchase price",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "netGrosze": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Owners only: what stays with the salon, in hundredths of the salon currency"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "clients": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "services": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "commissionGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Services + products + top-up; no tips, in hundredths of the salon currency"
+                },
+                "serviceCommissionGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "From services, without the top-up, in hundredths of the salon currency"
+                },
+                "servicePercent": {
+                  "nullable": true,
+                  "description": "null = none set, or paid by steps",
+                  "type": "number"
+                },
+                "serviceBase": {
+                  "description": "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
+                  "type": "string",
+                  "enum": [
+                    "net",
+                    "mixed"
+                  ]
+                },
+                "productCommissionGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "From products, in hundredths of the salon currency"
+                },
+                "productPercent": {
+                  "nullable": true,
+                  "type": "number"
+                },
+                "productBase": {
+                  "description": "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
+                  "type": "string",
+                  "enum": [
+                    "net",
+                    "mixed"
+                  ]
+                },
+                "monthTopUpGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "The month's top-up; 0 = none that day, in hundredths of the salon currency"
+                },
+                "tipsGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Tips, outside the revenue, in hundredths of the salon currency"
+                },
+                "payoutGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Commission + the tips still to be handed over, in hundredths of the salon currency"
+                },
+                "settled": {
+                  "nullable": true,
+                  "description": "null = specialists do not settle, or there is nothing to settle",
+                  "type": "boolean"
+                },
+                "settledAt": {
+                  "nullable": true,
+                  "description": "Salon time",
+                  "type": "string"
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "visitId": {
+                        "nullable": true,
+                        "description": "The visit to open; null = there is none to open",
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "visit",
+                          "pickup",
+                          "courier",
+                          "counter"
+                        ]
+                      },
+                      "time": {
+                        "type": "string",
+                        "description": "Salon time"
+                      },
+                      "customer": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "quantity"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "amountGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "What it brought here; of an unpaid visit what is still due, in hundredths of the salon currency"
+                      },
+                      "methods": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "cash",
+                                "card",
+                                "blik",
+                                "transfer",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "unknown",
+                                "voucher",
+                                "bonus"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "note": {
+                        "nullable": true,
+                        "description": "What the staff noted about the payment of their visit",
+                        "type": "string"
+                      },
+                      "paid": {
+                        "type": "boolean",
+                        "description": "false = the visit is over and not paid: it is in no amount"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "visitId",
+                      "source",
+                      "time",
+                      "customer",
+                      "items",
+                      "amountGrosze",
+                      "methods",
+                      "note",
+                      "paid"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Oldest first; the paid ones add up to the revenue"
+                }
+              },
+              "required": [
+                "revenueGrosze",
+                "payments",
+                "vatGrosze",
+                "purchaseCostGrosze",
+                "productsWithoutCost",
+                "netGrosze",
+                "id",
+                "name",
+                "clients",
+                "services",
+                "commissionGrosze",
+                "serviceCommissionGrosze",
+                "servicePercent",
+                "productCommissionGrosze",
+                "productPercent",
+                "monthTopUpGrosze",
+                "tipsGrosze",
+                "payoutGrosze",
+                "settled",
+                "settledAt",
+                "rows"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "sale": {
+            "nullable": true,
+            "description": "Products sold without a specialist; null = none, or a specialist asks",
+            "type": "object",
+            "properties": {
+              "revenueGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Services after discounts + products credited here, however they were paid, in hundredths of the salon currency"
+              },
+              "payments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "method": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "cash",
+                            "card",
+                            "blik",
+                            "transfer",
+                            "other"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "unknown",
+                            "voucher",
+                            "bonus"
+                          ]
+                        }
+                      ]
+                    },
+                    "amountGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Amount, in hundredths of the salon currency"
+                    }
+                  },
+                  "required": [
+                    "method",
+                    "amountGrosze"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Only those used, most money first; they add up to the revenue"
+              },
+              "vatGrosze": {
+                "nullable": true,
+                "description": "Owners only: VAT of the revenue, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "purchaseCostGrosze": {
+                "nullable": true,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Owners only: purchase cost of the products, where known, in hundredths of the salon currency"
+              },
+              "productsWithoutCost": {
+                "nullable": true,
+                "description": "Owners only: pieces sold without a known purchase price",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "netGrosze": {
+                "nullable": true,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Owners only: what stays with the salon, in hundredths of the salon currency"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Pieces"
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "visitId": {
+                      "nullable": true,
+                      "description": "The visit to open; null = there is none to open",
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "visit",
+                        "pickup",
+                        "courier",
+                        "counter"
+                      ]
+                    },
+                    "time": {
+                      "type": "string",
+                      "description": "Salon time"
+                    },
+                    "customer": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "quantity"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "amountGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "What it brought here; of an unpaid visit what is still due, in hundredths of the salon currency"
+                    },
+                    "methods": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "cash",
+                              "card",
+                              "blik",
+                              "transfer",
+                              "other"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "voucher",
+                              "bonus"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "note": {
+                      "nullable": true,
+                      "description": "What the staff noted about the payment of their visit",
+                      "type": "string"
+                    },
+                    "paid": {
+                      "type": "boolean",
+                      "description": "false = the visit is over and not paid: it is in no amount"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "visitId",
+                    "source",
+                    "time",
+                    "customer",
+                    "items",
+                    "amountGrosze",
+                    "methods",
+                    "note",
+                    "paid"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "revenueGrosze",
+              "payments",
+              "vatGrosze",
+              "purchaseCostGrosze",
+              "productsWithoutCost",
+              "netGrosze",
+              "quantity",
+              "rows"
+            ],
+            "additionalProperties": false
+          },
+          "net": {
+            "nullable": true,
+            "description": "Owners only",
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "currency": {
+                "type": "string"
+              },
+              "vatConfigured": {
+                "type": "boolean",
+                "description": "false = the owner has not set VAT: net is without it"
+              },
+              "vatPayer": {
+                "nullable": true,
+                "description": "On this day; null = not set",
+                "type": "boolean"
+              },
+              "netGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Revenue − VAT − commissions − top-ups − purchase cost, in hundredths of the salon currency"
+              },
+              "revenueGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Services after discounts + products; no tips, vouchers sold or delivery, in hundredths of the salon currency"
+              },
+              "payments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "method": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "cash",
+                            "card",
+                            "blik",
+                            "transfer",
+                            "other"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "unknown",
+                            "voucher",
+                            "bonus"
+                          ]
+                        }
+                      ]
+                    },
+                    "amountGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Amount, in hundredths of the salon currency"
+                    }
+                  },
+                  "required": [
+                    "method",
+                    "amountGrosze"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Only those used, most money first; they add up to the revenue"
+              },
+              "vatGrosze": {
+                "nullable": true,
+                "description": "VAT of the revenue, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "commissionGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The specialists' part, without the month's top-up, in hundredths of the salon currency"
+              },
+              "monthTopUpGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The month's top-up; 0 = none that day, in hundredths of the salon currency"
+              },
+              "purchaseCostGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Purchase cost of the products sold, where known, in hundredths of the salon currency"
+              },
+              "productsWithoutCost": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Pieces sold without a purchase price: their cost is not in purchaseCostGrosze"
+              },
+              "services": {
+                "type": "object",
+                "properties": {
+                  "grossGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Rung up, after discounts, with VAT, in hundredths of the salon currency"
+                  },
+                  "vatGrosze": {
+                    "nullable": true,
+                    "description": "VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "withoutVatGrosze": {
+                    "nullable": true,
+                    "description": "What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "commissionPercent": {
+                    "nullable": true,
+                    "description": "The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist)",
+                    "type": "number"
+                  },
+                  "commissionGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "The specialists' part, without the month's top-up, in hundredths of the salon currency"
+                  },
+                  "netGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "What stays with the salon, in hundredths of the salon currency"
+                  },
+                  "vatPercent": {
+                    "nullable": true,
+                    "type": "number"
+                  },
+                  "commissionBase": {
+                    "type": "string",
+                    "enum": [
+                      "gross",
+                      "net"
+                    ],
+                    "description": "The percent is counted from the price with VAT (gross) or without (net)"
+                  },
+                  "monthTopUpGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "The month reached a higher step for all its visits: the difference for its earlier days; services only, 0 = none, in hundredths of the salon currency"
+                  },
+                  "purchaseCostGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Purchase cost of the products sold, where known, in hundredths of the salon currency"
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "grossGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Rung up, after discounts, with VAT, in hundredths of the salon currency"
+                        },
+                        "vatGrosze": {
+                          "nullable": true,
+                          "description": "VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutVatGrosze": {
+                          "nullable": true,
+                          "description": "What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "commissionPercent": {
+                          "nullable": true,
+                          "description": "The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist)",
+                          "type": "number"
+                        },
+                        "commissionGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "The specialists' part, without the month's top-up, in hundredths of the salon currency"
+                        },
+                        "netGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "What stays with the salon, in hundredths of the salon currency"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "time": {
+                          "type": "string",
+                          "description": "Salon time: the start of the visit, or the hand-over of an order"
+                        },
+                        "staffName": {
+                          "nullable": true,
+                          "description": "null = without a specialist, a shop order too",
+                          "type": "string"
+                        },
+                        "methods": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "cash",
+                                  "card",
+                                  "blik",
+                                  "transfer",
+                                  "other"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "unknown",
+                                  "voucher",
+                                  "bonus"
+                                ]
+                              }
+                            ]
+                          },
+                          "description": "How it was paid; empty when there was nothing to pay"
+                        },
+                        "purchaseCostGrosze": {
+                          "nullable": true,
+                          "description": "null = not written with the sale; always null for a service",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "grossGrosze",
+                        "vatGrosze",
+                        "withoutVatGrosze",
+                        "commissionPercent",
+                        "commissionGrosze",
+                        "netGrosze",
+                        "id",
+                        "name",
+                        "quantity",
+                        "time",
+                        "staffName",
+                        "methods",
+                        "purchaseCostGrosze"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Newest first; they add up to the amounts above"
+                  }
+                },
+                "required": [
+                  "grossGrosze",
+                  "vatGrosze",
+                  "withoutVatGrosze",
+                  "commissionPercent",
+                  "commissionGrosze",
+                  "netGrosze",
+                  "vatPercent",
+                  "commissionBase",
+                  "monthTopUpGrosze",
+                  "purchaseCostGrosze",
+                  "lines"
+                ],
+                "additionalProperties": false
+              },
+              "products": {
+                "type": "object",
+                "properties": {
+                  "grossGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Rung up, after discounts, with VAT, in hundredths of the salon currency"
+                  },
+                  "vatGrosze": {
+                    "nullable": true,
+                    "description": "VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "withoutVatGrosze": {
+                    "nullable": true,
+                    "description": "What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "commissionPercent": {
+                    "nullable": true,
+                    "description": "The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist)",
+                    "type": "number"
+                  },
+                  "commissionGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "The specialists' part, without the month's top-up, in hundredths of the salon currency"
+                  },
+                  "netGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "What stays with the salon, in hundredths of the salon currency"
+                  },
+                  "vatPercent": {
+                    "nullable": true,
+                    "type": "number"
+                  },
+                  "commissionBase": {
+                    "type": "string",
+                    "enum": [
+                      "gross",
+                      "net"
+                    ],
+                    "description": "The percent is counted from the price with VAT (gross) or without (net)"
+                  },
+                  "monthTopUpGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "The month reached a higher step for all its visits: the difference for its earlier days; services only, 0 = none, in hundredths of the salon currency"
+                  },
+                  "purchaseCostGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Purchase cost of the products sold, where known, in hundredths of the salon currency"
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "grossGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Rung up, after discounts, with VAT, in hundredths of the salon currency"
+                        },
+                        "vatGrosze": {
+                          "nullable": true,
+                          "description": "VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutVatGrosze": {
+                          "nullable": true,
+                          "description": "What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet)",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "commissionPercent": {
+                          "nullable": true,
+                          "description": "The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist)",
+                          "type": "number"
+                        },
+                        "commissionGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "The specialists' part, without the month's top-up, in hundredths of the salon currency"
+                        },
+                        "netGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "What stays with the salon, in hundredths of the salon currency"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "time": {
+                          "type": "string",
+                          "description": "Salon time: the start of the visit, or the hand-over of an order"
+                        },
+                        "staffName": {
+                          "nullable": true,
+                          "description": "null = without a specialist, a shop order too",
+                          "type": "string"
+                        },
+                        "methods": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "cash",
+                                  "card",
+                                  "blik",
+                                  "transfer",
+                                  "other"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "unknown",
+                                  "voucher",
+                                  "bonus"
+                                ]
+                              }
+                            ]
+                          },
+                          "description": "How it was paid; empty when there was nothing to pay"
+                        },
+                        "purchaseCostGrosze": {
+                          "nullable": true,
+                          "description": "null = not written with the sale; always null for a service",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "grossGrosze",
+                        "vatGrosze",
+                        "withoutVatGrosze",
+                        "commissionPercent",
+                        "commissionGrosze",
+                        "netGrosze",
+                        "id",
+                        "name",
+                        "quantity",
+                        "time",
+                        "staffName",
+                        "methods",
+                        "purchaseCostGrosze"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Newest first; they add up to the amounts above"
+                  }
+                },
+                "required": [
+                  "grossGrosze",
+                  "vatGrosze",
+                  "withoutVatGrosze",
+                  "commissionPercent",
+                  "commissionGrosze",
+                  "netGrosze",
+                  "vatPercent",
+                  "commissionBase",
+                  "monthTopUpGrosze",
+                  "purchaseCostGrosze",
+                  "lines"
+                ],
+                "additionalProperties": false
+              },
+              "tipsGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Tips: wholly the specialists', outside revenue, in hundredths of the salon currency"
+              },
+              "vouchersSoldGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Gift vouchers sold that day, outside revenue, in hundredths of the salon currency"
+              },
+              "deliveryFeesGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Courier delivery collected with orders, outside revenue, in hundredths of the salon currency"
+              }
+            },
+            "required": [
+              "date",
+              "currency",
+              "vatConfigured",
+              "vatPayer",
+              "netGrosze",
+              "revenueGrosze",
+              "payments",
+              "vatGrosze",
+              "commissionGrosze",
+              "monthTopUpGrosze",
+              "purchaseCostGrosze",
+              "productsWithoutCost",
+              "services",
+              "products",
+              "tipsGrosze",
+              "vouchersSoldGrosze",
+              "deliveryFeesGrosze"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "date",
+          "currency",
+          "scope",
+          "settles",
+          "clients",
+          "services",
+          "revenueGrosze",
+          "payments",
+          "servicesGrosze",
+          "productsGrosze",
+          "commissionGrosze",
+          "staff",
+          "sale",
+          "net"
         ],
         "additionalProperties": false
       },

@@ -4909,6 +4909,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/day-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A salon-local day by specialist, with the products sold without one
+         * @description The money of day-summary and day-net, each amount exactly once. Managers get no VAT, purchase costs or net; a specialist only their own day, with "own earnings" allowed.
+         */
+        get: operations["ReportsController_dayReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/reports/vat-settings": {
         parameters: {
             query?: never;
@@ -7922,6 +7942,282 @@ export interface components {
             vouchersSoldGrosze: number;
             /** @description Courier delivery collected with orders, outside revenue, in hundredths of the salon currency */
             deliveryFeesGrosze: number;
+        };
+        DayReport: {
+            date: string;
+            currency: string;
+            /** @enum {string} */
+            scope: "location" | "own";
+            /** @description Specialists settle their day themselves */
+            settles: boolean;
+            /** @description Different people served that day; a visit without a client card counts on its own */
+            clients: number;
+            /** @description Visits that took place, paid or not */
+            services: number;
+            /** @description Services after discounts + products; no tips, vouchers sold or delivery, in hundredths of the salon currency */
+            revenueGrosze: number;
+            /** @description Only those used, most money first; they add up to the revenue */
+            payments: {
+                method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
+                /** @description Amount, in hundredths of the salon currency */
+                amountGrosze: number;
+            }[];
+            /** @description Services in the revenue, in hundredths of the salon currency */
+            servicesGrosze: number;
+            /** @description Products in the revenue, in hundredths of the salon currency */
+            productsGrosze: number;
+            /** @description The specialists' part, with the month's top-ups, in hundredths of the salon currency */
+            commissionGrosze: number;
+            staff: {
+                /** @description Services after discounts + products credited here, however they were paid, in hundredths of the salon currency */
+                revenueGrosze: number;
+                /** @description Only those used, most money first; they add up to the revenue */
+                payments: {
+                    method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
+                    /** @description Amount, in hundredths of the salon currency */
+                    amountGrosze: number;
+                }[];
+                /** @description Owners only: VAT of the revenue, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                vatGrosze: number | null;
+                /** @description Owners only: purchase cost of the products, where known, in hundredths of the salon currency */
+                purchaseCostGrosze: number | null;
+                /** @description Owners only: pieces sold without a known purchase price */
+                productsWithoutCost: number | null;
+                /** @description Owners only: what stays with the salon, in hundredths of the salon currency */
+                netGrosze: number | null;
+                id: string;
+                name: string;
+                clients: number;
+                services: number;
+                /** @description Services + products + top-up; no tips, in hundredths of the salon currency */
+                commissionGrosze: number;
+                /** @description From services, without the top-up, in hundredths of the salon currency */
+                serviceCommissionGrosze: number;
+                /** @description null = none set, or paid by steps */
+                servicePercent: number | null;
+                /**
+                 * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                 * @enum {string}
+                 */
+                serviceBase?: "net" | "mixed";
+                /** @description From products, in hundredths of the salon currency */
+                productCommissionGrosze: number;
+                productPercent: number | null;
+                /**
+                 * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
+                 * @enum {string}
+                 */
+                productBase?: "net" | "mixed";
+                /** @description The month's top-up; 0 = none that day, in hundredths of the salon currency */
+                monthTopUpGrosze: number;
+                /** @description Tips, outside the revenue, in hundredths of the salon currency */
+                tipsGrosze: number;
+                /** @description Commission + the tips still to be handed over, in hundredths of the salon currency */
+                payoutGrosze: number;
+                /** @description null = specialists do not settle, or there is nothing to settle */
+                settled: boolean | null;
+                /** @description Salon time */
+                settledAt: string | null;
+                /** @description Oldest first; the paid ones add up to the revenue */
+                rows: {
+                    id: string;
+                    /** @description The visit to open; null = there is none to open */
+                    visitId: string | null;
+                    /** @enum {string} */
+                    source: "visit" | "pickup" | "courier" | "counter";
+                    /** @description Salon time */
+                    time: string;
+                    customer: string | null;
+                    items: {
+                        name: string;
+                        quantity: number;
+                    }[];
+                    /** @description What it brought here; of an unpaid visit what is still due, in hundredths of the salon currency */
+                    amountGrosze: number;
+                    methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
+                    /** @description What the staff noted about the payment of their visit */
+                    note: string | null;
+                    /** @description false = the visit is over and not paid: it is in no amount */
+                    paid: boolean;
+                }[];
+            }[];
+            /** @description Products sold without a specialist; null = none, or a specialist asks */
+            sale: {
+                /** @description Services after discounts + products credited here, however they were paid, in hundredths of the salon currency */
+                revenueGrosze: number;
+                /** @description Only those used, most money first; they add up to the revenue */
+                payments: {
+                    method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
+                    /** @description Amount, in hundredths of the salon currency */
+                    amountGrosze: number;
+                }[];
+                /** @description Owners only: VAT of the revenue, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                vatGrosze: number | null;
+                /** @description Owners only: purchase cost of the products, where known, in hundredths of the salon currency */
+                purchaseCostGrosze: number | null;
+                /** @description Owners only: pieces sold without a known purchase price */
+                productsWithoutCost: number | null;
+                /** @description Owners only: what stays with the salon, in hundredths of the salon currency */
+                netGrosze: number | null;
+                /** @description Pieces */
+                quantity: number;
+                rows: {
+                    id: string;
+                    /** @description The visit to open; null = there is none to open */
+                    visitId: string | null;
+                    /** @enum {string} */
+                    source: "visit" | "pickup" | "courier" | "counter";
+                    /** @description Salon time */
+                    time: string;
+                    customer: string | null;
+                    items: {
+                        name: string;
+                        quantity: number;
+                    }[];
+                    /** @description What it brought here; of an unpaid visit what is still due, in hundredths of the salon currency */
+                    amountGrosze: number;
+                    methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
+                    /** @description What the staff noted about the payment of their visit */
+                    note: string | null;
+                    /** @description false = the visit is over and not paid: it is in no amount */
+                    paid: boolean;
+                }[];
+            } | null;
+            /** @description Owners only */
+            net: {
+                date: string;
+                currency: string;
+                /** @description false = the owner has not set VAT: net is without it */
+                vatConfigured: boolean;
+                /** @description On this day; null = not set */
+                vatPayer: boolean | null;
+                /** @description Revenue − VAT − commissions − top-ups − purchase cost, in hundredths of the salon currency */
+                netGrosze: number;
+                /** @description Services after discounts + products; no tips, vouchers sold or delivery, in hundredths of the salon currency */
+                revenueGrosze: number;
+                /** @description Only those used, most money first; they add up to the revenue */
+                payments: {
+                    method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
+                    /** @description Amount, in hundredths of the salon currency */
+                    amountGrosze: number;
+                }[];
+                /** @description VAT of the revenue, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                vatGrosze: number | null;
+                /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                commissionGrosze: number;
+                /** @description The month's top-up; 0 = none that day, in hundredths of the salon currency */
+                monthTopUpGrosze: number;
+                /** @description Purchase cost of the products sold, where known, in hundredths of the salon currency */
+                purchaseCostGrosze: number;
+                /** @description Pieces sold without a purchase price: their cost is not in purchaseCostGrosze */
+                productsWithoutCost: number;
+                services: {
+                    /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                    grossGrosze: number;
+                    /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    vatGrosze: number | null;
+                    /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    withoutVatGrosze: number | null;
+                    /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                    commissionPercent: number | null;
+                    /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                    commissionGrosze: number;
+                    /** @description What stays with the salon, in hundredths of the salon currency */
+                    netGrosze: number;
+                    vatPercent: number | null;
+                    /**
+                     * @description The percent is counted from the price with VAT (gross) or without (net)
+                     * @enum {string}
+                     */
+                    commissionBase: "gross" | "net";
+                    /** @description The month reached a higher step for all its visits: the difference for its earlier days; services only, 0 = none, in hundredths of the salon currency */
+                    monthTopUpGrosze: number;
+                    /** @description Purchase cost of the products sold, where known, in hundredths of the salon currency */
+                    purchaseCostGrosze: number;
+                    /** @description Newest first; they add up to the amounts above */
+                    lines: {
+                        /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                        grossGrosze: number;
+                        /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                        vatGrosze: number | null;
+                        /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                        withoutVatGrosze: number | null;
+                        /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                        commissionPercent: number | null;
+                        /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                        commissionGrosze: number;
+                        /** @description What stays with the salon, in hundredths of the salon currency */
+                        netGrosze: number;
+                        id: string;
+                        name: string;
+                        quantity: number;
+                        /** @description Salon time: the start of the visit, or the hand-over of an order */
+                        time: string;
+                        /** @description null = without a specialist, a shop order too */
+                        staffName: string | null;
+                        /** @description How it was paid; empty when there was nothing to pay */
+                        methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
+                        /** @description null = not written with the sale; always null for a service */
+                        purchaseCostGrosze: number | null;
+                    }[];
+                };
+                products: {
+                    /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                    grossGrosze: number;
+                    /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    vatGrosze: number | null;
+                    /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                    withoutVatGrosze: number | null;
+                    /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                    commissionPercent: number | null;
+                    /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                    commissionGrosze: number;
+                    /** @description What stays with the salon, in hundredths of the salon currency */
+                    netGrosze: number;
+                    vatPercent: number | null;
+                    /**
+                     * @description The percent is counted from the price with VAT (gross) or without (net)
+                     * @enum {string}
+                     */
+                    commissionBase: "gross" | "net";
+                    /** @description The month reached a higher step for all its visits: the difference for its earlier days; services only, 0 = none, in hundredths of the salon currency */
+                    monthTopUpGrosze: number;
+                    /** @description Purchase cost of the products sold, where known, in hundredths of the salon currency */
+                    purchaseCostGrosze: number;
+                    /** @description Newest first; they add up to the amounts above */
+                    lines: {
+                        /** @description Rung up, after discounts, with VAT, in hundredths of the salon currency */
+                        grossGrosze: number;
+                        /** @description VAT in it, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                        vatGrosze: number | null;
+                        /** @description What is left without VAT, in hundredths of the salon currency; null = no VAT to show (not a payer, or not set yet) */
+                        withoutVatGrosze: number | null;
+                        /** @description The specialist's percent; null when no single percent gives the amount (none set, several specialists or steps, sold without a specialist) */
+                        commissionPercent: number | null;
+                        /** @description The specialists' part, without the month's top-up, in hundredths of the salon currency */
+                        commissionGrosze: number;
+                        /** @description What stays with the salon, in hundredths of the salon currency */
+                        netGrosze: number;
+                        id: string;
+                        name: string;
+                        quantity: number;
+                        /** @description Salon time: the start of the visit, or the hand-over of an order */
+                        time: string;
+                        /** @description null = without a specialist, a shop order too */
+                        staffName: string | null;
+                        /** @description How it was paid; empty when there was nothing to pay */
+                        methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
+                        /** @description null = not written with the sale; always null for a service */
+                        purchaseCostGrosze: number | null;
+                    }[];
+                };
+                /** @description Tips: wholly the specialists', outside revenue, in hundredths of the salon currency */
+                tipsGrosze: number;
+                /** @description Gift vouchers sold that day, outside revenue, in hundredths of the salon currency */
+                vouchersSoldGrosze: number;
+                /** @description Courier delivery collected with orders, outside revenue, in hundredths of the salon currency */
+                deliveryFeesGrosze: number;
+            } | null;
         };
         DaySettlement: {
             date: string;
@@ -21409,6 +21705,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DayNet"];
+                };
+            };
+        };
+    };
+    ReportsController_dayReport: {
+        parameters: {
+            query: {
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayReport"];
                 };
             };
         };

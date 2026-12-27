@@ -333,6 +333,7 @@ function urlFor(route: Route, ids: Ids): string {
     path.endsWith('/reports/settlement') ||
     path.endsWith('/reports/day-summary') ||
     path.endsWith('/reports/day-net') ||
+    path.endsWith('/reports/day-report') ||
     path.endsWith('/till-check')
   )
     return `${path}?date=${DATE}`;

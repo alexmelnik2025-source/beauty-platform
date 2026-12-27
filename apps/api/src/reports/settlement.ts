@@ -302,7 +302,8 @@ export async function readShifts(
     notes,
     staff: [...staff.values()],
   };
-  return { day: result, ends };
+  const settledAt = new Map(shifts.map((shift) => [shift.staffId, shift.settledAt]));
+  return { day: result, ends, settledAt };
 }
 
 export async function finishShift(
