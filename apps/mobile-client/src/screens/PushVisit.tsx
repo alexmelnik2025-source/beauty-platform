@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react';
-import { View } from 'react-native';
+import { ScrollView } from 'react-native';
 import { ApiError, type ClientAppointment } from '../api';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { errorText } from '../errors';
@@ -15,6 +15,7 @@ export function PushVisit(props: Props) {
 function VisitRequest({ id, ...props }: Props) {
   const { api, t, onSessionEnded } = props;
   const sessionEnded = useEffectEvent(onSessionEnded);
+  const leaving = useRef(false);
   const request = useRef<AbortController | null>(null);
   const [visit, setVisit] = useState<{ api: Props['api']; data: ClientAppointment }>();
   const [error, setError] = useState<{ cause: unknown }>();
@@ -43,11 +44,13 @@ function VisitRequest({ id, ...props }: Props) {
   }, [api, id, attempt]);
   if (visit?.api === api && api.signedIn) return <VisitScreen {...props} visit={visit.data} />;
   return (
-    <View style={{ padding: 20, gap: 12 }}>
+    <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>
       <Button
         kind="link"
         label={t.visit.back}
         onPress={() => {
+          if (leaving.current) return;
+          leaving.current = true;
           request.current?.abort();
           props.onBack();
         }}
@@ -68,6 +71,6 @@ function VisitRequest({ id, ...props }: Props) {
       ) : (
         <LoadingCards label={t.loading} />
       )}
-    </View>
+    </ScrollView>
   );
 }
