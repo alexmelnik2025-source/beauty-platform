@@ -3586,6 +3586,10 @@ data-salon=… data-lang=…>` на языке салона, как в каби�
   `staff[]` — `commissionPercent` и `commissionGrosze` = выручка оплаченных визитов (после скидок) × процент,
   без napiwków; специалист с «viewOwnEarnings» видит только свою строку. Тест `reports.spec.ts`, изоляция —
   `isolation.spec.ts`.
+- Один процент сразу нескольким: `PATCH …/reports/commissions` `{ rule, staff: [{ staffId, before }] }` — только
+  владелец, одной транзакцией (всем или никому), у каждого своя запись в журнал. `before` — правило, которое видел
+  владелец; если оно уже другое — 409 `COMMISSION_CHANGED`. В приложении — «Кому ещё поставить» в окне процента
+  (`screens/TeamRates.tsx`). Тесты `shared-commission-rule.spec.ts`, e2e `app-share-rates.spec.ts`.
 - Кабинет (374): в «Raporty» после «Specjaliści» — раздел «Prowizje: <сумма>» (таблица: выручка, процент, сумма) и
   «Ustaw prowizje» (поле процента у каждого специалиста; после «Zapisz» отчёт перечитывается). Компонент
   `app/[locale]/app/reports/Commissions.tsx`. e2e `reports.spec.ts` (скриншот 374).

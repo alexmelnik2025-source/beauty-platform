@@ -5074,7 +5074,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Give several specialists the same commission rule, all or nobody
+         * @description Owners only. `rule` is one fixed percent of services, steps by monthly revenue, or the percent of products sold; the other percent stays as it is. Each specialist gets it as if it was set for them alone: same start, history and audit entry. `before` is the rule shown to the owner: when it is no longer the current one, 409 COMMISSION_CHANGED and nothing is saved. A specialist who already has the rule is left alone, so a repeated request is safe. Active specialists of this location only (404 for others, 409 STAFF_INACTIVE for an archived one). Answers the whole team's rates.
+         */
+        patch: operations["ReportsController_shareRule"];
         trace?: never;
     };
     "/v1/organizations/{orgId}/locations/{locationId}/reports/commissions/{staffId}": {
@@ -11641,6 +11645,30 @@ export interface components {
                 productId: string;
                 expectedQuantity: number | null;
                 currentQuantity: number | null;
+            }[];
+        };
+        TeamRates: {
+            /** @description Every specialist of the location, in the salon's order */
+            staff: {
+                staffId: string;
+                displayName: string;
+                /** @description false = does not take clients (still listed) */
+                active: boolean;
+                /** @description 0–100 in steps of 0.1; null = not set (no commission in the report) */
+                commissionPercent: number | null;
+                /** @description Owner 08.12.2026: % of the products sold at their visits, 0–100 in steps of 0.1; 0 = none */
+                productCommissionPercent: number;
+                /** @description Steps by monthly revenue; left out for one fixed percent */
+                ratePlan?: {
+                    /** @description true = the reached percent pays the whole month, false = only the excess */
+                    wholeMonth: boolean;
+                    steps: {
+                        fromGrosze: number;
+                        percent: number;
+                    }[];
+                };
+                /** @description Paid services of this month, with steps only, in hundredths of the salon currency */
+                monthServicesGrosze?: number;
             }[];
         };
         TillCheck: {
@@ -21411,6 +21439,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffCommissions"];
+                };
+            };
+        };
+    };
+    ReportsController_shareRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    rule: {
+                        commissionPercent: number;
+                    } | {
+                        ratePlan: {
+                            wholeMonth: boolean;
+                            steps: {
+                                fromGrosze: number;
+                                percent: number;
+                            }[];
+                        };
+                    };
+                    staff: {
+                        /** Format: uuid */
+                        staffId: string;
+                        before: {
+                            commissionPercent: number | null;
+                        } | {
+                            ratePlan: {
+                                wholeMonth: boolean;
+                                steps: {
+                                    fromGrosze: number;
+                                    percent: number;
+                                }[];
+                            };
+                        };
+                    }[];
+                } | {
+                    rule: {
+                        productCommissionPercent: number;
+                    };
+                    staff: {
+                        /** Format: uuid */
+                        staffId: string;
+                        before: {
+                            productCommissionPercent: number;
+                        };
+                    }[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRates"];
                 };
             };
         };

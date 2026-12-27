@@ -104,8 +104,9 @@ test('flags only products changed between check and save and keeps counts', asyn
   const staff = await (
     await post(base + '/staff', { displayName: 'Ilian', serviceIds: [service.id] })
   ).json();
-  const yesterday = new Date(Date.now() - 86400000);
-  yesterday.setUTCHours(12, 0, 0, 0);
+  // The salon's yesterday: after midnight in Warsaw the UTC date is still a day behind.
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(new Date());
+  const yesterday = new Date(Date.parse(today + 'T12:00:00Z') - 86400000);
   const visit = await (
     await post(base + '/appointments', {
       staffId: staff.id,

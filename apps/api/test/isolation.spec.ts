@@ -170,6 +170,11 @@ function validBody(route: Route): object {
     return { date: DATE, staffId: currentIds?.staffId, snapshot: '0'.repeat(64) };
   if (p.endsWith('/reports/till-close')) return { date: DATE, countedCashGrosze: 1000 };
   if (p.endsWith('/reports/vat-settings')) return { vatPayer: false };
+  if (p.endsWith('/reports/commissions'))
+    return {
+      rule: { commissionPercent: 99 },
+      staff: [{ staffId: currentIds?.staffId, before: { commissionPercent: null } }],
+    };
   if (p.endsWith('/reports/commissions/:staffId')) return { commissionPercent: 99 };
   if (p.endsWith('/appointments/:appointmentId/picks'))
     return { marketOfferIds: [currentIds?.marketOfferId] };

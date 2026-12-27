@@ -1,6 +1,7 @@
 import { readRates } from '../rateStepsApi';
 import { TeamRates } from './TeamRates';
-import { rateSummary } from '../commissions';
+import { forPeople, rateSummary } from '../commissions';
+import { rateStepWords } from './rateStepWords';
 import { withNetworkTimeout } from './HistoryScreen';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { chipStyles } from './chipStyles';
@@ -462,6 +463,11 @@ export function TeamScreen(props: {
               person={person}
               hasPlans={!!rates.data?.staff.some((s) => s.ratePlan)}
               onSaved={rates.setData}
+              team={rates.data?.staff}
+              onShared={(count) => {
+                back();
+                setInfo('✓ ' + forPeople(rateStepWords[props.locale].done, count, props.locale));
+              }}
             />
           )}
           <Card>
@@ -725,7 +731,14 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 15 },
   ok: { color: colors.success, fontSize: 15 },
   waiting: { color: colors.accent, fontSize: 15, fontWeight: '600' },
-  info: { color: colors.success, fontSize: 15 },
+  info: {
+    color: colors.success,
+    backgroundColor: colors.successSoft,
+    borderRadius: 14,
+    padding: 14,
+    fontSize: 16,
+    fontWeight: '600',
+  },
   chip: {
     ...chipStyles.button,
     borderWidth: 1,

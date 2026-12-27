@@ -10,7 +10,7 @@ import { Card, colors, Pressable } from '../ui';
 import { rateStepWords } from './rateStepWords';
 
 type Display = { locale: Locale; currency: string };
-function money(amount: number, { locale, currency }: Display) {
+export function money(amount: number, { locale, currency }: Display) {
   return (
     new Intl.NumberFormat(moneyLocale(currency, locale), amountDigits(amount)).format(
       amount / 100,
@@ -67,6 +67,9 @@ export function RateSteps(
     update: (rows: StepDraft[]) => void;
     whole: boolean;
     choose: (whole: boolean) => void;
+    /** Both ways to count are shown; otherwise one row with the chosen one. */
+    choosing: boolean;
+    openChoice: () => void;
     steps?: RatePlan['steps'];
     busy: boolean;
     error?: { index: number; field: 'from' | 'percent'; message: string };
@@ -138,8 +141,22 @@ export function RateSteps(
       >
         <Text style={s.bold}>{w.add}</Text>
       </Pressable>
-      <Text style={s.bold}>{w.method}</Text>
-      {[true, false].map((all) => (
+      {props.choosing ? (
+        <Text style={s.bold}>{w.method}</Text>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={w.method + ' ' + (whole ? w.wholeShort : w.excessShort)}
+          accessibilityState={{ expanded: false, disabled: busy }}
+          disabled={busy}
+          style={s.method}
+          onPress={props.openChoice}
+        >
+          <Text style={s.bold}>{w.method}</Text>
+          <Text style={s.chosen}>{whole ? w.wholeShort : w.excessShort} ›</Text>
+        </Pressable>
+      )}
+      {(props.choosing ? [true, false] : []).map((all) => (
         <Pressable
           key={String(all)}
           accessibilityRole="radio"
@@ -205,6 +222,16 @@ const s = StyleSheet.create({
     borderColor: colors.line,
     paddingBottom: 8,
   },
+  method: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: 10,
+    borderBottomWidth: 1,
+    borderColor: colors.line,
+  },
+  chosen: { fontSize: 15, color: colors.muted, flexShrink: 1 },
   choice: {
     flexDirection: 'row',
     alignItems: 'center',

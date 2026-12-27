@@ -16,7 +16,6 @@ const ShiftVisits = memo(function ShiftVisits({
 }) {
   return (
     <>
-      {' '}
       {schedule?.map((v, i) => (
         <ShiftVisit key={i} time={v.time} customer={v.customer || walkIn} />
       ))}
