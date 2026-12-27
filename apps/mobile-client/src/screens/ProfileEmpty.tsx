@@ -1,3 +1,4 @@
+import { useSingleTap } from './profile/useSingleTap';
 import { wrapText } from './profile/text';
 import { memo, createContext, useContext } from 'react';
 import { Text } from 'react-native';
@@ -13,6 +14,7 @@ export const ProfileEmpty = memo(function ProfileEmpty({
   action: string;
 }) {
   const openCatalog = useContext(ProfileCatalogContext);
+  const open = useSingleTap(() => openCatalog?.());
   return (
     <>
       <Text
@@ -28,7 +30,7 @@ export const ProfileEmpty = memo(function ProfileEmpty({
       >
         {message}
       </Text>
-      {openCatalog && <Button kind="secondary" label={action} onPress={() => openCatalog()} />}
+      {openCatalog && <Button kind="secondary" label={action} onPress={open} />}
     </>
   );
 });

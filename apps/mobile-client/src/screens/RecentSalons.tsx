@@ -1,3 +1,4 @@
+import { useSingleTap } from './profile/useSingleTap';
 import { useLargeText } from './useLargeText';
 import { memo } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -18,6 +19,7 @@ export const RecentSalons = memo(function RecentSalons(props: {
   const { t } = props;
   const { width, fontScale } = useWindowDimensions();
   const large = useLargeText();
+  const clear = useSingleTap(props.onClear);
   if (props.recent.length === 0) return null;
   return (
     <View role="group" aria-label={t.catalog.recent} style={styles.recent}>
@@ -28,10 +30,18 @@ export const RecentSalons = memo(function RecentSalons(props: {
         style={width <= 390 || fontScale >= 1.3 || large ? styles.recentColumn : styles.recentRow}
       >
         {props.recent.map((salon) => (
-          <RecentLink key={salon.slug} slug={salon.slug} name={salon.name} onOpen={props.onOpen} />
+          <RecentLink
+            key={salon.slug}
+            slug={salon.slug}
+            name={salon.name}
+            namesake={props.recent.some(
+              (other) => other.slug !== salon.slug && other.name === salon.name,
+            )}
+            onOpen={props.onOpen}
+          />
         ))}
       </View>
-      <Button kind="link" label={t.catalog.recentClear} onPress={props.onClear} />
+      <Button kind="link" label={t.catalog.recentClear} onPress={clear} />
     </View>
   );
 });
@@ -39,13 +49,21 @@ export const RecentSalons = memo(function RecentSalons(props: {
 const RecentLink = memo(function RecentLink({
   slug,
   name,
+  namesake,
   onOpen,
 }: RecentSalon & {
+  namesake: boolean;
   onOpen: (salon: RecentSalon) => void;
 }) {
+  const open = useSingleTap(() => onOpen({ slug, name }));
   return (
     <View style={styles.salon}>
-      <Button kind="link" label={name} onPress={() => onOpen({ slug, name })} />
+      <Button
+        kind="link"
+        label={name}
+        a11yLabel={namesake ? `${name}, ${slug}` : name}
+        onPress={open}
+      />
     </View>
   );
 });
