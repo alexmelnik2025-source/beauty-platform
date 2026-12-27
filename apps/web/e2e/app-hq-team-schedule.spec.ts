@@ -56,7 +56,12 @@ test('the owner can validate special hours and retry leave after a lost response
     expect(route.request().method()).toBe('POST');
     posts++;
     const body = route.request().postDataJSON();
-    expect(body).toEqual({ start: '2026-03-29T00:00', end: '2026-03-31T00:00', note: 'Urlop' });
+    expect(body).toEqual({
+      start: '2026-03-29T00:00',
+      end: '2026-03-31T00:00',
+      note: 'Urlop',
+      checkAppointments: true,
+    });
     saved.push({
       ...body,
       id: 'leave',

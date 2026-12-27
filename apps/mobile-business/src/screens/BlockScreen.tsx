@@ -24,6 +24,7 @@ import { addDays, dayTitle, timeIn, todayIn } from '../day';
 import { unconfirmedWrite, writeErrorText } from '../guard';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
+import { VisitsInTheWay } from '../VisitsInTheWay';
 import { timeOffStatus } from '../hours';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
@@ -760,28 +761,15 @@ export function BlockScreen(props: {
         </View>
       </FormSection>
       {visits && (
-        <Modal visible transparent animationType="slide" onRequestClose={() => setVisits(null)}>
-          <View style={styles.overlay}>
-            <View style={styles.sheet} role="alertdialog" aria-label={b.visitsTitle}>
-              <Text accessibilityRole="header" style={styles.dialogTitle}>
-                {b.visitsTitle}
-              </Text>
-              <Text style={styles.dialogText}>
-                {visits.count
-                  ? fill(b.visitsText, { count: String(visits.count) })
-                  : b.visitsTextUnknown}
-              </Text>
-              <Button
-                label={b.blockAnyway}
-                onPress={() => {
-                  setVisits(null);
-                  void save(true);
-                }}
-              />
-              <Button kind="secondary" label={b.goBack} onPress={() => setVisits(null)} />
-            </View>
-          </View>
-        </Modal>
+        <VisitsInTheWay
+          t={t}
+          count={visits.count}
+          onBlock={() => {
+            setVisits(null);
+            void save(true);
+          }}
+          onBack={() => setVisits(null)}
+        />
       )}
       {edit &&
         (confirmRemove ? (
@@ -822,8 +810,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
   },
-  dialogTitle: { fontSize: 20, fontWeight: '700', color: colors.ink },
-  dialogText: { fontSize: 16, lineHeight: 22, color: colors.ink },
   choice: {
     maxWidth: '100%',
     minHeight: 48,

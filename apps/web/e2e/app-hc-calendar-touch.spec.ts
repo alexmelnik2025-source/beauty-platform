@@ -158,9 +158,9 @@ for (const locale of ['pl', 'en'] as const)
           // A new block version replaces the handle. Wait for the saved card, not its drag preview.
           await expect(button(t.blocks.title + ' 09:20–10:30')).toContainText('09:20 ·');
           await slide(page, handle, 6, 12, width === 320);
-          await expect(page.getByText(t.blocks.inTheWay, { exact: true })).toBeVisible();
+          await expect(page.getByText(t.blocks.visitsTextUnknown, { exact: true })).toBeVisible();
           expect(writes[2]).toMatchObject({ version: 2, end: date + 'T10:40:00+01:00' });
-          await button(t.visit.close).click();
+          await button(t.blocks.goBack).click();
           await expect(button(t.blocks.title + ' 09:20–10:30')).toBeVisible();
           await button(t.week.open).click();
           await expect(

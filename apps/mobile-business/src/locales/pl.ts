@@ -799,7 +799,6 @@ export const pl = {
     yes: 'Tak, odblokuj',
     no: 'Nie',
     badRange: '„Do” musi być później niż „Od”.',
-    inTheWay: 'W tym czasie są już wizyty. Przenieś je albo wybierz inny czas.',
     visitsTitle: 'Tu są już wizyty',
     visitsText: 'W tym czasie są umówione wizyty: {count}. Zostaną w kalendarzu bez zmian.',
     visitsTextUnknown: 'W tym czasie są umówione wizyty. Zostaną w kalendarzu bez zmian.',

@@ -29,7 +29,11 @@ export function salonStep(value: number | undefined) {
 export function overlaps(a: Span, b: Span) {
   return a.start < b.end && b.start < a.end;
 }
-/** Check the destination interval including the cleanup time following the visit. */
+/**
+ * Check the destination interval including the cleanup time following the visit. As on the server,
+ * a block may already lie over the visit: only the time that the change adds must be free of
+ * blocks. A shorter visit adds nothing, a visit at another time or specialist adds all of it.
+ */
 export function visitConflicts(
   calendar: Calendar,
   visit: Calendar['appointments'][number],
@@ -40,8 +44,17 @@ export function visitConflicts(
   const end = Date.parse(newEnd);
   const buffer = Math.max(0, Date.parse(visit.blockedUntil ?? visit.end) - Date.parse(visit.end));
   const occupied = { start: Date.parse(newStart), end: end + buffer };
-  const conflicts = (start: string, until: string) =>
-    overlaps(occupied, { start: Date.parse(start), end: Date.parse(until) });
+  const conflicts = (start: string, until: string, taken = occupied) =>
+    overlaps(taken, { start: Date.parse(start), end: Date.parse(until) });
+  const from = Date.parse(visit.start);
+  const until = Date.parse(visit.end);
+  let added = [occupied];
+  if (staffId === visit.staff?.id && occupied.start <= from && end >= until)
+    added = [
+      ...(occupied.start < from ? [{ start: occupied.start, end: from }] : []),
+      ...(end > until ? [{ start: until, end: occupied.end }] : []),
+    ];
+  else if (staffId === visit.staff?.id && occupied.start >= from && end <= until) added = [];
   return (
     calendar.appointments.some(
       (other) =>
@@ -54,7 +67,7 @@ export function visitConflicts(
       (block) =>
         !block.deleted &&
         (!block.staffId || block.staffId === staffId) &&
-        conflicts(block.start, block.end),
+        added.some((taken) => conflicts(block.start, block.end, taken)),
     ) ||
     calendar.timeOff?.some((off) => off.staffId === staffId && conflicts(off.start, off.end)) ||
     false
@@ -295,7 +308,14 @@ export function updateCalendarBlock(
   org: string,
   location: string,
   block: TimeBlock,
-  changes: { start?: string; end?: string; staffId?: string | null; reason?: string | null },
+  changes: {
+    start?: string;
+    end?: string;
+    staffId?: string | null;
+    reason?: string | null;
+    /** Cover visits after the warning; without it: 409 APPOINTMENTS_IN_THE_WAY. */
+    allowAppointments?: boolean;
+  },
 ) {
   const path = [org, location, block.id].map(encodeURIComponent);
   return api['authed']<TimeBlock>(

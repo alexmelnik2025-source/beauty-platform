@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+import { openBusinessMenu } from './mobile-app';
+import { pickLastDay, saveDates } from './schedule-form';
 
 /** Owner 26.12.2026: blocked time may lie over visits, after a warning. */
 
@@ -203,5 +205,43 @@ test.describe('requests', () => {
     await expect(page.getByText(t.touch.saved, { exact: true })).toBeVisible();
     const range = { start: date + 'T00:00', end: '2027-01-05T00:00' };
     expect(sent).toEqual([{ ...range, checkAppointments: true }, range]);
+  });
+
+  test('days off from the schedule warn too and keep the form', async ({ page }) => {
+    await open(page);
+    await page.route(base + '/staff', (r) =>
+      r.fulfill({ json: [{ id: 'staff', displayName: 'Anna', active: true, sortOrder: 0 }] }),
+    );
+    await page.route(base + '/staff/staff/working-hours', (r) =>
+      r.fulfill({ json: { timezone: 'Europe/Warsaw', weekly: [], overrides: [] } }),
+    );
+    const sent: Record<string, unknown>[] = [];
+    await page.route(base + '/staff/staff/time-off', (r) => {
+      if (r.request().method() === 'GET') return r.fulfill({ json: [] });
+      const body = r.request().postDataJSON();
+      sent.push(body);
+      return body.checkAppointments
+        ? r.fulfill(refusal(2))
+        : r.fulfill({ status: 201, json: { ...body, id: 'off' } });
+    });
+    await page.goto(url());
+    await openBusinessMenu(page, t.businessMenu.teamAndHours);
+    await button(page, t.schedule.teamOpen).click();
+    await button(page, 'Anna').click();
+    await button(page, t.schedule.absence).click();
+    await pickLastDay(page);
+    const note = page.getByRole('textbox', { name: t.schedule.note, exact: true });
+    await note.fill('Urlop');
+    await saveDates(page).click();
+    const text = page.getByText(fill(b.visitsText, { count: '2' }), { exact: true });
+    await expect(text).toBeVisible();
+    await button(page, b.goBack).click();
+    await expect(text).toHaveCount(0);
+    await expect(note).toHaveValue('Urlop');
+    await saveDates(page).click();
+    await button(page, b.blockAnyway).click();
+    await expect(page.getByText(t.schedule.added, { exact: true })).toBeVisible();
+    expect(sent.map((body) => body.checkAppointments)).toEqual([true, true, undefined]);
+    expect({ ...sent[2], checkAppointments: true }).toEqual(sent[1]);
   });
 });

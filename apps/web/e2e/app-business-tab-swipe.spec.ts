@@ -20,20 +20,29 @@ async function middle(control: Locator) {
 
 async function drag(touch: CDPSession, dx: number, y: number) {
   const x = dx < 0 ? 260 : 40;
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  // Native scrolling measures the speed: a busy machine must not turn a swipe into a slow drag.
+  const start = Date.now() / 1000;
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    timestamp: start,
+    touchPoints: [{ x, y }],
+  });
   for (let i = 1; i <= 6; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 16));
     await touch.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
+      timestamp: start + i * 0.016,
       touchPoints: [{ x: x + (dx * i) / 6, y }],
     });
   }
+  return start + 6.5 * 0.016;
 }
-async function release(touch: CDPSession) {
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+async function release(touch: CDPSession, timestamp?: number) {
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', timestamp, touchPoints: [] });
 }
 async function swipe(touch: CDPSession, dx: number, y = 410) {
-  await drag(touch, dx, y);
-  await release(touch);
+  const end = await drag(touch, dx, y);
+  await release(touch, end);
 }
 
 async function open(page: Page) {

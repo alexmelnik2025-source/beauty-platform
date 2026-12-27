@@ -58,6 +58,7 @@ import { gridScale } from './calendarLoad';
 import { gridEditCancelled } from './calendarGridWords';
 import { calendarVisit } from './calendarVisit';
 import { Button, colors, ErrorText, Pressable } from './ui';
+import { VisitsInTheWay } from './VisitsInTheWay';
 import { CalendarColumnHeader, type useColumnHeaders } from './CalendarColumnHeader';
 import { CalendarNow, HourScale, NowLine } from './CalendarNowLine';
 import type { SalonChoice } from './screens/SalonsScreen';
@@ -398,6 +399,10 @@ function StaffGrid(
   const slot = props.slot?.staffId === person.id ? props.slot : null;
   const [failure, setFailure] = useState<{ at: number; message: string } | null>(null);
   const [pending, setPending] = useState(false);
+  /** Visits under the new place of a block. The block waits there for the answer. */
+  const [covered, setCovered] = useState<{ count?: number; block: () => void } | null>(null);
+  // Repeating exactly the agreed change after a lost answer does not ask again.
+  const agreed = useRef('');
   const writing = useRef(false);
   const selection = (span: Span): CalendarSelection => ({
     ...span,
@@ -508,6 +513,7 @@ function StaffGrid(
     resize: boolean,
     staffId: string,
     destination: GridItem[],
+    anyway = false,
   ) {
     const fail = (message: string) => setFailure({ at: item.start, message });
     const range = gridEditRange(
@@ -523,8 +529,13 @@ function StaffGrid(
     }
     const conflict = item.visit
       ? visitConflicts(calendar, item.visit, range.end, range.start, staffId)
-      : destination.some(
-          (other) => other.id !== item.id && other.id !== item.id + BUFFER && overlaps(next, other),
+      : // The server counts the visits in the way, and the person decides.
+        destination.some(
+          (other) =>
+            other.id !== item.id &&
+            !other.visit &&
+            !other.id.endsWith(BUFFER) &&
+            overlaps(next, other),
         );
     if (conflict) {
       fail(t.touch.overlap);
@@ -534,15 +545,15 @@ function StaffGrid(
     setPending(true);
     props.lift({ ...next, item, staffId, resize, saving: true });
     let saved = false;
+    const change = JSON.stringify([item.id, item.block?.version, range, staffId]);
+    if (anyway) agreed.current = change;
     try {
       if (item.block) {
-        const block = await updateCalendarBlock(
-          api,
-          salon.orgId,
-          salon.locationId,
-          item.block,
-          resize ? { end: range.end } : staffId === person.id ? range : { ...range, staffId },
-        );
+        const block = await updateCalendarBlock(api, salon.orgId, salon.locationId, item.block, {
+          ...(resize ? { end: range.end } : range),
+          ...(staffId === person.id ? {} : { staffId }),
+          ...(agreed.current === change ? { allowAppointments: true } : {}),
+        });
         props.saveBlock(block);
       } else if (item.visit) {
         const { start, end, blockedUntil, staff, time, durationMinutes, version } =
@@ -570,15 +581,16 @@ function StaffGrid(
       await props.refresh();
       props.lift(null);
     } catch (e) {
+      if (item.block && e instanceof ApiError && e.code === 'APPOINTMENTS_IN_THE_WAY') {
+        setCovered({
+          count: e.affectedCount,
+          block: () => void save(item, next, resize, staffId, destination, true),
+        });
+        return;
+      }
       props.lift(null);
       const problem = createProblem(e);
-      fail(
-        e instanceof ApiError && e.code === 'APPOINTMENTS_IN_THE_WAY'
-          ? t.blocks.inTheWay
-          : problem === 'other'
-            ? errorText(e, t) || t.error.network
-            : t.newVisit.problem[problem],
-      );
+      fail(problem === 'other' ? errorText(e, t) || t.error.network : t.newVisit.problem[problem]);
       if (!saved) await props.refresh().catch(() => undefined);
     } finally {
       writing.current = false;
@@ -871,6 +883,20 @@ function StaffGrid(
             />
           </View>
         </Modal>
+      )}
+      {covered && (
+        <VisitsInTheWay
+          t={t}
+          count={covered.count}
+          onBlock={() => {
+            setCovered(null);
+            covered.block();
+          }}
+          onBack={() => {
+            setCovered(null);
+            props.lift(null);
+          }}
+        />
       )}
       {failure && !slot?.menu && (
         <View style={[styles.popup, { top: (failure.at - begin) * scale }]}>

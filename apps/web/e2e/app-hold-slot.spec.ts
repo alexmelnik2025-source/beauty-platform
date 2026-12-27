@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { DICTIONARIES } from '../../mobile-business/src/i18n';
+import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 
 const url = useAuditPreview();
@@ -9,7 +9,12 @@ const HOUR = 72;
 const at = (time: string) => `${date}T${time}:00+01:00`;
 
 type Visit = [staff: number, start: string, end: string, client: string];
-async function session(page: Page, visits: Visit[], blocks: Record<string, unknown>[] = []) {
+async function session(
+  page: Page,
+  visits: Visit[],
+  blocks: Record<string, unknown>[] = [],
+  timeOff: object[] = [],
+) {
   await installAuditSession(page, 'owner');
   await page.clock.setFixedTime(new Date(date + 'T08:20:00Z'));
   const staff = ['Alexandr', 'Ilian', 'Ilya', 'Nazar'].map((displayName, i) => ({
@@ -29,7 +34,7 @@ async function session(page: Page, visits: Visit[], blocks: Record<string, unkno
         to: date,
         location: { timezone: 'Europe/Warsaw', slotStepMinutes: 15 },
         staff,
-        timeOff: [],
+        timeOff,
         blocks,
         appointments: visits.map(([person, start, end, name], i) => ({
           id: 'v' + i,
@@ -293,4 +298,173 @@ test('blocked time and the visit under it stand side by side', async ({ page }) 
   );
   await block.tap({ position: { x: 15, y: 60 } });
   await expect(button(page, t.touch.end + ' · 18:00')).toBeVisible();
+});
+
+test('a day off and a block of the whole salon leave the visits visible and open', async ({
+  page,
+}) => {
+  await session(
+    page,
+    [
+      [0, '12:00', '13:00', 'Анна'],
+      [1, '12:00', '12:45', 'Роберт'],
+    ],
+    [{ id: 'all', staffId: null, date, version: 1, start: at('11:30'), end: at('14:00') }],
+    [{ id: 'off', staffId: 's1', start: at('10:00'), end: at('19:00') }],
+  );
+  const opened: string[] = [];
+  await page.route('**' + auditBase + '/appointments/v*', (r) => {
+    opened.push(new URL(r.request().url()).pathname.split('/').pop()!);
+    return r.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND' } } });
+  });
+  // The day off, the block and the visit share the column of the second specialist.
+  const visit = page.getByTestId('calendar-column-s1').getByTestId('calendar-visit-v1');
+  await visit.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const lane = (await page.getByTestId('calendar-column-s1').boundingBox())!;
+  const box = (await visit.boundingBox())!;
+  expect(box.x).toBeCloseTo(lane.x + (lane.width * 2) / 3, 0);
+  expect(box.width).toBeCloseTo(lane.width / 3, 0);
+  // Nothing lies over any part of the card.
+  expect(
+    await visit.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return [0.1, 0.5, 0.9].every((k) =>
+        el.contains(document.elementFromPoint(r.x + r.width * k, r.y + r.height * k)),
+      );
+    }),
+  ).toBe(true);
+  await visit.tap({ position: { x: 10, y: 12 } });
+  await expect.poll(() => opened).toContain('v1');
+});
+
+test.describe('a block pulled over visits', () => {
+  const block = {
+    id: 'block',
+    staffId: 's0',
+    date,
+    reason: 'Обед',
+    version: 4,
+    start: at('13:00'),
+    end: at('14:00'),
+  };
+  const visits: Visit[] = [
+    [0, '14:30', '15:30', 'Анна'],
+    [1, '13:00', '14:00', 'Роберт'],
+  ];
+  const b = t.blocks;
+  const card = (page: Page, person: number) =>
+    page
+      .getByTestId('calendar-column-s' + person)
+      .getByRole('button', { name: /^Блокировка|Обед/ });
+
+  /** Refuses without the flag. `lost`: the first allowed change gets no answer. */
+  async function server(page: Page, rows: (typeof block)[], lost = false) {
+    const sent: Record<string, unknown>[] = [];
+    await page.route('**' + auditBase + '/time-blocks/block', (r) => {
+      const body = r.request().postDataJSON();
+      sent.push(body);
+      if (!body.allowAppointments)
+        return r.fulfill({
+          status: 409,
+          json: { affectedCount: 1, error: { code: 'APPOINTMENTS_IN_THE_WAY' } },
+        });
+      if (lost && sent.length === 2) return r.abort();
+      const { allowAppointments: _, ...changes } = body;
+      rows[0] = { ...rows[0]!, ...changes, version: 5 };
+      return r.fulfill({ json: rows[0] });
+    });
+    return sent;
+  }
+  async function pull(page: Page, name: RegExp, dy: number, columns = 0) {
+    const control = page.getByTestId('calendar-column-s0').getByRole('button', { name });
+    await control.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const box = (await control.boundingBox())!;
+    const width = (await page.getByTestId('calendar-column-s0').boundingBox())!.width;
+    const x = box.x + 20;
+    const y = box.y + 5;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + columns * width, y + (dy * HOUR) / 60, { steps: 6 });
+    await page.mouse.up();
+  }
+  const resize = new RegExp('^' + t.touch.resize + ' · Обед');
+  const text = (page: Page) => page.getByText(fill(b.visitsText, { count: '1' }), { exact: true });
+
+  test('resizing asks, goes back to the old length and covers after a yes', async ({ page }) => {
+    const rows = [{ ...block }];
+    await session(page, visits, rows);
+    const sent = await server(page, rows);
+    const column = page.getByTestId('calendar-column-s0');
+    await pull(page, resize, 90);
+    await expect(page.getByText(b.visitsTitle, { exact: true })).toBeVisible();
+    await expect(text(page)).toBeVisible();
+    await button(page, b.goBack).click();
+    await expect(text(page)).toHaveCount(0);
+    await expect(column.getByRole('button', { name: /13:00–14:00$/ }).first()).toBeVisible();
+    await expect(column.getByRole('button', { name: /13:00–15:30/ })).toHaveCount(0);
+    expect(rows[0]!.version).toBe(4);
+
+    await pull(page, resize, 90);
+    await button(page, b.blockAnyway).click();
+    await expect(column.getByRole('button', { name: /13:00–15:30/ })).toBeVisible();
+    const change = { version: 4, end: at('15:30') };
+    expect(sent).toEqual([change, change, { ...change, allowAppointments: true }]);
+    // The visit stands next to the block and can be made shorter, but not longer or moved.
+    const visit = column.getByTestId('calendar-visit-v0');
+    const lane = (await column.boundingBox())!;
+    await expect
+      .poll(async () => (await visit.boundingBox())!.x)
+      .toBeCloseTo(lane.x + lane.width / 2, 0);
+    await visit.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await shot(page, 'block-grid');
+  });
+
+  test('a covered visit gets shorter, but not longer or later inside the block', async ({
+    page,
+  }) => {
+    await session(page, visits, [{ ...block, end: at('18:00') }]);
+    const sent: unknown[] = [];
+    await page.route('**' + auditBase + '/appointments/v0/reschedule', (r) => {
+      sent.push(r.request().postDataJSON());
+      return r.fulfill({ status: 409, json: { error: { code: 'VERSION_CONFLICT' } } });
+    });
+    const handle = new RegExp('^' + t.touch.resize + ' · Стрижка');
+    const card = /^14:30 .*Стрижка$/;
+    for (const [name, dy] of [
+      [handle, 30],
+      [card, 30],
+    ] as const) {
+      await pull(page, name, dy);
+      await expect(page.getByText(t.touch.overlap, { exact: true })).toBeVisible();
+      await button(page, t.visit.close).click();
+    }
+    expect(sent).toEqual([]);
+    await pull(page, handle, -30);
+    await expect
+      .poll(() => sent)
+      .toEqual([{ start: at('14:30'), version: 1, durationMinutes: 30 }]);
+  });
+
+  test('moving to another specialist repeats the agreed change after a lost answer', async ({
+    page,
+  }) => {
+    const rows = [{ ...block }];
+    await session(page, visits, rows);
+    const sent = await server(page, rows, true);
+    const name = /Обед 13:00–14:00$/;
+    await pull(page, name, 0, 1);
+    await expect(text(page)).toBeVisible();
+    await button(page, b.blockAnyway).click();
+    await expect(page.getByText(t.error.network, { exact: true }).first()).toBeVisible();
+    await expect(card(page, 0).first()).toBeVisible();
+    await button(page, t.visit.close).click();
+    await pull(page, name, 0, 1);
+    await expect(card(page, 1).first()).toBeVisible();
+    await expect(card(page, 0)).toHaveCount(0);
+    await expect(text(page)).toHaveCount(0);
+    expect(sent).toHaveLength(3);
+    expect(sent[1]).toEqual({ ...sent[0], allowAppointments: true });
+    expect(sent[2]).toEqual(sent[1]);
+    expect(sent[2]).toMatchObject({ version: 4, staffId: 's1' });
+  });
 });

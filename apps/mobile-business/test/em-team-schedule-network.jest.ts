@@ -59,6 +59,9 @@ type Control = {
   error?: string;
   busy?: boolean;
   staffId?: string;
+  onBlock?: () => void;
+  onBack?: () => void;
+  count?: number;
 };
 function controls(node: ReactNode): Control[] {
   return Children.toArray(node).flatMap((child) =>
@@ -250,6 +253,72 @@ it.each(['start', 'end', 'note'])(
     expect(addTimeOff).toHaveBeenCalledTimes(2);
   },
 );
+
+it('asks before a day off covers visits and saves it once after a lost answer', async () => {
+  let saved: unknown[] = [];
+  const sent: { checkAppointments?: boolean; start: string; end: string }[] = [];
+  const addTimeOff = async (_o: string, _l: string, _id: string, body: (typeof sent)[number]) => {
+    sent.push(body);
+    if (body.checkAppointments)
+      throw new ApiError(409, 'busy', 'APPOINTMENTS_IN_THE_WAY', [], sent.length + 1);
+    if (sent.length === 4) throw new Error('lost');
+    const off = { ...body, id: 'off', startsAt: body.start + 'Z', endsAt: body.end + 'Z' };
+    saved = [off];
+    return off;
+  };
+  const api = {
+    workingHours: async () => hours,
+    timeOff: async () => saved,
+    addTimeOff,
+  } as unknown as BusinessApi;
+  const { press, render } = await mount(() => ScheduleScreen({ ...props, api }));
+  const ask = () => render().find((c) => c.onBlock);
+  await press(s.absence);
+  render().find((c) => c.onPick)!.onPick!(today);
+  await press(saveToday);
+  expect(ask()!.count).toBe(2);
+  ask()!.onBack!();
+  expect(ask()).toBeUndefined();
+  expect(saved).toEqual([]);
+  // The form is as it was, and saving it again asks again.
+  await press(saveToday);
+  await press(saveToday);
+  ask()!.onBlock!();
+  await settle();
+  expect(ask()).toBeUndefined();
+  expect(render().some((c) => c.children === t.error.network)).toBe(true);
+  // Agreed already: the same request, no second question.
+  await press(saveToday);
+  expect(ask()).toBeUndefined();
+  expect(render().some((c) => c.children === s.added)).toBe(true);
+  const range = { start: today + 'T00:00', end: '2026-12-24T00:00' };
+  const checked = { ...range, checkAppointments: true };
+  expect(sent).toEqual([checked, checked, checked, range, range]);
+});
+
+it('lets someone without access to the visits of others add a day off', async () => {
+  const sent: object[] = [];
+  const addTimeOff = async (_o: string, _l: string, _id: string, body: object) => {
+    sent.push(body);
+    if ('checkAppointments' in body) throw new ApiError(403, 'no', 'FORBIDDEN');
+    return { ...body, id: 'off' };
+  };
+  const api = {
+    workingHours: async () => hours,
+    timeOff: async () => [],
+    addTimeOff,
+  } as unknown as BusinessApi;
+  const salon = { ...props.salon, role: 'staff' } as const;
+  const { press, render } = await mount(() =>
+    ScheduleScreen({ ...props, salon, manageTeam: true, api }),
+  );
+  await press(s.absence);
+  render().find((c) => c.onPick)!.onPick!(today);
+  await press(saveToday);
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).not.toHaveProperty('checkAppointments');
+  expect(render().some((c) => c.children === s.added)).toBe(true);
+});
 
 it('retries snooze once on a double tap and clears the error', async () => {
   const snooze = jest
