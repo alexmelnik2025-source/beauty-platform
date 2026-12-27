@@ -375,6 +375,8 @@ async function baseSync() {
   async function sync(stock: number | null, price = 90) {
     // Simulate the next sync interval without sleeping.
     await ctx.prisma.shopIntegration.updateMany({ data: { lastSyncAt: null } });
+    // A real deletion is absent both from the list and from a lookup by id.
+    if (stock === null) vi.mocked(api.productsData).mockResolvedValueOnce([]);
     list.mockResolvedValueOnce(
       stock === null ? [] : [{ ...product, prices: { '2': price }, stock: { bl_1: stock } }],
     );

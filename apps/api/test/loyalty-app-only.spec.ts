@@ -1,5 +1,5 @@
 import { AutoCompleteService, COMPLETION_DELAY } from '../src/booking/auto-complete.service';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RateLimiterService } from '../src/common/rate-limiter.service';
 import { earnsLoyalty } from '../src/loyalty/loyalty-ledger';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -366,7 +366,7 @@ describe('loyalty only for visits booked in the client app (owner 30.11.2026)', 
 });
 
 describe('CO1 – visit completion, payment and reserved bonuses', () => {
-  async function setup() {
+  async function setup(expiresAt?: Date) {
     const auth = await signIn('mobile');
     const customer = await ctx.prisma.customer.create({
       data: { organizationId: orgId, name: CLIENT.name, email: CLIENT.email, phone: CLIENT.phone },
@@ -376,7 +376,22 @@ describe('CO1 – visit completion, payment and reserved bonuses', () => {
       data: { spendPercent: 30, minimumBalanceGrosze: 0 },
     });
     const account = await ctx.prisma.loyaltyAccount.create({
-      data: { customerId: customer.id, programId: program.id, balance: 3000 },
+      data: {
+        customerId: customer.id,
+        programId: program.id,
+        balance: 3000,
+        ...(expiresAt && {
+          transactions: {
+            create: {
+              type: 'adjust',
+              points: 3000,
+              balanceAfter: 3000,
+              dedupeKey: 'old',
+              expiresAt,
+            },
+          },
+        }),
+      },
     });
     const hold = await holdAt({});
     const path = '/v1/client/holds/' + hold.holdId;
@@ -413,6 +428,54 @@ describe('CO1 – visit completion, payment and reserved bonuses', () => {
       data: { startAt: new Date(endAt.getTime() - 30 * 60_000), endAt, blockedUntil: endAt },
     });
   }
+  it('expires the released balance on cancellation without waiting for the hourly job', async () => {
+    const expiresAt = new Date(Date.now() + 60_000);
+    const { id, read, auth } = await setup(expiresAt);
+    vi.setSystemTime(expiresAt);
+    try {
+      await ctx
+        .http()
+        .post('/v1/client/appointments/' + id + '/cancel')
+        .set(auth)
+        .send({})
+        .expect(200);
+      expect(await read()).toMatchObject({ balance: 0, reservedGrosze: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the eligible part of an expired hold when a promo lowers the price', async () => {
+    const expiresAt = new Date(Date.now() + 60_000);
+    const { id, read, auth, visit } = await setup(expiresAt);
+    await ctx
+      .http()
+      .post(base + '/promo-codes')
+      .set(owner.auth)
+      .send({ code: 'WINTER', percent: 50, amountGrosze: null, serviceIds: [], validUntil: null })
+      .expect(201);
+    vi.setSystemTime(expiresAt);
+    try {
+      await ctx
+        .http()
+        .put('/v1/client/appointments/' + id + '/promo-code')
+        .set(auth)
+        .send({ code: 'WINTER' })
+        .expect(200);
+      expect(await visit()).toMatchObject({ discountGrosze: 4000, reservedBonusGrosze: 1200 });
+      expect(await read()).toMatchObject({ balance: 1200, reservedGrosze: 1200 });
+      await ctx
+        .http()
+        .post('/v1/client/appointments/' + id + '/cancel')
+        .set(auth)
+        .send({})
+        .expect(200);
+      expect(await read()).toMatchObject({ balance: 0, reservedGrosze: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reprices reserved bonuses on the discounted service and does not debit twice on retry', async () => {
     const { id, read, auth, visit } = await setup();
     await ctx

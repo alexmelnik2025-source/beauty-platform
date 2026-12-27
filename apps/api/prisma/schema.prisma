@@ -536,6 +536,8 @@ model Notification {
   /// When it was sent as a push message (null = not yet, or the user has no device for push).
   pushedAt        DateTime? @map("pushed_at") @db.Timestamptz(3)
   pushAttempts    Int       @default(0) @map("push_attempts")
+  /// Taken by a server that is sending it; after this time (a crash) another one may.
+  pushLockedUntil DateTime? @map("push_locked_until") @db.Timestamptz(3)
   /// Devices (push subscription ids) that already got it: a retry after a partial failure skips them.
   pushDeliveredTo String[]  @default([]) @map("push_delivered_to") @db.Uuid
   /// Automation (08.12.2026): the salon's own alerts (morning summary, unclosed visits, …) carry
@@ -548,6 +550,7 @@ model Notification {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([createdAt])
   @@map("notification")
 }
 
