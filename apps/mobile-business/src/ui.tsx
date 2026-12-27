@@ -147,12 +147,13 @@ export function Button(props: {
   );
 }
 
-export function Heading({ children }: { children: ReactNode }) {
+/** `compact`: a smaller letter for a long single word that would break in half at large text. */
+export function Heading({ children, compact }: { children: ReactNode; compact?: boolean }) {
   const network = useContext(BusinessNetworkContext);
   const initialTitle = useRef(children);
   useLayoutEffect(() => network?.enterScreen(initialTitle.current), [network]);
   return (
-    <Text role="heading" aria-level={1} style={styles.heading}>
+    <Text role="heading" aria-level={1} style={[styles.heading, compact && { fontSize: 18 }]}>
       {children}
     </Text>
   );

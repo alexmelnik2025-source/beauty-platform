@@ -21,6 +21,7 @@ import {
   Switch,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import {
@@ -129,6 +130,27 @@ function readForScreen<T>(
     });
     return withNetworkTimeout(result).finally(() => signal.removeEventListener('abort', abandon));
   });
+}
+
+/** «Ustawienia» is one long word: at large text on a narrow phone it would break in half. */
+function SettingsHeading({ children }: { children: string }) {
+  const { width, fontScale } = useWindowDimensions();
+  const [largeText, setLargeText] = useState(false);
+  return (
+    <>
+      {/* Web text autosizing leaves fontScale unchanged, so one line is measured. */}
+      {Platform.OS === 'web' && (
+        <Text
+          aria-hidden
+          style={styles.measure}
+          onLayout={({ nativeEvent }) => setLargeText(nativeEvent.layout.height > 28)}
+        >
+          M
+        </Text>
+      )}
+      <Heading compact={width < 400 && (fontScale >= 1.5 || largeText)}>{children}</Heading>
+    </>
+  );
 }
 
 /**
@@ -936,7 +958,11 @@ export function SalonScreen(props: {
             disabled={busy || uploading || deletingPhoto}
           />
         </View>
-        <Heading>{selected?.title ?? t.navigation.settings}</Heading>
+        {selected ? (
+          <Heading>{selected.title}</Heading>
+        ) : (
+          <SettingsHeading>{t.navigation.settings}</SettingsHeading>
+        )}
         {!section && draft && (
           <Button
             label={t.salonProfile.addPhotos}
@@ -1567,6 +1593,7 @@ function Chip(props: { label: string; on: boolean; onPress: () => void }) {
 
 const styles = StyleSheet.create({
   invalid: { borderColor: colors.danger },
+  measure: { position: 'absolute', opacity: 0, fontSize: 16 },
   settingsRow: {
     minHeight: 56,
     flexDirection: 'row',
