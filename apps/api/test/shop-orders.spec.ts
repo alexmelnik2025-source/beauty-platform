@@ -563,6 +563,12 @@ describe('sale specialist (V14)', () => {
       data: { locationId: other.locationId, displayName: 'Other' },
     });
     await ctx.http().patch(saleUrl).set(owner.auth).send({ saleStaffId: foreign.id }).expect(404);
+    expect(
+      await ctx.prisma.productSale.findUniqueOrThrow({ where: { id: row.saleId } }),
+    ).toMatchObject({
+      saleStaffId: null,
+      withoutStaff: true,
+    });
     const inactive = await ctx.prisma.staffMember.create({
       data: { locationId, displayName: 'Inactive', active: false },
     });
@@ -579,6 +585,14 @@ describe('sale specialist (V14)', () => {
     ).toMatchObject([
       { actorUserId: owner.userId, metadata: { previousStaffId: kasiaId, saleStaffId: null } },
       { actorUserId: owner.userId, metadata: { previousStaffId: null, saleStaffId: olaId } },
+    ]);
+
+    await ctx.prisma.staffMember.update({
+      where: { id: olaId },
+      data: { active: false, userId: null },
+    });
+    expect((await orders('done')).body.orders).toMatchObject([
+      { saleStaffId: olaId, saleStaffName: 'Ola' },
     ]);
   });
 

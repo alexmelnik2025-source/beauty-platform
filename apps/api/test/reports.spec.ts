@@ -3422,6 +3422,10 @@ describe('salon report', () => {
     const other = await signUp(ctx, 'other-stock@example.com');
     await createOrgWithLocation(ctx, other, 'Other');
     await csv({}, other.auth).expect(404);
+
+    await add({ name: 'Gel,=1+1,soft', priceGrosze: 1234, supplier: 'Hair, Ltd' });
+    const withCommas = await csv({ locale: 'en', supplier: 'Hair, Ltd' }).expect(200);
+    expect(withCommas.body).toContain('"Gel,=1+1,soft";12.34;yes;;;no;;"Hair, Ltd";0;');
   });
 
   it('"Kod kreskowy": the code on the package, one product per code in a salon (task 520)', async () => {
