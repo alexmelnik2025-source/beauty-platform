@@ -2529,6 +2529,33 @@
    - Y — клиент: `SalonMap.tsx`, `screens/NearbySalons.tsx`, `OpenNow.tsx`; ветка `codex/p302y-map`.
    - Z — клиент: `screens/ReferralCard.tsx`, `screens/UpcomingVisitCard.tsx`; ветка `codex/p302z-cards`.
 
+303. **Пакет 27.12 19:15 — места не простаивают (пометка «ЗАТОР 2», п. 5; `docs/codex-zagruzka.md` п. 3). GPT-6.3 Astra, среда beauty-platform.** Незапущенных задач владельца, которые можно начать, нет: E012, E013, E055, E056, C30 ждут PR по E011 (ветка `codex/e011-till-version` есть, PR нет). Свои потоки ниже — файлы, которых нет ни в пакете 302, ни в открытых PR и ветках в работе, ни в «Не трогать» `docs/2026-12-26-poisk-oshibok-3.md`, ни в файлах ждущих E013 (`TillCloseSection.tsx`, `till.ts`, `tillClose.ts`). Искать настоящие ошибки на существующих экранах: 320 px, шрифт 200 %, подписи для VoiceOver/TalkBack, размер касания 44×44, пустые состояния и ошибки у поля, тексты не на том языке, двойное нажатие, обрыв сети и повтор. Общие правила потоков: на каждую ошибку сначала падающий тест, потом починка; нет доказанной ошибки — PR не открывать, в чате перечислить проверенное; новых функций не добавлять, вид и порядок экранов не менять; менять только свои файлы, их тесты и новый сценарий `apps/web/e2e/app-p303<буква>-*.spec.ts`; словари — только новые ключи, сразу на всех языках; `docs/CODEX.md` в PR не менять. Уровень всех потоков — «Среднее», вливает загрузчик. Пути салона — от `apps/mobile-business/src/`, клиента — от `apps/mobile-client/src/`.
+   - A — салон: `screens/AnalysisScreen.tsx`; ветка `codex/p303a-analysis`.
+   - B — салон: `screens/ClientContactsFields.tsx`, `screens/ClientFiltersSheet.tsx`; ветка `codex/p303b-client-fields`.
+   - C — салон: `screens/CounterSaleScreen.tsx`, `screens/CounterProductList.tsx`, `screens/useCounterProducts.ts`, `screens/counterSaleWords.ts`; ветка `codex/p303c-counter-sale`.
+   - D — салон: `screens/DrinkMenuEditor.tsx`, `screens/MenuDetail.tsx`; ветка `codex/p303d-drink-menu`.
+   - E — салон: `screens/MyClientsScreen.tsx`, `screens/ClientsNowCard.tsx`; ветка `codex/p303e-my-clients`.
+   - F — салон: `screens/MyShopScreen.tsx`, `screens/StaffShopScreen.tsx`; ветка `codex/p303f-my-shop`.
+   - G — салон: `screens/MyStatementSection.tsx`, `screens/myStatementLabels.ts`, `screens/MonthlyGoalSection.tsx`; ветка `codex/p303g-statement`.
+   - H — салон: `screens/OpenVisitsScreen.tsx`, `screens/useOpenVisits.ts`; ветка `codex/p303h-open-visits`.
+   - I — салон: `screens/ReportList.tsx`, `screens/ReportOverview.tsx`, `screens/ReportPeriodForm.tsx`, `screens/ReportTeam.tsx` (`ReportsScreen.tsx` не менять); ветка `codex/p303i-reports-parts`.
+   - J — салон: `screens/SalonsScreen.tsx`, `screens/SalonDraft.tsx`, `screens/salonChoiceDetails.ts`; ветка `codex/p303j-salons`.
+   - K — салон: `screens/ShopSettingsScreen.tsx`, `screens/ShopPolicyRows.tsx`, `screens/shopPolicyWords.ts`; ветка `codex/p303k-shop-settings`.
+   - L — салон: `screens/ShopStockPanel.tsx`, `screens/StocktakeCard.tsx`; ветка `codex/p303l-stock`.
+   - M — салон: `screens/SignInScreen.tsx`, `screens/LanguagePicker.tsx`; ветка `codex/p303m-sign-in`.
+   - N — салон: `screens/CommissionsSection.tsx`, `screens/RateSteps.tsx`, `screens/rateStepWords.ts`; ветка `codex/p303n-commissions`.
+   - O — салон: `screens/MonthCalendar.tsx`, `screens/WeekStrip.tsx`, `screens/CalendarHeader.tsx`, `screens/CalendarScope.tsx`, `screens/calendarHeaderWords.ts` (`CalendarGrid.tsx` не менять); ветка `codex/p303o-calendar-header`.
+   - P — салон: `screens/BusinessMenu.tsx`, `screens/SetupCard.tsx`, `screens/NoticeCard.tsx`; ветка `codex/p303p-menu-setup`.
+   - Q — салон: `screens/LoyaltySpendSheet.tsx`, `screens/ClientBonusSection.tsx`; ветка `codex/p303q-bonus-spend`.
+   - R — салон: `screens/StaffDragHandle.tsx`, `screens/StaffLanguagesField.tsx`, `screens/DeliverySupplierPicker.tsx`; ветка `codex/p303r-staff-fields`.
+   - S — клиент: `screens/ServiceCard.tsx`, `screens/SalonAction.tsx`, `screens/SalonTierRow.tsx`; ветка `codex/p303s-service-card`.
+   - T — клиент: `screens/PushVisit.tsx`, `screens/OpenBooking.tsx`, `screens/DiscountedTime.tsx` (`screens/booking/` не менять); ветка `codex/p303t-push-open`.
+   - U — клиент: `screens/RecentSalons.tsx`, `recent.ts`, `screens/ProfileEmpty.tsx`, `screens/profile/*`; ветка `codex/p303u-recent-profile`.
+   - V — клиент: `screens/WalletProgress.tsx`, `screens/WalletTabs.tsx`, `screens/walletWords.ts`, `TierBadge.tsx`; ветка `codex/p303v-wallet`.
+   - W — клиент: `QrView.tsx`, `qr.ts`, `share.ts`, `screens/shareTools.ts`; ветка `codex/p303w-qr-share`.
+   - X — клиент: `TabBar.tsx`, `TabBarLens.tsx`; ветка `codex/p303x-tab-bar`.
+   - Y — клиент: `ReviewCard.tsx`, `SalonPhotos.tsx`; ветка `codex/p303y-review-photos`.
+
 **Запуск 27.12 ~18:10 (Codex: загрузка, облако): влито 2 PR — 1117 (E080, главная кнопка визита) и 1114 (E079, загрузка товаров), оба «Вливает: загрузчик», только `apps/mobile-business` и тесты, все проверки зелёные. Записан и ЗАПУЩЕН пакет 302 — 28 чатов, GPT-6.3 Astra «Среднее», среда beauty-platform: B19 (после E079), E090 (повтор застрявшего) и свои потоки A–Z (ошибки на существующих экранах обоих приложений: 320 px, шрифт 200 %, подписи для экранного диктора, пустые состояния, двойное нажатие). E090 — проверено, ошибок нет (40 прогонов, PR не нужен). Уже открыли PR: 1122 (B19), 1119–1121, 1123, 1124, 1126–1139 (A–S) — проверки идут, вливает следующий запуск. «Разрешить один раз» на создание PR нажато у B19, B, D, E, G, H, I, K, L, M, N, Q, S («Всегда разрешать» не нажимал). Пишут: T–Z. Ждут: E012, E013, E055, E056, C30 — у E011 есть ветка `codex/e011-till-version`, PR ещё нет. Черновики E057 (1118), E067 (1116), E069 (1115), C12 (1112), C17 (1125) — ждут Claude. E011, E073, E077, C07 — ветки есть, PR нет (запущены 17:45). Процент недельного лимита на странице не показан, лимит не исчерпан. В работе у Codex: ~11 (T–Z, E011, E073, E077, C07).**
 
 **Claude 27.12 ~17:45 (по решению владельца «делай, чтобы все работало»): снят затор 2. Пометка «ЗАТОР 2» в начале файла; правило «места не простаивают» и повтор застрявших чатов — в `docs/codex-zagruzka.md` (PR 1113 влит). ЗАПУЩЕНЫ заново в Codex (GPT-6.3 Astra, среда beauty-platform): «Среднее» — E057, E067, E069, E079, E080; «Высокое» — E011, E073, E077, C17 и C07 (новая формулировка). E057 уже открыл черновик 1118; E067 и E069 — «Разрешить один раз» на создание черновика нажато. E037 — готово (вошло в PR 1018). PR 818 (V19) Claude подогнал под свежий main, проверки идут; после вливания свободна B19. В работе у Codex: 10.**
