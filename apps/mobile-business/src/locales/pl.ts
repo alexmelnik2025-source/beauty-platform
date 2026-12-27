@@ -863,7 +863,11 @@ export const pl = {
     yes: 'Tak, odblokuj',
     no: 'Nie',
     badRange: '„Do” musi być później niż „Od”.',
-    inTheWay: 'W tym czasie są już wizyty. Przenieś je albo wybierz inny czas.',
+    visitsTitle: 'Tu są już wizyty',
+    visitsText: 'W tym czasie są umówione wizyty: {count}. Zostaną w kalendarzu bez zmian.',
+    visitsTextUnknown: 'W tym czasie są umówione wizyty. Zostaną w kalendarzu bez zmian.',
+    blockAnyway: 'Zablokuj mimo to',
+    goBack: 'Wróć',
     added: 'Czas zablokowany — klienci nie zapiszą się w tych godzinach.',
     removed: 'Czas odblokowany.',
     repeat: 'Powtarzaj co tydzień',
@@ -1280,7 +1284,7 @@ export const pl = {
     historyFor: 'Historia magazynu — {name}',
     historyEmpty: 'Brak zmian w magazynie.',
     historyKinds: {
-      sale: 'Sprzedaż przy wizycie',
+      sale: 'Sprzedaż',
       sale_removed: 'Sprzedaż usunięta',
       delivery: 'Dostawa',
       correction: 'Zmiana ręczna',
@@ -1655,8 +1659,8 @@ export const pl = {
     levels: { specialist: 'Specjalista', specialist_pro: 'Specjalista Pro', reception: 'Recepcja' },
     /** True to what the server allows each level (apps/api, organizations/permissions.ts). */
     levelHints: {
-      specialist: 'Swój kalendarz i swoje wizyty',
-      specialist_pro: 'Swoje i te sekcje salonu, które mu otworzysz',
+      specialist: 'Swoje wizyty. Kalendarz innych — tylko podgląd',
+      specialist_pro: 'Jak specjalista i te sekcje salonu, które mu otworzysz',
       reception: 'Kalendarz wszystkich i klienci. Bez ustawień i raportów',
     },
     tune: 'Ustaw osobno',
@@ -2317,6 +2321,8 @@ export const pl = {
     system: 'System',
     day: 'dzień: {date}',
     actions: {
+      'counter_sale.created': 'Sprzedaż bez wizyty',
+      'counter_sale.cancelled': 'Anulowano sprzedaż bez wizyty',
       'organization.created': 'Utworzono firmę',
       'organization.updated': 'Zmieniono dane firmy',
       'location.created': 'Dodano salon',

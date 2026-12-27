@@ -4,7 +4,8 @@ import type { MembershipRole, StaffAccess } from '../generated/prisma/client';
 /**
  * What a staff member (role "staff") may do beyond the basics. The basics are
  * always allowed: their own appointments with the client's name, the service,
- * date, time and status, and their own schedule (read only).
+ * date, time and status, and their own schedule (read only). By default they also
+ * see the colleagues' columns of the calendar, view only.
  *
  * Effective value = personal override ?? category value ?? default.
  * Owners and managers have every permission; the checks happen on the server
@@ -19,7 +20,8 @@ export const PERMISSIONS = {
   viewClientHistory: false,
   viewClientNotes: false,
   editClientNotes: false,
-  viewAllAppointments: false,
+  /** Owner 26.12.2026: specialists see each other's calendar. Only the calendar: see worksWithAllVisits. */
+  viewAllAppointments: true,
   manageAllAppointments: false,
   viewOwnEarnings: false,
 } as const satisfies Record<string, boolean>;
@@ -29,7 +31,8 @@ export type Permission = keyof typeof PERMISSIONS;
 /**
  * Access levels (owner's decision 28.11.2026). Owners and managers are roles; a staff member
  * has one of three levels:
- * - "specialist": their own calendar and clients, with the permissions above;
+ * - "specialist": their own bookings and clients and a look at the colleagues' calendar, with
+ *   the permissions above;
  * - "specialist_pro": the same plus the sections the owner or a manager switched on (SECTIONS);
  * - "reception": every specialist's calendar and bookings, clients (contacts, history), handing
  *   products over at a visit — no settings, reports, earnings, team or shop management.
@@ -156,6 +159,17 @@ export function effectivePermissions(
   }
   result.frontDesk = staffAccess === 'reception';
   return result;
+}
+
+/**
+ * "viewAllAppointments" opens the calendar only: who comes to whom, when and for what. What lies
+ * behind the colleagues' visits (client cards, reviews, orders, contacts, money, notes) needs the
+ * right to work with those visits as well.
+ */
+export function worksWithAllVisits(
+  permissions: Pick<Permissions, 'viewAllAppointments' | 'manageAllAppointments'>,
+): boolean {
+  return permissions.viewAllAppointments && permissions.manageAllAppointments;
 }
 
 /** Effective permissions of a loaded membership row. */

@@ -68,3 +68,40 @@ export function saveLocale(locale: Locale): Promise<void> {
     .catch(() => {});
   return pendingWrite;
 }
+
+/**
+ * A specialist's "My calendar" choice on this device. The key holds the person and the salon, so
+ * another person who signs in on the same phone starts with everyone.
+ */
+const ownCalendarKey = (userId: string, locationId: string) =>
+  `beauty.business.ownCalendar.${userId}.${locationId}`;
+
+export async function readOwnCalendar(userId: string, locationId: string): Promise<boolean> {
+  const key = ownCalendarKey(userId, locationId);
+  try {
+    const saved =
+      Platform.OS === 'web'
+        ? globalThis.localStorage?.getItem(key)
+        : await SecureStore.getItemAsync(key);
+    return saved === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveOwnCalendar(userId: string, locationId: string, own: boolean): Promise<void> {
+  const key = ownCalendarKey(userId, locationId);
+  if (Platform.OS === 'web') {
+    try {
+      if (own) globalThis.localStorage?.setItem(key, '1');
+      else globalThis.localStorage?.removeItem(key);
+    } catch {
+      // Storage can be blocked. Keep the selection for this session.
+    }
+    return Promise.resolve();
+  }
+  pendingWrite = pendingWrite
+    .then(() => (own ? SecureStore.setItemAsync(key, '1') : SecureStore.deleteItemAsync(key)))
+    .catch(() => {});
+  return pendingWrite;
+}

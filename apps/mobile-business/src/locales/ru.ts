@@ -867,7 +867,11 @@ export const ru: Dictionary = {
     yes: 'Да, разблокировать',
     no: 'Нет',
     badRange: '«До» должно быть позже, чем «С».',
-    inTheWay: 'На это время уже есть визиты. Перенесите их или выберите другое время.',
+    visitsTitle: 'Здесь уже есть записи',
+    visitsText: 'На это время записаны клиенты: {count}. Их записи останутся без изменений.',
+    visitsTextUnknown: 'На это время записаны клиенты. Их записи останутся без изменений.',
+    blockAnyway: 'Всё равно заблокировать',
+    goBack: 'Назад',
     added: 'Время заблокировано — клиенты не запишутся на эти часы.',
     removed: 'Время разблокировано.',
     repeat: 'Повторять каждую неделю',
@@ -1282,7 +1286,7 @@ export const ru: Dictionary = {
     historyFor: 'История склада — {name}',
     historyEmpty: 'Изменений на складе пока нет.',
     historyKinds: {
-      sale: 'Продажа на визите',
+      sale: 'Продажа',
       sale_removed: 'Продажа удалена',
       delivery: 'Поставка',
       correction: 'Изменение вручную',
@@ -1659,8 +1663,8 @@ export const ru: Dictionary = {
     levels: { specialist: 'Мастер', specialist_pro: 'Мастер Pro', reception: 'Ресепшн' },
     /** True to what the server allows each level (apps/api, organizations/permissions.ts). */
     levelHints: {
-      specialist: 'Свой календарь и свои записи',
-      specialist_pro: 'Своё и разделы салона, которые вы ему откроете',
+      specialist: 'Свои записи. Календарь коллег — только просмотр',
+      specialist_pro: 'Как мастер и разделы салона, которые вы ему откроете',
       reception: 'Календарь всех и клиенты. Без настроек и отчётов',
     },
     tune: 'Настроить отдельно',
@@ -2319,6 +2323,8 @@ export const ru: Dictionary = {
     system: 'Система',
     day: 'день: {date}',
     actions: {
+      'counter_sale.created': 'Продажа без визита',
+      'counter_sale.cancelled': 'Отменена продажа без визита',
       'organization.created': 'Создана компания',
       'organization.updated': 'Изменены данные компании',
       'location.created': 'Добавлен салон',

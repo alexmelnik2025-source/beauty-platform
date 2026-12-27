@@ -866,7 +866,11 @@ export const uk: Dictionary = {
     yes: 'Так, розблокувати',
     no: 'Ні',
     badRange: '«До» має бути пізніше, ніж «З».',
-    inTheWay: 'На цей час уже є візити. Перенесіть їх або виберіть інший час.',
+    visitsTitle: 'Тут уже є записи',
+    visitsText: 'На цей час записані клієнти: {count}. Їхні записи залишаться без змін.',
+    visitsTextUnknown: 'На цей час записані клієнти. Їхні записи залишаться без змін.',
+    blockAnyway: 'Усе одно заблокувати',
+    goBack: 'Назад',
     added: 'Час заблоковано — клієнти не запишуться на ці години.',
     removed: 'Час розблоковано.',
     repeat: 'Повторювати щотижня',
@@ -1283,7 +1287,7 @@ export const uk: Dictionary = {
     historyFor: 'Історія складу — {name}',
     historyEmpty: 'Змін на складі ще немає.',
     historyKinds: {
-      sale: 'Продаж на візиті',
+      sale: 'Продаж',
       sale_removed: 'Продаж видалено',
       delivery: 'Поставка',
       correction: 'Зміна вручну',
@@ -1660,8 +1664,8 @@ export const uk: Dictionary = {
     levels: { specialist: 'Майстер', specialist_pro: 'Майстер Pro', reception: 'Ресепшн' },
     /** True to what the server allows each level (apps/api, organizations/permissions.ts). */
     levelHints: {
-      specialist: 'Свій календар і свої записи',
-      specialist_pro: 'Своє та розділи салону, які ви йому відкриєте',
+      specialist: 'Свої записи. Календар колег — лише перегляд',
+      specialist_pro: 'Як майстер та розділи салону, які ви йому відкриєте',
       reception: 'Календар усіх і клієнти. Без налаштувань і звітів',
     },
     tune: 'Налаштувати окремо',
@@ -2320,6 +2324,8 @@ export const uk: Dictionary = {
     system: 'Система',
     day: 'день: {date}',
     actions: {
+      'counter_sale.created': 'Продаж без візиту',
+      'counter_sale.cancelled': 'Скасовано продаж без візиту',
       'organization.created': 'Створено компанію',
       'organization.updated': 'Змінено дані компанії',
       'location.created': 'Додано салон',

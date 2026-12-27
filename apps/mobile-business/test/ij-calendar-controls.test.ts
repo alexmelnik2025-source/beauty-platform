@@ -133,7 +133,6 @@ function renderGrid(version = 1, count = 1, step = 5) {
     createElement(CalendarGrid, {
       t,
       date,
-      viewport: { current: null },
       calendar: {
         from: date,
         to: date,

@@ -867,7 +867,12 @@ export const en: Dictionary = {
     yes: 'Yes, unblock',
     no: 'No',
     badRange: '"To" must be later than "From".',
-    inTheWay: 'Visits are already booked then. Move them or choose another time.',
+    visitsTitle: 'There are already visits here',
+    visitsText: 'Visits booked at this time: {count}. They will stay in the calendar unchanged.',
+    visitsTextUnknown:
+      'There are visits booked at this time. They will stay in the calendar unchanged.',
+    blockAnyway: 'Block anyway',
+    goBack: 'Go back',
     added: 'Time blocked — clients cannot book these hours.',
     removed: 'Time unblocked.',
     repeat: 'Repeat every week',
@@ -1284,7 +1289,7 @@ export const en: Dictionary = {
     historyFor: 'Stock history — {name}',
     historyEmpty: 'No stock changes yet.',
     historyKinds: {
-      sale: 'Sold at a visit',
+      sale: 'Sale',
       sale_removed: 'Sale removed',
       delivery: 'Delivery',
       correction: 'Changed by hand',
@@ -1658,8 +1663,8 @@ export const en: Dictionary = {
     levels: { specialist: 'Specialist', specialist_pro: 'Pro Specialist', reception: 'Reception' },
     /** True to what the server allows each level (apps/api, organizations/permissions.ts). */
     levelHints: {
-      specialist: 'Own calendar and own appointments',
-      specialist_pro: 'Their own and the salon sections you open for them',
+      specialist: 'Own appointments. Colleagues’ calendar is view only',
+      specialist_pro: 'As a specialist, plus the salon sections you open for them',
       reception: 'Everyone’s calendar and clients. No settings or reports',
     },
     tune: 'Set separately',
@@ -2319,6 +2324,8 @@ export const en: Dictionary = {
     system: 'System',
     day: 'day: {date}',
     actions: {
+      'counter_sale.created': 'Sale without a visit',
+      'counter_sale.cancelled': 'Sale without a visit cancelled',
       'organization.created': 'Business created',
       'organization.updated': 'Business details changed',
       'location.created': 'Salon added',

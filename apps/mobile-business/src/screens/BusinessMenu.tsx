@@ -20,6 +20,7 @@ export type MenuDestination =
   | 'myClients'
   | 'myWaitlist'
   | 'myLink'
+  | 'shop'
   | 'link'
   | 'guard'
   | 'happy'

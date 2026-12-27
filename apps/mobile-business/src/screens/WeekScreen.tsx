@@ -2,6 +2,7 @@ import { calendarLoadWords } from '../locales/calendarLoadWords';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CalendarViewport } from '../CalendarGrid';
+import { onlyColumn } from '../calendarColumns';
 import { useCalendarNavigation } from '../calendarNavigation';
 import type { BusinessApi, Locale, Calendar } from '../api';
 import { monthWeeks, weekLoad, type LoadDay } from '../calendarLoad';
@@ -31,6 +32,9 @@ type Props = {
     lock: (v: boolean) => void,
   ) => React.ReactNode;
   onOpenDay: (date: string) => void;
+  /** "My calendar": count only this specialist's column. */
+  onlyStaffId?: string | null;
+  scope?: React.ReactNode;
   onBack: () => void;
 };
 
@@ -43,6 +47,8 @@ export function WeekScreen({
   today,
   locale,
   onOpenDay,
+  onlyStaffId,
+  scope,
   onBack,
 }: Props) {
   const { mode, open, timeZone, jump } = useCalendarNavigation();
@@ -64,7 +70,7 @@ export function WeekScreen({
       weeks: new Map<string, LoadDay[]>(),
       pending: new Map<string, Promise<LoadDay[]>>(),
     }),
-    [api, orgId, locationId, role, today],
+    [api, orgId, locationId, role, today, onlyStaffId],
   );
   const [result, setResult] = useState<{
     selection: Selection;
@@ -88,7 +94,11 @@ export function WeekScreen({
       const request = api
         .calendarRange(orgId, locationId, monday, addDays(monday, 6))
         .then((calendar) => {
-          const days = weekLoad(calendar, monday, today);
+          const days = weekLoad(
+            onlyStaffId ? onlyColumn(calendar, onlyStaffId) : calendar,
+            monday,
+            today,
+          );
           cache.weeks.set(monday, days);
           // Keep about a quarter without limiting how far back the user can navigate.
           if (cache.weeks.size > 16) cache.weeks.delete(cache.weeks.keys().next().value!);
@@ -123,7 +133,7 @@ export function WeekScreen({
       active = false;
       clearTimeout(timer);
     };
-  }, [api, orgId, locationId, cache, selection, from, action, month, today]);
+  }, [api, orgId, locationId, onlyStaffId, cache, selection, from, action, month, today]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -207,6 +217,7 @@ export function WeekScreen({
           {t.week.open}
         </Text>
       </View>
+      {scope ? <View style={s.message}>{scope}</View> : null}
       <View style={[s.switcher, large && { flexDirection: 'column' }]}>
         {(['week', 'month'] as const).map((value) => (
           <Pressable

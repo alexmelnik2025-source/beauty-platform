@@ -14,13 +14,20 @@ export function VisitClientCard({
 }: {
   customer: AppointmentDetail['customer'];
   t: Dictionary;
-  onOpen: () => void;
+  /** Absent for a colleague's visit: only the name is shown. */
+  onOpen?: () => void;
 }) {
   const v = t.visit;
   if (!customer)
     return (
       <Card>
         <Text style={styles.name}>{t.day.walkIn}</Text>
+      </Card>
+    );
+  if (!onOpen)
+    return (
+      <Card>
+        <Text style={styles.name}>{customer.name}</Text>
       </Card>
     );
   const { phone, email } = customer;

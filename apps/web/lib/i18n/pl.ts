@@ -127,6 +127,11 @@ export const pl = {
     irreversible: 'Tej operacji nie można cofnąć.',
     resize: 'Zmień koniec',
     wholeDay: 'Cały dzień',
+    visitsTitle: 'Tu są już wizyty',
+    visitsText: 'W tym czasie są umówione wizyty: {count}. Zostaną w kalendarzu bez zmian.',
+    visitsTextUnknown: 'W tym czasie są umówione wizyty. Zostaną w kalendarzu bez zmian.',
+    blockAnyway: 'Zablokuj mimo to',
+    goBack: 'Wróć',
   },
   reminders: {
     birthday: 'Urodziny klienta',
@@ -1064,6 +1069,8 @@ export const pl = {
     system: 'System',
     day: 'dzień: {date}',
     actions: {
+      'counter_sale.created': 'Sprzedaż bez wizyty',
+      'counter_sale.cancelled': 'Anulowano sprzedaż bez wizyty',
       'seller.status_changed': 'Zmieniono status weryfikacji sprzedawcy',
       'organization.created': 'Utworzono firmę',
       'organization.updated': 'Zmieniono dane firmy',
@@ -1629,8 +1636,9 @@ export const pl = {
     accessHint: {
       reception:
         'Kalendarz wszystkich specjalistów, wizyty, klienci i wydawanie produktów. Bez ustawień, raportów i zarobków.',
-      specialist_pro: 'Swój kalendarz i klienci oraz sekcje włączone niżej.',
-      specialist: 'Swój kalendarz i swoi klienci.',
+      specialist_pro:
+        'Własne wizyty i klienci, podgląd kalendarza innych oraz sekcje włączone niżej.',
+      specialist: 'Własne wizyty i klienci. Kalendarz innych — tylko podgląd.',
     },
     sections: 'Sekcje',
     permCategory: 'Kategoria uprawnień',
@@ -2262,7 +2270,7 @@ export const pl = {
     historyFor: 'Historia magazynu — {name}',
     historyEmpty: 'Brak zmian w magazynie.',
     historyKinds: {
-      sale: 'Sprzedaż przy wizycie',
+      sale: 'Sprzedaż',
       sale_removed: 'Sprzedaż usunięta',
       delivery: 'Dostawa',
       correction: 'Zmiana ręczna',
@@ -2548,6 +2556,7 @@ export const pl = {
     tillClosesTotal: 'Różnica razem: {sum}',
     tillClosesHint:
       'Dni, w których zamknięto kasę w „Kasa dnia”: gotówka policzona w kasie i to, co powinno w niej być (wizyty opłacone gotówką plus wpłaty minus wypłaty). Minus — brakowało gotówki.',
+    counterSale: 'Sprzedaż bez wizyty',
     paymentsUnknown: 'Nie podano',
     paymentsHint:
       'Opłacone wizyty według sposobu płatności zaznaczonego przy „Opłacono”. „Nie podano” — wizyty bez zaznaczonego sposobu.',

@@ -8741,7 +8741,7 @@
         ]
       },
       "post": {
-        "description": "Refused with 409 APPOINTMENTS_IN_THE_WAY when live appointments overlap (their ids are in details). Staff members need the blockOwnTime permission and may block only their own time.",
+        "description": "Refused with 409 APPOINTMENTS_IN_THE_WAY when live appointments overlap (their ids are in details, their number in affectedCount) unless allowAppointments is true: then the time is blocked and the visits stay as they are. Staff members need the blockOwnTime permission and may block only their own time.",
         "operationId": "TimeBlocksController_create",
         "parameters": [
           {
@@ -8785,6 +8785,10 @@
                   "reason": {
                     "type": "string",
                     "maxLength": 200
+                  },
+                  "allowAppointments": {
+                    "description": "Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -8821,7 +8825,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/time-blocks/series": {
       "post": {
-        "description": "start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free.",
+        "description": "start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true every week is blocked and the visits stay as they are.",
         "operationId": "TimeBlocksController_createSeries",
         "parameters": [
           {
@@ -8870,6 +8874,10 @@
                     "type": "integer",
                     "minimum": 2,
                     "maximum": 26
+                  },
+                  "allowAppointments": {
+                    "description": "Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -8944,6 +8952,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/time-blocks/{blockId}": {
       "patch": {
+        "description": "Refused with 409 APPOINTMENTS_IN_THE_WAY when the change covers more live appointments, unless allowAppointments is true. Visits the block already covers are not in the way.",
         "operationId": "TimeBlocksController_update",
         "parameters": [
           {
@@ -9007,6 +9016,10 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "allowAppointments": {
+                    "description": "Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -10856,6 +10869,327 @@
           }
         ],
         "summary": "Remove a product noted by mistake",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales/products": {
+      "get": {
+        "description": "Everyone who works at the location. Never contains the purchase price, for any role.",
+        "operationId": "CounterSalesController_products",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CounterProducts"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The products that can be sold over the counter",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales/clients": {
+      "get": {
+        "description": "A specialist gets only their own visits. No contact details.",
+        "operationId": "CounterSalesController_clients",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CounterClients"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The clients of today's visits, to say who buys",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales": {
+      "post": {
+        "description": "Everyone who works at the location. The price comes from the server: another price or stock than on the screen → 409 PRICE_CHANGED or STOCK_CHANGED and nothing is written. Repeating the request with the same Idempotency-Key returns the first sale. Owners and managers choose who is credited; a specialist (saleStaffId → 403) earns commission only from the client of their own visit of today, otherwise it is the salon's sale. `paymentMethod: null` adds the products to the bill of a visit that is not paid yet.",
+        "operationId": "CounterSalesController_sell",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "productId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 99
+                        },
+                        "unitPriceGrosze": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "The price on the screen"
+                        },
+                        "available": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The free pieces on the screen; null = not counted"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "quantity",
+                        "unitPriceGrosze",
+                        "available"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "paymentMethod": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "cash",
+                          "card",
+                          "blik"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "null = the client pays with the visit in `appointmentId`, which is not paid yet"
+                  },
+                  "saleStaffId": {
+                    "description": "Owner and manager only: an active specialist, or null for the salon (default)",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "appointmentId": {
+                    "description": "Sold to the client of this visit of today; a specialist's own visit only",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "customerId": {
+                    "description": "Sold to another client; only for those who see the client list",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "items",
+                  "paymentMethod"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CounterSale"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sell products over the counter",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales/{saleId}/cancel": {
+      "post": {
+        "description": "Owners and managers; a specialist only a sale they recorded (404 otherwise). Repeating it changes nothing. The till of that day counted after the sale → 409 DAY_CLOSED.",
+        "operationId": "CounterSalesController_cancel",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "saleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelledCounterSale"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a whole counter sale: the money goes and the pieces come back",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/day-sales": {
+      "get": {
+        "description": "Owners and managers: the whole salon. A specialist: only the counter sales they recorded.",
+        "operationId": "CounterSalesController_day",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-25"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaySales"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Products sold on a day without a visit: over the counter and in orders handed over",
         "tags": [
           "products"
         ]
@@ -26687,6 +27021,22 @@
         ],
         "additionalProperties": false
       },
+      "CancelledCounterSale": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "cancelledAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "cancelledAt"
+        ],
+        "additionalProperties": false
+      },
       "CatalogProduct": {
         "type": "object",
         "properties": {
@@ -30727,6 +31077,197 @@
         ],
         "additionalProperties": false
       },
+      "CounterClients": {
+        "type": "object",
+        "properties": {
+          "visits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "appointmentId": {
+                  "type": "string"
+                },
+                "customerId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "serviceName": {
+                  "type": "string"
+                },
+                "staffName": {
+                  "type": "string"
+                },
+                "onBill": {
+                  "type": "boolean",
+                  "description": "The visit took place and is not paid: products can be added to its bill"
+                }
+              },
+              "required": [
+                "appointmentId",
+                "customerId",
+                "name",
+                "start",
+                "serviceName",
+                "staffName",
+                "onBill"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "visits"
+        ],
+        "additionalProperties": false
+      },
+      "CounterProducts": {
+        "type": "object",
+        "properties": {
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Price of one, in grosze"
+                },
+                "available": {
+                  "nullable": true,
+                  "description": "Pieces in stock without those put aside for clients; null = not counted",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "barcode": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "catalogProductId": {
+                  "nullable": true,
+                  "description": "The catalogue card with the photo",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "priceGrosze",
+                "available",
+                "barcode",
+                "catalogProductId"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "products"
+        ],
+        "additionalProperties": false
+      },
+      "CounterSale": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "nullable": true,
+            "description": "null when the products went on the bill of the visit",
+            "type": "string"
+          },
+          "appointmentId": {
+            "nullable": true,
+            "description": "The visit whose bill has the products",
+            "type": "string"
+          },
+          "totalGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Total, in grosze"
+          },
+          "paymentMethod": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "cash",
+              "card",
+              "blik"
+            ]
+          },
+          "sellerName": {
+            "nullable": true,
+            "description": "Who is credited; null = the salon",
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "saleId": {
+                  "type": "string"
+                },
+                "productId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "totalGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Quantity × price, in grosze"
+                },
+                "remaining": {
+                  "nullable": true,
+                  "description": "Free pieces left; null = not counted",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "saleId",
+                "productId",
+                "name",
+                "quantity",
+                "totalGrosze",
+                "remaining"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "appointmentId",
+          "totalGrosze",
+          "paymentMethod",
+          "sellerName",
+          "lines"
+        ],
+        "additionalProperties": false
+      },
       "Customer": {
         "type": "object",
         "properties": {
@@ -31175,11 +31716,13 @@
                   "type": "object",
                   "properties": {
                     "appointmentId": {
+                      "nullable": true,
+                      "description": "null = sold over the counter",
                       "type": "string"
                     },
                     "start": {
                       "type": "string",
-                      "description": "Start of the visit the product was sold at"
+                      "description": "Start of the visit the product was sold at, or the time of the sale"
                     },
                     "name": {
                       "type": "string",
@@ -31246,7 +31789,7 @@
               "totals"
             ],
             "additionalProperties": false,
-            "description": "Task 424: \"Kupione produkty\" — products the client bought at the visits the caller may see (the same visits as `visits`)"
+            "description": "Task 424: \"Kupione produkty\" — products the client bought at the visits the caller may see (the same visits as `visits`) and over the counter"
           }
         },
         "required": [
@@ -32428,6 +32971,123 @@
         ],
         "additionalProperties": false
       },
+      "DaySales": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "totalGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "All the sales below, in grosze"
+          },
+          "sales": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "counter",
+                    "order"
+                  ]
+                },
+                "at": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string",
+                  "description": "HH:MM in the salon's time"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "amountGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Quantity × price, in grosze"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "quantity",
+                      "amountGrosze"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "totalGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Total; an order includes its delivery, in grosze"
+                },
+                "paymentMethod": {
+                  "type": "string",
+                  "enum": [
+                    "cash",
+                    "card",
+                    "blik",
+                    "transfer",
+                    "other"
+                  ],
+                  "description": "Orders count as \"other\", as in the till"
+                },
+                "sellerName": {
+                  "nullable": true,
+                  "description": "null = the salon",
+                  "type": "string"
+                },
+                "recordedByName": {
+                  "nullable": true,
+                  "description": "Who recorded it; null for an order",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "at",
+                "time",
+                "items",
+                "totalGrosze",
+                "paymentMethod",
+                "sellerName",
+                "recordedByName"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Newest first"
+          }
+        },
+        "required": [
+          "date",
+          "currency",
+          "totalGrosze",
+          "sales"
+        ],
+        "additionalProperties": false
+      },
       "DaySettlement": {
         "type": "object",
         "properties": {
@@ -32813,7 +33473,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Visit receipts across specialists and, for the location, shop orders handed over that day, in hundredths of the salon currency"
+            "description": "Visit receipts and counter sales across specialists and, for the location, sales of the salon and shop orders handed over that day, in hundredths of the salon currency"
           },
           "unassignedProductsGrosze": {
             "type": "integer",
@@ -42957,6 +43617,58 @@
             "maximum": 9007199254740991,
             "description": "Courier collections for delivered orders, including shipping, in hundredths of the salon currency"
           },
+          "counterSales": {
+            "description": "Products sold without a visit or an order; left out when there were none",
+            "type": "object",
+            "properties": {
+              "sales": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "totalGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Products sold over the counter; also in `products`, in hundredths of the salon currency"
+              },
+              "payments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "method": {
+                      "type": "string",
+                      "enum": [
+                        "cash",
+                        "card",
+                        "blik",
+                        "transfer",
+                        "other"
+                      ]
+                    },
+                    "amountGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Paid this way, in hundredths of the salon currency"
+                    }
+                  },
+                  "required": [
+                    "method",
+                    "amountGrosze"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "sales",
+              "totalGrosze",
+              "payments"
+            ],
+            "additionalProperties": false
+          },
           "payments": {
             "type": "array",
             "items": {
@@ -48148,7 +48860,13 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them), in hundredths of the salon currency"
+            "description": "What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them), plus counter sales paid in cash, in hundredths of the salon currency"
+          },
+          "counterSalesCashGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The part of visitsCashGrosze and visitsProductsGrosze sold over the counter, in hundredths of the salon currency"
           },
           "visitsVoucherGrosze": {
             "type": "integer",
@@ -48160,7 +48878,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Task 615: the part of visitsCashGrosze that is products sold at those visits (paid with the visit), in hundredths of the salon currency"
+            "description": "Task 615: the part of visitsCashGrosze that is products sold at those visits (paid with the visit) and over the counter, in hundredths of the salon currency"
           },
           "vouchersCashGrosze": {
             "type": "integer",
@@ -48205,6 +48923,12 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "Task 615: the part of visitsGrosze that is products sold at those visits, in hundredths of the salon currency"
+                },
+                "counterSalesGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Sold over the counter; in productsGrosze and totalGrosze, not in visitsGrosze, in hundredths of the salon currency"
                 },
                 "cashOnDeliveryGrosze": {
                   "type": "integer",

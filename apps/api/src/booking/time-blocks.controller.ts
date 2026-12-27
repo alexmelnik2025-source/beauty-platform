@@ -64,7 +64,7 @@ export class TimeBlocksController {
   @ApiOperation({
     summary: 'Block time for one staff member or (staffId: null) the whole location',
     description:
-      'Refused with 409 APPOINTMENTS_IN_THE_WAY when live appointments overlap (their ids are in details). Staff members need the blockOwnTime permission and may block only their own time.',
+      'Refused with 409 APPOINTMENTS_IN_THE_WAY when live appointments overlap (their ids are in details, their number in affectedCount) unless allowAppointments is true: then the time is blocked and the visits stay as they are. Staff members need the blockOwnTime permission and may block only their own time.',
   })
   @ApiZodBody(createBlockSchema)
   @ApiZodResponse(timeBlockSchema, HttpStatus.CREATED)
@@ -82,7 +82,7 @@ export class TimeBlocksController {
   @ApiOperation({
     summary: 'Block the same time every week, for 2–26 weeks (e.g. while moving from Booksy)',
     description:
-      'start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free.',
+      'start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true every week is blocked and the visits stay as they are.',
   })
   @ApiZodBody(createBlockSeriesSchema)
   @ApiZodResponse(timeBlockSeriesSchema, HttpStatus.CREATED)
@@ -108,7 +108,11 @@ export class TimeBlocksController {
   }
 
   @Patch(':blockId')
-  @ApiOperation({ summary: 'Move, resize or re-assign a block. Send the version you read' })
+  @ApiOperation({
+    summary: 'Move, resize or re-assign a block. Send the version you read',
+    description:
+      'Refused with 409 APPOINTMENTS_IN_THE_WAY when the change covers more live appointments, unless allowAppointments is true. Visits the block already covers are not in the way.',
+  })
   @ApiZodBody(updateBlockSchema)
   @ApiZodResponse(timeBlockSchema)
   update(

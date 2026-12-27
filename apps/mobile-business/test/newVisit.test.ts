@@ -15,6 +15,7 @@ import {
   cancelReason,
   mayMoveOrCancel,
   mayAddVisits,
+  mayInColumn,
   mayBookAgain,
   maySearchClients,
   newAppointmentBody,
@@ -74,6 +75,21 @@ describe('who may add visits', () => {
         'kasia',
       ),
     ).toBe(true);
+  });
+
+  it("in each column: own visits by the own right, a colleague's only when managing all", () => {
+    for (const right of ['createOwnAppointments', 'changeOwnAppointments'] as const) {
+      const may = (me: MyRights | null, mine: string | null, column: string) =>
+        mayInColumn(me, mine, column, right);
+      expect(may(null, 'kasia', 'kasia')).toBe(false);
+      expect(may(owner, null, 'ola')).toBe(true);
+      expect(may(specialist({ viewAllAppointments: true }), 'kasia', 'kasia')).toBe(true);
+      expect(may(specialist({ viewAllAppointments: true }), 'kasia', 'ola')).toBe(false);
+      expect(may(specialist({ [right]: false }), 'kasia', 'kasia')).toBe(false);
+      expect(may(specialist({ manageAllAppointments: true }), 'kasia', 'ola')).toBe(true);
+      expect(may(specialist({ manageAllAppointments: true }), null, 'ola')).toBe(true);
+      expect(may(specialist(), null, 'ola')).toBe(false);
+    }
   });
 
   it('only the owner and managers look clients up in the base', () => {

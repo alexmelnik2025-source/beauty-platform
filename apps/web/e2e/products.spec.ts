@@ -724,7 +724,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   expect(historyFile).toMatch(/;Zestaw;Dostawa;\+4;4;[^;\r\n]+;\r\n/);
   expect(historyFile).toMatch(/;Zestaw;Odpis;-1;3;[^;\r\n]+;uszkodzone\r\n/);
   expect(historyFile).toMatch(/;Zestaw;Inwentaryzacja;-1;2;[^;\r\n]+;\r\n/);
-  expect(historyFile).toMatch(/;Pomada matowa;Sprzedaż przy wizycie;-2;0;/);
+  expect(historyFile).toMatch(/;Pomada matowa;Sprzedaż;-2;0;/);
   await page.getByRole('button', { name: 'CSV historii magazynu' }).scrollIntoViewIfNeeded();
   await shot(page, '455-report-stock-history-csv');
 
@@ -969,7 +969,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await appList.getByRole('button', { name: 'Historia magazynu — Pomada matowa' }).click();
     const appHistory = appList.getByTestId('stock-history');
     await expect(appHistory).toContainText(/Dostawa · \+6 szt\. → 6/);
-    await expect(appHistory).toContainText(/Sprzedaż przy wizycie · -2 szt\. → 0/);
+    await expect(appHistory).toContainText(/Sprzedaż · -2 szt\. → 0/);
     await expect(appHistory).toContainText(/Zmiana ręczna · \+2 szt\. → 2/);
     await appHistory.scrollIntoViewIfNeeded();
     await shot(app, '441-business-app-stock-history');

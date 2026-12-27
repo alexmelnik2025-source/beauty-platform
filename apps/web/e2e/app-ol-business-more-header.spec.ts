@@ -33,14 +33,11 @@ for (const width of [320, 390]) {
           }),
         );
         const button = (name: string) => page.getByRole('button', { name, exact: true });
-        for (const label of [
-          pl.navigation.calendar,
-          pl.clients.open,
-          pl.navigation.products,
-          pl.shop.open,
-        ]) {
+        for (const label of [pl.navigation.calendar, pl.clients.open, pl.navigation.products]) {
           await expect(button(label)).toHaveCount(0);
         }
+        // The owner has the shop as a tab, a specialist looks at it and sells from the menu.
+        await expect(button(pl.shop.open)).toHaveCount(role === 'staff' ? 1 : 0);
         const share = button(pl.businessMenu.share);
         if (role === 'owner') {
           const url = page.getByText(/\/pl\/b\/studio-dr$/);

@@ -189,12 +189,15 @@ async function visitState(
       expect(matches).toHaveLength(1);
       expect(matches[0]).toMatchObject(expected);
     } else {
-      expect(matches).toEqual([]);
+      // The colleague sees the visit without what is put aside; a cancelled one not at all.
+      const gone = status === 'cancelled';
+      expect(matches).toHaveLength(gone ? 0 : 1);
+      if (!gone) expect(matches[0]).toMatchObject({ ...expected, reservedProducts: [] });
       await ctx
         .http()
         .get(`${base}/appointments/${visit.id}/reservations`)
         .set(viewer.auth)
-        .expect(404);
+        .expect(gone ? 404 : 403);
     }
   }
 }

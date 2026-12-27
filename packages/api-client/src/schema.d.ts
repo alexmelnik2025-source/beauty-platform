@@ -1873,7 +1873,7 @@ export interface paths {
         put?: never;
         /**
          * Block time for one staff member or (staffId: null) the whole location
-         * @description Refused with 409 APPOINTMENTS_IN_THE_WAY when live appointments overlap (their ids are in details). Staff members need the blockOwnTime permission and may block only their own time.
+         * @description Refused with 409 APPOINTMENTS_IN_THE_WAY when live appointments overlap (their ids are in details, their number in affectedCount) unless allowAppointments is true: then the time is blocked and the visits stay as they are. Staff members need the blockOwnTime permission and may block only their own time.
          */
         post: operations["TimeBlocksController_create"];
         delete?: never;
@@ -1893,7 +1893,7 @@ export interface paths {
         put?: never;
         /**
          * Block the same time every week, for 2–26 weeks (e.g. while moving from Booksy)
-         * @description start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free.
+         * @description start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true every week is blocked and the visits stay as they are.
          */
         post: operations["TimeBlocksController_createSeries"];
         delete?: never;
@@ -1933,7 +1933,10 @@ export interface paths {
         delete: operations["TimeBlocksController_remove"];
         options?: never;
         head?: never;
-        /** Move, resize or re-assign a block. Send the version you read */
+        /**
+         * Move, resize or re-assign a block. Send the version you read
+         * @description Refused with 409 APPOINTMENTS_IN_THE_WAY when the change covers more live appointments, unless allowAppointments is true. Visits the block already covers are not in the way.
+         */
         patch: operations["TimeBlocksController_update"];
         trace?: never;
     };
@@ -2402,6 +2405,106 @@ export interface paths {
         head?: never;
         /** Owner only: change the specialist credited for a sale without changing the visit bill */
         patch: operations["ProductsController_changeSaleStaff"];
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The products that can be sold over the counter
+         * @description Everyone who works at the location. Never contains the purchase price, for any role.
+         */
+        get: operations["CounterSalesController_products"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The clients of today's visits, to say who buys
+         * @description A specialist gets only their own visits. No contact details.
+         */
+        get: operations["CounterSalesController_clients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sell products over the counter
+         * @description Everyone who works at the location. The price comes from the server: another price or stock than on the screen → 409 PRICE_CHANGED or STOCK_CHANGED and nothing is written. Repeating the request with the same Idempotency-Key returns the first sale. Owners and managers choose who is credited; a specialist (saleStaffId → 403) earns commission only from the client of their own visit of today, otherwise it is the salon's sale. `paymentMethod: null` adds the products to the bill of a visit that is not paid yet.
+         */
+        post: operations["CounterSalesController_sell"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales/{saleId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a whole counter sale: the money goes and the pieces come back
+         * @description Owners and managers; a specialist only a sale they recorded (404 otherwise). Repeating it changes nothing. The till of that day counted after the sale → 409 DAY_CLOSED.
+         */
+        post: operations["CounterSalesController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/day-sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Products sold on a day without a visit: over the counter and in orders handed over
+         * @description Owners and managers: the whole salon. A specialist: only the counter sales they recorded.
+         */
+        get: operations["CounterSalesController_day"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/organizations/{orgId}/loyalty/program": {
@@ -6543,6 +6646,10 @@ export interface components {
             /** @description 0 = never saved (defaults) */
             version: number;
         };
+        CancelledCounterSale: {
+            id: string;
+            cancelledAt: string;
+        };
         CatalogProduct: {
             productType?: string;
             photoIds?: string[];
@@ -7554,6 +7661,53 @@ export interface components {
             /** Format: date-time */
             validUntil: string | null;
         };
+        CounterClients: {
+            visits: {
+                appointmentId: string;
+                customerId: string;
+                name: string;
+                start: string;
+                serviceName: string;
+                staffName: string;
+                /** @description The visit took place and is not paid: products can be added to its bill */
+                onBill: boolean;
+            }[];
+        };
+        CounterProducts: {
+            products: {
+                id: string;
+                name: string;
+                /** @description Price of one, in grosze */
+                priceGrosze: number;
+                /** @description Pieces in stock without those put aside for clients; null = not counted */
+                available: number | null;
+                barcode: string | null;
+                /** @description The catalogue card with the photo */
+                catalogProductId: string | null;
+            }[];
+        };
+        CounterSale: {
+            /** @description null when the products went on the bill of the visit */
+            id: string | null;
+            /** @description The visit whose bill has the products */
+            appointmentId: string | null;
+            /** @description Total, in grosze */
+            totalGrosze: number;
+            /** @enum {string|null} */
+            paymentMethod: "cash" | "card" | "blik" | null;
+            /** @description Who is credited; null = the salon */
+            sellerName: string | null;
+            lines: {
+                saleId: string;
+                productId: string;
+                name: string;
+                quantity: number;
+                /** @description Quantity × price, in grosze */
+                totalGrosze: number;
+                /** @description Free pieces left; null = not counted */
+                remaining: number | null;
+            }[];
+        };
         Customer: {
             id: string;
             name: string;
@@ -7670,12 +7824,13 @@ export interface components {
                     average: number;
                 } | null;
             };
-            /** @description Task 424: "Kupione produkty" — products the client bought at the visits the caller may see (the same visits as `visits`) */
+            /** @description Task 424: "Kupione produkty" — products the client bought at the visits the caller may see (the same visits as `visits`) and over the counter */
             products: {
                 /** @description Latest visit first, at most 50 */
                 purchases: {
-                    appointmentId: string;
-                    /** @description Start of the visit the product was sold at */
+                    /** @description null = sold over the counter */
+                    appointmentId: string | null;
+                    /** @description Start of the visit the product was sold at, or the time of the sale */
                     start: string;
                     /** @description The product name at the time of the sale */
                     name: string;
@@ -7963,6 +8118,38 @@ export interface components {
             /** @description Courier delivery collected with orders, outside revenue, in hundredths of the salon currency */
             deliveryFeesGrosze: number;
         };
+        DaySales: {
+            date: string;
+            currency: string;
+            /** @description All the sales below, in grosze */
+            totalGrosze: number;
+            /** @description Newest first */
+            sales: {
+                id: string;
+                /** @enum {string} */
+                kind: "counter" | "order";
+                at: string;
+                /** @description HH:MM in the salon's time */
+                time: string;
+                items: {
+                    name: string;
+                    quantity: number;
+                    /** @description Quantity × price, in grosze */
+                    amountGrosze: number;
+                }[];
+                /** @description Total; an order includes its delivery, in grosze */
+                totalGrosze: number;
+                /**
+                 * @description Orders count as "other", as in the till
+                 * @enum {string}
+                 */
+                paymentMethod: "cash" | "card" | "blik" | "transfer" | "other";
+                /** @description null = the salon */
+                sellerName: string | null;
+                /** @description Who recorded it; null for an order */
+                recordedByName: string | null;
+            }[];
+        };
         DaySettlement: {
             date: string;
             /** @description The day is settled shift by shift */
@@ -8060,7 +8247,7 @@ export interface components {
                 /** @description RP (08.12): "Do wypłaty" = commission + product commission + tips, in hundredths of the salon currency */
                 payoutGrosze: number;
             }[];
-            /** @description Visit receipts across specialists and, for the location, shop orders handed over that day, in hundredths of the salon currency */
+            /** @description Visit receipts and counter sales across specialists and, for the location, sales of the salon and shop orders handed over that day, in hundredths of the salon currency */
             totalGrosze: number;
             /** @description Products without commission attribution, with the shop orders handed over that day; location summary only, in hundredths of the salon currency */
             unassignedProductsGrosze?: number;
@@ -10679,6 +10866,18 @@ export interface components {
             };
             /** @description Courier collections for delivered orders, including shipping, in hundredths of the salon currency */
             cashOnDeliveryGrosze?: number;
+            /** @description Products sold without a visit or an order; left out when there were none */
+            counterSales?: {
+                sales: number;
+                /** @description Products sold over the counter; also in `products`, in hundredths of the salon currency */
+                totalGrosze: number;
+                payments: {
+                    /** @enum {string} */
+                    method: "cash" | "card" | "blik" | "transfer" | "other";
+                    /** @description Paid this way, in hundredths of the salon currency */
+                    amountGrosze: number;
+                }[];
+            };
             /** @description Task 227: paid visits by payment method ("Sposoby płatności"), most money first, unknown last */
             payments: {
                 /**
@@ -12030,11 +12229,13 @@ export interface components {
             currency: string;
             /** @description What should be in the till now: cash visits plus gift vouchers sold for cash plus cash put in minus cash taken out, in hundredths of the salon currency */
             expectedCashGrosze: number;
-            /** @description What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them), in hundredths of the salon currency */
+            /** @description What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them), plus counter sales paid in cash, in hundredths of the salon currency */
             visitsCashGrosze: number;
+            /** @description The part of visitsCashGrosze and visitsProductsGrosze sold over the counter, in hundredths of the salon currency */
+            counterSalesCashGrosze?: number;
             /** @description Task 546: the part of the cash visits paid with gift vouchers — not in the till (the salon took that money when it sold the voucher), in hundredths of the salon currency */
             visitsVoucherGrosze: number;
-            /** @description Task 615: the part of visitsCashGrosze that is products sold at those visits (paid with the visit), in hundredths of the salon currency */
+            /** @description Task 615: the part of visitsCashGrosze that is products sold at those visits (paid with the visit) and over the counter, in hundredths of the salon currency */
             visitsProductsGrosze: number;
             /** @description Task 547: gift vouchers sold that day for cash (not cancelled), in hundredths of the salon currency */
             vouchersCashGrosze: number;
@@ -12050,6 +12251,8 @@ export interface components {
                 visitsGrosze: number;
                 /** @description Task 615: the part of visitsGrosze that is products sold at those visits, in hundredths of the salon currency */
                 productsGrosze: number;
+                /** @description Sold over the counter; in productsGrosze and totalGrosze, not in visitsGrosze, in hundredths of the salon currency */
+                counterSalesGrosze?: number;
                 /** @description Collected by couriers, including shipping, in hundredths of the salon currency */
                 cashOnDeliveryGrosze?: number;
                 /** @description Gift vouchers sold that day paid this way */
@@ -16192,6 +16395,8 @@ export interface operations {
                     /** Format: date-time */
                     end: string;
                     reason?: string;
+                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    allowAppointments?: boolean;
                 };
             };
         };
@@ -16225,6 +16430,8 @@ export interface operations {
                     end: string;
                     reason?: string;
                     weeks: number;
+                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    allowAppointments?: boolean;
                 };
             };
         };
@@ -16299,6 +16506,8 @@ export interface operations {
                     /** Format: date-time */
                     end?: string;
                     reason?: string | null;
+                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    allowAppointments?: boolean;
                 };
             };
         };
@@ -17090,6 +17299,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisitProductSales"];
+                };
+            };
+        };
+    };
+    CounterSalesController_products: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterProducts"];
+                };
+            };
+        };
+    };
+    CounterSalesController_clients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterClients"];
+                };
+            };
+        };
+    };
+    CounterSalesController_sell: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: {
+                        /** Format: uuid */
+                        productId: string;
+                        quantity: number;
+                        /** @description The price on the screen */
+                        unitPriceGrosze: number;
+                        /** @description The free pieces on the screen; null = not counted */
+                        available: number | null;
+                    }[];
+                    /** @description null = the client pays with the visit in `appointmentId`, which is not paid yet */
+                    paymentMethod: ("cash" | "card" | "blik") | null;
+                    /** @description Owner and manager only: an active specialist, or null for the salon (default) */
+                    saleStaffId?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description Sold to the client of this visit of today; a specialist's own visit only
+                     */
+                    appointmentId?: string;
+                    /**
+                     * Format: uuid
+                     * @description Sold to another client; only for those who see the client list
+                     */
+                    customerId?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterSale"];
+                };
+            };
+        };
+    };
+    CounterSalesController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                saleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelledCounterSale"];
+                };
+            };
+        };
+    };
+    CounterSalesController_day: {
+        parameters: {
+            query: {
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaySales"];
                 };
             };
         };

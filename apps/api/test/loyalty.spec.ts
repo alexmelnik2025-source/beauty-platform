@@ -424,7 +424,7 @@ describe('earning for paid visits', () => {
     const own = await completedVisit({ staffId: kasiaStaffId });
     const other = await completedVisit({ staffId: olaStaffId });
     await pay(own, own.version, true, kasia.auth).expect(200);
-    await pay(other, other.version, true, kasia.auth).expect(404);
+    await pay(other, other.version, true, kasia.auth).expect(403);
     expect((await account(own.customerId)).body.balance).toBe(4);
   });
 

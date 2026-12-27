@@ -57,6 +57,11 @@ export type ShopPolicyChange =
   { shopReservationDays: number } | { shopPaused: boolean } | { shopLowStockAt: number | null };
 export type ShippingSettings = Pick<Location, 'shopFulfillment'> &
   Partial<Pick<Location, 'shippingPriceGrosze' | 'freeShippingFromGrosze' | 'shippingNote'>>;
+export type CounterProduct = components['schemas']['CounterProducts']['products'][number];
+export type CounterVisit = components['schemas']['CounterClients']['visits'][number];
+export type CounterSale = components['schemas']['CounterSale'];
+export type CounterSaleBody =
+  paths['/v1/organizations/{orgId}/locations/{locationId}/counter-sales']['post']['requestBody']['content']['application/json'];
 export type ShopOrders = components['schemas']['ShopOrders'];
 export type Locale = 'pl' | 'uk' | 'ru' | 'en';
 export type LocationList = components['schemas']['LocationList'];
@@ -263,6 +268,8 @@ export class ApiError extends Error {
     readonly code?: string,
     /** What the server added, e.g. { path: 'customerId', message: '<id>' } (task 332). */
     readonly details: { path: string; message: string }[] = [],
+    /** 409 APPOINTMENTS_IN_THE_WAY: how many visits, when this person may know it. */
+    readonly affectedCount?: number,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -821,12 +828,15 @@ export class BusinessApi {
     return this.authed<TimeOffList>('GET', `${staffPath(orgId, locationId, staffId)}/time-off`);
   }
 
-  /** Owner or manager only (the server checks): location-local 'YYYY-MM-DDTHH:mm'. */
+  /**
+   * Owner or manager only (the server checks): location-local 'YYYY-MM-DDTHH:mm'. With
+   * `checkAppointments`: 409 APPOINTMENTS_IN_THE_WAY when visits are booked then.
+   */
   addTimeOff(
     orgId: string,
     locationId: string,
     staffId: string,
-    body: { start: string; end: string; note?: string },
+    body: { start: string; end: string; note?: string; checkAppointments?: boolean },
   ): Promise<TimeOff> {
     return this.authed<TimeOff>('POST', `${staffPath(orgId, locationId, staffId)}/time-off`, body);
   }
@@ -942,6 +952,60 @@ export class BusinessApi {
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products`,
       undefined,
       signal,
+    );
+  }
+
+  /** What can be sold over the counter; never with the purchase price. */
+  async counterProducts(
+    orgId: string,
+    locationId: string,
+    signal?: AbortSignal,
+  ): Promise<CounterProduct[]> {
+    const { products } = await this.authed<{ products: CounterProduct[] }>(
+      'GET',
+      counterPath(orgId, locationId) + '/products',
+      undefined,
+      signal,
+    );
+    return products;
+  }
+
+  /** The clients of today's visits; a specialist gets their own. */
+  async counterClients(
+    orgId: string,
+    locationId: string,
+    signal?: AbortSignal,
+  ): Promise<CounterVisit[]> {
+    const { visits } = await this.authed<{ visits: CounterVisit[] }>(
+      'GET',
+      counterPath(orgId, locationId) + '/clients',
+      undefined,
+      signal,
+    );
+    return visits;
+  }
+
+  /** The same key never sells twice, so a sale without an answer is repeated with it. */
+  sellOverCounter(
+    orgId: string,
+    locationId: string,
+    body: CounterSaleBody,
+    key: string,
+  ): Promise<CounterSale> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      return this.receive(
+        counterPath(orgId, locationId),
+        { ...init, headers: { ...init.headers, 'Idempotency-Key': key } },
+        readJson<CounterSale>,
+      );
+    });
+  }
+
+  cancelCounterSale(orgId: string, locationId: string, id: string): Promise<{ id: string }> {
+    return this.authed<{ id: string }>(
+      'POST',
+      `${counterPath(orgId, locationId)}/${enc(id)}/cancel`,
     );
   }
 
@@ -1684,12 +1748,18 @@ export class BusinessApi {
 
   /**
    * Blocks time of one specialist or (staffId null) the whole salon; ISO times with offset.
-   * 409 APPOINTMENTS_IN_THE_WAY when visits are booked then.
+   * 409 APPOINTMENTS_IN_THE_WAY when visits are booked then, unless `allowAppointments`.
    */
   addTimeBlock(
     orgId: string,
     locationId: string,
-    body: { staffId: string | null; start: string; end: string; reason?: string },
+    body: {
+      staffId: string | null;
+      start: string;
+      end: string;
+      reason?: string;
+      allowAppointments?: boolean;
+    },
     idempotencyKey?: string,
   ): Promise<TimeBlock> {
     return this.withSession(() => {
@@ -1706,7 +1776,14 @@ export class BusinessApi {
   addTimeBlockSeries(
     orgId: string,
     locationId: string,
-    body: { staffId: string | null; start: string; end: string; reason?: string; weeks: number },
+    body: {
+      staffId: string | null;
+      start: string;
+      end: string;
+      reason?: string;
+      weeks: number;
+      allowAppointments?: boolean;
+    },
     idempotencyKey?: string,
   ): Promise<TimeBlockSeries> {
     return this.withSession(() => {
@@ -3159,6 +3236,7 @@ async function readJson<T>(res: Response): Promise<T> {
 }
 
 function apiError(status: number, data: unknown): ApiError {
+  const affected = (data as { affectedCount?: unknown } | null)?.affectedCount;
   const error = (
     data as { error?: { code?: unknown; message?: unknown; details?: unknown } } | null
   )?.error;
@@ -3174,6 +3252,7 @@ function apiError(status: number, data: unknown): ApiError {
     typeof error?.message === 'string' ? error.message : `HTTP ${status}`,
     typeof error?.code === 'string' ? error.code : undefined,
     details,
+    typeof affected === 'number' && affected > 0 ? affected : undefined,
   );
 }
 
@@ -3189,6 +3268,8 @@ const staffPath = (orgId: string, locationId: string, staffId: string) =>
 const voucherPath = (orgId: string, locationId: string) =>
   `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/gift-vouchers`;
 
+const counterPath = (orgId: string, locationId: string) =>
+  `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/counter-sales`;
 const appointmentPath = (orgId: string, locationId: string, id: string) =>
   `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/appointments/${enc(id)}`;
 const guardPath = (orgId: string, locationId: string) =>

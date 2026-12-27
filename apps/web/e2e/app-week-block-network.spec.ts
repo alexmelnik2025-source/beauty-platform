@@ -210,9 +210,9 @@ for (const weekly of [false, true]) {
       await expect(reason).toHaveAccessibleDescription(/Coś poszło nie tak/);
       await reason.fill(note + ' kadry');
     } else {
-      await expect(
-        page.getByRole('group', { name: 'Do', exact: true }),
-      ).toHaveAccessibleDescription(/W tym czasie są już wizyty/);
+      await expect(page.getByText('Tu są już wizyty', { exact: true })).toBeVisible();
+      await button('Wróć').click();
+      await expect(reason).toHaveValue(note);
       await button('Do: 15 minut później').click();
     }
     await expect(page.getByRole('alert')).toHaveCount(0);
