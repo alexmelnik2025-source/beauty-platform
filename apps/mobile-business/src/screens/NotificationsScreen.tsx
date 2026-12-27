@@ -423,7 +423,9 @@ export function NotificationsScreen(props: {
             <Button kind="link" label={n.back} onPress={onBack} />
           </View>
           <View style={styles.top}>
-            <Heading>{n.title}</Heading>
+            <View style={styles.title}>
+              <Heading>{n.title}</Heading>
+            </View>
             {unread ? (
               <Button
                 kind="link"
@@ -531,6 +533,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     columnGap: 8,
   },
+  // At double text size the word is wider than a small phone: it breaks instead of running out.
+  title: { flexShrink: 1 },
   group: {
     color: colors.muted,
     fontSize: 14,
