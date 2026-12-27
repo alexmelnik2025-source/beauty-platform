@@ -1,5 +1,7 @@
 import dns from 'node:dns';
 import net from 'node:net';
+import { aborted } from 'node:util';
+import sharp from 'sharp';
 import { MAX_PHOTO_BYTES, detectImageType } from '../../scheduling/photos.service';
 import type { PrismaService } from '../../prisma/prisma.service';
 
@@ -84,9 +86,11 @@ export async function fetchProductImage(
 ): Promise<{ bytes: Buffer; type: string } | null> {
   let url = acceptableUrl(raw);
   const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  // DNS lookup does not accept a signal. Share the fetch deadline across all hops.
+  const timeout = aborted(signal, signal).then(() => false);
   try {
     for (let hop = 0; url && hop <= MAX_REDIRECTS; hop += 1) {
-      if (!(await hostIsPublic(url))) return null;
+      if (!(await Promise.race([hostIsPublic(url), timeout]))) return null;
       const response = await fetch(url, {
         redirect: 'manual',
         signal,
@@ -116,7 +120,10 @@ export async function fetchProductImage(
       }
       const bytes = Buffer.concat(chunks);
       const type = detectImageType(bytes);
-      return type ? { bytes, type } : null;
+      if (!type) return null;
+      // A valid header alone does not mean the picture can be displayed.
+      await sharp(bytes, { limitInputPixels: 40_000_000 }).resize(1, 1).raw().toBuffer();
+      return { bytes, type };
     }
     return null;
   } catch {
