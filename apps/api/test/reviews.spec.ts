@@ -1029,6 +1029,25 @@ describe('the salon answers a review (task 211)', () => {
       .expect(200);
   });
 
+  it('a delete made for an older review is refused like an edit', async () => {
+    const { reviewId, visit } = await reviewed();
+    const url = `${base}/reviews/${reviewId}/reply`;
+    const seen = (await ctx.http().put(url).set(owner.auth).send({ text: 'Thanks' }).expect(200))
+      .body;
+    await review(visit.token, { rating: 1, text: 'Changed my mind' });
+    const remove = (expectedUpdatedAt: string) =>
+      ctx
+        .http()
+        .delete(url)
+        .set(owner.auth)
+        .query({ expectedRepliedAt: seen.repliedAt, expectedUpdatedAt });
+    expectError((await remove(seen.updatedAt).expect(409)).body, 'VERSION_CONFLICT');
+    expectError((await remove('yesterday').expect(400)).body, 'VALIDATION_ERROR');
+    const row = await ctx.prisma.visitReview.findUniqueOrThrow({ where: { id: reviewId } });
+    expect(row.reply).toBe('Thanks');
+    expect((await remove(row.updatedAt.toISOString()).expect(200)).body.reply).toBeNull();
+  });
+
   it('C48: two first answers cannot both win', async () => {
     const { reviewId } = await reviewed();
     const url = `${base}/reviews/${reviewId}/reply`;

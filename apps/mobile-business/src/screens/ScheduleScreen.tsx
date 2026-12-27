@@ -14,6 +14,7 @@ import {
 import { dateRange, dayTitle, timeOffText, weekRows } from '../day';
 import { useTeamRead } from '../team';
 import { errorText } from '../errors';
+import { pendingRequest, type PendingRequest, unconfirmedWrite } from '../guard';
 import { fill, type Dictionary } from '../i18n';
 import {
   addBreak,
@@ -140,6 +141,8 @@ export function ScheduleScreen(props: {
   const [covered, setCovered] = useState<{ count?: number } | null>(null);
   // Exactly these days off were agreed to. Any change of the form asks again.
   const agreed = useRef('');
+  /** Days off sent without an answer: sent again with the same key, never added twice. */
+  const unanswered = useRef<PendingRequest | null>(null);
   const verifyWeek = useRef(false);
   const offErrorId = useId();
   const [removing, setRemoving] = useState<string | null>(null);
@@ -295,13 +298,22 @@ export function ScheduleScreen(props: {
     const body = { ...result.range, ...(note ? { note } : {}) };
     const days = JSON.stringify(body);
     if (anyway) agreed.current = days;
-    const add = (checkAppointments: boolean) =>
-      withNetworkTimeout(
-        api.addTimeOff(salon.orgId, salon.locationId, staffId, {
-          ...body,
-          ...(checkAppointments ? { checkAppointments } : {}),
-        }),
-      );
+    const add = async (checkAppointments: boolean) => {
+      const off = { ...body, ...(checkAppointments ? { checkAppointments } : {}) };
+      const attempt = pendingRequest(unanswered.current, 'off', [staffId, off]);
+      unanswered.current = attempt;
+      try {
+        const added = await withNetworkTimeout(
+          api.addTimeOff(salon.orgId, salon.locationId, staffId, off, attempt.key),
+        );
+        unanswered.current = null;
+        return added;
+      } catch (e) {
+        if (!unconfirmedWrite(e) && !(e instanceof ApiError && e.code === 'REQUEST_IN_PROGRESS'))
+          unanswered.current = null;
+        throw e;
+      }
+    };
     await run(
       'offs',
       async () => {
@@ -311,6 +323,8 @@ export function ScheduleScreen(props: {
         );
         const status = timeOffStatus(existing, body, hours.timezone);
         if (status !== 'available') {
+          // Seen in the list: the next identical days off are new ones.
+          unanswered.current = null;
           setOffs(existing);
           if (status === 'saved') return;
           setOffProblem(t.touch.overlap);
@@ -913,6 +927,8 @@ export function ScheduleScreen(props: {
                         void run(
                           'offs',
                           async () => {
+                            // Days off added again after this are not a repeated request.
+                            unanswered.current = null;
                             try {
                               await api.removeTimeOff(salon.orgId, salon.locationId, staffId, o.id);
                             } catch (e) {

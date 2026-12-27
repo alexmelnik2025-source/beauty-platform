@@ -191,6 +191,24 @@ export function unconfirmedWrite(error: unknown) {
   );
 }
 
+/** One action the server may have done already, and the Idempotency-Key it was sent with. */
+export interface PendingRequest {
+  request: string;
+  key: string;
+}
+
+/** The key of the unfinished request when it is sent again as it was, otherwise a new one. */
+export function pendingRequest(
+  previous: PendingRequest | null | undefined,
+  prefix: string,
+  content: unknown,
+): PendingRequest {
+  const request = JSON.stringify(content);
+  if (previous?.request === request) return previous;
+  const random = () => Math.random().toString(36).slice(2);
+  return { request, key: `${prefix}-${Date.now().toString(36)}-${random()}-${random()}` };
+}
+
 // OfflineBanner already announces the first sentence. Keep the retry instruction at the action.
 export function writeErrorText(error: unknown, t: Dictionary) {
   return errorText(error, t) || t.error.network.replace(/^[^.]+\.\s+/, '');

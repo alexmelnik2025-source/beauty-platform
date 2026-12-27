@@ -297,6 +297,39 @@ it('asks before a day off covers visits and saves it once after a lost answer', 
   expect(sent).toEqual([checked, checked, checked, range, range]);
 });
 
+it('repeats an unanswered day off with the same key and adds it again with a new one', async () => {
+  const keys: (string | undefined)[] = [];
+  let saved: unknown[] = [];
+  const addTimeOff = async (...args: unknown[]) => {
+    keys.push(args[4] as string | undefined);
+    if (keys.length < 3) throw new Error('lost');
+    const body = args[3] as { start: string; end: string };
+    const off = { ...body, id: 'off', startsAt: body.start + 'Z', endsAt: body.end + 'Z' };
+    saved = [off];
+    return off;
+  };
+  const api = {
+    workingHours: async () => hours,
+    timeOff: async () => saved,
+    addTimeOff,
+  } as unknown as BusinessApi;
+  const { press, render } = await mount(() => ScheduleScreen({ ...props, api }));
+  const pick = async () => {
+    await press(s.absence);
+    render().find((c) => c.onPick)!.onPick!(today);
+  };
+  await pick();
+  for (let i = 0; i < 3; i += 1) await press(saveToday);
+  expect(render().some((c) => c.children === s.added)).toBe(true);
+  saved = [];
+  await pick();
+  await press(saveToday);
+  expect(keys).toHaveLength(4);
+  expect(keys[0]).toMatch(/^[A-Za-z0-9_-]{8,100}$/);
+  expect(keys.slice(1, 3)).toEqual([keys[0], keys[0]]);
+  expect(keys[3]).not.toBe(keys[0]);
+});
+
 it('lets someone without access to the visits of others add a day off', async () => {
   const sent: object[] = [];
   const addTimeOff = async (_o: string, _l: string, _id: string, body: object) => {
