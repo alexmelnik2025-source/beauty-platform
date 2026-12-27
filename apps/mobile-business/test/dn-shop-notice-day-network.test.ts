@@ -306,3 +306,21 @@ it('does not restore a cleared pickup count when the inventory refresh fails', a
   await m.flush();
   expect(pickup()).toBeDefined();
 });
+
+it('keeps the first calendar retry alive when the same button is pressed twice', async () => {
+  const m = await mount('calendar');
+  m.reads[0]!.reply({}, 503);
+  await m.flush();
+  const retry = m.items().find((item) => item.label === pl.retry)!.onPress!;
+  retry();
+  m.render();
+  await m.flush();
+  retry();
+  m.render();
+  await m.flush();
+  expect(m.reads).toHaveLength(2);
+  expect(m.reads[1]!.signal.aborted).toBe(false);
+  m.reads[1]!.reply(calendar);
+  await m.flush();
+  m.checkData();
+});
