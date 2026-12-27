@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
   Image,
@@ -113,6 +113,14 @@ export const SalonMap = memo(function SalonMap(props: {
       )),
     [attempt, layout],
   );
+  const speakingText = useCallback(
+    (n: number) =>
+      fill(t.catalog.speakingStaff, {
+        language: languages.map((l) => t.spoken[l]).join(', '),
+        n: String(n),
+      }),
+    [languages, t],
+  );
   const markers = useMemo(
     () =>
       layout?.markers.map(({ item, x, y }) => {
@@ -121,10 +129,16 @@ export const SalonMap = memo(function SalonMap(props: {
         return (
           <Pressable
             key={item.slug}
-            accessibilityRole="button"
-            accessibilityLabel={fill(t.catalog.marker, { name: item.name })}
-            accessibilityState={{ selected: on }}
-            aria-pressed={on}
+            accessibilityRole={directionsOnly ? 'link' : 'button'}
+            accessibilityLabel={[
+              fill(t.catalog.marker, { name: item.name }),
+              speaking && speakingText(speaking),
+              directionsOnly && t.salon.directions,
+            ]
+              .filter(Boolean)
+              .join(', ')}
+            accessibilityState={directionsOnly ? undefined : { selected: on }}
+            aria-pressed={directionsOnly ? undefined : on}
             onPress={() => {
               if (directionsOnly) onOpen(item);
               else if (on) focusSalonHeading(heading.current);
@@ -138,7 +152,7 @@ export const SalonMap = memo(function SalonMap(props: {
           </Pressable>
         );
       }),
-    [layout, selected, languages, t, directionsOnly, onOpen],
+    [layout, selected, languages, t, directionsOnly, onOpen, speakingText],
   );
 
   return (
@@ -199,12 +213,7 @@ export const SalonMap = memo(function SalonMap(props: {
             <OpenNow salon={salon} t={t} locale={props.locale} />
             <SalonRating salon={salon} t={t} locale={props.locale} style={styles.small} />
             {props.languages.length > 0 && salon.staffSpeaking ? (
-              <Text style={styles.small}>
-                {fill(t.catalog.speakingStaff, {
-                  language: props.languages.map((l) => t.spoken[l]).join(', '),
-                  n: String(salon.staffSpeaking),
-                })}
-              </Text>
+              <Text style={styles.small}>{speakingText(salon.staffSpeaking)}</Text>
             ) : null}
             {salon.priceFromGrosze !== null ? (
               <Text style={styles.small}>

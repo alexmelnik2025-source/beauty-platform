@@ -3,10 +3,9 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale } from '../api';
 import { formatKm, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
-import { OpenNow, SalonRating } from '../OpenNow';
+import { useOpenNow, salonRatingContent } from '../OpenNow';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { nearestSalons } from '../location';
-import { oneDecimal } from '../salonReviews';
 import { addressText } from '../salon';
 import { errorText } from '../errors';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
@@ -69,53 +68,73 @@ export const NearbySalons = memo(function NearbySalons(props: {
             <Button kind="secondary" label={t.retry} onPress={() => setAttempt(attempt + 1)} />
           </>
         ) : null}
-        {salons.map((s) => {
-          const address = addressText(s);
-          const distance = fill(t.salon.nearbyDistance, {
-            km: formatKm(s.distanceKm ?? 0, locale),
-          });
-          const price =
-            s.priceFromGrosze != null
-              ? fill(t.catalog.priceFrom, {
-                  price: formatPrice(s.priceFromGrosze, s.currency, locale),
-                })
-              : undefined;
-          return (
-            <Pressable
-              key={s.slug}
-              role="link"
-              accessibilityLabel={s.name}
-              accessibilityHint={[
-                address,
-                distance,
-                s.rating != null &&
-                  s.reviewCount > 0 &&
-                  `${t.review.rating}: ${oneDecimal(s.rating, locale)}`,
-                price,
-              ]
-                .filter(Boolean)
-                .join(', ')}
-              {...(Platform.OS === 'web' && {
-                'aria-describedby': `${detailsId}-${s.slug}`,
-              })}
-              onPress={() => props.onOpen(s)}
-              style={({ pressed }) => [styles.item, pressed && { opacity: 0.6 }]}
-            >
-              <Text style={styles.name}>{s.name}</Text>
-              <View nativeID={`${detailsId}-${s.slug}`} style={{ gap: 2 }}>
-                <Text style={styles.small}>{address}</Text>
-                <Text style={styles.small}>{distance}</Text>
-                <OpenNow salon={s} t={t} locale={locale} />
-                <SalonRating salon={s} t={t} locale={locale} style={styles.strong} />
-                {price ? <Text style={styles.strong}>{price}</Text> : null}
-              </View>
-            </Pressable>
-          );
-        })}
+        {salons.map((s) => (
+          <NearbyLink
+            key={s.slug}
+            salon={s}
+            t={t}
+            locale={locale}
+            detailsId={detailsId}
+            onOpen={props.onOpen}
+          />
+        ))}
       </View>
     </Card>
   );
 });
+
+function NearbyLink({
+  salon: s,
+  t,
+  locale,
+  detailsId,
+  onOpen,
+}: {
+  salon: DirectorySalon;
+  t: Dictionary;
+  locale: Locale;
+  detailsId: string;
+  onOpen: (salon: DirectorySalon) => void;
+}) {
+  const status = useOpenNow({ salon: s, t, locale });
+  const rating = salonRatingContent({ salon: s, t, locale, style: styles.strong });
+  const address = addressText(s);
+  const distance = fill(t.salon.nearbyDistance, {
+    km: formatKm(s.distanceKm ?? 0, locale),
+  });
+  const price =
+    s.priceFromGrosze != null
+      ? fill(t.catalog.priceFrom, {
+          price: formatPrice(s.priceFromGrosze, s.currency, locale),
+        })
+      : undefined;
+  return (
+    <Pressable
+      role="link"
+      accessibilityLabel={
+        Platform.OS === 'web'
+          ? s.name
+          : [s.name, address, distance, status?.text, rating?.label, price]
+              .filter(Boolean)
+              .join(', ')
+      }
+      {...(Platform.OS === 'web' && {
+        'aria-describedby': `${detailsId}-${s.slug}`,
+      })}
+      onPress={() => onOpen(s)}
+      style={({ pressed }) => [styles.item, pressed && { opacity: 0.6 }]}
+    >
+      <Text style={styles.name}>{s.name}</Text>
+      <View nativeID={`${detailsId}-${s.slug}`} style={{ gap: 2 }}>
+        <Text style={styles.small}>{address}</Text>
+        <Text style={styles.small}>{distance}</Text>
+        {status?.element}
+        {rating?.element}
+        {price ? <Text style={styles.strong}>{price}</Text> : null}
+      </View>
+    </Pressable>
+  );
+}
 
 const styles = StyleSheet.create({
   section: { color: colors.ink, fontSize: 17, fontWeight: '700' },
