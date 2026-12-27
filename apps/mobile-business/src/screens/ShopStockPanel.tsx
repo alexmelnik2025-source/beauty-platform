@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
+import { stockChange } from '../../../shared/shopStock';
 import { closedStock, stockPanel } from '../../../shared/shopStockPanel';
 import { stockWords } from '../../../shared/shopStockWords';
 import type { BusinessApi, Locale } from '../api';
@@ -31,28 +32,65 @@ export function ShopStockPanel({
   const [state, set] = useState(closedStock);
   const w = stockWords[locale];
   const pending = useRef(false);
+  const refreshPrice = useRef(false);
+  // Ignore a second tap before the busy state reaches the controls.
+  const guard = (action: () => void | Promise<void>) => async () => {
+    if (pending.current) return;
+    pending.current = true;
+    try {
+      await action();
+    } finally {
+      pending.current = false;
+    }
+  };
   const panel = stockPanel(
     state,
-    set,
+    (next) => {
+      // Revalidate the reported field only. Expiry and PAO can satisfy the same rule.
+      if (state.invalid && next.editor && next.stock && next.draft !== state.draft) {
+        const result = stockChange(w, next.stock, next.editor, next.draft);
+        if ('field' in result && result.field === state.invalid.field) {
+          set({ ...next, invalid: result });
+          return;
+        }
+      }
+      set(next);
+    },
     w,
     (price) => formatPrice(price, salon.currency, locale),
     async (change) => {
-      if (pending.current) throw new Error();
-      pending.current = true;
       try {
         return await withNetworkTimeout(
           api.shopStock(salon.orgId, salon.locationId, productId, change),
         );
       } finally {
-        pending.current = false;
         if (change?.action === 'promotion') {
           invalidateSaleStock(salon, false);
-          void onReload();
+          refreshPrice.current = true;
+        }
+        // A retry reads stock and refreshes the list without repeating the write.
+        if (refreshPrice.current) {
+          await withNetworkTimeout(onReload());
+          refreshPrice.current = false;
         }
       }
     },
     (cause) => errorText(cause, t) || t.error.network,
   );
+  // LOT codes are unique only within a manufacturer. Match actions in lot order.
+  const manufacturers = new Map<string, string[]>();
+  for (const lot of state.stock?.lots ?? []) {
+    for (const action of [w.count, w.editLabel]) {
+      const label = action + ' · ' + lot.code;
+      const names = manufacturers.get(label) ?? [];
+      names.push(lot.manufacturer);
+      manufacturers.set(label, names);
+    }
+  }
+
+  for (const [label, names] of manufacturers) {
+    if (names.length === 1) manufacturers.delete(label);
+  }
   return (
     <View style={{ gap: 8 }}>
       <Button
@@ -60,14 +98,14 @@ export function ShopStockPanel({
         label={w.title}
         expanded={panel.open}
         disabled={state.busy}
-        onPress={panel.toggle}
+        onPress={guard(panel.toggle)}
       />
       {panel.open && (
         <FormCard>
           {state.error && (
             <>
               <ErrorText>{state.error}</ErrorText>
-              <Button label={t.retry} onPress={panel.retry} disabled={state.busy} />
+              <Button label={t.retry} onPress={guard(panel.retry)} disabled={state.busy} />
             </>
           )}
           {state.busy && <Text role="status">{t.loading}</Text>}
@@ -75,7 +113,17 @@ export function ShopStockPanel({
             <View key={index} style={{ gap: 4 }}>
               {text && <Text style={{ color: colors.ink, fontSize: 15 }}>{text}</Text>}
               {label && action && (
-                <Button kind="link" label={label} disabled={state.busy} onPress={action} />
+                <Button
+                  kind="link"
+                  label={label}
+                  a11yLabel={
+                    manufacturers.get(label)?.length
+                      ? label + ' · ' + manufacturers.get(label)?.shift()
+                      : undefined
+                  }
+                  disabled={state.busy}
+                  onPress={guard(action)}
+                />
               )}
             </View>
           ))}
@@ -110,12 +158,12 @@ export function ShopStockPanel({
                   />
                 </View>
               ))}
-              <FormButton label={t.products.save} busy={state.busy} onPress={panel.save} />
+              <FormButton label={t.products.save} busy={state.busy} onPress={guard(panel.save)} />
               <Button
                 kind="link"
                 label={t.products.cancel}
                 disabled={state.busy}
-                onPress={panel.cancel}
+                onPress={guard(panel.cancel)}
               />
             </>
           )}
