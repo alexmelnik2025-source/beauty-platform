@@ -92,6 +92,9 @@ it('keeps the code hidden on the card and names it for a screen reader by its en
     validUntil: '2027-12-27',
     status: 'active',
     soldDate: '2026-12-01',
+    orderId: null,
+    gift: null,
+    canGive: false,
     uses: [],
   };
   const html = renderToStaticMarkup(
@@ -101,6 +104,8 @@ it('keeps the code hidden on the card and names it for a screen reader by its en
       locale: 'pl',
       items: [voucher],
       onAdded: vi.fn(),
+      onOrder: vi.fn(),
+      onBuy: vi.fn(),
       onSessionEnded: vi.fn(),
     }),
   );

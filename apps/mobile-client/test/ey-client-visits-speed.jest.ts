@@ -73,6 +73,8 @@ function mount(api: Partial<ClientApi>) {
     onOpenSalon: jest.fn(),
     onSessionEnded: jest.fn(),
     onSignOut: async () => {},
+    onVoucherOrder: jest.fn(),
+    onBuyVoucher: jest.fn(),
   };
   return {
     show: (visible = true) =>
