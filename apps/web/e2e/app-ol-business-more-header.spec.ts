@@ -9,7 +9,7 @@ for (const width of [320, 390]) {
     for (const role of ['owner', 'staff'] as const) {
       test(role + ' opens notifications from the salon header', async ({ page }) => {
         await installAuditSession(page, role);
-        await page.route('**/v1/me/notifications/unread-count', (route) =>
+        await page.route('**/v1/me/notifications/unread-count*', (route) =>
           route.fulfill({ json: { unread: 2 } }),
         );
         await page.route('**/v1/me/notifications?*', (route) => route.fulfill({ json: [] }));

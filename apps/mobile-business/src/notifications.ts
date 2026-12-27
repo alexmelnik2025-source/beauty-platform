@@ -1,4 +1,5 @@
-import type { BusinessApi, NotificationList } from './api';
+import type { BusinessApi, Locale, NotificationList } from './api';
+import { addDays, calendarDate, DEFAULT_TIME_ZONE, salonFormatter } from './day';
 
 /** The bell of the business app: what happened with visits, newest first — plain functions. */
 
@@ -67,6 +68,87 @@ export function preserveReadReceipts(incoming: Notice[], shown: Notice[]): Notic
   );
 }
 
+/**
+ * What the list shows as news. Visits not closed are the card above it (their state changes after
+ * the reminder), and the plan of a day is of no use once the day is over. The server counts the
+ * bell of a salon by the same rule.
+ */
+export function isNews(n: Notice, today: string): boolean {
+  return n.type !== 'visits.unclosed' && (n.type !== 'summary.morning' || n.data.date === today);
+}
+
+export type NewsGroup = 'today' | 'yesterday' | 'earlier';
+export type NewsRow =
+  | { group: NewsGroup }
+  | {
+      notice: Notice;
+      /** The hour it came, for older ones the date; empty when unknown. */
+      arrived: string;
+      first: boolean;
+      last: boolean;
+    };
+
+/** The news by the salon's own days, a heading before each group; keeps the order (newest first). */
+export function newsRows(
+  notices: Notice[],
+  today: string,
+  timeZone: string,
+  locale: Locale,
+): NewsRow[] {
+  const options = {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  } as const;
+  const format = salonFormatter(timeZone, options) ?? salonFormatter(DEFAULT_TIME_ZONE, options)!;
+  const yesterday = addDays(today, -1);
+  const groups: Record<NewsGroup, { notice: Notice; arrived: string }[]> = {
+    today: [],
+    yesterday: [],
+    earlier: [],
+  };
+  for (const notice of notices) {
+    if (!isNews(notice, today)) continue;
+    const at = new Date(notice.createdAt);
+    if (Number.isNaN(+at)) {
+      groups.earlier.push({ notice, arrived: '' });
+      continue;
+    }
+    const part = Object.fromEntries(format.formatToParts(at).map((x) => [x.type, x.value]));
+    const date = `${part.year}-${part.month}-${part.day}`;
+    // A phone clock behind the server's must not file a new row under “earlier”.
+    const group = date >= today ? 'today' : date === yesterday ? 'yesterday' : 'earlier';
+    groups[group].push({
+      notice,
+      arrived: group === 'earlier' ? calendarDate(date, locale) : `${part.hour}:${part.minute}`,
+    });
+  }
+  return (['today', 'yesterday', 'earlier'] as const).flatMap((group) => {
+    const rows = groups[group];
+    return rows.length
+      ? [
+          { group },
+          ...rows.map((row, i) => ({ ...row, first: i === 0, last: i === rows.length - 1 })),
+        ]
+      : [];
+  });
+}
+
+/**
+ * The specialist's name in a row. `ownName`: undefined for owners and managers (every name is
+ * shown), null for a specialist whose own name is not loaded yet. A specialist's rows are about
+ * their own calendar; only a moved visit can have gone to a colleague, who is then named.
+ */
+export function shownStaff(n: Notice, ownName: string | null | undefined): string | undefined {
+  const name = n.data.staffName;
+  if (ownName === undefined) return name;
+  const moved = n.type === 'appointment.rescheduled' && ownName !== null && name !== ownName;
+  return moved ? name : undefined;
+}
+
 /** Legacy appointment rows display the source, local time and visit details. */
 export function noticeKind(n: Notice) {
   switch (n.type) {
@@ -105,12 +187,6 @@ export function noticeDestination(n: Notice, canOpenShop: boolean): InboxDestina
   switch (n.type) {
     case 'settlement.reminder':
       return { screen: 'settlement', date: n.data.date };
-    case 'visits.unclosed': {
-      const visits = n.data.visits;
-      if (visits?.length === 1 && visits[0]?.appointmentId)
-        return { screen: 'visit', id: visits[0].appointmentId };
-      return { screen: 'day', date: n.data.date };
-    }
     case 'summary.morning':
     case 'appointment.awaiting_approval':
       return { screen: 'day', date: n.data.date };

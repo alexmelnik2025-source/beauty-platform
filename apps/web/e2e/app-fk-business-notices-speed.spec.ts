@@ -1,3 +1,4 @@
+import { todayIn } from '../../mobile-business/src/day';
 import { expect, test } from '@playwright/test';
 import { pl as t } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
@@ -7,7 +8,7 @@ const preview = useAuditPreview();
 
 test('rechecks an empty inbox once and reuses a populated day until refresh', async ({ page }) => {
   await installAuditSession(page, 'staff');
-  const date = '2026-12-15';
+  const date = todayIn(); // The plan of a day is news on that day only.
   const n = t.notifications;
   let inbox = 0,
     days = 0;
@@ -75,7 +76,7 @@ test('a one-item inbox check keeps earlier arrivals accessible for this salon', 
     organizationId: 'org',
     type: 'summary.morning',
     read: true,
-    data: { locationId, date: '2026-12-15', summary: { visits: 1 } },
+    data: { locationId, date: todayIn(), summary: { visits: 1 } },
   });
   const queries: string[] = [];
   await page.route('**/v1/me/notifications?*', (route) => {

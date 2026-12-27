@@ -6,16 +6,22 @@ import type { AuthContext } from '../common/request-context';
 import {
   notificationListSchema,
   notificationsMarkedSchema,
+  openVisitsSchema,
   unreadCountSchema,
+  type OpenVisitsResponse,
 } from '../common/system.responses';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
   listNotificationsSchema,
   markReadSchema,
   NotificationsService,
+  openVisitsQuerySchema,
+  unreadCountQuerySchema,
   type ListNotificationsQuery,
   type MarkReadInput,
   type NotificationResponse,
+  type OpenVisitsQuery,
+  type UnreadCountQuery,
 } from './notifications.service';
 
 @ApiTags('me')
@@ -45,9 +51,34 @@ export class NotificationsController {
 
   @Get('unread-count')
   @ApiOperation({ summary: 'Number for the bell badge' })
+  @ApiQuery({
+    name: 'locationId',
+    required: false,
+    description:
+      'Only the news of this salon, as the salon app lists them: without visits.unclosed (see open-visits) and without summary.morning of past days',
+  })
   @ApiZodResponse(unreadCountSchema)
-  unread(@CurrentAuth() auth: AuthContext): Promise<{ unread: number }> {
-    return this.notifications.unreadCount(auth.userId);
+  unread(
+    @CurrentAuth() auth: AuthContext,
+    @Query(new ZodValidationPipe(unreadCountQuerySchema)) query: UnreadCountQuery,
+  ): Promise<{ unread: number }> {
+    return this.notifications.unreadCount(auth.userId, query.locationId);
+  }
+
+  @Get('open-visits')
+  @ApiOperation({
+    summary: 'Visits of my visits.unclosed reminders in one salon that are still not closed',
+    description:
+      'The days I was reminded of, as they are now: owners and managers of the salon see all its open visits, a specialist only their own. Never client contacts.',
+  })
+  @ApiQuery({ name: 'locationId', required: true })
+  @ApiQuery({ name: 'limit', required: false })
+  @ApiZodResponse(openVisitsSchema)
+  openVisits(
+    @CurrentAuth() auth: AuthContext,
+    @Query(new ZodValidationPipe(openVisitsQuerySchema)) query: OpenVisitsQuery,
+  ): Promise<OpenVisitsResponse> {
+    return this.notifications.openVisits(auth.userId, query);
   }
 
   @Post('read')

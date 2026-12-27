@@ -28,6 +28,9 @@ it.each(LOCALES)('%s keeps unread status and full text on the notification butto
       open: jest.fn(),
       retry: async () => {},
       retryDisabled: false,
+      arrived: '23:13',
+      first: true,
+      last: true,
       notice: {
         id: 'n',
         type: 'summary.morning',

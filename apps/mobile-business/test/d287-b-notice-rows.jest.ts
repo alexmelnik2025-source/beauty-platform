@@ -21,6 +21,9 @@ function renderRow(locale: Locale, type: Notice['type'], data: Partial<Notice['d
       error: null,
       retry: async () => {},
       retryDisabled: false,
+      arrived: '23:13',
+      first: true,
+      last: true,
       notice: {
         id: 'notice',
         organizationId: 'org',

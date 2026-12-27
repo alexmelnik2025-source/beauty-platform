@@ -101,7 +101,7 @@ test('older notices retry at the same cursor and read receipts require confirmat
     name: /^Nowe: Wizyta odwołana, .*Aleksandra Kowalska/,
   });
   await expect(unread).toHaveAccessibleName(
-    /09:00 .*Strzyżenie z konsultacją i modelowaniem · Maria.*przez klienta/,
+    /09:00, .*Strzyżenie z konsultacją i modelowaniem · Maria.*przez klienta/,
   );
   await expectAuditTextFits(unread);
   await unread.click();

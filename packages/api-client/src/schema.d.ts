@@ -1951,6 +1951,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/notifications/open-visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Visits of my visits.unclosed reminders in one salon that are still not closed
+         * @description The days I was reminded of, as they are now: owners and managers of the salon see all its open visits, a specialist only their own. Never client contacts.
+         */
+        get: operations["NotificationsController_openVisits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/notifications/read": {
         parameters: {
             query?: never;
@@ -9472,6 +9492,26 @@ export interface components {
             /** @description How many became read */
             updated: number;
         };
+        OpenVisits: {
+            /** @description All visits not closed yet, also those not listed */
+            total: number;
+            /** @description Location-local days with open visits, newest first */
+            days: {
+                date: string;
+                count: number;
+            }[];
+            /** @description Newest day first, by time within a day; at most `limit` */
+            visits: {
+                appointmentId: string;
+                /** @description HH:MM, location-local */
+                time: string;
+                staffName: string;
+                serviceName: string;
+                customerName: string | null;
+                /** @description Location-local, YYYY-MM-DD */
+                date: string;
+            }[];
+        };
         Organization: {
             id: string;
             name: string;
@@ -16117,7 +16157,10 @@ export interface operations {
     };
     NotificationsController_unread: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only the news of this salon, as the salon app lists them: without visits.unclosed (see open-visits) and without summary.morning of past days */
+                locationId?: unknown;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16130,6 +16173,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnreadCount"];
+                };
+            };
+        };
+    };
+    NotificationsController_openVisits: {
+        parameters: {
+            query: {
+                limit?: unknown;
+                locationId: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenVisits"];
                 };
             };
         };

@@ -18,7 +18,7 @@ for (const language of ['pl', 'en'] as const) {
           await installAuditSession(page, level === 'owner' ? 'owner' : 'staff', {
             frontDesk: level === 'reception',
           });
-          await page.route('**/v1/me/notifications/unread-count', (route) =>
+          await page.route('**/v1/me/notifications/unread-count*', (route) =>
             route.fulfill({ json: { unread: 3 } }),
           );
           await page.route('**/shop/reservations?status=*', (route) =>
