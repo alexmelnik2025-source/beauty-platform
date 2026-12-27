@@ -182,7 +182,7 @@ function VoucherPayments(props: Props) {
       if (
         previous?.voucherId === found.voucher.id &&
         previous.amountGrosze === grosze &&
-        found.uses.some(
+        (found.uses ?? []).some(
           (use) =>
             use.appointmentId === appointmentId &&
             use.amountGrosze === grosze &&
