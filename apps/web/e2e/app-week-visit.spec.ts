@@ -224,7 +224,8 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await expect(page.getByTestId('week-' + date)).toBeVisible();
     await listMode.click();
     await expect(page.getByTestId('day-summary-screen')).toBeVisible();
-    await button(/^\d\d:\d\d Ewa Lis · Strzyżenie$/).click();
+    await page.getByTestId('day-summary-back').click();
+    await button(/Ewa Lis · Strzyżenie/).click();
     await button('Odwołaj wizytę').click();
     const reason = page.getByLabel('Powód (klient go zobaczy)');
     await reason.fill('   ');
@@ -258,14 +259,10 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await expect(page.getByText(/^Wizyta przeniesiona\./)).toBeVisible();
     await expect(page.getByRole('heading', { name: '09:00–09:30' })).toBeVisible();
     await button('‹ Wróć').click();
-    await expect(
-      page.getByTestId('day-summary-screen').getByText('Brak wizyt tego dnia.'),
-    ).toBeVisible();
-    await page.getByTestId('day-summary-back').click();
+    await expect(page.getByText('Brak wizyt tego dnia.')).toBeVisible();
     await stepCalendarDay(page, 1);
-    await page.getByTestId('calendar-summary-action').click();
-    await expect(button('09:00 Ewa Lis · Strzyżenie')).toBeVisible();
-    await page.getByTestId('day-summary-back').click();
+    await expect(button(/Ewa Lis · Strzyżenie/)).toBeVisible();
+    await expect(page.getByText('Brak wizyt tego dnia.')).toHaveCount(0);
 
     await button('Działania kalendarza').click();
     await button('Zablokuj czas').click();

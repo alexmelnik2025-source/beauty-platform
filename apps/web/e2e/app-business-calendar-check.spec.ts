@@ -128,13 +128,12 @@ for (const locale of ['pl', 'ru'] as const) {
           await expect(page.getByTestId('day-summary-screen')).toBeVisible();
           for (const tile of [
             page.getByRole('button', { name: new RegExp(t.day.windows + '$') }),
-            ...(role === 'owner' ? [page.getByTestId('clients-now'), button(t.day.summary)] : []),
+            ...(role === 'owner' ? [page.getByTestId('clients-now')] : []),
           ])
             await checkControl(tile, null);
-          const last = page.getByRole('button', { name: customer + ' · Cut' });
-          const row = await reveal(last);
-          expect(row.y + row.height).toBeLessThanOrEqual(page.viewportSize()!.height);
           await page.getByTestId('day-summary-back').click();
+          // The last visit of the day is reached in the calendar, not in the summary.
+          await checkVisit(page);
           await expect(page.locator('body')).not.toContainText(/undefined|NaN/);
           await button(t.week.open).click();
           await expectAuditTextFits(page.getByRole('heading', { name: t.week.open }));

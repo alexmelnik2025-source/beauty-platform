@@ -85,10 +85,11 @@ for (const width of [320, 1280]) {
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       await page.getByTestId('calendar-summary-action').click();
-      await button(pl.day.summary).click();
-      await expect(page.getByTestId('till')).toContainText('123,45');
-      await expect(page.getByText(/^Karta · 123,45/)).toBeVisible();
-      await expect(page.getByText(/Strzyżenie × 1 · 120,00/)).toBeVisible();
+      const money = page.getByTestId('day-money');
+      await expect(page.getByTestId('day-top')).toContainText('123,45');
+      await expect(money).toContainText(/Karta\s*123,45/);
+      await expect(money).toContainText(/Usługi\s*120\s*zł/);
+      await expect(money).toContainText(/Produkty\s*3,45/);
       await page.getByTestId('day-summary-back').click();
       await openBusinessMenu(page, pl.navigation.settings);
       await button(pl.salon.questions).click();

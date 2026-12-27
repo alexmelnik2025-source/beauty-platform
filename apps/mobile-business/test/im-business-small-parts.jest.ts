@@ -1,6 +1,6 @@
 import { hourOffset } from '../src/calendarLoad';
 import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
-import { act, createElement as h, Fragment, type ReactNode } from 'react';
+import { act, createElement as h, type ReactNode } from 'react';
 import { BusinessApi, type Calendar } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
 import {
@@ -8,11 +8,6 @@ import {
   useCalendarJump,
   useCalendarNavigation,
 } from '../src/calendarNavigation';
-import {
-  TillCountPlacement,
-  TillSummaryFooter,
-  useTillSummaryFooter,
-} from '../src/screens/TillSummaryFooter';
 import { MenuDetail, type DetailPage } from '../src/screens/MenuDetail';
 import { TabPageContext } from '../src/tabPage';
 import { ReportList, ReportRows, ShowAllLabel } from '../src/screens/ReportList';
@@ -128,34 +123,6 @@ it('keeps the selected hour until the matching calendar loads and scrolls once b
   expect(nav.jump.current).toBeNull();
   show({ from: date } as Calendar);
   expect(frame).toHaveBeenCalledTimes(1);
-});
-
-it('moves drawer controls into the matching summary and returns them when it closes', () => {
-  const Control = jest.fn(() => null);
-  const controls = h(Control);
-  function Drawer({ choice }: { choice: SalonChoice }) {
-    return h(TillCountPlacement, {
-      footer: useTillSummaryFooter(choice, date),
-      children: controls,
-    });
-  }
-  const show = (summary: ReactNode, choice = salon) =>
-    render(h(Fragment, null, h(Drawer, { choice }), summary));
-  show(null);
-  expect(Control).toHaveBeenCalled();
-  for (const props of [
-    { salon, date: '' },
-    { salon: { ...salon }, date },
-    { salon: { ...salon, role: 'staff' as const }, date },
-  ]) {
-    show(h(TillSummaryFooter, props), props.salon.role === 'staff' ? props.salon : salon);
-    expect(mockView).not.toHaveBeenCalled();
-  }
-  show(h(TillSummaryFooter, { salon, date }));
-  expect(mockView.mock.lastCall?.[0].children).toBe(controls);
-  Control.mockClear();
-  show(null);
-  expect(Control).toHaveBeenCalled();
 });
 
 it('switches menu pages and releases the back handler when the tab becomes inactive', () => {

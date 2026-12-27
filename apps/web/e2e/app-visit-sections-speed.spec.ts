@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { serveApp } from './mobile-app';
+import { personOf, salonDay, visitRow } from './day-report-fixture';
 import { visitCheckout } from './visit-checkout';
 
 const date = '2026-11-24';
@@ -85,6 +86,18 @@ async function mockSalon(page: Page, status: 'confirmed' | 'completed') {
       '/v1/organizations/org/locations': [location],
       '/v1/organizations/org/permissions': { me: { role: 'owner', permissions: {} } },
       [base + '/staff']: [],
+      [base + '/reports/day-report']: salonDay(
+        date,
+        [
+          personOf(
+            'staff',
+            'Anna',
+            [visitRow('visit', '12:00', 'Ewa', 'Strzyżenie', 8000, null)],
+            undefined,
+          ),
+        ],
+        [],
+      ),
       [base + '/calendar']: { from: date, location, staff: [], appointments: [visit] },
       [path]: visit,
       [path + '/photos']: { items: [] },
@@ -100,12 +113,14 @@ test('status, barcode typing and reopening reuse visit section reads', async ({ 
   const app = await serveApp('mobile-business');
   try {
     const { reads, requests } = await mockSalon(page, 'confirmed');
-    const open = page.getByRole('button', { name: /Ewa · Strzyżenie/ });
+    const open = page.getByRole('button', { name: /Ewa.*Strzyżenie/ });
     await page.goto(app.url);
     await page.getByTestId('calendar-summary-action').click();
     await expect(
       page.getByRole('button', { name: '0 · ' + pl.day.waiting, exact: true }),
     ).toBeVisible();
+    await page.getByTestId('day-top').click();
+    await page.getByTestId('day-staff-staff').click();
     await open.click();
     await expect(page.getByTestId('visit-to-hand')).toBeVisible();
     await expect(
@@ -130,9 +145,6 @@ test('status, barcode typing and reopening reuse visit section reads', async ({ 
     await picker.close.click();
     await checkout.close.click();
     await page.getByRole('button', { name: pl.visit.back, exact: true }).click();
-    await expect(
-      page.getByRole('button', { name: '0 · ' + pl.day.waiting, exact: true }),
-    ).toBeVisible();
     await open.click();
     await expect(page.getByTestId('visit-to-hand')).toBeVisible();
     await expect(
@@ -144,6 +156,8 @@ test('status, barcode typing and reopening reuse visit section reads', async ({ 
     await expect(page.getByTestId('visit-vouchers')).toBeVisible();
     await checkout.close.click();
     await page.getByRole('button', { name: pl.visit.back, exact: true }).click();
+    await page.getByTestId('day-person-back').click();
+    await page.getByTestId('day-team-back').click();
     await expect(
       page.getByRole('button', { name: '0 · ' + pl.day.waiting, exact: true }),
     ).toBeVisible();

@@ -234,11 +234,11 @@ for (const width of [320, 390]) {
     }) => {
       const { writes } = await setup(page, 'owner', true);
       await page.getByTestId('calendar-summary-action').click();
-      await expect(button(page, 'Kasa · 18.12')).toBeVisible();
+      await expect(button(page, 'Zamknij kasę')).toBeVisible();
       await page.getByTestId('day-summary-back').click();
       await stepCalendarDay(page, -1);
       await page.getByTestId('calendar-summary-action').click();
-      await button(page, 'Kasa · 17.12').click();
+      await button(page, 'Zamknij kasę').click();
       const release = button(page, 'Odblokuj grafik · Anna');
       await enlargeText(page.getByRole('heading', { name: 'Kasa · 17.12' }), width);
       await expectAuditTextFits(release);

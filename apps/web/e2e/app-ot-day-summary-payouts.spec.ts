@@ -97,57 +97,50 @@ for (const width of [320, 390]) {
         await page.goto(preview());
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
         await page.getByTestId('calendar-summary-action').click();
-        const toggle = page.getByRole('button', { name: 'Podsumowanie dnia', exact: true });
         const panel = page.getByTestId('day-money');
-        await expect(panel).toContainText('37,25');
-        await expectAuditTextFits(panel);
-        const share = own
-          ? page.getByText(/^Zostaje w salonie/)
-          : toggle.locator('..').getByText(/^Zostaje w salonie/);
-        const close = page.getByRole('button', { name: 'Zamknij dzień', exact: true });
+        const close = page.getByRole('button', { name: 'Zamknij kasę', exact: true });
         if (own) {
-          await expectAuditTextFits(panel.getByText(/^37,25/));
-          await expect(panel).toContainText('2 wizyty');
-          await expect(panel).toContainText('34,00');
-          await expect(panel).toContainText(/Napiwki.*3,25/i);
-          await expect(panel).not.toContainText('80,00');
-          await expect(toggle).toHaveCount(0);
+          await expect(panel).toContainText(/Do wypłaty\s*37,25/);
+          await expectAuditTextFits(panel);
+          await expect(page.getByTestId('day-summary-screen')).toContainText(/2\susługi/);
+          await expect(panel).toContainText(/Dla specjalisty, 42,5%\s*34\s*zł/);
+          await expect(panel).toContainText(/Napiwki\s*3,25/);
+          // The person's own revenue is shown, the salon's part of it is not.
+          await expect(panel).toContainText(/80\s*zł/);
+          await expect(panel).not.toContainText(/46\s*zł|salon/i);
+          await expect(page.getByTestId('day-top')).toHaveCount(0);
           await expect(page.getByTestId('till')).toHaveCount(0);
-          await expect(share).toHaveCount(0);
           await expect(close).toHaveCount(0);
         } else {
-          await expect(panel.getByText('Bez specjalisty', { exact: true })).toBeVisible();
-          await expect(panel.getByText(/^\+ 5,00/)).toBeVisible();
-          await expect(panel.getByText(/^\+ 15,00/)).toBeVisible();
-          await expect(panel).toContainText('106,00');
-          await panel.getByRole('button', { name: /Ewa/ }).click();
-          const detail = page.getByRole('dialog');
-          await expect(detail).toContainText('55,00');
-          await expect(detail).toContainText('0%');
-          await expect(detail).not.toContainText('Anna');
-          await expectAuditTextFits(detail);
-          await detail.getByRole('button', { name: 'Podsumowanie dnia' }).click();
-          await toggle.click();
-          const card = page.getByRole('heading', { name: 'Anna', exact: true }).locator('..');
-          await expectAuditTextFits(card.getByText(/^Do wypłaty · 37,25/));
-          await expect(card).toContainText('Gotówka · 80,00');
-          await expect(card).toContainText('Prowizja (42,5%) · 34,00');
-          await expect(card).toContainText(/Napiwki.*3,25/i);
-          const second = page.getByRole('heading', { name: 'Ewa', exact: true }).locator('..');
-          await expect(second).toContainText('Gotówka · 60,00');
-          await expect(second).toContainText('Do wypłaty · 0,00');
-          await expectAuditTextFits(share);
-          await expect(share).toContainText('106,00');
-          await expect(page.getByRole('button', { name: 'Zamknij kasę', exact: true })).toHaveCount(
-            0,
-          );
+          const top = page.getByTestId('day-top');
+          await expect(top).toContainText(/Zostaje w salonie\s*106\s*zł/);
+          await expectAuditTextFits(panel);
           await expectAuditTextFits(close);
-          const shareBox = (await share.boundingBox())!;
-          expect((await close.boundingBox())!.y).toBeGreaterThanOrEqual(
-            shareBox.y + shareBox.height,
-          );
+          await top.click();
+          const team = page.getByTestId('day-team-screen');
+          await expect(team.getByText('Bez specjalisty', { exact: true })).toBeVisible();
+          await expect(page.getByTestId('day-sale-card')).toContainText(/5\s*zł/);
+          await expect(page.getByTestId('day-staff-b')).toContainText(/55\s*zł/);
+          await expectAuditTextFits(team);
+          await page.getByTestId('day-staff-a').click();
+          const person = page.getByTestId('day-person-screen');
+          await expect(person).not.toContainText('Ewa');
+          await expect(person).toContainText(/Do wypłaty\s*37,25/);
+          await expect(person).toContainText(/Gotówka\s*80\s*zł/);
+          await expect(person).toContainText(/Dla specjalisty, 42,5%\s*−\s34\s*zł/);
+          await expect(person).toContainText(/Napiwki\s*3,25/);
+          await expectAuditTextFits(person);
+          await page.getByTestId('day-person-back').click();
+          await page.getByTestId('day-staff-b').click();
+          await expect(person).toContainText(/Przychód\s*55\s*zł/);
+          // The bill of 60 holds a product nobody is credited with: no methods beside 55.
+          await expect(person).not.toContainText('Gotówka');
+          await expect(person).toContainText(/Dla specjalisty\s*0\s*zł/);
+          await expect(person).not.toContainText(/Do wypłaty|Napiwki/);
+          await page.getByTestId('day-person-back').click();
+          await page.getByTestId('day-team-back').click();
           await close.click();
-          await expect(toggle.locator('..').getByTestId('till-close-form')).toBeVisible();
+          await expect(page.getByTestId('till-close-form')).toBeVisible();
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       });
@@ -179,16 +172,15 @@ test('a shop order handed over that day is in the total of the day, not at a spe
   await page.goto(preview());
   await page.getByTestId('calendar-summary-action').click();
   const panel = page.getByTestId('day-money');
-  await expect(panel.getByText('Bez specjalisty', { exact: true })).toBeVisible();
-  await expect(panel.getByText(/^\+ 114,70/)).toBeVisible();
-  // 80,00 + 114,70 and the tip of 3,25 still due.
-  await expect(panel).toContainText('197,95');
-  await expect(panel).toContainText('160,70');
-  const toggle = page.getByRole('button', { name: 'Podsumowanie dnia', exact: true });
-  await toggle.click();
-  const card = page.getByRole('heading', { name: 'Anna', exact: true }).locator('..');
-  await expect(card).toContainText('Gotówka · 80,00');
-  await expect(card).not.toContainText('114,70');
-  await expect(toggle.locator('..')).toContainText('Razem · 194,70');
-  await expect(toggle.locator('..')).toContainText('Inna · 114,70');
+  // 80 + 114.70; the tip of 3.25 is not the salon's revenue.
+  await expect(panel).toContainText(/Przychód[\s›]*194,70/);
+  await expect(panel).toContainText(/Zostaje w salonie\s*160,70/);
+  await expect(panel).toContainText(/Inaczej\s*114,70/);
+  await page.getByTestId('day-top').click();
+  await expect(page.getByText('Bez specjalisty', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('day-sale-card')).toContainText('114,70');
+  await expect(page.getByTestId('day-staff-a')).not.toContainText('114,70');
+  await page.getByTestId('day-staff-a').click();
+  await expect(page.getByTestId('day-person-screen')).toContainText(/Gotówka\s*80\s*zł/);
+  await expect(page.getByTestId('day-person-screen')).not.toContainText('114,70');
 });

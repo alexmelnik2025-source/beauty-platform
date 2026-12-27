@@ -2,7 +2,6 @@ import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native';
 import type { Calendar, Locale, ServiceList } from '../api';
 import { clock } from '../calendarTouch';
-import { DaySummaryPanel } from './DaySummaryPanel';
 import { reportMoney } from '../reports';
 import { dayWindows, overview } from '../dayOverview';
 import { fill } from '../i18n';
@@ -26,7 +25,6 @@ interface Props extends DayWaitlistProps {
   canReport: boolean;
   canWait: boolean;
   mineId: string | null;
-  onVat?: () => void;
 }
 
 function Tile(props: {
@@ -140,23 +138,26 @@ export function DayOverview(props: Props) {
           {progress}
           {totals.earned !== null && ' · ' + fill(t.day.earned, { amount: amount(totals.earned) })}
         </Text>
-        <View style={styles.row}>
-          <Tile
-            name={t.day.windows}
-            label={date === today ? t.day.windowsToday : t.day.windows}
-            count={windows?.length ?? null}
-            open={expanded === 'windows'}
-            onPress={() => setExpanded(expanded === 'windows' ? null : 'windows')}
-          />
-          {waiting && (
+        {/* A past day has no free time left to offer. */}
+        {date >= today && (
+          <View style={styles.row}>
             <Tile
-              label={t.day.waiting}
-              count={count}
-              open={expanded === 'waiting'}
-              onPress={() => setExpanded(expanded === 'waiting' ? null : 'waiting')}
+              name={t.day.windows}
+              label={date === today ? t.day.windowsToday : t.day.windows}
+              count={windows?.length ?? null}
+              open={expanded === 'windows'}
+              onPress={() => setExpanded(expanded === 'windows' ? null : 'windows')}
             />
-          )}
-        </View>
+            {waiting && (
+              <Tile
+                label={t.day.waiting}
+                count={count}
+                open={expanded === 'waiting'}
+                onPress={() => setExpanded(expanded === 'waiting' ? null : 'waiting')}
+              />
+            )}
+          </View>
+        )}
         {expanded === 'windows' &&
           (windows?.length ? (
             windows.map((w) => (
@@ -173,27 +174,7 @@ export function DayOverview(props: Props) {
       </Card>
     </>
   );
-  const overviewCard = waiting ? (
-    <WaitlistSection {...props} renderSummary={render} />
-  ) : (
-    render(null, null)
-  );
-  return props.canReport && date <= today ? (
-    <DaySummaryPanel
-      api={api}
-      salon={salon}
-      t={t}
-      locale={locale}
-      date={date}
-      currency={currency}
-      refresh={props.reload}
-      onVat={props.onVat}
-    >
-      {overviewCard}
-    </DaySummaryPanel>
-  ) : (
-    overviewCard
-  );
+  return waiting ? <WaitlistSection {...props} renderSummary={render} /> : render(null, null);
 }
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

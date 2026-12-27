@@ -31,8 +31,8 @@ jest.mock('react-native', () => ({
     if (props.testID) mockViews.set(props.testID, props);
     return props.children;
   },
-  Text: ({ accessibilityRole, children }: Control) =>
-    h('span', { role: accessibilityRole }, children),
+  Text: ({ accessibilityRole, accessibilityLabel, children }: Control) =>
+    h('span', { role: accessibilityRole, 'aria-label': accessibilityLabel }, children),
 }));
 jest.mock('../src/FormScrollView', () => ({
   FormScrollView: ({ children }: ViewProps) => h('section', null, children),
@@ -53,13 +53,20 @@ beforeEach(() => {
 it.each<['pl' | 'en', string, string, string]>([
   ['pl', 'Podsumowanie dnia', 'Kalendarz', '25 grudnia'],
   ['en', 'Day summary', 'Calendar', '25 December'],
-])('labels the summary and returns to the calendar in %s', (locale, title, back, date) => {
+])('labels the summary and returns to the calendar in %s', (_locale, name, back, title) => {
   const onBack = jest.fn();
   const output = render(
-    h(DaySummaryScreen, { locale, date: '2026-12-25', onBack, refreshProps: {}, children: null }),
+    h(DaySummaryScreen, {
+      back,
+      title,
+      spokenTitle: name + ', ' + title,
+      onBack,
+      refreshProps: {},
+      children: null,
+    }),
   );
-  expect(output).toContain(`<span role="header">${title}</span>`);
-  expect(output).toContain(date);
+  // The date is the title; a screen reader also hears what it is about.
+  expect(output).toContain(`<span role="header" aria-label="${name}, ${title}">${title}</span>`);
   expect(mockControls).toEqual([
     expect.objectContaining({ accessibilityRole: 'button', accessibilityLabel: back }),
   ]);

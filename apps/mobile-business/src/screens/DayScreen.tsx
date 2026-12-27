@@ -33,12 +33,13 @@ import { CalendarGrid } from '../CalendarGrid';
 import { clock, type CalendarAction, type CalendarSelection } from '../calendarTouch';
 import { activeServices, mayAddVisits, type MyRights } from '../newVisit';
 import { blockTargets } from '../blocks';
-import { dayTitle, formatPrice, myStaffId, todayIn, visitsOfDay } from '../day';
+import { dayTitle, formatPrice, myStaffId, todayIn } from '../day';
 import { CalendarHeader } from './CalendarHeader';
 import { calendarVisit } from '../calendarVisit';
 import { dayVisitLabel, useDayList } from './useDayList';
 import { calendarHeaderWords, visitCount } from './calendarHeaderWords';
-import { DaySummaryScreen } from './DaySummaryScreen';
+import { DayReport } from './DayReport';
+import { hiddenLayer } from './DaySummaryScreen';
 import { useCalendarJump } from '../calendarNavigation';
 import { overview, summaryAppointments } from '../dayOverview';
 import { tillOf } from '../till';
@@ -465,15 +466,7 @@ export function DayScreen(props: {
     salon.currency,
   ]);
 
-  const cards = useMemo(
-    () =>
-      calendarCards(
-        summaryOpen && summaryCalendar?.from === date
-          ? visitsOfDay(summaryCalendar, date)
-          : (visits ?? []),
-      ),
-    [visits, summaryOpen, summaryCalendar, date],
-  );
+  const cards = useMemo(() => calendarCards(visits ?? []), [visits]);
   const appointments = useMemo(() => {
     const byId = new Map<string, Calendar['appointments'][number]>();
     for (const visit of calendar?.appointments ?? []) byId.set(visit.id, visit);
@@ -700,6 +693,8 @@ export function DayScreen(props: {
     open: setSettlementDate,
   });
   let summaryDetail: ReactNode = null;
+  // The report waits under a visit opened from one of its lists, at the same place.
+  const reportWaits = !!openId && !settlementDate && !vatOpen;
   if (settlementDate) {
     summaryDetail = (
       <SettlementScreen
@@ -1180,7 +1175,7 @@ export function DayScreen(props: {
 
   // Keep unassigned visits and visits returned without a matching staff column reachable.
   const gridStaff = new Set(
-    (!summaryOpen && calendar?.from === date ? calendar.staff : [])
+    (calendar?.from === date ? calendar.staff : [])
       .filter((person) => canBrowseSalon || person.id === mineId)
       .map((person) => person.id),
   );
@@ -1380,7 +1375,7 @@ export function DayScreen(props: {
           calendar.blocks?.some((block) => !block.deleted && !block.staffId)) && (
           <View nativeID={gridId}>{renderGrid(calendar, date, load, lockGrid)}</View>
         )}
-      {!summaryOpen && visitCards}
+      {visitCards}
       {error ? <ErrorText>{error}</ErrorText> : null}
       {info ? <Text style={styles.info}>{info}</Text> : null}
 
@@ -1420,24 +1415,46 @@ export function DayScreen(props: {
   return (
     <>
       <View
-        style={summaryOpen ? hiddenCalendar : styles.shell}
+        style={summaryOpen ? hiddenLayer : styles.shell}
         aria-hidden={summaryOpen}
         pointerEvents={summaryOpen ? 'none' : 'auto'}
       >
         {calendarPage}
       </View>
       {summaryDetail}
-      {summaryOpen && !summaryDetail && (
-        <DaySummaryScreen
-          refreshProps={refreshProps}
+      {summaryOpen && (!summaryDetail || reportWaits) && (
+        <DayReport
+          api={api}
+          salon={salon}
           date={date}
           locale={props.locale}
+          t={t}
+          refresh={reloads}
+          enabled={canReport && date <= today}
+          hidden={reportWaits}
+          refreshProps={refreshProps}
           onBack={() => setSummaryOpen(false)}
+          onVat={() => setVatOpen(true)}
+          onVisit={setOpenId}
         >
           {error ? <ErrorText>{error}</ErrorText> : null}
           {!visits && loading && !error && <LoadingCards label={t.loading} />}
 
-          {summaryCalendar?.from === date && (
+          {summaryCalendar?.from === date && date <= today && (
+            <SettlementEntry
+              key={date}
+              api={api}
+              salon={salon}
+              t={t}
+              locale={props.locale}
+              date={date}
+              reload={reloads}
+              canReport={canReport && salon.role !== 'staff'}
+              closed={!!dayReport?.close?.close}
+              open={() => setSettlementDate(date)}
+            />
+          )}
+          {summaryCalendar?.from === date && (date >= today || !canReport) && (
             <DayOverview
               key={'overview-' + date}
               api={api}
@@ -1452,7 +1469,6 @@ export function DayScreen(props: {
               canWait={!!rights}
               canReport={canReport}
               mineId={mineId}
-              onVat={() => setVatOpen(true)}
               onBook={(entry) => {
                 setSummaryOpen(false);
                 setPreset(presetFromEntry(entry));
@@ -1460,23 +1476,9 @@ export function DayScreen(props: {
               }}
             />
           )}
-          {summaryCalendar?.from === date && date <= today && (
-            <SettlementEntry
-              key={date}
-              api={api}
-              salon={salon}
-              t={t}
-              locale={props.locale}
-              date={date}
-              reload={reloads}
-              canReport={canReport && salon.role !== 'staff'}
-              open={() => setSettlementDate(date)}
-            />
-          )}
           {salon.role !== 'staff' && date === today ? (
             <ClientsNowCard api={api} t={t} locale={props.locale} salon={salon} reloads={reloads} />
           ) : null}
-          {visitCards}
           {visits && canReport && salon.role === 'staff' && till?.own && till.unpaid > 0 && (
             <Text style={styles.tillUnpaid}>
               {fill(t.day.tillUnpaid, { n: String(till.unpaid) })}
@@ -1484,28 +1486,6 @@ export function DayScreen(props: {
           )}
           {visits && canReport && salon.role !== 'staff' && till && !till.own && (
             <View style={styles.till} testID="till" accessibilityRole="summary">
-              <Text style={styles.tillTotal}>
-                {fill(t.day.till, {
-                  amount: formatPrice(till.revenueGrosze, till.currency, props.locale),
-                })}
-              </Text>
-              {till.methods.length > 0 ? (
-                <Text style={styles.muted}>
-                  {till.methods
-                    .map(
-                      (m) =>
-                        `${m.method === 'unknown' ? t.reports.paymentsUnknown : t.visit.paymentMethods[m.method]} ${formatPrice(m.revenueGrosze, till.currency, props.locale)}`,
-                    )
-                    .join(' · ')}
-                </Text>
-              ) : null}
-              {till.tipsGrosze > 0 ? (
-                <Text style={styles.muted} testID="till-tips">
-                  {fill(t.day.tillTips, {
-                    amount: formatPrice(till.tipsGrosze, till.currency, props.locale),
-                  })}
-                </Text>
-              ) : null}
               {till.unpaid > 0 ? (
                 <Text style={styles.tillUnpaid}>
                   {fill(t.day.tillUnpaid, { n: String(till.unpaid) })}
@@ -1527,7 +1507,7 @@ export function DayScreen(props: {
               />
             </View>
           )}
-        </DaySummaryScreen>
+        </DayReport>
       )}
     </>
   );
@@ -1544,13 +1524,6 @@ function textShareTools(): TextShareTools {
     copy: nav?.clipboard ? (text) => nav.clipboard.writeText(text) : undefined,
   };
 }
-
-// A zero-width calendar drops its columns and loses the scroll position.
-const hiddenCalendar = {
-  ...StyleSheet.absoluteFill,
-  opacity: 0,
-  ...(Platform.OS === 'web' && { visibility: 'hidden' }),
-};
 
 const styles = StyleSheet.create({
   shell: { flex: 1 },
@@ -1582,7 +1555,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.card,
   },
-  tillTotal: { fontSize: 16, fontWeight: '700', color: colors.ink },
   tillUnpaid: { fontSize: 14, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
   light: { color: colors.card },

@@ -2,6 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import { enlargeText } from './app-audit-client-fixture';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 import { stepCalendarDay } from './calendar-day-navigation';
+import { forManager, personOf, salonDay, serveDayReport, visitRow } from './day-report-fixture';
 import { openBusinessMenu } from './mobile-app';
 
 const preview = useAuditPreview();
@@ -71,11 +72,20 @@ for (const width of [320, 390]) {
             controlled: false,
             staff: [
               { ...person, clients: 8, totalGrosze: 96000 },
-              { ...person, id: 'jan', name: 'Jan', clients: 4, totalGrosze: 64490 },
+              { ...person, id: 'jan', name: 'Jan', clients: 4, totalGrosze: 64000 },
             ],
           },
         }),
       );
+      const rows = (id: string, clients: number, price: number) =>
+        Array.from({ length: clients }, (_, n) =>
+          visitRow(id + n, '11:00', 'Demo ' + id + n, 'Strzyżenie', price, 'cash'),
+        );
+      const shifts = [
+        personOf('anna', 'Anna', rows('a', 8, 12000), undefined),
+        personOf('jan', 'Jan', rows('j', 4, 16000), undefined),
+      ];
+      await serveDayReport(page, salonDay(date, shifts, []));
       const writes: unknown[] = [];
       const location = page.waitForResponse('**' + auditBase).then((r) => r.json());
       await page.route('**' + auditBase, async (r) => {
@@ -87,8 +97,13 @@ for (const width of [320, 390]) {
       });
       await page.goto(preview());
       await page.getByTestId('calendar-summary-action').click();
-      await expect(page.getByText(/8 klientów · 960\s*zł/)).toBeVisible();
-      await expect(page.getByText(/4 klientów · 644,90\s*zł/)).toBeVisible();
+      await page.getByTestId('day-top').click();
+      const shift = (id: string) => page.getByTestId('day-staff-' + id);
+      await expect(shift('anna')).toContainText(/8\sklientów.*960\s*zł/s);
+      await expect(shift('jan')).toContainText(/4\sklientów.*640\s*zł/s);
+      // Nobody settles in this salon, so nobody is marked as not settled.
+      await expect(shift('anna')).not.toContainText('rozliczył');
+      await page.getByTestId('day-team-back').click();
       await page.getByTestId('day-summary-back').click();
       await openBusinessMenu(page, 'Ustawienia');
       await page.getByRole('button', { name: 'Kto rozlicza dzień' }).click();
@@ -152,10 +167,13 @@ for (const width of [320, 390]) {
           },
         }),
       );
+      const visits = [visitRow('one', '11:00', 'Adam K.', 'Strzyżenie', 12000, 'cash')];
+      const shifts = [personOf('anna', 'Anna', visits, undefined)];
+      await serveDayReport(page, forManager(salonDay(date, shifts, [])));
       await page.goto(preview());
       await page.getByTestId('calendar-summary-action').click();
       const count = page.getByRole('button', { name: 'Zamknij kasę', exact: true });
-      await expect(page.getByText(/1 klient · 120\s*zł/)).toBeVisible();
+      await expect(page.getByTestId('day-top')).toContainText(/120\s*zł.*1.*klient/s);
       await expect(page.getByTestId('till-reminder')).toHaveCount(0);
       await expect(count).toHaveCount(0);
       await page.getByTestId('day-summary-back').click();
@@ -242,7 +260,7 @@ for (const width of [320, 390]) {
         await page.getByTestId('calendar-summary-action').click();
         const button = (name: string | RegExp) =>
           page.getByRole('button', { name, exact: typeof name === 'string' });
-        const entry = button((own ? 'Mój dzień' : 'Kasa') + ' · 17.12');
+        const entry = button(own ? 'Mój dzień · 17.12' : 'Zamknij kasę');
         await expect(entry).toBeVisible();
         if (own)
           expect(
