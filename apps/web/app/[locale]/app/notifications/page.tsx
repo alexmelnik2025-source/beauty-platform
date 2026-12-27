@@ -13,7 +13,7 @@ import type { Dict } from '@/lib/i18n/pl';
 import { formatDay, formatPrice } from '@/lib/time';
 import type { Notification as Notice } from '@/lib/types';
 
-// Cabinet links resolve against the active salon, while the feed spans all memberships.
+// Cabinet links resolve against the active salon, so guard against mismatched snapshots.
 function NoticeLink({
   notice,
   href,
@@ -236,8 +236,17 @@ const ALERT_TYPES = new Set([
 ]);
 
 export default function NotificationsPage() {
+  const { location } = useSession();
+  return <SalonNotifications key={location.id} />;
+}
+
+function SalonNotifications() {
   const { t, locale } = useI18n();
   const session = useSession();
+  const {
+    orgId: organizationId,
+    location: { id: locationId },
+  } = session;
   const tag = LOCALE_TAGS[locale];
   const [items, setItems] = useState<Notice[] | null>(null);
   const [error, setError] = useState('');
@@ -253,14 +262,16 @@ export default function NotificationsPage() {
   const load = useCallback(async () => {
     const request = ++revision.current;
     try {
-      const result = await api<Notice[]>('/v1/me/notifications', { query: { limit: 100 } });
+      const result = await api<Notice[]>('/v1/me/notifications', {
+        query: { limit: 100, locationId, organizationId },
+      });
       if (request !== revision.current) return;
       setItems(result);
       setError('');
     } catch (err) {
       if (request === revision.current) setError(errorText(t, err));
     }
-  }, [t]);
+  }, [t, locationId, organizationId]);
 
   useEffect(() => {
     void load();
@@ -270,7 +281,11 @@ export default function NotificationsPage() {
       void load();
     }
     window.addEventListener('notifications-refresh', read);
-    return () => window.removeEventListener('notifications-refresh', read);
+    window.addEventListener('notifications-changed', load);
+    return () => {
+      window.removeEventListener('notifications-refresh', read);
+      window.removeEventListener('notifications-changed', load);
+    };
   }, [load]);
 
   async function markAll() {
@@ -278,8 +293,11 @@ export default function NotificationsPage() {
     setMarking(true);
     setMarkError('');
     try {
-      await api('/v1/me/notifications/read', { method: 'POST', body: { all: true } });
-      window.dispatchEvent(new Event('notifications-read'));
+      await api('/v1/me/notifications/read', {
+        method: 'POST',
+        body: { all: true, locationId, organizationId },
+      });
+      window.dispatchEvent(new CustomEvent('notifications-read', { detail: locationId }));
     } catch (err) {
       setMarkError(errorText(t, err));
     } finally {
