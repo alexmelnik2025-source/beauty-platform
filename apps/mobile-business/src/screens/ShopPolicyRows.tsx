@@ -101,8 +101,8 @@ export function ShopPolicyRows({
       <View
         style={{
           flexGrow: 1,
-          flexBasis: fontScale >= 1.5 ? '100%' : 130,
-          flexShrink: 1,
+          flexBasis: fontScale >= 1.5 ? '100%' : 0,
+          minWidth: 'auto',
           maxWidth: '100%',
         }}
       >
