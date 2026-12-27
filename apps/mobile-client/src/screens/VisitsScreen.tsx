@@ -939,11 +939,11 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         keyExtractor={(order) => order.id}
         windowSize={7}
         ListEmptyComponent={
-          orders && (
+          orders && !error ? (
             <Text role="status" style={[styles.empty, { marginTop: 16 }]}>
               {t.shipping.empty}
             </Text>
-          )
+          ) : undefined
         }
         renderItem={({ item, index }) => (
           <View style={{ marginTop: index ? 8 : 16 }}>
@@ -1139,6 +1139,11 @@ export const VisitCard = memo(function VisitCard({
       ? null
       : t.visits.status[visit.status];
   const again = past && visit.bookAgain;
+  const title = `${visit.time} ${visit.service.name}, ${visit.salon.name}`;
+  // Native screen readers can skip hints. Keep the date and staff in both button names.
+  const day = formatDay(visit.date, locale);
+  const description = [day, visit.staff.displayName, status].filter(Boolean).join('. ');
+  const nativeLabel = `${title}. ${description}`;
   const date = new Date(visit.date);
   const month = Number.isFinite(date.getTime())
     ? new Intl.DateTimeFormat(LOCALE_TAGS[locale], { month: 'short', timeZone: 'UTC' })
@@ -1149,16 +1154,9 @@ export const VisitCard = memo(function VisitCard({
     <View style={[styles.visit, large && { flexDirection: 'column', alignItems: 'stretch' }]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${visit.time} ${visit.service.name}, ${visit.salon.name}`}
+        accessibilityLabel={Platform.OS === 'web' ? title : nativeLabel}
         aria-describedby={status ? statusId : undefined}
-        accessibilityHint={[
-          formatDay(visit.date, locale),
-          visit.staff.displayName,
-          status,
-          t.visit.open,
-        ]
-          .filter(Boolean)
-          .join('. ')}
+        accessibilityHint={Platform.OS === 'web' ? `${description}. ${t.visit.open}` : t.visit.open}
         onPress={() => onOpen(visit)}
         style={({ pressed }) => [
           large ? styles.largeRow : [styles.row, { flex: 1 }],
@@ -1199,8 +1197,12 @@ export const VisitCard = memo(function VisitCard({
       {again && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t.visits.repeat}
-          accessibilityHint={visit.service.name + ', ' + visit.staff.displayName}
+          accessibilityLabel={
+            Platform.OS === 'web' ? t.visits.repeat : `${t.visits.repeat}. ${nativeLabel}`
+          }
+          accessibilityHint={
+            Platform.OS === 'web' ? visit.service.name + ', ' + visit.staff.displayName : undefined
+          }
           style={[styles.repeat, !large && { maxWidth: '40%' }]}
           onPress={() =>
             onBook(again.slug, visit.salon.name, {
