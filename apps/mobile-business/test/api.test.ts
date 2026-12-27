@@ -220,6 +220,33 @@ describe('BusinessApi', () => {
       [`DELETE ${base}/time-off/t1`, undefined],
     ]);
   });
+
+  it('reads how many visits are in the way, only when the server says so', async () => {
+    const path = '/v1/organizations/o1/locations/l1/time-blocks';
+    const answers: unknown[] = [3, undefined, 0, '3'];
+    const { fetchFn, calls } = fakeServer({
+      'POST /v1/auth/refresh': () => [200, tokens('a4', 'refresh-token-0123456789qrs')],
+      [`POST ${path}`]: () => [
+        409,
+        { affectedCount: answers.shift(), error: { code: 'APPOINTMENTS_IN_THE_WAY' } },
+      ],
+    });
+    const api = new BusinessApi(
+      'https://api.test',
+      memoryStore('refresh-token-0123456789abc'),
+      fetchFn,
+    );
+    await api.restore();
+    const body = { staffId: null, start: 'a', end: 'b', allowAppointments: true };
+    for (const affectedCount of [3, undefined, undefined, undefined])
+      await expect(api.addTimeBlock('o1', 'l1', body)).rejects.toMatchObject({
+        status: 409,
+        code: 'APPOINTMENTS_IN_THE_WAY',
+        affectedCount,
+      });
+    expect(calls.at(-1)!.body).toEqual(body);
+  });
+
   it('books a client: services, free times, client search and the new visit', async () => {
     const { fetchFn, calls } = fakeServer({
       'POST /v1/auth/refresh': () => [200, tokens('a1', 'r2-refresh-token-0123456789')],

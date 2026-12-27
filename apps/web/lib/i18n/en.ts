@@ -128,6 +128,12 @@ export const en: Dict = {
     irreversible: 'This action cannot be undone.',
     resize: 'Change end time',
     wholeDay: 'All day',
+    visitsTitle: 'There are already visits here',
+    visitsText: 'Visits booked at this time: {count}. They will stay in the calendar unchanged.',
+    visitsTextUnknown:
+      'There are visits booked at this time. They will stay in the calendar unchanged.',
+    blockAnyway: 'Block anyway',
+    goBack: 'Go back',
   },
   reminders: {
     birthday: 'Client birthday',

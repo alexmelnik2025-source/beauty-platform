@@ -33,6 +33,7 @@ import {
   weeklyBody,
   weekInputs,
 } from '../hours';
+import { VisitsInTheWay } from '../VisitsInTheWay';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { monthStart } from '../week';
 import { BreakForm, HoursRow } from './HoursRow';
@@ -135,6 +136,10 @@ export function ScheduleScreen(props: {
     setProblem(message);
     setOffField(field);
   }
+  /** Visits on the days off being added. */
+  const [covered, setCovered] = useState<{ count?: number } | null>(null);
+  // Exactly these days off were agreed to. Any change of the form asks again.
+  const agreed = useRef('');
   const verifyWeek = useRef(false);
   const offErrorId = useId();
   const [removing, setRemoving] = useState<string | null>(null);
@@ -274,7 +279,7 @@ export function ScheduleScreen(props: {
     }
   }
 
-  async function save() {
+  async function save(anyway = false) {
     if (!form || !hours) return;
     const result = timeOffRange(hours, form);
     if (!result.ok) {
@@ -288,6 +293,15 @@ export function ScheduleScreen(props: {
     setOffProblem('');
     const note = form.note.trim();
     const body = { ...result.range, ...(note ? { note } : {}) };
+    const days = JSON.stringify(body);
+    if (anyway) agreed.current = days;
+    const add = (checkAppointments: boolean) =>
+      withNetworkTimeout(
+        api.addTimeOff(salon.orgId, salon.locationId, staffId, {
+          ...body,
+          ...(checkAppointments ? { checkAppointments } : {}),
+        }),
+      );
     await run(
       'offs',
       async () => {
@@ -303,11 +317,18 @@ export function ScheduleScreen(props: {
           return false;
         }
         try {
-          const added = await withNetworkTimeout(
-            api.addTimeOff(salon.orgId, salon.locationId, staffId, body),
-          );
+          const added = await add(agreed.current !== days).catch((e: unknown) => {
+            // Someone who may add days off but not see these visits cannot be told about them.
+            if (salon.role === 'staff' && e instanceof ApiError && e.status === 403)
+              return add(false);
+            throw e;
+          });
           setOffs([...existing, added].sort((a, b) => a.start.localeCompare(b.start)));
         } catch (e) {
+          if (e instanceof ApiError && e.code === 'APPOINTMENTS_IN_THE_WAY') {
+            setCovered({ count: e.affectedCount });
+            return false;
+          }
           const field = offErrorField(e);
           if (field) {
             setOffProblem(errorText(e, t) || t.error.network, field);
@@ -653,6 +674,17 @@ export function ScheduleScreen(props: {
             />
           )}
         </ScrollView>
+        {covered && (
+          <VisitsInTheWay
+            t={t}
+            count={covered.count}
+            onBlock={() => {
+              setCovered(null);
+              void save(true);
+            }}
+            onBack={() => setCovered(null)}
+          />
+        )}
         {addingBreak ? null : (
           <View style={styles.footer}>
             <Button

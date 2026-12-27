@@ -57,7 +57,11 @@ for (const width of [320, 1280]) {
         page.waitForRequest((r) => r.url().endsWith('/time-off') && r.method() === 'POST'),
         button(page, s.save).click(),
       ]);
-      expect(post.postDataJSON()).toEqual({ start: '2027-01-05T00:00', end: '2027-01-06T00:00' });
+      expect(post.postDataJSON()).toEqual({
+        start: '2027-01-05T00:00',
+        end: '2027-01-06T00:00',
+        checkAppointments: true,
+      });
       await expect(page.getByText(pl.touch.saved, { exact: true })).toBeVisible();
     });
 
@@ -152,7 +156,9 @@ test('manager corrects an overnight block after an invalid end and a conflicting
   const later = button(page, pl.touch.end + ' · ' + s.later);
   await later.click();
   await button(page, pl.blocks.save).click();
-  await expect(end).toHaveAccessibleDescription('! ' + pl.blocks.inTheWay);
+  await expect(page.getByText(pl.blocks.visitsTextUnknown, { exact: true })).toBeVisible();
+  await button(page, pl.blocks.goBack).click();
+  await expect(page.getByText(pl.blocks.visitsTitle, { exact: true })).toHaveCount(0);
   // Change to Anna's own overnight block instead of blocking the entire salon.
   await button(page, 'Anna').click();
   await later.click();

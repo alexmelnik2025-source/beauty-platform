@@ -291,7 +291,9 @@ test('days off, a part of a day and other hours are picked in the month', async 
   await expect(saveDates(page)).toHaveText('Zapisz: 11–15 stycznia');
   await saveDates(page).click();
   await expect(page.getByText(s.added, { exact: true })).toBeVisible();
-  expect(saves.offs).toEqual([{ start: '2027-01-11T00:00', end: '2027-01-16T00:00' }]);
+  expect(saves.offs).toEqual([
+    { start: '2027-01-11T00:00', end: '2027-01-16T00:00', checkAppointments: true },
+  ]);
 
   await button(page, s.absence).click();
   await page.getByRole('tab', { name: s.otherHours, exact: true }).click();

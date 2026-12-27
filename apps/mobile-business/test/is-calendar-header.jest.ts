@@ -5,12 +5,12 @@ import { DICTIONARIES, LOCALES } from '../src/i18n';
 import { CalendarHeader } from '../src/screens/CalendarHeader';
 import { calendarHeaderWords } from '../src/screens/calendarHeaderWords';
 import { ClientFiltersSheet } from '../src/screens/ClientFiltersSheet';
+import { settledPage, WeekStrip, weeksBetween, WEEKS } from '../src/screens/WeekStrip';
 import { Button } from '../src/ui';
 
 jest.mock('react-native', () => ({
   ...jest.requireActual<typeof import('react-native')>('react-native-web'),
   useWindowDimensions: () => ({ width: 320 }),
-  PanResponder: { create: (handlers: unknown) => ({ panHandlers: handlers }) },
 }));
 jest.mock('../src/useReducedMotion', () => ({ useReducedMotion: () => true }));
 jest.mock('../src/usePagerDrag', () => ({ weekStripId: 'week-strip' }));
@@ -27,12 +27,18 @@ jest.mock('react', () => ({
   ...jest.requireActual<typeof import('react')>('react'),
   useRef: (current: unknown) => ({ current }),
   useMemo: (compute: () => unknown) => compute(),
-  useState: () => [
-    mockMonth,
-    (month: string | null) => {
-      mockMonth = month;
-    },
-  ],
+  useEffect: () => undefined,
+  useLayoutEffect: () => undefined,
+  // Only the month starts empty. The week strip keeps its own state for one render.
+  useState: (initial: unknown) =>
+    initial === null
+      ? [
+          mockMonth,
+          (month: string | null) => {
+            mockMonth = month;
+          },
+        ]
+      : [initial, () => undefined],
 }));
 
 type NodeProps = {
@@ -45,7 +51,11 @@ type NodeProps = {
   'aria-pressed'?: boolean;
   'aria-expanded'?: boolean;
   onPress?: () => void;
-  onPanResponderRelease?: (event: unknown, gesture: { dx: number }) => void;
+  'aria-hidden'?: boolean;
+  onScrollBeginDrag?: () => void;
+  onScrollEndDrag?: () => void;
+  onScroll?: (event: object) => void;
+  onMomentumScrollEnd?: (event: object) => void;
 };
 
 // Expand the sheet and real buttons so the tests see the roles and spoken labels.
@@ -54,6 +64,8 @@ function nodes(tree: ReactNode): NodeProps[] {
     if (!isValidElement<NodeProps>(child)) return [];
     if (child.type === ClientFiltersSheet)
       return nodes(ClientFiltersSheet(child.props as Parameters<typeof ClientFiltersSheet>[0]));
+    if (child.type === WeekStrip)
+      return nodes(WeekStrip(child.props as Parameters<typeof WeekStrip>[0]));
     if (child.type === Button) return nodes(Button(child.props as Parameters<typeof Button>[0]));
     return [child.props, ...nodes(child.props.children)];
   });
@@ -140,11 +152,41 @@ describe.each(LOCALES)('CalendarHeader (%s)', (locale) => {
     expect(content(render().button(t.day.today))).toBe(t.day.today + ' ⌄');
   });
 
-  it('moves a week in either direction and ignores short swipes', () => {
+  it('commits a week only when the strip rests on another page', () => {
     const { props, render } = header(locale);
-    const strip = render().byId('week-' + props.date);
-    for (const dx of [60, 10, -60]) strip.onPanResponderRelease!(null, { dx });
-    expect(props.onDate.mock.calls).toEqual([['2026-12-24'], ['2027-01-07']]);
+    const at = (page: number) => ({
+      nativeEvent: { contentOffset: { x: (WEEKS + page) * (320 - 24), y: 0 } },
+    });
+    for (const [page, days] of [
+      [-1, ['2026-12-24']],
+      [0.4, []],
+      [0, []],
+      [1, ['2027-01-07']],
+      [3, ['2027-01-21']],
+    ] as const) {
+      props.onDate.mockClear();
+      const strip = render().byId('week-pages');
+      strip.onScrollBeginDrag!();
+      strip.onScroll!(at(page));
+      // An interrupted deceleration ends under the next finger.
+      strip.onMomentumScrollEnd!(at(page));
+      expect(props.onDate).not.toHaveBeenCalled();
+      strip.onScrollEndDrag!();
+      strip.onMomentumScrollEnd!(at(page));
+      expect(props.onDate.mock.calls).toEqual(days.map((day) => [day]));
+    }
+  });
+
+  it('exposes one week and marks its days once', () => {
+    const { props, render } = header(locale);
+    const { tree } = render();
+    const days = tree.filter((node) => node.testID?.startsWith('day-'));
+    expect(days.map((node) => node.testID)).toEqual(
+      ['28', '29', '30', '31']
+        .map((d) => 'day-2026-12-' + d)
+        .concat(['01', '02', '03'].map((d) => 'day-2027-01-' + d)),
+    );
+    expect(tree.filter((node) => node.testID === 'week-' + props.date)).toHaveLength(1);
   });
 
   it('browses months across New Year without selecting until a day is pressed', () => {
@@ -225,4 +267,15 @@ describe.each(LOCALES)('CalendarHeader (%s)', (locale) => {
     props.unread = 110;
     expect(content(render().button(t.notifications.open + ' (99+)'))).toBe('99+');
   });
+});
+
+it('counts weeks across a year and a clock change and accepts only a page at rest', () => {
+  expect(weeksBetween('2026-12-31', '2027-01-03')).toBe(0);
+  expect(weeksBetween('2026-12-31', '2027-01-04')).toBe(1);
+  expect(weeksBetween('2027-04-01', '2027-03-22')).toBe(-1);
+  expect(weeksBetween('2026-10-20', '2027-10-19')).toBe(52);
+  expect(settledPage(3 * 366, 366)).toBe(3);
+  expect(settledPage(3 * 366 + 2, 366)).toBe(3);
+  expect(settledPage(3 * 366 + 20, 366)).toBeNull();
+  expect(settledPage(0, 0)).toBeNull();
 });

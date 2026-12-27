@@ -263,6 +263,8 @@ export class ApiError extends Error {
     readonly code?: string,
     /** What the server added, e.g. { path: 'customerId', message: '<id>' } (task 332). */
     readonly details: { path: string; message: string }[] = [],
+    /** 409 APPOINTMENTS_IN_THE_WAY: how many visits, when this person may know it. */
+    readonly affectedCount?: number,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -821,12 +823,15 @@ export class BusinessApi {
     return this.authed<TimeOffList>('GET', `${staffPath(orgId, locationId, staffId)}/time-off`);
   }
 
-  /** Owner or manager only (the server checks): location-local 'YYYY-MM-DDTHH:mm'. */
+  /**
+   * Owner or manager only (the server checks): location-local 'YYYY-MM-DDTHH:mm'. With
+   * `checkAppointments`: 409 APPOINTMENTS_IN_THE_WAY when visits are booked then.
+   */
   addTimeOff(
     orgId: string,
     locationId: string,
     staffId: string,
-    body: { start: string; end: string; note?: string },
+    body: { start: string; end: string; note?: string; checkAppointments?: boolean },
   ): Promise<TimeOff> {
     return this.authed<TimeOff>('POST', `${staffPath(orgId, locationId, staffId)}/time-off`, body);
   }
@@ -1684,12 +1689,18 @@ export class BusinessApi {
 
   /**
    * Blocks time of one specialist or (staffId null) the whole salon; ISO times with offset.
-   * 409 APPOINTMENTS_IN_THE_WAY when visits are booked then.
+   * 409 APPOINTMENTS_IN_THE_WAY when visits are booked then, unless `allowAppointments`.
    */
   addTimeBlock(
     orgId: string,
     locationId: string,
-    body: { staffId: string | null; start: string; end: string; reason?: string },
+    body: {
+      staffId: string | null;
+      start: string;
+      end: string;
+      reason?: string;
+      allowAppointments?: boolean;
+    },
     idempotencyKey?: string,
   ): Promise<TimeBlock> {
     return this.withSession(() => {
@@ -1706,7 +1717,14 @@ export class BusinessApi {
   addTimeBlockSeries(
     orgId: string,
     locationId: string,
-    body: { staffId: string | null; start: string; end: string; reason?: string; weeks: number },
+    body: {
+      staffId: string | null;
+      start: string;
+      end: string;
+      reason?: string;
+      weeks: number;
+      allowAppointments?: boolean;
+    },
     idempotencyKey?: string,
   ): Promise<TimeBlockSeries> {
     return this.withSession(() => {
@@ -3159,6 +3177,7 @@ async function readJson<T>(res: Response): Promise<T> {
 }
 
 function apiError(status: number, data: unknown): ApiError {
+  const affected = (data as { affectedCount?: unknown } | null)?.affectedCount;
   const error = (
     data as { error?: { code?: unknown; message?: unknown; details?: unknown } } | null
   )?.error;
@@ -3174,6 +3193,7 @@ function apiError(status: number, data: unknown): ApiError {
     typeof error?.message === 'string' ? error.message : `HTTP ${status}`,
     typeof error?.code === 'string' ? error.code : undefined,
     details,
+    typeof affected === 'number' && affected > 0 ? affected : undefined,
   );
 }
 

@@ -208,6 +208,90 @@ test('lost break reply and changed time offer a calendar check', async ({ page }
   expect(keys).toEqual([expect.any(String), keys[0]]);
 });
 
+for (const absence of [false, true])
+  test(`${absence ? 'a day off' : 'a break'} over visits needs a second yes and is sent once more after a lost reply`, async ({
+    page,
+  }) => {
+    const dialog = page.getByRole('dialog');
+    if (absence) {
+      await page.keyboard.press('Escape');
+      await page.locator('.slot-btn').first().press('Enter');
+      await page.getByRole('button', { name: 'Dzień wolny / nieobecność' }).click();
+    } else await dialog.getByRole('button', { name: 'Zablokuj czas' }).click();
+    const sent: { body: Record<string, unknown>; key?: string }[] = [];
+    await page.route(absence ? '**/time-off' : '**/time-blocks', (r) => {
+      const body = r.request().postDataJSON();
+      sent.push({ body, key: r.request().headers()['idempotency-key'] });
+      const agreed = absence ? !body.checkAppointments : body.allowAppointments;
+      if (!agreed)
+        return r.fulfill({
+          status: 409,
+          json: { affectedCount: 2, error: { code: 'APPOINTMENTS_IN_THE_WAY' } },
+        });
+      return sent.length === 3 ? r.abort() : r.fulfill({ status: 201, json: {} });
+    });
+    const reason = dialog.getByLabel('Powód (opcjonalnie)');
+    await reason.fill('Szkolenie');
+    const save = dialog.getByRole('button', { name: 'Zapisz', exact: true });
+    await save.click();
+    const question = dialog.getByRole('alertdialog', { name: 'Tu są już wizyty' });
+    await expect(question).toContainText('W tym czasie są umówione wizyty: 2.');
+    await question.getByRole('button', { name: 'Wróć' }).click();
+    await expect(question).toHaveCount(0);
+    await expect(reason).toHaveValue('Szkolenie');
+    await save.click();
+    await question.getByRole('button', { name: 'Zablokuj mimo to' }).click();
+    await expect(page.locator('#reservation-save-error')).toBeVisible();
+    await save.click();
+    await expect(dialog).toHaveCount(0);
+    expect(sent).toHaveLength(4);
+    expect(sent[3]).toEqual(sent[2]);
+  });
+
+test('a break stretched over a visit in the calendar asks before saving', async ({ page }) => {
+  await page.keyboard.press('Escape');
+  const block = {
+    id: 'rest',
+    staffId: 'staff',
+    start: day + 'T10:00:00.000Z',
+    end: day + 'T11:00:00.000Z',
+    date: day,
+    time: '12:00',
+    reason: 'Obiad',
+    seriesId: null,
+    version: 3,
+    deleted: false,
+  };
+  await page.route('**/calendar?*', (r) =>
+    r.fulfill({
+      json: { location, staff, appointments: [], blocks: [block], timeOff: [] },
+    }),
+  );
+  const sent: Record<string, unknown>[] = [];
+  await page.route('**/time-blocks/rest', (r) => {
+    const body = r.request().postDataJSON();
+    sent.push(body);
+    return body.allowAppointments
+      ? r.fulfill({ json: { ...block, ...body } })
+      : r.fulfill({
+          status: 409,
+          json: { affectedCount: 1, error: { code: 'APPOINTMENTS_IN_THE_WAY' } },
+        });
+  });
+  await page.goto('/pl/app/calendar?date=' + day);
+  await page.getByRole('slider', { name: /Obiad/ }).press('ArrowDown');
+  const dialog = page.getByRole('dialog');
+  const question = dialog.getByRole('alertdialog', { name: 'Tu są już wizyty' });
+  await expect(question).toContainText('W tym czasie są umówione wizyty: 1.');
+  await question.getByRole('button', { name: 'Zablokuj mimo to' }).click();
+  await expect(dialog).toHaveCount(0);
+  const end = day + 'T11:15:00.000Z';
+  expect(sent).toEqual([
+    { version: 3, end },
+    expect.objectContaining({ version: 3, end, allowAppointments: true, reason: 'Obiad' }),
+  ]);
+});
+
 async function narrowDialog(page: Page) {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.addStyleTag({ content: 'html {font-size:200% !important}' });

@@ -867,7 +867,12 @@ export const en: Dictionary = {
     yes: 'Yes, unblock',
     no: 'No',
     badRange: '"To" must be later than "From".',
-    inTheWay: 'Visits are already booked then. Move them or choose another time.',
+    visitsTitle: 'There are already visits here',
+    visitsText: 'Visits booked at this time: {count}. They will stay in the calendar unchanged.',
+    visitsTextUnknown:
+      'There are visits booked at this time. They will stay in the calendar unchanged.',
+    blockAnyway: 'Block anyway',
+    goBack: 'Go back',
     added: 'Time blocked — clients cannot book these hours.',
     removed: 'Time unblocked.',
     repeat: 'Repeat every week',

@@ -35,7 +35,9 @@ import { AvailabilityService } from '../scheduling/availability.service';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
 import {
   AppointmentWriter,
+  anyBlocked,
   lockStaff,
+  newlyTaken,
   slotTaken,
   timesFor,
   versionConflict,
@@ -463,18 +465,8 @@ export class AppointmentsService {
       throw new AppException(HttpStatus.BAD_REQUEST, 'IN_THE_PAST', 'This time has already passed');
     }
     const durationMinutes = input.durationMinutes ?? appointment.durationMinutes;
-    if (!input.allowOutsideHours) {
-      await this.assertWithinHours(
-        appointment.location,
-        appointment.serviceId,
-        staffId,
-        input.start,
-        appointment.id,
-        durationMinutes,
-      );
-    }
     // Keep the service's current buffer, the same one the
-    // free-time check above used.
+    // free-time check below uses.
     const { bufferMinutes } = await this.prisma.service.findUniqueOrThrow({
       where: { id: appointment.serviceId },
       select: { bufferMinutes: true },
@@ -484,6 +476,19 @@ export class AppointmentsService {
       durationMinutes,
       bufferMinutes,
     };
+    if (!input.allowOutsideHours) {
+      // A block over the visit is no reason to refuse a change that takes no more blocked time.
+      const taken = newlyTaken(appointment, staffId, times);
+      await this.assertWithinHours(
+        appointment.location,
+        appointment.serviceId,
+        staffId,
+        input.start,
+        appointment.id,
+        durationMinutes,
+        !(await anyBlocked(this.prisma, staffId, taken)),
+      );
+    }
     await this.writer.move(appointment, staffId, times, input.version, async (tx, version) => {
       // The move is still uncommitted and holds the destination staff lock.
       if (appointment.customerId) {
@@ -1234,6 +1239,7 @@ export class AppointmentsService {
     start: number,
     excludeAppointmentId?: string,
     keepDurationMinutes?: number,
+    ignoreBlocks = false,
   ): Promise<void> {
     const service = await this.prisma.service.findUniqueOrThrow({ where: { id: serviceId } });
     // A moved visit keeps its own length; a new one takes the specialist's (task 70).
@@ -1247,7 +1253,7 @@ export class AppointmentsService {
       staffId,
       start,
       this.availability.staffWindow(Date.now()),
-      { stepMinutes: 5, excludeAppointmentId, durationMinutes: keepDurationMinutes },
+      { stepMinutes: 5, excludeAppointmentId, durationMinutes: keepDurationMinutes, ignoreBlocks },
     );
     if (!free.includes(staffId)) throw outsideHours();
   }

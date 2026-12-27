@@ -12,6 +12,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type {
@@ -302,6 +303,7 @@ export function DayScreen(props: {
   const startBlocks = useDayRead();
   const startUnread = useDayRead();
   const activeDate = useRef(date);
+  const dayHeight = useRef(0);
   const load = useCallback(async () => {
     if (activeDate.current !== date) return;
     function readBlocks() {
@@ -705,7 +707,6 @@ export function DayScreen(props: {
         headers={headers}
         detailed={!!staffId || !canBrowse || cal.staff.length === 1}
         dayVisits={weekOpen ? undefined : dayVisitsById}
-        viewport={calendarViewport}
         calendar={cal}
         date={day}
         salon={salon}
@@ -1326,6 +1327,9 @@ export function DayScreen(props: {
     } else open.push({ ...interval });
   }
   const hours = open.map((i) => i.start + '–' + i.end).join(', ');
+  // Until the new day arrives, keep the height of the last one, so the page does not jump. The
+  // error of the last day is cleared together with the start of the new read.
+  const pending = calendar?.from !== date && (!error || activeDate.current !== date);
   const refreshProps: ScrollViewProps = {
     ...(Platform.OS === 'web' && {
       onTouchStart: (event) => {
@@ -1362,6 +1366,7 @@ export function DayScreen(props: {
     <FormScrollView
       ref={calendarViewport}
       testID="day-scroll"
+      style={noAnchor}
       onScroll={headers.onScroll}
       onContentSizeChange={headers.measure}
       {...refreshProps}
@@ -1459,12 +1464,22 @@ export function DayScreen(props: {
       {settle && (
         <SettleStrip settle={settle} t={t} onSettle={() => setSettlementDate(settle.date)} />
       )}
-      {calendar?.from === date &&
-        (calendar.staff.length > 0 ||
-          calendar.blocks?.some((block) => !block.deleted && !block.staffId)) && (
-          <View nativeID={gridId}>{renderGrid(calendar, date, load, lockGrid)}</View>
-        )}
-      {!summaryOpen && visitCards}
+      <View
+        testID="calendar-day"
+        style={{ gap: 8, minHeight: pending ? dayHeight.current : undefined }}
+        onLayout={({ nativeEvent }) => {
+          if (calendar?.from === date && nativeEvent.layout.height > 0)
+            dayHeight.current = nativeEvent.layout.height;
+        }}
+      >
+        {calendar?.from === date &&
+          (calendar.staff.length > 0 ||
+            calendar.blocks?.some((block) => !block.deleted && !block.staffId)) && (
+            <View nativeID={gridId}>{renderGrid(calendar, date, load, lockGrid)}</View>
+          )}
+        {!summaryOpen && visitCards}
+        {pending && <LoadingCards label={t.loading} />}
+      </View>
       {error ? <ErrorText>{error}</ErrorText> : null}
       {info ? <Text style={styles.info}>{info}</Text> : null}
 
@@ -1496,7 +1511,6 @@ export function DayScreen(props: {
           }}
         />
       ) : null}
-      {!visits && loading && !error && <LoadingCards label={t.loading} />}
     </FormScrollView>,
   );
 
@@ -1636,6 +1650,10 @@ const hiddenCalendar = {
   opacity: 0,
   ...(Platform.OS === 'web' && { visibility: 'hidden' }),
 };
+
+// The grid and the summary are replaced on every new day. A browser must not hold the scroll
+// position to them.
+const noAnchor = Platform.OS === 'web' && ({ overflowAnchor: 'none' } as ViewStyle);
 
 const styles = StyleSheet.create({
   shell: { flex: 1 },
