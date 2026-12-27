@@ -2501,6 +2501,26 @@
 
 301. **Пакет 27.12 15:15 — C12 после вливания E041 (PR 1109 влит в main через PR 1111). GPT-6.3 Astra, среда beauty-platform. К запуску 1: A — C12 (акции, промокоды, купоны и уровни в визите, сервер; «Высокое», черновик, вливает Claude; в текст чата добавлен пункт 1 пометки «СНЯТЬ ЗАТОР»). Файлы C12 открытыми PR не заняты (открыты только 818 — у Claude, файлов не занимает, и 7 — старый docs). Отложено: E012, E013, E055, E056, C30 — PR по E011 ещё нет.**
 
+302. **Пакет 27.12 18:15 — места не простаивают (пометка «ЗАТОР 2», п. 5; `docs/codex-zagruzka.md` п. 3). GPT-6.3 Astra, среда beauty-platform.** Сначала задачи владельца: B19 (товары и загрузка, `codex/b19-salon-bugs`, «Среднее»; PR по E079 1114 влит — файлы свободны; `ProductForm.tsx` не менять) и E090 (нестабильный тест способа оплаты, повтор застрявшего чата 26.12 — ветки и PR нет; «Среднее», вливает загрузчик). Ждут: E012, E013, E055, E056, C30 — у E011 есть ветка `codex/e011-till-version`, но PR ещё нет. Остальные места — свои потоки ниже: настоящие ошибки на существующих экранах (320 px, шрифт 200 %, подписи для VoiceOver/TalkBack, размер касания, пустые состояния и ошибки у поля, тексты не на том языке, двойное нажатие). Общие правила потоков: на каждую ошибку сначала падающий тест, потом починка; нет доказанной ошибки — PR не открывать, в чате перечислить проверенное; новых функций не добавлять, вид и порядок экранов не менять; менять только свои файлы, их тесты и новый сценарий `apps/web/e2e/app-p302<буква>-*.spec.ts`; словари — только новые ключи, сразу на всех языках; файлы из «Не трогать» в `docs/2026-12-26-poisk-oshibok-3.md` не менять; `docs/CODEX.md` в PR не менять. Уровень всех потоков — «Среднее», вливает загрузчик.
+   - A — салон: `apps/mobile-business/src/screens/ServicesScreen.tsx`; ветка `codex/p302a-services`.
+   - B — салон: `apps/mobile-business/src/screens/SalonScreen.tsx`; ветка `codex/p302b-salon`.
+   - C — салон: `screens/ClientScreen.tsx`, `screens/ClientsScreen.tsx`; ветка `codex/p302c-clients`.
+   - D — салон: `screens/VouchersScreen.tsx`, `screens/VoucherOrdersSection.tsx`; ветка `codex/p302d-vouchers`.
+   - E — салон: `screens/ReviewsScreen.tsx`; ветка `codex/p302e-reviews`.
+   - F — салон: `screens/MessagesScreen.tsx`, `screens/NotificationsScreen.tsx`; ветка `codex/p302f-messages`.
+   - G — салон: `screens/BlockScreen.tsx`, `screens/WeekScreen.tsx`; ветка `codex/p302g-block-week`.
+   - H — салон: `screens/ShopOrdersScreen.tsx`, `screens/OrderSheet.tsx`, `screens/DeliveryCard.tsx`; ветка `codex/p302h-shop-orders`.
+   - I — салон: `screens/TeamScreen.tsx`, `screens/StaffProfileSection.tsx`, `screens/TeamRates.tsx`; ветка `codex/p302i-team`.
+   - J — салон: `screens/HappyHoursScreen.tsx`, `screens/LoyaltyScreen.tsx`, `screens/TiersSection.tsx`, `screens/EarnRulesSection.tsx`, `screens/BonusRulesSection.tsx`, `screens/LoyaltyControls.tsx`; ветка `codex/p302j-loyalty`.
+   - K — салон: `screens/BookingLinkScreen.tsx`, `screens/NewSalonScreen.tsx`; ветка `codex/p302k-booking-link`.
+   - L — клиент: `apps/mobile-client/src/screens/VisitsScreen.tsx`; ветка `codex/p302l-visits`.
+   - M — клиент: `screens/SalonScreen.tsx`, `screens/SalonReviews.tsx`, `screens/SalonTabs.tsx`; ветка `codex/p302m-salon`.
+   - N — клиент: `screens/CatalogScreen.tsx`, `screens/HomeScreen.tsx`, `screens/home/*`; ветка `codex/p302n-home`.
+   - O — клиент: `screens/voucher/BuyVoucher.tsx`, `screens/voucher/VoucherOrderScreen.tsx`, `screens/VouchersView.tsx`, `screens/VoucherCheck.tsx`; ветка `codex/p302o-vouchers`.
+   - P — клиент: `screens/MarketOrders.tsx`, `screens/ShippingOrders.tsx`; ветка `codex/p302p-orders`.
+   - Q — клиент: `screens/SignInScreen.tsx`, `screens/ProfileSettings.tsx`, `screens/BirthdayRow.tsx`, `LanguageRow.tsx`; ветка `codex/p302q-profile`.
+   - R — клиент: `screens/WaitlistPanel.tsx`, `screens/WaitlistOfferCard.tsx`, `screens/BonusesView.tsx`, `screens/FavoritesView.tsx`; ветка `codex/p302r-waitlist-bonuses`.
+
 **Claude 27.12 ~17:45 (по решению владельца «делай, чтобы все работало»): снят затор 2. Пометка «ЗАТОР 2» в начале файла; правило «места не простаивают» и повтор застрявших чатов — в `docs/codex-zagruzka.md` (PR 1113 влит). ЗАПУЩЕНЫ заново в Codex (GPT-6.3 Astra, среда beauty-platform): «Среднее» — E057, E067, E069, E079, E080; «Высокое» — E011, E073, E077, C17 и C07 (новая формулировка). E057 уже открыл черновик 1118; E067 и E069 — «Разрешить один раз» на создание черновика нажато. E037 — готово (вошло в PR 1018). PR 818 (V19) Claude подогнал под свежий main, проверки идут; после вливания свободна B19. В работе у Codex: 10.**
 
 **Запуск 27.12 ~17:10 (Codex: загрузка, облако): влито 0 PR — C12 (пакет 301) открыл черновик 1112 (`codex/c12-api-bugs`, 16:26) — черновик C, вливает только Claude, ждёт Claude; 818 (V19) у Claude; 7 — старый черновик docs, не Codex. Новых задач 0: E012, E013, E055, E056, C30 по-прежнему ждут PR по E011 (ветки `codex/e011-…` нет); B19 ждёт PR 818. Своих пакетов не придумывал (пока не запущены все E и C). Запускать нечего — Codex не открывал, процент лимита не смотрел. В работе у Codex: 0.**
