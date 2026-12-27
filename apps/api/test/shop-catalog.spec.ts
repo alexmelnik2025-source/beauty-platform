@@ -837,3 +837,77 @@ it('matches literal wildcards and Cyrillic and preserves the total beyond the la
     .expect(200);
   expect(empty.body).toMatchObject({ total: 2, products: [] });
 });
+
+it('creates one card when two salons submit the same EAN and retry key together', async () => {
+  const create = (url: string, user: SignedInUser) =>
+    ctx
+      .http()
+      .post(url + '/shop/catalog')
+      .set(user.auth)
+      .set('Idempotency-Key', 'same-card-key')
+      .send(POMADE);
+  const responses = await Promise.all([create(base, owner), create(otherBase, other)]);
+  expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
+  const card = responses.find((r) => r.status === 201)!.body;
+  const conflict = responses.find((r) => r.status === 409)!.body;
+  expectError(conflict, 'EAN_TAKEN');
+  expect(conflict.error.details[0].message).toBe(card.id);
+  const [url, user] =
+    responses[0].status === 201 ? ([otherBase, other] as const) : ([base, owner] as const);
+  await ctx
+    .http()
+    .patch(url + '/shop/catalog/' + card.id)
+    .set(user.auth)
+    .send({ name: 'Inna nazwa' })
+    .expect(404);
+  expect(await ctx.prisma.catalogProduct.findMany({ where: { ean: POMADE.ean } })).toMatchObject([
+    { id: card.id, name: POMADE.name },
+  ]);
+});
+
+it('lists a pickup-only EUR card only for an open salon, verified seller, positive stock and matching country', async () => {
+  await publishMarket(ctx, 'SK', 'EUR', 'Europe/Bratislava');
+  await ctx.prisma.location.update({
+    where: { id: locationId },
+    data: { country: 'SK', currency: 'EUR', shopFulfillment: ['pickup_at_salon'] },
+  });
+  const seller = await verifiedSeller(ctx, locationId, owner.userId);
+  const card = await createCard(POMADE);
+  const product = await createProduct({
+    name: POMADE.name,
+    catalogProductId: card.id,
+    priceGrosze: 900,
+    stockQuantity: 1,
+    inSalonShop: true,
+    inMarketplace: true,
+  });
+  for (const open of [false, true]) {
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { onlineBookingEnabled: open },
+    });
+    for (const verified of [false, true]) {
+      await ctx.prisma.seller.update({
+        where: { id: seller.id },
+        data: { status: verified ? 'verified' : 'blocked' },
+      });
+      for (const stockQuantity of [0, 1]) {
+        await ctx.prisma.product.update({ where: { id: product.id }, data: { stockQuantity } });
+        for (const country of ['PL', 'SK']) {
+          const { body } = await ctx
+            .http()
+            .get('/v1/public/shop/products')
+            .query({ country, q: POMADE.ean })
+            .expect(200);
+          const visible = open && verified && stockQuantity > 0 && country === 'SK';
+          expect(body, JSON.stringify({ open, verified, stockQuantity, country })).toMatchObject({
+            total: visible ? 1 : 0,
+            products: visible
+              ? [{ id: card.id, offers: [{ currency: 'EUR', fulfillment: ['pickup_at_salon'] }] }]
+              : [],
+          });
+        }
+      }
+    }
+  }
+});
