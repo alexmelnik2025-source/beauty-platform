@@ -17,11 +17,12 @@ export function useCounterProducts(
   const [error, setError] = useState<string | null>(null);
   const pending = useRef<AbortController | null>(null);
   const load = useCallback(
-    async function read(): Promise<CounterProduct[] | null> {
+    async function read(invalidate = false): Promise<CounterProduct[] | null> {
       pending.current?.abort();
       const controller = screenRead(() => void read());
       const { signal } = controller;
       pending.current = controller;
+      if (invalidate) setProducts(null);
       setError(null);
       try {
         const list = await withNetworkTimeout(
