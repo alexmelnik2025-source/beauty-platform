@@ -64,3 +64,6 @@ export function formatWholeMoney(hundredths: number, currency: string, localeTag
 export function currencySign(currency: string): string {
   return isZloty(currency) ? 'zł' : currency;
 }
+
+/** 1.005 → 101: the binary error of a decimal price (100.49999…) must not cost a grosz. */
+export const inHundredths = (price: number): number => Math.round(Number((price * 100).toFixed(6)));

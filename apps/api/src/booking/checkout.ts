@@ -8,16 +8,37 @@ import { linkVoucherToVisitClient } from '../vouchers/voucher-owner';
 import { versionConflict } from './appointment-writer';
 
 const amount = z.number().int().min(0).max(10_000_000);
-export const checkoutSchema = z.strictObject({
-  method: z.enum(['cash', 'card', 'blik', 'voucher', 'mixed']),
-  cashGrosze: amount.default(0),
-  voucherCode: z.string().trim().toUpperCase().max(32).optional(),
-  serviceIds: z.array(z.uuid()).max(20).default([]),
-  discountGrosze: amount.default(0),
-  tipGrosze: amount,
-  payTipNow: z.boolean().optional(),
-  totalGrosze: z.number().int().nonnegative(),
-});
+export const checkoutSchema = z
+  .strictObject({
+    method: z.enum(['cash', 'card', 'blik', 'voucher', 'mixed']),
+    cashGrosze: amount.default(0),
+    voucherCode: z.string().trim().toUpperCase().max(32).optional(),
+    voucherGrosze: amount
+      .min(1)
+      .optional()
+      .describe(
+        'With method "voucher": what the screen said the voucher pays. Another balance meanwhile → 409 VOUCHER_BALANCE_CHANGED and nothing is taken',
+      ),
+    restMethod: z
+      .enum(['cash', 'card', 'blik'])
+      .optional()
+      .describe(
+        'How the client pays the rest (with the whole tip) when the voucher has too little',
+      ),
+    serviceIds: z.array(z.uuid()).max(20).default([]),
+    discountGrosze: amount.default(0),
+    tipGrosze: amount,
+    payTipNow: z.boolean().optional(),
+    totalGrosze: z.number().int().nonnegative(),
+  })
+  .refine((v) => v.voucherGrosze === undefined || v.method === 'voucher', {
+    path: ['voucherGrosze'],
+    message: 'Only for a voucher',
+  })
+  .refine(
+    (v) => (v.restMethod !== undefined) === (v.voucherGrosze ?? v.totalGrosze) < v.totalGrosze,
+    { path: ['restMethod'], message: 'Needed exactly when the voucher leaves something to pay' },
+  );
 type Visit = Appointment & { location: Location; staff: { displayName: string } };
 type Tx = Prisma.TransactionClient;
 
@@ -90,6 +111,64 @@ function listPriceWithout(visit: Visit, extrasGrosze: number) {
   return booked === visit.priceGrosze - extrasGrosze ? listPriceGrosze : visit.listPriceGrosze;
 }
 
+const voucherRefused = (code: string, message: string) =>
+  new AppException(HttpStatus.CONFLICT, code, message);
+
+/**
+ * Takes the voucher's part of the bill. With `voucherGrosze` the screen has shown
+ * the split: a voucher with too little pays the bill as far as it goes, never a part of the tip.
+ * Without it (older apps) the voucher pays all or nothing.
+ */
+async function takeVoucher(
+  tx: Tx,
+  visit: Visit,
+  { voucherCode, voucherGrosze, totalGrosze }: z.infer<typeof checkoutSchema>,
+  due: number,
+  userId: string,
+): Promise<void> {
+  if (!voucherCode) throw versionConflict();
+  // Waiting for another payment can cross midnight on the voucher's last day.
+  const [voucher] = await tx.$queryRaw<
+    { id: string; balance: number; validUntil: Date | null; cancelled: boolean }[]
+  >`
+    SELECT id, balance_grosze AS balance, valid_until AS "validUntil",
+      cancelled_at IS NOT NULL AS cancelled
+    FROM gift_voucher
+    WHERE location_id = ${visit.locationId}::uuid AND code = ${voucherCode}
+    FOR UPDATE`;
+  const today = new Date(localToday(Date.now(), visit.location.timezone));
+  const expired = !!voucher?.validUntil && voucher.validUntil < today;
+  // A bill with products can exceed the Int column. Compare under the lock before decrementing.
+  const enough = !!voucher && voucher.balance >= totalGrosze;
+  if (voucherGrosze === undefined || !voucher) {
+    if (!enough || expired || voucher.cancelled)
+      throw voucherRefused('VOUCHER_BALANCE', 'Check voucher code, expiry and balance');
+  } else {
+    if (voucher.cancelled) throw voucherRefused('VOUCHER_CANCELLED', 'The voucher was cancelled');
+    if (expired) throw voucherRefused('VOUCHER_EXPIRED', 'The voucher has expired');
+    if (voucherGrosze !== (enough ? totalGrosze : Math.min(voucher.balance, due)))
+      throw voucherRefused(
+        'VOUCHER_BALANCE_CHANGED',
+        'The voucher has another balance than the one shown',
+      );
+  }
+  const amountGrosze = voucherGrosze ?? totalGrosze;
+  await tx.giftVoucher.update({
+    where: { id: voucher.id },
+    data: { balanceGrosze: { decrement: amountGrosze } },
+  });
+  await tx.giftVoucherUse.create({
+    data: {
+      appointmentId: visit.id,
+      voucherId: voucher.id,
+      checkout: true,
+      amountGrosze,
+      createdByUserId: userId,
+    },
+  });
+  await linkVoucherToVisitClient(tx, voucher.id, visit.id);
+}
+
 /** Called after the versioned payment update has locked the visit. Recompute the amount on the server. */
 export async function checkout(
   tx: Tx,
@@ -107,7 +186,9 @@ export async function checkout(
   const { productsGrosze, voucherGrosze } = await checkoutLines(tx, visit.id);
   const serviceDue = priceGrosze - discountGrosze - visit.bonusServiceGrosze - voucherGrosze;
   const due = serviceDue + productsGrosze;
-  const { method, tipGrosze, cashGrosze } = input;
+  const { tipGrosze, cashGrosze } = input;
+  // The voucher's part is a voucher payment of its own; the visit keeps how the rest was paid.
+  const method = input.restMethod ?? input.method;
   if (serviceDue < 0 || due + tipGrosze !== input.totalGrosze || priceGrosze > 10_000_000)
     throw versionConflict();
   if (method === 'mixed' ? cashGrosze <= 0 || cashGrosze >= due : cashGrosze !== 0)
@@ -115,45 +196,8 @@ export async function checkout(
   const paymentMethod = method === 'mixed' ? 'card' : method === 'voucher' ? 'other' : method;
   const ask = tipGrosze > 0 && method !== 'cash';
   if (ask !== (input.payTipNow !== undefined)) throw versionConflict();
-  if (method === 'voucher' && input.totalGrosze) {
-    if (!input.voucherCode) throw versionConflict();
-    // Waiting for another payment can cross midnight on the voucher's last day.
-    const [voucher] = await tx.$queryRaw<{ id: string; balance: number }[]>`
-      SELECT id, balance_grosze AS balance FROM gift_voucher
-      WHERE location_id = ${visit.locationId}::uuid AND code = ${input.voucherCode}
-      FOR UPDATE`;
-    const today = new Date(localToday(Date.now(), visit.location.timezone));
-    if (
-      !voucher ||
-      // A bill with products can exceed the Int column. Compare under the lock before decrementing.
-      voucher.balance < input.totalGrosze ||
-      !(
-        await tx.giftVoucher.updateMany({
-          where: {
-            id: voucher.id,
-            cancelledAt: null,
-            OR: [{ validUntil: null }, { validUntil: { gte: today } }],
-          },
-          data: { balanceGrosze: { decrement: input.totalGrosze } },
-        })
-      ).count
-    )
-      throw new AppException(
-        HttpStatus.CONFLICT,
-        'VOUCHER_BALANCE',
-        'Check voucher code, expiry and balance',
-      );
-    await tx.giftVoucherUse.create({
-      data: {
-        appointmentId: visit.id,
-        voucherId: voucher.id,
-        checkout: true,
-        amountGrosze: input.totalGrosze,
-        createdByUserId: userId,
-      },
-    });
-    await linkVoucherToVisitClient(tx, voucher.id, visit.id);
-  }
+  if (input.method === 'voucher' && input.totalGrosze)
+    await takeVoucher(tx, visit, input, due, userId);
   if (input.payTipNow) await movement(tx, visit, userId, tipGrosze, 'out');
   const data = {
     priceGrosze,
@@ -177,21 +221,20 @@ export async function checkout(
 
 export async function undoCheckout(tx: Tx, visit: Visit, userId: string) {
   if (!visit.checkoutMethod) return;
-  if (visit.checkoutMethod === 'voucher') {
-    const use = await tx.giftVoucherUse.findFirst({
-      where: { appointmentId: visit.id, checkout: true, undoneAt: null },
+  // The voucher paid all of it, or a part next to another method.
+  const use = await tx.giftVoucherUse.findFirst({
+    where: { appointmentId: visit.id, checkout: true, undoneAt: null },
+  });
+  if (use) {
+    const changed = await tx.giftVoucherUse.updateMany({
+      where: { id: use.id, undoneAt: null },
+      data: { undoneAt: new Date(), undoneByUserId: userId },
     });
-    if (use) {
-      const changed = await tx.giftVoucherUse.updateMany({
-        where: { id: use.id, undoneAt: null },
-        data: { undoneAt: new Date(), undoneByUserId: userId },
+    if (changed.count)
+      await tx.giftVoucher.update({
+        where: { id: use.voucherId },
+        data: { balanceGrosze: { increment: use.amountGrosze } },
       });
-      if (changed.count)
-        await tx.giftVoucher.update({
-          where: { id: use.voucherId },
-          data: { balanceGrosze: { increment: use.amountGrosze } },
-        });
-    }
   }
   if (visit.tipPaidOut) await movement(tx, visit, userId, visit.tipGrosze, 'in');
   const extrasGrosze = sumOf(visit.checkoutServices as { priceGrosze: number }[]);

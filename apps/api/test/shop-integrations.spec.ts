@@ -4,7 +4,7 @@ import { BaseOrdersService } from '../src/shop/integrations/base-orders.service'
 import { BaseApi } from '../src/shop/integrations/base-api';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { ShopIntegrationsService } from '../src/shop/integrations/integrations.service';
-import { isPublicAddress } from '../src/shop/integrations/product-photos';
+import { fetchProductImage, isPublicAddress } from '../src/shop/integrations/product-photos';
 import {
   createOrgWithLocation,
   createTestApp,
@@ -290,6 +290,63 @@ describe('Connecting Base (…/shop/integrations/base)', () => {
 });
 
 describe('Importing products from Base', () => {
+  it('E063 imports visible text, bounded stock and spaced barcodes, keeping manual names', async () => {
+    await connect();
+    await configure();
+    const products = fakeBase.getInventoryProductsData!.products as Record<string, object>;
+    products['9001'] = {
+      text_fields: {
+        name: 'A'.repeat(300),
+        description: '<style>.sale {color:red}</style><p>Oil &amp; wax</p><script>track()</script>',
+      },
+      ean: '0 859104 005020',
+      prices: { '105': 12.346 },
+      stock: { bl_201: -5 },
+    };
+    products['9002'] = { prices: { '105': 25 } };
+    products['9003'] = { name: 'Comb', prices: { '105': -1 } };
+    products['9004'] = { name: 'Wax', prices: { '105': 2 }, stock: { bl_201: 1000000 } };
+    const items = Object.keys(products).map((externalId) => ({ externalId }));
+    const run = () =>
+      ctx
+        .http()
+        .post(base + '/import')
+        .set(owner.auth)
+        .send({ items })
+        .expect(200);
+    expect((await run()).body).toMatchObject({
+      created: 2,
+      skipped: [
+        { externalId: '9002', reason: 'NO_NAME' },
+        { externalId: '9003', reason: 'NO_PRICE' },
+      ],
+    });
+    const oil = await ctx.prisma.product.findFirstOrThrow({
+      where: { locationId, externalRef: 'base:307:9001' },
+      include: { catalogProduct: true },
+    });
+    expect(oil).toMatchObject({
+      name: 'A'.repeat(120),
+      barcode: POMADE_EAN,
+      priceGrosze: 1235,
+      stockQuantity: 0,
+    });
+    expect(
+      await ctx.prisma.product.findFirstOrThrow({ where: { locationId, name: 'Wax' } }),
+    ).toMatchObject({ stockQuantity: 100000 });
+    await ctx
+      .http()
+      .patch(base.split('/shop/')[0] + '/products/' + oil.id)
+      .set(owner.auth)
+      .send({ name: 'Local oil' })
+      .expect(200);
+    expect((await run()).body).toMatchObject({ updated: 2 });
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: oil.id } })).toMatchObject({
+      name: 'Local oil',
+    });
+    expect(oil.catalogProduct?.description).toBe('Oil & wax');
+  });
+
   it('shows a page of the catalogue with prices, stock and the matching card', async () => {
     await connect();
     await fails(ctx.http().get(`${base}/products`).set(owner.auth), 409, 'BASE_NOT_CONFIGURED');
@@ -340,6 +397,15 @@ describe('Importing products from Base', () => {
         catalogProductId: null,
       },
     ]);
+  });
+
+  it('lists a product given under two keys once and keeps every grosz of its price', async () => {
+    await connect();
+    await configure();
+    const listed = { id: 9001, name: 'Pomade', prices: { 105: 1.005 }, stock: {} };
+    fakeBase.getInventoryProductsList = { products: { 9001: listed, copy: listed } };
+    const res = await ctx.http().get(`${base}/products`).set(owner.auth).expect(200);
+    expect(res.body.products).toMatchObject([{ externalId: '9001', priceGrosze: 101 }]);
   });
 
   it('refuses to import prices if the configured group has switched currency', async () => {
@@ -1332,6 +1398,53 @@ const PNG = Buffer.from(
 );
 
 describe('Pictures of imported products (task Q4)', () => {
+  it('E063 skips a broken picture even if its signature matches', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(new Uint8Array(PNG.subarray(0, 12))));
+    expect(await fetchProductImage('https://example.com/broken.png')).toBeNull();
+  });
+
+  it('E063 stops waiting for a stalled picture lookup at the fetch deadline', async () => {
+    const controller = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+    vi.mocked(dns.promises.lookup).mockImplementationOnce(() => new Promise(() => {}));
+    const pending = fetchProductImage('https://example.com/stalled.png');
+    controller.abort();
+    expect(
+      await Promise.race([
+        pending,
+        new Promise((resolve) => setImmediate(() => resolve('stalled'))),
+      ]),
+    ).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('E063 stops waiting when the photo server stays silent', async () => {
+    const controller = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+    vi.mocked(fetch).mockImplementationOnce(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('timeout')), {
+            once: true,
+          });
+          controller.abort();
+        }),
+    );
+    expect(await fetchProductImage('https://example.com/silent.png')).toBeNull();
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('E063 skips local files and oversized responses', async () => {
+    expect(await fetchProductImage('file:///picture.jpg')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(new Uint8Array(PNG), {
+        headers: { 'content-length': String(50 * 1024 * 1024) },
+      }),
+    );
+    expect(await fetchProductImage('https://example.com/large.png')).toBeNull();
+  });
+
   it('knows which addresses are on the public internet', () => {
     expect(isPublicAddress('93.184.215.14')).toBe(true);
     expect(isPublicAddress('2606:2800:21f:cb07:6820:80da:af6b:8b2c')).toBe(true);
@@ -1430,4 +1543,43 @@ describe('Pictures of imported products (task Q4)', () => {
     expect(again.body).toMatchObject({ updated: 1, photosAdded: 0 });
     expect(fetched).toEqual([]);
   });
+});
+
+it('E063 checks a second seller and duplicate selections', async () => {
+  await connect();
+  await configure();
+  const item = { externalId: '9001' };
+  const run = () =>
+    ctx
+      .http()
+      .post(base + '/import')
+      .set(owner.auth)
+      .send({ items: [item] })
+      .expect(200);
+  await ctx
+    .http()
+    .post(base + '/import')
+    .set(owner.auth)
+    .send({ items: [item, item] })
+    .expect(400);
+  expect(await ctx.prisma.product.count()).toBe(0);
+  await run();
+  const original = await ctx.prisma.product.findFirstOrThrow({ where: { locationId } });
+  owner = await signUp(ctx, 'second@example.com');
+  const second = await createOrgWithLocation(ctx, owner, 'Second');
+  base =
+    '/v1/organizations/' +
+    second.orgId +
+    '/locations/' +
+    second.locationId +
+    '/shop/integrations/base';
+  await connect(OTHER_TOKEN);
+  await configure();
+  expect((await run()).body).toMatchObject({ created: 1, cardsMatched: 1 });
+  expect(await ctx.prisma.product.findUnique({ where: { id: original.id } })).toEqual(original);
+  expect(
+    await ctx.prisma.product.count({
+      where: { locationId: second.locationId, catalogProductId: original.catalogProductId },
+    }),
+  ).toBe(1);
 });

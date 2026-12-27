@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/app-exception';
+import { inHundredths } from '../../common/currency';
 import type { MembershipContext } from '../../common/request-context';
 import type { ShopIntegration, ShopSyncRun, ShopSyncTrigger } from '../../generated/prisma/client';
 import { LocationAccessService } from '../../organizations/location-access.service';
@@ -92,7 +93,7 @@ const baseRef = (inventoryId: string, productId: string) => `base:${inventoryId}
  * 0 is no price (owner, 25.12.2026).
  */
 const toGrosze = (price: number | undefined): number | null =>
-  price === undefined || price < 0 || price > MAX_PRICE ? null : Math.round(price * 100) || null;
+  price === undefined || price < 0 || price > MAX_PRICE ? null : inHundredths(price) || null;
 
 /** Stock in the chosen warehouse; null = the product is not kept there (the salon does not count). */
 const toStock = (stock: Record<string, number>, warehouseId: string): number | null => {
@@ -349,7 +350,8 @@ export class ShopIntegrationsService {
     return {
       page: query.page,
       hasMore: listed.length >= BASE_PAGE_SIZE,
-      products: listed.map((p: BaseListedProduct) => {
+      // Base may list one product under two keys: the seller ticks it once.
+      products: [...new Map(listed.map((p) => [p.id, p])).values()].map((p: BaseListedProduct) => {
         const mine = byRef.get(baseRef(integration.inventoryId, p.id));
         const ean = normalEan(p.ean);
         return {

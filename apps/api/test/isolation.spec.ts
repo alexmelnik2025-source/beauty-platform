@@ -1057,6 +1057,8 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'GET /v1/organizations/:orgId/locations/:locationId/appointments',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons',
+    // Only for a visit they may settle themselves, see voucher-topup.spec.ts.
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-balance/:code',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-payments',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/photos',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products',

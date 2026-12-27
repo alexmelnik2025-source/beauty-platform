@@ -7443,7 +7443,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/payment": {
       "post": {
-        "description": "409 NOT_COMPLETED: only completed visits can be paid. Repeating the same mark changes nothing.",
+        "description": "409 NOT_COMPLETED: only completed visits can be paid. Repeating the same mark changes nothing; with an Idempotency-Key a repeated request gets the first answer.",
         "operationId": "AppointmentsController_setPaid",
         "parameters": [
           {
@@ -7500,6 +7500,21 @@
                       "voucherCode": {
                         "type": "string",
                         "maxLength": 32
+                      },
+                      "voucherGrosze": {
+                        "description": "With method \"voucher\": what the screen said the voucher pays. Another balance meanwhile → 409 VOUCHER_BALANCE_CHANGED and nothing is taken",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000000
+                      },
+                      "restMethod": {
+                        "description": "How the client pays the rest (with the whole tip) when the voucher has too little",
+                        "type": "string",
+                        "enum": [
+                          "cash",
+                          "card",
+                          "blik"
+                        ]
                       },
                       "serviceIds": {
                         "default": [],
@@ -21521,6 +21536,59 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/gift-voucher-balance/{code}": {
+      "get": {
+        "description": "Whoever may settle this visit: a specialist their own (another’s → 403 or 404). Only the balance, the last day and the status. Unknown code, also one of another salon → 404. At most 20 checks an hour (429 RATE_LIMITED).",
+        "operationId": "VisitVouchersController_balance",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitVoucherBalance"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What is left on the voucher typed while settling the visit",
+        "tags": [
+          "gift-vouchers"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/gift-voucher-payments": {
       "get": {
         "description": "Task 540. Oldest first, undone ones included (marked); the total leaves them out. A payment belongs to a visit when \"Zapłać bonem\" was given its appointmentId.",
@@ -28043,6 +28111,12 @@
                   "additionalProperties": false
                 },
                 "description": "Only vouchers in my account"
+              },
+              "otherVouchersGrosze": {
+                "description": "Paid with vouchers that are not in my account; left out when nothing was",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
               }
             },
             "required": [
@@ -28476,6 +28550,12 @@
                         "additionalProperties": false
                       },
                       "description": "Only vouchers in my account"
+                    },
+                    "otherVouchersGrosze": {
+                      "description": "Paid with vouchers that are not in my account; left out when nothing was",
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -52750,6 +52830,38 @@
           "canReview",
           "reviewUntil",
           "review"
+        ],
+        "additionalProperties": false
+      },
+      "VisitVoucherBalance": {
+        "type": "object",
+        "properties": {
+          "balanceGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "What is left to use, in hundredths of the salon currency"
+          },
+          "validUntil": {
+            "nullable": true,
+            "description": "The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end",
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "used",
+              "expired",
+              "cancelled"
+            ],
+            "description": "active — may be used; used — nothing left; expired — past validUntil; cancelled — by the salon"
+          }
+        },
+        "required": [
+          "balanceGrosze",
+          "validUntil",
+          "status"
         ],
         "additionalProperties": false
       },

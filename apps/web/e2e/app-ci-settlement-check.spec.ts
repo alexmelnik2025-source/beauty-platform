@@ -102,10 +102,13 @@ for (const locale of LOCALES) {
                 json: { date, controlled: true, expectedCashGrosze: 0, close: null },
               });
             });
+            await page.route(base + '/appointments/one/gift-voucher-balance/*', (r) =>
+              r.fulfill({ json: { balanceGrosze: 10000, validUntil: null, status: 'active' } }),
+            );
             await page.route(base + '/appointments/one/payment', (r) => {
               const { voucherCode } = r.request().postDataJSON().checkout;
               codes.push(voucherCode);
-              if (voucherCode === 'BAD')
+              if (voucherCode === 'BADC1234')
                 return r.fulfill({ status: 409, json: { error: { code: 'VOUCHER_BALANCE' } } });
               paid = true;
               if (own) return r.abort('connectionreset');
@@ -127,7 +130,7 @@ for (const locale of LOCALES) {
             }
             await button(t.checkout.voucher).click();
             const code = page.getByLabel(t.checkout.code, { exact: true });
-            await code.fill('BAD');
+            await code.fill('BADC1234');
             const pay = page.getByRole('button', {
               name: new RegExp('^' + t.checkout.settle + ' · '),
             });
@@ -145,7 +148,7 @@ for (const locale of LOCALES) {
             await expect(pay.locator('..')).toContainText(own ? t.error.network : t.error.generic);
             await expect(pay).toBeDisabled();
             await expect(button(t.checkout.voucher)).toBeDisabled();
-            expect(codes).toEqual(['BAD', 'GOOD1234']);
+            expect(codes).toEqual(['BADC1234', 'GOOD1234']);
             await button(t.day.refresh).click();
             await expect(button(w.finish)).toBeEnabled();
             await expect(pay).toHaveCount(0);
@@ -162,7 +165,7 @@ for (const locale of LOCALES) {
               await expect(button(t.day.tillClosed)).toBeDisabled();
               expect(counts).toEqual([1325, 1400]);
             }
-            expect(codes).toEqual(['BAD', 'GOOD1234']);
+            expect(codes).toEqual(['BADC1234', 'GOOD1234']);
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
           },
         );

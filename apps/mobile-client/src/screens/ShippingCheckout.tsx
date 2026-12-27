@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ComponentProps, type ComponentRef } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentRef,
+} from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -39,6 +46,7 @@ import {
 
 import { CourierField, FieldPair } from './market/CourierField';
 import { OrderSummary, type CartCheckout } from './market/OrderSummary';
+import { orderFreshMs } from './ShippingOrders';
 import { useProductLock } from './VisitProductsCard';
 
 type DeliveryAttempt = {
@@ -130,9 +138,21 @@ export function ShippingCheckout({
   const guestPending = !signedIn && failure?.pending;
   useEffect(() => () => checking.current?.abort(), []);
   const [order, setOrder] = useState<ShippingOrder | null>(null);
-  const price = (amount: number) => formatPrice(amount, offer.currency, locale);
   const fee = cart?.order.fee ?? deliveryFee(offer);
-  const total = price((cart?.order.subtotal ?? offer.priceGrosze) + fee);
+  const subtotal = cart?.order.subtotal ?? offer.priceGrosze;
+  const { currency, freeShippingFromGrosze } = offer;
+  const { total, productPrice, shippingPrice, threshold } = useMemo(
+    () => ({
+      total: formatPrice(subtotal + fee, currency, locale),
+      productPrice: formatPrice(subtotal, currency, locale),
+      shippingPrice: formatPrice(fee, currency, locale),
+      threshold:
+        freeShippingFromGrosze == null
+          ? null
+          : formatPrice(freeShippingFromGrosze, currency, locale),
+    }),
+    [subtotal, fee, currency, locale, freeShippingFromGrosze],
+  );
   const summary = shippingSummary[locale];
   const labels = {
     name: t.book.name,
@@ -152,22 +172,42 @@ export function ShippingCheckout({
     city: t.shipping.invalid,
     street: t.shipping.invalid,
   };
+  // Keep only successful prefill data while retrying contact, never for order reconciliation.
+  const history = useRef<{
+    api: ClientApi;
+    session: number;
+    until: number;
+    last?: ShippingOrder;
+  } | null>(null);
+  const session = api.sessionId;
   useEffect(() => {
-    if (!signedIn) return;
+    if (!signedIn) {
+      history.current = null;
+      return;
+    }
+    const cached = history.current;
     const controller = new AbortController();
     const { signal } = controller;
     setLoadError(null);
     Promise.all([
       withNetworkTimeout(api.clientContact(signal)),
-      withNetworkTimeout(api.shippingOrders(signal)).catch((error) => {
-        if (error instanceof ApiError && error.status === 401) throw error;
-        return { orders: [] };
-      }),
+      cached?.api === api && cached.session === session && cached.until > Date.now()
+        ? cached.last
+        : withNetworkTimeout(api.shippingOrders(signal))
+            .then(({ orders }) => {
+              // A pickup has no address, and its name is the number of the order.
+              const last = orders.find((o) => !o.pickupAt);
+              if (!signal.aborted)
+                history.current = { api, session, until: Date.now() + orderFreshMs, last };
+              return last;
+            })
+            .catch((error) => {
+              if (error instanceof ApiError && error.status === 401) throw error;
+              return undefined;
+            }),
     ])
-      .then(([person, { orders }]) => {
-        if (signal.aborted) return;
-        // A pickup has no address, and its name is the number of the order.
-        const last = orders.find((o) => !o.pickupAt);
+      .then(([person, last]) => {
+        if (signal.aborted || api.sessionId !== session) return;
         const phone = last?.phone ?? person.phone ?? '';
         const loaded = {
           ...initial,
@@ -189,7 +229,7 @@ export function ShippingCheckout({
       })
       .finally(() => controller.abort());
     return () => controller.abort();
-  }, [api, signedIn, attempt, basket]);
+  }, [api, session, signedIn, attempt, basket]);
 
   useEffect(() => {
     const field = pendingFocus.current;
@@ -387,7 +427,7 @@ export function ShippingCheckout({
         : undefined;
   const method = (
     <>
-      <Text>{fill(t.shipping.courier, { price: price(fee) })}</Text>
+      <Text>{fill(t.shipping.courier, { price: shippingPrice })}</Text>
       {!!offer.shippingNote && <Text>{offer.shippingNote}</Text>}
     </>
   );
@@ -455,14 +495,12 @@ export function ShippingCheckout({
             <Disclosure label={summary.details}>
               <Text>
                 {fill(t.shipping.total, {
-                  product: price(offer.priceGrosze),
-                  fee: price(fee),
+                  product: productPrice,
+                  fee: shippingPrice,
                   total,
                 })}
               </Text>
-              {offer.freeShippingFromGrosze != null && (
-                <Text>{fill(t.shipping.free, { price: price(offer.freeShippingFromGrosze) })}</Text>
-              )}
+              {threshold != null && <Text>{fill(t.shipping.free, { price: threshold })}</Text>}
             </Disclosure>
           )}
           {/* Bind retry to the current basket, including any quantity edits after the error. */}

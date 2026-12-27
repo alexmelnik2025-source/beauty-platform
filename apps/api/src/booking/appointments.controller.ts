@@ -228,10 +228,11 @@ export class AppointmentsController {
 
   @Post(':appointmentId/payment')
   @HttpCode(HttpStatus.OK)
+  @Idempotent()
   @ApiOperation({
     summary: 'Mark a "came" visit as paid (earns loyalty) or not paid (refund: takes it back)',
     description:
-      '409 NOT_COMPLETED: only completed visits can be paid. Repeating the same mark changes nothing.',
+      '409 NOT_COMPLETED: only completed visits can be paid. Repeating the same mark changes nothing; with an Idempotency-Key a repeated request gets the first answer.',
   })
   @ApiZodBody(setPaidSchema)
   @ApiZodResponse(appointmentDetailSchema)

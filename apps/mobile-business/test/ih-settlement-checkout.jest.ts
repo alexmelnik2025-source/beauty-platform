@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, createElement, Fragment, type ReactNode, useLayoutEffect } from 'react';
-import { BusinessApi, type AppointmentDetail, type DaySettlement, type Shift } from '../src/api';
+import {
+  ApiError,
+  BusinessApi,
+  type AppointmentDetail,
+  type DaySettlement,
+  type Shift,
+} from '../src/api';
 import { formatPrice } from '../src/day';
-import type { Settlement } from '../src/checkout';
-import { DICTIONARIES } from '../src/i18n';
+import { splitMoney, visitMoney, type Settlement } from '../src/checkout';
+import { DICTIONARIES, fill } from '../src/i18n';
 import { SettlementScreen } from '../src/screens/SettlementScreen';
 import { VisitCheckout } from '../src/screens/VisitCheckout';
 
@@ -125,6 +131,11 @@ afterEach(async () => {
   Reflect.deleteProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT');
   jest.restoreAllMocks();
 });
+
+const topUp = (rest: number, way: 'cash' | 'card' | 'blik') =>
+  fill(t.checkout.topUp, { amount: visitMoney(rest, 'PLN', 'pl', true) }) +
+  ': ' +
+  t.checkout.restBy[way];
 
 describe('SettlementScreen', () => {
   const shift: Shift = {
@@ -262,6 +273,79 @@ describe('SettlementScreen', () => {
     expect(button(label).disabled).toBe(false);
     expect(pay).toHaveBeenCalledTimes(1);
   });
+
+  it('ignores a late answer about another code and reads the balance again after a refusal', async () => {
+    const visit = {
+      id: 'v',
+      version: 3,
+      time: '12:00',
+      customer: 'Ola',
+      completed: true,
+      paid: false,
+      marked: false,
+      method: null,
+      amountGrosze: 12000,
+      dueGrosze: 12000,
+      bonusGrosze: 0,
+      voucherGrosze: 0,
+      tipGrosze: 0,
+      tipPaidOut: false,
+    };
+    jest
+      .spyOn(api, 'settlement')
+      .mockResolvedValue({ ...day, staff: [{ ...shift, missing: 1, visits: [visit] }] });
+    const answers: ((balanceGrosze: number) => Promise<void>)[] = [];
+    const look = jest.spyOn(api, 'visitVoucherBalance').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answers.push((balanceGrosze) =>
+            act(async () => resolve({ balanceGrosze, validUntil: null, status: 'active' })),
+          );
+        }),
+    );
+    const pay = jest
+      .spyOn(api, 'checkout')
+      .mockRejectedValue(new ApiError(409, '', 'VOUCHER_BALANCE_CHANGED'));
+    await open();
+    await press(t.checkout.voucher);
+    const whole = t.checkout.settle + ' · ' + money(12000);
+    const split = (a: number, b: number) =>
+      t.checkout.settle + ' · ' + splitMoney(a, b, 'PLN', 'pl');
+    await input(t.checkout.code, 'AAAA222');
+    expect(look).not.toHaveBeenCalled();
+    await input(t.checkout.code, 'AAAA2222');
+    await input(t.checkout.code, 'BBBB2222');
+    expect(texts()).toContain(t.loading);
+    await answers[0]!(30000);
+    expect(button(whole).disabled).toBe(true);
+    await answers[1]!(8000);
+    expect(button(split(8000, 4000)).disabled).toBe(true);
+    await press(topUp(4000, 'blik'));
+    await press(split(8000, 4000), true);
+    expect(pay.mock.calls).toEqual([
+      [
+        'org',
+        'loc',
+        'v',
+        3,
+        {
+          method: 'voucher',
+          tipGrosze: 0,
+          totalGrosze: 12000,
+          voucherCode: 'BBBB2222',
+          voucherGrosze: 8000,
+          restMethod: 'blik',
+        },
+        undefined,
+      ],
+    ]);
+    // The old balance is gone at once; the new one comes with its own difference.
+    expect(texts().flat()).toContain(t.checkout.voucherChanged);
+    expect(button(whole).disabled).toBe(true);
+    await answers[2]!(5000);
+    expect(button(split(5000, 7000)).disabled).toBe(false);
+    expect(look).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe('VisitCheckout', () => {
@@ -367,11 +451,15 @@ describe('VisitCheckout', () => {
 
   it('ignores a second tap while busy and preserves the voucher for a manual retry', async () => {
     const data = { ...visit, priceGrosze: 4321 };
+    const look = jest
+      .spyOn(api, 'visitVoucherBalance')
+      .mockResolvedValue({ balanceGrosze: 5000, validUntil: null, status: 'active' });
     await render(data);
     await press(w.voucher);
     const label = payLabel(4321);
     await input(w.code, '   ');
     expect(button(label).disabled).toBe(true);
+    expect(look).not.toHaveBeenCalled();
     await input(w.code, ' ABCD1234 ');
     await press(label);
     await render(data, true);
@@ -392,6 +480,39 @@ describe('VisitCheckout', () => {
         tipGrosze: 0,
         totalGrosze: 4321,
         voucherCode: 'ABCD1234',
+        voucherGrosze: 4321,
+      },
+    });
+  });
+
+  it('takes the difference in the chosen way and asks about a card tip', async () => {
+    jest
+      .spyOn(api, 'visitVoucherBalance')
+      .mockResolvedValue({ balanceGrosze: 8000, validUntil: null, status: 'active' });
+    await render({ ...visit, priceGrosze: 12000 });
+    await press('5%');
+    await press(w.voucher);
+    await input(w.code, 'abcd-1234');
+    const label = splitMoney(8000, 4600, 'PLN', 'pl') + ' · ' + w.settle;
+    expect(button(label).disabled).toBe(true);
+    await press(topUp(4600, 'cash'));
+    expect(button(label).disabled).toBe(false);
+    await press(topUp(4600, 'card'));
+    expect(button(label).disabled).toBe(true);
+    await press(w.later);
+    await press(label);
+    expect(onPay).toHaveBeenCalledWith({
+      dueGrosze: 12000,
+      checkout: {
+        method: 'voucher',
+        serviceIds: [],
+        discountGrosze: 0,
+        tipGrosze: 600,
+        totalGrosze: 12600,
+        payTipNow: false,
+        voucherCode: 'ABCD1234',
+        voucherGrosze: 8000,
+        restMethod: 'card',
       },
     });
   });

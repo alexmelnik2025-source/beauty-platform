@@ -599,9 +599,18 @@ describe('sale specialist (V14)', () => {
     });
     const visit = await book(11, olaId);
     await came(visit.id);
+    // The booked slot can be next month. Keep this paid visit in the current statement.
+    const startAt = new Date(zonedToInstant(localToday(Date.now(), TZ), 11 * 60, TZ));
+    const endAt = new Date(startAt.getTime() + 30 * 60_000);
     const paid = await ctx.prisma.appointment.update({
       where: { id: visit.id },
-      data: { paidAt: new Date(), paymentMethod: 'cash' },
+      data: {
+        startAt,
+        endAt,
+        blockedUntil: endAt,
+        paidAt: new Date(),
+        paymentMethod: 'cash',
+      },
     });
     const date = localToday(paid.startAt.getTime(), TZ);
     const { id: productId } = await product('Pomada', 4500);

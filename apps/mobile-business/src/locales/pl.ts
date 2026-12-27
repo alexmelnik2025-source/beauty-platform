@@ -162,6 +162,12 @@ export const pl = {
     plainOnly:
       'Przy tym sposobie płatności nie można tu dodać usługi, rabatu ani zmienić napiwku. Wybierz inny sposób.',
     changed: 'Kwota się zmieniła. Sprawdź ją i naciśnij jeszcze raz.',
+    onVoucher: 'Na bonie {amount}',
+    voucherTakes: 'Zejdzie {amount}, zostanie {left}',
+    topUp: 'Dopłata {amount}',
+    restBy: { cash: 'Gotówką', card: 'Kartą', blik: 'BLIK' },
+    voucherEmpty: 'Na tym bonie nic już nie zostało.',
+    voucherChanged: 'Kwota na bonie się zmieniła. Sprawdź i naciśnij jeszcze raz.',
     partVoucher: 'Zapłać bonem część kwoty',
     rest: 'Pozostało: {amount}',
   },

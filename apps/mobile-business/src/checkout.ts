@@ -35,6 +35,21 @@ export function visitMoney(grosze: number, currency: string, locale: Locale, sho
   return amount + '\u00a0' + currencySign(currency);
 }
 
+/**
+ * What a voucher with this balance pays and what is left, the same as the server's rule: all of it
+ * with the tip, or else the bill as far as it goes and the whole tip in another way.
+ */
+export function splitVoucher(balance: number, due: number, total: number) {
+  const voucher = balance >= total ? total : Math.min(balance, due);
+  return { voucher, rest: total - voucher };
+}
+
+/** "80 + 40 zł" */
+export function splitMoney(first: number, second: number, currency: string, locale: Locale) {
+  const amount = new Intl.NumberFormat(moneyLocale(currency, locale), amountDigits(first));
+  return amount.format(first / 100) + ' + ' + visitMoney(second, currency, locale, true);
+}
+
 type Sums = Pick<
   AppointmentDetail,
   'priceGrosze' | 'discountGrosze' | 'paidBonusGrosze' | 'voucherGrosze' | 'productsGrosze'

@@ -3,17 +3,26 @@ import { useEffect, useState } from 'react';
 import { currencySign } from '../money';
 import { BackHandler, useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { AppointmentDetail, BusinessApi, Checkout, Locale } from '../api';
-import { checkoutAmounts, visitDue, visitMoney, type Settlement } from '../checkout';
+import {
+  checkoutAmounts,
+  splitMoney,
+  splitVoucher,
+  visitDue,
+  visitMoney,
+  type Settlement,
+} from '../checkout';
 import { fill, type Dictionary } from '../i18n';
 import type { PaymentMethod } from '../payment';
 import { promoLine } from '../promoCodes';
 import { parseTip, tipInput } from '../tip';
+import { typedVoucher } from '../vouchers';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { ProductSalesSection } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
 import { VisitActionLayout } from './VisitActionLayout';
 import { VisitVoucherSection } from './VisitVoucherSection';
+import { type RestMethod, useVoucherBalance, VoucherSplit } from './VoucherSplit';
 
 type Method = Checkout['method'] | 'transfer' | 'other' | 'bonus';
 
@@ -28,6 +37,7 @@ export function VisitCheckout({
   visit,
   busy,
   error,
+  refusedVoucher,
   mayTip = true,
   sumsKey,
   onProducts,
@@ -44,6 +54,8 @@ export function VisitCheckout({
   visit: AppointmentDetail;
   busy: boolean;
   error?: string;
+  /** The server did not take the voucher; shown at its code. */
+  refusedVoucher?: string;
   /** False when the server would refuse a tip saved apart from the checkout. */
   mayTip?: boolean;
   /** Changes when the lists behind the sums have to be read again. */
@@ -99,7 +111,20 @@ export function VisitCheckout({
   const mixed = method === 'mixed';
   const byBonus = method === 'bonus';
   const plain = byBonus || method === 'transfer' || method === 'other';
-  const ask = tip > 0 && !!method && method !== 'cash' && !plain;
+  const codeProps = { api, salon, visitId: visit.id, code, t, refusal: refusedVoucher };
+  const balance = useVoucherBalance(codeProps);
+  // The refusal was about the code sent, not about the one typed since.
+  const [codeEdited, setCodeEdited] = useState(false);
+  const codeError = balance.error || (codeEdited ? undefined : refusedVoucher);
+  const [topUpMethod, setTopUpMethod] = useState<RestMethod>();
+  const byCode = method === 'voucher' && amounts.total > 0;
+  const split =
+    byCode && !partOpen && balance.balanceGrosze !== undefined
+      ? splitVoucher(balance.balanceGrosze, amounts.due, amounts.total)
+      : undefined;
+  const topUp = split?.rest ? topUpMethod : undefined;
+  const tipBy = topUp ?? method;
+  const ask = tip > 0 && !!tipBy && tipBy !== 'cash' && !plain;
   const part = parseTip(cash) ?? 0;
   const invalidPart = mixed && (part <= 0 || part >= amounts.due);
   const bonus = byBonus
@@ -118,7 +143,7 @@ export function VisitCheckout({
     invalidPart ||
     (ask && payout === undefined) ||
     (byBonus && (!came || bonus <= 0 || (toPay > 0 && !restMethod))) ||
-    (method === 'voucher' && amounts.total > 0 && (partOpen || !code.trim()));
+    (byCode && (!split?.voucher || (split.rest > 0 && !topUp)));
   const showBonus = byBonus || (visit.availableBonusGrosze ?? 0) > 0 || (!came && !!visit.customer);
   const methods = (
     ['cash', 'card', 'blik', 'transfer', 'voucher', 'bonus', 'mixed', 'other'] as const
@@ -135,6 +160,7 @@ export function VisitCheckout({
   function pay() {
     if (invalid || busy || !method) return;
     const dueGrosze = visitDue(visit);
+    setCodeEdited(false);
     if (method === 'transfer' || method === 'other' || method === 'bonus') {
       onPay({
         dueGrosze,
@@ -154,7 +180,13 @@ export function VisitCheckout({
         totalGrosze: amounts.total,
         ...(mixed ? { cashGrosze: part } : {}),
         ...(ask ? { payTipNow: payout } : {}),
-        ...(method === 'voucher' ? { voucherCode: code.trim() } : {}),
+        ...(split
+          ? {
+              voucherCode: typedVoucher(code)!,
+              voucherGrosze: split.voucher,
+              ...(topUp ? { restMethod: topUp } : {}),
+            }
+          : {}),
       },
     });
   }
@@ -170,9 +202,10 @@ export function VisitCheckout({
     label: string,
     value: string,
     set: (next: string) => void,
-    bad = false,
+    bad: boolean | string = false,
     voucherCode = false,
   ) {
+    const problem = bad === true ? w.invalid : bad;
     return (
       <View style={{ gap: 4 }}>
         <Text style={s.text}>{label}</Text>
@@ -182,10 +215,11 @@ export function VisitCheckout({
           value={value}
           onChangeText={set}
           keyboardType={voucherCode ? 'default' : 'decimal-pad'}
-          style={[s.field, bad && { borderColor: colors.danger }]}
-          aria-invalid={bad}
+          autoCapitalize={voucherCode ? 'characters' : undefined}
+          style={[s.field, !!problem && { borderColor: colors.danger }]}
+          aria-invalid={!!problem}
         />
-        {bad ? <ErrorText>! {w.invalid}</ErrorText> : null}
+        {problem ? <ErrorText>! {problem}</ErrorText> : null}
       </View>
     );
   }
@@ -203,7 +237,13 @@ export function VisitCheckout({
       error={error ? <ErrorText>{error}</ErrorText> : null}
       action={
         <Button
-          label={money(toPay) + ' · ' + w.settle}
+          label={
+            (split?.rest
+              ? splitMoney(split.voucher, split.rest, salon.currency, locale)
+              : money(toPay)) +
+            ' · ' +
+            w.settle
+          }
           busy={busy}
           disabled={invalid}
           onPress={pay}
@@ -359,9 +399,33 @@ export function VisitCheckout({
         ))}
       </View>
       {mixed ? field(names.cash, cash, setCash, !!cash && invalidPart) : null}
-      {method === 'voucher' && amounts.total > 0 && !partOpen
-        ? field(w.code, code, setCode, false, true)
-        : null}
+      {byCode && !partOpen ? (
+        <>
+          {field(
+            w.code,
+            code,
+            (next) => {
+              setCode(next);
+              setCodeEdited(true);
+            },
+            codeError,
+            true,
+          )}
+          {balance.loading ? <Text style={s.muted}>{t.loading}</Text> : null}
+          {split ? (
+            <VoucherSplit
+              t={t}
+              locale={locale}
+              currency={salon.currency}
+              balanceGrosze={balance.balanceGrosze!}
+              split={split}
+              method={topUpMethod}
+              setMethod={setTopUpMethod}
+              disabled={busy}
+            />
+          ) : null}
+        </>
+      ) : null}
       {locked === 0 ? (
         // Always read: a voucher used earlier lowers the sum of any other payment too.
         <View style={method !== 'voucher' && { display: 'none' }}>
@@ -394,7 +458,7 @@ export function VisitCheckout({
       {ask ? (
         <View style={s.question}>
           <Text style={s.strong}>
-            {fill(t.visit.tipShown, { amount: short(tip) })} · {mixed ? names.card : names[method]}
+            {fill(t.visit.tipShown, { amount: short(tip) })} · {mixed ? names.card : names[tipBy]}
           </Text>
           <Text style={s.text}>{fill(w.ask, { name: visit.staff.displayName })}</Text>
           <View style={s.row}>
@@ -426,6 +490,12 @@ export function VisitCheckout({
           <>
             {line(names.cash, money(part))}
             {line(names.card, money(amounts.total - part))}
+          </>
+        ) : null}
+        {split && topUp ? (
+          <>
+            {line(w.voucher, money(split.voucher))}
+            {line(names[topUp], money(split.rest))}
           </>
         ) : null}
         {ask && payout ? line(w.out, '−' + money(tip)) : null}
