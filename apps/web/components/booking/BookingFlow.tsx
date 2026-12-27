@@ -902,9 +902,12 @@ export function BookingFlow({
             salon={salon}
             speaks={speaks}
             onSpeaks={setSpeaks}
-            onPick={(id, row) => {
+            preferred={qrStaff?.serviceIds}
+            onPick={(id, picked) => {
               setServiceId(id);
               setError('');
+              // A shared price row with the specialist of the link: with them, as promised above.
+              const row = qrStaff && picked?.includes(qrStaff.id) ? [qrStaff.id] : picked;
               if (row) {
                 // A price row: one specialist → their times; several → "any of these" first.
                 setStaffId(row.length === 1 ? row[0] : undefined);
@@ -1529,11 +1532,14 @@ function ServiceList({
   salon,
   speaks,
   onSpeaks,
+  preferred,
   onPick,
 }: {
   salon: PublicLocation;
   speaks: Spoken[];
   onSpeaks: (codes: Spoken[]) => void;
+  /** Services of the specialist whose link was opened: listed first. */
+  preferred?: string[];
   /** Without a row: the specialist step; with one: straight to the times of these specialists. */
   onPick: (serviceId: string, row?: string[]) => void;
 }) {
@@ -1583,6 +1589,11 @@ function ServiceList({
         .filter((x) => active.length === 0 || x.rows.length > 0),
     }))
     .filter((g) => g.services.length > 0);
+  if (preferred?.length) {
+    const later = (id: string) => Number(!preferred.includes(id));
+    for (const g of groups) g.services.sort((a, b) => later(a.service.id) - later(b.service.id));
+    groups.sort((a, b) => later(a.services[0]!.service.id) - later(b.services[0]!.service.id));
+  }
 
   return (
     <section className="stack" id="booking-services" tabIndex={-1}>
