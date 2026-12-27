@@ -65,6 +65,8 @@ type VisitProps = {
   id: string;
   timeZone: string;
   canChange: boolean;
+  /** A colleague's visit: who, when and for what — nothing else is asked from the server. */
+  lookOnly?: boolean;
   onBack: () => void;
   onChanged: () => void;
   /** Task 223: "Umów ponownie" — absent when this person may not add visits. */
@@ -102,6 +104,8 @@ export function atVisitStart(start: number, refresh: () => void) {
 
 function VisitCard(props: VisitProps & { draftKey: string }) {
   const { api, t, salon, id, onBack, draftKey } = props;
+  // As it was opened: a refresh of the calendar must not start reads the server refuses.
+  const [lookOnly] = useState(!!props.lookOnly);
   const [visit, setVisit] = useState<AppointmentDetail | null>(null);
   /** Task 80b: the client's example photos ("Pokaż, co chcesz"). */
   const [photos, setPhotos] = useState<VisitPhotoList | null>(null);
@@ -245,6 +249,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   }, [quoteOpen, api, orgId, locationId, id]);
 
   useEffect(() => {
+    if (lookOnly) return;
     const controller = new AbortController();
     const { signal } = controller;
     api.visitPhotos(orgId, locationId, id).then(
@@ -256,7 +261,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       },
     );
     return () => controller.abort();
-  }, [api, orgId, locationId, id, photoAttempt]);
+  }, [api, orgId, locationId, id, photoAttempt, lookOnly]);
 
   // Android "back" closes the card instead of the app (the client card handles it itself).
   useEffect(() => {
@@ -527,7 +532,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const paidPlainly = paid && !visit.checkoutMethod;
   const mayEdit = props.canChange && completed && mayCorrect && (paid || auto);
   const editing = mayEdit && correcting;
-  const bookAgain = visit.status !== 'confirmed' && props.onBookAgain;
+  const bookAgain = visit.status !== 'confirmed' && !lookOnly && props.onBookAgain;
 
   function askCorrection(action: 'no_show' | 'unpay') {
     if (!visit || locked.current) return;
@@ -749,7 +754,11 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         </>
       ) : null}
 
-      <VisitClientCard customer={visit.customer} t={t} onOpen={() => setClientOpen(true)} />
+      <VisitClientCard
+        customer={visit.customer}
+        t={t}
+        onOpen={lookOnly ? undefined : () => setClientOpen(true)}
+      />
 
       <Card>
         <View style={styles.service}>
@@ -878,7 +887,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         </>
       ) : null}
       {upcoming ? null : inlineError('approve')}
-      {visit.status === 'no_show' && (
+      {visit.status === 'no_show' && !lookOnly && (
         <RebookOfferSection api={api} orgId={orgId} locationId={locationId} id={id} t={t} />
       )}
       {mayCorrect && !visit.paidBonusGrosze && mayUseCoupons(visit, props.canChange) ? (
@@ -894,7 +903,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           }}
         />
       ) : null}
-      {visit.status === 'confirmed' || visit.status === 'completed' ? (
+      {!lookOnly && (visit.status === 'confirmed' || visit.status === 'completed') ? (
         // Task Q3 (screen D): products the client put aside for this visit.
         <ToHandSection
           visit={visit}
@@ -909,7 +918,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           onHanded={() => setSalesKey((k) => k + 1)}
         />
       ) : null}
-      {visit.status === 'completed' || (props.canChange && visit.status === 'confirmed') ? (
+      {!lookOnly &&
+      (visit.status === 'completed' || (props.canChange && visit.status === 'confirmed')) ? (
         // Task 396: products the client bought at the visit.
         <ProductSalesSection
           visitStaffId={visit.staff?.id}

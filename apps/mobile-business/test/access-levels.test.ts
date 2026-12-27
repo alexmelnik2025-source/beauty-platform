@@ -38,11 +38,12 @@ describe('what the three levels promise, by the server’s own rules', () => {
   const rights = (level: (typeof STAFF_LEVELS)[number], overrides = {}) =>
     effectivePermissions('staff', level, null, overrides);
 
-  it('specialist: own appointments only', () => {
+  it("specialist: own appointments, and the team's calendar to look at", () => {
     const can = rights('specialist');
     expect(Object.keys(can).filter((key) => can[key as keyof typeof can])).toEqual([
       'createOwnAppointments',
       'changeOwnAppointments',
+      'viewAllAppointments',
     ]);
   });
 

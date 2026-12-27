@@ -49,7 +49,7 @@ import {
 } from './calendarTouch';
 import { errorText } from './errors';
 import type { Dictionary } from './i18n';
-import { createProblem, mayAddVisits, mayMoveOrCancel } from './newVisit';
+import { createProblem, mayInColumn, mayMoveOrCancel } from './newVisit';
 import { gridScale } from './calendarLoad';
 import { gridEditCancelled } from './calendarGridWords';
 import { calendarVisit } from './calendarVisit';
@@ -108,7 +108,7 @@ export function CalendarGrid(props: Props) {
 }
 
 function CalendarColumns(props: Props) {
-  const { salon, filter, mine, date } = props;
+  const { salon, filter, date } = props;
   // A refresh can fail or be superseded by polling. Keep acknowledged edits in
   // the grid (including gaps and conflict checks) until the server catches up.
   const [savedVisits, setSavedVisits] = useState(
@@ -158,7 +158,7 @@ function CalendarColumns(props: Props) {
         ? calendar.staff
         : [{ id: '', displayName: t.blocks.wholeSalon, days: [] }];
     return staff
-      .filter((s) => (salon.role !== 'staff' || s.id === mine) && (!filter || s.id === filter))
+      .filter((s) => !filter || s.id === filter)
       .map((person) => ({
         person,
         items: gridItems(calendar, date, person.id, t.blocks.title, t.touch.absence),
@@ -167,7 +167,7 @@ function CalendarColumns(props: Props) {
           end: minutes(i.end),
         })),
       }));
-  }, [calendar, date, salon.role, mine, filter, t]);
+  }, [calendar, date, salon.role, filter, t]);
   const [picked, setPicked] = useState<string>();
   const [expanded, setExpanded] = useState<string | null>(null);
   const headerHeight = Math.ceil((expanded ? 78 : 46) * Math.max(1, dimensions.fontScale));
@@ -397,7 +397,7 @@ function StaffGrid(
     date,
     staffId: person.id,
   });
-  const canVisit = !!rights && mayAddVisits(rights, props.mine);
+  const canVisit = mayInColumn(rights, props.mine, person.id, 'createOwnAppointments');
   const canBlock = canRemoveBlock({ staffId: person.id }, targets);
   async function act(action: CalendarAction, span: Span, block?: TimeBlock) {
     if (writing.current) return;
@@ -448,6 +448,9 @@ function StaffGrid(
     const target = props.destination(column);
     if (
       !target ||
+      (item.visit &&
+        salon.role === 'staff' &&
+        !mayInColumn(rights, props.mine, target.person.id, 'changeOwnAppointments')) ||
       (item.block?.staffId && !canRemoveBlock({ staffId: target.person.id }, targets))
     ) {
       if (released) cancelEdit(item);
@@ -674,7 +677,7 @@ function StaffGrid(
               mayMoveOrCancel(
                 item.visit,
                 salon.role !== 'staff' ||
-                  (props.mine === person.id && !!rights?.permissions.changeOwnAppointments),
+                  mayInColumn(rights, props.mine, person.id, 'changeOwnAppointments'),
               ));
         const tap = () => {
           if (item.kind === 'visit') props.onVisit(item.id);

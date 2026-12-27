@@ -337,6 +337,7 @@ const mockedApps = [
   'speed-client-account',
   'speed-client-discovery',
   'speed-client-preferences',
+  'see-all-calendar',
   'speed-client-salon-actions',
   'speed-client-visit',
   'sx-client-night-check',

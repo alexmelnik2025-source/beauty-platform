@@ -1635,8 +1635,9 @@ export const en: Dict = {
     accessHint: {
       reception:
         'All specialists’ calendars, bookings, clients and handing products over. No settings, reports or earnings.',
-      specialist_pro: 'Own calendar and clients, plus the sections switched on below.',
-      specialist: 'Own calendar and own clients.',
+      specialist_pro:
+        'Own appointments and clients, colleagues’ calendar to view, plus the sections switched on below.',
+      specialist: 'Own appointments and clients. Colleagues’ calendar is view only.',
     },
     sections: 'Sections',
     permCategory: 'Permission category',

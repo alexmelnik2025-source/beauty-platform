@@ -70,7 +70,7 @@ const defaults: PermissionCatalog['me']['permissions'] = {
   viewClientHistory: false,
   viewClientNotes: false,
   editClientNotes: false,
-  viewAllAppointments: false,
+  viewAllAppointments: true,
   manageAllAppointments: false,
   viewOwnEarnings: false,
   // Access levels (PR #152): a plain "Specjalista" has no sections.

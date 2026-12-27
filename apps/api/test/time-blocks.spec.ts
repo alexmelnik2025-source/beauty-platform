@@ -341,7 +341,7 @@ describe('staff members and blocks', () => {
       .http()
       .delete(`${base}/time-blocks/series/${body.seriesId}`)
       .set(kasia.auth)
-      .expect(404);
+      .expect(403);
     expect(
       await ctx.prisma.timeBlock.count({ where: { seriesId: body.seriesId, deletedAt: null } }),
     ).toBe(2);
@@ -361,7 +361,7 @@ describe('staff members and blocks', () => {
       where: { seriesId: body.seriesId, deletedAt: null },
     });
     if (move.status === 200) {
-      expect([404, 409]).toContain(remove.status);
+      expect([403, 409]).toContain(remove.status);
       expect(active).toHaveLength(2);
       expect(active.map((row) => row.staffId)).toContain(olaId);
     } else {
@@ -387,17 +387,27 @@ describe('staff members and blocks', () => {
     await block(null, 14, 15, kasia.auth).expect(403);
   });
 
-  it('sees own and whole-location blocks, not a colleague’s', async () => {
+  it('sees everyone’s blocks; without viewAllAppointments only own and whole-location ones', async () => {
     await block(kasiaId, 10, 11).expect(201);
     await block(olaId, 10, 11).expect(201);
     await block(null, 16, 17).expect(201);
-    const list = await ctx
-      .http()
-      .get(`${base}/time-blocks`)
-      .query({ from: day, to: day })
-      .set(kasia.auth)
-      .expect(200);
-    expect(list.body.map((b: { staffId: string | null }) => b.staffId)).toEqual([kasiaId, null]);
+    const seen = async () => {
+      const list = await ctx
+        .http()
+        .get(`${base}/time-blocks`)
+        .query({ from: day, to: day })
+        .set(kasia.auth)
+        .expect(200);
+      return list.body.map((b: { staffId: string | null }) => b.staffId);
+    };
+    const all = await seen();
+    expect(all).toHaveLength(3);
+    expect(all).toContain(olaId);
+    await ctx.prisma.membership.update({
+      where: { id: membershipId },
+      data: { permissionOverrides: { viewAllAppointments: false } },
+    });
+    expect(await seen()).toEqual([kasiaId, null]);
   });
 });
 

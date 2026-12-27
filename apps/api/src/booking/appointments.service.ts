@@ -27,6 +27,7 @@ import {
   type CouponVisit,
 } from '../loyalty/visit-coupons';
 import { LocationAccessService } from '../organizations/location-access.service';
+import { worksWithAllVisits } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { shiftReminder } from '../reports/shift-reminders';
 import { AvailabilityService } from '../scheduling/availability.service';
@@ -191,6 +192,9 @@ export class AppointmentsService {
   ) {
     const locationId = location.id;
     const ownStaffIds = await this.visibleStaffIds(m, userId, locationId);
+    const lookedAt = m.permissions.manageAllAppointments
+      ? null
+      : await this.ownStaffIds(m, userId, locationId);
     const from = zonedToInstant(query.from, 0, location.timezone);
     const to = zonedToInstant(addDays(query.to, 1), 0, location.timezone);
     const rows = await this.prisma.appointment.findMany({
@@ -202,14 +206,16 @@ export class AppointmentsService {
           { status: 'held', holdExpiresAt: { gt: new Date() } },
         ],
         staffId: { equals: query.staffId, in: ownStaffIds ?? undefined },
+        // A colleague's cancelled visit is no longer part of the calendar.
+        ...(lookedAt ? { NOT: { status: 'cancelled', staffId: { notIn: lookedAt } } } : {}),
       },
       include,
       orderBy: [{ startAt: 'asc' }, { staffId: 'asc' }],
     });
     const firsts = await this.firstCompleted(rows);
     const coupons = await this.visitCoupons.usedOn(this.prisma, rows);
-    const mayChange = await this.mayChangeRule(m, userId, locationId);
-    return rows.map((row) => this.toResponse(row, m, firsts, coupons, mayChange));
+    const rights = await this.visitRights(m, userId, locationId);
+    return rows.map((row) => this.toResponse(row, m, firsts, coupons, rights));
   }
 
   async get(
@@ -234,13 +240,13 @@ export class AppointmentsService {
     }
     const firsts = await this.firstCompleted([appointment]);
     const coupons = await this.visitCoupons.usedOn(this.prisma, [appointment]);
-    const mayChange = await this.mayChangeRule(m, userId, locationId);
+    const rights = await this.visitRights(m, userId, locationId);
     return {
-      ...this.toResponse(appointment, m, firsts, coupons, mayChange),
+      ...this.toResponse(appointment, m, firsts, coupons, rights),
       ...(appointment.autoCompletedAt
         ? { autoCompletedAt: appointment.autoCompletedAt.toISOString() }
         : {}),
-      ...(appointment.status === 'completed' && showsPrices(m, appointment, mayChange)
+      ...(appointment.status === 'completed' && showsPrices(m, appointment, rights)
         ? {
             paidBonusGrosze: appointment.bonusServiceGrosze + appointment.bonusProductGrosze,
             ...(appointment.tipMethod
@@ -275,10 +281,10 @@ export class AppointmentsService {
         appointment.status === 'completed' &&
         !appointment.paidAt &&
         !appointment.bonusServiceGrosze &&
-        showsPrices(m, appointment, mayChange)
+        showsPrices(m, appointment, rights)
           ? await this.ledger.availableForVisit(this.prisma, appointment)
           : 0,
-      history: events.map((e) => ({
+      history: (rights.full(appointment.staffId) ? events : []).map((e) => ({
         ...toHistory(e),
         ...(e.actorUserId && authors.has(e.actorUserId)
           ? { actorName: authors.get(e.actorUserId) }
@@ -896,7 +902,7 @@ export class AppointmentsService {
     return this.visitCoupons.overview(
       this.prisma,
       toCouponVisit(appointment, appointment.version),
-      showsPrices(m, appointment, () => true),
+      showsPrices(m, appointment, { mayChange: () => true, full: () => true }),
     );
   }
 
@@ -1107,7 +1113,7 @@ export class AppointmentsService {
 
   /**
    * Fix 3 (28.11.2026, "Zamówienia"): the same rules as `visible` and `changeable`, for a list of
-   * many visits read in one query: whose visits the member may see (null = everyone's at the
+   * many visits read in one query: whose visits the member works with (null = everyone's at the
    * location) and whether they may change a visit of a given specialist.
    */
   async visitScope(
@@ -1117,27 +1123,35 @@ export class AppointmentsService {
   ): Promise<{ staffIds: string[] | null; mayChange: (staffId: string) => boolean }> {
     await this.access.readable(m, locationId);
     const own = await this.ownStaffIds(m, userId, locationId);
-    const staffIds = m.permissions.viewAllAppointments ? null : own;
+    const staffIds = worksWithAllVisits(m.permissions) ? null : own;
     return { staffIds, mayChange: mayChangeOf(m, own) };
   }
 
-  /** Whether this member may change a visit of a given specialist (the rule of `changeable`). */
-  private async mayChangeRule(
+  /** What this member may do with a visit of a given specialist, for the answers of this service. */
+  private async visitRights(
     m: MembershipContext,
     userId: string,
     locationId: string,
-  ): Promise<(staffId: string) => boolean> {
-    return mayChangeOf(m, await this.ownStaffIds(m, userId, locationId));
+  ): Promise<VisitRights> {
+    const own = await this.ownStaffIds(m, userId, locationId);
+    return { mayChange: mayChangeOf(m, own), full: fullOf(m, own) };
   }
 
-  /** Task 80b: the visit if this member may see it (same rule as the visit card), else 404. */
-  visible(
+  /**
+   * Task 80b: the visit if this member may see everything about it (photos, products, payments):
+   * their own, or anyone's with "manageAllAppointments". 404 when it is not in their calendar,
+   * 403 for a colleague's visit they may only look at.
+   */
+  async visible(
     m: MembershipContext,
     userId: string,
     locationId: string,
     appointmentId: string,
   ): Promise<Appointment> {
-    return this.findVisible(m, userId, locationId, appointmentId);
+    const appointment = await this.findVisible(m, userId, locationId, appointmentId);
+    const own = await this.ownStaffIds(m, userId, locationId);
+    if (!fullOf(m, own)(appointment.staffId)) throw forbidden();
+    return appointment;
   }
 
   private async findVisible(
@@ -1154,6 +1168,10 @@ export class AppointmentsService {
     if (!appointment) throw notFound('Appointment');
     const visible = await this.visibleStaffIds(m, userId, locationId);
     if (visible && !visible.includes(appointment.staffId)) throw notFound('Appointment');
+    if (appointment.status === 'cancelled' && !visible) {
+      const own = await this.ownStaffIds(m, userId, locationId);
+      if (!fullOf(m, own)(appointment.staffId)) throw notFound('Appointment');
+    }
     const block = await shiftReminder(this.prisma, location, m, userId);
     if (block && localToday(+appointment.startAt, location.timezone) !== block.date)
       throw forbidden();
@@ -1241,7 +1259,7 @@ export class AppointmentsService {
               : {
                   some: {
                     locationId: { in: m.locationIds },
-                    staff: m.permissions.viewAllAppointments ? undefined : { userId },
+                    staff: worksWithAllVisits(m.permissions) ? undefined : { userId },
                   },
                 },
         },
@@ -1296,11 +1314,13 @@ export class AppointmentsService {
     m: MembershipContext,
     firstCompleted: Map<string, number>,
     coupons: Map<string, LoyaltyCoupon[]>,
-    mayChange: (staffId: string) => boolean,
+    rights: VisitRights,
   ): AppointmentResponse {
-    const prices = showsPrices(m, a, mayChange);
+    // A colleague's visit is only looked at: who, when and for what, nothing private or paid.
+    const full = rights.full(a.staffId);
+    const prices = showsPrices(m, a, rights);
     const local = instantToLocal(a.startAt.getTime(), a.location.timezone);
-    const contacts = m.permissions.viewClientContacts;
+    const contacts = full && m.permissions.viewClientContacts;
     return {
       id: a.id,
       locationId: a.locationId,
@@ -1328,12 +1348,12 @@ export class AppointmentsService {
       priceGrosze: prices ? a.priceGrosze : null,
       discountGrosze: prices ? a.discountGrosze : null,
       ...(prices ? promoSnapshotFields(a) : {}),
-      coupons: (coupons.get(a.id) ?? []).map((c) => ({
+      coupons: (full ? (coupons.get(a.id) ?? []) : []).map((c) => ({
         ...visitCouponFields(c),
         discountGrosze: prices ? (c.discountGrosze ?? 0) : null,
       })),
       tierDiscount:
-        a.tierDiscountGrosze > 0
+        full && a.tierDiscountGrosze > 0
           ? {
               name: a.tierName ?? '',
               discountPercent: a.tierDiscountPercent ?? 0,
@@ -1342,23 +1362,24 @@ export class AppointmentsService {
           : null,
       staffChosenByClient: a.staffChosenByClient,
       firstVisit:
+        full &&
         a.customerId !== null &&
         (firstCompleted.get(a.customerId) ?? Infinity) >= a.startAt.getTime(),
       durationMinutes: a.durationMinutes,
       bufferMinutes: a.bufferMinutes,
-      note: a.note,
-      wishes: toWishes(a),
+      note: full ? a.note : null,
+      wishes: toWishes(full ? a : NO_WISHES),
       holdExpiresAt: a.holdExpiresAt?.toISOString() ?? null,
       clientConfirmedAt: a.clientConfirmedAt?.toISOString() ?? null,
       awaitingApproval: a.status === 'confirmed' && a.approvalRequestedAt !== null,
-      owedGrosze: a.owedGrosze,
+      owedGrosze: full ? a.owedGrosze : null,
       cancelledAt: a.cancelledAt?.toISOString() ?? null,
       cancelledBy: a.cancelledBy,
       cancelReason: a.cancelReason,
-      paidAt: a.paidAt?.toISOString() ?? null,
-      paymentMethod: a.paidAt ? a.paymentMethod : null,
-      tipGrosze: a.tipGrosze,
-      reservedProducts: a.productReservations.map((r) => ({
+      paidAt: (full && a.paidAt?.toISOString()) || null,
+      paymentMethod: full && a.paidAt ? a.paymentMethod : null,
+      tipGrosze: full ? a.tipGrosze : 0,
+      reservedProducts: (full ? a.productReservations : []).map((r) => ({
         id: r.id,
         productId: r.productId,
         name: r.name,
@@ -1379,6 +1400,19 @@ function mayChangeOf(m: MembershipContext, own: string[] | null): (staffId: stri
       : m.permissions.manageAllAppointments;
 }
 
+const NO_WISHES = { wishMood: null, wishDrink: null, wishNote: null };
+
+/** What a member may do with a specialist's visit: change it, and see everything about it. */
+interface VisitRights {
+  mayChange: (staffId: string) => boolean;
+  full: (staffId: string) => boolean;
+}
+
+/** Everything about own visits; about others' with "manageAllAppointments"; own = null: all. */
+function fullOf(m: MembershipContext, own: string[] | null): VisitRights['full'] {
+  return (staffId) => own === null || own.includes(staffId) || m.permissions.manageAllAppointments;
+}
+
 /**
  * Whether the visit's price and discounts are shown. Reception sees them to take the payment (not
  * the earnings: no reports for it). D-02 (owner 08.12.2026): a specialist takes the payment of a
@@ -1387,12 +1421,13 @@ function mayChangeOf(m: MembershipContext, own: string[] | null): (staffId: stri
 function showsPrices(
   m: MembershipContext,
   a: { status: string; staffId: string },
-  mayChange: (staffId: string) => boolean,
+  rights: VisitRights,
 ): boolean {
   return (
-    m.permissions.viewOwnEarnings ||
-    m.permissions.frontDesk ||
-    (a.status === 'completed' && mayChange(a.staffId))
+    rights.full(a.staffId) &&
+    (m.permissions.viewOwnEarnings ||
+      m.permissions.frontDesk ||
+      (a.status === 'completed' && rights.mayChange(a.staffId)))
   );
 }
 

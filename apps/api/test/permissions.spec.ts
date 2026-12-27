@@ -135,8 +135,8 @@ describe('defaults for a staff member', () => {
     await book(kasiaStaffId, 10).expect(201);
     await book(olaStaffId, 10).expect(201);
     const res = await calendar().expect(200);
-    expect(res.body).toHaveLength(1);
-    expect(res.body[0]).toMatchObject({
+    const own = res.body.find((a: { staff: { id: string } }) => a.staff.id === kasiaStaffId);
+    expect(own).toMatchObject({
       staff: { id: kasiaStaffId },
       service: { name: 'Strzyżenie' },
       customer: { name: 'Jan Nowak', phone: null, email: null },
@@ -167,7 +167,17 @@ describe('defaults for a staff member', () => {
 
     expectError((await book(olaStaffId, 14, kasia.auth).expect(403)).body, 'FORBIDDEN');
     const ola = await book(olaStaffId, 15).expect(201);
-    await ctx.http().get(`${base}/appointments/${ola.body.id}`).set(kasia.auth).expect(404);
+    await ctx.http().get(`${base}/appointments/${ola.body.id}`).set(kasia.auth).expect(200);
+    for (const [action, body] of [
+      ['reschedule', { version: 1, start: at(17) }],
+      ['cancel', { version: 1, reason: 'x' }],
+    ] as const)
+      await ctx
+        .http()
+        .post(`${base}/appointments/${ola.body.id}/${action}`)
+        .set(kasia.auth)
+        .send(body)
+        .expect(403);
     // Moving own appointment to another staff member is acting for them.
     const mine = await book(kasiaStaffId, 16, kasia.auth).expect(201);
     await ctx
@@ -209,6 +219,196 @@ describe('defaults for a staff member', () => {
       .set(owner.auth)
       .expect(200);
     expect(Object.values(owners.body.me.permissions).every(Boolean)).toBe(true);
+  });
+});
+
+describe('the calendar of the whole team', () => {
+  const card = (id: string) => ctx.http().get(`${base}/appointments/${id}`).set(kasia.auth);
+  const full = () =>
+    ctx.http().get(`${base}/calendar`).query({ from: day, to: day }).set(kasia.auth).expect(200);
+  const ids = (list: { id: string }[]) => list.map((x) => x.id);
+
+  it('is open by default, own column first; an explicit "no" of a category or a person closes it', async () => {
+    // The salon's order puts Ola before Kasia.
+    await ctx.prisma.staffMember.update({ where: { id: kasiaStaffId }, data: { sortOrder: 9 } });
+    const mine = await book(kasiaStaffId, 10).expect(201);
+    const other = await book(olaStaffId, 11).expect(201);
+    const catalog = await ctx
+      .http()
+      .get(`/v1/organizations/${orgId}/permissions`)
+      .set(kasia.auth)
+      .expect(200);
+    expect(catalog.body.permissions).toContainEqual({ key: 'viewAllAppointments', default: true });
+    expect(catalog.body.permissions).toContainEqual({
+      key: 'manageAllAppointments',
+      default: false,
+    });
+
+    let body = (await full()).body;
+    expect(ids(body.staff)).toEqual([kasiaStaffId, olaStaffId]);
+    expect(ids(body.appointments)).toEqual([mine.body.id, other.body.id]);
+
+    const closed = async () => {
+      body = (await full()).body;
+      expect(ids(body.staff)).toEqual([kasiaStaffId]);
+      expect(ids(body.appointments)).toEqual([mine.body.id]);
+      await card(other.body.id).expect(404);
+    };
+    const junior = await createCategory('Junior', { viewAllAppointments: false }).expect(201);
+    await setKasia(junior.body.id);
+    await closed();
+    // A category that does not mention it follows the default; a person's "no" is stronger.
+    const senior = await createCategory('Senior', { viewClientContacts: true }).expect(201);
+    await setKasia(senior.body.id);
+    expect(ids((await full()).body.staff)).toHaveLength(2);
+    await setKasia(senior.body.id, { viewAllAppointments: false });
+    await closed();
+    await setKasia(junior.body.id, { viewAllAppointments: true });
+    expect(ids((await full()).body.staff)).toHaveLength(2);
+  });
+
+  it("shows who, when and for what in a colleague's visit, and nothing private or paid", async () => {
+    // Every right about one's own clients and money is on: it stays about one's own.
+    await setKasia(null, {
+      viewClientContacts: true,
+      viewClientHistory: true,
+      viewClientNotes: true,
+      editClientNotes: true,
+      viewOwnEarnings: true,
+    });
+    const mine = await book(kasiaStaffId, 10, owner.auth, { note: 'Moja' }).expect(201);
+    const other = await book(olaStaffId, 11, owner.auth, {
+      note: 'Sekret',
+      customer: { name: 'Ewa Lis', phone: '+48600000003', email: 'ewa@example.com' },
+    }).expect(201);
+    await ctx.prisma.appointment.update({
+      where: { id: other.body.id },
+      data: { wishNote: 'Cisza', tipGrosze: 500, paidAt: new Date(), paymentMethod: 'cash' },
+    });
+    const hidden = {
+      customer: { name: 'Ewa Lis', phone: null, email: null },
+      service: { name: 'Strzyżenie' },
+      staff: { id: olaStaffId },
+      priceGrosze: null,
+      discountGrosze: null,
+      note: null,
+      wishes: { mood: null, drink: null, note: null },
+      paidAt: null,
+      paymentMethod: null,
+      tipGrosze: 0,
+      coupons: [],
+      reservedProducts: [],
+    };
+    const { appointments } = (await full()).body;
+    expect(appointments[0]).toMatchObject({
+      note: 'Moja',
+      priceGrosze: 8000,
+      customer: { phone: '+48600000002' },
+    });
+    expect(appointments[1]).toMatchObject(hidden);
+    const opened = (await card(other.body.id).expect(200)).body;
+    expect(opened).toMatchObject({ ...hidden, history: [] });
+    expect(JSON.stringify([appointments[1], opened])).not.toMatch(
+      /Sekret|Cisza|\+48600000003|ewa@example/,
+    );
+
+    // The rest of the visit and the client's card stay closed.
+    for (const part of ['photos', 'reservations', 'products', 'gift-voucher-payments'])
+      await ctx
+        .http()
+        .get(`${base}/appointments/${other.body.id}/${part}`)
+        .set(kasia.auth)
+        .expect(403);
+    const customer = (id: string) =>
+      ctx.http().get(`/v1/organizations/${orgId}/customers/${id}`).set(kasia.auth);
+    await customer(mine.body.customer.id).expect(200);
+    await customer(other.body.customer.id).expect(404);
+    // Nor can a colleague's client be booked by the id from the calendar.
+    await book(kasiaStaffId, 14, kasia.auth, {
+      customer: undefined,
+      customerId: other.body.customer.id,
+    }).expect(404);
+
+    // A cancelled visit is no longer part of the calendar.
+    await ctx.prisma.appointment.update({
+      where: { id: other.body.id },
+      data: { status: 'cancelled', cancelReason: 'Choroba' },
+    });
+    expect(ids((await full()).body.appointments)).toEqual([mine.body.id]);
+    await card(other.body.id).expect(404);
+  });
+
+  it("keeps colleagues' reviews closed", async () => {
+    const mine = await book(kasiaStaffId, 10).expect(201);
+    const other = await book(olaStaffId, 10).expect(201);
+    await ctx.prisma.visitReview.createMany({
+      data: [
+        { appointmentId: mine.body.id, locationId, staffId: kasiaStaffId, rating: 5 },
+        { appointmentId: other.body.id, locationId, staffId: olaStaffId, rating: 2 },
+      ],
+    });
+    const reviews = async () =>
+      (await ctx.http().get(`${base}/reviews`).set(kasia.auth).expect(200)).body.items.map(
+        (r: { rating: number }) => r.rating,
+      );
+    expect(await reviews()).toEqual([5]);
+    await setKasia(null, { manageAllAppointments: true });
+    expect((await reviews()).sort()).toEqual([2, 5]);
+  });
+
+  it("shows colleagues' hours, absences and blocks without the reason", async () => {
+    const off = (staffId: string, note: string) =>
+      ctx
+        .http()
+        .post(`${base}/staff/${staffId}/time-off`)
+        .set(owner.auth)
+        .send({ start: `${day}T09:00`, end: `${day}T10:00`, note })
+        .expect(201);
+    const block = (staffId: string, reason: string) =>
+      ctx
+        .http()
+        .post(`${base}/time-blocks`)
+        .set(owner.auth)
+        .send({ staffId, start: at(12), end: at(13), reason })
+        .expect(201);
+    await off(kasiaStaffId, 'Urlop');
+    await off(olaStaffId, 'Lekarz');
+    await block(kasiaStaffId, 'Szkolenie');
+    const olas = await block(olaStaffId, 'Prywatne');
+
+    const reasons = async () => {
+      const { body } = await full();
+      expect(body.staff[1].days[0].intervals).toEqual([{ start: '09:00', end: '18:00' }]);
+      const of = (list: { staffId: string }[], id: string) => list.find((x) => x.staffId === id);
+      const listed = await ctx
+        .http()
+        .get(`${base}/time-blocks`)
+        .query({ from: day, to: day })
+        .set(kasia.auth)
+        .expect(200);
+      const plain = await ctx
+        .http()
+        .get(`${base}/staff/${olaStaffId}/time-off`)
+        .set(kasia.auth)
+        .expect(200);
+      expect(of(body.timeOff, kasiaStaffId)).toMatchObject({ note: 'Urlop' });
+      expect(of(body.blocks, kasiaStaffId)).toMatchObject({ reason: 'Szkolenie' });
+      return [
+        of(body.timeOff, olaStaffId),
+        of(body.blocks, olaStaffId),
+        of(listed.body, olaStaffId),
+        plain.body[0],
+      ].map((x) => x.note ?? x.reason ?? null);
+    };
+    expect(await reasons()).toEqual([null, null, null, null]);
+    await ctx
+      .http()
+      .delete(`${base}/time-blocks/${olas.body.id}`)
+      .set(kasia.auth)
+      .send({ version: olas.body.version })
+      .expect(403);
+    await setKasia(null, { manageAllAppointments: true });
+    expect(await reasons()).toEqual(['Lekarz', 'Prywatne', 'Prywatne', 'Lekarz']);
   });
 });
 

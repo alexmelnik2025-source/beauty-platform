@@ -4,7 +4,7 @@ import { timeIn, todayIn } from './day';
 
 type Visit = Calendar['appointments'][number];
 
-// Calendar access may include off-roster colleagues. The summary is always personal for staff.
+// Calendar access may include colleagues. A specialist's own column and summary are personal.
 export function summaryAppointments(visits: Visit[], ownStaff: string | null) {
   return ownStaff ? visits.filter((v) => v.staff?.id === ownStaff) : [];
 }

@@ -1260,7 +1260,7 @@ describe('schedule changes (E017)', () => {
         userId: pro.userId,
         role: 'staff',
         staffAccess: 'specialist_pro',
-        permissionOverrides: { manageTeam: true },
+        permissionOverrides: { manageTeam: true, viewAllAppointments: false },
         locations: { create: { locationId } },
       },
     });

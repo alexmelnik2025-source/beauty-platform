@@ -162,7 +162,7 @@ describe('calendar in one request', () => {
     expect(renamed.body.appointments[0].customer.name).toBe('Maria');
   });
 
-  it('a staff member sees only their own column, all columns with viewAllAppointments', async () => {
+  it('a staff member sees all columns, only their own without viewAllAppointments', async () => {
     const kasia = await signUp(ctx, 'kasia@example.com');
     const membership = await ctx.prisma.membership.create({
       data: {
@@ -186,20 +186,20 @@ describe('calendar in one request', () => {
       .expect(201);
 
     let res = await calendar(kasia.auth).expect(200);
-    expect(res.body.staff.map((s: { id: string }) => s.id)).toEqual([kasiaId]);
-    expect(res.body.appointments).toEqual([]);
+    expect(res.body.staff.map((s: { id: string }) => s.id)).toEqual([kasiaId, olaId]);
+    expect(res.body.appointments[0].customer).toMatchObject({ name: 'Anna', phone: null });
 
     await ctx
       .http()
       .put(`/v1/organizations/${orgId}/members/${membership.id}/permissions`)
       .set(owner.auth)
-      .send({ version: 1, staffCategoryId: null, overrides: { viewAllAppointments: true } })
+      .send({ version: 1, staffCategoryId: null, overrides: { viewAllAppointments: false } })
       .expect(200);
     res = await calendar(kasia.auth)
       .set('If-None-Match', res.headers.etag as string)
       .expect(200);
-    expect(res.body.staff).toHaveLength(2);
-    expect(res.body.appointments[0].customer).toMatchObject({ name: 'Anna', phone: null });
+    expect(res.body.staff.map((s: { id: string }) => s.id)).toEqual([kasiaId]);
+    expect(res.body.appointments).toEqual([]);
   });
 
   it('refuses ranges over 42 days', async () => {

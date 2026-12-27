@@ -347,6 +347,22 @@ describe('CO3', () => {
       .set(user.auth)
       .send({ action: 'unlock', staffId: anna, date: yesterday });
 
+  it("closes colleagues' columns too while yesterday is not settled, and opens them afterwards", async () => {
+    await mode(true);
+    await visit(anna, 10, 'completed', yesterday);
+    await visit(anna, 10, 'confirmed');
+    await visit(ola, 11, 'confirmed');
+    const names = (list: { displayName: string }[]) => list.map((s) => s.displayName);
+    const closed = (await calendar()).body;
+    expect(closed.reminder).toMatchObject({ locked: true });
+    expect(closed.appointments).toEqual([]);
+    expect(names(closed.staff)).toEqual(['Anna']);
+    await unlock(owner).expect(204);
+    const open = (await calendar()).body;
+    expect(names(open.staff)).toEqual(['Anna', 'Ola']);
+    expect(open.appointments).toHaveLength(2);
+  });
+
   it('uses the last attended end, persists a single snooze and never postpones a different shift', async () => {
     await mode(true);
     await visit(anna, 10);
@@ -539,7 +555,8 @@ describe('CO3', () => {
     const open = await calendar();
     expect(open.headers.etag).not.toBe(locked.headers.etag);
     expect(open.body.reminder?.locked).not.toBe(true);
-    expect(open.body.appointments).toHaveLength(1);
+    // The own visit and the colleague's: the whole calendar is open again.
+    expect(open.body.appointments).toHaveLength(2);
     const after = (await day()).staff[0]!;
     expect(after.canUnlock).toBeUndefined();
     expect(after.settled).toBe(false);

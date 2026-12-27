@@ -1,35 +1,53 @@
 import type { Calendar, StaffList } from './api';
 import type { DayVisit } from './day';
+import { summaryAppointments } from './dayOverview';
 import type { SalonChoice } from './screens/SalonsScreen';
 import { teamForProfiles } from './staffProfile';
 
 // The same salon choice survives switching salons, but never a sign-out or a restart.
 export const calendarFilters = new WeakMap<SalonChoice, string>();
 
-/** Keep the schedule and visits from the day response, even if the team read failed. */
+/** One specialist's own column: their hours, visits, absences and blocks (and the whole salon's). */
+export function onlyColumn(day: Calendar, staffId: string | null): Calendar {
+  return {
+    ...day,
+    staff: day.staff.filter((person) => person.id === staffId),
+    appointments: summaryAppointments(day.appointments, staffId),
+    blocks: day.blocks?.filter((block) => !block.staffId || block.staffId === staffId),
+    timeOff: day.timeOff?.filter((off) => off.staffId === staffId),
+  };
+}
+
+/**
+ * Keep the schedule and visits from the day response, even if the team read failed.
+ * Staff see their own column, or with `everyone` (the right to see all appointments and the
+ * switch on "All staff") the whole team with their own column first.
+ */
 export function calendarForTeam(
   day: Calendar,
   team: StaffList,
   salon: Pick<SalonChoice, 'locationId' | 'role'>,
   mine: string | null,
-  viewAllAppointments = false,
+  everyone = false,
 ): Calendar {
-  if (salon.role === 'staff') {
-    // The grid stays personal. A permitted off-roster booking (e.g. a former
-    // specialist) still needs its fallback card, with separate edit permissions.
-    const active = new Set(day.staff.map((person) => person.id));
-    for (const person of team) if (person.active) active.add(person.id);
-    return {
-      ...day,
-      staff: day.staff.filter((person) => person.id === mine),
-      appointments: day.appointments.filter((visit) => {
-        const id = visit.staff?.id;
-        return !!mine && !!id && (id === mine || (viewAllAppointments && !active.has(id)));
-      }),
-      blocks: day.blocks?.filter((block) => !block.staffId || block.staffId === mine),
-      timeOff: day.timeOff?.filter((off) => off.staffId === mine),
-    };
-  }
+  if (salon.role !== 'staff') return teamColumns(day, team, salon);
+  if (!everyone) return onlyColumn(day, mine);
+  const all = teamColumns(day, team, salon);
+  return {
+    ...all,
+    staff: [
+      ...all.staff.filter((person) => person.id === mine),
+      ...all.staff.filter((person) => person.id !== mine),
+    ],
+    appointments: all.appointments.filter((visit) => !!visit.staff?.id),
+  };
+}
+
+function teamColumns(
+  day: Calendar,
+  team: StaffList,
+  salon: Pick<SalonChoice, 'locationId'>,
+): Calendar {
   if (!team.length) return day;
   const remaining = new Map(day.staff.map((person) => [person.id, person]));
   const staff: Calendar['staff'] = [];

@@ -1520,8 +1520,8 @@ export const pl = {
     levels: { specialist: 'Specjalista', specialist_pro: 'Specjalista Pro', reception: 'Recepcja' },
     /** True to what the server allows each level (apps/api, organizations/permissions.ts). */
     levelHints: {
-      specialist: 'Swój kalendarz i swoje wizyty',
-      specialist_pro: 'Swoje i te sekcje salonu, które mu otworzysz',
+      specialist: 'Swoje wizyty. Kalendarz innych — tylko podgląd',
+      specialist_pro: 'Jak specjalista i te sekcje salonu, które mu otworzysz',
       reception: 'Kalendarz wszystkich i klienci. Bez ustawień i raportów',
     },
     tune: 'Ustaw osobno',
