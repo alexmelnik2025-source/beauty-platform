@@ -124,6 +124,7 @@ function Inbox(props: InboxProps) {
   const publish = useCallback(
     (next: InboxPage) => {
       shown.current = next;
+      if (!next.before) setOlderUnread(false);
       noticeCache.set(salon, next);
       setInbox(next);
     },
