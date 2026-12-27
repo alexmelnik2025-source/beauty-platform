@@ -1,3 +1,5 @@
+import { OfflineError } from '../src/network';
+import { MyClientsScreen } from '../src/screens/MyClientsScreen';
 import { ClientScreen } from '../src/screens/ClientScreen';
 import { createDraftStore, FormDrafts } from '../src/formDrafts';
 import type { CustomerDetail } from '../src/api';
@@ -21,6 +23,7 @@ type ElementProps = {
   accessibilityRole?: string;
   accessibilityState?: { checked?: boolean };
   onPress?: () => void;
+  onChangeText?: (text: string) => void;
 };
 const mockMounted = new Set<ElementProps>();
 function mockElement(props: ElementProps) {
@@ -42,7 +45,7 @@ jest.mock('react-native', () => ({
   View: ({ children }: ElementProps) => children,
   Modal: ({ children }: ElementProps) => children,
   ScrollView: ({ children }: ElementProps) => children,
-  TextInput: () => null,
+  TextInput: mockElement,
   Text: mockElement,
 }));
 jest.mock('../src/ui', () => ({
@@ -69,7 +72,11 @@ let root: { render(node: ReactNode): void; unmount(): void };
 let api: BusinessApi;
 beforeEach(() => {
   Object.assign(globalThis, {
-    window: { HTMLIFrameElement: class {} },
+    window: {
+      HTMLIFrameElement: class {},
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+    },
     IS_REACT_ACT_ENVIRONMENT: true,
   });
   const { createRoot } = jest.requireActual<{ createRoot(container: object): typeof root }>(
@@ -319,4 +326,78 @@ it('discards local notes when a staff member reopens a client erased by the owne
   expect([...mockMounted].map((item) => item.label)).not.toContain(t.clients.save);
   expect(store.get('client.a.note')).toBeUndefined();
   expect(store.get('client.b.note')?.value).toBe('Other client');
+});
+
+it('offers a labelled retry after losing the connection while loading public hours', async () => {
+  const read = jest
+    .spyOn(api, 'publicHours')
+    .mockRejectedValueOnce(new OfflineError())
+    .mockResolvedValue({
+      timezone: timeZone,
+      openingHours: [],
+      todayHours: { date, intervals: [] },
+    });
+  await card('offline');
+  expect(texts()).toContain(t.error.network);
+  await press(`${t.day.refresh}: ${t.clientsNow.label}`);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(texts()).toContain(t.clientsNow.closedNow);
+});
+
+const client = { id: '1', name: 'Anna', visits: 2, lastVisitAt: date + 'T08:00:00Z' };
+async function myClients() {
+  await render(h(MyClientsScreen, { api, t, salon, locale: 'pl', timeZone, onBack: jest.fn() }));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+}
+
+it('does not offer a stale page retry during a new search', async () => {
+  const read = jest
+    .spyOn(api, 'myClients')
+    .mockResolvedValueOnce({ items: [client], total: 2 })
+    .mockRejectedValueOnce(new OfflineError())
+    .mockResolvedValue({ items: [], total: 0 });
+  await myClients();
+  await press(t.mySpace.more);
+  expect(control(t.retry)).toBeDefined();
+  const field = [...mockMounted].find((item) => item.accessibilityLabel === t.mySpace.clientName);
+  await act(async () => field!.onChangeText!('Ewa'));
+  expect(texts()).not.toContain(client.name);
+  expect(texts()).not.toContain(t.error.network);
+  expect([...mockMounted].some((item) => item.label === t.retry)).toBe(false);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 330));
+  });
+  expect(read.mock.calls.at(-1)?.[2]).toMatchObject({ search: 'Ewa', offset: 0 });
+  expect(texts()).toContain(t.mySpace.nobody);
+});
+
+it('only retries a failed client read once on double press', async () => {
+  const read = jest
+    .spyOn(api, 'myClients')
+    .mockRejectedValueOnce(new OfflineError())
+    .mockResolvedValue({ items: [], total: 0 });
+  await myClients();
+  const retry = control(t.retry);
+  await act(async () => {
+    retry.press();
+    retry.press();
+  });
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(texts()).toContain(t.mySpace.noClients);
+});
+
+it('advances past repeated clients when visits reorder pages', async () => {
+  const read = jest
+    .spyOn(api, 'myClients')
+    .mockResolvedValueOnce({ items: [client], total: 2 })
+    .mockResolvedValueOnce({ items: [client], total: 3 })
+    .mockResolvedValue({ items: [{ ...client, id: '2', name: 'Ewa' }], total: 3 });
+  await myClients();
+  await press(t.mySpace.more);
+  await press(t.mySpace.more);
+  expect(read.mock.calls.map((call) => call[2].offset)).toEqual([0, 1, 2]);
+  expect(texts().filter((text) => text === client.name)).toHaveLength(1);
+  expect([...mockMounted].some((item) => item.label === t.mySpace.more)).toBe(false);
 });
