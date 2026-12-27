@@ -15269,6 +15269,86 @@
         ]
       }
     },
+    "/v1/client/gift-vouchers": {
+      "get": {
+        "description": "Vouchers added by code and those that paid for one of my visits. Payments for other people show only the date and the amount.",
+        "operationId": "ClientVouchersController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientVoucherList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My gift vouchers in all salons",
+        "tags": [
+          "client app"
+        ]
+      },
+      "post": {
+        "description": "Adding my own voucher again changes nothing. 404 for an unknown code and, just the same, for a voucher in another account. The salon still takes the code from anyone. At most 10 tries an hour for an account; tries also count to the 20 checks an hour from one address of \"Sprawdź bon\" (429 RATE_LIMITED).",
+        "operationId": "ClientVouchersController_add",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 20
+                  },
+                  "locationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientVoucherAdded"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a gift voucher to my account by its code",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
     "/v1/public/locations/{slug}/waitlist": {
       "post": {
         "description": "One email when a time becomes free on that day. 409 SLOTS_AVAILABLE: the day has free times, book one; 409 WAITLIST_LIMIT: this email already waits for 3 days at the salon; 400 WAITLIST_DATE: outside today … the booking horizon.",
@@ -26443,6 +26523,60 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "payment": {
+            "description": "Of a completed and paid visit (not in lists), from the salon’s ledger",
+            "type": "object",
+            "properties": {
+              "bonusGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Paid with salon bonuses"
+              },
+              "earnedBonusGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Salon bonuses credited for this visit"
+              },
+              "vouchers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "amountGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Paid for this visit"
+                    },
+                    "balanceGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Left on the voucher now"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "amountGrosze",
+                    "balanceGrosze"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Only vouchers in my account"
+              }
+            },
+            "required": [
+              "bonusGrosze",
+              "earnedBonusGrosze",
+              "vouchers"
+            ],
+            "additionalProperties": false
+          },
           "canRate": {
             "type": "boolean",
             "description": "«Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet"
@@ -26821,6 +26955,60 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "payment": {
+                  "description": "Of a completed and paid visit (not in lists), from the salon’s ledger",
+                  "type": "object",
+                  "properties": {
+                    "bonusGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Paid with salon bonuses"
+                    },
+                    "earnedBonusGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Salon bonuses credited for this visit"
+                    },
+                    "vouchers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "amountGrosze": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Paid for this visit"
+                          },
+                          "balanceGrosze": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Left on the voucher now"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "amountGrosze",
+                          "balanceGrosze"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Only vouchers in my account"
+                    }
+                  },
+                  "required": [
+                    "bonusGrosze",
+                    "earnedBonusGrosze",
+                    "vouchers"
+                  ],
+                  "additionalProperties": false
                 },
                 "canRate": {
                   "type": "boolean",
@@ -27513,6 +27701,89 @@
               "additionalProperties": false
             }
           },
+          "vouchers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "salon": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "balanceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "validUntil": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "soldDate": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "used",
+                    "expired",
+                    "cancelled"
+                  ]
+                },
+                "payments": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "date": {
+                        "type": "string"
+                      },
+                      "amountGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "service": {
+                        "nullable": true,
+                        "description": "Only for my own visits",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "date",
+                      "amountGrosze",
+                      "service"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "salon",
+                "code",
+                "amountGrosze",
+                "balanceGrosze",
+                "currency",
+                "validUntil",
+                "soldDate",
+                "status",
+                "payments"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Gift vouchers in the client’s account, as in the \"Wallet\" of the app"
+          },
           "favorites": {
             "type": "array",
             "items": {
@@ -27759,6 +28030,7 @@
           "exportedAt",
           "person",
           "salons",
+          "vouchers",
           "favorites",
           "basket",
           "orders",
@@ -27891,6 +28163,38 @@
                 "lifetimeEarned": {
                   "type": "number"
                 },
+                "spending": {
+                  "description": "How my bonuses may be spent now; null = the salon has the program off",
+                  "nullable": true,
+                  "type": "object",
+                  "properties": {
+                    "percent": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Bonuses pay at most this share of a visit; 0 = nothing"
+                    },
+                    "minimumBalance": {
+                      "type": "number",
+                      "description": "PLN that must be collected before they may be used"
+                    },
+                    "missing": {
+                      "type": "number",
+                      "description": "PLN still to collect until then; 0 = enough already"
+                    },
+                    "partly": {
+                      "type": "boolean",
+                      "description": "Not every service or product may be paid with bonuses"
+                    }
+                  },
+                  "required": [
+                    "percent",
+                    "minimumBalance",
+                    "missing",
+                    "partly"
+                  ],
+                  "additionalProperties": false
+                },
                 "earning": {
                   "type": "object",
                   "properties": {
@@ -27898,6 +28202,10 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "cashbackVaries": {
+                      "description": "Some services give another percentage than cashbackPercent",
+                      "type": "boolean"
                     },
                     "validityMonths": {
                       "nullable": true,
@@ -28901,6 +29209,245 @@
           "salons",
           "firstVisitAt",
           "spent"
+        ],
+        "additionalProperties": false
+      },
+      "ClientVoucherAdded": {
+        "type": "object",
+        "properties": {
+          "voucher": {
+            "nullable": true,
+            "description": "null only when a salon must be chosen",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "salonName": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string",
+                "description": "Shown at the till: 8 letters and digits"
+              },
+              "amountGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "What it was worth when sold, in hundredths of the salon currency"
+              },
+              "balanceGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "What is left to use, in hundredths of the salon currency"
+              },
+              "currency": {
+                "type": "string",
+                "description": "ISO 4217"
+              },
+              "validUntil": {
+                "nullable": true,
+                "description": "The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end",
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "used",
+                  "expired",
+                  "cancelled"
+                ],
+                "description": "As in \"Sprawdź bon\": active, used, expired or cancelled by the salon"
+              },
+              "soldDate": {
+                "type": "string",
+                "description": "YYYY-MM-DD in the salon’s own time"
+              },
+              "uses": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "date": {
+                      "type": "string",
+                      "description": "YYYY-MM-DD in the salon’s own time"
+                    },
+                    "amountGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Paid with the voucher, in hundredths of the salon currency"
+                    },
+                    "serviceName": {
+                      "nullable": true,
+                      "description": "Only for my own visit; null = paid at the till or for someone else",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "date",
+                    "amountGrosze",
+                    "serviceName"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Payments with the voucher, newest first; undone ones are left out"
+              }
+            },
+            "required": [
+              "id",
+              "salonName",
+              "code",
+              "amountGrosze",
+              "balanceGrosze",
+              "currency",
+              "validUntil",
+              "status",
+              "soldDate",
+              "uses"
+            ],
+            "additionalProperties": false
+          },
+          "chooseSalon": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "locationId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "locationId",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Several salons have this code: ask which one and send its locationId; else empty"
+          }
+        },
+        "required": [
+          "voucher",
+          "chooseSalon"
+        ],
+        "additionalProperties": false
+      },
+      "ClientVoucherList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "salonName": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string",
+                  "description": "Shown at the till: 8 letters and digits"
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "What it was worth when sold, in hundredths of the salon currency"
+                },
+                "balanceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "What is left to use, in hundredths of the salon currency"
+                },
+                "currency": {
+                  "type": "string",
+                  "description": "ISO 4217"
+                },
+                "validUntil": {
+                  "nullable": true,
+                  "description": "The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end",
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "used",
+                    "expired",
+                    "cancelled"
+                  ],
+                  "description": "As in \"Sprawdź bon\": active, used, expired or cancelled by the salon"
+                },
+                "soldDate": {
+                  "type": "string",
+                  "description": "YYYY-MM-DD in the salon’s own time"
+                },
+                "uses": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "date": {
+                        "type": "string",
+                        "description": "YYYY-MM-DD in the salon’s own time"
+                      },
+                      "amountGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Paid with the voucher, in hundredths of the salon currency"
+                      },
+                      "serviceName": {
+                        "nullable": true,
+                        "description": "Only for my own visit; null = paid at the till or for someone else",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "date",
+                      "amountGrosze",
+                      "serviceName"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Payments with the voucher, newest first; undone ones are left out"
+                }
+              },
+              "required": [
+                "id",
+                "salonName",
+                "code",
+                "amountGrosze",
+                "balanceGrosze",
+                "currency",
+                "validUntil",
+                "status",
+                "soldDate",
+                "uses"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Those that may be used first, then newest"
+          }
+        },
+        "required": [
+          "items"
         ],
         "additionalProperties": false
       },
@@ -30286,6 +30833,70 @@
               "additionalProperties": false
             }
           },
+          "vouchers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "place": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "balanceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "validUntil": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "payments": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string"
+                      },
+                      "amountGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "amountGrosze"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Without the undone ones, oldest first"
+                }
+              },
+              "required": [
+                "place",
+                "code",
+                "amountGrosze",
+                "balanceGrosze",
+                "currency",
+                "validUntil",
+                "payments"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Gift vouchers of this company in the client’s account in the app"
+          },
           "orders": {
             "type": "array",
             "items": {
@@ -30427,6 +31038,7 @@
           "consents",
           "visits",
           "loyalty",
+          "vouchers",
           "orders"
         ],
         "additionalProperties": false

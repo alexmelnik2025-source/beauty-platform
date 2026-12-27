@@ -11,6 +11,7 @@ import { responseSchema } from '../common/openapi';
 import type { MembershipContext } from '../common/request-context';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { unlinkVouchers } from '../vouchers/voucher-owner';
 import { customerAnonymized } from './customers.service';
 
 /** What an erased client is called everywhere (calendar, history, reports). */
@@ -82,6 +83,21 @@ export const customerExportSchema = responseSchema(
         ),
       }),
     ),
+    vouchers: z
+      .array(
+        z.strictObject({
+          place: z.string(),
+          code: z.string(),
+          amountGrosze: z.number().int(),
+          balanceGrosze: z.number().int(),
+          currency: z.string(),
+          validUntil: z.string().nullable(),
+          payments: z
+            .array(z.strictObject({ at: z.string(), amountGrosze: z.number().int() }))
+            .describe('Without the undone ones, oldest first'),
+        }),
+      )
+      .describe('Gift vouchers of this company in the client’s account in the app'),
     orders: z.array(exportedOrder).describe('Shop orders at this company, by the client’s e-mail'),
   }),
 );
@@ -116,7 +132,7 @@ export class CustomerPrivacyService {
     customerId: string,
   ): Promise<CustomerExportResponse> {
     const customer = await this.ownersClient(m, customerId);
-    const [organization, consents, visits, accounts, orders] = await Promise.all([
+    const [organization, consents, visits, accounts, orders, vouchers] = await Promise.all([
       this.prisma.organization.findUniqueOrThrow({ where: { id: m.organizationId } }),
       this.prisma.consentRecord.findMany({ where: { customerId }, orderBy: { createdAt: 'asc' } }),
       this.prisma.appointment.findMany({
@@ -132,6 +148,19 @@ export class CustomerPrivacyService {
         },
       }),
       customer.email ? companyOrderRows(this.prisma, customer.email, m.organizationId) : [],
+      customer.email
+        ? this.prisma.giftVoucher.findMany({
+            where: {
+              person: { email: customer.email },
+              location: { organizationId: m.organizationId },
+            },
+            include: {
+              location: { select: { name: true, currency: true } },
+              uses: { where: { undoneAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+            },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          })
+        : [],
     ]);
     await this.audit.record({
       organizationId: m.organizationId,
@@ -189,6 +218,18 @@ export class CustomerPrivacyService {
           expiresAt: c.expiresAt?.toISOString() ?? null,
         })),
       })),
+      vouchers: vouchers.map((v) => ({
+        place: v.location.name,
+        code: v.code,
+        amountGrosze: v.amountGrosze,
+        balanceGrosze: v.balanceGrosze,
+        currency: v.location.currency,
+        validUntil: v.validUntil?.toISOString().slice(0, 10) ?? null,
+        payments: v.uses.map((u) => ({
+          at: u.createdAt.toISOString(),
+          amountGrosze: u.amountGrosze,
+        })),
+      })),
       orders: orders.map(exportOrder),
     };
   }
@@ -198,7 +239,8 @@ export class CustomerPrivacyService {
    * text — task 616), the visits' notes, wishes and cancellation reasons, the contact typed
    * during a hold, the client's name in staff notifications, the manage links and the
    * client's waiting-list entries in the organization's salons (task 616), and the contact on
-   * their shop orders there (task A21). Visits, orders, prices and loyalty entries stay without
+   * their shop orders there (task A21). The gift vouchers of these salons leave the client's
+   * account in the app and stay valid by code. Visits, orders, prices and loyalty entries stay without
    * them. Refused while the client has upcoming visits (cancel them first).
    */
   async anonymize(
@@ -315,6 +357,8 @@ export class CustomerPrivacyService {
       // companies, so only this organization's part of it goes.
       // Its lock also keeps an order from that basket out until this commits, so none is missed below.
       if (customer.email) {
+        // After the visits above: a payment that was linking a voucher has finished by now.
+        await unlinkVouchers(tx, customer.email, m.organizationId);
         await forgetBasketPart(tx, customer.email, m.organizationId);
         kept.push(...(await forgetOrders(tx, customer.email, m.organizationId)));
       }

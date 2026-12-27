@@ -20,6 +20,8 @@ import { ClientController } from './client.controller';
 import { ClientExportService } from './client-export.service';
 import { ClientLoyaltyService } from './client-loyalty.service';
 import { ClientService } from './client.service';
+import { ClientVouchersController } from './client-vouchers.controller';
+import { ClientVouchersService } from './client-vouchers.service';
 
 /** "My visits" — the client app across salons. */
 @Module({
@@ -36,12 +38,14 @@ import { ClientService } from './client.service';
     ClientReviewsController,
     ClientShopController,
     ClientPushController,
+    ClientVouchersController,
   ],
   providers: [
     ClientService,
     ClientLoyaltyService,
     ClientExportService,
     ClientFavoritesService,
+    ClientVouchersService,
     ClientGuard,
   ],
 })

@@ -59,8 +59,23 @@ export const clientLoyaltyCardSchema = z.strictObject({
   mode: loyaltyModeSchema,
   balance: z.number().describe('Salon bonus balance in PLN'),
   lifetimeEarned: z.number(),
+  // Optional in the contract, like `referral` below.
+  spending: z
+    .strictObject({
+      percent: z.number().int().describe('Bonuses pay at most this share of a visit; 0 = nothing'),
+      minimumBalance: z.number().describe('PLN that must be collected before they may be used'),
+      missing: z.number().describe('PLN still to collect until then; 0 = enough already'),
+      partly: z.boolean().describe('Not every service or product may be paid with bonuses'),
+    })
+    .nullable()
+    .optional()
+    .describe('How my bonuses may be spent now; null = the salon has the program off'),
   earning: z.strictObject({
     cashbackPercent: z.number().int().optional(),
+    cashbackVaries: z
+      .boolean()
+      .optional()
+      .describe('Some services give another percentage than cashbackPercent'),
     validityMonths: z.number().int().nullable().optional(),
     stampsPerVisit: z.number().int(),
     pointsPerUnit: z.number().int(),

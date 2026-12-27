@@ -8,6 +8,7 @@ import { LocationAccessService } from '../organizations/location-access.service'
 import { PrismaService } from '../prisma/prisma.service';
 import type { CsvLocale } from '../reports/visits-csv';
 import { addDays, instantToLocal, localToday } from '../scheduling/time';
+import { linkVoucherToVisitClient } from './voucher-owner';
 import { voucherUsesCsv, vouchersCsv } from './vouchers-csv';
 import type {
   CreateGiftVoucherInput,
@@ -36,12 +37,12 @@ export function newVoucherCode(): string {
 }
 
 const dateValue = (date: string): Date => new Date(`${date}T00:00:00.000Z`);
-const dateString = (date: Date): string => date.toISOString().slice(0, 10);
+export const dateString = (date: Date): string => date.toISOString().slice(0, 10);
 
 const isUniqueViolation = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: string }).code === 'P2002';
 
-function statusOf(v: GiftVoucher, today: string): GiftVoucherResponse['status'] {
+export function statusOf(v: GiftVoucher, today: string): GiftVoucherResponse['status'] {
   if (v.cancelledAt) return 'cancelled';
   if (v.balanceGrosze <= 0) return 'used';
   if (v.validUntil && dateString(v.validUntil) < today) return 'expired';
@@ -441,6 +442,7 @@ export class VouchersService {
           appointmentId: input.appointmentId ?? null,
         },
       });
+      if (visit) await linkVoucherToVisitClient(tx, voucherId, visit.id);
       return updated;
     });
     return this.details(after, location);
