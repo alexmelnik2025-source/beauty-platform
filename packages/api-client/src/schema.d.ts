@@ -17219,6 +17219,9 @@ export interface operations {
                 before?: unknown;
                 limit?: unknown;
                 unreadOnly?: unknown;
+                organizationId?: string;
+                /** @description Only the news of this salon, as the salon app lists them: without visits.unclosed (see open-visits) and without summary.morning of past days */
+                locationId?: string;
             };
             header?: never;
             path?: never;
@@ -17239,8 +17242,9 @@ export interface operations {
     NotificationsController_unread: {
         parameters: {
             query?: {
+                organizationId?: string;
                 /** @description Only the news of this salon, as the salon app lists them: without visits.unclosed (see open-visits) and without summary.morning of past days */
-                locationId?: unknown;
+                locationId?: string;
             };
             header?: never;
             path?: never;
@@ -17282,7 +17286,11 @@ export interface operations {
     };
     NotificationsController_markRead: {
         parameters: {
-            query?: never;
+            query?: {
+                organizationId?: string;
+                /** @description Only the news of this salon, as the salon app lists them: without visits.unclosed (see open-visits) and without summary.morning of past days */
+                locationId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17290,8 +17298,16 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** Format: uuid */
+                    organizationId?: string;
+                    /** Format: uuid */
+                    locationId?: string;
                     ids: string[];
                 } | {
+                    /** Format: uuid */
+                    organizationId?: string;
+                    /** Format: uuid */
+                    locationId?: string;
                     /** @constant */
                     all: true;
                 };
