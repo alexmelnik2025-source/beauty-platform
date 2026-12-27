@@ -25,6 +25,7 @@ type Control = {
   role?: string;
   style?: StyleProp<ViewStyle>;
   onPress?: () => void;
+  onValueChange?: (on: boolean) => void;
   onChangeText?: (text: string) => void;
 };
 const mounted = new Set<Control>();
@@ -549,4 +550,105 @@ it('keeps the save action reachable for long input at 320 px and 200% text', asy
     expect(control(label)).toMatchObject({ value: text.slice(0, limit) });
   }
   expect(control(t.salon.save)).toMatchObject({ disabled: false });
+});
+
+it('requests a template only once on a double tap and allows retry after failure', async () => {
+  const {
+    api,
+    t: { salon: s },
+    open,
+  } = setup('en');
+  const legalTemplates = jest.fn<BusinessApi['legalTemplates']>();
+  let reject!: (error: Error) => void;
+  legalTemplates.mockImplementation(
+    () =>
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+  );
+  Object.assign(api, { legalTemplates });
+  await open();
+  await press(s.legal);
+  const label = s.useTemplate + ': ' + s.terms;
+  const tap = control(label).onPress!;
+  act(() => {
+    void tap();
+    void tap();
+  });
+  expect(legalTemplates).toHaveBeenCalledTimes(1);
+  await act(async () => reject(new TypeError('offline')));
+  expect(alerts()).toContain(DICTIONARIES.en.error.network);
+  legalTemplates.mockResolvedValueOnce({
+    bookingTerms: 'Terms',
+    privacyPolicy: 'Privacy',
+    missing: [],
+  });
+  await press(label);
+  expect(control(s.terms)).toMatchObject({ value: 'Terms' });
+});
+
+it('cancels template replacement when the user edits the text awaiting confirmation', async () => {
+  const {
+    t: { salon: s },
+    open,
+  } = setup();
+  await open();
+  await press(s.legal);
+  edit(s.terms, 'Original');
+  const label = s.useTemplate + ': ' + s.terms;
+  await press(label);
+  expect(control(s.replaceYes)).toBeDefined();
+  edit(s.terms, 'Revised');
+  expect(control(label)).toBeDefined();
+  expect(control(s.terms)).toMatchObject({ value: 'Revised' });
+});
+
+it.each(locales)(
+  'links a required privacy policy error to the cleared field (%s)',
+  async (locale) => {
+    const {
+      api,
+      t: { salon: s },
+      open,
+    } = setup(locale);
+    api.location.mockResolvedValueOnce({
+      ...location,
+      onlineBookingEnabled: true,
+      bookingTerms: 'Terms',
+      privacyPolicy: 'Privacy',
+    });
+    await open();
+    await press(s.legal);
+    edit(s.privacy, '');
+    api.updateLocation.mockRejectedValueOnce(
+      new ApiError(422, 'Missing texts', 'LEGAL_TEXTS_REQUIRED'),
+    );
+    await press(s.save);
+    expect(api.updateLocation).toHaveBeenCalledTimes(1);
+    expectFieldError(s.privacy, s.legalRequired);
+    expect(control(s.terms)).not.toMatchObject({ 'aria-invalid': true });
+    edit(s.privacy, 'Updated');
+    expect(alerts()).toEqual([]);
+  },
+);
+
+it('explains why both legal texts are needed and clears each error independently', async () => {
+  const {
+    api,
+    t: { salon: s },
+    open,
+  } = setup();
+  await open();
+  await press(s.online);
+  act(() => control(s.online).onValueChange!(true));
+  api.updateLocation.mockRejectedValueOnce(
+    new ApiError(422, 'Missing texts', 'LEGAL_TEXTS_REQUIRED'),
+  );
+  await press(s.save);
+  expect([...mounted].some((p) => p.children === s.legalTexts)).toBe(true);
+  expect(control(s.terms)).toMatchObject({ 'aria-invalid': true });
+  expect(control(s.privacy)).toMatchObject({ 'aria-invalid': true });
+  edit(s.terms, 'Terms');
+  expectFieldError(s.privacy, s.legalRequired);
+  expect([...mounted].some((p) => p.children === s.legalTexts)).toBe(false);
 });
