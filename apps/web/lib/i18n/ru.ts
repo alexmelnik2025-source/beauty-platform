@@ -1849,7 +1849,12 @@ export const ru: Dict = {
     newClients: 'Новые клиенты: {n}',
     prepare: 'Подготовить: {list}',
     unclosedHint: 'Откройте визит и отметьте «Оплачено» или «Не пришёл».',
-    syncFailed: '{failures} неудачные попытки подряд · ошибка {code}',
+    syncFailed: {
+      one: '{failures} неудачная попытка подряд · ошибка {code}',
+      few: '{failures} неудачные попытки подряд · ошибка {code}',
+      many: '{failures} неудачных попыток подряд · ошибка {code}',
+      other: '{failures} неудачной попытки подряд · ошибка {code}',
+    },
     openShopSettings: 'Настройки магазина',
     lowStock: 'осталось {stock} шт. (порог {threshold})',
     orderPickup: 'Самовывоз',

@@ -1840,7 +1840,12 @@ export const uk: Dict = {
     newClients: 'Нові клієнти: {n}',
     prepare: 'Підготувати: {list}',
     unclosedHint: 'Відкрийте візит і позначте «Оплачено» або «Не прийшов».',
-    syncFailed: '{failures} невдалі спроби поспіль · помилка {code}',
+    syncFailed: {
+      one: '{failures} невдала спроба поспіль · помилка {code}',
+      few: '{failures} невдалі спроби поспіль · помилка {code}',
+      many: '{failures} невдалих спроб поспіль · помилка {code}',
+      other: '{failures} невдалої спроби поспіль · помилка {code}',
+    },
     openShopSettings: 'Налаштування магазину',
     lowStock: 'залишилось {stock} шт. (поріг {threshold})',
     orderPickup: 'Самовивіз',

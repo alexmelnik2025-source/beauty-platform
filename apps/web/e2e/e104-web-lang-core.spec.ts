@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { auditBase, installAuditSession } from './audit-business';
 
 test('short links use whole language subtags and preserve booking parameters', async ({
   request,
@@ -40,5 +41,85 @@ for (const locale of ['tr', 'sq']) {
     await page.locator('.lang-menu summary').click();
     await expect(page.locator('.lang-menu a')).toHaveText(['PL', 'UA', 'RU', 'EN']);
     await expect(page).toHaveURL(/\/en\/login$/);
+  });
+}
+
+const toLanguage = async (page: Page, name: string) => {
+  await page.locator('.lang-menu summary').click();
+  await page.locator('.lang-menu').getByRole('link', { name, exact: true }).click();
+};
+
+test('changing the language of the sign-in page keeps what was typed', async ({ page }) => {
+  await page.route('**/v1/auth/code', (route) => route.fulfill({ status: 204 }));
+  await page.goto('/pl/login');
+  const email = page.locator('input[name="email"]');
+  const password = page.locator('input[name="password"]');
+  await email.fill('anna@example.com');
+  await password.fill('typed-password-1');
+
+  await toLanguage(page, 'EN');
+  await page.waitForURL(/\/en\/login$/);
+  await expect(page.getByRole('heading', { name: 'Salon dashboard' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(email).toHaveValue('anna@example.com');
+  await expect(password).toHaveValue('typed-password-1');
+  // The password is handed over in memory only.
+  expect(
+    await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }])),
+  ).not.toContain('typed-password-1');
+
+  // The current language goes nowhere, and a page opened later starts empty.
+  await toLanguage(page, 'EN');
+  await page.locator('.auth-card a[href="/en/register"]').click();
+  await page.waitForURL(/\/en\/register$/);
+  await page.locator('a[href="/en/login"]').first().click();
+  await page.waitForURL(/\/en\/login$/);
+  await expect(password).toHaveValue('');
+
+  // Signing in with a code: the address, the sent code's field and what is in it.
+  await page.locator('.auth-card a[href="/en/login?via=code"]').click();
+  await email.fill('anna@example.com');
+  await page.locator('.auth-card button').click();
+  const code = page.locator('input[name="code"]');
+  await code.fill('123');
+  await toLanguage(page, 'UA');
+  await page.waitForURL(/\/uk\/login\?via=code$/);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'uk');
+  await expect(email).toHaveValue('anna@example.com');
+  await expect(code).toHaveValue('123');
+});
+
+for (const [locale, two, five] of [
+  ['pl', '2 nieudane próby z rzędu · błąd', '5 nieudanych prób z rzędu · błąd'],
+  ['uk', '2 невдалі спроби поспіль · помилка', '5 невдалих спроб поспіль · помилка'],
+  ['ru', '2 неудачные попытки подряд · ошибка', '5 неудачных попыток подряд · ошибка'],
+  ['en', '2 failed attempts in a row · error', '5 failed attempts in a row · error'],
+] as const) {
+  test(`${locale}: failed Base renewals are counted in the right form`, async ({ page }) => {
+    await installAuditSession(page, 'owner');
+    await page.route('**' + auditBase + '/staff-alerts', (route) => route.fulfill({ status: 404 }));
+    await page.route('**/v1/me/notifications?*', (route) =>
+      route.fulfill({
+        json: [2, 5].map((failures) => ({
+          id: `sync-${failures}`,
+          organizationId: 'org',
+          type: 'shop.sync_failed',
+          appointmentId: null,
+          read: true,
+          createdAt: '2026-12-10T08:00:00Z',
+          data: {
+            locationId: 'loc',
+            date: '2026-12-10',
+            time: '09:00',
+            errorCode: 'BASE_ERROR',
+            failures,
+          },
+        })),
+      }),
+    );
+    await page.goto(`/${locale}/app/notifications`);
+    const list = page.locator('ul.list');
+    await expect(list.getByText(`${two} BASE_ERROR`)).toBeVisible();
+    await expect(list.getByText(`${five} BASE_ERROR`)).toBeVisible();
   });
 }

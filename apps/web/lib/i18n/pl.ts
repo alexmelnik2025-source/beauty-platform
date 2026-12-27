@@ -1844,7 +1844,12 @@ export const pl = {
     newClients: 'Nowi klienci: {n}',
     prepare: 'Przygotuj: {list}',
     unclosedHint: 'Otwórz wizytę i zaznacz „Opłacono” albo „Nie przyszedł”.',
-    syncFailed: '{failures} nieudane próby z rzędu · błąd {code}',
+    syncFailed: {
+      one: '{failures} nieudana próba · błąd {code}',
+      few: '{failures} nieudane próby z rzędu · błąd {code}',
+      many: '{failures} nieudanych prób z rzędu · błąd {code}',
+      other: '{failures} nieudanej próby z rzędu · błąd {code}',
+    },
     openShopSettings: 'Ustawienia sklepu',
     lowStock: 'zostało {stock} szt. (próg {threshold})',
     orderPickup: 'Odbiór',
