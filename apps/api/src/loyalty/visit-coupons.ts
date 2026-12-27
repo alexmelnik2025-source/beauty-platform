@@ -141,6 +141,15 @@ const changedMeanwhile = (): AppException =>
     'The appointment was changed by someone else. Reload and try again',
   );
 
+/** Erasure keeps historical entries, but the card can no longer spend its coupons. */
+function couponAccount(customerId: string, organizationId: string) {
+  return {
+    customerId,
+    customer: { organizationId, anonymizedAt: null },
+    program: { organizationId },
+  };
+}
+
 /**
  * Coupons on visits. Every change runs inside the caller's transaction, together with the
  * visit's version check, so a coupon is never used twice and a visit's discount always
@@ -159,10 +168,7 @@ export class VisitCoupons {
       where: {
         ...(ref.couponId ? { id: ref.couponId } : { code: normaliseCode(ref.code ?? '') }),
         // Another client's coupon (or another salon's) is "not found".
-        account: {
-          customerId: visit.customerId,
-          program: { organizationId: visit.organizationId },
-        },
+        account: couponAccount(visit.customerId, visit.organizationId),
       },
     });
     if (!coupon) throw notFound('Coupon');
@@ -193,10 +199,7 @@ export class VisitCoupons {
       ? await db.loyaltyCoupon.findMany({
           where: {
             status: 'active',
-            account: {
-              customerId: visit.customerId,
-              program: { organizationId: visit.organizationId },
-            },
+            account: couponAccount(visit.customerId, visit.organizationId),
           },
           orderBy: [{ expiresAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
           take: 50,

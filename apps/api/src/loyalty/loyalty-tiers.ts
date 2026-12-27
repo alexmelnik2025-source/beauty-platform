@@ -1,6 +1,5 @@
 import type { LoyaltyTier, LoyaltyTierBasis, Prisma } from '../generated/prisma/client';
-
-const DAY_MS = 86_400_000;
+import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
 
 export interface TierStatus {
   basis: LoyaltyTierBasis;
@@ -27,9 +26,16 @@ export function tierFor(
   };
 }
 
+/** Keep the inclusive cutoff at the same local time, even across a clock change. */
+function periodStart(now: Date, days: number, timezone: string): Date {
+  const { date, minute } = instantToLocal(now.getTime(), timezone);
+  const start = zonedToInstant(addDays(date, -days), minute, timezone);
+  return new Date(start + now.getUTCSeconds() * 1000 + now.getUTCMilliseconds());
+}
+
 /**
  * A client's tier in the salon (task 10e): paid, "came" visits over the last periodDays — or
- * what they paid for them after coupons. null when the salon has no tiers.
+ * what they paid for them after coupons. No tier for an erased card, even at threshold zero.
  */
 export async function tierStatus(
   db: Prisma.TransactionClient,
@@ -43,13 +49,24 @@ export async function tierStatus(
   now = new Date(),
 ): Promise<TierStatus | null> {
   if (program.tiers.length === 0) return null;
+  const zones = await db.location.findMany({
+    where: {
+      organizationId: program.organizationId,
+      organization: { customers: { some: { id: customerId, anonymizedAt: null } } },
+    },
+    select: { timezone: true },
+    distinct: ['timezone'],
+  });
+  if (!zones.length) return null;
   const visits = await db.appointment.aggregate({
     where: {
       customerId,
       status: 'completed',
       paidAt: { not: null },
-      startAt: { gte: new Date(now.getTime() - program.tierPeriodDays * DAY_MS) },
-      location: { organizationId: program.organizationId },
+      OR: zones.map(({ timezone }) => ({
+        location: { organizationId: program.organizationId, timezone },
+        startAt: { gte: periodStart(now, program.tierPeriodDays, timezone) },
+      })),
     },
     _count: { _all: true },
     _sum: { priceGrosze: true, discountGrosze: true },

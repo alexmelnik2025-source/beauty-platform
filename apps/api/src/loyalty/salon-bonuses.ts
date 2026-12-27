@@ -1,4 +1,5 @@
 import type { LoyaltyProgram, Prisma } from '../generated/prisma/client';
+import { addDays, localToday, zonedToInstant } from '../scheduling/time';
 
 export const cashbackDefaults = {
   cashbackPercent: 5,
@@ -18,6 +19,12 @@ export function bonusExpiry(months: number | null, earned = new Date()): Date | 
   end.setUTCMonth(end.getUTCMonth() + months + 1, 0);
   end.setUTCDate(Math.min(earned.getUTCDate(), end.getUTCDate()));
   return end;
+}
+
+/** The last valid date is the issue date plus N days. Expiry is exclusive. */
+export function couponExpiry(days: number, zone: string, issuedAt: number): Date {
+  const lastDay = addDays(localToday(issuedAt, zone), days);
+  return new Date(zonedToInstant(lastDay, 1440, zone));
 }
 
 export type BonusVisit = {

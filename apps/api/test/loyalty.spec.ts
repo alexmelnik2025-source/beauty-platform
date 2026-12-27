@@ -350,6 +350,44 @@ describe('earning for paid visits', () => {
     expect(await ctx.prisma.loyaltyTransaction.count({ where: { type: 'earn' } })).toBe(2);
   });
 
+  it('records a late payment without opening a bonus account for an erased client', async () => {
+    await saveProgram(POINTS);
+    const visit = await completedVisit();
+    const card = await ctx.prisma.customer.findUniqueOrThrow({ where: { id: visit.customerId } });
+    await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/customers/${card.id}/anonymize`)
+      .set(owner.auth)
+      .send({ version: card.version })
+      .expect(200);
+
+    const paid = await pay(visit, visit.version).expect(200);
+    expect(paid.body.paidAt).not.toBeNull();
+    expect(paid.body.history.at(-1)).toMatchObject({ type: 'paid', data: { loyaltyEarned: 0 } });
+    expect(await ctx.prisma.loyaltyAccount.count({ where: { customerId: card.id } })).toBe(0);
+  });
+
+  it('keeps cashback consistent when a payment and its refund race', async () => {
+    await saveProgram(POINTS);
+    const visit = await completedVisit();
+    const [, refund] = await Promise.all([
+      pay(visit, visit.version).expect(200),
+      pay(visit, visit.version + 1, false),
+    ]);
+    // The refund either saw the new version or arrived before the payment committed.
+    if (refund.status !== 200) {
+      expect(refund.status).toBe(409);
+      expectError(refund.body, 'VERSION_CONFLICT');
+    }
+    const reversed = refund.status === 200;
+    const saved = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } });
+    expect(saved.paidAt === null).toBe(reversed);
+    const card = (await account(visit.customerId)).body;
+    expect(card.balance).toBe(reversed ? 0 : 4);
+    expect(card.lifetimeEarned).toBe(card.balance);
+    expect(card.transactions).toHaveLength(reversed ? 2 : 1);
+  });
+
   it('only completed visits; "did not come" afterwards takes the points back', async () => {
     await saveProgram(STAMPS);
     const day = addDays(localToday(Date.now(), TZ), 2);
@@ -730,9 +768,8 @@ describe('exchanging for rewards', () => {
       cancelledAt: null,
     });
     expect(coupon.body.code).toMatch(/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
-    const days = (Date.parse(coupon.body.expiresAt) - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(29);
-    expect(days).toBeLessThan(31);
+    const issued = localToday(Date.parse(coupon.body.createdAt), TZ);
+    expect(Date.parse(coupon.body.expiresAt)).toBe(zonedToInstant(addDays(issued, 31), 0, TZ));
 
     // 10 points left: not enough for a second one.
     expectError((await redeem(customerId, r.body.id).expect(409)).body, 'LOYALTY_NOT_ENOUGH');
@@ -837,6 +874,37 @@ describe('exchanging for rewards', () => {
     const acc = await account(customerId);
     expect(acc.body.balance).toBe(20);
     expect(acc.body.coupons).toHaveLength(1);
+  });
+
+  it('allows exactly three of twenty simultaneous exchanges and reconciles every debit', async () => {
+    await saveProgram(POINTS);
+    const customerId = await client();
+    await adjust(customerId, 90).expect(201);
+    const offer = await reward({
+      name: 'R',
+      kind: 'discount_percent',
+      discountPercent: 10,
+      cost: 30,
+    }).expect(201);
+
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () => redeem(customerId, offer.body.id)),
+    );
+    expect(results.filter((r) => r.status === 201)).toHaveLength(3);
+    for (const result of results.filter((r) => r.status !== 201)) {
+      expect(result.status).toBe(409);
+      expectError(result.body, 'LOYALTY_NOT_ENOUGH');
+    }
+    const row = await ctx.prisma.loyaltyAccount.findFirstOrThrow({
+      where: { customerId },
+      include: { transactions: true, coupons: true },
+    });
+    expect(row.coupons).toHaveLength(3);
+    expect(row.balance).toBe(0);
+    expect(row.transactions.reduce((sum, entry) => sum + entry.points, 0)).toBe(row.balance);
+    expect(row.transactions.map((entry) => entry.balanceAfter).sort((a, b) => a - b)).toEqual([
+      0, 3000, 6000, 9000,
+    ]);
   });
 
   it('cancelling an unused coupon gives the points back, once', async () => {
@@ -1220,6 +1288,50 @@ describe('paying with this salon’s bonuses', () => {
       .send({ version: visit.version, paid: true, method: 'card', bonusGrosze: 1200 })
       .expect(200);
     expect((await account(first.customerId)).body.balance).toBe(34.4);
+  });
+
+  it('expires credit exactly once when a payment races the hourly job at the deadline', async () => {
+    await saveProgram({ enabled: true, cashbackPercent: 0, minimumBalanceGrosze: 0 });
+    const visit = await completedVisit();
+    const deadline = new Date(Date.now() + 60_000);
+    const program = await ctx.prisma.loyaltyProgram.findUniqueOrThrow({
+      where: { organizationId: orgId },
+    });
+    await ctx.prisma.loyaltyAccount.create({
+      data: {
+        programId: program.id,
+        customerId: visit.customerId,
+        balance: 500,
+        transactions: {
+          create: {
+            type: 'adjust',
+            points: 500,
+            balanceAfter: 500,
+            dedupeKey: 'expiring',
+            expiresAt: deadline,
+          },
+        },
+      },
+    });
+    await adjust(visit.customerId, 3).expect(201);
+    vi.setSystemTime(deadline);
+    try {
+      await Promise.all([
+        ctx.app.get(LoyaltyExpiryService).run(deadline),
+        bonusPay(visit, 300).expect(200),
+      ]);
+      const card = (await account(visit.customerId)).body;
+      expect(card.balance).toBe(0);
+      expect(card.transactions).toHaveLength(4);
+      expect(card.transactions).toContainEqual(
+        expect.objectContaining({ type: 'expire', points: -5 }),
+      );
+      expect(card.transactions).toContainEqual(
+        expect.objectContaining({ type: 'redeem', points: -3 }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('excludes expired credit from a quote before the next hourly job', async () => {

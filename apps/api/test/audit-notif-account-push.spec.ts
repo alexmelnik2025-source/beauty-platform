@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APP_CONFIG } from '../src/config/config';
 import { PushGoneError } from '../src/push/push.sender';
 import { MAX_PARALLEL, PushService } from '../src/push/push.service';
+import * as access from '../src/staff-alerts/alert-membership';
 import {
   createOrgWithLocation,
   createTestApp,
@@ -166,6 +168,105 @@ describe('N-PUSH staff web push edge cases', () => {
     }
   });
 
+  const secondServer = () => new PushService(ctx.prisma, ctx.push, ctx.app.get(APP_CONFIG));
+
+  async function queueBooking() {
+    await subscribe(salon.kasia.auth, 'https://fcm.googleapis.com/fcm/send/phone');
+    await bookOnline(ctx, salon, at(dayAhead(4), 10));
+    return ctx.prisma.notification.findFirstOrThrow({ where: { userId: salon.kasia.userId } });
+  }
+
+  const expireLease = (id: string) =>
+    ctx.prisma.notification.update({ where: { id }, data: { pushLockedUntil: new Date(0) } });
+
+  it('E001: parallel servers claim once and commit the attempt before sending', async () => {
+    const { id } = await queueBooking();
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => (release = resolve));
+    const send = ctx.push.send.bind(ctx.push);
+    const spy = vi.spyOn(ctx.push, 'send').mockImplementation(async (...args) => {
+      await pending;
+      await send(...args);
+    });
+    const cycles = [deliverPush(ctx), secondServer().deliver()];
+    try {
+      await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+      // A separate connection must see the attempt and be able to lock the row immediately.
+      const rows = await ctx.prisma.$queryRaw`
+        SELECT push_attempts, push_locked_until > now() AS leased FROM notification
+        WHERE id = ${id}::uuid FOR UPDATE NOWAIT`;
+      expect(rows).toEqual([{ push_attempts: 1, leased: true }]);
+      expect(await Promise.race(cycles)).toBe(0);
+    } finally {
+      release();
+      await Promise.all(cycles);
+      spy.mockRestore();
+    }
+    expect(ctx.push.sent).toHaveLength(1);
+  });
+
+  it('E001: a server delayed during the access check skips a push already sent by its replacement', async () => {
+    const { id } = await queueBooking();
+    const check = access.mayStillBeTold;
+    const spy = vi.spyOn(access, 'mayStillBeTold').mockImplementationOnce(async (...args) => {
+      const allowed = await check(...args);
+      await expireLease(id);
+      await secondServer().deliver();
+      return allowed;
+    });
+    try {
+      await deliverPush(ctx);
+      expect(ctx.push.sent).toHaveLength(1);
+      expect(await ctx.prisma.notification.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        pushAttempts: 2,
+        pushedAt: expect.any(Date),
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('E001: a late failure cannot release the next server’s lease', async () => {
+    const { id } = await queueBooking();
+    let fail!: () => void;
+    let finish!: () => void;
+    const first = new Promise<void>((resolve) => (fail = resolve));
+    const retry = new Promise<void>((resolve) => (finish = resolve));
+    const send = ctx.push.send.bind(ctx.push);
+    const spy = vi
+      .spyOn(ctx.push, 'send')
+      .mockImplementationOnce(async () => {
+        await first;
+        throw new Error('delayed failure');
+      })
+      .mockImplementationOnce(async (...args) => {
+        await retry;
+        await send(...args);
+      });
+    const original = deliverPush(ctx);
+    let replacement: Promise<number> | undefined;
+    try {
+      await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+      await expireLease(id);
+      replacement = secondServer().deliver();
+      await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+      fail();
+      await original;
+      expect(await deliverPush(ctx)).toBe(0);
+    } finally {
+      fail();
+      finish();
+      await Promise.all([original, replacement]);
+      spy.mockRestore();
+    }
+    expect(ctx.push.sent).toHaveLength(1);
+    expect(await ctx.prisma.notification.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      pushAttempts: 2,
+      pushLockedUntil: null,
+      pushedAt: expect.any(Date),
+    });
+  });
+
   it('C45: two workers cannot send the same pending notification', async () => {
     await subscribe(salon.kasia.auth, 'https://fcm.googleapis.com/fcm/send/phone');
     await bookOnline(ctx, salon, at(dayAhead(4), 10));
@@ -324,13 +425,14 @@ describe('N-PUSH staff web push edge cases', () => {
       expect(ctx.push.sent.map((m) => m.endpoint)).toEqual([laptop, phone]);
       answer();
       await crashed;
+      expect((await row()).pushDeliveredTo).toHaveLength(2);
     } finally {
       answer();
       spy.mockRestore();
     }
   });
 
-  it('N-PUSH-02: a device failing for a while is retried at most 3 times; a "gone" device is forgotten; a notification older than 1 hour is not pushed', async () => {
+  it('N-PUSH-02: a device failing for a while gets at most 5 attempts; a "gone" device is forgotten; a notification older than 1 hour is not pushed', async () => {
     const good = 'https://fcm.googleapis.com/fcm/send/good';
     const flaky = 'https://fcm.googleapis.com/fcm/send/flaky';
     const gone = 'https://fcm.googleapis.com/fcm/send/gone';
@@ -338,13 +440,14 @@ describe('N-PUSH staff web push edge cases', () => {
     ctx.push.failing.add(flaky);
     ctx.push.gone.add(gone);
     await bookOnline(ctx, salon, at(dayAhead(4), 10));
-    for (let i = 0; i < 5; i += 1) await deliverPush(ctx);
+    for (let i = 0; i < 5; i += 1) expect(await deliverPush(ctx)).toBe(1);
+    expect(await deliverPush(ctx)).toBe(0);
     // The good device got it once (not again on the retries of the flaky one).
     expect(ctx.push.sent.filter((p) => p.endpoint === good)).toHaveLength(1);
     const row = await ctx.prisma.notification.findFirstOrThrow({
       where: { userId: salon.kasia.userId },
     });
-    expect(row.pushAttempts).toBe(3);
+    expect(row.pushAttempts).toBe(5);
     expect(row.pushedAt).toBeNull();
     expect(await ctx.prisma.pushSubscription.count({ where: { endpoint: gone } })).toBe(0);
 
@@ -364,6 +467,16 @@ describe('N-PUSH staff web push edge cases', () => {
     });
     await deliverPush(ctx);
     expect(ctx.push.sent).toEqual([]);
+  });
+
+  it('E001: a queued push stays untouched after the specialist leaves for another salon', async () => {
+    const { userId } = salon.kasia;
+    const row = await queueBooking();
+    await ctx.prisma.membership.deleteMany({ where: { userId, organizationId: salon.orgId } });
+    await createOrgWithLocation(ctx, salon.kasia, 'Other salon');
+    expect(await deliverPush(ctx)).toBe(0);
+    expect(ctx.push.sent).toEqual([]);
+    expect(await ctx.prisma.notification.findUniqueOrThrow({ where: { id: row.id } })).toEqual(row);
   });
 
   it('N-PUSH-03: a specialist removed from the salon gets no push and no feed for it', async () => {
