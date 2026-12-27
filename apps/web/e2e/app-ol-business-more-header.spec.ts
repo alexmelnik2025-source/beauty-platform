@@ -23,8 +23,15 @@ for (const width of [320, 390]) {
         await page.goto(preview());
         await page.getByRole('tab', { name: pl.navigation.more }).click();
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-        await expectAuditTextFits(page.getByRole('heading', { name: 'Studio DR', exact: true }));
-        await expectAuditTextFits(page.getByText(pl.salons.role[role], { exact: true }));
+        await expectAuditTextFits(
+          page.getByRole('heading', { name: role === 'staff' ? 'Anna' : 'Studio DR', exact: true }),
+        );
+        // A specialist sees their own name first and the salon next to their role.
+        await expectAuditTextFits(
+          page.getByText(pl.salons.role[role] + (role === 'staff' ? ' · Studio DR' : ''), {
+            exact: true,
+          }),
+        );
         const button = (name: string) => page.getByRole('button', { name, exact: true });
         for (const label of [
           pl.navigation.calendar,

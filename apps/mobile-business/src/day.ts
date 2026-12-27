@@ -71,6 +71,24 @@ export function dayLabel(date: string, locale: DayLocale): string {
   return text.charAt(0).toLocaleUpperCase(INTL_LOCALE[locale]) + text.slice(1);
 }
 
+/** "20 декабря", with the year when it is not this one. */
+export function shortDay(
+  iso: string,
+  timeZone: string,
+  locale: DayLocale,
+  now: Date | number = Date.now(),
+): string {
+  const year = (at: Date | number) =>
+    new Intl.DateTimeFormat('en', { timeZone, year: 'numeric' }).format(at);
+  const at = new Date(iso);
+  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    timeZone,
+    day: 'numeric',
+    month: 'long',
+    ...(year(at) === year(now) ? {} : { year: 'numeric' }),
+  }).format(at);
+}
+
 /** A numeric date for the narrow calendar toolbar. */
 export function calendarDate(date: string, locale: DayLocale): string {
   return new Intl.DateTimeFormat(INTL_LOCALE[locale], {

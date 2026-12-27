@@ -1,6 +1,7 @@
 import { OfflineBanner } from '../OfflineBanner';
 import {
   memo,
+  type ReactNode,
   useContext,
   useSyncExternalStore,
   useCallback,
@@ -32,9 +33,18 @@ import {
   type ShareTools,
   type TextShareTools,
 } from '../share';
-import { BusinessNetworkContext, Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import {
+  BusinessNetworkContext,
+  Button,
+  Card,
+  colors,
+  ErrorText,
+  Heading,
+  LoadingCards,
+  Pressable,
+} from '../ui';
 import { bookingLinkLabels, shareFeedback } from './bookingLinkLabels';
-import { SalonReadCache } from './HistoryScreen';
+import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 import { menuLocationCache } from './ClientsNowCard';
 import { locationCache } from './MessagesScreen';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
@@ -479,6 +489,133 @@ function BookingLinks(props: Props) {
   );
 }
 
+/**
+ * «Моя ссылка для записи»: the specialist's own link and QR code. It is the link of "Kod QR
+ * specjalisty", so the booking page offers this specialist first and the salon counts its visits.
+ */
+export function MyLinkScreen({
+  api,
+  t,
+  salon,
+  staff,
+  onBack,
+}: Props & { staff: StaffList[number] }) {
+  const s = t.mySpace;
+  const [location, setLocation] = useState<Location | null>(null);
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const [attempt, retry] = useState(0);
+  const [pending, setPending] = useState(false);
+  const [feedback, setFeedback] = useState<{ copy: boolean; result: ShareResult } | null>(null);
+  const busy = useRef(false);
+  const { orgId, locationId } = salon;
+  useEffect(() => {
+    const scope = new AbortController();
+    setFailure(null);
+    // Always fresh: online booking may have been turned off since the menu was opened.
+    withNetworkTimeout(api.location(orgId, locationId), scope.signal).then(
+      (value) => !scope.signal.aborted && setLocation(value),
+      (cause: unknown) => !scope.signal.aborted && setFailure({ cause }),
+    );
+    return () => scope.abort();
+  }, [api, orgId, locationId, attempt]);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [onBack]);
+
+  const bookable = staff.active && location?.onlineBookingEnabled;
+  const url = (bookable && bookingLinks(WEB_URL, location)?.staffQr(staff.id)) || null;
+  async function run(copy: boolean, action: (url: string) => Promise<ShareResult>) {
+    if (!url || busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setFeedback(null);
+    try {
+      setFeedback({ copy, result: await action(url) });
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+  const send = (link: string) =>
+    shareLink(
+      {
+        message: fill(t.bookingLink.staffQrMessage, {
+          name: staff.displayName,
+          salon: location!.name,
+          url: link,
+        }),
+        url: link,
+        title: staff.displayName,
+      },
+      shareTools(),
+    );
+  const copy = async (link: string): Promise<ShareResult> => {
+    try {
+      if (Platform.OS === 'web') await navigator.clipboard.writeText(link);
+      else Clipboard.setString(link);
+      return 'copied';
+    } catch {
+      return 'failed';
+    }
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.screen}>
+      <View style={styles.start}>
+        <Button kind="link" label={`‹ ${t.navigation.more}`} onPress={onBack} />
+      </View>
+      <Heading>{s.linkTitle}</Heading>
+      {failure ? (
+        <>
+          <ActionError message={errorText(failure.cause, t) || t.error.network} t={t} />
+          <Button kind="secondary" label={t.retry} onPress={() => retry((n) => n + 1)} />
+        </>
+      ) : !location ? (
+        <LoadingCards label={t.loading} />
+      ) : !url ? (
+        <Text role="status" style={styles.note}>
+          {staff.active ? s.off : s.inactive}
+        </Text>
+      ) : (
+        <>
+          <Text style={styles.muted}>{s.linkLead}</Text>
+          <Card>
+            <QrCode
+              link={url}
+              label={fill(t.bookingLink.staffQrAlt, { name: staff.displayName })}
+              testID="my-qr"
+            >
+              <Text style={styles.qrName}>{staff.displayName}</Text>
+              <Text style={[styles.muted, styles.qrCaption]}>{location.name}</Text>
+              <Text selectable testID="my-link" style={[styles.smallLink, styles.qrCaption]}>
+                {url}
+              </Text>
+            </QrCode>
+          </Card>
+          <Button label={s.send} disabled={pending} onPress={() => void run(false, send)} />
+          <Button
+            kind="secondary"
+            label={s.copy}
+            disabled={pending}
+            onPress={() => void run(true, copy)}
+          />
+          <ShareFeedback
+            t={t}
+            result={feedback?.result ?? null}
+            copied={t.bookingLink.copied}
+            failed={feedback?.copy ? s.copyFailed : t.bookingLink.failed}
+          />
+          <Text style={styles.note}>{s.hint}</Text>
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
 function ShareFeedback({
   t,
   result,
@@ -533,14 +670,13 @@ const MODULE = 7;
 const QUIET = 4;
 
 /** The QR code drawn with plain Views — one per horizontal run of dark modules. */
-const SalonQr = memo(function SalonQr(props: {
+const QrCode = memo(function QrCode(props: {
   link: string;
-  name: string;
-  staffName?: string;
-  t: Dictionary;
+  label: string;
+  testID: string;
+  children?: ReactNode;
 }) {
-  const { link, name, staffName, t } = props;
-  const b = t.bookingLink;
+  const { link, label, testID, children } = props;
   const qr = useMemo(() => encodeQr(link), [link]);
   const [availableWidth, setAvailableWidth] = useState(0);
   const modulesPerSide = qr.size + QUIET * 2;
@@ -565,26 +701,45 @@ const SalonQr = memo(function SalonQr(props: {
       )),
     [moduleSize, qr],
   );
-  const code = (
+  return (
     <View
       style={styles.qrCard}
       onLayout={(event) => setAvailableWidth(event.nativeEvent.layout.width)}
     >
       <View
         role="img"
-        accessibilityLabel={staffName ? fill(b.staffQrAlt, { name: staffName }) : b.qrAlt}
-        testID={staffName ? 'staff-qr' : 'salon-qr'}
+        accessibilityLabel={label}
+        testID={testID}
         style={[styles.qr, { width: side, height: side }]}
       >
         {modules}
       </View>
+      {children}
+    </View>
+  );
+});
+
+const SalonQr = memo(function SalonQr(props: {
+  link: string;
+  name: string;
+  staffName?: string;
+  t: Dictionary;
+}) {
+  const { link, name, staffName, t } = props;
+  const b = t.bookingLink;
+  const code = (
+    <QrCode
+      link={link}
+      label={staffName ? fill(b.staffQrAlt, { name: staffName }) : b.qrAlt}
+      testID={staffName ? 'staff-qr' : 'salon-qr'}
+    >
       <Text style={styles.qrName}>{name}</Text>
       {staffName ? <Text style={styles.qrName}>{staffName}</Text> : null}
       <Text style={styles.qrScan}>{b.qrScan}</Text>
       <Text selectable style={[styles.muted, styles.qrCaption]}>
         {staffName ? link : link.replace(/^https?:\/\//, '').replace(/\?.*$/, '')}
       </Text>
-    </View>
+    </QrCode>
   );
   // A specialist's code sits inside the "Kod QR specjalisty" card.
   if (staffName) return code;
@@ -627,6 +782,17 @@ const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },
   link: { fontSize: 16, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
+  start: { flexDirection: 'row' },
+  smallLink: { marginTop: 6, fontSize: 13, color: colors.muted },
+  note: {
+    padding: 16,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: colors.soft,
+    color: colors.ink,
+    fontSize: 15,
+    lineHeight: 21,
+  },
   warn: { color: colors.accent, fontSize: 15, fontWeight: '600' },
   info: { color: colors.success, fontSize: 15 },
   shareError: { color: colors.danger, fontSize: 15 },
