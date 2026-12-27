@@ -78,6 +78,14 @@ describe('the typed amount', () => {
 });
 
 describe('the wallet', () => {
+  it('distinguishes orders for the same amount at one salon by their spoken numbers', () => {
+    const html = wallet([], [order, { ...order, id: 'o2', number: 1234 }]);
+    for (const digits of ['4 8 2 1', '1 2 3 4'])
+      expect(html).toMatch(
+        new RegExp('aria-label="[^"]*Studio[^"]*' + w.number + ' ' + digits + '"'),
+      );
+  });
+
   it('shows a waiting order without any code, and the way to buy', () => {
     const html = wallet([], [order]);
     for (const text of ['Studio', '200 zł', w.waiting, w.waitingHint, w.buy])
