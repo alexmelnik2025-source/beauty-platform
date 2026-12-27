@@ -18,6 +18,7 @@ import {
 } from 'react';
 import {
   AccessibilityInfo,
+  BackHandler,
   FlatList,
   Platform,
   RefreshControl,
@@ -32,6 +33,7 @@ import {
   type ClientLoyaltyCard,
   type ClientPerson,
   type ClientVisitSummary,
+  type ClientVoucher,
   type ClientWaitlistEntry,
   type FavoriteSalon,
   type Locale,
@@ -44,19 +46,22 @@ import { formatDay, formatPrice, LOCALE_TAGS, salonsOf, visitSummaryLines } from
 import { recentSpecialists } from '../favorite';
 import { fill, type Dictionary } from '../i18n';
 import { ProfileIcon } from './profile/ProfileIcon';
-import { profileWords } from './profile/words';
 import { ProfileSettings } from './ProfileSettings';
 import { trackingLink, visitProductLists } from '../shop';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } from '../ui';
 import { BonusesView } from './BonusesView';
+import { VouchersView } from './VouchersView';
+import { WalletTabs } from './WalletTabs';
+import { walletWords } from './walletWords';
+import { profileWords } from './profile/words';
 import { FavoritesView, registerFavoriteSession, removeEntry } from './FavoritesView';
 import { VisitScreen, visitLabels } from './VisitScreen';
 import { WaitlistOfferCard, type OfferResult } from './WaitlistOfferCard';
 import { waitlistOfferWords } from './waitlistOfferWords';
 import { windowLabel } from '../waitlistOffer';
 
-type Tab = Scope | 'orders' | 'bonuses' | 'favorites';
+type Tab = Scope | 'orders' | 'bonuses' | 'vouchers' | 'favorites';
 
 const visitTabs: readonly Tab[] = ['upcoming', 'past', 'orders'];
 const profileTabs: readonly Tab[] = ['bonuses', 'favorites'];
@@ -71,6 +76,7 @@ type TabData =
   | { tab: 'past'; items: ClientAppointment[]; summary: ClientVisitSummary }
   | { tab: 'orders'; items: ShippingOrder[] }
   | { tab: 'bonuses'; items: ClientLoyaltyCard[] }
+  | { tab: 'vouchers'; items: ClientVoucher[] }
   | { tab: 'favorites'; items: FavoriteSalon[] };
 
 type Removal = { tab: 'upcoming' | 'favorites'; id: string };
@@ -144,6 +150,7 @@ async function loadTab(
 ): Promise<TabData> {
   if (tab === 'orders') return { tab, items: (await api.shippingOrders()).orders };
   if (tab === 'bonuses') return { tab, items: (await api.loyalty()).items };
+  if (tab === 'vouchers') return { tab, items: (await api.vouchers()).items };
   if (tab === 'favorites') return { tab, items: (await api.favorites()).items };
   if (tab === 'past') {
     const [visits, summary] = await Promise.all([past(), api.visitSummary()]);
@@ -235,7 +242,7 @@ export function WaitlistLeaveAction({
 
 /**
  * "My visits": upcoming and past visits in every salon, found by the client's email, and
- * "My bonuses" — the loyalty cards of those salons — and the client's favourite salons.
+ * "Wallet" — the bonuses of those salons and the gift vouchers — and the favourite salons.
  */
 export const VisitsScreen = memo(function VisitsScreen(props: {
   api: ClientApi;
@@ -416,6 +423,35 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     return () => clearTimeout(timer);
   }, [visible, open, loading, panel, load]);
 
+  // The wallet is a page of its own inside the profile, with a way back.
+  const wallet = profile && !profileOverview && (tab === 'bonuses' || tab === 'vouchers') && tab;
+  const closeWallet = useCallback(() => {
+    setProfileOverview(true);
+    setTab('bonuses');
+    setError(null);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, []);
+  useEffect(() => {
+    if (!wallet || !visible || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeWallet();
+      return true;
+    });
+    return () => sub.remove();
+  }, [wallet, visible, closeWallet]);
+  const voucherAdded = useCallback((voucher: ClientVoucher) => {
+    // An answer still on its way was read before the voucher was added.
+    latestLoad.current++;
+    setLoading(false);
+    reading.current.delete('vouchers');
+    cache.current.delete('vouchers');
+    setData((current) =>
+      current?.tab === 'vouchers'
+        ? { ...current, items: [voucher, ...current.items.filter((v) => v.id !== voucher.id)] }
+        : current,
+    );
+  }, []);
+
   function selectTab(next: Tab) {
     if (tab === next && !profileOverview) return;
     setProfileOverview(false);
@@ -424,6 +460,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     setVisitLimit(visitsPerPage);
     setError(null);
     setTab(next);
+    if (profileOverview && next === 'bonuses') scroll.current?.scrollTo({ y: 0, animated: false });
   }
 
   const tabs = profile ? profileTabs : visitTabs;
@@ -507,17 +544,28 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       }}
     />
   );
-  const heading = (
+  const heading = wallet ? (
+    <>
+      <View style={{ alignItems: 'flex-start', marginLeft: -8, marginBottom: -12 }}>
+        <Button
+          kind="link"
+          label={`‹ ${t.visits.profile}`}
+          a11yLabel={t.visits.profile}
+          onPress={closeWallet}
+        />
+      </View>
+      <Heading>{t.bonuses.tab}</Heading>
+      <WalletTabs locale={locale} label={t.bonuses.tab} selected={wallet} onSelect={selectTab} />
+    </>
+  ) : (
     <>
       <View style={profile ? styles.profileHeader : styles.header}>
         <Heading>
           {profileOverview
             ? t.visits.profile
-            : tab === 'bonuses'
-              ? t.bonuses.tab
-              : tab === 'favorites'
-                ? t.favorites.tab
-                : t.visits.title}
+            : tab === 'favorites'
+              ? t.favorites.tab
+              : t.visits.title}
         </Heading>
         {profile ? (
           <ProfileCard api={api} email={props.person.email} onSessionEnded={onSessionEnded} />
@@ -540,6 +588,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             past: visitCopy[locale].pastTab,
             orders: visitCopy[locale].ordersTab,
             bonuses: t.bonuses.tab,
+            vouchers: t.bonuses.tab,
             favorites: t.favorites.tab,
           }[s];
           const tile = s === 'bonuses' || s === 'favorites';
@@ -562,7 +611,11 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                 <>
                   <ProfileIcon name={s} />
                   <Text style={styles.tileTitle}>{label}</Text>
-                  <Text style={styles.subtitle}>{profileWords[locale][s]}</Text>
+                  <Text style={styles.subtitle}>
+                    {s === 'bonuses'
+                      ? walletWords[locale].subtitle
+                      : profileWords[locale].favorites}
+                  </Text>
                 </>
               ) : (
                 <Text style={[styles.tabText, large && wrapText, selected && styles.tabTextActive]}>
@@ -598,6 +651,16 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           items={panel.items}
           onBook={props.onBook}
           birthday={{ api, person: props.person }}
+        />
+      ) : null}
+      {panel?.tab === 'vouchers' ? (
+        <VouchersView
+          api={api}
+          t={t}
+          locale={locale}
+          items={panel.items}
+          onAdded={voucherAdded}
+          onSessionEnded={onSessionEnded}
         />
       ) : null}
       {panel?.tab === 'favorites' ? (
@@ -822,7 +885,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             )}
         </View>
       ) : null}
-      {profile && (
+      {profile && !wallet && (
         <ProfileSettings
           api={api}
           t={t}

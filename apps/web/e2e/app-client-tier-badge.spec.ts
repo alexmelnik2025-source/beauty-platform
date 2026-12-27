@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
+import { bonusesTab } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 for (const width of [320, 390]) {
@@ -84,7 +85,7 @@ for (const width of [320, 390]) {
       await expect(badge).toHaveCSS('text-overflow', 'ellipsis');
       expect(await badge.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
       await row.click();
-      await expect(page.getByRole('tab', { name: pl.bonuses.tab, selected: true })).toBeVisible();
+      await expect(bonusesTab(page, 'pl')).toHaveAttribute('aria-selected', 'true');
       const region = page.getByRole('region', { name: salon.name });
       await expect(region.getByText(detail)).toBeVisible();
       for (const name of ['Other', 'Disabled']) {
