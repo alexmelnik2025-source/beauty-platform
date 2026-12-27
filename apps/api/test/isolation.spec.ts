@@ -258,6 +258,7 @@ function validBody(route: Route): object {
   if (p.endsWith('/notification-preview')) return { kind: 'days' };
   if (p.endsWith('/review-settings')) return { version: 0, enabled: true, requestHours: 2 };
   if (p.endsWith('/staff-alert-settings')) return { version: 0, morningSummary: false };
+  if (p.endsWith('/my-analysis/goal')) return { version: 0, amountGrosze: 800_000 };
   if (p.endsWith('/rebook-offer')) return {};
   if (p.endsWith('/till-check/card')) return { date: DATE, countedCardGrosze: 100 };
   if (p.endsWith('/reviews/:reviewId/reply')) return { text: 'Hacked' };

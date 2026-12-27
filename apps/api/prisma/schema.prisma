@@ -849,10 +849,26 @@ model StaffMember {
   portfolio    Photo[]                @relation("Portfolio")
   reviews      VisitReview[]
   photo        Photo?
+  monthlyGoal  StaffMonthlyGoal?
 
   @@unique([locationId, userId])
   @@index([locationId])
   @@map("staff_member")
+}
+
+/// «Мой анализ» (owner 26.12.2026): the monthly goal a specialist sets for themselves. It holds
+/// for every month until changed; null = removed (the row keeps the version). Not part of
+/// StaffMember, so the staff list never carries it.
+model StaffMonthlyGoal {
+  staffId      String   @id @map("staff_id") @db.Uuid
+  amountGrosze Int?     @map("amount_grosze")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  staff StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@map("staff_monthly_goal")
 }
 
 /// Photos for the booking page: the salon's gallery and one portrait per staff member.

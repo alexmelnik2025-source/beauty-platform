@@ -92,6 +92,7 @@ import { SetupCard } from './SetupCard';
 import { presetFromEntry, type NewVisitPreset } from '../waitlist';
 
 import { businessMenuAccess } from '../businessMenu';
+import { AnalysisScreen } from './AnalysisScreen';
 import { BusinessMenu, type MenuDestination } from './BusinessMenu';
 import { MenuDetail, type DetailPage } from './MenuDetail';
 
@@ -158,6 +159,7 @@ export function DayScreen(props: {
   const [refreshing, setRefreshing] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
   const [teamHoursOpen, setTeamHoursOpen] = useState(false);
   const [tab, setTab] = useState<MainTab>('calendar');
   const [detail, setDetail] = useState<DetailPage | null>(null);
@@ -782,6 +784,7 @@ export function DayScreen(props: {
         salon={salon}
         today={today}
         timeZone={props.timeZone}
+        team={staffList}
         onBack={() => setReportsOpen(false)}
         onOpenDay={(day) => {
           setDate(day);
@@ -819,6 +822,19 @@ export function DayScreen(props: {
         staffId={mineId}
         today={today}
         onBack={() => setScheduleOpen(false)}
+      />
+    );
+  }
+
+  if (analysisOpen && access.analysis) {
+    return (
+      <AnalysisScreen
+        api={api}
+        t={t}
+        locale={props.locale}
+        salon={salon}
+        back={t.navigation.more}
+        onBack={() => setAnalysisOpen(false)}
       />
     );
   }
@@ -1148,6 +1164,7 @@ export function DayScreen(props: {
     const destinations: Record<MenuDestination, () => void> = {
       team: () => setTeamOpen(true),
       schedule: () => setScheduleOpen(true),
+      analysis: () => setAnalysisOpen(true),
       services: () => setServicesOpen(true),
       link: () => setLinkOpen(true),
       guard: () => setGuardOpen(true),

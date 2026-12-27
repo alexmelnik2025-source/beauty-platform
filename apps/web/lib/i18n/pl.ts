@@ -1675,7 +1675,7 @@ export const pl = {
       editClientNotes: 'Edytuje notatki o kliencie',
       viewAllAppointments: 'Widzi wizyty innych specjalistów',
       manageAllAppointments: 'Zmienia wizyty innych specjalistów',
-      viewOwnEarnings: 'Widzi ceny i swoje wyniki',
+      viewOwnEarnings: 'Widzi ceny i „Moją analizę”',
       manageShop: 'Sklep: produkty, stany, dostawy',
       manageServices: 'Usługi i ceny',
       manageTeam: 'Zespół i grafik',

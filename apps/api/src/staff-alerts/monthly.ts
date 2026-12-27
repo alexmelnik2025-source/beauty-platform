@@ -74,6 +74,10 @@ function ownerView(organizationId: string): MembershipContext {
   };
 }
 
+/** Owners, managers and whoever sees «Raporty» may open any specialist's numbers. */
+export const seesEveryone = (m: MembershipContext) =>
+  m.role !== 'staff' || m.permissions.viewReports === true;
+
 export function summaryOf(report: SalonReport, month: string): MonthlySummary {
   return {
     month,
@@ -130,10 +134,33 @@ export class MonthlyReports {
   ) {}
 
   salonReport(organizationId: string, locationId: string, month: string): Promise<SalonReport> {
+    return this.periodReport(organizationId, locationId, monthRange(month));
+  }
+
+  /** The same numbers for a part of a month; the caller shows a specialist only their own row. */
+  periodReport(
+    organizationId: string,
+    locationId: string,
+    period: { from: string; to: string },
+  ): Promise<SalonReport> {
     return this.reports.get(ownerView(organizationId), '', locationId, {
-      ...monthRange(month),
+      ...period,
       granularity: 'day',
     });
+  }
+
+  /**
+   * Whose numbers to show: one's own, or with `staffId` another specialist's of the location for
+   * whoever sees all of them.
+   */
+  async staffFor(m: MembershipContext, userId: string, locationId: string, staffId?: string) {
+    if (staffId && !z.uuid().safeParse(staffId).success) throw notFound('Staff member');
+    const staff = staffId
+      ? await this.prisma.staffMember.findFirst({ where: { id: staffId, locationId } })
+      : await this.prisma.staffMember.findFirst({ where: { userId, locationId } });
+    if (!staff) throw notFound('Staff member');
+    if (!seesEveryone(m) && staff.userId !== userId) throw forbidden();
+    return staff;
   }
 
   /**
@@ -151,13 +178,7 @@ export class MonthlyReports {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
       throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_FAILED', 'month: YYYY-MM');
     }
-    const seesAll = m.role !== 'staff' || m.permissions.viewReports === true;
-    if (staffId && !z.uuid().safeParse(staffId).success) throw notFound('Staff member');
-    const staff = staffId
-      ? await this.prisma.staffMember.findFirst({ where: { id: staffId, locationId } })
-      : await this.prisma.staffMember.findFirst({ where: { userId, locationId } });
-    if (!staff) throw notFound('Staff member');
-    if (!seesAll && staff.userId !== userId) throw forbidden();
+    const staff = await this.staffFor(m, userId, locationId, staffId);
     const report = await this.salonReport(m.organizationId, locationId, month);
     return statementOf(report, month, staff.id, staff.displayName);
   }

@@ -1681,7 +1681,7 @@ export const ru: Dict = {
       editClientNotes: 'Редактирует заметки о клиенте',
       viewAllAppointments: 'Видит записи других мастеров',
       manageAllAppointments: 'Меняет записи других мастеров',
-      viewOwnEarnings: 'Видит цены и свои результаты',
+      viewOwnEarnings: 'Видит цены и «Мой анализ»',
       manageShop: 'Магазин: товары, остатки, поставки',
       manageServices: 'Услуги и цены',
       manageTeam: 'Команда и график',

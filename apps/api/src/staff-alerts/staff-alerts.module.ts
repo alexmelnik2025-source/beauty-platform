@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { ReportsModule } from '../reports/reports.module';
 import { MonthlyReports } from './monthly';
+import { MyAnalysisController } from './my-analysis.controller';
+import { MyAnalysisService } from './my-analysis.service';
 import { StatementController } from './statement.controller';
 import { TillCheckController } from './till-check.controller';
 import { TillCheckService } from './till-check.service';
@@ -18,6 +20,7 @@ import { StaffAlertsService } from './staff-alerts.service';
     StaffAlertsController,
     NoShowOfferController,
     StatementController,
+    MyAnalysisController,
     TillCheckController,
   ],
   providers: [
@@ -25,6 +28,7 @@ import { StaffAlertsService } from './staff-alerts.service';
     StaffAlertsJobs,
     NoShowOfferService,
     MonthlyReports,
+    MyAnalysisService,
     TillCheckService,
   ],
   exports: [StaffAlertsJobs],
