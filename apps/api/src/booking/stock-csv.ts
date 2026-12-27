@@ -108,6 +108,13 @@ const TEXTS: Record<CsvLocale, { header: Header; yes: string; no: string }> = {
   },
 };
 
+// Some spreadsheet imports also split on commas. Keep fragments such as ",=1+1,"
+// inside the text field without double-quoting cells already escaped by cell().
+function stockText(value: string): string {
+  const escaped = cell(value);
+  return escaped.includes(',') && !escaped.startsWith('"') ? `"${escaped}"` : escaped;
+}
+
 const count = (n: number | null): string => (n === null ? '' : String(n));
 
 /** Task 436: a sold product that has run low or out — the "Do zamówienia" column. */
@@ -120,14 +127,14 @@ export function stockCsv(lines: StockCsvLine[], locale: CsvLocale): string {
   for (const l of lines) {
     out.push(
       [
-        cell(l.name),
+        stockText(l.name),
         amount(l.priceGrosze, locale),
         l.active ? t.yes : t.no,
         count(l.stockQuantity),
         count(l.lowStockAt),
         toOrder(l) ? t.yes : t.no,
         l.purchasePriceGrosze === null ? '' : amount(l.purchasePriceGrosze, locale),
-        l.supplier === null ? '' : cell(l.supplier),
+        l.supplier === null ? '' : stockText(l.supplier),
         String(l.sold30Days),
         l.barcode === null ? '' : cell(l.barcode),
       ].join(';'),
