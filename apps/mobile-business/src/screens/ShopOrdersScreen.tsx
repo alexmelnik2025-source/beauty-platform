@@ -654,7 +654,8 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             <Button label={t.day.refresh} onPress={() => refresh((n) => n + 1)} />
           </>
         )}
-        {((!error && !data) || (reading && !visibleVisits.length && !visibleShipping.length)) && (
+        {((error === null && !data) ||
+          (reading && !visibleVisits.length && !visibleShipping.length)) && (
           <Text role="status">{t.loading}</Text>
         )}
         {!searching &&
