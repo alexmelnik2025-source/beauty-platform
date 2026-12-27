@@ -847,6 +847,7 @@ export const uk: Dictionary = {
     wholeDay: 'Увесь день',
   },
   blocks: {
+    targetUnavailable: 'Вибраний майстер більше недоступний.',
     noResults: 'Нічого не знайдено',
     reasonRequired: 'Укажіть причину блокування',
     title: 'Заблокований час',
