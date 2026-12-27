@@ -369,6 +369,7 @@ const mockedApps = [
   'tv-business-product-list',
   'vf9-now-line',
   'visit-network',
+  'voucher-topup',
   'visit-simple',
   'visit-not-sold',
   'visit-sale-sheet',

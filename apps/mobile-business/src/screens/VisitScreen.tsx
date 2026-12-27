@@ -33,6 +33,7 @@ import { addDays, dayTitle, timeIn, todayIn } from '../day';
 import { errorText } from '../errors';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
+import { voucherRefusal } from '../vouchers';
 import {
   cancelReason,
   createProblem,
@@ -118,9 +119,11 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const [photos, setPhotos] = useState<VisitPhotoList | null>(null);
   const [photoFailure, setPhotoFailure] = useState<{ cause: unknown } | null>(null);
   const [photoAttempt, setPhotoAttempt] = useState(0);
-  const [actionError, setActionError] = useState<{ action: VisitAction; message: string } | null>(
-    null,
-  );
+  const [actionError, setActionError] = useState<{
+    action: VisitAction;
+    message: string;
+    voucher?: boolean;
+  } | null>(null);
   const locked = useRef<PendingAction>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
   const busy = pendingAction !== null;
@@ -337,8 +340,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         setActionError({ action: name, message: t.checkout.changed });
       } else if (e instanceof ApiError && e.code === 'HAS_PRODUCT_SALES') {
         setActionError({ action: name, message: t.visit.soldFirst });
-      } else if (name === 'settle' && e instanceof ApiError && e.code === 'VOUCHER_BALANCE') {
-        setActionError({ action: name, message: t.checkout.invalidVoucher });
+      } else if (name === 'settle' && voucherRefusal(e, t)) {
+        setActionError({ action: name, message: voucherRefusal(e, t), voucher: true });
       } else if (name === 'settle' && e instanceof ApiError && e.code === 'LOYALTY_NOT_ENOUGH') {
         setActionError({ action: name, message: bonusErrorText(e, t) ?? errorText(e, t) });
         await loadDetail(signal);
@@ -491,7 +494,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         onVouchers={setVoucherTotal}
         onCame={() => void setStatus('completed')}
         busy={busy}
-        error={checkoutError}
+        error={actionError?.voucher ? undefined : checkoutError}
+        refusedVoucher={actionError?.voucher ? checkoutError : undefined}
         onClose={() => {
           setCheckout(false);
           setActionError(null);

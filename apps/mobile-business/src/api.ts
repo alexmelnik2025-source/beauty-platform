@@ -96,6 +96,8 @@ export type BaseIntegration = components['schemas']['BaseIntegration'];
 export type BaseSyncRun = components['schemas']['BaseSyncRun'];
 /** Task 542: what was paid with gift vouchers for one visit. */
 export type VisitVoucherPayments = components['schemas']['VisitVoucherPayments'];
+/** What is left on the voucher typed while settling a visit. */
+export type VisitVoucherBalance = components['schemas']['VisitVoucherBalance'];
 export type LoyaltyTiers = components['schemas']['LoyaltyTiers'];
 export type LoyaltyBonusRules = components['schemas']['LoyaltyBonusRules'];
 /** Task 206: the salon's loyalty program, its rewards and operations. */
@@ -1705,12 +1707,29 @@ export class BusinessApi {
     /** Only for the staff; undefined leaves the note as it is. */
     paymentNote?: string | null,
   ) {
-    return this.authed<AppointmentDetail>('POST', appointmentPath(org, loc, id) + '/payment', {
-      version,
-      paid: true,
-      checkout,
-      ...(paymentNote !== undefined && { paymentNote }),
+    return this.withSession(() => {
+      const init = this.requestInit(
+        'POST',
+        { version, paid: true, checkout, ...(paymentNote !== undefined && { paymentNote }) },
+        true,
+      );
+      // A visit read once is settled once: a repeated tap gets the first answer.
+      init.headers = { ...init.headers, 'Idempotency-Key': `checkout-${id}-${version}` };
+      return this.receive(
+        appointmentPath(org, loc, id) + '/payment',
+        init,
+        readJson<AppointmentDetail>,
+      );
     });
+  }
+
+  visitVoucherBalance(org: string, loc: string, id: string, code: string, signal?: AbortSignal) {
+    return this.authed<VisitVoucherBalance>(
+      'GET',
+      `${appointmentPath(org, loc, id)}/gift-voucher-balance/${enc(code)}`,
+      undefined,
+      signal,
+    );
   }
 
   /** Paid (earns loyalty stamps or points) or not paid (a refund takes them back). */
