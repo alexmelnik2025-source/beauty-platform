@@ -578,7 +578,11 @@ export function MyLinkScreen({
         <LoadingCards label={t.loading} />
       ) : !url ? (
         <Text role="status" style={styles.note}>
-          {staff.active ? s.off : s.inactive}
+          {!staff.active
+            ? s.inactive
+            : !location.onlineBookingEnabled
+              ? s.off
+              : fill(t.salon.missing, { list: t.bookingLink.title })}
         </Text>
       ) : (
         <>
