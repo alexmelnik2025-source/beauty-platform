@@ -8,6 +8,7 @@ import { sameText } from '../common/same-text';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
 import type { ClientExportResponse, ClientExportSalon } from './client-export.responses';
+import { ClientVouchersService } from './client-vouchers.service';
 import type { ClientAuth } from './client.service';
 
 /** Held slots and expired holds are not visits: the client never confirmed them. */
@@ -24,6 +25,7 @@ export class ClientExportService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly limiter: RateLimiterService,
+    private readonly vouchers: ClientVouchersService,
   ) {}
 
   async export(auth: ClientAuth, now = new Date()): Promise<ClientExportResponse> {
@@ -81,7 +83,7 @@ export class ClientExportService {
     });
 
     // Task 617: the waiting list keeps the client by e-mail, favorites and sessions by person.
-    const [waitlist, favorites, sessions, orders] = await Promise.all([
+    const [waitlist, favorites, sessions, orders, vouchers] = await Promise.all([
       this.prisma.waitlistEntry.findMany({
         where: { email: sameText(auth.email) },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -107,6 +109,7 @@ export class ClientExportService {
         include: orderRows,
         orderBy: { createdAt: 'asc' },
       }),
+      this.vouchers.list(auth),
     ]);
     const salonOf = (organizationId: string) =>
       customers.find((c) => c.organizationId === organizationId);
@@ -237,6 +240,21 @@ export class ClientExportService {
         createdAt: person.createdAt.toISOString(),
       },
       salons,
+      vouchers: vouchers.items.map((v) => ({
+        salon: v.salonName,
+        code: v.code,
+        amountGrosze: v.amountGrosze,
+        balanceGrosze: v.balanceGrosze,
+        currency: v.currency,
+        validUntil: v.validUntil,
+        soldDate: v.soldDate,
+        status: v.status,
+        payments: v.uses.map((u) => ({
+          date: u.date,
+          amountGrosze: u.amountGrosze,
+          service: u.serviceName,
+        })),
+      })),
       favorites: favorites.map((f) => ({
         salon: f.location.name,
         since: f.createdAt.toISOString(),

@@ -50,6 +50,7 @@ export class ClientLoyaltyService {
         },
         rewards: { where: { archivedAt: null }, orderBy: [{ cost: 'asc' }, { sortOrder: 'asc' }] },
         tiers: true,
+        earnRules: { select: { points: true } },
         bonusRules: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
         accounts: {
           where: { customerId: { in: customers.map((c) => c.id) } },
@@ -134,8 +135,22 @@ export class ClientLoyaltyService {
         balance: balance / 100,
         tier,
         lifetimeEarned: (account?.lifetimeEarned ?? 0) / 100,
+        // The same rules as when a visit is paid (bonusAllocation).
+        spending: p.enabled
+          ? {
+              percent: p.spendServices || p.spendProducts ? p.spendPercent : 0,
+              minimumBalance: p.minimumBalanceGrosze / 100,
+              missing: Math.max(0, p.minimumBalanceGrosze - balance) / 100,
+              partly:
+                !p.spendServices ||
+                !p.spendProducts ||
+                p.spendServiceIds.length > 0 ||
+                p.spendProductIds.length > 0,
+            }
+          : null,
         earning: {
           cashbackPercent: p.cashbackPercent,
+          cashbackVaries: p.earnRules.some((r) => r.points !== p.cashbackPercent),
           validityMonths: p.validityMonths,
           stampsPerVisit: p.stampsPerVisit,
           pointsPerUnit: p.pointsPerUnit,

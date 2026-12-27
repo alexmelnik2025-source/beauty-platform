@@ -3,8 +3,9 @@ import { expect, test, type CDPSession, type Page, type Route } from '@playwrigh
 import { pl } from '../../mobile-client/src/locales/pl';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { enlargeText } from './app-audit-client-fixture';
-import { openClientTab } from './client-tabs';
+import { closeWallet, openClientTab } from './client-tabs';
 import { mockEmptyBasket, recentMarketSalons, salonStock } from './market-fixture';
+import { walletWords } from '../../mobile-client/src/screens/walletWords';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -172,10 +173,11 @@ for (const width of [320, 390]) {
       await swipe(touch, -190);
       await selected(page, pl.visits.profile);
       await page.getByRole('tab', { name: pl.bonuses.tab, exact: true }).click();
-      await selected(page, pl.bonuses.tab);
+      await selected(page, walletWords.pl.bonuses);
       await swipe(touch, -190);
       await selected(page, pl.visits.profile);
-      await selected(page, pl.bonuses.tab);
+      await selected(page, walletWords.pl.bonuses);
+      await closeWallet(page, 'pl');
       // At 320 px the swipe starts on a loading card. Replace it before the first move.
       let hold!: (route: Route) => void;
       const favorites = new Promise<Route>((resolve) => {

@@ -2,7 +2,7 @@ import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { DICTIONARIES, LOCALES, fill } from '../../mobile-client/src/i18n';
 import { visitCardWords } from '../../mobile-client/src/screens/visitCardWords';
-import { openVisitWishes } from './client-tabs';
+import { bonusesTab, openVisitWishes } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -125,7 +125,7 @@ for (const locale of LOCALES) {
         const refresh = page.getByRole('button', { name: t.visits.refresh, exact: true });
         await touchTarget(refresh, width);
         await refresh.click();
-        await expect(bonuses).toHaveAttribute('aria-selected', 'true');
+        await expect(bonusesTab(page, locale)).toHaveAttribute('aria-selected', 'true');
         await expect(page.getByText(t.bonuses.empty, { exact: true })).toBeVisible();
         await page.getByRole('tab', { name: t.appTitle, exact: true }).click();
         await page.getByRole('tab', { name: visitCopy[locale].pastTab }).click();

@@ -32,7 +32,7 @@ import { VisitPhotos } from '../WishPhotosPicker';
 import { ReviewCard } from '../ReviewCard';
 import { CancelVisit, MoveVisit, useVisitChanges } from './visitChanges';
 import { ShareIconButton, UpcomingVisitCard } from './UpcomingVisitCard';
-import { PaymentRow, VisitPayment } from './VisitPayment';
+import { PaidFromWallet, PaymentRow, VisitPayment } from './VisitPayment';
 import { VisitQuickActions } from './VisitQuickActions';
 import { WishesPage, WishesRow } from './VisitWishes';
 import { VisitProductsCard, CompletedVisitProducts } from './VisitProductsCard';
@@ -451,46 +451,50 @@ function VisitDetails(props: VisitScreenProps) {
       />
     );
 
-  const bonus = details && (details.status === 'confirmed' || details.status === 'completed') && (
-    <VisitBonus
-      key={details.id + '-' + details.discountGrosze}
-      api={api}
-      locale={locale}
-      t={t}
-      quoted={details.availableBonusGrosze ?? 0}
-      selected={details.reservedBonusGrosze ?? 0}
-      paid={details.paidBonusGrosze}
-      disabled={busy || !confirmed || Date.parse(details.start) <= Date.now()}
-      onSessionEnded={onSessionEnded}
-      onSelect={async (amount, retry) => {
-        // One change at a time: a coupon turned meanwhile would be refused by the server.
-        if (changingVisit.current) return;
-        changingVisit.current = true;
-        setBusy(true);
-        try {
-          visitChanged(await selectVisitBonus(api, details, amount, retry));
-        } finally {
-          changingVisit.current = false;
-          setBusy(false);
+  // A paid visit says in one place what bonuses and vouchers paid (PaidFromWallet).
+  const payment = details?.payment;
+  const bonus = details &&
+    !payment &&
+    (details.status === 'confirmed' || details.status === 'completed') && (
+      <VisitBonus
+        key={details.id + '-' + details.discountGrosze}
+        api={api}
+        locale={locale}
+        t={t}
+        quoted={details.availableBonusGrosze ?? 0}
+        selected={details.reservedBonusGrosze ?? 0}
+        paid={details.paidBonusGrosze}
+        disabled={busy || !confirmed || Date.parse(details.start) <= Date.now()}
+        onSessionEnded={onSessionEnded}
+        onSelect={async (amount, retry) => {
+          // One change at a time: a coupon turned meanwhile would be refused by the server.
+          if (changingVisit.current) return;
+          changingVisit.current = true;
+          setBusy(true);
+          try {
+            visitChanged(await selectVisitBonus(api, details, amount, retry));
+          } finally {
+            changingVisit.current = false;
+            setBusy(false);
+          }
+        }}
+        row={
+          confirmed
+            ? ({ amount, on, disabled, toggle, label }) => (
+                <PaymentRow
+                  label={label ?? t.bonuses.mine}
+                  amount={`${on ? '−' : ''}${formatPrice(amount, visit.currency, locale)}`}
+                  toggle={
+                    toggle && Date.parse(details.start) > Date.now()
+                      ? { on, disabled, onChange: toggle }
+                      : undefined
+                  }
+                />
+              )
+            : undefined
         }
-      }}
-      row={
-        confirmed
-          ? ({ amount, on, disabled, toggle, label }) => (
-              <PaymentRow
-                label={label ?? t.bonuses.tab}
-                amount={`${on ? '−' : ''}${formatPrice(amount, visit.currency, locale)}`}
-                toggle={
-                  toggle && Date.parse(details.start) > Date.now()
-                    ? { on, disabled, onChange: toggle }
-                    : undefined
-                }
-              />
-            )
-          : undefined
-      }
-    />
-  );
+      />
+    );
 
   return (
     <ScrollView
@@ -620,10 +624,14 @@ function VisitDetails(props: VisitScreenProps) {
             />
           ))}
           {visit.status !== 'cancelled' &&
+          !payment?.vouchers.length &&
           (visit.discountGrosze > 0 ||
             (visit.reservedBonusGrosze ?? 0) > 0 ||
             (visit.paidBonusGrosze ?? 0) > 0) ? (
             <Row label={v.toPay} value={formatPrice(visitDue(visit), visit.currency, locale)} />
+          ) : null}
+          {payment ? (
+            <PaidFromWallet payment={payment} currency={visit.currency} locale={locale} />
           ) : null}
           {visit.status === 'completed' && (
             <VisitPointsHint

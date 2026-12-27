@@ -1,4 +1,4 @@
-import { openClientTab, openVisitsSignIn } from './client-tabs';
+import { bonusesTab, closeWallet, openClientTab, openVisitsSignIn } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -203,8 +203,9 @@ for (const locale of auditLocales) {
           .click();
         const tab = page.getByRole('tab', { name, exact: true });
         await doubleTap(tab);
-        await expect(tab).toHaveAttribute('aria-selected', 'true');
-        await expectFits(tab);
+        const opened = name === t.bonuses.tab ? bonusesTab(page, locale) : tab;
+        await expect(opened).toHaveAttribute('aria-selected', 'true');
+        await expectFits(opened);
         await expect(alert).toHaveText(t.error.network);
         await expect(page.getByText(empty, { exact: true })).toHaveCount(0);
         await button(t.visits.refresh).click();
@@ -212,6 +213,7 @@ for (const locale of auditLocales) {
         await expect(alert).toHaveCount(0);
         expect(reads).toBe(2);
         await page.unroute(path, read);
+        if (name === t.bonuses.tab) await closeWallet(page, locale);
       }
 
       // After PR #127 (DI) "Pobierz moje dane" sits under the collapsed profile section.
@@ -297,8 +299,9 @@ for (const locale of auditLocales) {
       await expect(page.getByRole('progressbar', { name: t.loading })).toBeVisible();
       await expect.poll(() => salonReads).toBe(2);
       await button(t.book.back).click();
-      await expect(tab(t.bonuses.tab)).toHaveAttribute('aria-selected', 'true');
+      await expect(bonusesTab(page, locale)).toHaveAttribute('aria-selected', 'true');
       await pending!.abort('internetdisconnected');
+      await closeWallet(page, locale);
       await tab(t.favorites.tab).click();
       await expectFits(page.getByText(t.favorites.notBookable, { exact: true }));
       await expect(button(t.salon.book)).toHaveCount(0);

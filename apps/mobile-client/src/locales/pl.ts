@@ -154,7 +154,9 @@ export const pl = {
     extraTitle: 'Więcej za wizytę',
     extraAt: 'u: {names}',
     extraWithin: dayCount('pl', 'gdy wracasz w ciągu {days}', { one: 'dnia', other: 'dni' }),
-    tab: 'Moje bonusy',
+    /** The wallet: the salon bonuses and the gift vouchers. */
+    tab: 'Portfel',
+    mine: 'Moje bonusy',
     tier: 'Twój poziom: {name}',
     tierNone: 'Nie masz jeszcze poziomu',
     tierNextVisits: 'Do poziomu „{name}” brakuje wizyt: {count}',

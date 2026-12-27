@@ -4,6 +4,7 @@ import { AppException } from '../common/app-exception';
 import { Prisma, type Appointment, type Location } from '../generated/prisma/client';
 import { visitPrice } from '../scheduling/happy-hours';
 import { localToday } from '../scheduling/time';
+import { linkVoucherToVisitClient } from '../vouchers/voucher-owner';
 import { versionConflict } from './appointment-writer';
 
 const amount = z.number().int().min(0).max(10_000_000);
@@ -151,6 +152,7 @@ export async function checkout(
         createdByUserId: userId,
       },
     });
+    await linkVoucherToVisitClient(tx, voucher.id, visit.id);
   }
   if (input.payTipNow) await movement(tx, visit, userId, tipGrosze, 'out');
   const data = {

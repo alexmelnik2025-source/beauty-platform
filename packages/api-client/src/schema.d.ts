@@ -3644,6 +3644,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/gift-vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My gift vouchers in all salons
+         * @description Vouchers added by code and those that paid for one of my visits. Payments for other people show only the date and the amount.
+         */
+        get: operations["ClientVouchersController_list"];
+        put?: never;
+        /**
+         * Add a gift voucher to my account by its code
+         * @description Adding my own voucher again changes nothing. 404 for an unknown code and, just the same, for a voucher in another account. The salon still takes the code from anyone. At most 10 tries an hour for an account; tries also count to the 20 checks an hour from one address of "Sprawdź bon" (429 RATE_LIMITED).
+         */
+        post: operations["ClientVouchersController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/locations/{slug}/waitlist": {
         parameters: {
             query?: never;
@@ -6517,6 +6541,21 @@ export interface components {
             availableBonusGrosze?: number;
             reservedBonusGrosze?: number;
             paidBonusGrosze?: number;
+            /** @description Of a completed and paid visit (not in lists), from the salon’s ledger */
+            payment?: {
+                /** @description Paid with salon bonuses */
+                bonusGrosze: number;
+                /** @description Salon bonuses credited for this visit */
+                earnedBonusGrosze: number;
+                /** @description Only vouchers in my account */
+                vouchers: {
+                    id: string;
+                    /** @description Paid for this visit */
+                    amountGrosze: number;
+                    /** @description Left on the voucher now */
+                    balanceGrosze: number;
+                }[];
+            };
             /** @description «Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet */
             canRate: boolean;
         };
@@ -6613,6 +6652,21 @@ export interface components {
                 availableBonusGrosze?: number;
                 reservedBonusGrosze?: number;
                 paidBonusGrosze?: number;
+                /** @description Of a completed and paid visit (not in lists), from the salon’s ledger */
+                payment?: {
+                    /** @description Paid with salon bonuses */
+                    bonusGrosze: number;
+                    /** @description Salon bonuses credited for this visit */
+                    earnedBonusGrosze: number;
+                    /** @description Only vouchers in my account */
+                    vouchers: {
+                        id: string;
+                        /** @description Paid for this visit */
+                        amountGrosze: number;
+                        /** @description Left on the voucher now */
+                        balanceGrosze: number;
+                    }[];
+                };
                 /** @description «Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet */
                 canRate: boolean;
             }[];
@@ -6775,6 +6829,24 @@ export interface components {
                     createdAt: string;
                 }[];
             }[];
+            /** @description Gift vouchers in the client’s account, as in the "Wallet" of the app */
+            vouchers: {
+                salon: string;
+                code: string;
+                amountGrosze: number;
+                balanceGrosze: number;
+                currency: string;
+                validUntil: string | null;
+                soldDate: string;
+                /** @enum {string} */
+                status: "active" | "used" | "expired" | "cancelled";
+                payments: {
+                    date: string;
+                    amountGrosze: number;
+                    /** @description Only for my own visits */
+                    service: string | null;
+                }[];
+            }[];
             /** @description Task 617: salons the client marked as favorite */
             favorites: {
                 salon: string;
@@ -6863,8 +6935,21 @@ export interface components {
                 /** @description Salon bonus balance in PLN */
                 balance: number;
                 lifetimeEarned: number;
+                /** @description How my bonuses may be spent now; null = the salon has the program off */
+                spending?: {
+                    /** @description Bonuses pay at most this share of a visit; 0 = nothing */
+                    percent: number;
+                    /** @description PLN that must be collected before they may be used */
+                    minimumBalance: number;
+                    /** @description PLN still to collect until then; 0 = enough already */
+                    missing: number;
+                    /** @description Not every service or product may be paid with bonuses */
+                    partly: boolean;
+                } | null;
                 earning: {
                     cashbackPercent?: number;
+                    /** @description Some services give another percentage than cashbackPercent */
+                    cashbackVaries?: boolean;
                     validityMonths?: number | null;
                     stampsPerVisit: number;
                     pointsPerUnit: number;
@@ -7105,6 +7190,79 @@ export interface components {
                 amountGrosze: number;
                 /** @description Paid visits in this currency */
                 visits: number;
+            }[];
+        };
+        ClientVoucherAdded: {
+            /** @description null only when a salon must be chosen */
+            voucher: {
+                id: string;
+                salonName: string;
+                /** @description Shown at the till: 8 letters and digits */
+                code: string;
+                /** @description What it was worth when sold, in hundredths of the salon currency */
+                amountGrosze: number;
+                /** @description What is left to use, in hundredths of the salon currency */
+                balanceGrosze: number;
+                /** @description ISO 4217 */
+                currency: string;
+                /** @description The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end */
+                validUntil: string | null;
+                /**
+                 * @description As in "Sprawdź bon": active, used, expired or cancelled by the salon
+                 * @enum {string}
+                 */
+                status: "active" | "used" | "expired" | "cancelled";
+                /** @description YYYY-MM-DD in the salon’s own time */
+                soldDate: string;
+                /** @description Payments with the voucher, newest first; undone ones are left out */
+                uses: {
+                    id: string;
+                    /** @description YYYY-MM-DD in the salon’s own time */
+                    date: string;
+                    /** @description Paid with the voucher, in hundredths of the salon currency */
+                    amountGrosze: number;
+                    /** @description Only for my own visit; null = paid at the till or for someone else */
+                    serviceName: string | null;
+                }[];
+            } | null;
+            /** @description Several salons have this code: ask which one and send its locationId; else empty */
+            chooseSalon: {
+                locationId: string;
+                name: string;
+            }[];
+        };
+        ClientVoucherList: {
+            /** @description Those that may be used first, then newest */
+            items: {
+                id: string;
+                salonName: string;
+                /** @description Shown at the till: 8 letters and digits */
+                code: string;
+                /** @description What it was worth when sold, in hundredths of the salon currency */
+                amountGrosze: number;
+                /** @description What is left to use, in hundredths of the salon currency */
+                balanceGrosze: number;
+                /** @description ISO 4217 */
+                currency: string;
+                /** @description The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end */
+                validUntil: string | null;
+                /**
+                 * @description As in "Sprawdź bon": active, used, expired or cancelled by the salon
+                 * @enum {string}
+                 */
+                status: "active" | "used" | "expired" | "cancelled";
+                /** @description YYYY-MM-DD in the salon’s own time */
+                soldDate: string;
+                /** @description Payments with the voucher, newest first; undone ones are left out */
+                uses: {
+                    id: string;
+                    /** @description YYYY-MM-DD in the salon’s own time */
+                    date: string;
+                    /** @description Paid with the voucher, in hundredths of the salon currency */
+                    amountGrosze: number;
+                    /** @description Only for my own visit; null = paid at the till or for someone else */
+                    serviceName: string | null;
+                }[];
             }[];
         };
         ClientWaitlist: {
@@ -7446,6 +7604,20 @@ export interface components {
                     name: string;
                     status: string;
                     expiresAt: string | null;
+                }[];
+            }[];
+            /** @description Gift vouchers of this company in the client’s account in the app */
+            vouchers: {
+                place: string;
+                code: string;
+                amountGrosze: number;
+                balanceGrosze: number;
+                currency: string;
+                validUntil: string | null;
+                /** @description Without the undone ones, oldest first */
+                payments: {
+                    at: string;
+                    amountGrosze: number;
                 }[];
             }[];
             /** @description Shop orders at this company, by the client’s e-mail */
@@ -18716,6 +18888,52 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ClientVouchersController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientVoucherList"];
+                };
+            };
+        };
+    };
+    ClientVouchersController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    /** Format: uuid */
+                    locationId?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientVoucherAdded"];
+                };
             };
         };
     };
