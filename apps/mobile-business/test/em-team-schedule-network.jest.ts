@@ -1,16 +1,17 @@
 import { expect, it, jest } from '@jest/globals';
 import { Children, isValidElement, type ReactNode } from 'react';
-import { ApiError, type BusinessApi, type Calendar, type WorkingHours } from '../src/api';
+import { ApiError, type BusinessApi, type WorkingHours } from '../src/api';
 import { fill } from '../src/i18n';
 import { pl as t } from '../src/locales/pl';
 import { TeamScreen } from '../src/screens/TeamScreen';
 import { TeamHoursScreen } from '../src/screens/TeamHoursScreen';
 import { ScheduleScreen } from '../src/screens/ScheduleScreen';
-import { ShiftReminderScreen } from '../src/screens/ShiftReminderScreen';
+import { SettleWindow } from '../src/screens/SettleWindow';
 
 jest.mock('react-native', () => ({
   ...jest.requireActual<object>('react-native-web'),
   BackHandler: { addEventListener: jest.fn() },
+  Keyboard: { dismiss: jest.fn(), addListener: () => ({ remove: jest.fn() }) },
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
@@ -251,40 +252,38 @@ it.each(['start', 'end', 'note'])(
   },
 );
 
-it('retries snooze once on a double tap and clears the error', async () => {
-  const snooze = jest
-    .fn<() => Promise<void>>()
-    .mockRejectedValueOnce(new Error('lost'))
-    .mockResolvedValue(undefined);
-  const refresh = jest.fn<() => Promise<void>>();
-  const reminder = {
-    date: today,
-    staffId: 'a',
-    end: '17:00',
-    visits: 2,
-    missing: 1,
-    canSnooze: true,
-    locked: false,
-  } as NonNullable<Calendar['reminder']>;
-  const { get, press } = await mount(() =>
-    ShiftReminderScreen({
-      ...props,
-      reminder,
-      open: props.onBack,
-      snooze,
-      refresh,
-      refreshing: false,
-      error: '',
-    }),
-  );
-  await press(t.reminder.snooze);
-  const retry = get(t.retry).onPress!;
-  retry();
-  retry();
-  await settle();
-  expect(snooze).toHaveBeenCalledTimes(2);
-  expect(refresh).not.toHaveBeenCalled();
-  expect(get(t.retry)).toBeUndefined();
+it('puts a closable settlement window off and leaves a required one nothing to close it with', async () => {
+  const settle = { date: today, staffId: 'a', required: false, missing: 13, missingGrosze: 104000 };
+  const onSettle = jest.fn();
+  const onClose = jest.fn();
+  const show = (required: boolean) =>
+    mount(() =>
+      SettleWindow({
+        t,
+        locale: 'pl',
+        today,
+        currency: 'PLN',
+        settle: { ...settle, required },
+        onSettle,
+        onClose,
+        onChangeSalon: jest.fn(),
+        onSignOut: jest.fn(),
+      }),
+    );
+  const closable = await show(false);
+  await closable.press(t.reminder.later);
+  await closable.press(t.visit.close);
+  expect(onClose).toHaveBeenCalledTimes(2);
+  await closable.press(t.reminder.now);
+  expect(onSettle).toHaveBeenCalledTimes(1);
+  const required = await show(true);
+  expect(required.get(t.reminder.later)).toBeUndefined();
+  expect(required.get(t.visit.close)).toBeUndefined();
+  expect(required.get(t.changeSalon)).toBeDefined();
+  expect(required.get(t.signOut)).toBeDefined();
+  await required.press(t.reminder.open);
+  expect(onSettle).toHaveBeenCalledTimes(2);
+  expect(onClose).toHaveBeenCalledTimes(2);
 });
 
 it('releases Save without posting when the absence check stalls', async () => {

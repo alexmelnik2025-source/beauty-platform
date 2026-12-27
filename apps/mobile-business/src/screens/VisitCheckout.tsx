@@ -1,3 +1,4 @@
+import { useSettleHold } from '../settleHold';
 import { useEffect, useState } from 'react';
 import { currencySign } from '../money';
 import { BackHandler, useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -55,6 +56,7 @@ export function VisitCheckout({
   onPay: (settlement: Settlement) => void;
 }) {
   const w = t.checkout;
+  useSettleHold();
   const { fontScale } = useWindowDimensions();
   const [method, setMethod] = useState<Method>();
   const [restMethod, setRestMethod] = useState<PaymentMethod | null>(null);

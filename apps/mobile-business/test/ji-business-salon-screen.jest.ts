@@ -268,7 +268,9 @@ it.each(['owner', 'staff'] as const)(
     );
     if (role === 'owner') {
       await press(t.accounting.mode);
-      expect(control(t.accounting.control)).toMatchObject({ 'aria-checked': false });
+      expect(control(t.accounting.managers)).toMatchObject({ 'aria-checked': true });
+      expect(control(t.accounting.reminder)).toMatchObject({ 'aria-checked': false });
+      expect(control(t.accounting.required)).toMatchObject({ 'aria-checked': false });
     }
   },
 );

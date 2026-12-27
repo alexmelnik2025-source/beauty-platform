@@ -23,12 +23,13 @@ it('opens the day of the shift for both staff and management, including the next
   }
 });
 
-it('identifies the blocked date, specialist and one-time delay in every business locale', () => {
+it('names the unsettled date, the specialist and both ways out in every business locale', () => {
   for (const { reminder: w } of Object.values(DICTIONARIES)) {
-    expect(fill(w.first, { date: '17.12' })).toContain('17.12');
+    expect(fill(w.day, { date: '17 grudnia' })).toContain('17 grudnia');
+    expect(fill(w.strip, { date: '17.12' })).toContain('17.12');
     expect(fill(w.unlock, { name: 'Ola' })).toContain('Ola');
     expect(fill(w.missing, { n: '3' })).toContain('3');
-    expect(w.snooze).toMatch(/30/);
-    expect(w.now).not.toEqual(w.yesterday);
+    expect(w.now).not.toEqual(w.later);
+    expect(w.mark).not.toEqual(w.markAll);
   }
 });

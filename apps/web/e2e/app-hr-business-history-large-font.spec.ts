@@ -115,16 +115,14 @@ test('history keeps long entries readable across pages', async ({ page }) => {
   await expect(button(page, h.more)).toHaveCount(0);
 });
 
-for (const locked of [false, true])
+for (const required of [false, true])
   test(
-    locked ? 'mandatory reminder shows the next schedule' : 'end of shift shows counts and snooze',
+    required ? 'required settlement leaves only the way out' : 'end of shift can be put off',
     async ({ page }) => {
       const date = '2026-12-17',
         today = '2026-12-18';
-      await page.clock.setFixedTime(new Date(locked ? today + 'T07:00Z' : date + 'T18:30Z'));
+      await page.clock.setFixedTime(new Date(required ? today + 'T07:00Z' : date + 'T18:30Z'));
       await installAuditSession(page, 'staff');
-      const customer = 'Maksymilian Kowalski-Wiśniewski';
-      let snoozed = false;
       await page.route('**' + auditBase + '/calendar?*', (route) => {
         const params = new URL(route.request().url()).searchParams;
         return route.fulfill({
@@ -142,54 +140,33 @@ for (const locked of [false, true])
             appointments: [],
             timeOff: [],
             blocks: [],
-            reminder: snoozed
-              ? undefined
-              : {
-                  date,
-                  staffId: 'staff',
-                  end: '19:00',
-                  visits: 123,
-                  missing: 12,
-                  locked,
-                  canSnooze: !locked,
-                  ...(locked ? { today, schedule: [{ time: '10:00', customer }] } : {}),
-                },
+            settle: { date, staffId: 'staff', required, missing: 123, missingGrosze: 12345678 },
           },
         });
       });
       await openAuditSalon(page, url());
       const w = pl.reminder;
-      const action = button(page, locked ? w.yesterday : w.now);
-      await doubleText(page, action.getByText(locked ? w.yesterday : w.now));
+      const label = required ? w.open : w.now;
+      const action = button(page, label);
+      await doubleText(page, action.getByText(label));
       await fits(action);
-      if (locked) {
-        const name = page.getByText(customer);
-        await fits(name);
-        const firstNameLines = await name.evaluate((el) => {
-          const range = document.createRange();
-          range.setStart(el.firstChild!, 0);
-          range.setEnd(el.firstChild!, el.textContent!.indexOf(' '));
-          return range.getClientRects().length;
-        });
-        expect(firstNameLines).toBe(1);
-        await fits(page.getByText('10:00', { exact: true }));
-        await expectAuditTextFits(page.getByText(w.hint));
-      } else {
-        for (const text of [w.title, w.total, pl.accounting.missing, '123', '12'])
-          await fits(page.getByText(text, { exact: true }));
-        const later = button(page, w.snooze);
-        await fits(later);
-        await page.route('**' + auditBase + '/reports/settlement/reminder', (route) => {
-          expect(route.request().postDataJSON()).toEqual({
-            date,
-            staffId: 'staff',
-            action: 'snooze',
-          });
-          snoozed = true;
-          return route.fulfill({ status: 204 });
-        });
-        await later.click();
-        await expect(action).toHaveCount(0);
+      for (const text of [
+        required ? 'Rozlicz 17 grudnia' : w.title,
+        required ? w.markAll : w.mark,
+        pl.accounting.missing,
+        '123 wizyt',
+        /^123\s?456,78\s*zł$/,
+      ])
+        await fits(page.getByText(text, { exact: true }));
+      const later = button(page, w.later);
+      if (required) {
+        await expect(later).toHaveCount(0);
+        await fits(button(page, pl.signOut));
+        return;
       }
+      await fits(later);
+      await later.click();
+      await expect(action).toHaveCount(0);
+      await fits(button(page, w.settle));
     },
   );

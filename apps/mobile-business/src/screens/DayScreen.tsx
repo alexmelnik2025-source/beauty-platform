@@ -45,7 +45,8 @@ import { tillOf } from '../till';
 import { dayPlanText } from '../dayPlan';
 import { shareText, type TextShareTools } from '../share';
 import { errorText } from '../errors';
-import { ShiftReminderScreen } from './ShiftReminderScreen';
+import { useSettleDay } from './SettleGate';
+import { SettleStrip } from './SettleWindow';
 import { SettlementEntry, SettlementScreen } from './SettlementScreen';
 import { screenRead, OfflineError } from '../network';
 import { boundedRead, DayOverview } from './DayOverview';
@@ -690,10 +691,12 @@ export function DayScreen(props: {
     if (fresh.from !== date || activeDate.current !== date) throw new Error('Day changed');
     return fresh;
   }
-  const reminder =
-    dayResponse?.from === date && salon.role === 'staff' ? dayResponse?.reminder : undefined;
+  const settle = useSettleDay(dayResponse?.from === date ? dayResponse : null, {
+    settling: settlementDate,
+    open: setSettlementDate,
+  });
   let summaryDetail: ReactNode = null;
-  if (settlementDate && (!reminder?.locked || settlementDate === reminder.date)) {
+  if (settlementDate) {
     summaryDetail = (
       <SettlementScreen
         key={settlementDate}
@@ -702,39 +705,12 @@ export function DayScreen(props: {
         t={t}
         locale={props.locale}
         date={settlementDate}
-        onBack={() => {
+        onBack={(settled) => {
           setSettlementDate(undefined);
+          // Do not ask again for the shift that has just been finished.
+          if (settled) setCalendar((day) => day && { ...day, settle: undefined });
           void load();
         }}
-      />
-    );
-  } else if (reminder) {
-    summaryDetail = (
-      <ShiftReminderScreen
-        key={reminder.date + reminder.staffId}
-        t={t}
-        locale={props.locale}
-        reminder={reminder}
-        open={() => setSettlementDate(reminder.date)}
-        refresh={load}
-        refreshing={loading}
-        error={error}
-        changeSalon={props.canChangeSalon ? props.onChangeSalon : undefined}
-        snooze={() =>
-          perform(
-            reminder,
-            checkDay,
-            () =>
-              api.changeReminder(
-                salon.orgId,
-                salon.locationId,
-                reminder.date,
-                reminder.staffId,
-                'snooze',
-              ),
-            load,
-          )
-        }
       />
     );
   } else if (vatOpen && summaryOpen) {
@@ -1371,6 +1347,9 @@ export function DayScreen(props: {
         summary={summary}
         onSummary={() => setSummaryOpen(true)}
       />
+      {settle && (
+        <SettleStrip settle={settle} t={t} onSettle={() => setSettlementDate(settle.date)} />
+      )}
       {calendar?.from === date &&
         (calendar.staff.length > 0 ||
           calendar.blocks?.some((block) => !block.deleted && !block.staffId)) && (

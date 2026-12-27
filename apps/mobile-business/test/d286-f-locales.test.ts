@@ -12,8 +12,8 @@ it('shows hours, not grams, in Polish service durations', () => {
   expect(durationText(80, pl.services.units)).toBe('1 godz. 20 min');
 });
 
-it('states the one remaining 30-minute snooze in English', () => {
-  expect(en.reminder.snooze).toBe('Remind me in 30 min (1 left)');
+it('says in English that a closed settlement window is only put off', () => {
+  expect(en.reminder.later).toBe('Close, I’ll do it later');
 });
 
 it.each([

@@ -64,6 +64,7 @@ import { SPOKEN, toggleLanguage } from '../profile';
 import { DrinkMenuEditor } from './DrinkMenuEditor';
 import { DRINK_ICON, MOOD_ICON } from '../wishes';
 import type { SalonChoice } from './SalonsScreen';
+import { WhoSettlesSection } from './WhoSettlesSection';
 import { VatSettingsScreen } from './VatSettingsScreen';
 import { dayNetWords } from './dayNetWords';
 import {
@@ -874,7 +875,7 @@ export function SalonScreen(props: {
             key: 'accounting' as const,
             icon: '◉',
             title: t.accounting.mode,
-            hint: form?.controlledAccounting ? t.accounting.control : t.accounting.simple,
+            hint: t.accounting[form?.settlementMode ?? 'managers'],
           },
         ]),
     { key: 'languages', icon: '◎', title: s.languages, hint: s.languagesHint },
@@ -994,47 +995,7 @@ export function SalonScreen(props: {
         {draft && form ? (
           selected ? (
             {
-              accounting: () => (
-                <>
-                  <Text style={styles.small}>{t.accounting.auto}</Text>
-                  {[false, true].map((control) => {
-                    const selected = form.controlledAccounting === control;
-                    const label = control ? t.accounting.control : t.accounting.simple;
-                    return (
-                      <Pressable
-                        key={label}
-                        accessibilityRole="radio"
-                        accessibilityLabel={label}
-                        aria-checked={selected}
-                        accessibilityState={{ checked: selected }}
-                        onPress={() => draft.change('controlledAccounting', control)}
-                        style={{
-                          borderRadius: 20,
-                          padding: 16,
-                          backgroundColor: colors.card,
-                          borderWidth: 2,
-                          borderColor: selected ? colors.ink : colors.line,
-                          gap: 8,
-                        }}
-                      >
-                        <View style={styles.row}>
-                          <Text style={[styles.value, { flex: 1 }]}>{label}</Text>
-                          <Text aria-hidden style={{ fontSize: 24 }}>
-                            {selected ? '◉' : '○'}
-                          </Text>
-                        </View>
-                        {(control ? t.accounting.controlHint : t.accounting.simpleHint)
-                          .split('\n')
-                          .map((line) => (
-                            <Text key={line} style={styles.small}>
-                              • {line}
-                            </Text>
-                          ))}
-                      </Pressable>
-                    );
-                  })}
-                </>
-              ),
+              accounting: () => <WhoSettlesSection draft={draft} t={t} />,
               online: () => (
                 <Card>
                   <View style={styles.switchRow}>

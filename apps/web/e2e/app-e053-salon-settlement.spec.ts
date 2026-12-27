@@ -109,17 +109,7 @@ test('a late reminder opens the closed shift without another confirmation or til
         appointments: [],
         timeOff: [],
         blocks: [],
-        reminder: {
-          date,
-          staffId: 'one',
-          end: '00:15',
-          visits: 1,
-          missing: 0,
-          locked: true,
-          canSnooze: false,
-          today: '2026-03-30',
-          schedule: [],
-        },
+        settle: { date, staffId: 'one', required: true, missing: 0, missingGrosze: 0 },
       },
     });
   });
@@ -155,7 +145,7 @@ test('a late reminder opens the closed shift without another confirmation or til
     }),
   );
   await page.goto(preview());
-  await page.getByRole('button', { name: t.reminder.yesterday, exact: true }).click();
+  await page.getByRole('button', { name: t.accounting.finish, exact: true }).click();
   await expect(page.getByRole('heading', { name: t.accounting.myDay + ' · 29.03' })).toBeVisible();
   await expect(
     page.getByRole('button', { name: t.accounting.finished, exact: true }),
