@@ -13,7 +13,7 @@ import { serveApp } from './mobile-app';
 import { visitCheckout } from './visit-checkout';
 
 /**
- * Task 541: "Zapłać bonem" in the visit card. Jan came for a 90 zł haircut and pays 50 zł of it
+ * Task 541: "Zapłać kartą podarunkową" in the visit card. Jan came for a 90 zł haircut and pays 50 zł of it
  * with the 50 zł voucher he got for his birthday: the code typed as it is printed, the amount
  * filled in from the visit price and changed; the payment is listed in the card (screenshot
  * 541) and in the voucher's own history, marked with the service. A code of no voucher is named.
@@ -141,11 +141,11 @@ test('the client pays a part of the visit with a gift voucher in the visit card'
   await page.getByRole('button', { name: /Jan Kowalski/ }).click();
 
   const card = page.getByRole('dialog').getByTestId('visit-vouchers');
-  await card.getByRole('button', { name: 'Klient płaci bonem podarunkowym?' }).click();
+  await card.getByRole('button', { name: 'Klient płaci kartą podarunkową?' }).click();
   // What is left to pay for the visit is filled in.
   await expect(card.getByTestId('visit-voucher-amount')).toHaveValue('90');
-  // Task 682: no code yet — said under "Kod bonu" (the button is not silently off).
-  await card.getByRole('button', { name: 'Zapłać bonem' }).click();
+  // Task 682: no code yet — said under "Kod karty podarunkowej" (the button is not silently off).
+  await card.getByRole('button', { name: 'Zapłać kartą podarunkową' }).click();
   await expect(card.getByTestId('visit-voucher-code')).toHaveAccessibleDescription(
     /Uzupełnij to pole\.$/,
   );
@@ -153,32 +153,32 @@ test('the client pays a part of the visit with a gift voucher in the visit card'
   await shot(page, '682-visit-voucher-code-required');
   // A code of no voucher: said so, nothing is taken.
   await card.getByTestId('visit-voucher-code').fill('ZZZZ-ZZZZ');
-  await card.getByRole('button', { name: 'Zapłać bonem' }).click();
-  await expect(card).toContainText('Nie ma bonu z tym kodem w tym salonie.');
-  // Task 673: under "Kod bonu", which keeps the cursor.
+  await card.getByRole('button', { name: 'Zapłać kartą podarunkową' }).click();
+  await expect(card).toContainText('Nie ma karty podarunkowej z tym kodem w tym salonie.');
+  // Task 673: under "Kod karty podarunkowej", which keeps the cursor.
   await expect(card.getByTestId('visit-voucher-code')).toHaveAccessibleDescription(
-    /Nie ma bonu z tym kodem w tym salonie\.$/,
+    /Nie ma karty podarunkowej z tym kodem w tym salonie\.$/,
   );
   await expect(card.getByTestId('visit-voucher-code')).toBeFocused();
   await shot(page, '673-visit-voucher-code-error');
   // More than is left on the voucher: the server refuses.
   const printed = `${voucher.code.slice(0, 4)}-${voucher.code.slice(4)}`;
   await card.getByTestId('visit-voucher-code').fill(printed.toLowerCase());
-  await card.getByRole('button', { name: 'Zapłać bonem' }).click();
-  await expect(card).toContainText('Na bonie zostało mniej');
+  await card.getByRole('button', { name: 'Zapłać kartą podarunkową' }).click();
+  await expect(card).toContainText('Na karcie podarunkowej zostało mniej');
   // Task 673: under the amount.
   await expect(card.getByTestId('visit-voucher-amount')).toHaveAccessibleDescription(
-    /Na bonie zostało mniej/,
+    /Na karcie podarunkowej zostało mniej/,
   );
   await expect(card.getByTestId('visit-voucher-code')).not.toHaveAttribute('aria-invalid', 'true');
   await shot(page, '673-visit-voucher-amount-error');
   // Task 835 (owner's rule: errors where the action is): any other refusal is said under
-  // "Zapłać bonem", not as a box under the section; the code and the amount stay.
+  // "Zapłać kartą podarunkową", not as a box under the section; the code and the amount stay.
   await card.getByTestId('visit-voucher-amount').fill('50');
   await page.route('**/redeem', (route) =>
     route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMITED', message: 'slow down' } } }),
   );
-  const payButton = card.getByRole('button', { name: 'Zapłać bonem' });
+  const payButton = card.getByRole('button', { name: 'Zapłać kartą podarunkową' });
   await payButton.click();
   await expect(payButton).toHaveAccessibleDescription(/Zbyt wiele prób\. Odczekaj chwilę\.$/);
   await expect(card.locator('.alert')).toHaveCount(0);
@@ -187,11 +187,11 @@ test('the client pays a part of the visit with a gift voucher in the visit card'
   await shot(page, '835-visit-voucher-pay-error');
   await page.unroute('**/redeem');
   await card.getByTestId('visit-voucher-amount').fill('50');
-  await card.getByRole('button', { name: 'Zapłać bonem' }).click();
+  await card.getByRole('button', { name: 'Zapłać kartą podarunkową' }).click();
   await expect(card.getByRole('status')).toHaveText(
-    /Zapłacono bonem 50,00\s?zł\. Zostało 0,00\s?zł\./,
+    /Zapłacono kartą podarunkową 50,00\s?zł\. Zostało 0,00\s?zł\./,
   );
-  await expect(card).toContainText(/Zapłacono bonem: 50,00\s?zł/);
+  await expect(card).toContainText(/Zapłacono kartą podarunkową: 50,00\s?zł/);
   // Task 545: what the client still pays for the visit.
   await expect(card.getByTestId('visit-voucher-left')).toHaveText(
     /Do dopłaty za wizytę: 40,00\s?zł/,
@@ -245,19 +245,23 @@ test('the client pays a part of the visit with a gift voucher in the visit card'
       await app.waitForTimeout(800);
     }
     await jan.click();
-    // Vouchers are in "Rozlicz", under "Bon": what they have paid and the form for a part.
+    // Vouchers are in "Rozlicz", under "Karta podarunkowa": what they have paid and the form for a part.
     const checkout = visitCheckout(app);
     await checkout.open.click();
     await checkout.method('voucher').click();
     const section = app.getByTestId('visit-vouchers');
-    await expect(section).toContainText(/Zapłacono bonem: 50,00\s?zł/);
+    await expect(section).toContainText(/Zapłacono kartą podarunkową: 50,00\s?zł/);
     await checkout.voucher.click();
     await expect(section.getByTestId('visit-voucher-amount')).toHaveValue('40');
     await section.getByTestId('visit-voucher-code').fill(second.code);
-    await section.getByRole('button', { name: 'Zapłać bonem' }).click();
-    await expect(section).toContainText(/Zapłacono bonem 40,00\s?zł\. Zostało 60,00\s?zł\./);
-    await expect(section).toContainText(/Zapłacono bonem: 90,00\s?zł/);
-    await expect(section.getByTestId('visit-voucher-left')).toHaveText('Bon pokrył całą wizytę.');
+    await section.getByRole('button', { name: 'Zapłać kartą podarunkową' }).click();
+    await expect(section).toContainText(
+      /Zapłacono kartą podarunkową 40,00\s?zł\. Zostało 60,00\s?zł\./,
+    );
+    await expect(section).toContainText(/Zapłacono kartą podarunkową: 90,00\s?zł/);
+    await expect(section.getByTestId('visit-voucher-left')).toHaveText(
+      'Karta podarunkowa pokryła całą wizytę.',
+    );
     await expect(section).toContainText(`${second.code.slice(0, 4)}-${second.code.slice(4)}`);
     await section.scrollIntoViewIfNeeded();
     await shot(app, '542-business-app-visit-paid-with-voucher');

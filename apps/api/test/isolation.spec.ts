@@ -1122,7 +1122,7 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/used-products/:productId',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations/:reservationId/hand-over',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations/:reservationId/cancel',
-    // "Zapłać bonem" — everyone in the salon (task 490).
+    // "Zapłać kartą podarunkową" — everyone in the salon (task 490).
     'POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId/redeem',
   ];
   const ALLOWED = {

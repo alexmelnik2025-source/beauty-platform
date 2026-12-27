@@ -157,7 +157,7 @@ it('keeps multiline text in one cell and money numeric across the Warsaw clock c
       '1234567,89',
       '0,00',
       '',
-      'Wykorzystany',
+      'Wykorzystana',
       `'${note}`,
       '',
     ],

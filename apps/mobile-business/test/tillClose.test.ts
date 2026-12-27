@@ -178,7 +178,7 @@ describe('"Bez gotówki" (task 552)', () => {
       ],
     };
     expect(otherPaymentsLine(view, pl, money)).toBe(
-      'Bez gotówki — sprawdź z terminalem i kontem: Karta 180,00 zł (wizyty: 2, bony: 1) · Przelew 80,00 zł (bony: 1)',
+      'Bez gotówki — sprawdź z terminalem i kontem: Karta 180,00 zł (wizyty: 2, karty podarunkowe: 1) · Przelew 80,00 zł (karty podarunkowe: 1)',
     );
   });
 

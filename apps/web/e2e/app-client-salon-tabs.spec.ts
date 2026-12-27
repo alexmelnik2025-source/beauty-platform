@@ -91,9 +91,9 @@ for (const width of [320, 390]) {
     await tabs.last().click();
     await expect(page.getByText('Sklep salonu')).toBeInViewport();
     await expect(page.getByText('Poleć salon znajomym')).toBeInViewport();
-    await expect(page.getByText('Sprawdź, ile zostało na bonie')).toBeInViewport();
-    await page.getByRole('button', { name: 'Mam bon podarunkowy' }).click();
-    const code = page.getByRole('textbox', { name: 'Kod bonu' });
+    await expect(page.getByText('Sprawdź, ile na niej zostało')).toBeInViewport();
+    await page.getByRole('button', { name: 'Mam kartę podarunkową' }).click();
+    const code = page.getByRole('textbox', { name: 'Kod karty podarunkowej' });
     await expect(code).toBeVisible();
     await expect(code).toBeFocused();
     await code.fill('ABCD');

@@ -12,7 +12,7 @@ import {
   type TestContext,
 } from './helpers';
 
-/** Task 490: "Bony podarunkowe" — gift vouchers sold at the salon's till. */
+/** Task 490: "Karty podarunkowe" — gift vouchers sold at the salon's till. */
 
 let ctx: TestContext;
 let owner: SignedInUser;
@@ -346,7 +346,7 @@ describe('gift vouchers (task 490)', () => {
     expect(list.body.activeBalanceGrosze).toBe(0);
   });
 
-  it('"Zmień bon": owners and managers move the last day and fix who it is for (task 498)', async () => {
+  it('"Zmień kartę podarunkową": owners and managers move the last day and fix who it is for (task 498)', async () => {
     const today = localToday(Date.now(), 'Europe/Warsaw');
     const sold = (
       await ctx
@@ -613,7 +613,7 @@ describe('gift vouchers (task 490)', () => {
   });
 });
 
-describe('"Bony podarunkowe" in the report (task 493)', () => {
+describe('"Karty podarunkowe" in the report (task 493)', () => {
   it('counts the vouchers sold and the payments of the period, and what is left today', async () => {
     const sell = async (amountGrosze: number) =>
       (await ctx.http().post(base).set(owner.auth).send({ amountGrosze }).expect(201))
@@ -776,7 +776,7 @@ describe('"Bony podarunkowe" in the report (task 493)', () => {
   });
 });
 
-describe('"CSV bonów" (task 494)', () => {
+describe('"CSV kart podarunkowych" (task 494)', () => {
   const csv = (auth: Record<string, string>, locale?: string) =>
     ctx
       .http()
@@ -844,7 +844,7 @@ describe('"CSV bonów" (task 494)', () => {
         'Kwota',
         'Wykorzystano',
         'Pozostało',
-        'Ważny do',
+        'Ważna do',
         'Status',
         'Notatka',
         'Sposób płatności',
@@ -858,7 +858,7 @@ describe('"CSV bonów" (task 494)', () => {
         '50,50',
         '149,50',
         '',
-        'Aktywny',
+        'Aktywna',
         'Na urodziny',
         'Gotówka',
       ],
@@ -871,7 +871,7 @@ describe('"CSV bonów" (task 494)', () => {
         '0,00',
         '100,00',
         lastDay,
-        'Anulowany',
+        'Anulowana',
         '',
         '',
       ],
@@ -892,7 +892,7 @@ describe('"CSV bonów" (task 494)', () => {
   });
 });
 
-describe('"CSV płatności bonami" (task 533)', () => {
+describe('"CSV płatności kartami podarunkowymi" (task 533)', () => {
   const csv = (auth: Record<string, string>, locale?: string, at = base) =>
     ctx
       .http()
@@ -956,7 +956,7 @@ describe('"CSV płatności bonami" (task 533)', () => {
     expect(lines[0]).toEqual([
       'Data',
       'Godzina',
-      'Kod bonu',
+      'Kod karty podarunkowej',
       'Dla kogo',
       'Kwota',
       'Za co',
@@ -1016,7 +1016,7 @@ describe('"CSV płatności bonami" (task 533)', () => {
   });
 });
 
-describe('"Sprawdź bon" for the client (task 536)', () => {
+describe('"Sprawdź kartę podarunkową" for the client (task 536)', () => {
   const sell = async (body: Record<string, unknown>) =>
     (await ctx.http().post(base).set(owner.auth).send(body).expect(201)).body as Voucher;
   const check = (code: string, onSlug = slug) =>
@@ -1094,7 +1094,7 @@ describe('"Sprawdź bon" for the client (task 536)', () => {
   });
 });
 
-it('"Sprawdź bon" in the salon: at most 20 checks an hour for one person', async () => {
+it('"Sprawdź kartę podarunkową" in the salon: at most 20 checks an hour for one person', async () => {
   const check = (user: SignedInUser) => ctx.http().get(`${base}/code/ZZZZZZZZ`).set(user.auth);
   for (let i = 0; i < 20; i += 1) await check(staffUser).expect(404);
   expectError((await check(staffUser).expect(429)).body, 'RATE_LIMITED');
@@ -1102,7 +1102,7 @@ it('"Sprawdź bon" in the salon: at most 20 checks an hour for one person', asyn
   await check(owner).expect(404);
 });
 
-describe('"Zapłać bonem" in the visit card (task 540)', () => {
+describe('"Zapłać kartą podarunkową" in the visit card (task 540)', () => {
   let locBase: string;
   let kasiaVisit: string;
   let olaVisit: string;
@@ -1511,7 +1511,7 @@ describe('"Zapłać bonem" in the visit card (task 540)', () => {
     expect(after.body.payments[1].undoneDate).toBe(localToday(Date.now(), 'Europe/Warsaw'));
     expect((await payments(olaVisit, owner.auth).expect(200)).body.payments).toEqual([]);
 
-    // Task 543: "CSV płatności bonami" names the visit and its specialist; at the till — empty.
+    // Task 543: "CSV płatności kartami podarunkowymi" names the visit and its specialist; at the till — empty.
     const file = await ctx
       .http()
       .get(`${base}/uses.csv`)

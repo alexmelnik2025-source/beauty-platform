@@ -165,8 +165,8 @@ test.describe('VF7 reminders during the day summary', () => {
     const { expire } = await setup(page, 'staff', false, true);
     await page.getByTestId('calendar-summary-action').click();
     await button(page, 'Mój dzień · 17.12').click();
-    await button(page, 'Bon').click();
-    const code = page.getByLabel('Kod bonu', { exact: true });
+    await button(page, 'Karta podarunkowa').click();
+    const code = page.getByLabel('Kod karty podarunkowej', { exact: true });
     await code.fill('GOOD1234');
     expire();
     const refreshed = page.waitForResponse(base + '/calendar?*');

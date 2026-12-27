@@ -43,7 +43,7 @@ export const reportLabels = {
     leadHint: 'Bez odwołań i wpisów po wizycie.',
     channelsHint: 'Źródła rezerwacji online.',
     ratingsHint: 'Opinie o wizytach w tym okresie.',
-    vouchersHint: 'Przychód powstaje przy sprzedaży bonu.',
+    vouchersHint: 'Przychód powstaje przy sprzedaży karty podarunkowej.',
     csvHint: 'Wizyty bez danych kontaktowych klientów.',
     productsCsvHint: 'Data, specjalista, liczba sztuk i kwota.',
     payoutCsvHint: 'Przychód, prowizje, napiwki i wypłaty.',

@@ -131,7 +131,7 @@ const checkout = (v: { id: string; version: number }, voucherCode: string) =>
     paid: true,
     checkout: { method: 'voucher', voucherCode, tipGrosze: 0, totalGrosze: 10_000 },
   });
-/** "Zapłać bonem" in the visit card, or at the till without a visit. */
+/** "Zapłać kartą podarunkową" in the visit card, or at the till without a visit. */
 const redeem = (voucherId: string, amountGrosze: number, appointmentId?: string) =>
   ctx
     .http()
@@ -279,7 +279,7 @@ describe('adding a voucher by its code', () => {
     expect(await linkedTo(here.id)).toBeNull();
   });
 
-  it('allows ten tries an hour for an account, counted with "Sprawdź bon" of the address', async () => {
+  it('allows ten tries an hour for an account, counted with "Sprawdź kartę podarunkową" of the address', async () => {
     for (let i = 0; i < 10; i++) await add(anna, 'ZZZZ9999').expect(404);
     expectError((await add(anna, 'ZZZZ9999').expect(429)).body, 'RATE_LIMITED');
     // The address has ten of its twenty left: the other account and the public check share them.

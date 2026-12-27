@@ -31,7 +31,7 @@ describe('gift vouchers in the business app (task 492)', () => {
           'pl',
         ),
       ),
-    ).toBe('Zostało 80,00 zł z 200,00 zł · Ważny do czwartek, 31 grudnia');
+    ).toBe('Zostało 80,00 zł z 200,00 zł · Ważna do czwartek, 31 grudnia');
     expect(
       nbsp(
         voucherLine({ balanceGrosze: 0, amountGrosze: 5000, validUntil: null }, pl, 'PLN', 'pl'),
@@ -40,8 +40,8 @@ describe('gift vouchers in the business app (task 492)', () => {
   });
 
   it('names the status', () => {
-    expect(voucherStatus({ status: 'active' }, pl)).toBe('Ważny');
-    expect(voucherStatus({ status: 'cancelled' }, pl)).toBe('Anulowany');
+    expect(voucherStatus({ status: 'active' }, pl)).toBe('Ważna');
+    expect(voucherStatus({ status: 'cancelled' }, pl)).toBe('Anulowana');
   });
 
   it('explains the voucher errors', () => {
@@ -60,7 +60,7 @@ describe('gift vouchers in the business app (task 492)', () => {
   });
 });
 
-describe('"Sprawdź, ile zostało" in "Wyślij bon" (task 539)', () => {
+describe('"Sprawdź, ile zostało" in "Wyślij kartę podarunkową" (task 539)', () => {
   it('ends the message with the salon page that shows what is left', () => {
     const link = voucherCheckLink('https://example.com/pl/b/gestalt', 'ABCD2345');
     expect(link).toBe('https://example.com/pl/b/gestalt?bon=ABCD2345');
@@ -85,7 +85,7 @@ describe('"Sprawdź, ile zostało" in "Wyślij bon" (task 539)', () => {
   });
 });
 
-describe('"Wyślij bon" (task 497)', () => {
+describe('"Wyślij kartę podarunkową" (task 497)', () => {
   it('writes the voucher as a message: salon, amount, for whom, code, last day', () => {
     expect(
       nbsp(
@@ -104,7 +104,7 @@ describe('"Wyślij bon" (task 497)', () => {
         ),
       ),
     ).toBe(
-      'Bon podarunkowy — Gestalt Barbershop Kwota: 200,00 zł Dla: Jan Kod: ABCD-2345 Ważny do czwartek, 31 grudnia',
+      'Karta podarunkowa — Gestalt Barbershop Kwota: 200,00 zł Dla: Jan Kod: ABCD-2345 Ważna do czwartek, 31 grudnia',
     );
     expect(
       voucherText(
@@ -121,7 +121,7 @@ describe('"Wyślij bon" (task 497)', () => {
         'pl',
       ).split('\n'),
     ).toEqual([
-      'Bon podarunkowy — Gestalt',
+      'Karta podarunkowa — Gestalt',
       'Zostało 20,00\u00a0zł z 50,00\u00a0zł',
       'Kod: ABCD-2345',
       'Bez terminu ważności',
@@ -141,7 +141,7 @@ describe('"Wkrótce wygasa" (task 501)', () => {
   });
 });
 
-describe('"Zapłać bonem" in the visit card (task 542)', () => {
+describe('"Zapłać kartą podarunkową" in the visit card (task 542)', () => {
   it('starts with what is left to pay for the visit', () => {
     expect(visitVoucherAmount(9000, 0)).toBe('90');
     expect(visitVoucherAmount(9000, 4050)).toBe('49,50');

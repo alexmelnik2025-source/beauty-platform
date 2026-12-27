@@ -47,8 +47,10 @@ for (const role of ['owner', 'staff'] as const)
       return route.fulfill({ json: responses[key] ?? [] });
     });
     await page.goto('/pl/app/vouchers');
-    const section = page.getByRole('region', { name: /^Bony czekają na zapłatę · 1$/ });
-    await expect(section).toContainText('Bon podarunkowy');
+    const section = page.getByRole('region', {
+      name: /^Karty podarunkowe czekają na zapłatę · 1$/,
+    });
+    await expect(section).toContainText('Karta podarunkowa');
     await expect(section).toContainText('№ 4821');
     await section.getByRole('button', { name: /^Przyjmij zapłatę/ }).click();
     const confirm = section.getByRole('button', { name: /^Zapłacono/ });

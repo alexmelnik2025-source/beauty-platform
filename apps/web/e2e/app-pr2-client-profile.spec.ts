@@ -51,7 +51,7 @@ for (const width of [320, 390]) {
         'AM',
         'Aleksandr Melnik',
         person.email,
-        'bonusy i bony',
+        'bonusy i karty podarunkowe',
         'salony i produkty',
         'Ustawienia',
         'Polski',

@@ -865,7 +865,8 @@ export default function VouchersPage() {
       const lang = (['pl', 'uk', 'ru', 'en'] as const).find((l) => l === locale) ?? 'pl';
       const res = await apiResponse(`${base}/${file}`, { query: { locale: lang } });
       const name =
-        /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'bony.csv';
+        /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ??
+        'karty-podarunkowe.csv';
       const link = document.createElement('a');
       link.href = URL.createObjectURL(await res.blob());
       link.download = name;

@@ -455,7 +455,7 @@ describe('paying at the salon', () => {
       .set(owner.auth)
       .send({ date: today(), countedCashGrosze: 0 })
       .expect(200);
-    // The same rule as "Nowy bon" at the till: the sale is taken and shows as a difference.
+    // The same rule as "Nowa karta podarunkowa" at the till: the sale is taken and shows as a difference.
     await ctx
       .http()
       .post(`${salon.base}/gift-vouchers`)
