@@ -155,7 +155,7 @@ for (const required of [false, true])
         required ? 'Rozlicz 17 grudnia' : w.title,
         required ? w.markAll : w.mark,
         pl.accounting.missing,
-        '123 wizyt',
+        '123 wizyty',
         /^123\s?456,78\s*zł$/,
       ])
         await fits(page.getByText(text, { exact: true }));
