@@ -1572,7 +1572,7 @@ export interface paths {
         put?: never;
         /**
          * Mark a "came" visit as paid (earns loyalty) or not paid (refund: takes it back)
-         * @description 409 NOT_COMPLETED: only completed visits can be paid. Repeating the same mark changes nothing.
+         * @description 409 NOT_COMPLETED: only completed visits can be paid. Repeating the same mark changes nothing; with an Idempotency-Key a repeated request gets the first answer.
          */
         post: operations["AppointmentsController_setPaid"];
         delete?: never;
@@ -5192,6 +5192,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/gift-voucher-balance/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What is left on the voucher typed while settling the visit
+         * @description Whoever may settle this visit: a specialist their own (another’s → 403 or 404). Only the balance, the last day and the status. Unknown code, also one of another salon → 404. At most 20 checks an hour (429 RATE_LIMITED).
+         */
+        get: operations["VisitVouchersController_balance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/gift-voucher-payments": {
         parameters: {
             query?: never;
@@ -6919,6 +6939,8 @@ export interface components {
                     /** @description Left on the voucher now */
                     balanceGrosze: number;
                 }[];
+                /** @description Paid with vouchers that are not in my account; left out when nothing was */
+                otherVouchersGrosze?: number;
             };
             /** @description «Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet */
             canRate: boolean;
@@ -7030,6 +7052,8 @@ export interface components {
                         /** @description Left on the voucher now */
                         balanceGrosze: number;
                     }[];
+                    /** @description Paid with vouchers that are not in my account; left out when nothing was */
+                    otherVouchersGrosze?: number;
                 };
                 /** @description «Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet */
                 canRate: boolean;
@@ -12965,6 +12989,17 @@ export interface components {
                 updatedAt: string;
             } | null;
         };
+        VisitVoucherBalance: {
+            /** @description What is left to use, in hundredths of the salon currency */
+            balanceGrosze: number;
+            /** @description The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end */
+            validUntil: string | null;
+            /**
+             * @description active — may be used; used — nothing left; expired — past validUntil; cancelled — by the salon
+             * @enum {string}
+             */
+            status: "active" | "used" | "expired" | "cancelled";
+        };
         VisitVoucherPayments: {
             /** @description Oldest first */
             payments: {
@@ -16181,6 +16216,13 @@ export interface operations {
                         /** @default 0 */
                         cashGrosze?: number;
                         voucherCode?: string;
+                        /** @description With method "voucher": what the screen said the voucher pays. Another balance meanwhile → 409 VOUCHER_BALANCE_CHANGED and nothing is taken */
+                        voucherGrosze?: number;
+                        /**
+                         * @description How the client pays the rest (with the whole tip) when the voucher has too little
+                         * @enum {string}
+                         */
+                        restMethod?: "cash" | "card" | "blik";
                         /** @default [] */
                         serviceIds?: string[];
                         /** @default 0 */
@@ -22402,6 +22444,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GiftVoucherOrder"];
+                };
+            };
+        };
+    };
+    VisitVouchersController_balance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitVoucherBalance"];
                 };
             };
         };

@@ -101,6 +101,11 @@ export const clientAppointmentSchema = responseSchema(
             }),
           )
           .describe('Only vouchers in my account'),
+        otherVouchersGrosze: z
+          .number()
+          .int()
+          .optional()
+          .describe('Paid with vouchers that are not in my account; left out when nothing was'),
       })
       .optional()
       .describe('Of a completed and paid visit (not in lists), from the salon’s ledger'),

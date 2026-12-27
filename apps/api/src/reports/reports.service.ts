@@ -24,7 +24,7 @@ import { deliveredOrders } from './shop-orders';
 import { payBase, vatHistory, type VatHistory } from './vat';
 import { occupancy, occupancyPercent } from './occupancy';
 import { ownerEarnings, payouts, servicesRanking, timeSeries } from './earnings';
-import { visitMethods, visitTender } from './visit-tender';
+import { splitVoucherService, visitMethods, visitTender } from './visit-tender';
 import type { DayNet, DaySummary, DayMoneyResponse, SalonReport } from './reports.responses';
 import type { ReportQuery } from './reports.schemas';
 import { payoutCsv } from './payout-csv';
@@ -249,6 +249,10 @@ export class ReportsService {
         bonusServiceGrosze: true,
         bonusProductGrosze: true,
         paymentMethod: true,
+        voucherUses: {
+          where: { undoneAt: null },
+          select: { amountGrosze: true, checkout: true },
+        },
         tipPaidOut: true,
         tipMethod: true,
         tipGrosze: true,
@@ -419,12 +423,22 @@ export class ReportsService {
             row.paid++;
             row.revenueGrosze += cash;
           }
-          if (paid > a.bonusServiceGrosze + cash || (!a.bonusServiceGrosze && !cash)) {
+          // A voucher is "other" here, also when only a part was paid with it.
+          const voucher = splitVoucherService(a);
+          if (voucher) {
+            const row =
+              payments.get('other') ??
+              payments.set('other', { method: 'other', paid: 0, revenueGrosze: 0 }).get('other')!;
+            row.paid++;
+            row.revenueGrosze += voucher;
+          }
+          const prepaid = a.bonusServiceGrosze + cash + voucher;
+          if (paid > prepaid || !prepaid) {
             const payment =
               payments.get(method) ??
               payments.set(method, { method, paid: 0, revenueGrosze: 0 }).get(method)!;
             payment.paid++;
-            payment.revenueGrosze += paid - a.bonusServiceGrosze - cash;
+            payment.revenueGrosze += paid - prepaid;
           }
           if (day) day.revenueGrosze += paid;
           weekday.revenueGrosze += paid;
@@ -2240,7 +2254,7 @@ export class ReportsService {
             saleStaff: specialist,
           },
         },
-        voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true } },
+        voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true, checkout: true } },
       },
       orderBy: [{ staff: { displayName: 'asc' } }, { startAt: 'asc' }, { id: 'asc' }],
     });

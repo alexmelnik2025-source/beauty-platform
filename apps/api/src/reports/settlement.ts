@@ -166,7 +166,7 @@ export async function readShifts(
         bonusProductGrosze: true,
         tipGrosze: true,
         tipPaidOut: true,
-        voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true } },
+        voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true, checkout: true } },
         productSales: { select: { quantity: true, unitPriceGrosze: true } },
       },
       orderBy: [{ staff: { displayName: 'asc' } }, { startAt: 'asc' }, { id: 'asc' }],

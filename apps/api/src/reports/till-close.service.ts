@@ -60,7 +60,7 @@ export async function otherPaymentsOfDay(
         discountGrosze: true,
         bonusServiceGrosze: true,
         bonusProductGrosze: true,
-        voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true } },
+        voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true, checkout: true } },
         productSales: { select: { quantity: true, unitPriceGrosze: true } },
       },
     }),
@@ -589,7 +589,7 @@ export class TillCloseService {
         discountGrosze: true,
         bonusServiceGrosze: true,
         bonusProductGrosze: true,
-        voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true } },
+        voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true, checkout: true } },
         productSales: { select: { quantity: true, unitPriceGrosze: true } },
       },
     });
