@@ -1,6 +1,16 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query } from '@nestjs/common';
+import {
+  applyDecorators,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentAuth } from '../auth/decorators';
+import { notFound } from '../common/app-exception';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import type { AuthContext } from '../common/request-context';
 import {
@@ -14,15 +24,28 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
   listNotificationsSchema,
   markReadSchema,
+  notificationFilterSchema,
   NotificationsService,
   openVisitsQuerySchema,
-  unreadCountQuerySchema,
   type ListNotificationsQuery,
   type MarkReadInput,
+  type NotificationFilter,
   type NotificationResponse,
   type OpenVisitsQuery,
-  type UnreadCountQuery,
 } from './notifications.service';
+
+const ApiNotificationFilters = () =>
+  applyDecorators(
+    ApiQuery({ name: 'organizationId', required: false, type: String, format: 'uuid' }),
+    ApiQuery({
+      name: 'locationId',
+      required: false,
+      type: String,
+      format: 'uuid',
+      description:
+        'Only the news of this salon, as the salon app lists them: without visits.unclosed (see open-visits) and without summary.morning of past days',
+    }),
+  );
 
 @ApiTags('me')
 @ApiBearerAuth()
@@ -34,6 +57,7 @@ export class NotificationsController {
   @ApiOperation({
     summary: 'My notifications: new, cancelled and moved appointments (newest first)',
   })
+  @ApiNotificationFilters()
   @ApiQuery({ name: 'unreadOnly', required: false })
   @ApiQuery({ name: 'limit', required: false })
   @ApiQuery({
@@ -51,18 +75,13 @@ export class NotificationsController {
 
   @Get('unread-count')
   @ApiOperation({ summary: 'Number for the bell badge' })
-  @ApiQuery({
-    name: 'locationId',
-    required: false,
-    description:
-      'Only the news of this salon, as the salon app lists them: without visits.unclosed (see open-visits) and without summary.morning of past days',
-  })
+  @ApiNotificationFilters()
   @ApiZodResponse(unreadCountSchema)
   unread(
     @CurrentAuth() auth: AuthContext,
-    @Query(new ZodValidationPipe(unreadCountQuerySchema)) query: UnreadCountQuery,
+    @Query(new ZodValidationPipe(notificationFilterSchema)) query: NotificationFilter,
   ): Promise<{ unread: number }> {
-    return this.notifications.unreadCount(auth.userId, query.locationId);
+    return this.notifications.unreadCount(auth.userId, query);
   }
 
   @Get('open-visits')
@@ -84,12 +103,18 @@ export class NotificationsController {
   @Post('read')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark as read: {"ids": [...]} or {"all": true}' })
+  @ApiNotificationFilters()
   @ApiZodBody(markReadSchema)
   @ApiZodResponse(notificationsMarkedSchema)
   markRead(
     @CurrentAuth() auth: AuthContext,
+    @Query(new ZodValidationPipe(notificationFilterSchema)) query: NotificationFilter,
     @Body(new ZodValidationPipe(markReadSchema)) body: MarkReadInput,
   ): Promise<{ updated: number }> {
-    return this.notifications.markRead(auth.userId, body);
+    for (const key of ['organizationId', 'locationId'] as const) {
+      if (query[key] && body[key] && query[key].toLowerCase() !== body[key].toLowerCase())
+        throw notFound('Location');
+    }
+    return this.notifications.markRead(auth.userId, { ...query, ...body });
   }
 }
