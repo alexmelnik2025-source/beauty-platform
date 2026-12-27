@@ -1148,7 +1148,7 @@ export const uk: Dictionary = {
     historyFor: 'Історія складу — {name}',
     historyEmpty: 'Змін на складі ще немає.',
     historyKinds: {
-      sale: 'Продаж на візиті',
+      sale: 'Продаж',
       sale_removed: 'Продаж видалено',
       delivery: 'Поставка',
       correction: 'Зміна вручну',
@@ -2185,6 +2185,8 @@ export const uk: Dictionary = {
     system: 'Система',
     day: 'день: {date}',
     actions: {
+      'counter_sale.created': 'Продаж без візиту',
+      'counter_sale.cancelled': 'Скасовано продаж без візиту',
       'organization.created': 'Створено компанію',
       'organization.updated': 'Змінено дані компанії',
       'location.created': 'Додано салон',

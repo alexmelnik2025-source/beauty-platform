@@ -43,6 +43,10 @@ import {
 import { wishLines } from '../wishes';
 import { promoLine } from '../promoCodes';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { boughtBefore } from '../counterSale';
+import { saleStyles } from './CounterProductList';
+import { CounterSaleScreen, SaleLine } from './CounterSaleScreen';
+import { counterSaleWords } from './counterSaleWords';
 import { ClientScreen } from './ClientScreen';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { PendingVisitWrites, VisitCouponsSection } from './VisitCouponsSection';
@@ -65,6 +69,8 @@ type VisitProps = {
   id: string;
   timeZone: string;
   canChange: boolean;
+  /** The specialist who is signed in: they sell products to the clients of their own visits. */
+  ownStaffId?: string | null;
   onBack: () => void;
   onChanged: () => void;
   /** Task 223: "Umów ponownie" — absent when this person may not add visits. */
@@ -130,6 +136,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const productsGrosze = soldTotal ?? visit?.productsGrosze;
   const [checkout, setCheckout] = useState(false);
   const [clientOpen, setClientOpen] = useState(false);
+  const [selling, setSelling] = useState(false);
+  const [bought, setBought] = useState<ReturnType<typeof boughtBefore>>([]);
   /** "Zmień": the rare corrections of a visit that took place. */
   const [correcting, setCorrecting] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -258,15 +266,32 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     return () => controller.abort();
   }, [api, orgId, locationId, id, photoAttempt]);
 
+  const customerId = visit?.customer?.id;
+  useEffect(() => {
+    if (!customerId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function read(client: string) {
+      try {
+        const { products } = await api.customer(orgId, client, signal);
+        if (!signal.aborted) setBought(boughtBefore(products, id, props.timeZone, props.locale));
+      } catch {
+        // Only a hint for the sale: whoever may not see the client gets the card without it.
+      }
+    }
+    void read(customerId);
+    return () => controller.abort();
+  }, [api, orgId, customerId, id, props.timeZone, props.locale]);
+
   // Android "back" closes the card instead of the app (the client card handles it itself).
   useEffect(() => {
-    if (clientOpen || checkout) return;
+    if (clientOpen || checkout || selling) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!isDraftSave(locked.current)) onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, clientOpen, checkout]);
+  }, [onBack, clientOpen, checkout, selling]);
 
   async function run(
     name: VisitAction,
@@ -395,6 +420,39 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       />
     );
   }
+
+  const maySell =
+    props.canChange &&
+    !!visit.customer &&
+    (visit.status === 'confirmed' || visit.status === 'completed') &&
+    todayIn(props.timeZone, new Date(visit.start)) === todayIn(props.timeZone) &&
+    (salon.role !== 'staff' || (!!props.ownStaffId && visit.staff?.id === props.ownStaffId));
+  if (selling && visit.customer)
+    return (
+      <CounterSaleScreen
+        api={api}
+        t={t}
+        locale={props.locale}
+        salon={salon}
+        timeZone={props.timeZone}
+        mayFindClients={false}
+        buyer={{
+          kind: 'visit',
+          appointmentId: visit.id,
+          name: visit.customer.name,
+          staffName: visit.staff?.displayName ?? '',
+          staffId: visit.staff?.id,
+          onBill: visit.status === 'completed' && !visit.paidAt && !visit.checkoutMethod,
+        }}
+        onBack={() => {
+          setSelling(false);
+          refreshSums();
+          const signal = scope.current?.signal;
+          if (signal) void loadDetail(signal);
+          props.onChanged();
+        }}
+      />
+    );
 
   const primary = visitPrimaryAction(visit, props.canChange, now);
   const wishes = wishLines(visit.wishes, v);
@@ -750,6 +808,26 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       ) : null}
 
       <VisitClientCard customer={visit.customer} t={t} onOpen={() => setClientOpen(true)} />
+
+      {maySell && !mode && !editing ? (
+        <Button
+          label={counterSaleWords[props.locale].sellProduct}
+          disabled={busy}
+          onPress={() => setSelling(true)}
+        />
+      ) : null}
+      {bought.length > 0 ? (
+        <View testID="bought-before" style={{ gap: 8 }}>
+          <Text role="heading" style={saleStyles.section}>
+            {counterSaleWords[props.locale].boughtBefore}
+          </Text>
+          <Card>
+            {bought.slice(0, 3).map(({ name, date }, index) => (
+              <SaleLine key={index} first={index === 0} label={name} value={date} />
+            ))}
+          </Card>
+        </View>
+      ) : null}
 
       <Card>
         <View style={styles.service}>

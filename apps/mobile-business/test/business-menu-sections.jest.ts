@@ -22,7 +22,9 @@ test.each(['owner', 'manager', 'staff'] as const)(
       'reports',
       'orders',
     ];
-    expect(ids).toEqual(role === 'staff' ? ['schedule', 'reviews', 'vouchers'] : management);
+    expect(ids).toEqual(
+      role === 'staff' ? ['schedule', 'shop', 'reviews', 'vouchers'] : management,
+    );
     expect(new Set(rows.map((row) => row.label)).size).toBe(rows.length);
     if (role !== 'staff') expect(rows[0]?.label).toBe(pl.businessMenu.teamAndHours);
   },

@@ -11,6 +11,8 @@ import { AppointmentsController, CustomersController } from './appointments.cont
 import { AppointmentsService } from './appointments.service';
 import { CalendarController } from './calendar.controller';
 import { CalendarService } from './calendar.service';
+import { CounterSalesController } from './counter-sales.controller';
+import { CounterSalesService } from './counter-sales.service';
 import { CustomersExportService } from './customers-export';
 import { CustomerPrivacyController } from './customer-privacy.controller';
 import { CustomerPrivacyService } from './customer-privacy.service';
@@ -49,6 +51,7 @@ import { RebookReminderService } from './rebook-reminder.service';
     AppointmentPhotosController,
     RebookReminderController,
     ProductsController,
+    CounterSalesController,
   ],
   providers: [
     AutoCompleteService,
@@ -66,6 +69,7 @@ import { RebookReminderService } from './rebook-reminder.service';
     VisitPhotosService,
     RebookReminderService,
     ProductsService,
+    CounterSalesService,
     { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
   ],
   exports: [

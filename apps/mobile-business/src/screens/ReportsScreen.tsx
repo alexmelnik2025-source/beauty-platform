@@ -33,6 +33,7 @@ import { ClientScreen } from './ClientScreen';
 import { CommissionsSection } from './CommissionsSection';
 import { csvTools } from './csvTools';
 import { ClientsScreen } from './ClientsScreen';
+import { counterSaleWords } from './counterSaleWords';
 import type { SalonChoice } from './SalonsScreen';
 
 /**
@@ -1173,6 +1174,23 @@ export function ReportsScreen(props: {
                   </View>
                 )}
               </ReportRows>
+            </View>
+          ),
+        });
+      }
+      const counter = shown.counterSales;
+      if (counter) {
+        items.push({
+          key: 'counter-sales',
+          render: () => (
+            <View style={{ gap: 6 }} testID="report-counter-sales">
+              <Text style={styles.section}>{counterSaleWords[locale].reportTitle}</Text>
+              {counter.payments.map((p) => (
+                <View key={p.method} style={styles.cardTop}>
+                  <Text style={styles.name}>{t.visit.paymentMethods[p.method]}</Text>
+                  <Text style={styles.muted}>{money(p.amountGrosze)}</Text>
+                </View>
+              ))}
             </View>
           ),
         });

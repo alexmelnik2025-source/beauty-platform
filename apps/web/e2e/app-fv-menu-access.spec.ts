@@ -37,9 +37,9 @@ for (const language of ['pl', 'en'] as const) {
           const button = (name: string) => page.getByRole('button', { name, exact: true });
           await tab(t.navigation.more).click();
           await expect(page.getByRole('heading', { name: 'Studio DR', exact: true })).toBeVisible();
-          await expect(page.getByRole('heading', { name: t.appTitle, exact: true })).toHaveCount(
-            level === 'reception' ? 0 : 1,
-          );
+          await expect(page.getByRole('heading', { name: t.appTitle, exact: true })).toHaveCount(1);
+          // The owner has the shop as a tab; everybody else looks at it and sells from here.
+          await expect(button(t.shop.open)).toHaveCount(level === 'owner' ? 0 : 1);
           await expect(button(`${t.notifications.open} (3)`)).toBeVisible();
           await expect(tab(t.clients.open)).toHaveCount(level === 'specialist' ? 0 : 1);
           await expect(button(t.schedule.open)).toHaveCount(level === 'specialist' ? 1 : 0);

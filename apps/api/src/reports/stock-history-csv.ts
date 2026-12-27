@@ -39,7 +39,7 @@ const TEXTS: Record<CsvLocale, { header: Header; kinds: Record<StockHistoryKind,
   pl: {
     header: ['Data', 'Godzina', 'Produkt', 'Zmiana', 'Sztuk', 'Stan po', 'Kto', 'Powód'],
     kinds: {
-      sale: 'Sprzedaż przy wizycie',
+      sale: 'Sprzedaż',
       sale_removed: 'Sprzedaż usunięta',
       delivery: 'Dostawa',
       correction: 'Zmiana ręczna',
@@ -50,7 +50,7 @@ const TEXTS: Record<CsvLocale, { header: Header; kinds: Record<StockHistoryKind,
   uk: {
     header: ['Дата', 'Час', 'Товар', 'Зміна', 'Штук', 'Залишок після', 'Хто', 'Причина'],
     kinds: {
-      sale: 'Продаж на візиті',
+      sale: 'Продаж',
       sale_removed: 'Продаж видалено',
       delivery: 'Поставка',
       correction: 'Зміна вручну',
@@ -61,7 +61,7 @@ const TEXTS: Record<CsvLocale, { header: Header; kinds: Record<StockHistoryKind,
   ru: {
     header: ['Дата', 'Время', 'Товар', 'Изменение', 'Штук', 'Остаток после', 'Кто', 'Причина'],
     kinds: {
-      sale: 'Продажа на визите',
+      sale: 'Продажа',
       sale_removed: 'Продажа удалена',
       delivery: 'Поставка',
       correction: 'Изменение вручную',
@@ -72,7 +72,7 @@ const TEXTS: Record<CsvLocale, { header: Header; kinds: Record<StockHistoryKind,
   en: {
     header: ['Date', 'Time', 'Product', 'Change', 'Pieces', 'In stock after', 'By', 'Reason'],
     kinds: {
-      sale: 'Sold at a visit',
+      sale: 'Sale',
       sale_removed: 'Sale removed',
       delivery: 'Delivery',
       correction: 'Changed by hand',

@@ -7,13 +7,19 @@ const ATTEMPTS = 8;
 
 /**
  * Someone else wrote the same row (P2002) or data this transaction had read (P2034; when
- * PostgreSQL says so only at COMMIT, Prisma passes on the driver's own error without a code).
+ * PostgreSQL says so only at COMMIT, Prisma passes on the driver's own error without a code, and a
+ * raw query such as a row lock has it inside P2010).
  * In every one of these cases PostgreSQL has rolled the whole transaction back. A lost connection
  * is not among them: nobody knows then whether the work was committed.
  */
 export const isWriteConflict = (error: unknown): boolean => {
-  const { code, cause } = (error ?? {}) as { code?: string; cause?: { kind?: string } };
-  return code === 'P2002' || code === 'P2034' || cause?.kind === 'TransactionWriteConflict';
+  const { code, cause, meta } = (error ?? {}) as {
+    code?: string;
+    cause?: { kind?: string };
+    meta?: { driverAdapterError?: { cause?: { kind?: string } } };
+  };
+  const kind = (cause ?? meta?.driverAdapterError?.cause)?.kind;
+  return code === 'P2002' || code === 'P2034' || kind === 'TransactionWriteConflict';
 };
 
 /**

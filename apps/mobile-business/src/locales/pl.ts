@@ -1145,7 +1145,7 @@ export const pl = {
     historyFor: 'Historia magazynu — {name}',
     historyEmpty: 'Brak zmian w magazynie.',
     historyKinds: {
-      sale: 'Sprzedaż przy wizycie',
+      sale: 'Sprzedaż',
       sale_removed: 'Sprzedaż usunięta',
       delivery: 'Dostawa',
       correction: 'Zmiana ręczna',
@@ -2182,6 +2182,8 @@ export const pl = {
     system: 'System',
     day: 'dzień: {date}',
     actions: {
+      'counter_sale.created': 'Sprzedaż bez wizyty',
+      'counter_sale.cancelled': 'Anulowano sprzedaż bez wizyty',
       'organization.created': 'Utworzono firmę',
       'organization.updated': 'Zmieniono dane firmy',
       'location.created': 'Dodano salon',

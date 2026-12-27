@@ -726,6 +726,7 @@ model Location {
   tillMovements       TillMovement[]
   products            Product[]
   productSales        ProductSale[]
+  counterSales        CounterSale[]
   productReservations ProductReservation[]
   catalogProducts     CatalogProduct[]
   shopIntegrations    ShopIntegration[]
@@ -1057,6 +1058,7 @@ model HappyHour {
 
 /// A salon's client. Belongs to the organization; no login in the MVP (client accounts come in 2.0).
 model Customer {
+  counterSales   CounterSale[]
   wishDrinkId    String?           @map("wish_drink_id") @db.Uuid
   wishDrinkName  String?           @map("wish_drink_name") @db.VarChar(30)
   selectedDrink  LocationDrink?    @relation(fields: [wishDrinkId], references: [id], onDelete: SetNull)
@@ -2465,6 +2467,8 @@ model ProductSale {
   id              String   @id @default(uuid(7)) @db.Uuid
   locationId      String   @map("location_id") @db.Uuid
   appointmentId   String?  @map("appointment_id") @db.Uuid
+  /// Set only for a sale over the counter: neither a visit nor an order.
+  counterSaleId   String?  @map("counter_sale_id") @db.Uuid
   /// null when the product was removed from the list later.
   productId       String?  @map("product_id") @db.Uuid
   name            String
@@ -2483,11 +2487,37 @@ model ProductSale {
   appointment Appointment?        @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   product     Product?            @relation(fields: [productId], references: [id], onDelete: SetNull)
   reservation ProductReservation?
+  counterSale CounterSale?        @relation(fields: [counterSaleId], references: [id], onDelete: Cascade)
 
   @@index([appointmentId])
+  @@index([counterSaleId])
   @@index([locationId])
   @@index([saleStaffId])
   @@map("product_sale")
+}
+
+/// Products sold together at the till without a visit or an order. The products are ProductSale
+/// rows with the same `createdAt`; cancelling removes them and leaves this row as the trace.
+model CounterSale {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  locationId        String        @map("location_id") @db.Uuid
+  paymentMethod     PaymentMethod @map("payment_method")
+  /// The client it was sold to; null = somebody from the street. The database accepts only a
+  /// client of the location's organization who was not erased. Erasing a client later empties
+  /// their card and keeps this link, as for visits.
+  customerId        String?       @map("customer_id") @db.Uuid
+  createdByUserId   String        @map("created_by_user_id") @db.Uuid
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  cancelledAt       DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  cancelledByUserId String?       @map("cancelled_by_user_id") @db.Uuid
+
+  location Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  customer Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  lines    ProductSale[]
+
+  @@index([locationId, createdAt])
+  @@index([customerId])
+  @@map("counter_sale")
 }
 
 enum SaleMarketSource {

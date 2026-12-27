@@ -57,6 +57,11 @@ export type ShopPolicyChange =
   { shopReservationDays: number } | { shopPaused: boolean } | { shopLowStockAt: number | null };
 export type ShippingSettings = Pick<Location, 'shopFulfillment'> &
   Partial<Pick<Location, 'shippingPriceGrosze' | 'freeShippingFromGrosze' | 'shippingNote'>>;
+export type CounterProduct = components['schemas']['CounterProducts']['products'][number];
+export type CounterVisit = components['schemas']['CounterClients']['visits'][number];
+export type CounterSale = components['schemas']['CounterSale'];
+export type CounterSaleBody =
+  paths['/v1/organizations/{orgId}/locations/{locationId}/counter-sales']['post']['requestBody']['content']['application/json'];
 export type ShopOrders = components['schemas']['ShopOrders'];
 export type Locale = 'pl' | 'uk' | 'ru' | 'en';
 export type LocationList = components['schemas']['LocationList'];
@@ -936,6 +941,60 @@ export class BusinessApi {
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products`,
       undefined,
       signal,
+    );
+  }
+
+  /** What can be sold over the counter; never with the purchase price. */
+  async counterProducts(
+    orgId: string,
+    locationId: string,
+    signal?: AbortSignal,
+  ): Promise<CounterProduct[]> {
+    const { products } = await this.authed<{ products: CounterProduct[] }>(
+      'GET',
+      counterPath(orgId, locationId) + '/products',
+      undefined,
+      signal,
+    );
+    return products;
+  }
+
+  /** The clients of today's visits; a specialist gets their own. */
+  async counterClients(
+    orgId: string,
+    locationId: string,
+    signal?: AbortSignal,
+  ): Promise<CounterVisit[]> {
+    const { visits } = await this.authed<{ visits: CounterVisit[] }>(
+      'GET',
+      counterPath(orgId, locationId) + '/clients',
+      undefined,
+      signal,
+    );
+    return visits;
+  }
+
+  /** The same key never sells twice, so a sale without an answer is repeated with it. */
+  sellOverCounter(
+    orgId: string,
+    locationId: string,
+    body: CounterSaleBody,
+    key: string,
+  ): Promise<CounterSale> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      return this.receive(
+        counterPath(orgId, locationId),
+        { ...init, headers: { ...init.headers, 'Idempotency-Key': key } },
+        readJson<CounterSale>,
+      );
+    });
+  }
+
+  cancelCounterSale(orgId: string, locationId: string, id: string): Promise<{ id: string }> {
+    return this.authed<{ id: string }>(
+      'POST',
+      `${counterPath(orgId, locationId)}/${enc(id)}/cancel`,
     );
   }
 
@@ -3095,6 +3154,8 @@ const staffPath = (orgId: string, locationId: string, staffId: string) =>
 const voucherPath = (orgId: string, locationId: string) =>
   `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/gift-vouchers`;
 
+const counterPath = (orgId: string, locationId: string) =>
+  `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/counter-sales`;
 const appointmentPath = (orgId: string, locationId: string, id: string) =>
   `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/appointments/${enc(id)}`;
 const guardPath = (orgId: string, locationId: string) =>

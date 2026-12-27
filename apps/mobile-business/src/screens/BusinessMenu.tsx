@@ -14,6 +14,7 @@ export type MenuDestination =
   | 'team'
   | 'schedule'
   | 'services'
+  | 'shop'
   | 'link'
   | 'guard'
   | 'happy'

@@ -106,6 +106,8 @@ async function mount(screen: Screen) {
     t: pl,
     locale: 'pl' as const,
     canEdit: true,
+    timeZone: 'Europe/Warsaw',
+    mayFindClients: true,
     date,
     onVisit: vi.fn(),
     onBack: () => cleanup?.(),

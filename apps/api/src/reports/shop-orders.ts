@@ -13,6 +13,7 @@ export async function deliveredOrders(
   const orders = await db.shopOrder.findMany({
     where: { locationId, status: 'delivered', deliveredAt: period },
     select: {
+      id: true,
       pickupAt: true,
       totalGrosze: true,
       deliveredAt: true,

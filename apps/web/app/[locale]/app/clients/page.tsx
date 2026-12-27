@@ -787,7 +787,7 @@ function ClientSheet({
       year: 'numeric',
       timeZone: (locationId && visitZones.get(locationId)) || session.location.timezone,
     }).format(new Date(iso));
-  const day = (iso: string, appointmentId?: string) =>
+  const day = (iso: string, appointmentId?: string | null) =>
     visitDate(
       iso,
       client?.visits.find((v) => (appointmentId ? v.id === appointmentId : v.start === iso))
@@ -1241,7 +1241,7 @@ function ClientProducts({
 }: {
   products: CustomerDetail['products'];
   tag: string;
-  day: (iso: string, appointmentId: string) => string;
+  day: (iso: string, appointmentId: string | null) => string;
 }) {
   const { t } = useI18n();
   const total = products.totals

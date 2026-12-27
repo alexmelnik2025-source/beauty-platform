@@ -44,6 +44,7 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('business screens (%s)', (local
   const labels = {
     team: t.businessMenu.teamAndHours,
     schedule: t.schedule.open,
+    shop: t.shop.open,
     services: t.services.open,
     guard: t.guard.open,
     history: t.history.open,
@@ -79,7 +80,7 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('business screens (%s)', (local
       role: 'staff',
       profile: true,
       switchSalon: false,
-      rows: ['schedule', 'reviews', 'vouchers', 'profile'],
+      rows: ['schedule', 'shop', 'reviews', 'vouchers', 'profile'],
     },
     {
       role: 'staff',
@@ -93,7 +94,7 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('business screens (%s)', (local
       profile: true,
       switchSalon: true,
       permissions: { frontDesk: true, manageServices: true },
-      rows: ['services', 'reviews', 'vouchers', 'profile', 'changeSalon'],
+      rows: ['shop', 'services', 'reviews', 'vouchers', 'profile', 'changeSalon'],
     },
   ];
   it.each(scenarios)(
