@@ -73,7 +73,11 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
   function change(fields: Partial<ReferralDraft>) {
     if (!draft || saving.current) return;
     setDraft({ ...draft, ...fields });
-    setProblem(undefined);
+    if (
+      (problem === 'badPercent' && ('percent' in fields || 'percentText' in fields)) ||
+      (problem === 'badReward' && ('reward' in fields || 'rewardText' in fields))
+    )
+      setProblem(undefined);
     setError('');
     setNote('');
   }
@@ -161,7 +165,8 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
             <Pressable
               accessibilityRole="switch"
               accessibilityLabel={w.toggle}
-              accessibilityState={{ checked: draft.enabled }}
+              disabled={busy}
+              accessibilityState={{ checked: draft.enabled, disabled: busy }}
               aria-checked={draft.enabled}
               onPress={() => change({ enabled: !draft.enabled })}
               style={s.toggle}
@@ -189,6 +194,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
                 {w.discount}
               </Text>
               <Chips
+                disabled={busy}
                 label={w.discount}
                 options={FRIEND_PERCENTS.map((value) => ({
                   value,
@@ -221,6 +227,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
                 {w.reward}
               </Text>
               <Chips
+                disabled={busy}
                 label={w.reward}
                 options={REWARD_AMOUNTS.map((value) => ({
                   value,
@@ -270,6 +277,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
 /** One choice of a few: the usual numbers and "other". */
 function Chips<T extends number>(props: {
   label: string;
+  disabled: boolean;
   options: { value: T; label: string }[];
   other: string;
   value: number | 'other';
@@ -285,7 +293,8 @@ function Chips<T extends number>(props: {
             key={option.value}
             accessibilityRole="radio"
             accessibilityLabel={option.label}
-            accessibilityState={{ checked: selected }}
+            disabled={props.disabled}
+            accessibilityState={{ checked: selected, disabled: props.disabled }}
             aria-checked={selected}
             onPress={() => props.onChange(option.value)}
             style={[s.chip, selected && s.chipOn]}
