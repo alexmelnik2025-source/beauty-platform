@@ -837,3 +837,35 @@ it('matches literal wildcards and Cyrillic and preserves the total beyond the la
     .expect(200);
   expect(empty.body).toMatchObject({ total: 2, products: [] });
 });
+
+it('keeps the Market count and page together while the owner withdraws the offer', async () => {
+  const { productId, market, detail } = await publishedProduct();
+  const withdraw = (path: string, user: SignedInUser) =>
+    ctx
+      .http()
+      .patch(path + '/products/' + productId)
+      .set(user.auth)
+      .send({ inMarketplace: false });
+  await withdraw(otherBase, other).expect(404);
+  await ctx.http().get(detail).expect(200);
+
+  const [list] = await Promise.all([
+    ctx.http().get(market).expect(200),
+    withdraw(base, owner).expect(200),
+  ]);
+  expect(list.body.products).toHaveLength(list.body.total);
+  expect(list.text).not.toMatch(/stockQuantity|purchasePrice|supplier/);
+  await ctx.http().get(detail).expect(404);
+  const after = await ctx.http().get(market).expect(200);
+  expect(after.body).toMatchObject({ total: 0, products: [] });
+});
+
+it('rejects invalid Market filters and offsets before querying PostgreSQL', async () => {
+  for (const query of [
+    { q: 'A\0B' },
+    { city: 'A\0B' },
+    { page: String(Number.MAX_SAFE_INTEGER), pageSize: '50' },
+  ]) {
+    await ctx.http().get('/v1/public/shop/products').query(query).expect(400);
+  }
+});

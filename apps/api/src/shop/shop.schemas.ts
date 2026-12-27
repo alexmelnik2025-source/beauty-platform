@@ -57,15 +57,28 @@ export const catalogSearchSchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
+const marketText = (limit: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(limit)
+    .refine((value) => !value.includes('\0'));
+
 /** Task Q3: the "Sklep" tab's filters. */
-export const publicShopQuerySchema = z.object({
-  q: z.string().trim().min(1).max(120).optional(),
-  category: z.enum(SHOP_CATEGORIES).optional(),
-  /** Only the offers of this salon's city (as written on the salon, any letter case). */
-  city: z.string().trim().min(1).max(80).optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(50).default(24),
-});
+export const publicShopQuerySchema = z
+  .object({
+    q: marketText(120).optional(),
+    category: z.enum(SHOP_CATEGORIES).optional(),
+    /** Only the offers of this salon's city (as written on the salon, any letter case). */
+    city: marketText(80).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(24),
+  })
+  .refine(({ page, pageSize }) => Number.isSafeInteger((page - 1) * pageSize), {
+    path: ['page'],
+    message: 'Page offset is too large',
+  });
 
 export type CreateCatalogProductInput = z.infer<typeof createCatalogProductSchema>;
 export type UpdateCatalogProductInput = z.infer<typeof updateCatalogProductSchema>;
