@@ -297,6 +297,7 @@ function VisitPayment({
           onPress={noShow}
         />
       )}
+      {!method && failure && <ErrorText>{failure.message}</ErrorText>}
       {canPay &&
         (!method ? (
           <Text style={s.warn}>{t.accounting.missing}</Text>
@@ -653,7 +654,8 @@ export function SettlementScreen(
           fiscal,
         );
         setTill(result);
-        setSaved(true);
+        // Editing any amount or toggling the split invalidates the submitted draft.
+        setSaved(submitted.current === input);
       },
       { close: true },
     );
