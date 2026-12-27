@@ -4,7 +4,7 @@ import { ProfileEmpty } from './ProfileEmpty';
 import { TierBadge } from '../TierBadge';
 import { useLargeText } from './useLargeText';
 import { memo, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, ClientLoyaltyCard, Locale } from '../api';
 import {
   bonusMoney,
@@ -260,11 +260,13 @@ function BonusHistory({
 }) {
   const [showHistory, setShowHistory] = useState(false);
   if (!card.history.length) return null;
+  const label = showHistory ? t.bonuses.hideHistory : t.bonuses.showHistory;
   return (
     <View style={{ gap: 6, marginTop: 10 }}>
       <Button
         kind="link"
-        label={showHistory ? t.bonuses.hideHistory : t.bonuses.showHistory}
+        label={label}
+        a11yLabel={Platform.OS === 'web' ? undefined : `${label}: ${card.organization.name}`}
         expanded={showHistory}
         onPress={() => setShowHistory((v) => !v)}
       />
@@ -345,7 +347,9 @@ function BonusDetails({
       <Button
         kind="link"
         label={`${t.catalog.more} ${expanded ? '▾' : '▸'}`}
-        a11yLabel={t.catalog.more}
+        a11yLabel={
+          Platform.OS === 'web' ? t.catalog.more : `${t.catalog.more}: ${card.organization.name}`
+        }
         expanded={expanded}
         onPress={() => setExpanded((open) => !open)}
       />
