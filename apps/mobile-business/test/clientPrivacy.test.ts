@@ -22,6 +22,8 @@ const data = {
   consents: [],
   visits: [],
   loyalty: [],
+  vouchers: [],
+  voucherOrders: [],
   orders: [],
 } as CustomerExport;
 

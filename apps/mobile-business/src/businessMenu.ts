@@ -13,6 +13,7 @@ export function businessMenuAccess(role: Me['role'], permissions: Grants = {}) {
   return {
     reviews: member,
     vouchers: member,
+    sellVouchers: can('sellVouchers'),
     clients: can('frontDesk'),
     team: can('manageTeam'),
     schedule: role === 'staff' && !permissions.frontDesk,

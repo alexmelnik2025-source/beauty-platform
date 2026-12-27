@@ -11,9 +11,10 @@ import {
   type GiftVoucher,
   type GiftVoucherDetails,
   type GiftVoucherList,
+  type GiftVoucherOrder,
   type Locale,
 } from '../api';
-import { dayTitle, formatPrice } from '../day';
+import { dayTitle, formatPrice, todayIn } from '../day';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import {
@@ -43,6 +44,8 @@ import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { invalidateVisitVoucherPayments } from './VisitVoucherSection';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 import { SalonReadCache } from './HistoryScreen';
+import { findOrders, orderDone, orderWords } from '../voucherOrders';
+import { VoucherPayment, VoucherSelling, WaitingOrders } from './VoucherOrdersSection';
 
 export const voucherLists = new SalonReadCache<GiftVoucherList>();
 
@@ -589,17 +592,53 @@ function VoucherCard(props: {
  * Task 492: "Bony podarunkowe" in the business app, as in the cabinet (491). Everyone in the salon
  * checks a voucher by the code the client shows and takes a payment with it; owners and managers
  * also sell vouchers, see the ones sold and cancel one sold by mistake (the server checks).
+ * Vouchers ordered in the client app wait here to be paid for; a specialist sees them and may sell
+ * with the owner's right "Może sprzedawać bony" (`canSell`), without the list and the totals.
  */
 export function VouchersScreen(props: {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
+  timeZone?: string;
+  /** Owners and managers always may. */
+  canSell?: boolean;
   onBack: () => void;
 }) {
   const { api, t, locale, salon, onBack } = props;
   const v = t.vouchers;
+  const w = orderWords[locale];
   const manager = salon.role !== 'staff';
+  const canSell = manager || !!props.canSell;
+  const [orders, setOrders] = useState<GiftVoucherOrder[]>([]);
+  const [ordersFailed, setOrdersFailed] = useState(false);
+  const [paying, setPaying] = useState<GiftVoucherOrder | null>(null);
+  const [orderInfo, setOrderInfo] = useState<{ text: string; paid: boolean } | null>(null);
+  const ordersRead = useRef(0);
+  const loadOrders = useCallback(async () => {
+    if (!canSell) return;
+    const request = ++ordersRead.current;
+    try {
+      const next = await api.voucherOrders(salon.orgId, salon.locationId);
+      if (request !== ordersRead.current) return;
+      setOrders(next.orders ?? []);
+      setOrdersFailed(false);
+    } catch (e) {
+      // A server without this feature yet has nothing waiting.
+      if (request === ordersRead.current)
+        setOrdersFailed(!(e instanceof ApiError && e.status === 404));
+    }
+  }, [api, canSell, salon.orgId, salon.locationId]);
+  useEffect(() => {
+    if (paying) return;
+    void loadOrders();
+    // The client may be ordering at the counter right now.
+    const timer = setInterval(() => void loadOrders(), 15_000);
+    return () => {
+      ordersRead.current++;
+      clearInterval(timer);
+    };
+  }, [loadOrders, paying]);
   const money = (n: number) => formatPrice(n, salon.currency, locale);
   const [code, setCode] = useFormDraft('vouchers.code', '');
   const [lookup, setLookup, clearLookup] = useFormDraft<{ id: string } | { code: string } | null>(
@@ -635,7 +674,9 @@ export function VouchersScreen(props: {
   const [sold, setSold] = useState<GiftVoucher | null>(null);
   const [saleOpen, setSaleOpen] = useState(false);
   const [saleOffline, setSaleOffline] = useState(false);
-  const [reviewSale, setReviewSale, clearReview] = useFormDraft('vouchers.reviewSale', false);
+  const [reviewDraft, setReviewSale, clearReview] = useFormDraft('vouchers.reviewSale', false);
+  // Without the list there is nothing to compare: selling again with the same key is safe.
+  const reviewSale = manager && reviewDraft;
   const sellingRef = useRef(false);
   const [selling, setSelling] = useState(false);
   const saleGrosze = voucherAmount(amount, 'sale');
@@ -732,12 +773,13 @@ export function VouchersScreen(props: {
 
   // Android's back button closes the screen instead of the app.
   useEffect(() => {
+    if (paying) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack]);
+  }, [onBack, paying]);
 
   /**
    * Task 495: "CSV bonów" — shared or saved like the other CSV files of the app; task 535: "CSV
@@ -799,7 +841,7 @@ export function VouchersScreen(props: {
       clearLookup();
       setFound(null);
       setChecking(false);
-      setCheckError(code.trim() ? v.notFound : fill(t.salon.missing, { list: v.code }));
+      setCheckError(code.trim() ? v.notFound : fill(t.salon.missing, { list: codeLabel }));
       return;
     }
     setCheckError('');
@@ -830,7 +872,9 @@ export function VouchersScreen(props: {
       clearSale();
       void load();
     } catch (e) {
-      if (e instanceof OfflineError) {
+      if (!manager && (e instanceof OfflineError || uncertainVoucherWrite(e))) {
+        setSellError(w.saleNotConfirmed);
+      } else if (e instanceof OfflineError) {
         setSaleOffline(true);
       } else if (uncertainVoucherWrite(e)) {
         void load();
@@ -926,6 +970,31 @@ export function VouchersScreen(props: {
     [list, t, locale, salon, confirm, cancelling, show, ask, cancel],
   );
 
+  if (paying)
+    return (
+      <VoucherPayment
+        api={api}
+        t={t}
+        w={w}
+        locale={locale}
+        salon={salon}
+        order={paying}
+        onBack={() => setPaying(null)}
+        onDone={(paid, text) => {
+          setOrders((current) => current.filter((order) => order.id !== paying.id));
+          setOrderInfo({ paid, text: text ?? orderDone(paying, salon.currency, locale, w) });
+          setCode('');
+          setPaying(null);
+          voucherLists.clear(salon);
+          void load();
+        }}
+      />
+    );
+
+  // The same field finds an order by its number or name, and a voucher by its code.
+  const searching = orders.length > 0;
+  const shownOrders = findOrders(orders, code);
+  const codeLabel = searching ? w.search : v.code;
   return (
     <ScrollView
       ref={scroll}
@@ -935,12 +1004,14 @@ export function VouchersScreen(props: {
       <Button kind="link" label={v.back} onPress={onBack} />
       <Heading>{v.title}</Heading>
 
-      <Text role="heading" aria-level={2} style={styles.subheading}>
-        {v.checkTitle}
-      </Text>
+      {searching ? null : (
+        <Text role="heading" aria-level={2} style={styles.subheading}>
+          {v.checkTitle}
+        </Text>
+      )}
       <Input
         error={checkError}
-        label={v.code}
+        label={codeLabel}
         value={code}
         onChange={(value) => {
           clearLookup();
@@ -949,9 +1020,11 @@ export function VouchersScreen(props: {
           setCode(value);
           setCheckError('');
         }}
-        caps
+        caps={!searching}
       />
-      <Button label={v.check} busy={checking} onPress={check} />
+      {!searching || found || checking || (code.trim() && !shownOrders.length) ? (
+        <Button label={v.check} busy={checking} onPress={check} />
+      ) : null}
 
       {checkError && lookup ? (
         <Button
@@ -982,9 +1055,44 @@ export function VouchersScreen(props: {
         />
       ) : null}
 
-      <VoucherHint label={`${t.navigation.more}: ${v.title}`} text={v.hint} />
+      {orderInfo ? (
+        orderInfo.paid ? (
+          <Text role="status" style={styles.info}>
+            {orderInfo.text}
+          </Text>
+        ) : (
+          <ErrorText>{orderInfo.text}</ErrorText>
+        )
+      ) : null}
+      {ordersFailed && !orders.length ? (
+        <>
+          <ErrorText>{w.ordersFailed}</ErrorText>
+          <Button
+            kind="link"
+            label={t.retry}
+            a11yLabel={`${t.retry}: ${w.item}`}
+            onPress={loadOrders}
+          />
+        </>
+      ) : null}
+      {searching ? (
+        <WaitingOrders
+          orders={shownOrders}
+          count={orders.length}
+          today={todayIn(props.timeZone)}
+          currency={salon.currency}
+          locale={locale}
+          w={w}
+          onPay={(order) => {
+            setOrderInfo(null);
+            setPaying(order);
+          }}
+        />
+      ) : null}
 
-      {manager ? (
+      {searching ? null : <VoucherHint label={`${t.navigation.more}: ${v.title}`} text={v.hint} />}
+
+      {canSell ? (
         <>
           <Button
             kind="secondary"
@@ -1063,7 +1171,13 @@ export function VouchersScreen(props: {
               {fill(v.sold, { code: sold.code })}
             </Text>
           ) : null}
-
+        </>
+      ) : null}
+      {salon.role === 'owner' ? (
+        <VoucherSelling api={api} t={t} w={w} locale={locale} salon={salon} />
+      ) : null}
+      {manager ? (
+        <>
           <Text role="heading" aria-level={2} style={styles.subheading}>
             {v.listTitle}
           </Text>

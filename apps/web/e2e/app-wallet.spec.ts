@@ -72,6 +72,9 @@ const gift = {
   validUntil: '2027-12-27',
   status: 'active',
   soldDate: '2026-12-01',
+  orderId: null,
+  gift: null,
+  canGive: false,
   uses: [
     { id: 'u2', date: '2026-12-26', amountGrosze: 6000, serviceName: 'Strzyżenie' },
     { id: 'u1', date: '2026-12-10', amountGrosze: 4000, serviceName: null },

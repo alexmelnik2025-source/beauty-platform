@@ -1017,6 +1017,8 @@ export function DayScreen(props: {
         t={t}
         locale={props.locale}
         salon={salon}
+        timeZone={props.timeZone}
+        canSell={access.sellVouchers}
         onBack={() => setVouchersOpen(false)}
       />
     );

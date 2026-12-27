@@ -164,6 +164,8 @@ export type TillClose = Schemas['TillClose'];
 /** "Bony podarunkowe": gift vouchers sold at the salon's till (task 490). */
 export type GiftVoucher = Schemas['GiftVoucher'];
 export type GiftVoucherList = Schemas['GiftVoucherList'];
+export type GiftVoucherOrder = Schemas['GiftVoucherOrder'];
+export type GiftVoucherOrderList = Schemas['GiftVoucherOrderList'];
 export type GiftVoucherDetails = Schemas['GiftVoucherDetails'];
 export type PublicGiftVoucher = Schemas['PublicGiftVoucher'];
 export type VisitVoucherPayments = Schemas['VisitVoucherPayments'];

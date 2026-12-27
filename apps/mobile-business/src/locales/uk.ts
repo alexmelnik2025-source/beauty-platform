@@ -1582,6 +1582,7 @@ export const uk: Dictionary = {
       viewAllAppointments: 'Бачить записи інших майстрів',
       manageAllAppointments: 'Змінює записи інших майстрів',
       viewOwnEarnings: 'Бачить ціни та свої результати',
+      sellVouchers: 'Може продавати сертифікати',
     },
   },
   salon: {
@@ -2435,7 +2436,7 @@ export const uk: Dictionary = {
     wrongAmount: 'Введіть суму, наприклад 120 або 49,50.',
     uses: 'Оплати сертифікатом',
     noUses: 'Сертифікатом ще не платили.',
-    newTitle: 'Новий сертифікат',
+    newTitle: '+ Продати сертифікат',
     amount: 'Сума сертифіката',
     validUntilField: 'Діє до (РРРР-ММ-ДД, необов’язково)',
     recipient: 'Для кого (необов’язково)',

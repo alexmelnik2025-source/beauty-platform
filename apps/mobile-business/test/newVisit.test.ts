@@ -43,6 +43,7 @@ const permissions = (over: Partial<MyRights['permissions']> = {}): MyRights['per
   viewReports: false,
   manageSettings: false,
   frontDesk: false,
+  sellVouchers: false,
   ...over,
 });
 const owner: MyRights = { role: 'owner', access: 'owner', permissions: permissions() };

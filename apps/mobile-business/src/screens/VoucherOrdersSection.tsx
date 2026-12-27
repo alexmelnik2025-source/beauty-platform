@@ -1,0 +1,394 @@
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
+import {
+  ApiError,
+  type BusinessApi,
+  type GiftVoucherOrder,
+  type GiftVoucherSettings,
+  type Locale,
+} from '../api';
+import { errorText } from '../errors';
+import { FormField } from '../formFields';
+import { FormScrollView as ScrollView } from '../FormScrollView';
+import { fill, type Dictionary } from '../i18n';
+import { Button, Card, colors, ErrorText, Heading, Pressable, switchTouchTarget } from '../ui';
+import {
+  amountsText,
+  ORDER_METHODS,
+  orderKey,
+  orderLine,
+  orderPayError,
+  readSellingForm,
+  sellingForm,
+  voucherMoney,
+  type OrderMethod,
+  type OrderWords,
+  type SellingForm,
+} from '../voucherOrders';
+import type { SalonChoice } from './SalonsScreen';
+
+/** "Bony czekają na zapłatę": every card says that it is a gift voucher. */
+export function WaitingOrders(props: {
+  orders: GiftVoucherOrder[];
+  /** All that wait; `orders` may be only the ones that were searched for. */
+  count: number;
+  today: string;
+  currency: string;
+  locale: Locale;
+  w: OrderWords;
+  onPay: (order: GiftVoucherOrder) => void;
+}) {
+  const { w } = props;
+  return (
+    <View style={styles.list}>
+      <Text role="heading" aria-level={2} style={styles.subheading}>
+        {fill(w.waiting, { n: String(props.count) })}
+      </Text>
+      {props.orders.map((order) => {
+        const amount = voucherMoney(order.amountGrosze, props.currency, props.locale);
+        return (
+          <Card key={order.id}>
+            <View style={styles.titleRow}>
+              <Text style={styles.bold}>{w.item}</Text>
+              <Text style={styles.bold}>{amount}</Text>
+            </View>
+            <Text style={styles.text}>{order.clientName}</Text>
+            <Text style={styles.muted}>{orderLine(order, props.today, w)}</Text>
+            <View style={styles.take}>
+              <Button
+                label={w.take}
+                a11yLabel={`${w.take}: ${w.item}, ${order.clientName}, ${amount}`}
+                onPress={() => props.onPay(order)}
+              />
+            </View>
+          </Card>
+        );
+      })}
+    </View>
+  );
+}
+
+/** "Zapłata za bon": the money is taken as usual, here it is only written down. */
+export function VoucherPayment(props: {
+  api: BusinessApi;
+  t: Dictionary;
+  w: OrderWords;
+  locale: Locale;
+  salon: SalonChoice;
+  order: GiftVoucherOrder;
+  /** `paid`: by this tap. Otherwise the order is closed already and `text` says why. */
+  onDone: (paid: boolean, text?: string) => void;
+  onBack: () => void;
+}) {
+  const { api, t, w, salon, order, onBack } = props;
+  const { width, fontScale } = useWindowDimensions();
+  const [method, setMethod] = useState<OrderMethod | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  // One key for one payment: a repeated tap after a lost answer is the same payment.
+  const attempt = useRef<{ method: OrderMethod; key: string } | null>(null);
+  const amount = voucherMoney(order.amountGrosze, salon.currency, props.locale);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!busy) onBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [busy, onBack]);
+
+  async function pay() {
+    if (busy) return;
+    if (!method) return setMissing(true);
+    setBusy(true);
+    setError('');
+    if (attempt.current?.method !== method) attempt.current = { method, key: orderKey() };
+    try {
+      await api.payVoucherOrder(
+        salon.orgId,
+        salon.locationId,
+        order.id,
+        method,
+        attempt.current.key,
+      );
+      props.onDone(true);
+    } catch (e) {
+      const failure = orderPayError(e, t, w);
+      if (failure.closed) return props.onDone(false, failure.text);
+      setError(failure.text);
+      setBusy(false);
+    }
+  }
+
+  const stack = width <= 320 || fontScale >= 1.3;
+  return (
+    <ScrollView contentContainerStyle={styles.screen}>
+      <View style={styles.back}>
+        <Button
+          kind="link"
+          label={`‹ ${w.list}`}
+          a11yLabel={w.list}
+          disabled={busy}
+          onPress={onBack}
+        />
+      </View>
+      <View>
+        <Heading>{w.payTitle}</Heading>
+        <Text style={styles.muted}>
+          {order.clientName} · № {order.number}
+        </Text>
+      </View>
+      <Text style={styles.amount}>{amount}</Text>
+      <Text style={styles.subheading}>{w.method}</Text>
+      <View
+        style={stack ? styles.stack : styles.methods}
+        accessibilityRole="radiogroup"
+        accessibilityLabel={w.method}
+      >
+        {ORDER_METHODS.map((value) => (
+          <Pressable
+            key={value}
+            accessibilityRole="radio"
+            accessibilityLabel={t.visit.paymentMethods[value]}
+            accessibilityState={{ checked: method === value, disabled: busy }}
+            aria-checked={method === value}
+            disabled={busy}
+            onPress={() => {
+              setMethod(value);
+              setMissing(false);
+            }}
+            style={[styles.method, !stack && styles.grow, method === value && styles.methodOn]}
+          >
+            <Text style={[styles.bold, method === value && { color: colors.card }]}>
+              {t.visit.paymentMethods[value]}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {missing ? <ErrorText>{w.chooseMethod}</ErrorText> : null}
+      <View style={styles.note}>
+        <Text style={styles.muted}>{fill(w.payNote, { amount })}</Text>
+      </View>
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      <Button label={fill(w.paid, { amount })} busy={busy} onPress={pay} />
+    </ScrollView>
+  );
+}
+
+function AmountField(props: {
+  label: string;
+  value: string;
+  error?: string;
+  editable: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.muted}>{props.label}</Text>
+      <FormField
+        editable={props.editable}
+        error={props.error}
+        accessibilityLabel={props.label}
+        value={props.value}
+        onChangeText={props.onChange}
+        // The comma between the amounts is on the full keyboard only.
+        autoCorrect={false}
+        style={styles.input}
+      />
+    </View>
+  );
+}
+
+/** The owner's switch "Sprzedawaj w aplikacji" and the amounts the client sees. */
+export function VoucherSelling(props: {
+  api: BusinessApi;
+  t: Dictionary;
+  w: OrderWords;
+  locale: Locale;
+  salon: SalonChoice;
+}) {
+  const { api, t, w, salon } = props;
+  const { orgId, locationId, currency } = salon;
+  const [settings, setSettings] = useState<GiftVoucherSettings | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
+  const [form, setForm] = useState<SellingForm | null>(null);
+  const [wrong, setWrong] = useState<'amounts' | 'min' | 'max' | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [hint, setHint] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    api.voucherSettings(orgId, locationId).then(
+      (next) => {
+        if (!live) return;
+        setFailed(false);
+        setSettings(next);
+      },
+      // A server without this feature yet: no switch at all.
+      (e) => live && setFailed(!(e instanceof ApiError && e.status === 404)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, orgId, locationId, tries]);
+
+  async function save(next: GiftVoucherSettings) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      setSettings(await api.saveVoucherSettings(orgId, locationId, next));
+      setForm(null);
+    } catch (e) {
+      setError(errorText(e, t) || t.error.network);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!settings)
+    return failed ? (
+      <Button
+        kind="link"
+        label={`${w.sellInApp}: ${t.retry}`}
+        onPress={() => setTries((n) => n + 1)}
+      />
+    ) : null;
+
+  const change = (patch: Partial<SellingForm>) => {
+    setForm((current) => current && { ...current, ...patch });
+    setWrong(null);
+  };
+  return (
+    <Card>
+      <View style={styles.switchRow}>
+        <Text style={[styles.bold, styles.shrink]}>{w.sellInApp}</Text>
+        <Button
+          kind="link"
+          compact
+          label="ⓘ"
+          a11yLabel={`${t.navigation.more}: ${w.sellInApp}`}
+          expanded={hint}
+          onPress={() => setHint((open) => !open)}
+        />
+        <Switch
+          accessibilityLabel={w.sellInApp}
+          style={[switchTouchTarget, styles.switch]}
+          value={settings.enabled}
+          disabled={busy}
+          trackColor={{ false: colors.line, true: colors.ink }}
+          thumbColor={colors.card}
+          {...{ activeThumbColor: colors.card }}
+          onValueChange={() => void save({ ...settings, enabled: !settings.enabled })}
+        />
+      </View>
+      {hint ? <Text style={styles.muted}>{w.sellInAppHint}</Text> : null}
+      {settings.enabled && !form ? (
+        <View style={styles.switchRow}>
+          <Text style={[styles.text, styles.shrink]}>
+            {w.amounts}: {amountsText(settings.presetsGrosze)}
+          </Text>
+          <Button
+            kind="link"
+            label={t.rights.change}
+            a11yLabel={`${t.rights.change}: ${w.amounts}`}
+            disabled={busy}
+            onPress={() => setForm(sellingForm(settings))}
+          />
+        </View>
+      ) : null}
+      {settings.enabled && form ? (
+        <>
+          <AmountField
+            label={w.amountsField}
+            value={form.amounts}
+            error={wrong === 'amounts' ? w.amountsWrong : undefined}
+            editable={!busy}
+            onChange={(amounts) => change({ amounts })}
+          />
+          <AmountField
+            label={`${w.min}, ${currency}`}
+            value={form.min}
+            error={wrong === 'min' ? w.limitsWrong : undefined}
+            editable={!busy}
+            onChange={(min) => change({ min })}
+          />
+          <AmountField
+            label={`${w.max}, ${currency}`}
+            value={form.max}
+            error={wrong === 'max' ? w.limitsWrong : undefined}
+            editable={!busy}
+            onChange={(max) => change({ max })}
+          />
+          <Button
+            label={t.rights.save}
+            busy={busy}
+            onPress={() => {
+              const read = readSellingForm(form);
+              if ('wrong' in read) return setWrong(read.wrong);
+              return save({ ...read, enabled: settings.enabled });
+            }}
+          />
+          <Button
+            kind="link"
+            label={t.rights.cancel}
+            disabled={busy}
+            onPress={() => {
+              setForm(null);
+              setWrong(null);
+              setError('');
+            }}
+          />
+        </>
+      ) : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { padding: 20, gap: 14 },
+  list: { gap: 10 },
+  back: { alignItems: 'flex-start', marginLeft: -8, marginBottom: -8 },
+  take: { marginTop: 8 },
+  subheading: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 8 },
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
+  bold: { fontSize: 16, fontWeight: '700', color: colors.ink },
+  text: { color: colors.ink, fontSize: 15 },
+  muted: { color: colors.muted, fontSize: 14 },
+  amount: { fontSize: 44, fontWeight: '800', color: colors.ink },
+  methods: { flexDirection: 'row', gap: 8 },
+  stack: { gap: 8 },
+  method: {
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    backgroundColor: colors.card,
+  },
+  methodOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  grow: { flex: 1, minWidth: 0 },
+  note: { backgroundColor: colors.soft, borderRadius: 12, padding: 14 },
+  field: { gap: 4 },
+  input: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+    backgroundColor: colors.card,
+    color: colors.ink,
+  },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  switch: { marginLeft: 'auto' },
+  shrink: { flexShrink: 1, minWidth: 0 },
+});

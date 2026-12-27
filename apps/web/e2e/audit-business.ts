@@ -74,6 +74,7 @@ const defaults: PermissionCatalog['me']['permissions'] = {
   manageAllAppointments: false,
   viewOwnEarnings: false,
   // Access levels (PR #152): a plain "Specjalista" has no sections.
+  sellVouchers: false,
   manageShop: false,
   manageServices: false,
   manageTeam: false,
@@ -153,6 +154,17 @@ export async function installAuditSession(
     [salonCountriesPath]: [polishMarket],
     [`${organization}/permissions`]: { permissions: catalog, me: { role, permissions } },
   };
+  if (role !== 'staff' || permissions.sellVouchers) {
+    reads[`${auditBase}/gift-voucher-orders`] = { currency: salon.currency, orders: [] };
+  }
+  if (role === 'owner') {
+    reads[`${auditBase}/gift-voucher-settings`] = {
+      enabled: false,
+      presetsGrosze: [10_000, 20_000, 30_000, 40_000],
+      minGrosze: 5_000,
+      maxGrosze: 200_000,
+    };
+  }
   if (role !== 'staff' || permissions.manageShop) {
     reads[`${auditBase}/shop/orders`] = { orders: [] };
   }

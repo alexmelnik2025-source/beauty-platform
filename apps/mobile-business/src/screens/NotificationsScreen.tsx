@@ -8,6 +8,7 @@ import { SettlementScreen } from './SettlementScreen';
 import { NoticeDayScreen } from './NoticeDayScreen';
 import { MyShopScreen } from './MyShopScreen';
 import { shippingCache, ShopOrdersScreen } from './ShopOrdersScreen';
+import { VouchersScreen } from './VouchersScreen';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
 import { StaffAlertSettingsSection } from './StaffAlertSettingsSection';
 import { NoticeRow } from './NoticeRow';
@@ -319,6 +320,8 @@ export function NotificationsScreen(props: {
   }
   if (destination?.screen === 'stock')
     return <MyShopScreen {...props} canEdit={access.settings} onBack={closeDestination} />;
+  if (destination?.screen === 'vouchers')
+    return <VouchersScreen {...props} canSell={access.sellVouchers} onBack={closeDestination} />;
   if (destination?.screen === 'orders')
     return <ShopOrdersScreen {...props} onBack={closeDestination} />;
   if (destination?.screen === 'shopSettings')

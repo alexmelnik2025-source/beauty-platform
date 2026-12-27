@@ -1578,6 +1578,7 @@ export const pl = {
       viewAllAppointments: 'Widzi wizyty innych specjalistów',
       manageAllAppointments: 'Zmienia wizyty innych specjalistów',
       viewOwnEarnings: 'Widzi ceny i swoje wyniki',
+      sellVouchers: 'Może sprzedawać bony',
     },
   },
   salon: {
@@ -2434,7 +2435,7 @@ export const pl = {
     wrongAmount: 'Wpisz kwotę, np. 120 albo 49,50.',
     uses: 'Płatności bonem',
     noUses: 'Bonem jeszcze nie płacono.',
-    newTitle: 'Nowy bon',
+    newTitle: '+ Sprzedaj bon',
     amount: 'Kwota bonu',
     validUntilField: 'Ważny do (RRRR-MM-DD, opcjonalnie)',
     recipient: 'Dla kogo (opcjonalnie)',

@@ -28,6 +28,7 @@ import {
   specialistsWithAccess,
   STAFF_LEVELS,
   type Exception,
+  type OwnerGrant,
   type MemberDraft,
   type MemberRights,
   type PermissionMap,
@@ -407,7 +408,13 @@ function SalonPermissions(props: Props) {
 
   const selectLevel = useCallback(
     (level: StaffLevel) => {
-      if (member && access) setMemberDraft(pickLevel(member, access, level));
+      if (!member || !access) return;
+      setMemberDraft((current) => {
+        const next = pickLevel(member, access, level);
+        // Selling vouchers is not a part of any level: a choice made just before stays.
+        const sell = current?.exceptions?.sellVouchers;
+        return sell ? { ...next, exceptions: { sellVouchers: sell } } : next;
+      });
     },
     [member, access, setMemberDraft],
   );
@@ -438,6 +445,22 @@ function SalonPermissions(props: Props) {
     },
     [member, setMemberDraft],
   );
+
+  /** "Może sprzedawać bony": off by default; taking it back is said to the server as "no". */
+  function toggleSelling() {
+    if (!member || !editing) return;
+    const saved = exceptionOf(member.overrides, 'sellVouchers');
+    const on = editing.overrides.sellVouchers !== true;
+    setMemberDraft((current) => ({
+      ...current,
+      exceptions: permissionChange(
+        current?.exceptions,
+        'sellVouchers',
+        on === (saved === 'yes') ? saved : on ? 'yes' : 'no',
+        saved,
+      ),
+    }));
+  }
 
   // A failed update shows the confirmed ticks. Keep the submitted choices for Retry,
   // but start an explicit toggle from the value the owner currently sees.
@@ -619,6 +642,15 @@ function SalonPermissions(props: Props) {
             {tuning ? `${r.tune} · ${r.levels[open.access]}` : r.title}
           </Text>
           {tuning ? fineTuning(open) : levels(member, open)}
+          {!tuning && access?.me.permissions.sellVouchers ? (
+            <CategoryPermission
+              permission="sellVouchers"
+              label={r.names.sellVouchers}
+              on={open.overrides.sellVouchers === true}
+              busy={busy}
+              onChange={toggleSelling}
+            />
+          ) : null}
           {!unchanged ? (
             <View style={styles.row}>
               <Text role="status" style={styles.small}>
@@ -1040,11 +1072,11 @@ const CategoryPermission = memo(function CategoryPermission({
   busy,
   onChange,
 }: {
-  permission: PermissionKey | SectionKey;
+  permission: PermissionKey | SectionKey | OwnerGrant;
   label: string;
   on: boolean;
   busy: boolean;
-  onChange(key: PermissionKey | SectionKey): void;
+  onChange(key: PermissionKey | SectionKey | OwnerGrant): void;
 }) {
   return (
     <Pressable
