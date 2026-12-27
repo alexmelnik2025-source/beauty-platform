@@ -264,26 +264,28 @@ export function VoucherSelling(props: {
   };
   return (
     <Card>
-      <View style={styles.switchRow}>
-        <Text style={[styles.bold, styles.shrink]}>{w.sellInApp}</Text>
-        <Button
-          kind="link"
-          compact
-          label="ⓘ"
-          a11yLabel={`${t.navigation.more}: ${w.sellInApp}`}
-          expanded={hint}
-          onPress={() => setHint((open) => !open)}
-        />
-        <Switch
-          accessibilityLabel={w.sellInApp}
-          style={[switchTouchTarget, styles.switch]}
-          value={settings.enabled}
-          disabled={busy}
-          trackColor={{ false: colors.line, true: colors.ink }}
-          thumbColor={colors.card}
-          {...{ activeThumbColor: colors.card }}
-          onValueChange={() => void save({ ...settings, enabled: !settings.enabled })}
-        />
+      <View style={[styles.switchRow, styles.wrap]}>
+        <Text style={[styles.bold, styles.switchLabel]}>{w.sellInApp}</Text>
+        <View style={[styles.switchRow, styles.switch]}>
+          <Button
+            kind="link"
+            compact
+            label="ⓘ"
+            a11yLabel={`${t.navigation.more}: ${w.sellInApp}`}
+            expanded={hint}
+            onPress={() => setHint((open) => !open)}
+          />
+          <Switch
+            accessibilityLabel={w.sellInApp}
+            style={switchTouchTarget}
+            value={settings.enabled}
+            disabled={busy}
+            trackColor={{ false: colors.line, true: colors.ink }}
+            thumbColor={colors.card}
+            {...{ activeThumbColor: colors.card }}
+            onValueChange={() => void save({ ...settings, enabled: !settings.enabled })}
+          />
+        </View>
       </View>
       {hint ? <Text style={styles.muted}>{w.sellInAppHint}</Text> : null}
       {settings.enabled && !form ? (
@@ -390,5 +392,8 @@ const styles = StyleSheet.create({
   },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   switch: { marginLeft: 'auto' },
+  wrap: { flexWrap: 'wrap' },
+  // On a narrow phone the switch goes under the words, which then fit in the largest text.
+  switchLabel: { flexGrow: 1, flexShrink: 1, flexBasis: 120, minWidth: 0 },
   shrink: { flexShrink: 1, minWidth: 0 },
 });

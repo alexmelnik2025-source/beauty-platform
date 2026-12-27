@@ -507,11 +507,11 @@ test('business app: check a gift voucher, pay with it and sell a new one', async
 
     // A new voucher: 100 zł until the end of next year.
     const until = `${new Date().getFullYear() + 1}-12-31`;
-    await phone.getByRole('button', { name: 'Nowy bon', exact: true }).click();
+    await phone.getByRole('button', { name: '+ Sprzedaj bon', exact: true }).click();
     await phone.getByLabel('Kwota bonu').fill('100');
     await phone.getByLabel(/^Ważny do/).fill(until);
     await phone.getByLabel(/^Dla kogo/).fill('Piotr');
-    await phone.getByRole('button', { name: 'Sprzedaj bon' }).click();
+    await phone.getByRole('button', { name: 'Sprzedaj bon', exact: true }).click();
     await expect(
       phone.getByText(/Bon sprzedany\. Kod do wpisania na bonie: [A-Z0-9]{8}/),
     ).toBeVisible();
