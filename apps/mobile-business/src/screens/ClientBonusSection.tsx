@@ -107,7 +107,7 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
     return bonusErrorText(cause, t) ?? (errorText(cause, t) || t.offline.title);
   }
 
-  async function reload(draft?: NonNullable<typeof adjust>) {
+  async function reload(draft?: NonNullable<typeof adjust>, couponId?: string) {
     try {
       // Offline reads may wait for the global retry banner indefinitely.
       // Let the account offer its own read-only refresh as well.
@@ -115,6 +115,13 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
       if (!alive.current) return;
       props.onAccount(fresh);
       setReloadError('');
+      if (
+        couponId &&
+        fresh.coupons.some((item) => item.id === couponId && item.status === 'cancelled')
+      ) {
+        setProblem(null);
+        setNote(b.cancelled);
+      }
       if (!draft?.check) return;
       const status = checkAdjustment(draft.check, fresh);
       if (status === 'unknown') {
@@ -145,7 +152,7 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
         if (!alive.current) return;
         setProblem({ target: coupon.id, text: message(cause) });
         setAsk(null);
-        await reload();
+        await reload(undefined, coupon.id);
         return;
       }
       if (!alive.current) return;
@@ -259,7 +266,7 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
             kind="secondary"
             label={t.day.refresh}
             busy={busy}
-            onPress={() => void run(() => reload())}
+            onPress={() => void run(() => reload(undefined, problem?.target))}
           />
         </View>
       ) : null}
@@ -287,7 +294,12 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
                   <Text style={styles.value}>{fill(b.cancelAsk, { code: coupon.code })}</Text>
                   <View style={styles.row}>
                     <Button label={b.cancelYes} busy={busy} onPress={() => cancelCoupon(coupon)} />
-                    <Button kind="secondary" label={b.no} onPress={() => setAsk(null)} />
+                    <Button
+                      kind="secondary"
+                      label={b.no}
+                      disabled={busy}
+                      onPress={() => setAsk(null)}
+                    />
                   </View>
                 </View>
               ) : (
