@@ -55,8 +55,8 @@ for (const locale of ['pl', 'en'] as const) {
         const ownVisit = page.getByRole('button', { name: /EJ Own Client · EJ Cut$/ });
         const otherVisit = page.getByRole('button', { name: /EJ Other Client · EJ Cut$/ });
         await expect(ownVisit).toBeVisible();
-        if (management) await expect(otherVisit).toBeVisible();
-        else await expect(otherVisit).toHaveCount(0);
+        // A specialist sees colleagues' visits as well (owner 27.12.2026).
+        await expect(otherVisit).toBeVisible();
         await ownVisit.click();
         await expect(page.getByText(t.visit.status.confirmed, { exact: true })).toBeVisible();
         await button(t.visit.back).click();

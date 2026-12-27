@@ -250,8 +250,10 @@ test('FQ: a product with every service, the specialist’s calendar and the salo
     const specialist = await browser.newPage();
     try {
       await openCalendar(specialist, salon.olaEmail, salon.password, salon.day);
-      const entries = specialist.getByTestId('calendar-day').locator('button.event');
-      await expect(entries).toHaveCount(1);
+      // Colleagues' visits are in the calendar too (owner 27.12.2026).
+      const all = specialist.getByTestId('calendar-day').locator('button.event');
+      await expect(all).toHaveCount(3);
+      const entries = all.filter({ hasText: 'Klient FQ 0' });
       await expect(entries).toHaveText(/09:00–10:00.*Klient FQ 0.*Strzyżenie męskie/);
       await entries.click();
       await expect(specialist.getByTestId('visit-to-hand')).toContainText('Pomada FQ');
