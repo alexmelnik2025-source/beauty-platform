@@ -265,7 +265,7 @@ for (const width of [320, 390]) {
         await expect(page.getByText(/🔒 Bonusy/)).toBeVisible();
         for (const name of ['Gotówka', 'Karta', 'BLIK', 'Bon']) await fits(button(name), width);
         await button('Karta').click();
-        await page.getByLabel('Napiwek (poza przychodem)').fill('10');
+        await page.getByLabel('Napiwek', { exact: true }).fill('10');
         await expect(button(/Rozlicz · 110,00/)).toBeDisabled();
         await button('Tak, teraz').click();
         await button(/Rozlicz · 110,00/).click();

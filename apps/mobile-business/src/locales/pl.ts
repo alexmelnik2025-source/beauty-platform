@@ -75,6 +75,8 @@ export const pl = {
     settle: 'Rozlicz',
   },
   accounting: {
+    notes: 'Notatki',
+    dayTips: 'Napiwki w tym dniu',
     auto: 'Wizyta kończy się sama 30 min po zakończeniu',
     myDay: 'Mój dzień',
     till: 'Kasa',
@@ -129,6 +131,12 @@ export const pl = {
     app: 'Według wizyt',
   },
   checkout: {
+    tip: 'Napiwek',
+    note: 'Notatka',
+    noteAdd: '+ Notatka',
+    noteEdit: 'Zmień notatkę',
+    noteSave: 'Zapisz notatkę',
+    noteTitle: 'Notatka o płatności',
     settle: 'Rozlicz',
     auto: 'Zakończona automatycznie',
     add: '+ Usługa / produkt',

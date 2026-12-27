@@ -77,6 +77,8 @@ export const ru: Dictionary = {
     settle: 'Рассчитать',
   },
   accounting: {
+    notes: 'Заметки',
+    dayTips: 'Чаевые за день',
     auto: 'Визит завершается сам через 30 минут после окончания',
     myDay: 'Мой день',
     till: 'Касса',
@@ -131,6 +133,12 @@ export const ru: Dictionary = {
     app: 'По визитам',
   },
   checkout: {
+    tip: 'Чаевые',
+    note: 'Заметка',
+    noteAdd: '+ Заметка',
+    noteEdit: 'Изменить заметку',
+    noteSave: 'Сохранить заметку',
+    noteTitle: 'Заметка об оплате',
     settle: 'Рассчитать',
     auto: 'Завершён автоматически',
     add: '+ Услуга / товар',

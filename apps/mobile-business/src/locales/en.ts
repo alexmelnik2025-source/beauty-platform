@@ -76,6 +76,8 @@ export const en: Dictionary = {
     settle: 'Settle',
   },
   accounting: {
+    notes: 'Notes',
+    dayTips: 'Tips of the day',
     auto: 'Visits close automatically 30 minutes after they end',
     myDay: 'My day',
     till: 'Till',
@@ -130,6 +132,12 @@ export const en: Dictionary = {
     app: 'From visits',
   },
   checkout: {
+    tip: 'Tip',
+    note: 'Note',
+    noteAdd: '+ Note',
+    noteEdit: 'Change the note',
+    noteSave: 'Save the note',
+    noteTitle: 'Payment note',
     settle: 'Check out',
     auto: 'Completed automatically',
     add: '+ Service / product',

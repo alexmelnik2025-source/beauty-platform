@@ -14,6 +14,7 @@ import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { settlementMode, shortDate } from '../settleWindow';
 import type { SalonChoice } from './SalonsScreen';
 import { type CloseInput, dayRead, matchesClose, useDayRead } from './TillCloseSection';
+import { DayNotes, PaymentNote, TipAndNote } from './PaymentNote';
 import { VisitActionLayout } from './VisitActionLayout';
 
 type Props = { api: BusinessApi; salon: SalonChoice; date: string; t: Dictionary; locale: Locale };
@@ -31,7 +32,8 @@ export function SettlementEntry(
   props: Props & { reload: number; canReport: boolean; open: () => void },
 ) {
   const { api, salon, date, t, locale, reload, canReport } = props;
-  const [day, setDay] = useState<Pick<DaySettlement, 'controlled' | 'countCash' | 'staff'>>();
+  const [day, setDay] =
+    useState<Pick<DaySettlement, 'controlled' | 'countCash' | 'staff' | 'tipsGrosze' | 'notes'>>();
   const [attempt, retry] = useState(0);
   useEffect(() => {
     const controller = screenRead(() => retry((n) => n + 1));
@@ -59,26 +61,63 @@ export function SettlementEntry(
     };
   }, [api, salon, date, reload, canReport, attempt]);
   if (!day) return null;
-  if (day.controlled)
-    return <Button label={title(props, day.countCash ?? true)} onPress={props.open} />;
-  if (!day.staff.length) return null;
   const money = (amount: number) =>
     new Intl.NumberFormat(moneyLocale(salon.currency, locale), {
       style: 'currency',
       currency: salon.currency,
       ...amountDigits(amount),
     }).format(amount / 100);
+  const notes = <DayExtras day={day} t={t} money={money} />;
+  if (day.controlled)
+    return (
+      <>
+        <Button label={title(props, day.countCash ?? true)} onPress={props.open} />
+        {notes}
+      </>
+    );
+  if (!day.staff.length) return null;
   return (
-    <Card>
-      <Text style={s.bold}>{t.accounting.summary}</Text>
-      {day.staff.map((r) => (
-        <Line
-          key={r.id}
-          label={r.name}
-          value={quantity(r.clients, locale, t) + ' · ' + money(r.totalGrosze)}
-        />
-      ))}
-    </Card>
+    <>
+      <Card>
+        <Text style={s.bold}>{t.accounting.summary}</Text>
+        {day.staff.map((r) => (
+          <Line
+            key={r.id}
+            label={r.name}
+            value={quantity(r.clients, locale, t) + ' · ' + money(r.totalGrosze)}
+          />
+        ))}
+      </Card>
+      {notes}
+    </>
+  );
+}
+
+/** Tips and payment notes of everybody the caller may see. */
+function DayExtras({
+  day,
+  t,
+  money,
+}: {
+  day: Pick<DaySettlement, 'staff' | 'tipsGrosze' | 'notes'>;
+  t: Dictionary;
+  money: Money;
+}) {
+  const names = new Map(day.staff.map((person) => [person.id, person.name]));
+  return (
+    <>
+      {!!day.tipsGrosze && (
+        <Card>
+          <Line label={t.accounting.dayTips} value={money(day.tipsGrosze)} />
+        </Card>
+      )}
+      <DayNotes
+        notes={day.notes}
+        t={t}
+        money={money}
+        staffName={names.size > 1 ? (id) => names.get(id) : undefined}
+      />
+    </>
   );
 }
 
@@ -135,6 +174,9 @@ function VisitPayment({
   busy,
   pay,
   noShow,
+  note,
+  saveNote,
+  currency,
 }: {
   failure?: Failure;
   clearFailure: () => void;
@@ -142,12 +184,17 @@ function VisitPayment({
   t: Dictionary;
   money: Money;
   busy: boolean;
-  pay: (method: Method, checkout: Checkout) => Promise<void>;
+  /** The note is left out when it did not change. */
+  pay: (method: Method, checkout: Checkout, note?: string | null) => Promise<void>;
   noShow: () => Promise<void>;
+  note: string;
+  saveNote: (note: string | null) => Promise<unknown>;
+  currency: string;
 }) {
   const { width, fontScale } = useWindowDimensions();
   const [method, choose] = useState<Method>();
   const [tip, setTip] = useState(tipInput(v.tipGrosze));
+  const [noteText, setNote] = useState(note);
   const [code, setCode] = useState('');
   const [payout, setPayout] = useState<boolean>();
   const tipGrosze = parseTip(normalizeAmount(tip));
@@ -196,7 +243,8 @@ function VisitPayment({
                     s.method,
                     {
                       flexBasis:
-                        fontScale >= 1.5 ? '100%' : width / fontScale < 420 ? '42%' : '20%',
+                        // The longest name must not break inside the word.
+                        width / fontScale < 280 ? '100%' : width / fontScale < 560 ? '42%' : '20%',
                     },
                     active ? s.active : canPay && !method && s.missing,
                   ]}
@@ -218,6 +266,14 @@ function VisitPayment({
             </Text>
           )
         : null}
+      {v.marked && (
+        <PaymentNote
+          t={t}
+          note={note}
+          about={v.time + ' ' + v.customer}
+          save={v.noteLocked ? undefined : saveNote}
+        />
+      )}
       {v.ended && !method && (
         <Button
           kind="link"
@@ -233,18 +289,18 @@ function VisitPayment({
           <Text style={s.warn}>{t.accounting.missing}</Text>
         ) : (
           <>
-            {!v.paid && (
-              <Field
-                t={t}
-                label={t.checkout.noRevenue}
-                value={tip}
-                set={(value) => {
-                  if (failure?.kind === 'input') clearFailure();
-                  setTip(value);
-                }}
-                invalid={tipGrosze === null}
-              />
-            )}
+            <TipAndNote
+              t={t}
+              currency={currency}
+              tip={v.paid ? undefined : tip}
+              setTip={(value) => {
+                if (failure?.kind === 'input') clearFailure();
+                setTip(value);
+              }}
+              badTip={tipGrosze === null}
+              note={noteText}
+              setNote={setNote}
+            />
             {method === 'voucher' && (
               <Field
                 t={t}
@@ -287,13 +343,17 @@ function VisitPayment({
                 t.checkout.settle + ' · ' + money(v.dueGrosze + (v.paid ? 0 : (tipGrosze ?? 0)))
               }
               onPress={() =>
-                pay(method, {
+                pay(
                   method,
-                  tipGrosze: tipGrosze ?? 0,
-                  totalGrosze: v.dueGrosze + (tipGrosze ?? 0),
-                  ...(ask ? { payTipNow: payout } : {}),
-                  ...(method === 'voucher' ? { voucherCode: code.trim() } : {}),
-                })
+                  {
+                    method,
+                    tipGrosze: tipGrosze ?? 0,
+                    totalGrosze: v.dueGrosze + (tipGrosze ?? 0),
+                    ...(ask ? { payTipNow: payout } : {}),
+                    ...(method === 'voucher' ? { voucherCode: code.trim() } : {}),
+                  },
+                  noteText.trim() === note ? undefined : noteText.trim() || null,
+                )
               }
             />
           </>
@@ -304,11 +364,13 @@ function VisitPayment({
 
 function ShiftTotals({ row, t, money }: { row: Shift; t: Dictionary; money: Money }) {
   const labels = t.visit.paymentMethods;
+  const tips = row.visits.reduce((sum, v) => sum + v.tipGrosze, 0);
   return (
     <Card>
       <Line label={labels.cash} value={money(row.cashGrosze)} />
       <Line label={labels.card + ' / ' + labels.blik} value={money(row.cardGrosze)} />
       <Line label={t.accounting.total} value={money(row.cashGrosze + row.cardGrosze)} />
+      {tips > 0 && <Line label={t.accounting.dayTips} value={money(tips)} />}
       {row.tipsOutGrosze !== 0 && (
         <>
           <Line label={t.accounting.tips} value={money(0 - row.tipsOutGrosze)} />
@@ -667,7 +729,13 @@ export function SettlementScreen(
               clearFailure={() => {
                 if (failure?.visitId === v.id) clearFailure();
               }}
-              pay={(method, checkout) =>
+              currency={salon.currency}
+              note={day!.notes?.find((n) => n.visitId === v.id)?.note ?? ''}
+              saveNote={async (note) => {
+                await api.setPaymentNote(orgId, locationId, v.id, note);
+                await run();
+              }}
+              pay={(method, checkout, note) =>
                 run(
                   async () => {
                     let { version } = v;
@@ -680,8 +748,17 @@ export function SettlementScreen(
                       came.current.set(v.id, version);
                     }
                     if (v.paid && method !== 'voucher')
-                      await api.setPaid(orgId, locationId, v.id, version, true, method);
-                    else await api.checkout(orgId, locationId, v.id, version, checkout);
+                      await api.setPaid(
+                        orgId,
+                        locationId,
+                        v.id,
+                        version,
+                        true,
+                        method,
+                        undefined,
+                        note,
+                      );
+                    else await api.checkout(orgId, locationId, v.id, version, checkout, note);
                   },
                   { visitId: v.id },
                 )
@@ -697,6 +774,7 @@ export function SettlementScreen(
             <Text style={s.muted}>{w.noShowHint}</Text>
           )}
           <ShiftTotals row={row} money={money} t={t} />
+          <DayNotes notes={day!.notes?.filter((n) => n.staffId === row.id)} t={t} money={money} />
           {!manager && !row.missing && (
             <View style={s.note}>
               <Text style={s.muted}>{w.noCount}</Text>
@@ -748,6 +826,7 @@ export function SettlementScreen(
               </>
             )}
             {people(true)}
+            <DayExtras day={day} t={t} money={money} />
           </>
         )
       )}
