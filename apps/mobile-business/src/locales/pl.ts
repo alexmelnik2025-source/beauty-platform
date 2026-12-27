@@ -1805,6 +1805,7 @@ export const pl = {
     templateNote:
       'Wstawiono szablon z danymi salonu. Uzupełnij pola w nawiasach { } i sprawdź treść z prawnikiem — to nie jest porada prawna. Tekst zapisze się po „Zapisz”.',
     missing: 'Do uzupełnienia: {list}',
+    legalRequired: 'Uzupełnij ten tekst, aby klienci mogli rezerwować online.',
     legalTooLong: 'Tekst jest za długi — najwyżej 50 000 znaków.',
     photos: 'Zdjęcia salonu',
     photosHint: 'Do 10 zdjęć wnętrza i pracy na stronie rezerwacji.',

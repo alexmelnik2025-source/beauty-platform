@@ -1807,6 +1807,7 @@ export const en: Dictionary = {
     templateNote:
       'A template with the salon details was inserted (in Polish). Fill in the fields in { } brackets and check the text with a lawyer — this is not legal advice. The text is saved when you tap “Save”.',
     missing: 'Still to fill in: {list}',
+    legalRequired: 'Add this text to allow online booking.',
     legalTooLong: 'The text is too long — 50,000 characters at most.',
     photos: 'Salon photos',
     photosHint: 'Up to 10 photos of the salon and your work on the booking page.',

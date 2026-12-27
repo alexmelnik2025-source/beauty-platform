@@ -202,6 +202,7 @@ export function SalonScreen(props: {
   const [busy, setBusy] = useState(false);
   /** Task 324: the text whose template waits for "replace?"; a template was put in (not saved). */
   const [replacing, setReplacing] = useState<LegalKey | null>(null);
+  const [missingLegal, setMissingLegal] = useState<LegalKey[]>([]);
   const [templated, setTemplated] = useState(false);
   /** Task 325: the salon's photos (null while loading) and the one waiting for "remove?". */
   const [photos, setPhotos] = useState<SalonPhoto[] | null>(null);
@@ -512,6 +513,7 @@ export function SalonScreen(props: {
     setError('');
     setInfo('');
     setFieldProblem(null);
+    setMissingLegal([]);
     setReplacing(null);
     setTemplated(false);
   }
@@ -532,7 +534,7 @@ export function SalonScreen(props: {
 
   /** Task 324: the template replaces the text (asked first when something is written). */
   async function insertTemplate(key: LegalKey, confirmed = false) {
-    if (!draft) return;
+    if (!draft || templateRequests.current.has(key)) return;
     const original = draft.values[key];
     if (original.trim() && !confirmed) {
       setReplacing(key);
@@ -548,9 +550,12 @@ export function SalonScreen(props: {
       const templates = await api.legalTemplates(salon.orgId, salon.locationId);
       if (!current() || draft.values[key] !== original) return;
       draft.change(key, templates[key]);
+      setMissingLegal((keys) => keys.filter((field) => field !== key));
       setTemplated(true);
     } catch (e) {
       if (current()) setError(errorText(e, t) || t.error.network);
+    } finally {
+      if (current()) templateRequests.current.delete(key);
     }
   }
 
@@ -560,6 +565,7 @@ export function SalonScreen(props: {
     setError('');
     setInfo('');
     setFieldProblem(null);
+    setMissingLegal([]);
     setValidateMenu(true);
     setDrinkErrors({});
     if (form.drinkMenu.some((row) => !row.name.trim())) {
@@ -771,7 +777,9 @@ export function SalonScreen(props: {
         reload();
       } else if (problem === 'legalTexts') {
         setSection('legal');
-        setError(s.legalTexts);
+        const missing = LEGAL_KEYS.filter((key) => !draft.values[key].trim());
+        if (missing.length) setMissingLegal(missing);
+        else setError(s.legalTexts);
       } else if (problem === 'changedMeanwhile') {
         setError(s.changedMeanwhile);
       } else {
@@ -1035,9 +1043,10 @@ export function SalonScreen(props: {
                       style={switchTouchTarget}
                       accessibilityLabel={s.online}
                       value={form.onlineBookingEnabled}
-                      onValueChange={(onlineBookingEnabled) =>
-                        draft.change('onlineBookingEnabled', onlineBookingEnabled)
-                      }
+                      onValueChange={(onlineBookingEnabled) => {
+                        draft.change('onlineBookingEnabled', onlineBookingEnabled);
+                        if (!onlineBookingEnabled) setMissingLegal([]);
+                      }}
                       trackColor={{ true: colors.accent, false: colors.line }}
                     />
                   </View>
@@ -1221,7 +1230,13 @@ export function SalonScreen(props: {
                 <Card>
                   <Text style={styles.section}>{s.legal}</Text>
                   <Text style={styles.small}>{s.legalHint}</Text>
+                  {missingLegal.length === LEGAL_KEYS.length && (
+                    <Text role="note" style={styles.note}>
+                      {s.legalTexts}
+                    </Text>
+                  )}
                   {LEGAL_KEYS.map((key) => {
+                    const required = missingLegal.includes(key);
                     const label = key === 'bookingTerms' ? s.terms : s.privacy;
                     return (
                       <View key={key} style={[styles.field, { marginTop: 10 }]}>
@@ -1231,11 +1246,25 @@ export function SalonScreen(props: {
                             draft={draft}
                             field={key}
                             accessibilityLabel={label}
+                            aria-invalid={required}
+                            aria-describedby={required ? `salon-error-${key}` : undefined}
+                            accessibilityHint={required ? s.legalRequired : undefined}
+                            onEdited={() => {
+                              if (replacing === key) setReplacing(null);
+                              if (required && draft.values[key].trim()) {
+                                setMissingLegal((keys) => keys.filter((field) => field !== key));
+                              }
+                            }}
                             maxLength={50000}
                             multiline
                             numberOfLines={8}
-                            style={[styles.input, styles.legal]}
+                            style={[styles.input, styles.legal, required && styles.invalid]}
                           />
+                          {required && (
+                            <View nativeID={`salon-error-${key}`}>
+                              <ErrorText>{`! ${s.legalRequired}`}</ErrorText>
+                            </View>
+                          )}
                         </FormGroup>
                         {replacing === key ? (
                           <View style={styles.row}>
