@@ -21,8 +21,10 @@ import {
   RequireRoles,
 } from '../organizations/membership.guard';
 import {
+  myWaitlistSchema,
   salonWaitlistEntrySchema,
   salonWaitlistSchema,
+  type MyWaitlistResponse,
   type SalonWaitlistEntryResponse,
   type SalonWaitlistResponse,
 } from './waitlist.responses';
@@ -31,7 +33,10 @@ import { WaitlistService } from './waitlist.service';
 
 const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFound(what) });
 
-/** Task 50c: the salon's waiting list in the cabinet — owners and managers only. */
+/**
+ * Task 50c: the salon's waiting list in the cabinet — owners and managers only. A specialist sees
+ * just the clients waiting for them (`mine`).
+ */
 @ApiTags('booking')
 @ApiBearerAuth()
 @Controller('organizations/:orgId/locations/:locationId/waitlist')
@@ -55,6 +60,23 @@ export class WaitlistSalonController {
     @Query(new ZodValidationPipe(salonWaitlistQuerySchema)) query: SalonWaitlistQuery,
   ): Promise<SalonWaitlistResponse> {
     return this.waitlist.listForSalon(m, locationId, query);
+  }
+
+  @Get('mine')
+  @RequireRoles('owner', 'manager', 'staff')
+  @ApiOperation({
+    summary: 'Who waits for the signed-in specialist: asked for them, or for anyone they can serve',
+    description:
+      'From today on, by day. Only the caller’s own active profile at this location counts; ' +
+      'contacts need viewClientContacts. To book one, POST …/appointments with waitlistEntryId.',
+  })
+  @ApiZodResponse(myWaitlistSchema)
+  mine(
+    @CurrentMembership() m: MembershipContext,
+    @CurrentAuth() auth: AuthContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+  ): Promise<MyWaitlistResponse> {
+    return this.waitlist.listMine(m, auth.userId, locationId);
   }
 
   @Post(':entryId/remove')

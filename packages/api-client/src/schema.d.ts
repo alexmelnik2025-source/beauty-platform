@@ -1804,6 +1804,26 @@ export interface paths {
         patch: operations["CustomersController_update"];
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/my-clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Clients who came to the signed-in specialist here, the latest visit first
+         * @description Name, number of visits and the date of the latest one; cancelled visits, no-shows and visits ahead do not count. Erased clients are not listed. Contacts are not returned and the search looks at the name only.
+         */
+        get: operations["MyClientsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/customers/{customerId}/export": {
         parameters: {
             query?: never;
@@ -3828,6 +3848,26 @@ export interface paths {
          * @description Waiting and already told clients from `from` (default: today in the salon time zone) on, with names and contacts. Clients who left the list or were removed are not listed.
          */
         get: operations["WaitlistSalonController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/waitlist/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who waits for the signed-in specialist: asked for them, or for anyone they can serve
+         * @description From today on, by day. Only the caller’s own active profile at this location counts; contacts need viewClientContacts. To book one, POST …/appointments with waitlistEntryId.
+         */
+        get: operations["WaitlistSalonController_mine"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9278,6 +9318,46 @@ export interface components {
                 returned: number;
                 /** @description null: too few clients to tell */
                 percent: number | null;
+            }[];
+        };
+        MyClientList: {
+            /** @description All clients found, not only this page */
+            total: number;
+            items: {
+                id: string;
+                name: string;
+                /** @description Visits with this specialist that took place */
+                visits: number;
+                /** @description Start of the latest of these visits */
+                lastVisitAt: string;
+            }[];
+        };
+        MyWaitlist: {
+            items: {
+                id: string;
+                /** @description YYYY-MM-DD in the salon time zone */
+                date: string;
+                serviceId: string;
+                serviceName: string;
+                /** @description true = any specialist; false = asked for the caller */
+                anyStaff: boolean;
+                firstName: string;
+                /** @description null when the caller may not see client contacts */
+                phone: string | null;
+                /** @description null when the caller may not see client contacts */
+                email: string | null;
+                /**
+                 * @description notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)
+                 * @enum {string}
+                 */
+                status: "waiting" | "notified" | "cancelled" | "offered" | "booked" | "declined" | "missed";
+                createdAt: string;
+                /** @description HH:MM in the salon time zone; null = whole day */
+                windowFrom: string | null;
+                /** @description HH:MM in the salon time zone; null = whole day */
+                windowTo: string | null;
+                /** @description The client left no phone, so POST …/appointments cannot book them by entry */
+                needsPhone: boolean;
             }[];
         };
         Notification: {
@@ -15392,6 +15472,8 @@ export interface operations {
                          */
                         locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
                     };
+                    /** Format: uuid */
+                    waitlistEntryId?: string;
                     note?: string;
                     /** @default false */
                     allowOutsideHours?: boolean;
@@ -15989,6 +16071,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerDetail"];
+                };
+            };
+        };
+    };
+    MyClientsController_list: {
+        parameters: {
+            query?: {
+                offset?: unknown;
+                limit?: unknown;
+                /** @description Part of the name */
+                search?: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyClientList"];
                 };
             };
         };
@@ -19401,6 +19509,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SalonWaitlist"];
+                };
+            };
+        };
+    };
+    WaitlistSalonController_mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWaitlist"];
                 };
             };
         };

@@ -204,6 +204,9 @@ export type ReviewSettings = components['schemas']['ReviewSettings'];
 export type Availability = components['schemas']['Availability'];
 /** Task 94: clients waiting for a free time (owner and manager only). */
 export type SalonWaitlist = components['schemas']['SalonWaitlist'];
+/** «Мои клиенты» and «Ждут места ко мне»: only the signed-in specialist's own. */
+export type MyClientList = components['schemas']['MyClientList'];
+export type MyWaitlist = components['schemas']['MyWaitlist'];
 /** What the salon sends to book a client (phone call, walk-in); see NewVisitScreen. */
 export interface NewAppointment {
   allowOutsideHours?: boolean;
@@ -213,6 +216,8 @@ export interface NewAppointment {
   start: string;
   customerId?: string;
   customer?: { name: string; phone: string; email?: string; locale?: Locale };
+  /** A client from «Ждут места ко мне»: the server knows their contacts. */
+  waitlistEntryId?: string;
   note?: string;
   /** A walk-in entered afterwards (today or yesterday): saved as "came". */
   alreadyHappened?: boolean;
@@ -2282,6 +2287,36 @@ export class BusinessApi {
     return this.authed<SalonWaitlist>(
       'GET',
       `${waitlistPath(orgId, locationId)}?${query}`,
+      undefined,
+      signal,
+    );
+  }
+
+  /** Who waits for the signed-in specialist, or for anyone they can serve. */
+  myWaitlist(orgId: string, locationId: string, signal?: AbortSignal): Promise<MyWaitlist> {
+    return this.authed<MyWaitlist>(
+      'GET',
+      `${waitlistPath(orgId, locationId)}/mine`,
+      undefined,
+      signal,
+    );
+  }
+
+  /** The clients who came to the signed-in specialist, found by name only. */
+  myClients(
+    orgId: string,
+    locationId: string,
+    query: { search: string; limit: number; offset: number },
+    signal?: AbortSignal,
+  ): Promise<MyClientList> {
+    const params = new URLSearchParams({
+      ...(query.search ? { search: query.search } : {}),
+      limit: String(query.limit),
+      offset: String(query.offset),
+    }).toString();
+    return this.authed<MyClientList>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/my-clients?${params}`,
       undefined,
       signal,
     );

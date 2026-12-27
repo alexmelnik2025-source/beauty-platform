@@ -11,6 +11,8 @@ export function businessMenuAccess(role: Me['role'], permissions: Grants = {}) {
   // The cabinet allows every salon member to open reviews and check vouchers.
   const member = manages || role === 'staff';
   return {
+    /** A specialist's menu starts with their own work; owners and managers see the salon's. */
+    specialist: role === 'staff',
     reviews: member,
     vouchers: member,
     clients: can('frontDesk'),
@@ -52,6 +54,9 @@ export function businessMenuSections(
       { id: 'settings', label: t.navigation.settings, visible: access.settings },
     ],
     [
+      { id: 'myClients', label: t.mySpace.myClients, visible: hasProfile && access.specialist },
+      { id: 'myWaitlist', label: t.mySpace.myWaitlist, visible: hasProfile && access.specialist },
+      { id: 'myLink', label: t.mySpace.myLink, visible: hasProfile && access.specialist },
       { id: 'messages', label: t.messages.open, visible: access.messages },
       { id: 'waitlist', label: t.waitlist.title, visible: access.waitlist },
       { id: 'reviews', label: t.reviews.open, visible: access.reviews },
@@ -62,5 +67,24 @@ export function businessMenuSections(
       { id: 'orders', label: t.businessMenu.orders.title, visible: access.shop },
     ],
   ] as const;
-  return sections.map((rows) => rows.filter((row) => row.visible));
+  const visible = sections.map((rows) => rows.filter((row) => row.visible));
+  if (!access.specialist) return visible;
+  // The specialist's own work and clients first, then what the owner opened for them in the salon.
+  const rows = visible.flat();
+  return (['work', 'clients', 'salon'] as const).map((section) =>
+    rows.filter((row) => specialistSection(row.id) === section),
+  );
+}
+
+export function specialistSection(id: string): 'work' | 'clients' | 'salon' {
+  if (['schedule', 'analysis', 'reports'].includes(id)) return 'work';
+  if (['myClients', 'myWaitlist', 'myLink', 'reviews', 'vouchers'].includes(id)) return 'clients';
+  return 'salon';
+}
+
+/** The headings of `businessMenuSections`, in the same order. */
+export function businessMenuTitles(t: Dictionary, specialist: boolean): string[] {
+  return specialist
+    ? [t.mySpace.work, t.mySpace.clients, t.mySpace.salon]
+    : [t.appTitle, t.businessMenu.clientsAndSales];
 }
