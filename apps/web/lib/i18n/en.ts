@@ -1682,7 +1682,7 @@ export const en: Dict = {
       editClientNotes: 'Edits client notes',
       viewAllAppointments: 'Sees other specialists’ appointments',
       manageAllAppointments: 'Changes other specialists’ appointments',
-      viewOwnEarnings: 'Sees prices and own results',
+      viewOwnEarnings: 'Sees prices and “My analysis”',
       manageShop: 'Shop: products, stock, deliveries',
       manageServices: 'Services and prices',
       manageTeam: 'Team and schedules',

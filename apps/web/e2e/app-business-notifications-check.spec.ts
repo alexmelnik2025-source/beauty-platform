@@ -1,5 +1,6 @@
+import { todayIn } from '../../mobile-business/src/day';
 import { expect, test, type Page } from '@playwright/test';
-import type { StaffAlertSettings } from '../../mobile-business/src/api';
+import type { OpenVisits, StaffAlertSettings } from '../../mobile-business/src/api';
 import type { Notice } from '../../mobile-business/src/notifications';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { ru } from '../../mobile-business/src/locales/ru';
@@ -15,6 +16,7 @@ import {
 const preview = useAuditPreview();
 const service = 'Indywidualna konsultacja z pielęgnacją i modelowaniem włosów';
 const product = 'Regenerująca odżywka do włosów farbowanych z olejem arganowym';
+const day = todayIn();
 const visit = {
   appointmentId: 'visit',
   time: '09:00',
@@ -29,8 +31,8 @@ function notice(type: Notice['type'], data: Partial<Notice['data']>): Notice {
     organizationId: 'org',
     appointmentId: type === 'appointment.booked' ? 'visit' : null,
     read: false,
-    createdAt: '2026-12-15T08:00:00Z',
-    data: { locationId: 'loc', date: '2026-12-15', time: '09:00', ...data },
+    createdAt: `${day}T08:00:00Z`,
+    data: { locationId: 'loc', date: day, time: '09:00', ...data },
   };
 }
 
@@ -120,13 +122,21 @@ for (const locale of ['pl', 'ru'] as const) {
             notice('shop.low_stock', { productName: product, stock: 1, threshold: 4 }),
             notice('visits.unclosed', { visits: [visit] }),
           ];
+          await page.route('**/v1/me/notifications/open-visits?*', (route) =>
+            route.fulfill({
+              json: {
+                total: 1,
+                days: [{ date: day, count: 1 }],
+                visits: [{ ...visit, date: day }],
+              } satisfies OpenVisits,
+            }),
+          );
           const list = await openInbox(page, notices);
-          await expect(list.getByRole('listitem')).toHaveCount(4);
+          await expect(list.getByRole('listitem')).toHaveCount(3);
           for (const [title, detail] of [
             [n.kind.booked, service],
             [summaryTitle, n.alerts.visitsCount.replace('{n}', '3')],
             [n.alerts.lowStock, product],
-            [n.alerts.unclosed.replace('{n}', '1'), service],
           ] as const) {
             const row = list.getByRole('listitem').filter({ hasText: title });
             const body = row.getByText(detail, { exact: false });
@@ -143,6 +153,17 @@ for (const locale of ['pl', 'ru'] as const) {
             }
           }
           await expect(list).not.toContainText(/undefined/i);
+          // The visit not closed is the card above the news; its row wraps on the next screen.
+          const card = list.getByTestId('open-visits');
+          await expect(card).toContainText(n.openVisits.count.one.replace('{n}', '1'));
+          await expectAuditTextFits(card);
+          await card.getByRole('button', { name: n.openVisits.title }).click();
+          await enlargeText(page.getByRole('heading', { name: n.openVisits.title }), width);
+          const row = page.getByRole('listitem').getByRole('button');
+          await expect(row).toHaveAccessibleName(
+            ['09:00', t.day.walkIn, service, ...(role === 'staff' ? [] : ['Anna'])].join(', '),
+          );
+          await expectAuditTextFits(row);
         });
       });
     }

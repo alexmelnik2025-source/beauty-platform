@@ -88,6 +88,22 @@ export const clientAppointmentSchema = responseSchema(
     availableBonusGrosze: z.number().int().optional(),
     reservedBonusGrosze: z.number().int().optional(),
     paidBonusGrosze: z.number().int().optional(),
+    payment: z
+      .strictObject({
+        bonusGrosze: z.number().int().describe('Paid with salon bonuses'),
+        earnedBonusGrosze: z.number().int().describe('Salon bonuses credited for this visit'),
+        vouchers: z
+          .array(
+            z.strictObject({
+              id: z.string(),
+              amountGrosze: z.number().int().describe('Paid for this visit'),
+              balanceGrosze: z.number().int().describe('Left on the voucher now'),
+            }),
+          )
+          .describe('Only vouchers in my account'),
+      })
+      .optional()
+      .describe('Of a completed and paid visit (not in lists), from the salon’s ledger'),
     canRate: z
       .boolean()
       .describe(

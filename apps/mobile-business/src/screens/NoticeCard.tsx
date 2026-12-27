@@ -2,15 +2,19 @@ import { memo } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import type { Notice, InboxDestination } from '../notifications';
-import { Button, Card, colors, ErrorText, Pressable } from '../ui';
+import { Button, colors, ErrorText, Pressable } from '../ui';
+import { NoticeIcon } from './NoticeIcon';
 
+/** One row of a group; the rows of a group together draw one white card. */
 export function NoticeCard({
   notice,
   t,
   title,
   body,
   when,
-  source,
+  arrived,
+  first,
+  last,
   label,
   target,
   open,
@@ -23,7 +27,9 @@ export function NoticeCard({
   title: string;
   body: string;
   when?: string;
-  source?: string;
+  arrived: string;
+  first: boolean;
+  last: boolean;
   label: string;
   target: InboxDestination | null;
   open: (notice: Notice, destination: InboxDestination | null) => void;
@@ -32,25 +38,27 @@ export function NoticeCard({
   retryDisabled: boolean;
 }) {
   const n = t.notifications;
+  const place = [styles.card, first && styles.first, last && styles.last];
   const content = (
     <NoticeContent
+      type={notice.type}
       read={notice.read}
-      cancelled={notice.type === 'appointment.cancelled'}
+      divided={!first}
       title={title}
-      source={source}
       when={when}
       body={body}
+      arrived={arrived}
     />
   );
   if (notice.read && !target) {
     return (
-      <View accessible role="listitem" accessibilityLabel={label}>
+      <View accessible role="listitem" accessibilityLabel={label} style={place}>
         {content}
       </View>
     );
   }
   return (
-    <View role="listitem">
+    <View role="listitem" style={place}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={Platform.OS === 'web' && !notice.read ? `${n.unread}: ${label}` : label}
@@ -60,20 +68,8 @@ export function NoticeCard({
       >
         {content}
       </Pressable>
-      {notice.type === 'visits.unclosed' &&
-        (notice.data.visits?.length ?? 0) > 1 &&
-        notice.data.visits?.map((visit) => (
-          <Button
-            key={visit.appointmentId}
-            kind="link"
-            label={[visit.time, visit.customerName, visit.serviceName, visit.staffName]
-              .filter(Boolean)
-              .join(' · ')}
-            onPress={() => open(notice, { screen: 'visit', id: visit.appointmentId })}
-          />
-        ))}
       {error !== null && (
-        <>
+        <View style={styles.error}>
           <ErrorText>{error}</ErrorText>
           <Button
             kind="secondary"
@@ -82,55 +78,78 @@ export function NoticeCard({
             disabled={retryDisabled}
             onPress={() => retry(notice.id)}
           />
-        </>
+        </View>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  card: {
+    backgroundColor: colors.card,
+    borderColor: colors.line,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    paddingHorizontal: 14,
+  },
+  first: { borderTopWidth: 1, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  last: { borderBottomWidth: 1, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 14 },
+  divided: { borderTopWidth: 1, borderColor: colors.line },
+  words: { flex: 1, minWidth: 0, gap: 2 },
   top: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
+    alignItems: 'baseline',
+    columnGap: 8,
   },
-  kind: { maxWidth: '100%', fontSize: 15, fontWeight: '700', color: colors.ink, flexShrink: 1 },
-  bad: { color: colors.danger },
-  value: { fontSize: 17, color: colors.ink },
+  // A long title wraps beside the time; with large text the time goes under it instead.
+  kind: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 150,
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  when: { fontSize: 15, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
-  small: { maxWidth: '100%', flexShrink: 1, color: colors.muted, fontSize: 13 },
+  arrived: { color: colors.muted, fontSize: 13 },
+  dot: { width: 8, height: 8, borderRadius: 4, marginTop: 7 },
+  unread: { backgroundColor: colors.tabActive },
+  error: { gap: 8, paddingBottom: 14 },
 });
 
 const NoticeContent = memo(function NoticeContent({
+  type,
   read,
-  cancelled,
+  divided,
   title,
-  source,
   when,
   body,
+  arrived,
 }: {
+  type: Notice['type'];
   read: boolean;
-  cancelled: boolean;
+  divided: boolean;
   title: string;
-  source?: string;
   when?: string;
   body: string;
+  arrived: string;
 }) {
   return (
-    <View aria-hidden>
-      <Card>
+    <View aria-hidden style={[styles.row, divided && styles.divided]}>
+      <NoticeIcon type={type} />
+      <View style={styles.words}>
         <View style={styles.top}>
-          <Text style={[styles.kind, cancelled && styles.bad]}>
-            {read ? '' : '● '}
-            {title}
-          </Text>
-          {source && <Text style={styles.small}>{source}</Text>}
+          <Text style={styles.kind}>{title}</Text>
+          {!!arrived && <Text style={styles.arrived}>{arrived}</Text>}
         </View>
-        {when && <Text style={styles.value}>{when}</Text>}
-        {body && <Text style={styles.muted}>{body}</Text>}
-      </Card>
+        {!!when && <Text style={styles.when}>{when}</Text>}
+        {!!body && <Text style={styles.muted}>{body}</Text>}
+      </View>
+      <View testID={read ? undefined : 'unread-dot'} style={[styles.dot, !read && styles.unread]} />
     </View>
   );
 });

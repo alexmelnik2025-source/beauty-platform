@@ -153,6 +153,9 @@ test('notifications survive an interrupted refresh until a successful retry', as
       staffName: 'Kasia',
     },
   };
+  await page.route('**/v1/me/notifications/open-visits?*', (route) =>
+    route.fulfill({ json: { total: 0, days: [], visits: [] } }),
+  );
   await page.route(path, (route) => route.fulfill({ json: [notice] }));
   await page.route(path, (route) => route.abort(), { times: 1 });
   await openBusinessMenu(page, n.open);

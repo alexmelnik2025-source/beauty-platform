@@ -6,10 +6,12 @@ import type { FormFailure } from '../errors';
 import { formatPercent, formatPrice } from '../format';
 import type { Dictionary } from '../i18n';
 import { colors, switchTouchTarget } from '../ui';
+import { fill } from '../i18n';
 import { visitDue } from '../visitDue';
 import { promoWords } from './booking/promoWords';
 import { useLargeText } from './useLargeText';
 import { visitCardWords } from './visitCardWords';
+import { walletWords } from './walletWords';
 
 type CouponRow = {
   id: string;
@@ -165,6 +167,40 @@ export function VisitPayment(props: {
   );
 }
 
+/** A paid visit: what bonuses and the client's vouchers paid, and what came back (the ledger's). */
+export function PaidFromWallet({
+  payment,
+  currency,
+  locale,
+}: {
+  payment: NonNullable<ClientAppointment['payment']>;
+  currency: string;
+  locale: Locale;
+}) {
+  const words = walletWords[locale];
+  const money = (amount: number) => formatPrice(amount, currency, locale);
+  return (
+    <>
+      {payment.bonusGrosze > 0 ? (
+        <PaymentRow label={words.visitBonus} amount={`−${money(payment.bonusGrosze)}`} />
+      ) : null}
+      {payment.earnedBonusGrosze > 0 ? (
+        <PaymentRow label={words.visitEarned} amount={`+${money(payment.earnedBonusGrosze)}`} />
+      ) : null}
+      {payment.vouchers.map((voucher) => (
+        <View key={voucher.id} accessible style={styles.voucher}>
+          <Text style={styles.label}>
+            {fill(words.visitVoucher, { amount: money(voucher.amountGrosze) })}
+          </Text>
+          <Text style={styles.label}>
+            {fill(words.visitVoucherLeft, { amount: money(voucher.balanceGrosze) })}
+          </Text>
+        </View>
+      ))}
+    </>
+  );
+}
+
 export function PaymentRow(props: {
   label: string;
   note?: string;
@@ -226,6 +262,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: colors.line,
   },
+  voucher: { marginTop: 6, padding: 12, gap: 2, borderRadius: 12, backgroundColor: colors.soft },
   stacked: {
     flexDirection: 'column',
     flexWrap: 'nowrap',

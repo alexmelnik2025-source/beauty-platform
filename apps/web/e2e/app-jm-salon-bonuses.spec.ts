@@ -1,4 +1,4 @@
-import { openClientTab } from './client-tabs';
+import { bonusesTab, openClientTab } from './client-tabs';
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -73,7 +73,7 @@ test('retries on the same tab and keeps PLN history and legacy coupons with thei
     const tab = page.getByRole('tab', { name: pl.bonuses.tab });
     await tab.click();
     await expect(page.getByRole('alert')).toHaveText(pl.error.network);
-    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(bonusesTab(page, 'pl')).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('button', { name: pl.visits.refresh, exact: true }).click();
     const first = page.getByRole('region', { name: 'GESTALT' });
     const second = page.getByRole('region', { name: 'Studio B' });

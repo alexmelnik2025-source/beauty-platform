@@ -14,6 +14,11 @@ import { VouchersService } from './vouchers.service';
 
 const HOUR = 60 * 60 * 1000;
 
+/** One limit for every way a client tries a code, so that the ways cannot be combined. */
+export function limitVoucherChecks(limiter: RateLimiterService, ip: string | undefined): void {
+  limiter.hit(`voucher-check:ip:${ip}`, 20, HOUR);
+}
+
 /**
  * Task 536: "Sprawdź bon" — on the salon page and in the client app anyone with the code sees
  * what the voucher is worth, what is left and until when. Nothing else about it (who it is for,
@@ -41,7 +46,7 @@ export class PublicVouchersController {
     @Param('slug') slug: string,
     @Param('code', new ZodValidationPipe(giftVoucherCodeSchema)) code: string,
   ): Promise<PublicGiftVoucherResponse> {
-    this.limiter.hit(`voucher-check:ip:${req.ip}`, 20, HOUR);
+    limitVoucherChecks(this.limiter, req.ip);
     return this.vouchers.publicByCode(slug, code);
   }
 }

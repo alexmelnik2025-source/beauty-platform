@@ -1,4 +1,5 @@
 import { colors } from './colors';
+import { IconLines, type IconPath } from './IconLines';
 import { useReducedMotion } from './useReducedMotion';
 import { nearestTab, settle } from './tabBarMotion';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
@@ -13,9 +14,7 @@ import {
   View,
 } from 'react-native';
 
-// Line segments in a 22-point viewport keep the outlines scalable on all three platforms.
-type Point = readonly [number, number];
-const paths: Record<string, Point[][]> = {
+const paths: Record<string, IconPath[]> = {
   calendar: [
     [
       [3, 5],
@@ -68,27 +67,7 @@ const paths: Record<string, Point[][]> = {
 function Icon({ id, color }: { id: string; color: string }) {
   return (
     <View style={styles.icon} accessible={false} aria-hidden>
-      {(paths[id] ?? []).flatMap((points, path) =>
-        points.slice(1).map(([x, y], i) => {
-          const [a, b] = points[i]!;
-          const length = Math.hypot(x - a, y - b);
-          return (
-            <View
-              key={path + '-' + i}
-              style={{
-                position: 'absolute',
-                height: 1.75,
-                borderRadius: 1,
-                backgroundColor: color,
-                width: length + 1,
-                left: (a + x - length - 1) / 2,
-                top: (b + y - 1.75) / 2,
-                transform: [{ rotate: Math.atan2(y - b, x - a) + 'rad' }],
-              }}
-            />
-          );
-        }),
-      )}
+      <IconLines paths={paths[id] ?? []} color={color} />
       {id === 'more' &&
         [3, 9.5, 16].map((x) => (
           <View

@@ -590,8 +590,8 @@ test('the salon pays with cashback, the client sees the balance and can still us
     await expect(app.getByRole('tab', { name: 'Nadchodzące', selected: true })).toBeVisible();
     await expect(app.getByText(`Zalogowano jako ${ANNA}`)).toHaveCount(0);
     await app.getByRole('tab', { name: 'Profil', exact: true }).click();
-    await app.getByRole('tab', { name: 'Moje bonusy' }).click();
-    await expect(app.getByRole('tab', { name: 'Moje bonusy', selected: true })).toBeVisible();
+    await app.getByRole('tab', { name: 'Portfel' }).click();
+    await expect(app.getByRole('tab', { name: 'Bonusy', selected: true })).toBeVisible();
     const appCard = app.getByRole('region').first();
     await expect(appCard.getByRole('heading', { level: 2 })).toBeVisible();
     await expect(appCard.getByText(/^17,17\s*zł$/)).toBeVisible();
@@ -612,13 +612,15 @@ test('the salon pays with cashback, the client sees the balance and can still us
     await expect(appCard).not.toContainText('Pomyłka przy karcie');
     await appCard.getByRole('list', { name: 'Moje kupony' }).scrollIntoViewIfNeeded();
     await shot(app, '63a-client-app-bonus-history');
-    // In Ukrainian too.
+    // In Ukrainian too: the language is in the profile, one step back from the wallet.
+    await app.getByRole('button', { name: 'Profil', exact: true }).click();
     await app.getByRole('button', { name: 'Dane i zgody', exact: true }).click();
     await app.getByRole('button', { name: 'Język', exact: true }).click();
     await app.getByRole('button', { name: 'UA · Українська' }).click();
-    await expect(app.getByRole('tab', { name: 'Мої бонуси', selected: true })).toBeVisible();
+    await app.getByRole('tab', { name: 'Гаманець' }).click();
+    await expect(app.getByRole('tab', { name: 'Бонуси', selected: true })).toBeVisible();
     await expect(appCard.getByText(/^17,17\s*zł$/)).toBeVisible();
-    await app.getByRole('tab', { name: 'Мої бонуси' }).scrollIntoViewIfNeeded();
+    await app.getByRole('tab', { name: 'Бонуси' }).scrollIntoViewIfNeeded();
     await shot(app, '63b-client-app-bonuses-uk');
   } finally {
     await appContext.close();

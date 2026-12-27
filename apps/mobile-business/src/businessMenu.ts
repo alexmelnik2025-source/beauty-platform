@@ -16,6 +16,9 @@ export function businessMenuAccess(role: Me['role'], permissions: Grants = {}) {
     clients: can('frontDesk'),
     team: can('manageTeam'),
     schedule: role === 'staff' && !permissions.frontDesk,
+    // «Мой анализ»: off until the owner switches it on for the specialist (owner 26.12.2026). The
+    // server's gate is `mayViewAnalysis`; owners open it from the team in the reports.
+    analysis: role === 'staff' && permissions.viewOwnEarnings === true,
     services: can('manageServices'),
     settings: can('manageSettings'),
     reports: can('viewReports') || can('viewOwnEarnings'),
@@ -42,6 +45,7 @@ export function businessMenuSections(
     [
       { id: 'team', label: t.businessMenu.teamAndHours, visible: access.team },
       { id: 'schedule', label: t.schedule.open, visible: hasProfile && access.schedule },
+      { id: 'analysis', label: t.analysis.open, visible: hasProfile && access.analysis },
       { id: 'services', label: t.services.open, visible: access.services },
       { id: 'guard', label: t.guard.open, visible: access.settings },
       { id: 'history', label: t.history.open, visible: access.history },

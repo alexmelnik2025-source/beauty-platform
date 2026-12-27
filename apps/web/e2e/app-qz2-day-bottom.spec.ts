@@ -17,7 +17,7 @@ for (const width of [320, 390]) {
     test.beforeEach(async ({ page }) => {
       await page.clock.setFixedTime(new Date(today + 'T10:00:00+01:00'));
       await installAuditSession(page, 'owner');
-      await page.route('**/notifications/unread-count', (r) => r.fulfill({ json: { unread: 8 } }));
+      await page.route('**/notifications/unread-count*', (r) => r.fulfill({ json: { unread: 8 } }));
       await page.route('**' + auditBase + '/waitlist?*', (r) => r.fulfill({ json: { items: [] } }));
       await openDay(page, () => page.goto(preview()));
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });

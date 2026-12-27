@@ -321,6 +321,42 @@ export class ClientService {
       ...(a.status === 'confirmed' && !a.reservedBonusGrosze && a.startAt.getTime() > Date.now()
         ? { availableBonusGrosze: await this.ledger.availableForVisit(this.prisma, a) }
         : {}),
+      ...(a.status === 'completed' && a.paidAt ? { payment: await this.payment(auth, a) } : {}),
+    };
+  }
+
+  /** "Wallet": what bonuses and my vouchers paid for the visit, and what came back as bonuses. */
+  private async payment(
+    auth: ClientAuth,
+    a: LoadedAppointment,
+  ): Promise<NonNullable<ClientAppointmentResponse['payment']>> {
+    const [earned, uses] = await Promise.all([
+      this.prisma.loyaltyTransaction.aggregate({
+        where: { appointmentId: a.id, type: 'earn', reversedBy: null },
+        _sum: { points: true },
+      }),
+      this.prisma.giftVoucherUse.findMany({
+        where: { appointmentId: a.id, undoneAt: null, voucher: { personId: auth.personId } },
+        select: {
+          voucherId: true,
+          amountGrosze: true,
+          voucher: { select: { balanceGrosze: true } },
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
+    const vouchers = new Map<string, { amountGrosze: number; balanceGrosze: number }>();
+    for (const use of uses) {
+      const before = vouchers.get(use.voucherId)?.amountGrosze ?? 0;
+      vouchers.set(use.voucherId, {
+        amountGrosze: before + use.amountGrosze,
+        balanceGrosze: use.voucher.balanceGrosze,
+      });
+    }
+    return {
+      bonusGrosze: a.bonusServiceGrosze + a.bonusProductGrosze,
+      earnedBonusGrosze: earned._sum.points ?? 0,
+      vouchers: [...vouchers].map(([id, sums]) => ({ id, ...sums })),
     };
   }
 

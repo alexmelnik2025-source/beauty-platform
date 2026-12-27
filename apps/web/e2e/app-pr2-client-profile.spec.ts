@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { enlargeText } from './app-audit-client-fixture';
 import { serveApp } from './mobile-app';
-import { openClientTab } from './client-tabs';
+import { bonusesTab, closeWallet, openClientTab } from './client-tabs';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -51,14 +51,14 @@ for (const width of [320, 390]) {
         'AM',
         'Aleksandr Melnik',
         person.email,
-        'w Twoich salonach',
+        'bonusy i bony',
         'salony i produkty',
         'Ustawienia',
         'Polski',
         'Zgody',
       ])
         await expectAuditTextFits(text(label));
-      const bonuses = panel.getByRole('tab', { name: 'Moje bonusy' });
+      const bonuses = panel.getByRole('tab', { name: 'Portfel' });
       const favorites = panel.getByRole('tab', { name: 'Ulubione' });
       const left = await bonuses.boundingBox();
       const right = await favorites.boundingBox();
@@ -78,10 +78,11 @@ for (const width of [320, 390]) {
       await expect(text(pl.visits.downloadDataHint)).toHaveCount(0);
       await button(pl.discovery.settings).click();
       await expect(text(pl.visits.downloadDataHint)).toBeVisible();
-      for (const tab of [bonuses, favorites]) {
-        await tab.click();
-        await expect(tab).toHaveAttribute('aria-selected', 'true');
-      }
+      await bonuses.click();
+      await expect(bonusesTab(page, 'pl')).toHaveAttribute('aria-selected', 'true');
+      await closeWallet(page, 'pl');
+      await favorites.click();
+      await expect(favorites).toHaveAttribute('aria-selected', 'true');
       await button('Wyloguj się').click();
       await expect(panel.getByText(pl.discovery.emailCode)).toBeVisible();
     });

@@ -1,7 +1,8 @@
 import { renderFormScroll } from '../FormScrollView';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { BackHandler, RefreshControl, FlatList, StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Locale, SalonReport } from '../api';
+import type { BusinessApi, Locale, SalonReport, StaffList } from '../api';
+import { AnalysisScreen } from './AnalysisScreen';
 import { ReportRows, ReportList, ShowAllLabel } from './ReportList';
 import { reportDates, reportLabels, reportDate } from './reportLabels';
 import { ReportTeam } from './ReportTeam';
@@ -84,6 +85,8 @@ export function ReportsScreen(props: {
   today: string;
   /** Task 217: a top client's card opens with the salon's time zone. */
   timeZone: string;
+  /** The salon's specialists: the ones without visits in the period have an analysis too. */
+  team?: StaffList;
   onBack: () => void;
   /** Task 358: a day of "Dzień po dniu" opens in the calendar. */
   onOpenDay?: (date: string) => void;
@@ -106,6 +109,7 @@ export function ReportsScreen(props: {
   const [noShowsOpen, setNoShowsOpen] = useState(false);
   // Task 271: "Pokaż, kto był tylko raz" opens the client list with "Byli tylko raz" on.
   const [onceOpen, setOnceOpen] = useState(false);
+  const [person, setPerson] = useState<{ id: string; name: string } | null>(null);
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvInfo, setCsvInfo] = useState<{ kind: CsvKind; message: string } | null>(null);
   const [customRange, setCustomRange] = useState(() => reportRange('thisMonth', today));
@@ -180,7 +184,7 @@ export function ReportsScreen(props: {
     };
   }, [reload, role, locale]);
 
-  const hidden = !!clientId || newcomersOpen || overdueOpen || noShowsOpen || onceOpen;
+  const hidden = !!clientId || newcomersOpen || overdueOpen || noShowsOpen || onceOpen || !!person;
   useEffect(() => {
     csvLifetime.current = new AbortController();
     setCsvBusy(false);
@@ -1355,6 +1359,20 @@ export function ReportsScreen(props: {
     );
   }
 
+  if (person) {
+    return (
+      <AnalysisScreen
+        api={api}
+        t={t}
+        locale={locale}
+        salon={salon}
+        person={person}
+        back={labels.team}
+        onBack={() => setPerson(null)}
+      />
+    );
+  }
+
   const header = (
     <View style={styles.header}>
       <View style={{ alignItems: 'flex-start' }}>
@@ -1459,7 +1477,17 @@ export function ReportsScreen(props: {
       {shown?.scope === 'own' && <Text style={styles.muted}>{r.ownHint}</Text>}
       {page === 'team' && (
         <>
-          {shown && <ReportTeam report={shown} r={r} locale={locale} money={money} />}
+          {shown && (
+            <ReportTeam
+              report={shown}
+              r={r}
+              locale={locale}
+              money={money}
+              team={props.team}
+              analysisLabel={t.analysis.ofPerson}
+              onAnalysis={setPerson}
+            />
+          )}
           {shown && (
             <CommissionsSection
               api={commissionApi}

@@ -13,6 +13,7 @@ import { LanguagePicker } from './LanguagePicker';
 export type MenuDestination =
   | 'team'
   | 'schedule'
+  | 'analysis'
   | 'services'
   | 'link'
   | 'guard'

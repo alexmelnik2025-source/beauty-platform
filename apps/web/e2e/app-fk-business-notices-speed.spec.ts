@@ -1,3 +1,4 @@
+import { todayIn } from '../../mobile-business/src/day';
 import { expect, test } from '@playwright/test';
 import { pl as t } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
@@ -7,7 +8,7 @@ const preview = useAuditPreview();
 
 test('rechecks an empty inbox once and reuses a populated day until refresh', async ({ page }) => {
   await installAuditSession(page, 'staff');
-  const date = '2026-12-15';
+  const date = todayIn(); // The plan of a day is news on that day only.
   const n = t.notifications;
   let inbox = 0,
     days = 0;
@@ -52,6 +53,10 @@ test('rechecks an empty inbox once and reuses a populated day until refresh', as
   await back.click();
   await openBusinessMenu(page, n.open);
   const summary = page.getByRole('button', { name: new RegExp(n.alerts.morning) });
+  await expect(summary).toBeVisible();
+  // The calendar behind the inbox reads today as well: count only what the inbox reads from here.
+  await page.waitForLoadState('networkidle');
+  days = 0;
   for (let i = 0; i < 2; i++) {
     await summary.click();
     await expect(page.getByRole('button', { name: /Eva 1/ })).toBeVisible();
@@ -75,7 +80,7 @@ test('a one-item inbox check keeps earlier arrivals accessible for this salon', 
     organizationId: 'org',
     type: 'summary.morning',
     read: true,
-    data: { locationId, date: '2026-12-15', summary: { visits: 1 } },
+    data: { locationId, date: todayIn(), summary: { visits: 1 } },
   });
   const queries: string[] = [];
   await page.route('**/v1/me/notifications?*', (route) => {

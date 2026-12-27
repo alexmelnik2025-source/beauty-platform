@@ -82,6 +82,9 @@ export type ShopOffer = ShopProduct['offers'][number];
 export type MarketBasket = components['schemas']['MarketBasket'];
 export type MergedMarketBasket = components['schemas']['MergedMarketBasket'];
 export type PlacedMarketOrder = components['schemas']['PlacedMarketOrder'];
+/** "Portfel": a gift voucher in the client's account. */
+export type ClientVoucherAdded = components['schemas']['ClientVoucherAdded'];
+export type ClientVoucher = components['schemas']['ClientVoucherList']['items'][number];
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 export type ShippingAddress = {
   name: string;
@@ -649,6 +652,22 @@ export class ClientApi {
   /** PLN balances, coupons and transaction history by salon. */
   loyalty(): Promise<ClientLoyalty> {
     return this.authed<ClientLoyalty>('GET', '/v1/client/loyalty');
+  }
+
+  /** The gift vouchers in the client's account, in every salon. */
+  vouchers() {
+    return this.authed<components['schemas']['ClientVoucherList']>(
+      'GET',
+      '/v1/client/gift-vouchers',
+    );
+  }
+
+  /** Adds a voucher by its code; `chooseSalon` = several salons have this code. */
+  addVoucher(code: string, locationId?: string) {
+    return this.authed<ClientVoucherAdded>('POST', '/v1/client/gift-vouchers', {
+      code,
+      ...(locationId ? { locationId } : {}),
+    });
   }
 
   /**

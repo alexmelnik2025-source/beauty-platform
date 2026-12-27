@@ -3,7 +3,7 @@ import { moneyLocale } from './money';
 
 /** Dates of the day calendar: always the salon's local date, YYYY-MM-DD. */
 
-const DEFAULT_TIME_ZONE = 'Europe/Warsaw';
+export const DEFAULT_TIME_ZONE = 'Europe/Warsaw';
 
 /** A stale salon time zone can be unknown to the device's Intl database. */
 export function salonFormatter(

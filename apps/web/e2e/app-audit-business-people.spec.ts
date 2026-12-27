@@ -272,7 +272,9 @@ for (const locale of LOCALES) {
           );
           await page.route(path, (route) => route.fulfill({ json: detail }));
           await failFirst(page, path);
-          await page.getByRole('button', { name: /Anna Kowalska · Broda · Jan/ }).click();
+          // A specialist's own rows do not repeat the specialist.
+          const row = role === 'staff' ? /Anna Kowalska · Broda,/ : /Anna Kowalska · Broda · Jan,/;
+          await page.getByRole('button', { name: row }).click();
           const card = button(page, t.clients.card + ': ' + customer.name);
           await card.click();
           await expectReadError(page, t);

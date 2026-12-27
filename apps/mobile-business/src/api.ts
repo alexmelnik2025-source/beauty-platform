@@ -116,6 +116,7 @@ export type GuardedClients = components['schemas']['GuardedClients'];
 export type TimeBlock = components['schemas']['TimeBlock'];
 export type TimeBlockList = components['schemas']['TimeBlockList'];
 export type TimeBlockSeries = components['schemas']['TimeBlockSeries'];
+export type OpenVisits = components['schemas']['OpenVisits'];
 export type NotificationList = components['schemas']['NotificationList'];
 export type RebookOffer = components['schemas']['RebookOffer'];
 /** Task 80b: the client's example photos for a visit (signed links, valid for an hour). */
@@ -1615,6 +1616,17 @@ export class BusinessApi {
     );
   }
 
+  /** Visits this person was reminded of that are still not closed, in one salon. */
+  openVisits(locationId: string, limit: number, signal?: AbortSignal): Promise<OpenVisits> {
+    const query = new URLSearchParams({ locationId, limit: String(limit) });
+    return this.authed<OpenVisits>(
+      'GET',
+      `/v1/me/notifications/open-visits?${query}`,
+      undefined,
+      signal,
+    );
+  }
+
   /** The number on the bell. */
   unreadNotifications(filter?: {
     organizationId?: string;
@@ -3019,6 +3031,27 @@ export class BusinessApi {
     );
   }
 
+  /** «Мой анализ»: one's own numbers, or a specialist's for whoever sees the whole team. */
+  myAnalysis(orgId: string, locationId: string, staffId?: string, signal?: AbortSignal) {
+    return this.authed<MyAnalysis>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/my-analysis${
+        staffId ? `?staffId=${enc(staffId)}` : ''
+      }`,
+      undefined,
+      signal,
+    );
+  }
+
+  /** «Цель на месяц»: always one's own; null removes it. */
+  setMonthlyGoal(orgId: string, locationId: string, goal: MonthlyGoal) {
+    return this.authed<MonthlyGoal>(
+      'PUT',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/my-analysis/goal`,
+      goal,
+    );
+  }
+
   getStaffAlertSettings(orgId: string, locationId: string) {
     return this.authed<StaffAlertSettings>(
       'GET',
@@ -3040,6 +3073,8 @@ export class BusinessApi {
 }
 
 export type StaffAlertSettings = components['schemas']['StaffAlertSettings'];
+export type MonthlyGoal = components['schemas']['MonthlyGoal'];
+export type MyAnalysis = components['schemas']['MyAnalysis'];
 export type StaffStatement = components['schemas']['StaffStatement'];
 
 function abortReason(signal: AbortSignal): unknown {

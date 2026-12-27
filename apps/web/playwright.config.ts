@@ -267,6 +267,7 @@ const mockedApps = [
   'mv-business-absence',
   'mw-shop-orders',
   'mx-business-profile',
+  'my-analysis',
   'my-client-reviews',
   'mz-client-checkout',
   'nb-business-waitlist-base',
@@ -277,6 +278,7 @@ const mockedApps = [
   'nm-market',
   'np-client-salon-page',
   'nq-business-language',
+  'ntf-open-visits',
   'nu-business-shop-design',
   'nv-business-more-menu',
   'ny-client-tab-bar',
@@ -364,6 +366,7 @@ const mockedApps = [
   'visit-not-sold',
   'visit-sale-sheet',
   'visit-sections-speed',
+  'wallet',
   'week-visit-block-a11y',
 ].map((name) => `**/app-${name}.spec.ts`);
 

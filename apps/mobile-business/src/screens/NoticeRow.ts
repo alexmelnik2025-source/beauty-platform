@@ -1,12 +1,13 @@
 import { createElement, memo, useMemo } from 'react';
 import { NoticeCard } from './NoticeCard';
 import type { Locale } from '../api';
-import { dayTitle, isScheduleDate } from '../day';
+import { dayLabel, formatPrice, isScheduleDate, monthTitle } from '../day';
 import { fill, type Dictionary } from '../i18n';
 import { pickupLabel } from '../pickupWords';
 import {
   noticeDestination,
   noticeKind,
+  shownStaff,
   type Notice,
   type InboxDestination,
 } from '../notifications';
@@ -15,25 +16,28 @@ function describeNotice(
   notice: Notice,
   t: Dictionary,
   locale: Locale,
+  ownName: string | null | undefined,
 ): { title: string; body: string; when?: string; source?: string } {
   const { data } = notice;
   const n = t.notifications;
   const w = n.alerts;
   const kind = noticeKind(notice);
-  const day = data.date && isScheduleDate(data.date) ? dayTitle(data.date, locale) : '';
+  const day = data.date && isScheduleDate(data.date) ? dayLabel(data.date, locale) : '';
+  const staffName = shownStaff(notice, ownName);
+  const when = [day, data.time].filter(Boolean).join(', ');
   const details = () =>
-    [data.customerName, data.serviceName, data.staffName].filter(Boolean).join(' · ');
+    [data.customerName, data.serviceName, staffName].filter(Boolean).join(' · ');
   const prepare = () =>
     data.products?.length ? fill(w.prepare, { list: data.products.join(', ') }) : '';
   if (kind)
     return {
       title: n.kind[kind],
-      when: day,
+      when,
       source: data.by === 'client' ? n.byClient : n.bySalon,
       body: [
         data.customerName ?? t.day.walkIn,
         data.serviceName,
-        data.staffName,
+        staffName,
         kind === 'booked' ? prepare() : '',
       ]
         .filter(Boolean)
@@ -46,25 +50,24 @@ function describeNotice(
         title: manager
           ? fill(t.reminder.pending, { name: data.staffName ?? '' })
           : t.reminder.title,
-        body: [
-          day,
-          manager
-            ? t.reminder.cover
-            : data.shift?.missing
-              ? fill(t.reminder.missing, { n: String(data.shift.missing) })
-              : t.reminder.review,
-        ].join(' · '),
+        when: day,
+        body: manager
+          ? t.reminder.cover
+          : data.shift?.missing
+            ? fill(t.reminder.missing, { n: String(data.shift.missing) })
+            : t.reminder.review,
       };
     }
     case 'summary.morning': {
       const s = data.summary;
       return {
         title: data.staffName ? w.mine : w.morning,
+        when: day,
         body: [
-          day,
           fill(w.visitsCount, { n: String(s?.visits ?? 0) }),
-          data.staffName ||
-            s?.byStaff?.map((row) => [row.staffName, row.visits].join(' ')).join(', '),
+          data.staffName
+            ? staffName
+            : s?.byStaff?.map((row) => [row.staffName, row.visits].join(' ')).join(', '),
           s?.newClients ? fill(w.newClients, { n: String(s.newClients) }) : '',
           prepare(),
         ]
@@ -72,14 +75,20 @@ function describeNotice(
           .join(' · '),
       };
     }
-    case 'visits.unclosed': {
-      const visits = data.visits ?? [];
-      const visit = visits.length === 1 ? visits[0] : null;
+    case 'summary.monthly':
+    case 'statement.monthly': {
+      const own = notice.type === 'statement.monthly' ? data.statement : undefined;
+      const s = own ?? data.monthly;
+      const sum = s && formatPrice(own ? own.payoutGrosze : s.revenueGrosze, s.currency, locale);
       return {
-        title: fill(w.unclosed, { n: String(visits.length) }),
-        body: [day, visit?.time, visit?.customerName, visit?.serviceName, visit?.staffName]
-          .filter(Boolean)
-          .join(' · '),
+        title: notice.type === 'summary.monthly' ? w.monthly : w.statement,
+        when: s && monthTitle(`${s.month}-01`, locale),
+        body: s
+          ? [
+              fill(w.visitsCount, { n: String(s.visits) }),
+              fill(own ? w.payout : w.revenue, { sum: sum! }),
+            ].join(' · ')
+          : '',
       };
     }
     case 'shop.sync_failed':
@@ -105,7 +114,7 @@ function describeNotice(
     case 'shop.order_new':
     case 'shop.order_cancelled': {
       const pickup = data.order?.pickup;
-      const pickupDay = pickup && isScheduleDate(pickup.date) ? dayTitle(pickup.date, locale) : '';
+      const pickupDay = pickup && isScheduleDate(pickup.date) ? dayLabel(pickup.date, locale) : '';
       return {
         title: notice.type === 'shop.order_new' ? w.orderNew : w.orderCancelled,
         body: [
@@ -121,22 +130,19 @@ function describeNotice(
     case 'appointment.awaiting_approval':
       return {
         title: w.approval,
-        body: [
-          day,
-          data.time,
-          details(),
-          fill(w.waiting, { hours: String(data.waitingHours ?? 0) }),
-        ]
+        when,
+        body: [details(), fill(w.waiting, { hours: String(data.waitingHours ?? 0) })]
           .filter(Boolean)
           .join(' · '),
       };
     case 'appointment.product_added':
       return {
         title: w.productAdded,
-        body: [data.products?.join(', '), day, data.time, details()].filter(Boolean).join(' · '),
+        when,
+        body: [data.products?.join(', '), details()].filter(Boolean).join(' · '),
       };
     default:
-      return { title: w.unknown, body: [day, data.time].filter(Boolean).join(' · ') };
+      return { title: w.unknown, when, body: '' };
   }
 }
 
@@ -144,6 +150,10 @@ export const NoticeRow = memo(function NoticeRow({
   notice,
   t,
   locale,
+  ownName,
+  arrived,
+  first,
+  last,
   open,
   canOpenShop,
   error,
@@ -153,6 +163,12 @@ export const NoticeRow = memo(function NoticeRow({
   notice: Notice;
   t: Dictionary;
   locale: Locale;
+  /** See `shownStaff`. */
+  ownName?: string | null;
+  arrived: string;
+  /** Its place in the white card of the group. */
+  first: boolean;
+  last: boolean;
   open: (notice: Notice, destination: InboxDestination | null) => void;
   canOpenShop: boolean;
   error: string | null;
@@ -160,15 +176,13 @@ export const NoticeRow = memo(function NoticeRow({
   retryDisabled: boolean;
 }) {
   const { title, body, when, source } = useMemo(
-    () => describeNotice(notice, t, locale),
-    [notice, t, locale],
+    () => describeNotice(notice, t, locale, ownName),
+    [notice, t, locale, ownName],
   );
   const target = noticeDestination(notice, canOpenShop);
-  const label = source
-    ? [title, [notice.data.time, body].filter(Boolean).join(' '), when, source]
-        .filter(Boolean)
-        .join(', ')
-    : [title, body].filter(Boolean).join(', ');
+  // The titles of new visits already say who made them.
+  const kind = noticeKind(notice);
+  const by = kind === 'rescheduled' || kind === 'cancelled' ? source : undefined;
   return createElement(NoticeCard, {
     notice,
     t,
@@ -176,11 +190,13 @@ export const NoticeRow = memo(function NoticeRow({
     error,
     retry,
     retryDisabled,
-    title,
+    title: by ? `${title} ${by}` : title,
     body,
-    when: source ? [when, notice.data.time].filter(Boolean).join(', ') : when,
-    source,
-    label,
+    when,
+    arrived,
+    first,
+    last,
+    label: [title, when, body, source, arrived].filter(Boolean).join(', '),
     target,
   });
 });

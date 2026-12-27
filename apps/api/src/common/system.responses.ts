@@ -183,6 +183,20 @@ export const notificationListSchema = responseSchema(
   z.array(notificationSchema),
 );
 
+export const openVisitsSchema = responseSchema(
+  'OpenVisits',
+  z.strictObject({
+    total: z.number().int().describe('All visits not closed yet, also those not listed'),
+    days: z
+      .array(z.strictObject({ date: z.string(), count: z.number().int() }))
+      .describe('Location-local days with open visits, newest first'),
+    visits: z
+      .array(openVisitSchema.extend({ date: z.string().describe('Location-local, YYYY-MM-DD') }))
+      .describe('Newest day first, by time within a day; at most `limit`'),
+  }),
+);
+export type OpenVisitsResponse = z.infer<typeof openVisitsSchema>;
+
 export const unreadCountSchema = responseSchema(
   'UnreadCount',
   z.strictObject({ unread: z.number().int() }),

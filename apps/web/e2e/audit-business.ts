@@ -3,6 +3,7 @@ import { seedBusinessLocale } from './business-locale';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {
   Location,
+  OpenVisits,
   PermissionCatalog,
   StaffList,
   StaffStatement,
@@ -119,6 +120,7 @@ function salonReads(role: AuditRole) {
       isPlatformAdmin: false,
     },
     '/v1/me/notifications/unread-count': { unread: 0 },
+    '/v1/me/notifications/open-visits': { total: 0, days: [], visits: [] } satisfies OpenVisits,
     [`${organization}/locations`]: [salon],
     [auditBase]: salon,
     [`${auditBase}/staff`]: staff,

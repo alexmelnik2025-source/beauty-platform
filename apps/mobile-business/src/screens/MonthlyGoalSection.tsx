@@ -1,0 +1,187 @@
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { analysisAmount, GOAL_MAX, GOAL_MIN, goalView, parseGoal } from '../analysis';
+import { ApiError, type Locale, type MonthlyGoal, type MyAnalysis } from '../api';
+import { errorText } from '../errors';
+import { FormField } from '../formFields';
+import { fill, type Dictionary } from '../i18n';
+import { tipInput as amountInput } from '../tip';
+import { Button, colors, ErrorText, Pressable } from '../ui';
+
+/**
+ * «Цель на месяц» (owner 26.12.2026): the specialist sets it for themselves and it holds until
+ * they change it. Whoever opens someone else's analysis only reads it.
+ */
+export function MonthlyGoalSection({
+  data,
+  t,
+  locale,
+  save,
+  reload,
+  onChange,
+}: {
+  data: MyAnalysis;
+  t: Dictionary;
+  locale: Locale;
+  save: (goal: MonthlyGoal) => Promise<MonthlyGoal>;
+  reload: () => Promise<MyAnalysis>;
+  onChange: (data: MyAnalysis) => void;
+}) {
+  const w = t.analysis.goal;
+  const goal = goalView(data, t.analysis, locale);
+  /** What is typed; null = the form is closed. */
+  const [text, setText] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(0);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  async function write(amountGrosze: number | null) {
+    setBusy(true);
+    setError('');
+    setInvalid(0);
+    try {
+      const saved = await save({ amountGrosze, version: data.goal.version });
+      if (!alive.current) return;
+      onChange({ ...data, goal: saved });
+      setText(null);
+    } catch (cause) {
+      if (!alive.current) return;
+      if (cause instanceof ApiError && cause.status === 409) {
+        // Saved on another phone meanwhile: show that goal, never overwrite it silently.
+        const latest = await reload().catch(() => null);
+        if (!alive.current) return;
+        if (latest) {
+          onChange(latest);
+          setText(null);
+          setError(w.conflict);
+          return;
+        }
+      }
+      setError(errorText(cause, t) || t.error.network);
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }
+
+  function submit() {
+    const amount = parseGoal(text ?? '');
+    if (amount === null) setInvalid((n) => n + 1);
+    else return write(amount);
+  }
+
+  function open() {
+    setError('');
+    setInvalid(0);
+    setText(amountInput(data.goal.amountGrosze ?? 0));
+  }
+
+  if (!goal && !data.own) return null;
+  const limit = (grosze: number) => analysisAmount(grosze, data.currency, locale);
+  return (
+    <View style={styles.goal}>
+      {text !== null ? (
+        <>
+          <Text style={styles.label}>{w.title}</Text>
+          <FormField
+            accessibilityLabel={w.title}
+            autoFocus
+            editable={!busy}
+            inputMode="decimal"
+            value={text}
+            onChangeText={(value) => {
+              setText(value);
+              setInvalid(0);
+            }}
+            onSubmitEditing={() => void submit()}
+            submitAttempt={invalid}
+            error={
+              invalid ? fill(w.invalid, { min: limit(GOAL_MIN), max: limit(GOAL_MAX) }) : undefined
+            }
+            style={styles.input}
+          />
+          <View style={styles.actions}>
+            <Button compact label={w.save} busy={busy} onPress={submit} />
+            <Button
+              compact
+              kind="secondary"
+              label={w.cancel}
+              disabled={busy}
+              onPress={() => setText(null)}
+            />
+            {goal && (
+              <Button
+                compact
+                kind="link"
+                label={w.remove}
+                disabled={busy}
+                onPress={() => write(null)}
+              />
+            )}
+          </View>
+        </>
+      ) : goal ? (
+        <>
+          <View style={styles.row}>
+            <Text style={styles.text}>{goal.text}</Text>
+            {data.own && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={w.edit}
+                onPress={open}
+                style={styles.pencil}
+              >
+                <Text aria-hidden style={styles.pencilText}>
+                  ✎
+                </Text>
+              </Pressable>
+            )}
+          </View>
+          <View aria-hidden style={styles.track}>
+            <View style={[styles.bar, { width: `${Math.floor(goal.share * 100)}%` }]} />
+          </View>
+        </>
+      ) : (
+        <View style={styles.start}>
+          <Button compact kind="link" label={`✎ ${w.set}`} a11yLabel={w.set} onPress={open} />
+        </View>
+      )}
+      <ErrorText>{error}</ErrorText>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  goal: {
+    marginTop: 14,
+    paddingTop: 8,
+    gap: 6,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  label: { fontSize: 15, fontWeight: '600', color: colors.ink },
+  input: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 16,
+    color: colors.ink,
+  },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  text: { flex: 1, minWidth: 0, fontSize: 15, lineHeight: 21, color: colors.ink },
+  pencil: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  pencilText: { fontSize: 20, color: colors.ink },
+  track: { height: 6, borderRadius: 3, backgroundColor: colors.line, overflow: 'hidden' },
+  bar: { height: 6, backgroundColor: colors.ink },
+  start: { alignItems: 'flex-start', marginStart: -10 },
+});
