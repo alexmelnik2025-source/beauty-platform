@@ -394,7 +394,7 @@ function ReviewReply({
       setError(t.reviewsCabinet.replyConflict);
     }
     try {
-      // DELETE currently enforces only expectedRepliedAt on the server.
+      // Read first, so that a removed or changed answer is shown at once; the server checks too.
       if (method === 'DELETE') {
         const current = await latest();
         if (current.updatedAt !== original.updatedAt || current.repliedAt !== original.repliedAt) {

@@ -38,6 +38,16 @@ export function fill(text: string, values: Record<string, string>): string {
   return text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? `{${key}}`);
 }
 
+/** The form of a counted text for `count`: "2 próby", "5 prób". */
+export function plural(
+  locale: Locale,
+  count: number,
+  forms: Record<'one' | 'few' | 'many' | 'other', string>,
+): string {
+  const rule = new Intl.PluralRules(LOCALE_TAGS[locale]).select(count);
+  return rule === 'one' || rule === 'few' || rule === 'many' ? forms[rule] : forms.other;
+}
+
 /** First supported language in an Accept-Language header, by quality; Polish otherwise. */
 export function pickLocale(header: string | null): Locale {
   const wanted = (header ?? '')

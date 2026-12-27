@@ -49,3 +49,17 @@ it('shows a one-day sync age in the same compact style as hours', () => {
 it('shows one estimated day of stock without a plural after 1', () => {
   expect(fill(en.products.lastsDays, { days: '1' })).toBe('Estimated days left: 1');
 });
+
+it.each([
+  [pl, 'Zablokowano 1 raz, co tydzień.'],
+  [en, 'Blocked 1 time, every week.'],
+  [uk, 'Додано щотижневих блокувань: 1.'],
+  [ru, 'Добавлено еженедельных блокировок: 1.'],
+] as const)('counts a single weekly block in the singular (%#)', (t, expected) => {
+  expect(seriesDoneText({ items: [{}], skippedDates: [] }, t)).toBe(expected);
+});
+
+it('says "1 dzień", not "1 dni", in Polish', () => {
+  expect(agoText('2026-12-25T10:00Z', pl, new Date('2026-12-26T10:00Z'))).toBe('1 dzień temu');
+  expect(agoText('2026-12-05T10:00Z', pl, new Date('2026-12-26T10:00Z'))).toBe('21 dni temu');
+});

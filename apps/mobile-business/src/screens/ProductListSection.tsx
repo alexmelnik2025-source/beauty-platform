@@ -29,6 +29,7 @@ import { ApiError } from '../api';
 import { screenRead } from '../network';
 import { withNetworkTimeout } from './HistoryScreen';
 import { errorText } from '../errors';
+import { pluralForm } from '../plural';
 import { fill, type Dictionary } from '../i18n';
 import { shareCsv, shareText } from '../share';
 import { isBarcodeTaken, matchesProductSearch, parseBarcode } from '../barcode';
@@ -218,7 +219,11 @@ export function ProductListSection(props: {
         : null;
     return [
       fill(p.sold30, { n: String(n) }),
-      days === null ? '' : fill(p.lastsDays, { days: String(days) }),
+      days === null
+        ? ''
+        : fill(pluralForm(props.locale, days) === 'one' ? p.lastsDay : p.lastsDays, {
+            days: String(days),
+          }),
     ]
       .filter(Boolean)
       .join(' · ');
@@ -432,12 +437,15 @@ export function ProductListSection(props: {
     const active = products.filter((x) => x.active);
     return {
       hasInactive: active.length < products.length,
-      text: fill(t.shop.summary, {
-        shown: String(active.filter((x) => x.inSalonShop).length),
-        all: String(active.length),
-      }),
+      text: fill(
+        pluralForm(props.locale, active.length) === 'one' ? t.shop.summaryOne : t.shop.summary,
+        {
+          shown: String(active.filter((x) => x.inSalonShop).length),
+          all: String(active.length),
+        },
+      ),
     };
-  }, [products, t.shop.summary]);
+  }, [products, t.shop, props.locale]);
   const operations = (
     <View style={styles.operations}>
       {summary && <Text style={styles.summary}>{summary.text}</Text>}

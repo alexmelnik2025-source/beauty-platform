@@ -178,6 +178,27 @@ async function creditHistory(db: Prisma.TransactionClient, accountId: string) {
   return { credits, payments };
 }
 
+/** Cumulative unspent credit due by the given instant, capped at the available balance. */
+export async function creditDueBy(
+  db: Prisma.TransactionClient,
+  accountId: string,
+  balance: number,
+  at: Date,
+): Promise<number> {
+  if (balance <= 0) return 0;
+  const expired = await db.loyaltyTransaction.findFirst({
+    where: { accountId, expiresAt: { lte: at }, points: { gt: 0 } },
+    select: { id: true },
+  });
+  if (!expired) return 0;
+  const { credits } = await creditHistory(db, accountId);
+  let due = 0;
+  for (const credit of credits.values()) {
+    if (credit.deadline <= at.getTime()) due += credit.remaining;
+  }
+  return Math.min(balance, due);
+}
+
 /**
  * The only code that changes loyalty balances. Always runs inside the caller's
  * transaction, together with the change of the visit itself, and locks the
@@ -771,25 +792,14 @@ export class LoyaltyLedger {
     return due;
   }
 
-  /** Cumulative unspent credit due by the given instant, capped at the available balance. */
-  async dueBy(
+  /** See `creditDueBy`. */
+  dueBy(
     db: Prisma.TransactionClient,
     accountId: string,
     balance: number,
     at: Date,
   ): Promise<number> {
-    if (balance <= 0) return 0;
-    const expired = await db.loyaltyTransaction.findFirst({
-      where: { accountId, expiresAt: { lte: at }, points: { gt: 0 } },
-      select: { id: true },
-    });
-    if (!expired) return 0;
-    const { credits } = await creditHistory(db, accountId);
-    let due = 0;
-    for (const credit of credits.values()) {
-      if (credit.deadline <= at.getTime()) due += credit.remaining;
-    }
-    return Math.min(balance, due);
+    return creditDueBy(db, accountId, balance, at);
   }
 
   /** The client's account in the program, created on first use, with its row locked. */

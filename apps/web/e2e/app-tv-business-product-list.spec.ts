@@ -153,3 +153,32 @@ for (const width of [320, 390]) {
     });
   });
 }
+
+for (const [locale, summary, pace] of [
+  ['pl', 'Pokazane klientom: 1 z 1 produktu.', 'starczy na ~1 dzień'],
+  ['en', 'Shown to clients: 1 of 1 product.', 'Estimated days left: 1'],
+  ['uk', 'Показано клієнтам: 1 з 1 товару.', 'вистачить на ~1 дн.'],
+  ['ru', 'Показано клиентам: 1 из 1 товара.', 'хватит на ~1 дн.'],
+] as const) {
+  test(`${locale}: one product and one day of stock are in the singular`, async ({ page }) => {
+    await page.addInitScript((l) => localStorage.setItem('beauty.business.locale', l), locale);
+    await installAuditSession(page, 'owner');
+    await page.route(base + '/products', (route) =>
+      route.fulfill({
+        json: {
+          products: [{ ...first, catalogProductId: null, stockQuantity: 1 }],
+          sold30Days: [{ productId: first.id, quantity: 30 }],
+          reserved: [],
+        },
+      }),
+    );
+    await page.goto(preview());
+    await page.getByRole('tab', { name: DICTIONARIES[locale].shop.open, exact: true }).click();
+    await expect(page.getByText(summary, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: first.name, exact: true }).click();
+    await page
+      .getByRole('button', { name: DICTIONARIES[locale].navigation.more, exact: true })
+      .click();
+    await expect(page.getByTestId('product-pace')).toContainText(pace);
+  });
+}

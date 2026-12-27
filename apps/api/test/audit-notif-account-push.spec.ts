@@ -375,6 +375,125 @@ describe('N-PUSH staff web push edge cases', () => {
     expect(ctx.push.sent).toEqual([]);
     expect(await ctx.prisma.notification.count({ where: { userId: salon.kasia.userId } })).toBe(0);
   });
+
+  describe('a push waiting to go out when the person lost the access or the right', () => {
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/phone';
+    let locationId: string;
+    beforeEach(async () => {
+      locationId = salon.locationId;
+      await ctx.prisma.membership.update({
+        where: {
+          userId_organizationId: { userId: salon.kasia.userId, organizationId: salon.orgId },
+        },
+        data: { locations: { create: { locationId } } },
+      });
+    });
+    /** Queued now, with the access the person has at this moment. */
+    const queue = (userId: string, type: string, data: object = {}) =>
+      ctx.prisma.notification.create({
+        data: {
+          userId,
+          organizationId: salon.orgId,
+          type,
+          data: { locationId, date: dayAhead(0), time: '09:00', ...data },
+        },
+      });
+    const change = (userId: string, data: object) =>
+      ctx.prisma.membership.update({
+        where: { userId_organizationId: { userId, organizationId: salon.orgId } },
+        data,
+      });
+    const monthly = {
+      monthly: {
+        month: '2026-11',
+        currency: 'PLN',
+        revenueGrosze: 100000,
+        ownerEarningsGrosze: 50000,
+        visits: 9,
+        noShows: 0,
+        payouts: [],
+        topServices: [],
+      },
+    };
+    const lowStock = { productId: 'p', productName: 'Pomada', stock: 1, threshold: 2 };
+    const order = { order: { id: 'o', number: '#1', pickup: null } };
+    const SHOP = { staffAccess: 'specialist_pro', permissionOverrides: { manageShop: true } };
+
+    it.each([
+      ['summary.monthly', monthly, { role: 'owner' }, { role: 'manager' }],
+      ['shop.sync_failed', { failures: 2 }, { role: 'owner' }, { role: 'manager' }],
+      ['shop.low_stock', lowStock, { role: 'manager' }, { role: 'staff' }],
+      ['summary.morning', { summary: { visits: 3 } }, { role: 'manager' }, { role: 'staff' }],
+      ['visits.unclosed', { visits: [] }, { role: 'manager' }, { role: 'staff' }],
+      ['appointment.awaiting_approval', {}, { role: 'manager' }, { role: 'staff' }],
+      ['shop.order_cancelled', order, SHOP, { permissionOverrides: {} }],
+      ['shop.order_cancelled', order, SHOP, { staffAccess: 'specialist' }],
+    ])('%s: sent with the right, not after it was taken away', async (type, data, had, lost) => {
+      const { userId } = salon.kasia;
+      await subscribe(salon.kasia.auth, endpoint);
+      await change(userId, had);
+      await queue(userId, type, data);
+      await deliverPush(ctx);
+      expect(ctx.push.sent).toHaveLength(1);
+      ctx.push.clear();
+      const late = await queue(userId, type, data);
+      await change(userId, lost);
+      await deliverPush(ctx);
+      expect(ctx.push.sent).toEqual([]);
+      // Settled for good: giving the right back does not send old news.
+      await change(userId, had);
+      await deliverPush(ctx);
+      expect(ctx.push.sent).toEqual([]);
+      expect(await ctx.prisma.notification.count({ where: { id: late.id } })).toBe(1);
+    });
+
+    it('a gift voucher waiting for payment only to those who may still take it', async () => {
+      const { userId } = salon.kasia;
+      await subscribe(salon.kasia.auth, endpoint);
+      const person = await ctx.prisma.person.create({ data: { email: 'buyer@example.com' } });
+      const send = async (number: number, rights: object) => {
+        const row = await ctx.prisma.giftVoucherOrder.create({
+          data: {
+            locationId,
+            personId: person.id,
+            number,
+            amountGrosze: 20000,
+            buyerName: 'Anna',
+            gift: false,
+            expiresAt: new Date(Date.now() + 86_400_000),
+          },
+        });
+        const voucherOrder = { id: row.id, number, amountGrosze: 20000, currency: 'PLN' };
+        await queue(userId, 'voucher.order_new', { voucherOrder });
+        await change(userId, { permissionOverrides: rights });
+        await deliverPush(ctx);
+        return ctx.push.sent.length;
+      };
+      expect(await send(1, { sellVouchers: true })).toBe(1);
+      expect(await send(2, {})).toBe(1);
+    });
+
+    it('nothing about a salon the person was taken off, in the same organization', async () => {
+      const { userId } = salon.kasia;
+      await subscribe(salon.kasia.auth, endpoint);
+      await subscribe(salon.manager.auth, `${endpoint}-manager`);
+      const news = async () => {
+        await queue(userId, 'summary.morning', { staffName: 'Kasia', summary: { visits: 3 } });
+        await queue(userId, 'statement.monthly', {
+          statement: { month: '2026-11', currency: 'PLN', totalGrosze: 100 },
+        });
+        await queue(salon.manager.userId, 'appointment.cancelled', { customerName: 'Anna' });
+      };
+      await news();
+      await deliverPush(ctx);
+      expect(ctx.push.sent).toHaveLength(3);
+      ctx.push.clear();
+      await news();
+      await ctx.prisma.membershipLocation.deleteMany({ where: { locationId } });
+      await deliverPush(ctx);
+      expect(ctx.push.sent).toEqual([]);
+    });
+  });
 });
 
 describe('N-RES products put aside after the booking (finding NB-2: the salon is told, owner 08.12)', () => {

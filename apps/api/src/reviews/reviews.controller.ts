@@ -56,6 +56,7 @@ import {
   type ExportReviewsQuery,
   type ListReviewsQuery,
   type SalonReviewsQuery,
+  type RemoveReplyQuery,
   type ReplyReviewInput,
   type UpdateReviewSettingsInput,
   type WriteReviewInput,
@@ -203,15 +204,21 @@ export class ReviewsController {
     required: false,
     description: 'Last seen repliedAt. A stale value returns 409 VERSION_CONFLICT.',
   })
+  @ApiQuery({
+    name: 'expectedUpdatedAt',
+    required: false,
+    description:
+      'Last seen updatedAt of the client review. A stale value returns 409 VERSION_CONFLICT.',
+  })
   @ApiZodResponse(salonReviewSchema)
   removeReply(
     @CurrentMembership() m: MembershipContext,
     @CurrentAuth() auth: AuthContext,
     @Param('locationId', uuid('Location')) locationId: string,
     @Param('reviewId', uuid('Review')) reviewId: string,
-    @Query(new ZodValidationPipe(removeReplyQuerySchema)) query: { expectedRepliedAt?: string },
+    @Query(new ZodValidationPipe(removeReplyQuerySchema)) query: RemoveReplyQuery,
   ): Promise<SalonReviewResponse> {
-    return this.reviews.removeReply(m, auth.userId, locationId, reviewId, query.expectedRepliedAt);
+    return this.reviews.removeReply(m, auth.userId, locationId, reviewId, query);
   }
 }
 

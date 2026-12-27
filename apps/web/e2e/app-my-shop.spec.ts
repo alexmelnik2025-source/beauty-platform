@@ -134,7 +134,7 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
       1,
     );
     await expect(app.getByText(/4 szt\./)).toBeVisible();
-    await expect(app.getByText('Pokazane klientom: 0 z 1 produktów.')).toBeVisible();
+    await expect(app.getByText('Pokazane klientom: 0 z 1 produktu.')).toBeVisible();
     const row = app.getByRole('button', { name: 'Pomada Reuzel różowa', exact: true });
     await row.click();
 
@@ -143,7 +143,7 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
     await salonSwitch.click();
     await expect(salonSwitch).toBeChecked();
     await row.click();
-    await expect(app.getByText('Pokazane klientom: 1 z 1 produktów.')).toBeVisible();
+    await expect(app.getByText('Pokazane klientom: 1 z 1 produktu.')).toBeVisible();
     await row.click();
     await expect(salonSwitch).toBeChecked();
     await expect(app.getByText(/wybierz kartę produktu z katalogu/)).toBeVisible();

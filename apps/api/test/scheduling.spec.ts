@@ -952,6 +952,28 @@ describe('availability (C25)', () => {
     expect((await availability(serviceId, MONDAY)).body.slots).toMatchObject([{ time: '10:00' }]);
   });
 
+  it('adds time off once when the request is repeated with the same key', async () => {
+    const { staffId } = await setupStaff([
+      { weekday: 1, intervals: [{ start: '09:00', end: '11:00' }] },
+    ]);
+    const add = (key?: string, end = 'T11:00') => {
+      const request = ctx.http().post(`${base}/staff/${staffId}/time-off`).set(owner.auth);
+      return (key ? request.set('Idempotency-Key', key) : request).send({
+        start: MONDAY + 'T09:00',
+        end: MONDAY + end,
+      });
+    };
+    const count = () => ctx.prisma.timeOff.count({ where: { staffId } });
+    const first = await add('time-off-retry').expect(201);
+    expect((await add('time-off-retry').expect(201)).body).toEqual(first.body);
+    expect(await count()).toBe(1);
+    const other = await add('time-off-retry', 'T10:00').expect(422);
+    expect(other.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    // Older apps send no key: every request stands for itself.
+    await add().expect(201);
+    expect(await count()).toBe(2);
+  });
+
   it('counts cleanup when choosing the shortest service for today in New York', async () => {
     const { staffId, serviceId } = await setupStaff([
       { weekday: 1, intervals: [{ start: '21:00', end: '21:50' }] },

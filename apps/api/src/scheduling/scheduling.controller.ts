@@ -14,7 +14,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentAuth } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
 import { Idempotent } from '../common/idempotency.interceptor';
@@ -444,11 +444,13 @@ export class StaffController {
   }
 
   @Post(':staffId/time-off')
+  @Idempotent()
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   @RequireSection('manageTeam')
   @ApiOperation({
     summary: 'Add time off (vacation, sick leave, blocked hours)',
     description:
-      'Location-local times, e.g. {"start":"2026-12-24T00:00","end":"2026-12-27T00:00"}.',
+      'Location-local times, e.g. {"start":"2026-12-24T00:00","end":"2026-12-27T00:00"}. Repeating the request with the same Idempotency-Key returns the first answer.',
   })
   @ApiZodBody(createTimeOffSchema)
   @ApiZodResponse(timeOffSchema, HttpStatus.CREATED)

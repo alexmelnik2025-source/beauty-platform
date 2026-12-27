@@ -21,6 +21,7 @@ import type {
   ExportReviewsQuery,
   ListReviewsQuery,
   SalonReviewsQuery,
+  RemoveReplyQuery,
   ReplyReviewInput,
   UpdateReviewSettingsInput,
   WriteReviewInput,
@@ -363,9 +364,9 @@ export class ReviewsService {
     actorUserId: string,
     locationId: string,
     reviewId: string,
-    expectedRepliedAt?: string,
+    expected: RemoveReplyQuery,
   ): Promise<SalonReviewResponse> {
-    return this.setReply(m, actorUserId, locationId, reviewId, null, { expectedRepliedAt });
+    return this.setReply(m, actorUserId, locationId, reviewId, null, expected);
   }
 
   private async setReply(

@@ -145,7 +145,7 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
 
   await page.goto('/pl/app/shop');
   await expect(page.getByRole('heading', { name: 'Mój sklep' })).toBeVisible();
-  await expect(page.getByText('Pokazane klientom: 0 z 1 produktów.')).toBeVisible();
+  await expect(page.getByText('Produkty pokazane klientom: 0 z 1.')).toBeVisible();
   const row = page.getByTestId(`shop-product-${pomade.id}`);
   await expect(row.getByText('Pomada Reuzel różowa')).toBeVisible();
   await expect(row.getByText('4 szt.')).toBeVisible();
@@ -177,7 +177,7 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
 
   // Shown to clients on the salon page.
   await row.getByLabel('Pokaż klientom na stronie salonu').check();
-  await expect(page.getByText('Pokazane klientom: 1 z 1 produktów.')).toBeVisible();
+  await expect(page.getByText('Produkty pokazane klientom: 1 z 1.')).toBeVisible();
   const marketplace = row.getByLabel(/Sprzedawaj też w Sklepie/);
   await expect(marketplace).toBeDisabled();
   await expect(row.getByText(/wybierz kartę produktu z katalogu/)).toBeVisible();
@@ -290,7 +290,7 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
   await expect(addForm.locator('#shop-add-save-error')).toHaveCount(0);
   await addForm.locator('#shop-add-stock').fill('10');
   await saveAdd.click();
-  await expect(page.getByText('Pokazane klientom: 2 z 2 produktów.')).toBeVisible();
+  await expect(page.getByText('Produkty pokazane klientom: 2 z 2.')).toBeVisible();
   await expect(addForm).toHaveCount(0);
   await expect(page.getByText('Wosk matowy')).toBeVisible();
 

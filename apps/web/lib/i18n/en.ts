@@ -1851,7 +1851,12 @@ export const en: Dict = {
     newClients: 'New clients: {n}',
     prepare: 'Prepare: {list}',
     unclosedHint: 'Open the visit and mark “Paid” or “No-show”.',
-    syncFailed: '{failures} failed attempts in a row · error {code}',
+    syncFailed: {
+      one: '{failures} failed attempt · error {code}',
+      few: '{failures} failed attempts in a row · error {code}',
+      many: '{failures} failed attempts in a row · error {code}',
+      other: '{failures} failed attempts in a row · error {code}',
+    },
     openShopSettings: 'Shop settings',
     lowStock: '{stock} pcs left (level {threshold})',
     orderPickup: 'Pickup',

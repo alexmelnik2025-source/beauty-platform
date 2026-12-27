@@ -8,7 +8,7 @@ import { StaffAlertSettings } from '@/components/StaffAlertSettings';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { can } from '@/lib/access';
 import { api } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, LOCALE_TAGS, plural, useI18n, type Locale } from '@/lib/i18n';
 import type { Dict } from '@/lib/i18n/pl';
 import { formatDay, formatPrice } from '@/lib/time';
 import type { Notification as Notice } from '@/lib/types';
@@ -50,10 +50,10 @@ function monthQuery(month: string): string {
  * Automation (owner 08.12.2026): the salon's own alerts in the feed — what the push said, and a
  * link to where to act (the day or the visit in the calendar, the shop, its Base settings).
  */
-function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
+function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: Locale }) {
   const w = t.notifications;
   const d = n.data;
-  const tag = LOCALE_TAGS[locale as keyof typeof LOCALE_TAGS];
+  const tag = LOCALE_TAGS[locale];
   const day = formatDay(d.date, tag, { short: true });
   const calendar = `/${locale}/app/calendar?date=${d.date}`;
   const moods = t.wishes.mood as Record<string, string>;
@@ -106,11 +106,12 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
     );
   }
   if (n.type === 'shop.sync_failed') {
+    const failures = d.failures ?? 2;
     return (
       <>
         <span>
-          {fill(w.syncFailed, {
-            failures: String(d.failures ?? 2),
+          {fill(plural(locale, failures, w.syncFailed), {
+            failures: String(failures),
             code: d.errorCode ?? '',
           })}
         </span>

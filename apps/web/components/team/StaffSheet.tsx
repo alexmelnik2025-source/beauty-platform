@@ -178,6 +178,7 @@ export function StaffSheet({
   const { busy, lock, unlock } = useSubmitLock();
   // One key per form: a repeated or retried "add" never creates a second specialist (T4).
   const [key] = useState(newIdempotencyKey);
+  const absenceRetry = useRef<{ request: string; key: string } | null>(null);
   const [photoUrl, setPhotoUrl] = useState(staff?.photoUrl ?? null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -329,16 +330,23 @@ export function StaffSheet({
     else if (absence.start && absence.end <= absence.start) found.end = t.team.specialBadTime;
     if (showProblems(found, setAbsenceProblems, e) || !absenceLock.lock()) return;
     setAffectedCount(null);
+    const body = {
+      ...(mayCheckVisits && affectedCount === null ? { checkAppointments: true } : {}),
+      start: absence.start,
+      end: absence.end,
+      ...(absence.note ? { note: absence.note } : {}),
+    };
+    const request = JSON.stringify(body);
+    // Sent again as it was after a lost answer: the same key, so it is never added twice.
+    if (absenceRetry.current?.request !== request)
+      absenceRetry.current = { request, key: newIdempotencyKey() };
     try {
       await api(`${base}/staff/${staff.id}/time-off`, {
         method: 'POST',
-        body: {
-          ...(mayCheckVisits && affectedCount === null ? { checkAppointments: true } : {}),
-          start: absence.start,
-          end: absence.end,
-          ...(absence.note ? { note: absence.note } : {}),
-        },
+        body,
+        idempotencyKey: absenceRetry.current.key,
       });
+      absenceRetry.current = null;
       setAbsence({ start: '', end: '', note: '' });
       await loadSchedule();
     } catch (err) {
@@ -428,6 +436,7 @@ export function StaffSheet({
   async function removeAbsence(id: string) {
     if (!staff) return;
     setAbsenceError(null);
+    absenceRetry.current = null;
     try {
       await api(`${base}/staff/${staff.id}/time-off/${id}`, { method: 'DELETE' });
       await loadSchedule();

@@ -4185,7 +4185,7 @@
         ]
       },
       "post": {
-        "description": "Location-local times, e.g. {\"start\":\"2026-12-24T00:00\",\"end\":\"2026-12-27T00:00\"}.",
+        "description": "Location-local times, e.g. {\"start\":\"2026-12-24T00:00\",\"end\":\"2026-12-27T00:00\"}. Repeating the request with the same Idempotency-Key returns the first answer.",
         "operationId": "StaffController_addTimeOff",
         "parameters": [
           {
@@ -4200,6 +4200,14 @@
             "name": "staffId",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -16852,6 +16860,13 @@
             }
           },
           {
+            "name": "expectedUpdatedAt",
+            "required": false,
+            "in": "query",
+            "description": "Last seen updatedAt of the client review. A stale value returns 409 VERSION_CONFLICT.",
+            "schema": {}
+          },
+          {
             "name": "expectedRepliedAt",
             "required": false,
             "in": "query",
@@ -20946,7 +20961,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/code/{code}": {
       "get": {
-        "description": "Task 490. Everyone in the salon. Letter case, spaces and dashes do not matter. Unknown code → 404.",
+        "description": "Task 490. Everyone in the salon. Letter case, spaces and dashes do not matter. Unknown code → 404. At most 20 checks an hour for a person, together with the checks while settling a visit (429 RATE_LIMITED).",
         "operationId": "VouchersController_byCode",
         "parameters": [
           {

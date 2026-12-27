@@ -844,8 +844,17 @@ export class BusinessApi {
     locationId: string,
     staffId: string,
     body: { start: string; end: string; note?: string; checkAppointments?: boolean },
+    idempotencyKey?: string,
   ): Promise<TimeOff> {
-    return this.authed<TimeOff>('POST', `${staffPath(orgId, locationId, staffId)}/time-off`, body);
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${staffPath(orgId, locationId, staffId)}/time-off`,
+        init,
+        readJson<TimeOff>,
+      );
+    });
   }
 
   removeTimeOff(orgId: string, locationId: string, staffId: string, id: string): Promise<void> {

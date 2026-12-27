@@ -805,7 +805,7 @@ export interface paths {
         put?: never;
         /**
          * Add time off (vacation, sick leave, blocked hours)
-         * @description Location-local times, e.g. {"start":"2026-12-24T00:00","end":"2026-12-27T00:00"}.
+         * @description Location-local times, e.g. {"start":"2026-12-24T00:00","end":"2026-12-27T00:00"}. Repeating the request with the same Idempotency-Key returns the first answer.
          */
         post: operations["StaffController_addTimeOff"];
         delete?: never;
@@ -5039,7 +5039,7 @@ export interface paths {
         };
         /**
          * "Sprawdź bon": a voucher by the code the client shows, with its payments
-         * @description Task 490. Everyone in the salon. Letter case, spaces and dashes do not matter. Unknown code → 404.
+         * @description Task 490. Everyone in the salon. Letter case, spaces and dashes do not matter. Unknown code → 404. At most 20 checks an hour for a person, together with the checks while settling a visit (429 RATE_LIMITED).
          */
         get: operations["VouchersController_byCode"];
         put?: never;
@@ -15081,7 +15081,9 @@ export interface operations {
     StaffController_addTimeOff: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 locationId: string;
                 staffId: string;
@@ -20785,6 +20787,8 @@ export interface operations {
     ReviewsController_removeReply: {
         parameters: {
             query?: {
+                /** @description Last seen updatedAt of the client review. A stale value returns 409 VERSION_CONFLICT. */
+                expectedUpdatedAt?: unknown;
                 /** @description Last seen repliedAt. A stale value returns 409 VERSION_CONFLICT. */
                 expectedRepliedAt?: unknown;
             };

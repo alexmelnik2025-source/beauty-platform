@@ -475,6 +475,77 @@ describe('expiry warning retries', () => {
     expect(warnings()).toHaveLength(0);
   });
 
+  // The hourly job corrects the queue; these change something after its last run.
+  describe('what changed between the last hourly run and the sending', () => {
+    const later = ['2032-02-01T12:00:00Z', 5000] as [string, number];
+    const drain = () => ctx.app.get(OutboxService).drain();
+
+    it.each([
+      [5, /15,00\s*zł.*4 stycznia 2032/],
+      [20, null],
+    ])('spending %i: only what still expires then is named', async (cost, text) => {
+      const jan = await client();
+      await datedBalance(jan, [[deadline, 2000], later]);
+      expect((await expiry.run(now)).warned).toBe(1);
+      await spend(jan, cost);
+      await drain();
+      expect(warnings().map((m) => m.text)).toEqual(text ? [expect.stringMatching(text)] : []);
+    });
+
+    it('bonuses given back after the warning was skipped are warned about again', async () => {
+      const jan = await client();
+      await datedBalance(jan, [[deadline, 2000]]);
+      expect((await expiry.run(now)).warned).toBe(1);
+      const coupon = await spend(jan, 20);
+      await drain();
+      expect(warnings()).toEqual([]);
+      const cancel = ctx.http().post(`${loyalty()}/coupons/${coupon}/cancel`).set(owner.auth);
+      await cancel.send({ version: 1 }).expect(200);
+      expect((await expiry.run(now)).warned).toBe(1);
+      await drain();
+      expect(warnings()).toHaveLength(1);
+    });
+
+    it('bonuses held for a booked visit are not named', async () => {
+      const { id } = await datedBalance(await client(), [[deadline, 2000]]);
+      expect((await expiry.run(now)).warned).toBe(1);
+      await ctx.prisma.loyaltyAccount.update({ where: { id }, data: { reservedGrosze: 2000 } });
+      await drain();
+      expect(warnings()).toEqual([]);
+    });
+
+    it('a date that passed while the mail waited', async () => {
+      const past = new Date(Date.now() - 60_000).toISOString();
+      const { id } = await datedBalance(await client(), [[past, 2000], later]);
+      await ctx.prisma.notificationOutbox.create({
+        data: {
+          type: POINTS_EXPIRING,
+          dedupeKey: `${POINTS_EXPIRING}:${id}:${past}`,
+          payload: { accountId: id, points: 2000, expiresAt: past, through: past },
+        },
+      });
+      await drain();
+      expect(warnings()).toEqual([]);
+    });
+
+    it.each(['unsubscribed', 'was erased'])('the client %s', async (what) => {
+      const jan = await client();
+      await datedBalance(jan, [[deadline, 2000]]);
+      expect((await expiry.run(now)).warned).toBe(1);
+      if (what === 'unsubscribed')
+        await ctx.prisma.consentRecord.create({
+          data: { customerId: jan, type: 'marketing', granted: false, version: 'v1' },
+        });
+      else
+        await ctx.prisma.customer.update({
+          where: { id: jan },
+          data: { anonymizedAt: new Date() },
+        });
+      await drain();
+      expect(warnings()).toEqual([]);
+    });
+  });
+
   it('skips an erased client and rejects changes from another salon', async () => {
     const jan = await ctx.prisma.customer.create({
       data: { organizationId: orgId, name: 'Jan', phone: '+48600000002', email: 'jan@example.com' },

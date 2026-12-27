@@ -1280,7 +1280,7 @@ export const pl = {
     title: 'Mój sklep',
     hint: 'Produkty, które klienci widzą na stronie salonu i mogą odebrać przy wizycie. Ceny i stan magazynu zmieniasz w „Mój sklep” → „Produkty”.',
     pickupOnly: 'Na start klient odbiera i płaci w salonie — bez płatności online i bez wysyłki.',
-    summary: 'Pokazane klientom: {shown} z {all} produktów.',
+    summary: 'Produkty pokazane klientom: {shown} z {all}.',
     empty:
       'Nie ma jeszcze produktów. Dodaj pierwszy przyciskiem „+ Dodaj produkt” u góry lub w „Mój sklep” → „Produkty”.',
     pieces: '{n} szt.',
@@ -1844,7 +1844,12 @@ export const pl = {
     newClients: 'Nowi klienci: {n}',
     prepare: 'Przygotuj: {list}',
     unclosedHint: 'Otwórz wizytę i zaznacz „Opłacono” albo „Nie przyszedł”.',
-    syncFailed: '{failures} nieudane próby z rzędu · błąd {code}',
+    syncFailed: {
+      one: '{failures} nieudana próba · błąd {code}',
+      few: '{failures} nieudane próby z rzędu · błąd {code}',
+      many: '{failures} nieudanych prób z rzędu · błąd {code}',
+      other: '{failures} nieudanej próby z rzędu · błąd {code}',
+    },
     openShopSettings: 'Ustawienia sklepu',
     lowStock: 'zostało {stock} szt. (próg {threshold})',
     orderPickup: 'Odbiór',
