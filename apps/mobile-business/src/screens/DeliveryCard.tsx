@@ -49,7 +49,11 @@ export function remainingDelivery(current: typeof EMPTY_DELIVERY, received: Deli
   return Object.keys(pieces).length ? { supplier: '', pieces } : EMPTY_DELIVERY;
 }
 
-export function deliveryErrorProduct(cause: unknown, lines: DeliveryLine[]) {
+export function deliveryErrorProduct(
+  cause: unknown,
+  lines: DeliveryLine[],
+  submittedLines = lines,
+) {
   if (
     !(cause instanceof ApiError) ||
     cause.status < 400 ||
@@ -59,7 +63,7 @@ export function deliveryErrorProduct(cause: unknown, lines: DeliveryLine[]) {
     return;
   for (const { path } of cause.details) {
     const match = /^items\.(\d+)\.(quantity|productId)$/.exec(path);
-    if (match) return lines[Number(match[1])]?.productId;
+    if (match) return submittedLines[Number(match[1])]?.productId;
   }
   if (lines.length === 1) return lines[0]?.productId;
   if (cause.code === 'STOCK_LIMIT') {
@@ -242,7 +246,7 @@ export function DeliveryCard(props: {
         .catch((e: unknown) => ({
           message: errorText(e, t) || t.offline.title,
           needsRefresh: checking,
-          failedItem: checking ? undefined : deliveryErrorProduct(e, lines),
+          failedItem: checking ? undefined : deliveryErrorProduct(e, lines, unconfirmed ?? lines),
         }))
         .finally(() => pendingDeliveries.delete(salon)),
     };
