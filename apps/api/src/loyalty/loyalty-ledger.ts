@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
 import { daysBetween, instantToLocal, isoWeekday } from '../scheduling/time';
-import { bonusAllocation, bonusExpiry, type BonusVisit } from './salon-bonuses';
+import { bonusAllocation, bonusExpiry, couponExpiry, type BonusVisit } from './salon-bonuses';
 import { withBonus } from './loyalty-bonus';
 import type {
   LoyaltyCoupon,
@@ -24,8 +24,6 @@ export function earnAmount(
       100,
   );
 }
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** UUIDv7 (time-ordered), like the ids Prisma creates, for the one row inserted with raw SQL. */
 export function uuidV7(): string {
@@ -71,7 +69,7 @@ export const notEnough = (): AppException =>
     'There are not enough available salon bonuses',
   );
 
-type RedeemProgram = Pick<LoyaltyProgram, 'id'>;
+type RedeemProgram = Pick<LoyaltyProgram, 'id' | 'organizationId'>;
 
 /**
  * Owner's rule (30.11.2026): stamps and points are earned only for a visit booked in the client
@@ -218,10 +216,15 @@ export class LoyaltyLedger {
   ): Promise<number> {
     if (!visit.customerId) return 0;
     const booked = await tx.appointment.findUnique({
-      where: { id: visit.id },
-      select: { bookedInApp: true, location: { select: { currency: true } } },
+      where: { id: visit.id, customerId: visit.customerId },
+      select: {
+        bookedInApp: true,
+        location: { select: { currency: true } },
+        customer: { select: { anonymizedAt: true } },
+      },
     });
-    if (!earnsLoyalty(booked) || booked?.location.currency !== 'PLN') return 0;
+    if (!booked?.customer || booked.customer.anonymizedAt) return 0;
+    if (!earnsLoyalty(booked) || booked.location.currency !== 'PLN') return 0;
     const program = await tx.loyaltyProgram.findUnique({
       where: { organizationId: visit.organizationId },
       include: { earnRules: { where: { serviceId: visit.serviceId } }, bonusRules: true },
@@ -680,6 +683,20 @@ export class LoyaltyLedger {
         note: reward.name,
       },
     });
+    let expiresAt: Date | null = null;
+    if (reward.couponValidityDays !== null) {
+      // Exchanges are organization-wide. Use the same branch as bonus expiry reminders.
+      const location = await tx.location.findFirst({
+        where: { organizationId: program.organizationId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: { timezone: true },
+      });
+      expiresAt = couponExpiry(
+        reward.couponValidityDays,
+        location?.timezone ?? 'Europe/Warsaw',
+        redeem.createdAt.getTime(),
+      );
+    }
     return tx.loyaltyCoupon.create({
       data: {
         id: couponId,
@@ -693,10 +710,7 @@ export class LoyaltyLedger {
         serviceIds: reward.serviceIds,
         cost: taken,
         redeemTransactionId: redeem.id,
-        expiresAt:
-          reward.couponValidityDays === null
-            ? null
-            : new Date(Date.now() + reward.couponValidityDays * DAY_MS),
+        expiresAt,
       },
     });
   }
