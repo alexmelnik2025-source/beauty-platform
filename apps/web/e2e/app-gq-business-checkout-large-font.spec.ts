@@ -334,6 +334,9 @@ test('day settlement keeps method labels and voucher action readable at 200%', a
   await page.route(base + '/reports/till-close?*', (r) =>
     r.fulfill({ json: { date, controlled: true, expectedCashGrosze: 0, close: null } }),
   );
+  await page.route(base + '/appointments/one/gift-voucher-balance/*', (r) =>
+    r.fulfill({ json: { balanceGrosze: 10000, validUntil: null, status: 'active' } }),
+  );
   await openLarge(page);
   await page.getByTestId('calendar-summary-action').click();
   await button(page, pl.day.tillClose).click();

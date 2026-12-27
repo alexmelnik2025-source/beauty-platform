@@ -197,6 +197,14 @@ export function PaidFromWallet({
           </Text>
         </View>
       ))}
+      {payment.otherVouchersGrosze ? (
+        // Not a voucher of this client: what is left on it is not theirs to know.
+        <View accessible style={styles.voucher}>
+          <Text style={styles.label}>
+            {fill(words.visitVoucher, { amount: money(payment.otherVouchersGrosze) })}
+          </Text>
+        </View>
+      ) : null}
     </>
   );
 }

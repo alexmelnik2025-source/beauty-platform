@@ -9,7 +9,9 @@ import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { fiscalReport, settlementFailure, shiftLabel } from '../settlement';
 import { cashInput } from '../tillClose';
+import { splitMoney, splitVoucher } from '../checkout';
 import { parseTip, tipInput } from '../tip';
+import { typedVoucher, voucherRefusal } from '../vouchers';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { settlementMode, shortDate } from '../settleWindow';
 import type { SalonChoice } from './SalonsScreen';
@@ -17,6 +19,7 @@ import { type CloseInput, dayRead, matchesClose, useDayRead } from './TillCloseS
 import { DayCloseButton } from './DaySummaryScreen';
 import { DayNotes, PaymentNote, TipAndNote } from './PaymentNote';
 import { VisitActionLayout } from './VisitActionLayout';
+import { type RestMethod, useVoucherBalance, VoucherSplit } from './VoucherSplit';
 
 type Props = { api: BusinessApi; salon: SalonChoice; date: string; t: Dictionary; locale: Locale };
 type Money = (value: number) => string;
@@ -165,6 +168,9 @@ function Field({
 type Failure = { visitId?: string; message: string; kind: ReturnType<typeof settlementFailure> };
 
 function VisitPayment({
+  api,
+  salon,
+  locale,
   failure,
   clearFailure,
   visit: v,
@@ -175,8 +181,7 @@ function VisitPayment({
   noShow,
   note,
   saveNote,
-  currency,
-}: {
+}: Pick<Props, 'api' | 'salon' | 'locale'> & {
   failure?: Failure;
   clearFailure: () => void;
   visit: Visit;
@@ -188,8 +193,8 @@ function VisitPayment({
   noShow: () => Promise<void>;
   note: string;
   saveNote: (note: string | null) => Promise<unknown>;
-  currency: string;
 }) {
+  const { currency } = salon;
   const { width, fontScale } = useWindowDimensions();
   const [method, choose] = useState<Method>();
   const [tip, setTip] = useState(tipInput(v.tipGrosze));
@@ -197,7 +202,16 @@ function VisitPayment({
   const [code, setCode] = useState('');
   const [payout, setPayout] = useState<boolean>();
   const tipGrosze = parseTip(normalizeAmount(tip));
-  const ask = !v.paid && !!tipGrosze && method !== 'cash';
+  const refusal = failure?.kind === 'voucher' ? failure : undefined;
+  const voucher = useVoucherBalance({ api, salon, visitId: v.id, code, t, refusal });
+  const [restMethod, setRestMethod] = useState<RestMethod>();
+  const total = v.dueGrosze + (v.paid ? 0 : (tipGrosze ?? 0));
+  const split =
+    method === 'voucher' && voucher.balanceGrosze !== undefined
+      ? splitVoucher(voucher.balanceGrosze, v.dueGrosze, total)
+      : undefined;
+  const rest = split?.rest ? restMethod : undefined;
+  const ask = !v.paid && !!tipGrosze && (rest ?? method) !== 'cash';
   const labels = { ...t.visit.paymentMethods, voucher: t.checkout.voucher };
   // The last visit completes by itself only half an hour later: paying marks it as "came".
   const over = v.completed || !!v.ended;
@@ -288,6 +302,34 @@ function VisitPayment({
           <Text style={s.warn}>{t.accounting.missing}</Text>
         ) : (
           <>
+            {method === 'voucher' && (
+              <>
+                <Field
+                  t={t}
+                  label={t.checkout.code}
+                  value={code}
+                  invalid={voucher.error || refusal?.message}
+                  set={(value) => {
+                    clearFailure();
+                    setCode(value);
+                  }}
+                  numeric={false}
+                />
+                {voucher.loading && <Text style={s.muted}>{t.loading}</Text>}
+                {split && (
+                  <VoucherSplit
+                    t={t}
+                    locale={locale}
+                    currency={currency}
+                    balanceGrosze={voucher.balanceGrosze!}
+                    split={split}
+                    method={restMethod}
+                    setMethod={setRestMethod}
+                    disabled={busy}
+                  />
+                )}
+              </>
+            )}
             <TipAndNote
               t={t}
               currency={currency}
@@ -300,19 +342,6 @@ function VisitPayment({
               note={noteText}
               setNote={setNote}
             />
-            {method === 'voucher' && (
-              <Field
-                t={t}
-                label={t.checkout.code}
-                value={code}
-                invalid={failure?.kind === 'voucher' && failure.message}
-                set={(value) => {
-                  clearFailure();
-                  setCode(value);
-                }}
-                numeric={false}
-              />
-            )}
             {ask && (
               <>
                 <Text>{t.checkout.out}</Text>
@@ -336,10 +365,14 @@ function VisitPayment({
                 busy ||
                 tipGrosze === null ||
                 (ask && payout === undefined) ||
-                (method === 'voucher' && !code.trim())
+                (method === 'voucher' && (!split?.voucher || (split.rest > 0 && !rest)))
               }
               label={
-                t.checkout.settle + ' · ' + money(v.dueGrosze + (v.paid ? 0 : (tipGrosze ?? 0)))
+                t.checkout.settle +
+                ' · ' +
+                (split?.rest
+                  ? splitMoney(split.voucher, split.rest, currency, locale)
+                  : money(total))
               }
               onPress={() =>
                 pay(
@@ -349,7 +382,13 @@ function VisitPayment({
                     tipGrosze: tipGrosze ?? 0,
                     totalGrosze: v.dueGrosze + (tipGrosze ?? 0),
                     ...(ask ? { payTipNow: payout } : {}),
-                    ...(method === 'voucher' ? { voucherCode: code.trim() } : {}),
+                    ...(split
+                      ? {
+                          voucherCode: typedVoucher(code)!,
+                          voucherGrosze: split.voucher,
+                          ...(rest ? { restMethod: rest } : {}),
+                        }
+                      : {}),
                   },
                   noteText.trim() === note ? undefined : noteText.trim() || null,
                 )
@@ -548,7 +587,9 @@ export function SettlementScreen(
           visitId: options.visitId,
           kind,
           message:
-            kind === 'voucher' ? t.checkout.invalidVoucher : errorText(e, t) || t.error.network,
+            kind === 'voucher'
+              ? voucherRefusal(e, t) || t.checkout.invalidVoucher
+              : errorText(e, t) || t.error.network,
         });
       } finally {
         pending.current = false;
@@ -720,6 +761,9 @@ export function SettlementScreen(
           {row.visits.map((v) => (
             <VisitPayment
               key={v.id + '-' + v.version}
+              api={api}
+              salon={salon}
+              locale={locale}
               visit={v}
               t={t}
               money={money}
@@ -728,7 +772,6 @@ export function SettlementScreen(
               clearFailure={() => {
                 if (failure?.visitId === v.id) clearFailure();
               }}
-              currency={salon.currency}
               note={day!.notes?.find((n) => n.visitId === v.id)?.note ?? ''}
               saveNote={async (note) => {
                 await api.setPaymentNote(orgId, locationId, v.id, note);

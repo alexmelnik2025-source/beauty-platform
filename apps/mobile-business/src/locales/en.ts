@@ -163,6 +163,12 @@ export const en: Dictionary = {
     plainOnly:
       'With this payment method you cannot add a service or a discount or change the tip here. Choose another method.',
     changed: 'The amount has changed. Check it and press again.',
+    onVoucher: '{amount} on the voucher',
+    voucherTakes: '{amount} will be used, {left} will be left',
+    topUp: '{amount} left to pay',
+    restBy: { cash: 'In cash', card: 'By card', blik: 'BLIK' },
+    voucherEmpty: 'There is nothing left on this voucher.',
+    voucherChanged: 'The voucher balance has changed. Check it and press again.',
     partVoucher: 'Pay part with a voucher',
     rest: 'Left to pay: {amount}',
   },

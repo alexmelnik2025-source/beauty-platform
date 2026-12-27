@@ -18,6 +18,7 @@ import type {
   PublicGiftVoucherResponse,
   RedeemGiftVoucherInput,
   UpdateGiftVoucherInput,
+  VisitVoucherBalanceResponse,
   VisitVoucherPaymentsResponse,
 } from './vouchers.schemas';
 
@@ -340,6 +341,30 @@ export class VouchersService {
         };
       }),
       totalGrosze: uses.reduce((sum, u) => (u.undoneAt ? sum : sum + u.amountGrosze), 0),
+    };
+  }
+
+  /**
+   * What is left on the voucher whose code is typed while settling a visit: for whoever may settle
+   * this visit. A code of another salon is as unknown as a wrong one (404).
+   */
+  async visitBalance(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    appointmentId: string,
+    code: string,
+  ): Promise<VisitVoucherBalanceResponse> {
+    const location = await this.access.readable(m, locationId);
+    await this.appointments.changeable(m, userId, locationId, appointmentId);
+    const voucher = await this.prisma.giftVoucher.findUnique({
+      where: { locationId_code: { locationId, code } },
+    });
+    if (!voucher) throw notFound('Gift voucher');
+    return {
+      balanceGrosze: voucher.balanceGrosze,
+      validUntil: voucher.validUntil ? dateString(voucher.validUntil) : null,
+      status: statusOf(voucher, localToday(Date.now(), location.timezone)),
     };
   }
 

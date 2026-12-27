@@ -371,6 +371,20 @@ test.describe('in Russian, as on the approved pictures', () => {
     }
   });
 
+  test('another person’s voucher: what it paid, not what is left on it', async ({ page }) => {
+    await openVisit(page, {
+      paidBonusGrosze: 0,
+      payment: {
+        bonusGrosze: 0,
+        earnedBonusGrosze: 0,
+        vouchers: [],
+        otherVouchersGrosze: 8000,
+      },
+    });
+    await expect(page.getByText(/^Оплачено сертификатом: 80\s*zł$/)).toBeVisible();
+    await expect(page.getByText('осталось')).toHaveCount(0);
+  });
+
   test('without the server’s amounts nothing is made up', async ({ page }) => {
     await openVisit(page, { paidBonusGrosze: 0 });
     await expect(page.getByText('Ilian').first()).toBeVisible();

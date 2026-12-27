@@ -25,6 +25,7 @@ import { CurrentAuth } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
+import { RateLimiterService } from '../common/rate-limiter.service';
 import type { AuthContext, MembershipContext } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
@@ -48,11 +49,14 @@ import {
   type RedeemGiftVoucherInput,
   type UpdateGiftVoucherInput,
   updateGiftVoucherSchema,
+  type VisitVoucherBalanceResponse,
+  visitVoucherBalanceSchema,
   type VisitVoucherPaymentsResponse,
   visitVoucherPaymentsSchema,
   type VouchersCsvQuery,
   vouchersCsvQuerySchema,
 } from './vouchers.schemas';
+import { limitStaffVoucherChecks } from './public-vouchers.controller';
 import { voucherLocationGuard } from './voucher-location.guard';
 import { VouchersService } from './vouchers.service';
 
@@ -253,7 +257,28 @@ export class VouchersController {
 @Controller('organizations/:orgId/locations/:locationId/appointments/:appointmentId')
 @UseGuards(MembershipGuard)
 export class VisitVouchersController {
-  constructor(private readonly vouchers: VouchersService) {}
+  constructor(
+    private readonly vouchers: VouchersService,
+    private readonly limiter: RateLimiterService,
+  ) {}
+
+  @Get('gift-voucher-balance/:code')
+  @ApiOperation({
+    summary: 'What is left on the voucher typed while settling the visit',
+    description:
+      'Whoever may settle this visit: a specialist their own (another’s → 403 or 404). Only the balance, the last day and the status. Unknown code, also one of another salon → 404. At most 20 checks an hour (429 RATE_LIMITED).',
+  })
+  @ApiZodResponse(visitVoucherBalanceSchema)
+  balance(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('appointmentId', uuid('Appointment')) appointmentId: string,
+    @Param('code', new ZodValidationPipe(giftVoucherCodeSchema)) code: string,
+  ): Promise<VisitVoucherBalanceResponse> {
+    limitStaffVoucherChecks(this.limiter, auth.userId);
+    return this.vouchers.visitBalance(m, auth.userId, locationId, appointmentId, code);
+  }
 
   @Get('gift-voucher-payments')
   @ApiOperation({

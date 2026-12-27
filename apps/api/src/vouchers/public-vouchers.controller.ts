@@ -13,10 +13,16 @@ import {
 import { VouchersService } from './vouchers.service';
 
 const HOUR = 60 * 60 * 1000;
+const CHECKS = 20;
 
 /** One limit for every way a client tries a code, so that the ways cannot be combined. */
 export function limitVoucherChecks(limiter: RateLimiterService, ip: string | undefined): void {
-  limiter.hit(`voucher-check:ip:${ip}`, 20, HOUR);
+  limiter.hit(`voucher-check:ip:${ip}`, CHECKS, HOUR);
+}
+
+/** The same limit for a member of a salon: per person, as the whole salon has one address. */
+export function limitStaffVoucherChecks(limiter: RateLimiterService, userId: string): void {
+  limiter.hit(`voucher-check:user:${userId}`, CHECKS, HOUR);
 }
 
 /**

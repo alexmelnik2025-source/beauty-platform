@@ -364,9 +364,12 @@ describe('the client’s paid visit', () => {
     };
     expect((await details(anna, a.id)).payment).toEqual(payment);
 
-    // The same voucher in no account, or in another one, is not named.
+    // The same voucher in no account, or in another one: only what it paid, never what is left.
+    const other = { ...payment, vouchers: [], otherVouchersGrosze: 4_000 };
     await ctx.prisma.giftVoucher.update({ where: { id: v.id }, data: { personId: null } });
-    expect((await details(anna, a.id)).payment).toEqual({ ...payment, vouchers: [] });
+    expect((await details(anna, a.id)).payment).toEqual(other);
+    await add(piotr, v.code).expect(200);
+    expect((await details(anna, a.id)).payment).toEqual(other);
   });
 
   it('forgets a refunded payment', async () => {

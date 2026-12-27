@@ -336,17 +336,22 @@ export class ClientService {
         _sum: { points: true },
       }),
       this.prisma.giftVoucherUse.findMany({
-        where: { appointmentId: a.id, undoneAt: null, voucher: { personId: auth.personId } },
+        where: { appointmentId: a.id, undoneAt: null },
         select: {
           voucherId: true,
           amountGrosze: true,
-          voucher: { select: { balanceGrosze: true } },
+          voucher: { select: { balanceGrosze: true, personId: true } },
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       }),
     ]);
     const vouchers = new Map<string, { amountGrosze: number; balanceGrosze: number }>();
+    let otherVouchersGrosze = 0;
     for (const use of uses) {
+      if (use.voucher.personId !== auth.personId) {
+        otherVouchersGrosze += use.amountGrosze;
+        continue;
+      }
       const before = vouchers.get(use.voucherId)?.amountGrosze ?? 0;
       vouchers.set(use.voucherId, {
         amountGrosze: before + use.amountGrosze,
@@ -357,6 +362,7 @@ export class ClientService {
       bonusGrosze: a.bonusServiceGrosze + a.bonusProductGrosze,
       earnedBonusGrosze: earned._sum.points ?? 0,
       vouchers: [...vouchers].map(([id, sums]) => ({ id, ...sums })),
+      ...(otherVouchersGrosze ? { otherVouchersGrosze } : {}),
     };
   }
 
