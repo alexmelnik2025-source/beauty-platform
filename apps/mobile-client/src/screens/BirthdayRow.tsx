@@ -34,8 +34,9 @@ export const BirthdayRow = memo(function BirthdayRow(props: {
   const [open, setOpen] = useState(false);
   const [fields, setFields] = useState(() => birthdayFields(knownBirthday(props.person)));
   const [problem, setProblem] = useState<'day' | 'month' | null>(null);
-  const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
+  const [error, setError] = useState<{ cause: unknown } | null>(null);
+  const [info, setInfo] = useState<'removed' | 'saved' | null>(null);
+  const writing = useRef(false);
   const [busy, setBusy] = useState<'save' | 'remove' | null>(null);
   const alive = useRef(true);
 
@@ -48,15 +49,24 @@ export const BirthdayRow = memo(function BirthdayRow(props: {
 
   function edit(field: 'day' | 'month', value: string) {
     if (busy) return;
-    setFields((previous) => ({ ...previous, [field]: value.replace(/\D/g, '').slice(0, 2) }));
-    if (problem === field) setProblem(null);
-    setError('');
+    const digits = value.replace(/\D/g, '').slice(0, 2);
+    setFields((previous) => ({ ...previous, [field]: digits }));
+    if (
+      problem === field ||
+      (problem === 'day' &&
+        field === 'month' &&
+        'birthday' in birthdayFromFields(fields.day, digits))
+    )
+      setProblem(null);
+    setError(null);
   }
 
   async function write(next: string | null) {
+    if (writing.current) return;
+    writing.current = true;
     setBusy(next === null ? 'remove' : 'save');
-    setError('');
-    setInfo('');
+    setError(null);
+    setInfo(null);
     try {
       const person = await withNetworkTimeout(api.setBirthday(next));
       rememberBirthday(props.person.id, person.birthday ?? null);
@@ -64,10 +74,11 @@ export const BirthdayRow = memo(function BirthdayRow(props: {
       setBirthday(person.birthday ?? null);
       setFields(birthdayFields(person.birthday));
       setOpen(false);
-      setInfo(next === null ? words.removed : words.saved);
+      setInfo(next === null ? 'removed' : 'saved');
     } catch (e) {
-      if (alive.current) setError(errorText(e, t) || t.error.network);
+      if (alive.current) setError({ cause: e });
     } finally {
+      writing.current = false;
       if (alive.current) setBusy(null);
     }
   }
@@ -93,8 +104,8 @@ export const BirthdayRow = memo(function BirthdayRow(props: {
           aria-expanded={open}
           onPress={() => {
             if (busy) return;
-            setInfo('');
-            setError('');
+            setInfo(null);
+            setError(null);
             setProblem(null);
             if (open) setFields(birthdayFields(birthday));
             setOpen(!open);
@@ -111,7 +122,7 @@ export const BirthdayRow = memo(function BirthdayRow(props: {
         </Pressable>
         {info && !open ? (
           <Text role="status" style={styles.info}>
-            {info}
+            {words[info]}
           </Text>
         ) : null}
         {open ? (
@@ -143,7 +154,7 @@ export const BirthdayRow = memo(function BirthdayRow(props: {
                 </View>
               ))}
             </View>
-            {error ? <ErrorText>{error}</ErrorText> : null}
+            {error ? <ErrorText>{errorText(error.cause, t) || t.error.network}</ErrorText> : null}
             <Button
               label={words.save}
               busy={busy === 'save'}
