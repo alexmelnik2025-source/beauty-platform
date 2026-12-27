@@ -1094,6 +1094,14 @@ describe('"Sprawdź bon" for the client (task 536)', () => {
   });
 });
 
+it('"Sprawdź bon" in the salon: at most 20 checks an hour for one person', async () => {
+  const check = (user: SignedInUser) => ctx.http().get(`${base}/code/ZZZZZZZZ`).set(user.auth);
+  for (let i = 0; i < 20; i += 1) await check(staffUser).expect(404);
+  expectError((await check(staffUser).expect(429)).body, 'RATE_LIMITED');
+  // The whole salon has one address: a colleague is not stopped.
+  await check(owner).expect(404);
+});
+
 describe('"Zapłać bonem" in the visit card (task 540)', () => {
   let locBase: string;
   let kasiaVisit: string;

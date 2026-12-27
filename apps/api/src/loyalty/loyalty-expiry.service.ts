@@ -7,8 +7,8 @@ import { addDays, localToday, zonedToInstant } from '../scheduling/time';
 import { optedOut } from '../visit-summary/visit-summary';
 import { LoyaltyLedger } from './loyalty-ledger';
 
-// A sent daily total may cover several deadlines that fall on different dates in a new zone.
-type Warning = PointsExpiringNotification & { through?: string };
+// `through`: a sent daily total may cover deadlines that fall on different dates in a new zone.
+type Warning = PointsExpiringNotification;
 
 const warningKey = (id: string, expiresAt: string) => `${POINTS_EXPIRING}:${id}:${expiresAt}`;
 

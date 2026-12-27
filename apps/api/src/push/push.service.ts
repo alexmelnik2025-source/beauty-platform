@@ -11,6 +11,7 @@ import type { Locale, Prisma } from '../generated/prisma/client';
 import { reminderStillPending } from '../reports/shift-reminders';
 import { PrismaService } from '../prisma/prisma.service';
 import { voucherOrderStillWaiting } from '../staff-alerts/voucher-order-alerts';
+import { mayStillBeTold } from '../staff-alerts/alert-membership';
 import { newOrderStillOpen } from '../staff-alerts/order-alerts';
 import { isPushServiceEndpoint } from './push-hosts';
 import { pushMessage } from './push-texts';
@@ -51,6 +52,7 @@ export const MAX_DEVICES = 10;
 interface ClaimedNotification {
   id: string;
   user_id: string;
+  organization_id: string;
   type: string;
   appointment_id: string | null;
   data: unknown;
@@ -228,7 +230,7 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
         LIMIT 1
         FOR UPDATE SKIP LOCKED
       )
-      RETURNING id, user_id, type, appointment_id, data, push_delivered_to`;
+      RETURNING id, user_id, organization_id, type, appointment_id, data, push_delivered_to`;
     return row ?? null;
   }
 
@@ -274,6 +276,14 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
       !(await voucherOrderStillWaiting(this.prisma, row.data))
     )
       return true;
+    // Last, right before sending: the access or the right may be gone since the row was made.
+    const recipient = {
+      userId: row.user_id,
+      organizationId: row.organization_id,
+      type: row.type,
+      data: row.data,
+    };
+    if (!(await mayStillBeTold(this.prisma, recipient))) return true;
     const user = await this.prisma.user.findUnique({
       where: { id: row.user_id },
       select: { locale: true, pushSubscriptions: true },

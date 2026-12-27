@@ -39,7 +39,9 @@ export type WriteReviewInput = z.infer<typeof writeReviewSchema>;
 
 export const removeReplyQuerySchema = z.object({
   expectedRepliedAt: z.iso.datetime().optional(),
+  expectedUpdatedAt: z.iso.datetime().optional(),
 });
+export type RemoveReplyQuery = z.infer<typeof removeReplyQuerySchema>;
 
 /** Task 211: the salon's public answer under a review. */
 export const replyReviewSchema = z

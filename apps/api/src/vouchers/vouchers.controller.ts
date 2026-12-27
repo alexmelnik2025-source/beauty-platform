@@ -68,7 +68,10 @@ const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFo
 @Controller('organizations/:orgId/locations/:locationId/gift-vouchers')
 @UseGuards(MembershipGuard)
 export class VouchersController {
-  constructor(private readonly vouchers: VouchersService) {}
+  constructor(
+    private readonly vouchers: VouchersService,
+    private readonly limiter: RateLimiterService,
+  ) {}
 
   @Get()
   @RequireRoles('owner', 'manager')
@@ -154,14 +157,16 @@ export class VouchersController {
   @ApiOperation({
     summary: '"Sprawdź bon": a voucher by the code the client shows, with its payments',
     description:
-      'Task 490. Everyone in the salon. Letter case, spaces and dashes do not matter. Unknown code → 404.',
+      'Task 490. Everyone in the salon. Letter case, spaces and dashes do not matter. Unknown code → 404. At most 20 checks an hour for a person, together with the checks while settling a visit (429 RATE_LIMITED).',
   })
   @ApiZodResponse(giftVoucherDetailsSchema)
   byCode(
+    @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', uuid('Location')) locationId: string,
     @Param('code', new ZodValidationPipe(giftVoucherCodeSchema)) code: string,
   ): Promise<GiftVoucherDetailsResponse> {
+    limitStaffVoucherChecks(this.limiter, auth.userId);
     return this.vouchers.findByCode(m, locationId, code);
   }
 

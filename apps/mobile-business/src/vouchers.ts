@@ -183,18 +183,28 @@ export interface VoucherPaymentAttempt {
   priorUseIds: ReadonlySet<string>;
 }
 
+const isAttempt = (
+  payment: VisitVoucherPayments['payments'][number],
+  attempt: VoucherPaymentAttempt,
+) =>
+  payment.voucherId === attempt.voucherId &&
+  payment.amountGrosze === attempt.amountGrosze &&
+  !attempt.priorUseIds.has(payment.id);
+
 /** After a lost redemption response, check the visit ledger before accepting another payment. */
 export function hasNewVoucherPayment(
   payments: VisitVoucherPayments,
   attempt: VoucherPaymentAttempt,
 ): boolean {
-  return payments.payments.some(
-    (payment) =>
-      payment.voucherId === attempt.voucherId &&
-      payment.amountGrosze === attempt.amountGrosze &&
-      !payment.undoneDate &&
-      !attempt.priorUseIds.has(payment.id),
-  );
+  return payments.payments.some((p) => !p.undoneDate && isAttempt(p, attempt));
+}
+
+/** The server took it, even if a manager has undone it since: the next one is a new payment. */
+export function isVoucherPaymentListed(
+  payments: VisitVoucherPayments,
+  attempt: VoucherPaymentAttempt,
+): boolean {
+  return payments.payments.some((p) => isAttempt(p, attempt));
 }
 
 function voucherRemainder(toPayGrosze: number | null, paidGrosze: number): number | null {

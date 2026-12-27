@@ -21,7 +21,7 @@ import {
 import { CalendarTimePicker } from '../CalendarTimePicker';
 import { clock, minutes, updateCalendarBlock, type CalendarSelection } from '../calendarTouch';
 import { addDays, dayTitle, timeIn, todayIn } from '../day';
-import { unconfirmedWrite, writeErrorText } from '../guard';
+import { pendingRequest, type PendingRequest, unconfirmedWrite, writeErrorText } from '../guard';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { VisitsInTheWay } from '../VisitsInTheWay';
@@ -188,6 +188,7 @@ export function BlockScreen(props: {
   const agreed = useRef('');
 
   const attempts = useRef(new Map<string, { before: Set<string>; requestKey: string }>());
+  const absenceAttempt = useRef<PendingRequest | null>(null);
   const currentEdit = useRef(edit);
   const checkEdit = useRef(false);
   const removing = useRef(false);
@@ -243,10 +244,19 @@ export function BlockScreen(props: {
           return;
         }
         if (status === 'available') {
-          await api.addTimeOff(salon.orgId, salon.locationId, staffId, {
-            ...offBody,
-            ...(allow ? {} : { checkAppointments: true }),
-          });
+          const off = { ...offBody, ...(allow ? {} : { checkAppointments: true }) };
+          const attempt = pendingRequest(absenceAttempt.current, 'off', [staffId, off]);
+          absenceAttempt.current = attempt;
+          try {
+            await api.addTimeOff(salon.orgId, salon.locationId, staffId, off, attempt.key);
+          } catch (e) {
+            if (
+              !unconfirmedWrite(e) &&
+              !(e instanceof ApiError && e.code === 'REQUEST_IN_PROGRESS')
+            )
+              absenceAttempt.current = null;
+            throw e;
+          }
         }
       } else if (edit) {
         const changes = { ...body, reason: body.reason || null, ...allowed };
