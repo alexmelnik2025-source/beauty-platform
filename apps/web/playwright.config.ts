@@ -266,6 +266,7 @@ const mockedApps = [
   'mv-business-absence',
   'mw-shop-orders',
   'mx-business-profile',
+  'my-analysis',
   'my-client-reviews',
   'mz-client-checkout',
   'nb-business-waitlist-base',

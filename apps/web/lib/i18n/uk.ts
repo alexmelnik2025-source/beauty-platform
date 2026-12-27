@@ -1672,7 +1672,7 @@ export const uk: Dict = {
       editClientNotes: 'Редагує нотатки про клієнта',
       viewAllAppointments: 'Бачить записи інших майстрів',
       manageAllAppointments: 'Змінює записи інших майстрів',
-      viewOwnEarnings: 'Бачить ціни та свої результати',
+      viewOwnEarnings: 'Бачить ціни та «Мій аналіз»',
       manageShop: 'Магазин: товари, залишки, поставки',
       manageServices: 'Послуги та ціни',
       manageTeam: 'Команда та графік',

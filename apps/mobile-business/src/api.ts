@@ -3019,6 +3019,27 @@ export class BusinessApi {
     );
   }
 
+  /** «Мой анализ»: one's own numbers, or a specialist's for whoever sees the whole team. */
+  myAnalysis(orgId: string, locationId: string, staffId?: string, signal?: AbortSignal) {
+    return this.authed<MyAnalysis>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/my-analysis${
+        staffId ? `?staffId=${enc(staffId)}` : ''
+      }`,
+      undefined,
+      signal,
+    );
+  }
+
+  /** «Цель на месяц»: always one's own; null removes it. */
+  setMonthlyGoal(orgId: string, locationId: string, goal: MonthlyGoal) {
+    return this.authed<MonthlyGoal>(
+      'PUT',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/my-analysis/goal`,
+      goal,
+    );
+  }
+
   getStaffAlertSettings(orgId: string, locationId: string) {
     return this.authed<StaffAlertSettings>(
       'GET',
@@ -3040,6 +3061,8 @@ export class BusinessApi {
 }
 
 export type StaffAlertSettings = components['schemas']['StaffAlertSettings'];
+export type MonthlyGoal = components['schemas']['MonthlyGoal'];
+export type MyAnalysis = components['schemas']['MyAnalysis'];
 export type StaffStatement = components['schemas']['StaffStatement'];
 
 function abortReason(signal: AbortSignal): unknown {

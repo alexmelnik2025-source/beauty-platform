@@ -5447,6 +5447,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/my-analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A specialist’s earnings and returning clients
+         * @description This month so far against the month before, and how many clients come back within 3 and 6 months. Without staffId: the caller’s own, with "viewOwnEarnings" (403 otherwise). staffId (another specialist) only for owners, managers and staff who see «Raporty»; anyone else gets 403. 404 for someone who is not a specialist of the location.
+         */
+        get: operations["MyAnalysisController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/my-analysis/goal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set, change or remove one’s own monthly goal
+         * @description Only the caller’s own (404 for someone who is not a specialist of the location), with "viewOwnEarnings" as above. version: 0 before the first save; 409 VERSION_CONFLICT when another phone saved first.
+         */
+        put: operations["MyAnalysisController_setGoal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/till-check": {
         parameters: {
             query?: never;
@@ -8894,6 +8934,81 @@ export interface components {
         Message: {
             /** @description For people; do not parse it */
             message: string;
+        };
+        MonthlyGoal: {
+            /** @description null: no goal */
+            amountGrosze: number | null;
+            /** @description 0 before the first save */
+            version: number;
+        };
+        MyAnalysis: {
+            /** @description YYYY-MM-DD, in the salon’s time zone */
+            today: string;
+            currency: string;
+            staffName: string;
+            /** @description The caller’s own numbers: they may set the goal */
+            own: boolean;
+            /** @description The goal for a month, the same for every month until changed */
+            goal: {
+                /** @description null: no goal */
+                amountGrosze: number | null;
+                /** @description 0 before the first save */
+                version: number;
+            };
+            /** @description This month up to today */
+            current: {
+                /** @description YYYY-MM-DD, in the salon’s time zone */
+                from: string;
+                /** @description YYYY-MM-DD, inclusive */
+                to: string;
+                /** @description null: no commission on services is set */
+                servicesGrosze: number | null;
+                /** @description All tips of the visits, cash and already paid out ones included */
+                tipsGrosze: number;
+                /** @description null: no commission on products */
+                productsGrosze: number | null;
+                /** @description The sum of the three */
+                totalGrosze: number;
+            };
+            /** @description The month before up to the same day (its last day when it is shorter) */
+            previousToDate: {
+                /** @description YYYY-MM-DD, in the salon’s time zone */
+                from: string;
+                /** @description YYYY-MM-DD, inclusive */
+                to: string;
+                /** @description null: no commission on services is set */
+                servicesGrosze: number | null;
+                /** @description All tips of the visits, cash and already paid out ones included */
+                tipsGrosze: number;
+                /** @description null: no commission on products */
+                productsGrosze: number | null;
+                /** @description The sum of the three */
+                totalGrosze: number;
+            };
+            /** @description The whole month before */
+            previous: {
+                /** @description YYYY-MM-DD, in the salon’s time zone */
+                from: string;
+                /** @description YYYY-MM-DD, inclusive */
+                to: string;
+                /** @description null: no commission on services is set */
+                servicesGrosze: number | null;
+                /** @description All tips of the visits, cash and already paid out ones included */
+                tipsGrosze: number;
+                /** @description null: no commission on products */
+                productsGrosze: number | null;
+                /** @description The sum of the three */
+                totalGrosze: number;
+            };
+            /** @description Clients who came back to this specialist within 3 and 6 months */
+            returning: {
+                months: number;
+                /** @description Clients whose full window has already passed */
+                clients: number;
+                returned: number;
+                /** @description null: too few clients to tell */
+                percent: number | null;
+            }[];
         };
         Notification: {
             id: string;
@@ -21783,6 +21898,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffStatement"];
+                };
+            };
+        };
+    };
+    MyAnalysisController_get: {
+        parameters: {
+            query?: {
+                staffId?: string;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyAnalysis"];
+                };
+            };
+        };
+    };
+    MyAnalysisController_setGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description null removes the goal */
+                    amountGrosze: number | null;
+                    /** @description 0 before the first save, then the returned version */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyGoal"];
                 };
             };
         };

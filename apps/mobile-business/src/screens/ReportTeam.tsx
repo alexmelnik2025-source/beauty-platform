@@ -1,9 +1,9 @@
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { Locale, SalonReport } from '../api';
+import type { Locale, SalonReport, StaffList } from '../api';
 import { fill, type Dictionary } from '../i18n';
 import { reportAmounts } from '../reports';
-import { Card, colors, Pressable } from '../ui';
+import { Button, Card, colors, Pressable } from '../ui';
 import { percentOf } from './dayNetWords';
 import { reportCount, reportLabels } from './reportLabels';
 import { ReportRows } from './ReportList';
@@ -13,9 +13,22 @@ type Props = {
   r: Dictionary['reports'];
   locale: Locale;
   money: (n: number) => string;
+  /** The salon's specialists; with `onAnalysis` the ones who earned nothing are listed too. */
+  team?: StaffList;
+  analysisLabel?: string;
+  /** Opens a specialist's «Анализ»; not used in a specialist's own report. */
+  onAnalysis?: (person: { id: string; name: string }) => void;
 };
 
-export const ReportTeam = memo(function ReportTeam({ report, r, locale, money }: Props) {
+export const ReportTeam = memo(function ReportTeam({
+  report,
+  r,
+  locale,
+  money,
+  team = [],
+  analysisLabel = '',
+  onAnalysis,
+}: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const payouts = new Map(report.payouts?.map((row) => [row.staffId, row]));
   const rows = report.staff.map((staff) => ({
@@ -39,6 +52,21 @@ export const ReportTeam = memo(function ReportTeam({ report, r, locale, money }:
     }));
   const people = [...rows, ...others].sort((a, b) => b.revenue - a.revenue);
   const highest = Math.max(1, ...people.map((row) => Math.abs(row.revenue)));
+  const openAnalysis = report.scope === 'own' ? undefined : onAnalysis;
+  const analysis = (id: string, name: string) =>
+    openAnalysis && (
+      <View style={styles.analysis}>
+        <Button
+          kind="link"
+          compact
+          label={`${analysisLabel} ›`}
+          a11yLabel={`${analysisLabel}: ${name}`}
+          onPress={() => openAnalysis({ id, name })}
+        />
+      </View>
+    );
+  const listed = new Set(people.map((row) => row.id));
+  const idle = openAnalysis ? team.filter((row) => row.active && !listed.has(row.id)) : [];
   const amounts = report.series ? reportAmounts(report) : null;
   const labels = reportLabels[locale];
   return (
@@ -70,72 +98,83 @@ export const ReportTeam = memo(function ReportTeam({ report, r, locale, money }:
                 payout &&
                 percentOf(payout.productCommissionPercent, payout.productCommissionBase, locale);
               return (
-                <View
-                  key={id}
-                  style={[styles.person, index > 0 && styles.divider]}
-                  testID={'report-payout-' + id}
-                >
-                  {payout ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={[name, money(revenue), count].join(' · ')}
-                      accessibilityState={{ expanded }}
-                      aria-expanded={expanded}
-                      onPress={() => setSelected(expanded ? null : id)}
-                    >
-                      {summary}
-                    </Pressable>
-                  ) : (
-                    summary
-                  )}
-                  {payout && expanded && (
-                    <Text style={styles.detail}>
-                      {fill(r.payoutDetail, {
-                        count: String(payout.servicesCount),
-                        revenue: money(payout.revenueGrosze),
-                        // No percent beside an amount that steps by monthly revenue gave.
-                        percent:
-                          servicePercent !== null
-                            ? `${servicePercent} = ${money(payout.commissionGrosze)}`
-                            : payout.commissionGrosze
-                              ? money(payout.commissionGrosze)
-                              : r.commissionNone,
-                        payout: money(payout.payoutGrosze),
-                        tips: money(payout.tipsGrosze),
-                      })}
-                      {payout.productCommissionPercent > 0 &&
-                        fill(r.payoutRowProducts, {
-                          products: money(payout.productsGrosze),
-                          commission:
-                            (productPercent ? productPercent + ' = ' : '') +
-                            money(payout.productCommissionGrosze),
+                <View key={id} style={index > 0 && styles.divider}>
+                  <View style={styles.person} testID={'report-payout-' + id}>
+                    {payout ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={[name, money(revenue), count].join(' · ')}
+                        accessibilityState={{ expanded }}
+                        aria-expanded={expanded}
+                        onPress={() => setSelected(expanded ? null : id)}
+                      >
+                        {summary}
+                      </Pressable>
+                    ) : (
+                      summary
+                    )}
+                    {payout && expanded && (
+                      <Text style={styles.detail}>
+                        {fill(r.payoutDetail, {
+                          count: String(payout.servicesCount),
+                          revenue: money(payout.revenueGrosze),
+                          // No percent beside an amount that steps by monthly revenue gave.
+                          percent:
+                            servicePercent !== null
+                              ? `${servicePercent} = ${money(payout.commissionGrosze)}`
+                              : payout.commissionGrosze
+                                ? money(payout.commissionGrosze)
+                                : r.commissionNone,
+                          payout: money(payout.payoutGrosze),
+                          tips: money(payout.tipsGrosze),
                         })}
-                    </Text>
-                  )}
-                  {staff && (!payout || expanded) && (
-                    <>
-                      <Text style={styles.note}>
-                        {fill(r.row, {
-                          completed: String(staff.completed),
-                          noShow: String(staff.noShow),
-                        })}
+                        {payout.productCommissionPercent > 0 &&
+                          fill(r.payoutRowProducts, {
+                            products: money(payout.productsGrosze),
+                            commission:
+                              (productPercent ? productPercent + ' = ' : '') +
+                              money(payout.productCommissionGrosze),
+                          })}
                       </Text>
-                      {staff.cancelledByClient + staff.cancelledBySalon > 0 && (
+                    )}
+                    {staff && (!payout || expanded) && (
+                      <>
                         <Text style={styles.note}>
-                          {fill(r.rowCancelled, {
-                            n: String(staff.cancelledByClient + staff.cancelledBySalon),
-                            split: fill(r.cancelledSplit, {
-                              client: String(staff.cancelledByClient),
-                              salon: String(staff.cancelledBySalon),
-                            }),
+                          {fill(r.row, {
+                            completed: String(staff.completed),
+                            noShow: String(staff.noShow),
                           })}
                         </Text>
-                      )}
-                    </>
-                  )}
+                        {staff.cancelledByClient + staff.cancelledBySalon > 0 && (
+                          <Text style={styles.note}>
+                            {fill(r.rowCancelled, {
+                              n: String(staff.cancelledByClient + staff.cancelledBySalon),
+                              split: fill(r.cancelledSplit, {
+                                client: String(staff.cancelledByClient),
+                                salon: String(staff.cancelledBySalon),
+                              }),
+                            })}
+                          </Text>
+                        )}
+                      </>
+                    )}
+                  </View>
+                  {analysis(id, name)}
                 </View>
               );
             }}
+          </ReportRows>
+        </Card>
+      )}
+      {idle.length > 0 && (
+        <Card>
+          <ReportRows rows={idle}>
+            {({ id, displayName }, index) => (
+              <View key={id} style={[styles.row, index > 0 && styles.divider]}>
+                <Text style={styles.bold}>{displayName}</Text>
+                {analysis(id, displayName)}
+              </View>
+            )}
           </ReportRows>
         </Card>
       )}
@@ -179,6 +218,7 @@ const styles = StyleSheet.create({
     gap: 6,
     alignItems: 'center',
   },
+  analysis: { alignItems: 'flex-start', marginStart: -10 },
   person: { gap: 6, paddingVertical: 8 },
   divider: { borderTopWidth: 1, borderTopColor: colors.line },
   bold: { fontSize: 16, fontWeight: '700', maxWidth: '100%', color: colors.ink },

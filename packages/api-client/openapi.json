@@ -22356,6 +22356,124 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/my-analysis": {
+      "get": {
+        "description": "This month so far against the month before, and how many clients come back within 3 and 6 months. Without staffId: the caller’s own, with \"viewOwnEarnings\" (403 otherwise). staffId (another specialist) only for owners, managers and staff who see «Raporty»; anyone else gets 403. 404 for someone who is not a specialist of the location.",
+        "operationId": "MyAnalysisController_get",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAnalysis"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A specialist’s earnings and returning clients",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/my-analysis/goal": {
+      "put": {
+        "description": "Only the caller’s own (404 for someone who is not a specialist of the location), with \"viewOwnEarnings\" as above. version: 0 before the first save; 409 VERSION_CONFLICT when another phone saved first.",
+        "operationId": "MyAnalysisController_setGoal",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amountGrosze": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 100,
+                        "maximum": 1000000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "null removes the goal"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "0 before the first save, then the returned version"
+                  }
+                },
+                "required": [
+                  "amountGrosze",
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyGoal"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set, change or remove one’s own monthly goal",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/till-check": {
       "get": {
         "operationId": "TillCheckController_get",
@@ -36034,6 +36152,270 @@
         },
         "required": [
           "message"
+        ],
+        "additionalProperties": false
+      },
+      "MonthlyGoal": {
+        "type": "object",
+        "properties": {
+          "amountGrosze": {
+            "nullable": true,
+            "description": "null: no goal",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "0 before the first save"
+          }
+        },
+        "required": [
+          "amountGrosze",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "MyAnalysis": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "description": "YYYY-MM-DD, in the salon’s time zone"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "staffName": {
+            "type": "string"
+          },
+          "own": {
+            "type": "boolean",
+            "description": "The caller’s own numbers: they may set the goal"
+          },
+          "goal": {
+            "type": "object",
+            "properties": {
+              "amountGrosze": {
+                "nullable": true,
+                "description": "null: no goal",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "version": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "0 before the first save"
+              }
+            },
+            "required": [
+              "amountGrosze",
+              "version"
+            ],
+            "additionalProperties": false,
+            "description": "The goal for a month, the same for every month until changed"
+          },
+          "current": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "description": "YYYY-MM-DD, in the salon’s time zone"
+              },
+              "to": {
+                "type": "string",
+                "description": "YYYY-MM-DD, inclusive"
+              },
+              "servicesGrosze": {
+                "nullable": true,
+                "description": "null: no commission on services is set",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "tipsGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "All tips of the visits, cash and already paid out ones included"
+              },
+              "productsGrosze": {
+                "nullable": true,
+                "description": "null: no commission on products",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "totalGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The sum of the three"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "servicesGrosze",
+              "tipsGrosze",
+              "productsGrosze",
+              "totalGrosze"
+            ],
+            "additionalProperties": false,
+            "description": "This month up to today"
+          },
+          "previousToDate": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "description": "YYYY-MM-DD, in the salon’s time zone"
+              },
+              "to": {
+                "type": "string",
+                "description": "YYYY-MM-DD, inclusive"
+              },
+              "servicesGrosze": {
+                "nullable": true,
+                "description": "null: no commission on services is set",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "tipsGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "All tips of the visits, cash and already paid out ones included"
+              },
+              "productsGrosze": {
+                "nullable": true,
+                "description": "null: no commission on products",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "totalGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The sum of the three"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "servicesGrosze",
+              "tipsGrosze",
+              "productsGrosze",
+              "totalGrosze"
+            ],
+            "additionalProperties": false,
+            "description": "The month before up to the same day (its last day when it is shorter)"
+          },
+          "previous": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "description": "YYYY-MM-DD, in the salon’s time zone"
+              },
+              "to": {
+                "type": "string",
+                "description": "YYYY-MM-DD, inclusive"
+              },
+              "servicesGrosze": {
+                "nullable": true,
+                "description": "null: no commission on services is set",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "tipsGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "All tips of the visits, cash and already paid out ones included"
+              },
+              "productsGrosze": {
+                "nullable": true,
+                "description": "null: no commission on products",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "totalGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The sum of the three"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "servicesGrosze",
+              "tipsGrosze",
+              "productsGrosze",
+              "totalGrosze"
+            ],
+            "additionalProperties": false,
+            "description": "The whole month before"
+          },
+          "returning": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "months": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "clients": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Clients whose full window has already passed"
+                },
+                "returned": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "percent": {
+                  "nullable": true,
+                  "description": "null: too few clients to tell",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "months",
+                "clients",
+                "returned",
+                "percent"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Clients who came back to this specialist within 3 and 6 months"
+          }
+        },
+        "required": [
+          "today",
+          "currency",
+          "staffName",
+          "own",
+          "goal",
+          "current",
+          "previousToDate",
+          "previous",
+          "returning"
         ],
         "additionalProperties": false
       },
