@@ -178,7 +178,7 @@ export function VisitVouchers({
   );
 
   return (
-    <div className="stack" style={{ gap: 6 }} data-testid="visit-vouchers">
+    <div className="stack voucher-words" style={{ gap: 6 }} data-testid="visit-vouchers">
       {payments.payments.length > 0 ? (
         <>
           <span className="small muted">

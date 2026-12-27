@@ -941,7 +941,7 @@ export default function VouchersPage() {
       <div className="page-head">
         <h1 style={{ overflowWrap: 'anywhere' }}>{t.vouchers.title}</h1>
       </div>
-      <div className="page">
+      <div className="page voucher-words">
         <p className="small muted">{t.vouchers.hint}</p>
         <CheckVoucher
           beginLookup={beginLookup}

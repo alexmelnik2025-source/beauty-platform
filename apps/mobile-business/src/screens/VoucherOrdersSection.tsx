@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
+import {
+  BackHandler,
+  Platform,
+  StyleSheet,
+  Switch,
+  Text,
+  useWindowDimensions,
+  View,
+  type TextStyle,
+} from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -397,6 +406,13 @@ const styles = StyleSheet.create({
   switch: { marginLeft: 'auto' },
   wrap: { flexWrap: 'wrap' },
   // On a narrow phone the switch goes under the words, which then fit in the largest text.
-  switchLabel: { flexGrow: 1, flexShrink: 1, minWidth: 'auto', maxWidth: '100%' },
+  switchLabel: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 'auto',
+    maxWidth: '100%',
+    // The space at a line break must not hang outside the box in a browser.
+    ...(Platform.OS === 'web' && ({ whiteSpace: 'normal' } as TextStyle)),
+  },
   shrink: { flexShrink: 1, minWidth: 0 },
 });
