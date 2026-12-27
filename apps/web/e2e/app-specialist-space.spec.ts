@@ -132,6 +132,8 @@ test('the menu starts with the specialist, their work and their clients', async 
     button(page, s.myLink),
     button(page, t.reviews.open),
     button(page, t.vouchers.open),
+    page.getByRole('heading', { name: s.salon, exact: true }),
+    button(page, t.shop.open),
     button(page, t.profile.open),
   ];
   let previous = -1;
@@ -140,11 +142,11 @@ test('the menu starts with the specialist, their work and their clients', async 
     expect(box.y).toBeGreaterThan(previous);
     previous = box.y;
   }
-  // Nothing opened by the owner: no empty "salon" section; no day-off request either.
-  await expect(page.getByRole('heading', { name: s.salon, exact: true })).toHaveCount(0);
+  // Nothing opened by the owner: only the shop to sell from; no day-off request either.
+  await expect(button(page, t.services.open)).toHaveCount(0);
   await expect(page.getByText(/выходной/i)).toHaveCount(0);
   // The last row of a card has no divider and the card ends right after it.
-  for (const last of [button(page, t.schedule.open), button(page, t.vouchers.open)]) {
+  for (const last of [t.schedule.open, t.vouchers.open, t.shop.open].map((n) => button(page, n))) {
     const gap = await last.evaluate((row) => {
       const card = row.parentElement!;
       return {
