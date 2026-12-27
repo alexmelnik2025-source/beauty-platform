@@ -29,7 +29,7 @@ export function RateProgress(props: Display & { person: TeamRatesData['staff'][n
   const index = steps.findIndex((step) => step.fromGrosze > amount);
   const next = steps[index];
   const current = steps[(index < 0 ? steps.length : index) - 1]!;
-  const progress = next ? amount / next.fromGrosze : 1;
+  const progress = next ? (amount * 100) / next.fromGrosze : 100;
   return (
     <Card>
       <Text style={s.hint}>{w.now}</Text>
@@ -39,10 +39,10 @@ export function RateProgress(props: Display & { person: TeamRatesData['staff'][n
         accessibilityLabel={w.revenue}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={Math.floor(progress * 100)}
+        aria-valuenow={Math.floor(progress)}
         style={s.track}
       >
-        <View style={[s.fill, { width: `${progress * 100}%` }]} />
+        <View style={[s.fill, { width: `${progress}%` }]} />
       </View>
       <View style={s.amounts}>
         <Text style={s.label}>{fill(w.month, { amount: money(amount, props) })}</Text>

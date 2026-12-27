@@ -16,6 +16,7 @@ import {
 import type { ClientApi, Locale } from '../../api';
 import type { Dictionary } from '../../i18n';
 import { colors, Pressable } from '../../ui';
+import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { errorText } from '../../errors';
 import { matchingPlaces, recentPlaces } from './homePlaces';
 import { savePlaces, savedPlaces } from './homePosition';
@@ -57,8 +58,9 @@ export const LocationPill = memo(function LocationPill(props: Props) {
     if (!term || !open) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      void api
-        .directory({ q: term, pageSize: 50 }, { locale, signal: controller.signal })
+      void withNetworkTimeout(
+        api.directory({ q: term, pageSize: 50 }, { locale, signal: controller.signal }),
+      )
         .then(({ items }) => {
           if (controller.signal.aborted) return;
           const options = matchingPlaces(items, term);
@@ -66,7 +68,9 @@ export const LocationPill = memo(function LocationPill(props: Props) {
           if (!options.length) setMessage(t.catalog.noMatch);
         })
         .catch((err) => {
-          if (!controller.signal.aborted) setMessage(errorText(err, t));
+          if (controller.signal.aborted) return;
+          controller.abort();
+          setMessage(errorText(err, t));
         });
     }, 220);
     return () => {

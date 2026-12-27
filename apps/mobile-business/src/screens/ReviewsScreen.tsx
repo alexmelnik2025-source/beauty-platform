@@ -775,7 +775,7 @@ const ReviewRow = memo(function ReviewRow(props: {
             kind="secondary"
             disabled={busy}
             label={review.reply ? r.replyChange : r.reply}
-            onPress={() => props.edit(review.id, { ...editor, editing: true })}
+            onPress={() => props.edit(review.id, { ...editor, editing: true, error: undefined })}
           />
           {review.reply ? (
             <Button kind="link" label={r.replyRemove} busy={busy} onPress={() => submit(null)} />

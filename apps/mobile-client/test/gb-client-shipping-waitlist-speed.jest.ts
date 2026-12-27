@@ -178,3 +178,45 @@ it.each(['normal', 'clock jump'])(
     expect(result.mock.calls).toEqual([['offerGone']]);
   },
 );
+
+it.each(['push', 'booking'])(
+  'leaves %s only once on a double tap after a network error',
+  async (screen) => {
+    const onBack = jest.fn<() => void>();
+    jest.spyOn(api, 'signedIn', 'get').mockReturnValue(true);
+    const offline = new TypeError('offline');
+    jest.spyOn(api, 'appointment').mockRejectedValue(offline);
+    jest.spyOn(api, 'salon').mockRejectedValue(offline);
+    await act(async () =>
+      root.render(
+        screen === 'push'
+          ? createElement(PushVisit, {
+              api,
+              t,
+              id: 'push',
+              locale: 'pl',
+              onBack,
+              onBook: noop,
+              onSessionEnded: noop,
+              onChanged: noop,
+            })
+          : createElement(OpenBooking, {
+              api,
+              t,
+              slug: 'booking',
+              name: '',
+              onBack,
+              onLoaded: noop,
+            }),
+      ),
+    );
+    expect(jest.mocked(ErrorText).mock.lastCall?.[0].children).toBe(t.error.network);
+    const label = screen === 'push' ? t.visit.back : t.book.back;
+    const back = jest.mocked(Button).mock.calls.findLast(([p]) => p.label === label)![0].onPress;
+    await act(async () => {
+      back();
+      back();
+    });
+    expect(onBack).toHaveBeenCalledTimes(1);
+  },
+);

@@ -176,3 +176,35 @@ it('keeps the count of loaded products after a failed batch and retries only the
     ]),
   });
 });
+
+it('cancels a stalled file batch without committing a late result or starting another batch', async () => {
+  vi.useFakeTimers();
+  try {
+    const late = Promise.withResolvers<typeof result>();
+    const fromFile = vi.fn(
+      (_id: string, _items: typeof fileItems, _signal: AbortSignal) => late.promise,
+    );
+    const progress = startProgress(0);
+    const pending = importSelected(
+      { fromFile, fromBase: vi.fn(), page: vi.fn(), preview: vi.fn() },
+      { feedId: 'file', unreadable: 0, products },
+      selected,
+      channels,
+      signal,
+      progress,
+    ).then(
+      () => 'success',
+      () => 'failed',
+    );
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(fromFile.mock.calls[0]![2].aborted).toBe(true);
+    expect(await pending).toBe('failed');
+    late.resolve({ ...result, created: 500 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(progress.done.size).toBe(0);
+    expect(fromFile).toHaveBeenCalledTimes(1);
+    expect(signal.aborted).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -50,13 +50,13 @@ export function SetupCard(props: {
       signal,
       async () => {
         const [location, services, staff] = await Promise.all([
-          api.location(salon.orgId, salon.locationId).then((location) => {
+          api.location(salon.orgId, salon.locationId, signal).then((location) => {
             // The menu still needs the booking link before the summary is first opened.
             if (!signal.aborted) menuLocationCache.set(salon, location, salonSelectionKey(salon));
             return location;
           }),
-          api.services(salon.orgId, salon.locationId),
-          api.staff(salon.orgId, salon.locationId),
+          api.services(salon.orgId, salon.locationId, signal),
+          api.staff(salon.orgId, salon.locationId, signal),
         ]);
         let hoursSet = false;
         for (const person of bookableStaff(services, staff)) {
@@ -75,7 +75,10 @@ export function SetupCard(props: {
         if (!signal.aborted) setSteps(next);
       },
       (e: unknown) => {
-        if (!signal.aborted) setFailure({ cause: e });
+        if (signal.aborted) return;
+        // A sibling read may still resolve after Promise.all fails or times out.
+        controller.abort();
+        setFailure({ cause: e });
       },
     );
     return () => controller.abort();

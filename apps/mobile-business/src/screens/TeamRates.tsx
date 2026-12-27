@@ -461,7 +461,7 @@ function RateSheet({
                             error={error?.field === field ? error.message : undefined}
                             onChangeText={(value) => {
                               setDraft((current) => ({ ...current, [field]: value }));
-                              setError(undefined);
+                              if (error?.field === field) setError(undefined);
                             }}
                           />
                           <Text

@@ -25,6 +25,7 @@ const mockNavigation = {
 };
 jest.mock('react', () => ({
   ...jest.requireActual<typeof import('react')>('react'),
+  useId: () => 'hours-id',
   useRef: (current: unknown) => ({ current }),
   useMemo: (compute: () => unknown) => compute(),
   useEffect: () => undefined,
@@ -43,6 +44,9 @@ jest.mock('react', () => ({
 
 type NodeProps = {
   testID?: string;
+  nativeID?: string;
+  'aria-describedby'?: string;
+  style?: object;
   children?: ReactNode;
   accessibilityRole?: string;
   accessibilityLabel?: string;
@@ -150,6 +154,47 @@ describe.each(LOCALES)('CalendarHeader (%s)', (locale) => {
     expect(props.onDate.mock.calls).toEqual([[props.today]]);
     props.date = props.today;
     expect(content(render().button(t.day.today))).toBe(t.day.today + ' ⌄');
+  });
+
+  it('describes the day with its visible hours only when available', () => {
+    const { props, render } = header(locale);
+    const view = render();
+    const heading = view.find((node) => node.accessibilityRole === 'header');
+    const id = heading['aria-describedby'];
+    expect(id).toBeTruthy();
+    expect(content(view.find((node) => node.nativeID === id))).toBe(props.hours);
+    props.hours = '';
+    expect(
+      render().find((node) => node.accessibilityRole === 'header')['aria-describedby'],
+    ).toBeUndefined();
+  });
+
+  it('keeps enlarged weekday labels within their day', () => {
+    const { render } = header(locale);
+    const view = render();
+    const sunday = nodes(view.byId('day-2027-01-03').children)[0]!;
+    expect(sunday.style).toMatchObject({ maxWidth: '100%' });
+  });
+
+  it('uses the day screen padding to fit seven 44 point targets at 320', () => {
+    const { props, render } = header(locale);
+    expect(render().byId('week-' + props.date).style).toMatchObject({ minWidth: 7 * 44 });
+  });
+
+  it('skips redundant weekday labels in the month picker', () => {
+    const { render } = header(locale);
+    render().byId('calendar-date').onPress!();
+    const labels = nodes(render().byId('calendar-month').children)[0]!;
+    expect(labels['aria-hidden']).toBe(true);
+  });
+
+  it('commits a swipe once if the same momentum end arrives twice before render', () => {
+    const { props, render } = header(locale);
+    const strip = render().byId('week-pages');
+    const end = { nativeEvent: { contentOffset: { x: (WEEKS + 1) * (320 - 24), y: 0 } } };
+    strip.onMomentumScrollEnd!(end);
+    strip.onMomentumScrollEnd!(end);
+    expect(props.onDate.mock.calls).toEqual([['2027-01-07']]);
   });
 
   it('commits a week only when the strip rests on another page', () => {

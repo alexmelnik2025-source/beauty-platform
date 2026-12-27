@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
   memo,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -236,6 +237,7 @@ export function ClientScreen(props: {
   /** Task 161c: the cancellation-protection mark (owners and managers). */
   const [guard, setGuard] = useState<GuardedClient | null>(null);
   const [releasing, setReleasing] = useState(false);
+  const currentRuleId = useId();
   const [ruleOpen, setRuleOpen] = useState(false);
   const [ruleFeedback, setRuleFeedback] = useState<{ text: string; bad: boolean } | null>(null);
   const [releaseNote, setReleaseNote] = useState('');
@@ -989,6 +991,8 @@ export function ClientScreen(props: {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={c.guard.rulesTitle}
+                accessibilityValue={{ text: c.guard.rules[guard.rule] }}
+                aria-describedby={currentRuleId}
                 accessibilityState={{ expanded: ruleOpen }}
                 aria-expanded={ruleOpen}
                 disabled={busy}
@@ -1001,7 +1005,9 @@ export function ClientScreen(props: {
                 <Text style={styles.label}>
                   {c.guard.rulesTitle} {ruleOpen ? '▾' : '▸'}
                 </Text>
-                <Text style={styles.muted}>{c.guard.rules[guard.rule]}</Text>
+                <Text nativeID={currentRuleId} style={styles.muted}>
+                  {c.guard.rules[guard.rule]}
+                </Text>
               </Pressable>
               {ruleOpen ? (
                 <View role="radiogroup" accessibilityLabel={c.guard.rulesTitle}>

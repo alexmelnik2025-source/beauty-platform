@@ -844,6 +844,7 @@ export const pl = {
     wholeDay: 'Cały dzień',
   },
   blocks: {
+    targetUnavailable: 'Wybrana osoba jest już niedostępna.',
     noResults: 'Brak wyników',
     reasonRequired: 'Podaj powód blokady',
     title: 'Zablokowany czas',
@@ -1181,6 +1182,7 @@ export const pl = {
     },
   },
   waitlist: {
+    contactError: 'Nie udało się otworzyć linku. Spróbuj ponownie.',
     automaticBooking: 'Zapis automatyczny',
     title: 'Lista oczekujących',
     hint: 'Chcą wizyty w ten dzień. Gdy zwolni się termin, dostają e-mail i mogą zapisać się sami.',
@@ -1805,6 +1807,7 @@ export const pl = {
     templateNote:
       'Wstawiono szablon z danymi salonu. Uzupełnij pola w nawiasach { } i sprawdź treść z prawnikiem — to nie jest porada prawna. Tekst zapisze się po „Zapisz”.',
     missing: 'Do uzupełnienia: {list}',
+    legalRequired: 'Uzupełnij ten tekst, aby klienci mogli rezerwować online.',
     legalTooLong: 'Tekst jest za długi — najwyżej 50 000 znaków.',
     photos: 'Zdjęcia salonu',
     photosHint: 'Do 10 zdjęć wnętrza i pracy na stronie rezerwacji.',
@@ -1906,6 +1909,7 @@ export const pl = {
     },
   },
   happyHours: {
+    missingStaff: 'Brak osoby na liście zespołu',
     missingService: 'Brak usługi w katalogu',
     open: 'Promocje',
     title: 'Promocje',
@@ -2112,6 +2116,7 @@ export const pl = {
     bonusChange: 'Zmień zasady dodatkowe',
     bonusName: 'Nazwa zasady {n}',
     bonusStaff: 'Specjaliści (nic nie zaznaczone = wszyscy)',
+    bonusChoice: '{label} · zasada {n}',
     bonusDays: 'Dni (nic nie zaznaczone = codziennie)',
     bonusMultiplier: 'Mnożnik × (zasada {n})',
     bonusExtra: 'Dodatkowo (zł) · {n}',

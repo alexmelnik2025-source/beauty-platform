@@ -49,6 +49,13 @@ export function TrackingAction({ url, number, t }: { url: string; number: string
   );
 }
 
+export function carrierName(carrier: ShippingOrder['carrier'], t: Dictionary) {
+  if (carrier === 'other') return t.shipping.other;
+  if (carrier === 'poczta_polska') return 'Poczta Polska';
+  if (carrier === 'inpost') return 'InPost';
+  return carrier?.toUpperCase();
+}
+
 const ShippingRow = memo(function ShippingRow({
   order,
   t,
@@ -59,14 +66,6 @@ const ShippingRow = memo(function ShippingRow({
   locale: Locale;
 }) {
   const tracking = trackingLink(order.carrier, order.trackingNumber);
-  const carrier =
-    order.carrier === 'other'
-      ? t.shipping.other
-      : order.carrier === 'poczta_polska'
-        ? 'Poczta Polska'
-        : order.carrier === 'inpost'
-          ? 'InPost'
-          : order.carrier?.toUpperCase();
   return (
     <Card>
       <Text>{order.items.map((item) => item.name + ' × ' + item.quantity).join(', ')}</Text>
@@ -81,7 +80,7 @@ const ShippingRow = memo(function ShippingRow({
       {order.status === 'shipped' && (
         <>
           <Text>
-            {carrier} {order.trackingNumber}
+            {carrierName(order.carrier, t)} {order.trackingNumber}
           </Text>
           {tracking && order.trackingNumber && (
             <TrackingAction key={tracking} url={tracking} number={order.trackingNumber} t={t} />
@@ -158,7 +157,7 @@ export function ShippingOrders({
         <>
           {failure && <ErrorText>{failure}</ErrorText>}
           {!failure && !orders && <Text>{t.loading}</Text>}
-          {orders?.length === 0 && <Text role="status">{t.shipping.empty}</Text>}
+          {!failure && orders?.length === 0 && <Text role="status">{t.shipping.empty}</Text>}
           {orders?.map((order) => (
             <ShippingRow key={order.id} order={order} t={t} locale={locale} />
           ))}

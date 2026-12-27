@@ -109,8 +109,9 @@ export function AnalysisCards({
 }) {
   const w = t.analysis;
   const view = analysisView(data, w, locale, voice);
-  const [months, setMonths] = useState(3);
-  const share = data.returning.find((row) => row.months === months);
+  const [selectedMonths, setMonths] = useState(3);
+  const share = data.returning.find((row) => row.months === selectedMonths) ?? data.returning[0];
+  const months = share?.months ?? selectedMonths;
   const percent = share?.percent ?? null;
   return (
     <>
@@ -118,7 +119,9 @@ export function AnalysisCards({
         <Text accessibilityRole="header" aria-level={2} style={styles.muted}>
           {view.title}
         </Text>
-        <Text style={styles.big}>{wrapAmount(view.total)}</Text>
+        <Text accessibilityLabel={view.total} style={styles.big}>
+          {wrapAmount(view.total)}
+        </Text>
         {view.comparison ? <Text style={styles.muted}>{view.comparison}</Text> : null}
         {view.note ? <Text style={styles.muted}>{view.note}</Text> : null}
         {view.bars.map((bar, index) => (
@@ -148,25 +151,33 @@ export function AnalysisCards({
         <Text accessibilityRole="header" aria-level={2} style={styles.title}>
           {w.returning}
         </Text>
-        <View accessibilityRole="radiogroup" accessibilityLabel={w.returning} style={styles.switch}>
-          {data.returning.map((row) => {
-            const checked = row.months === months;
-            const label = row.months === 3 ? w.within.three : w.within.six;
-            return (
-              <Pressable
-                key={row.months}
-                accessibilityRole="radio"
-                accessibilityLabel={label}
-                accessibilityState={{ checked }}
-                aria-checked={checked}
-                onPress={() => setMonths(row.months)}
-                style={[styles.option, checked && styles.chosen]}
-              >
-                <Text style={[styles.optionText, checked && { color: colors.card }]}>{label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        {share && (
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel={w.returning}
+            style={styles.switch}
+          >
+            {data.returning.map((row) => {
+              const checked = row.months === months;
+              const label = row.months === 3 ? w.within.three : w.within.six;
+              return (
+                <Pressable
+                  key={row.months}
+                  accessibilityRole="radio"
+                  accessibilityLabel={label}
+                  accessibilityState={{ checked }}
+                  aria-checked={checked}
+                  onPress={() => setMonths(row.months)}
+                  style={[styles.option, checked && styles.chosen]}
+                >
+                  <Text style={[styles.optionText, checked && { color: colors.card }]}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
         <View accessibilityLiveRegion="polite">
           {percent === null ? (
             <Text style={styles.few}>{w.fewData}</Text>

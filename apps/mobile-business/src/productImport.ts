@@ -34,6 +34,29 @@ export function startProgress(unreadable: number): ImportProgress {
   return { summary: { loaded: 0, skipped: unreadable, reasons }, done: new Set() };
 }
 
+// Limit each write separately. A stalled request must not lock the screen or
+// update progress after the user has retried the same batch.
+async function sendBatch(
+  signal: AbortSignal,
+  send: (signal: AbortSignal) => ReturnType<ImportApi['fromBase'] | ImportApi['fromFile']>,
+) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal.addEventListener('abort', cancel);
+  const timer = setTimeout(cancel, 60_000);
+  try {
+    const stopped = new Promise<never>((_, reject) => {
+      controller.signal.addEventListener('abort', () => reject(new Error('Import interrupted')), {
+        once: true,
+      });
+    });
+    return await Promise.race([send(controller.signal), stopped]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', cancel);
+  }
+}
+
 export async function importSelected(
   api: ImportApi,
   preview: Preview,
@@ -51,17 +74,18 @@ export async function importSelected(
   for (let start = 0; start < keys.length; start += size) {
     if (signal.aborted) throw new Error('Import cancelled');
     const batch = keys.slice(start, start + size);
-    const result =
+    const result = await sendBatch(signal, (batchSignal) =>
       feedId === null
-        ? await api.fromBase(
+        ? api.fromBase(
             batch.map((externalId) => ({ externalId, ...channels })),
-            signal,
+            batchSignal,
           )
-        : await api.fromFile(
+        : api.fromFile(
             feedId,
             batch.map((key) => ({ key, ...channels })),
-            signal,
-          );
+            batchSignal,
+          ),
+    );
     const count = result.created + result.updated;
     if (count + result.skipped.length !== batch.length) throw new Error('Incomplete import result');
     summary.loaded += count;

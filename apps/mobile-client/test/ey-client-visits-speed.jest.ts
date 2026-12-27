@@ -1,9 +1,10 @@
-import { RefreshControl, type GestureResponderEvent } from 'react-native';
+import { Platform, RefreshControl, type GestureResponderEvent } from 'react-native';
 import { afterEach, expect, it, jest } from '@jest/globals';
 import { act, createElement, Fragment, type ComponentProps, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ClientApi, ClientAppointment } from '../src/api';
 import { pl } from '../src/locales/pl';
+import { formatDay } from '../src/format';
 import { VisitsScreen } from '../src/screens/VisitsScreen';
 import { VisitScreen } from '../src/screens/VisitScreen';
 import { Pressable } from '../src/ui';
@@ -295,3 +296,38 @@ it('keeps the list during a stalled pull and ignores its late response after ret
     jest.useRealTimers();
   }
 });
+
+it.each(['ios', 'android'] as const)(
+  'identifies visits and repeat actions without optional hints on %s',
+  async (os) => {
+    const platform = jest.replaceProperty(Platform, 'OS', os);
+    const items = ['2025-01-03', '2025-01-10'].map((date) => ({
+      ...listedVisit(Date.parse(date + 'T11:00:00Z')),
+      id: date,
+      date,
+      status: 'cancelled' as const,
+      bookAgain: { slug: 'salon', serviceId: 'cut', staffId: 'ola' },
+    }));
+    const screen = mount({
+      appointments: async (scope) => ({ items: scope === 'past' ? items : [] }),
+    });
+    try {
+      await screen.show();
+      await press('Minione');
+      const labels = jest.mocked(Pressable).mock.calls.map(([p]) => p.accessibilityLabel);
+      for (const { date } of items) {
+        const day = formatDay(date, 'pl');
+        const matching = labels.filter((label) => label?.includes(day));
+        expect(matching).toHaveLength(2);
+        expect(matching.some((label) => label?.includes(pl.visits.status.cancelled))).toBe(true);
+        expect(matching.some((label) => label?.includes(pl.visits.repeat))).toBe(true);
+        for (const label of matching) {
+          for (const part of ['Cut', 'Ola', 'Salon', '10:00']) expect(label).toContain(part);
+        }
+      }
+    } finally {
+      platform.restore();
+      await screen.unmount();
+    }
+  },
+);

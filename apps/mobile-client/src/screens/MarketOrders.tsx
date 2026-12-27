@@ -23,7 +23,7 @@ import { pickupMessage, pickupWords } from './pickupWords';
 import { isActive, orderCode, orderWords, statusText } from './orderWords';
 import { marketWords, productCount } from './marketWords';
 import { ProductPhoto } from './market/ProductCard';
-import { TrackingAction, orderFreshMs, reuseOrders } from './ShippingOrders';
+import { carrierName, TrackingAction, orderFreshMs, reuseOrders } from './ShippingOrders';
 
 type Copy = { t: Dictionary; locale: Locale };
 type TabProps = Copy & {
@@ -140,6 +140,7 @@ export function MarketTabs({ locale, count, selected = false, onCart, onOrders }
               key={i}
               accessibilityRole="tab"
               accessibilityState={{ selected: chosen }}
+              aria-selected={chosen}
               accessibilityLabel={label}
               onPress={i ? onOrders : onCart}
               style={[s.tab, chosen && s.selected]}
@@ -346,6 +347,24 @@ function TicketForm({
     ? o.salonAddress
     : [o.street, o.postalCode, o.city].filter(Boolean).join(', ');
   const editable = isActive(o) && o.pickupAt && (signedIn || !!o.editToken);
+  const openingDirections = useRef(false);
+  async function openDirections() {
+    if (!address || openingDirections.current) return;
+    openingDirections.current = true;
+    fail('');
+    try {
+      await Linking.openURL(
+        directionsUrl(
+          { name: o.salonName ?? '', addressLine: address, city: '', postalCode: '' },
+          Platform.OS,
+        ),
+      );
+    } catch {
+      fail(visitCopy[locale].openLinkError);
+    } finally {
+      openingDirections.current = false;
+    }
+  }
   function setAction(next?: 'time' | 'cancel') {
     reload(0);
     choose(next);
@@ -480,7 +499,7 @@ function TicketForm({
             {o.status === 'shipped' && (
               <>
                 <Text>
-                  {o.carrier} {o.trackingNumber}
+                  {carrierName(o.carrier, t)} {o.trackingNumber}
                 </Text>
                 {tracking && o.trackingNumber && (
                   <TrackingAction url={tracking} number={o.trackingNumber} t={t} />
@@ -577,19 +596,7 @@ function TicketForm({
         </Card>
       ) : (
         <View style={s.actions}>
-          {o.pickupAt && !!address && (
-            <Button
-              label={w.route}
-              onPress={() =>
-                void Linking.openURL(
-                  directionsUrl(
-                    { name: o.salonName ?? '', addressLine: address, city: '', postalCode: '' },
-                    Platform.OS,
-                  ),
-                ).catch(() => fail(visitCopy[locale].openLinkError))
-              }
-            />
-          )}
+          {o.pickupAt && !!address && <Button label={w.route} onPress={openDirections} />}
           {editable && o.salonSlug && (
             <Button kind="secondary" label={w.change} onPress={() => setAction('time')} />
           )}

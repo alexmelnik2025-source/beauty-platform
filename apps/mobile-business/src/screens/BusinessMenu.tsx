@@ -125,10 +125,14 @@ export function BusinessMenu({
           onPress={() => open('bell')}
           style={styles.bell}
         >
+          {unread > 0 && (
+            <Text aria-hidden style={styles.count}>
+              {badge(unread)}
+            </Text>
+          )}
           <View aria-hidden style={styles.bellDome} />
           <View aria-hidden style={styles.bellRim} />
           <View aria-hidden style={styles.bellClapper} />
-          {unread > 0 && <Text style={styles.count}>{badge(unread)}</Text>}
         </Pressable>
       </View>
       {active && access.settings && (
@@ -213,8 +217,9 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 3,
   },
   count: {
-    position: 'absolute',
-    top: -3,
+    // Keep the usual 14-point badge above the dome and reserve any extra height.
+    alignSelf: 'flex-end',
+    marginTop: -14,
     right: -3,
     color: colors.card,
     backgroundColor: colors.ink,

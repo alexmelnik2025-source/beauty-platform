@@ -8,7 +8,8 @@ import {
   type ReactNode,
 } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { BusinessApi } from '../src/api';
+import { DeliveryCard } from '../src/screens/DeliveryCard';
+import { ApiError, BusinessApi, type Product } from '../src/api';
 import { BusinessNetwork } from '../src/network';
 import { pl } from '../src/locales/pl';
 import { ShopOrdersScreen } from '../src/screens/ShopOrdersScreen';
@@ -16,9 +17,13 @@ import { ShippingOrderRow } from '../src/screens/ShippingOrderRow';
 import { ProductForm } from '../src/screens/ProductForm';
 import { formWords } from '../src/screens/productFormWords';
 
-vi.mock('react-native', () => vi.importActual('react-native-web'));
+vi.mock('react-native', async () => ({
+  ...(await vi.importActual<object>('react-native-web')),
+  useWindowDimensions: () => ({ width: 320, fontScale: 2 }),
+}));
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
+  useCallback: (fn: unknown) => fn,
   useEffect: vi.fn(),
   useMemo: vi.fn(),
   useRef: vi.fn(),
@@ -36,6 +41,9 @@ afterEach(() => {
 });
 
 type Control = {
+  product?: Product;
+  fieldError?: string;
+  onChange?: (id: string, value: string) => void;
   action?: string;
   onHand?: () => void;
   label?: string;
@@ -65,7 +73,7 @@ function mount(render: () => ReactNode) {
       m = 0;
     vi.mocked(useState).mockImplementation((initial?: unknown): [unknown, (v: unknown) => void] => {
       const slot = i++;
-      if (slot === state.length) state.push(initial);
+      if (slot === state.length) state.push(typeof initial === 'function' ? initial() : initial);
       return [
         state[slot],
         (v) => {
@@ -152,7 +160,7 @@ async function setup() {
     network.snapshot()!.retry!();
     await flush();
   }
-  return { requests, network, orders, staff, form, flush, retry };
+  return { props, requests, network, orders, staff, form, flush, retry };
 }
 
 const o = pl.businessMenu.orders;
@@ -290,4 +298,62 @@ it('retries only the current search and discards late results', async () => {
   expect(form().find('New')).toBeDefined();
   expect(form().find('Old')).toBeUndefined();
   expect(network.snapshot()).toBeNull();
+});
+
+it('stops announcing loading while waiting for the offline retry of reservations', async () => {
+  const { orders, requests, network, flush } = await setup();
+  orders();
+  requests[1]!.reply(empty);
+  requests[0]!.lose();
+  await flush();
+  expect(network.snapshot()?.retry).toBeDefined();
+  expect(orders().items.some((c) => c.children === pl.loading)).toBe(false);
+  network.snapshot()!.retry!();
+  await flush();
+  orders();
+  requests[2]!.reply(empty);
+  await flush();
+  expect(orders().items.some((c) => c.children === o.emptyOpen)).toBe(true);
+});
+
+it('marks the rejected delivery quantity by request order after the catalogue is reordered', async () => {
+  const { props, flush } = await setup();
+  const products = ['wax', 'oil'].map(
+    (id) => ({ id, active: true, supplier: null, stockQuantity: 3 }) as Product,
+  );
+  const delivery = vi
+    .spyOn(props.api, 'delivery')
+    .mockRejectedValueOnce(new TypeError())
+    .mockRejectedValueOnce(
+      new ApiError(400, 'Invalid', 'VALIDATION_ERROR', [
+        { path: 'items.0.quantity', message: 'Invalid' },
+      ]),
+    );
+  vi.spyOn(props.api, 'products').mockResolvedValue({ products } as Awaited<
+    ReturnType<BusinessApi['products']>
+  >);
+  vi.spyOn(props.api, 'stockHistory').mockResolvedValue({ movements: [] } as Awaited<
+    ReturnType<BusinessApi['stockHistory']>
+  >);
+  const card = mount(() => DeliveryCard({ ...props, products, sold30: new Map() }));
+  const change = card().items.find((c) => c.product)!.onChange!;
+  change('wax', '2');
+  change('oil', '1');
+  async function submit() {
+    const save = card().find(pl.products.deliverySave.replace('{n}', '3'))!.onPress!;
+    save();
+    save();
+    card();
+    await flush();
+  }
+  await submit();
+  products.reverse();
+  await submit();
+  expect(delivery).toHaveBeenCalledTimes(2);
+  expect(delivery.mock.calls[1]![2][0]!.productId).toBe('wax');
+  expect(
+    card()
+      .items.filter((c) => c.fieldError)
+      .map((c) => c.product?.id),
+  ).toEqual(['wax']);
 });

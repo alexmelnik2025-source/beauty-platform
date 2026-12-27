@@ -65,7 +65,7 @@ export function HappyHoursScreen(props: {
   const daysErrorId = useId();
   const [rules, setRules] = useState<ReturnType<typeof promotionRows> | null>(null);
 
-  const [staffNames, setStaffNames] = useState(new Map<string, string>());
+  const [staffNames, setStaffNames] = useState<Map<string, string> | null>(null);
   const [serviceNames, setServiceNames] = useState<Map<string, string> | null>(null);
   const [staffOrder, setStaffOrder] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState('');
@@ -597,7 +597,7 @@ const PromotionRow = memo(
     rowKey: string;
     t: Dictionary;
     locale: Locale;
-    staffNames: Map<string, string>;
+    staffNames: Map<string, string> | null;
     serviceNames: Map<string, string> | null;
     select: (key: string) => void;
     children: ReactNode;
@@ -613,7 +613,7 @@ const PromotionRow = memo(
         <Text style={styles.discount}>{`−${rule.discountPercent}%`}</Text>
         <Text style={styles.name}>{summary}</Text>
         <Text style={styles.muted}>
-          {`${h.staff}: ${namesText(rule.staffIds, staffNames, rule.staffIds.length ? '…' : h.allStaff)}`}
+          {`${h.staff}: ${namesText(rule.staffIds, staffNames, h.allStaff, h.missingStaff)}`}
         </Text>
         <Text style={styles.muted}>
           {`${h.services}: ${namesText(rule.serviceIds, serviceNames, h.allServices, h.missingService)}`}

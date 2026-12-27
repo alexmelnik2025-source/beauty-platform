@@ -1,6 +1,6 @@
 import { useReducedMotion } from '../useReducedMotion';
 import { useCalendarNavigation } from '../calendarNavigation';
-import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Platform,
@@ -41,6 +41,7 @@ export function CalendarHeader(props: {
 }) {
   const { date, today, locale, t, onDate } = props;
   const { width } = useWindowDimensions();
+  const hoursId = useId();
   const words = calendarHeaderWords[locale];
   const navigation = useCalendarNavigation();
   const openOverview = () => {
@@ -102,11 +103,21 @@ export function CalendarHeader(props: {
           <View style={{ flex: 1, minWidth: 74 }}>
             <Text
               accessibilityRole="header"
-              accessibilityLabel={dayTitle(date, locale)}
+              accessibilityLabel={
+                Platform.OS !== 'web' && props.hours
+                  ? dayTitle(date, locale) + ' · ' + props.hours
+                  : dayTitle(date, locale)
+              }
+              aria-describedby={props.hours ? hoursId : undefined}
               style={s.subtitle}
             >
               {format(date, { weekday: 'long' })}
-              {props.hours && ' · ' + props.hours}
+              {!!props.hours && (
+                <>
+                  {' '}
+                  · <Text nativeID={hoursId}>{props.hours}</Text>
+                </>
+              )}
             </Text>
           </View>
           <Pressable
@@ -208,9 +219,14 @@ export function CalendarHeader(props: {
           }
         >
           <View testID="calendar-month">
-            <View style={s.week}>
+            <View aria-hidden style={s.week}>
               {Array.from({ length: 7 }, (_, i) => (
-                <Text key={i} style={[s.subtitle, { flex: 1, textAlign: 'center' }]}>
+                <Text
+                  key={i}
+                  adjustsFontSizeToFit
+                  numberOfLines={Platform.OS === 'web' ? undefined : 1}
+                  style={[s.subtitle, { flex: 1, minWidth: 0, textAlign: 'center' }]}
+                >
                   {format(addDays(monday, i), { weekday: 'short' })}
                 </Text>
               ))}

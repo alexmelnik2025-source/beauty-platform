@@ -77,10 +77,14 @@ export const ReportOverview = memo(function ReportOverview({
   const labels = reportLabels[locale];
   const titles = reportTitles(r, locale);
   const { series = [], totals, products, stocktakes, deliveries, staff, payouts } = report;
+  const spansYears = report.from?.slice(0, 4) !== report.to?.slice(0, 4);
   const dates = useMemo(() => {
     const repeatedMonth = report.granularity === 'month' && series.length > 12;
-    return series.map((item) => reportDate(item.key, locale, repeatedMonth));
-  }, [series, locale, report.granularity]);
+    return series.map(({ key }) => {
+      const axis = reportDate(key, locale, repeatedMonth);
+      return { axis, spoken: spansYears && !repeatedMonth ? reportDate(key, locale, true) : axis };
+    });
+  }, [series, locale, report.granularity, spansYears]);
   const highest = Math.max(0, ...series.map((p) => p.revenueGrosze));
   const lowest = Math.min(0, ...series.map((p) => p.revenueGrosze));
   const span = highest - lowest || 1;
@@ -92,6 +96,10 @@ export const ReportOverview = memo(function ReportOverview({
     ? reportPointTitle(point.key, locale)
     : labels.revenue +
       (report.from && report.to ? ' · ' + reportDates(report.from, report.to, locale) : '');
+  const spokenTitle =
+    point && spansYears && report.granularity !== 'month'
+      ? title + ' ' + point.key.slice(0, 4)
+      : title;
   const width = useRef(0);
   const gesture = useRef({ x: 0, y: 0, left: 0, dragged: false });
 
@@ -134,7 +142,7 @@ export const ReportOverview = memo(function ReportOverview({
               accessible
               role="group"
               accessibilityLiveRegion="polite"
-              accessibilityLabel={title + ' · ' + amount}
+              accessibilityLabel={spokenTitle + ' · ' + amount}
               style={styles.metric}
             >
               <Text style={styles.label}>{title}</Text>
@@ -172,7 +180,7 @@ export const ReportOverview = memo(function ReportOverview({
                 onResponderTerminationRequest={() => false}
               >
                 {series.map((item, index) => {
-                  const label = dates[index] + ' · ' + money(item.revenueGrosze);
+                  const label = dates[index]!.spoken + ' · ' + money(item.revenueGrosze);
                   const active = point === item;
                   return (
                     <Pressable
@@ -223,11 +231,15 @@ export const ReportOverview = memo(function ReportOverview({
                 })}
               </View>
               <View style={styles.axis}>
-                <Text style={styles.label}>{dates[0]}</Text>
+                <Text style={styles.label}>{dates[0]!.axis}</Text>
                 {series.length > 2 && (
-                  <Text style={styles.label}>{dates[Math.floor((series.length - 1) / 2)]}</Text>
+                  <Text style={styles.label}>
+                    {dates[Math.floor((series.length - 1) / 2)]!.axis}
+                  </Text>
                 )}
-                {series.length > 1 && <Text style={styles.label}>{dates[series.length - 1]}</Text>}
+                {series.length > 1 && (
+                  <Text style={styles.label}>{dates[series.length - 1]!.axis}</Text>
+                )}
               </View>
             </>
           )}

@@ -397,7 +397,10 @@ export function CatalogScreen(props: {
                 aria-expanded={sheetOpen}
                 accessibilityState={{ expanded: sheetOpen }}
                 onPress={() => setSheetOpen(true)}
-                style={styles.filterButton}
+                style={[
+                  styles.filterButton,
+                  large && selected.length > 0 && styles.largeFilterButton,
+                ]}
               >
                 <View accessible={false} aria-hidden style={{ gap: 3, alignItems: 'center' }}>
                   {[18, 12, 6].map((width) => (
@@ -405,7 +408,7 @@ export function CatalogScreen(props: {
                   ))}
                 </View>
                 {selected.length > 0 && (
-                  <Text aria-hidden style={styles.count}>
+                  <Text aria-hidden style={[styles.count, large && styles.largeCount]}>
                     {selected.length}
                   </Text>
                 )}
@@ -705,6 +708,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  largeFilterButton: {
+    width: 'auto',
+    height: 'auto',
+    minHeight: 48,
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 10,
+  },
+  largeCount: { position: 'relative', right: 0, top: 0 },
   count: {
     position: 'absolute',
     right: -2,

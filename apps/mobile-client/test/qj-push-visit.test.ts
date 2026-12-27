@@ -6,7 +6,10 @@ import { PushVisit } from '../src/screens/PushVisit';
 import { VisitScreen } from '../src/screens/VisitScreen';
 import { Button, ErrorText, LoadingCards } from '../src/ui';
 
-vi.mock('react-native', () => ({ View: ({ children }: { children: ReactNode }) => children }));
+vi.mock('react-native', () => ({
+  ScrollView: ({ children }: { children: ReactNode }) => children,
+  View: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock('../src/screens/VisitScreen', () => ({ VisitScreen: vi.fn(() => null) }));
 vi.mock('../src/ui', () => ({
   Button: vi.fn(() => null),

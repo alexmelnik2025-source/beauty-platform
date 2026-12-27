@@ -197,6 +197,7 @@ function ProfileForm({
     }
   }
 
+  const consentError = errors.includes('acceptAgreement') ? s.consent : undefined;
   const countries = data.countries.map((c) => [c.iso2, c.name] as const);
   return (
     <View style={styles.group}>
@@ -272,9 +273,11 @@ function ProfileForm({
       {!blocked && (
         <>
           {seller.status === 'verified' && <Text>{s.warning}</Text>}
-          <FieldGroup error={errors.includes('acceptAgreement') ? s.consent : undefined}>
+          <FieldGroup error={consentError}>
             <Pressable
               accessibilityRole="checkbox"
+              aria-invalid={!!consentError}
+              accessibilityHint={consentError}
               accessibilityState={{ checked: accepted, disabled: saving }}
               disabled={saving}
               style={styles.consent}

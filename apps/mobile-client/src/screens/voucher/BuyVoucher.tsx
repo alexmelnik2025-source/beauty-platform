@@ -65,17 +65,18 @@ export function BuyVoucher(props: {
     props.salon ? firstChoice(props.salon) : null,
   );
   const [own, setOwn] = useState('');
-  const [amountError, setAmountError] = useState('');
+  const [amountError, setAmountError] = useState(false);
   const [isGift, setIsGift] = useState(false);
   const [to, setTo] = useState('');
   const [wish, setWish] = useState('');
   const [from, setFrom] = useState<string | null>(null);
-  const [toError, setToError] = useState('');
+  const [toError, setToError] = useState(false);
   const [known, setKnown] = useState<{ name: string | null } | null>(null);
   const [buyer, setBuyer] = useState('');
-  const [buyerError, setBuyerError] = useState('');
+  const [buyerError, setBuyerError] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<{ message: string; retry?: () => void } | null>(null);
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const ordering = useRef(false);
   const attempt = useRef<{ body: string; key: string } | null>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const live = useRef(true);
@@ -132,24 +133,19 @@ export function BuyVoucher(props: {
   function amountDone() {
     if (!salon) return;
     if (amount === null) {
-      setAmountError(
-        fill(words.amountRange, {
-          min: money(salon.offer.minGrosze),
-          max: money(salon.offer.maxGrosze),
-        }),
-      );
+      setAmountError(true);
       return;
     }
     go(isGift ? 'card' : 'pay');
   }
   function cardDone() {
-    if (!to.trim()) return setToError(words.needTo);
+    if (!to.trim()) return setToError(true);
     go('pay');
   }
 
   async function order() {
-    if (busy || !salon || amount === null) return;
-    if (askName && !buyer.trim()) return setBuyerError(words.needName);
+    if (ordering.current || !salon || amount === null) return;
+    if (askName && !buyer.trim()) return setBuyerError(true);
     const input = {
       slug: salon.slug,
       amountGrosze: amount,
@@ -159,6 +155,7 @@ export function BuyVoucher(props: {
     // The same order sent again after a lost answer keeps its key, so it is made once.
     const body = JSON.stringify(input);
     if (attempt.current?.body !== body) attempt.current = { body, key: newRequestKey() };
+    ordering.current = true;
     setBusy(true);
     setFailure(null);
     try {
@@ -170,23 +167,29 @@ export function BuyVoucher(props: {
       const code = cause instanceof ApiError ? cause.code : undefined;
       if (code === 'VOUCHER_NAME_REQUIRED') {
         setKnown({ name: null });
-        setBuyerError(words.needName);
+        setBuyerError(true);
       } else {
-        setFailure({
-          message:
-            code === 'VOUCHER_ORDERS_LIMIT'
-              ? words.limit
-              : code === 'VOUCHER_AMOUNT'
-                ? words.notOffered
-                : cause instanceof ApiError && cause.status === 404
-                  ? words.notSelling
-                  : errorText(cause, t),
-          ...(isNetworkError(cause) ? { retry: () => void order() } : {}),
-        });
+        setFailure({ cause });
       }
     } finally {
+      ordering.current = false;
       if (live.current) setBusy(false);
     }
+  }
+
+  function orderFeedback(cause: unknown) {
+    const code = cause instanceof ApiError ? cause.code : undefined;
+    return {
+      message:
+        code === 'VOUCHER_ORDERS_LIMIT'
+          ? words.limit
+          : code === 'VOUCHER_AMOUNT'
+            ? words.notOffered
+            : cause instanceof ApiError && cause.status === 404
+              ? words.notSelling
+              : errorText(cause, t),
+      ...(isNetworkError(cause) ? { retry: order } : {}),
+    };
   }
 
   const title = {
@@ -240,7 +243,7 @@ export function BuyVoucher(props: {
               setSalon(picked);
               setPreset(firstChoice(picked));
               setOwn('');
-              setAmountError('');
+              setAmountError(false);
             }
             go('amount');
           }}
@@ -269,7 +272,7 @@ export function BuyVoucher(props: {
                   onPress={() => {
                     setPreset(value);
                     setOwn('');
-                    setAmountError('');
+                    setAmountError(false);
                   }}
                 />
               ))}
@@ -283,9 +286,16 @@ export function BuyVoucher(props: {
               value={own}
               onChangeText={(value) => {
                 setOwn(value);
-                setAmountError('');
+                setAmountError(false);
               }}
-              error={amountError || undefined}
+              error={
+                amountError
+                  ? fill(words.amountRange, {
+                      min: money(salon.offer.minGrosze),
+                      max: money(salon.offer.maxGrosze),
+                    })
+                  : undefined
+              }
               style={styles.input}
             />
           </Section>
@@ -315,10 +325,10 @@ export function BuyVoucher(props: {
             label={words.to}
             value={to}
             maxLength={60}
-            error={toError}
+            error={toError ? words.needTo : undefined}
             onChangeText={(value) => {
               setTo(value);
-              setToError('');
+              setToError(false);
             }}
           />
           <Field label={words.wish} value={wish} maxLength={200} onChangeText={setWish} />
@@ -354,14 +364,18 @@ export function BuyVoucher(props: {
                   label={words.yourName}
                   value={buyer}
                   maxLength={80}
-                  error={buyerError}
+                  error={buyerError ? words.needName : undefined}
                   onChangeText={(value) => {
                     setBuyer(value);
-                    setBuyerError('');
+                    setBuyerError(false);
                   }}
                 />
               ) : null}
-              <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
+              <FormFeedback
+                failure={failure && orderFeedback(failure.cause)}
+                retryLabel={t.retry}
+                busy={busy}
+              />
               <Button
                 label={fill(words.order, { amount: money(amount) })}
                 busy={busy}
