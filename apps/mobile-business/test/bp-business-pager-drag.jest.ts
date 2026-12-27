@@ -147,3 +147,11 @@ it.each([{ tagName: 'TextInput' }, { id: 'calendar-staff-grid' }])(
     expect(onSelect).not.toHaveBeenCalled();
   },
 );
+
+it('does not open a profile when a quick swipe ends away from the handle without a move event', () => {
+  const { view, onTap, onDrag } = handle();
+  view.onResponderRelease(touch(150));
+  jest.advanceTimersByTime(500);
+  expect(onTap).not.toHaveBeenCalled();
+  expect(onDrag).not.toHaveBeenCalled();
+});
