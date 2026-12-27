@@ -1,6 +1,6 @@
 import { OfflineError, onReadRetry } from '../network';
 import { memo, useMemo, useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
+import { AppState, BackHandler, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { businessMenuAccess } from '../businessMenu';
 import { type DayVisit, isScheduleDate, todayIn } from '../day';
@@ -49,7 +49,7 @@ const rowKey = (row: NewsRow) => ('group' in row ? row.group : row.notice.id);
  * online bookings, visits added, moved or cancelled, the salon's own alerts — newest first.
  * Opening one marks it read and shows the visit card. Never client contacts (the server leaves them out).
  */
-export function NotificationsScreen(props: {
+type InboxProps = {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
@@ -61,8 +61,20 @@ export function NotificationsScreen(props: {
   /** The person works in several salons: say which one the visits to close are in. */
   showSalon?: boolean;
   onBack: () => void;
-}) {
+};
+
+export function NotificationsScreen(props: InboxProps) {
+  const { orgId, locationId } = props.salon;
+  return <Inbox key={JSON.stringify([orgId, locationId])} {...props} />;
+}
+
+function Inbox(props: InboxProps) {
   const { api, t, salon, onBack, locale, timeZone, ownName } = props;
+  // With several choices, scope the server page before applying its limit.
+  const filter = useMemo(
+    () => (props.showSalon ? { locationId: salon.locationId } : undefined),
+    [props.showSalon, salon.locationId],
+  );
   const visits = useOpenVisits(api, salon);
   const { load: loadVisits } = visits;
   const [closing, setClosing] = useState(false);
@@ -107,6 +119,7 @@ export function NotificationsScreen(props: {
 
   const lifetime = useScreenLifetime(salon);
   const marking = useRef(new Set<string>());
+  const resumePending = useRef(false);
   const reading = useRef<AbortSignal | null>(null);
   const publish = useCallback(
     (next: InboxPage) => {
@@ -129,14 +142,14 @@ export function NotificationsScreen(props: {
         void loadVisits();
       }
       if (action !== 'older') void refreshAccess(signal);
-      if (action === 'initial' && cached?.notices.length) return;
+      if (action === 'initial' && cached?.notices.length && !filter) return;
       onReadRetry(signal, () => void load(action === 'older' ? 'older' : 'refresh'));
       reading.current = signal;
       setLoadError(null);
       setLoading(action);
       try {
-        if (action === 'initial' && cached) {
-          const newest = await withNetworkTimeout(api.notifications(1, signal), signal);
+        if (action === 'initial' && cached && !cached.notices.length) {
+          const newest = await withNetworkTimeout(api.notifications(1, signal, filter), signal);
           const id = newest[0]?.id;
           if (signal.aborted || id === cached.newestId) return;
           // After a completely empty page, reuse the probe as a one-row page.
@@ -149,7 +162,7 @@ export function NotificationsScreen(props: {
             }
           }
         }
-        const fetchPage = () => readInboxPage(api, salon, before, signal);
+        const fetchPage = () => readInboxPage(api, salon, before, signal, { filter });
         const page =
           action === 'initial' && !cached
             ? await noticeCache.read(salon, fetchPage, undefined, signal)
@@ -165,14 +178,26 @@ export function NotificationsScreen(props: {
         if (!signal.aborted) setLoadError({ action, cause });
       } finally {
         if (reading.current === signal) reading.current = null;
-        if (!signal.aborted) setLoading(null);
+        if (!signal.aborted) {
+          setLoading(null);
+          if (resumePending.current) {
+            resumePending.current = false;
+            void load('refresh');
+          }
+        }
       }
     },
-    [api, salon, lifetime, publish, refreshAccess, days, loadVisits],
+    [api, salon, lifetime, publish, refreshAccess, days, loadVisits, filter],
   );
 
   useEffect(() => {
     void load('initial');
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      if (reading.current || marking.current.has('all')) resumePending.current = true;
+      else void load('refresh');
+    });
+    return () => subscription.remove();
   }, [load]);
 
   const opening = useRef(false);
@@ -213,12 +238,12 @@ export function NotificationsScreen(props: {
           await withNetworkTimeout(api.markNotificationsRead({ ids }));
           if (signal.aborted) noticeCache.clear(salon);
         };
-        // The server's "all" spans every salon. Finish unseen pages first so a
+        // Keep sending explicit IDs even to older servers. Finish unseen pages first so a
         // failure leaves an unread row and the retry action on screen.
         let before = id ? undefined : current.before;
         while (before && !signal.aborted) {
           const page = await withNetworkTimeout(
-            readInboxPage(api, salon, before, signal, true),
+            readInboxPage(api, salon, before, signal, { filter, unreadOnly: true }),
             signal,
           );
           const ids = page.notices
@@ -254,12 +279,17 @@ export function NotificationsScreen(props: {
       } finally {
         marking.current.delete(key);
         if (!signal.aborted) {
-          if (!id) setMarkingAll(false);
-          else setPendingReads((count) => count - 1);
+          if (!id) {
+            setMarkingAll(false);
+            if (resumePending.current) {
+              resumePending.current = false;
+              void load('refresh');
+            }
+          } else setPendingReads((count) => count - 1);
         }
       }
     },
-    [api, lifetime, salon, publish],
+    [api, lifetime, salon, publish, filter, load],
   );
 
   const open = useCallback(
