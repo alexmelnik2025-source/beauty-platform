@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { setRequestLocale, type Locale } from './api';
-import { formFailure, validationField, type FormFailure } from './errors';
+import { formFailure, validationField } from './errors';
 import { FieldGroup, FormFeedback } from './FormFeedback';
 import { DICTIONARIES, LANGUAGE_NAMES, LOCALES } from './i18n';
 import { Button, colors, Pressable } from './ui';
@@ -29,7 +29,7 @@ export const LanguageRow = memo(function LanguageRow(props: {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [invalid, setInvalid] = useState(false);
-  const [failure, setFailure] = useState<FormFailure | null>(null);
+  const [failure, setFailure] = useState<{ cause: unknown; locale: Locale } | null>(null);
 
   const saving = useRef(false);
   const lastSaved = useRef<Locale | null>(null);
@@ -54,13 +54,14 @@ export const LanguageRow = memo(function LanguageRow(props: {
       lastSaved.current = locale;
     } catch (error) {
       if (validationField(error, ['locale'])) setInvalid(true);
-      else setFailure(formFailure(error, DICTIONARIES[locale], () => void choose(locale)));
+      else setFailure({ cause: error, locale });
     } finally {
       saving.current = false;
       setBusy(false);
     }
   }
 
+  const value = props.locale === 'uk' ? 'UA · ' + LANGUAGE_NAMES.uk : LANGUAGE_NAMES[props.locale];
   return (
     <View
       style={
@@ -75,14 +76,13 @@ export const LanguageRow = memo(function LanguageRow(props: {
             open,
             busy,
             toggle: () => setOpen(!open),
-            value:
-              props.locale === 'uk' ? 'UA · ' + LANGUAGE_NAMES.uk : LANGUAGE_NAMES[props.locale],
+            value,
           })
         ) : (
           <Button
             kind="link"
             label={`${languageCode(props.locale)} ${open ? '▴' : '▾'}`}
-            a11yLabel={props.label}
+            a11yLabel={Platform.OS === 'web' ? props.label : `${props.label}: ${value}`}
             expanded={open}
             disabled={busy}
             onPress={() => setOpen(!open)}
@@ -111,7 +111,14 @@ export const LanguageRow = memo(function LanguageRow(props: {
           </View>
         ) : null}
       </FieldGroup>
-      <FormFeedback failure={failure} retryLabel={DICTIONARIES[props.locale].retry} busy={busy} />
+      <FormFeedback
+        failure={
+          failure &&
+          formFailure(failure.cause, DICTIONARIES[props.locale], () => void choose(failure.locale))
+        }
+        retryLabel={DICTIONARIES[props.locale].retry}
+        busy={busy}
+      />
     </View>
   );
 });
