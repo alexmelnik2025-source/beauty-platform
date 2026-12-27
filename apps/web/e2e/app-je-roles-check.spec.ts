@@ -241,6 +241,8 @@ for (const level of levels) {
               [t.mySpace.myClients, t.mySpace.myClients, !manages],
               [t.mySpace.myWaitlist, t.mySpace.myWaitlist, !manages],
               [t.mySpace.myLink, t.mySpace.linkTitle, !manages],
+              // Whoever runs the shop has it as a tab.
+              [t.shop.open, t.shop.title, !sections],
               [t.services.open, t.services.title, sections],
               [t.bookingLink.open, t.bookingLink.title, sections],
               [t.guard.open, t.guard.title, sections],
