@@ -584,7 +584,7 @@ export function StaffProfileSection(props: {
                   );
                 },
               )}
-              {form.serviceIds.length === 0 ? (
+              {!services.some((s) => s.active && form.serviceIds.includes(s.id)) ? (
                 <Text style={styles.warn}>{p.noServices}</Text>
               ) : null}
             </View>

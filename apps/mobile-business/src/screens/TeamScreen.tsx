@@ -8,7 +8,7 @@ import { chipStyles } from './chipStyles';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -128,6 +128,13 @@ export function TeamScreen(props: {
     !invitations.error &&
     !members.loading &&
     !invitations.loading;
+  const accessStatus = !accessReady
+    ? '…'
+    : row?.state === 'account'
+      ? z.hasAccount
+      : row?.state === 'invited'
+        ? z.invited
+        : t.reports.commissionNone;
   function load(failedOnly = false) {
     for (const part of resources) if (!failedOnly || part.error) void part.reload();
   }
@@ -493,7 +500,8 @@ export function TeamScreen(props: {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={z.access}
+              accessibilityLabel={Platform.OS === 'web' ? z.access : `${z.access}: ${accessStatus}`}
+              aria-describedby="team-access-status"
               accessibilityState={{ expanded: accessOpen }}
               disabled={busy}
               style={[styles.inviteRow, styles.tableDivider, { flexWrap: 'wrap' }]}
@@ -501,14 +509,8 @@ export function TeamScreen(props: {
             >
               <Text style={[styles.text, { flexGrow: 1, flexBasis: 64 }]}>{z.access}</Text>
               <View style={styles.accessStatus}>
-                <Text style={[styles.name, { flexShrink: 1 }]}>
-                  {!accessReady
-                    ? '…'
-                    : row.state === 'account'
-                      ? z.hasAccount
-                      : row.state === 'invited'
-                        ? z.invited
-                        : t.reports.commissionNone}
+                <Text nativeID="team-access-status" style={[styles.name, { flexShrink: 1 }]}>
+                  {accessStatus}
                 </Text>
                 <Text aria-hidden style={styles.muted}>
                   {accessOpen ? '▾' : '›'}

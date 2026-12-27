@@ -263,3 +263,18 @@ it('keeps the ten-step calculation draft only if the server still has the old pl
   expect(onSaved).toHaveBeenCalledWith(actual);
   expect(editor()).toBeUndefined();
 });
+
+it.each([
+  [products, services],
+  [services, products],
+])('keeps the validation error on %s when editing %s', (field, other) => {
+  const { get } = mount();
+  get(t.team.products + ' 10%').onPress!();
+  get(field).onChangeText!('101');
+  get(save).onPress!();
+  expect(get(field).error).toBe(t.reports.commissionInvalid);
+  get(other).onChangeText!('20');
+  expect(get(field).error).toBe(t.reports.commissionInvalid);
+  get(field).onChangeText!('30');
+  expect(get(field).error).toBeUndefined();
+});

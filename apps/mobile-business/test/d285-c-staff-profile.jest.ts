@@ -169,3 +169,15 @@ it('stops for review when another phone disabled the specialist during service e
   expect(person().serviceIds).toEqual([]);
   expect([...controls].some((c) => c.children === p.changedMeanwhile)).toBe(true);
 });
+
+it('warns in the editor until at least one active service is selected', async () => {
+  await mount(['Old']);
+  const warns = () => [...controls].some((c) => c.children === p.noServices);
+  expect(warns()).toBe(true);
+  await press(p.edit);
+  expect(warns()).toBe(true);
+  await press('Cut');
+  expect(warns()).toBe(false);
+  await press('Cut');
+  expect(warns()).toBe(true);
+});
