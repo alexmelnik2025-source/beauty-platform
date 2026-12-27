@@ -90,6 +90,10 @@ export function MyShopScreen(props: {
         const scope = salon.orgId + '/' + salon.locationId;
         const open = reservations.open.peek(salon, scope);
         if (!open?.orders.length) inventoryCache.clear(salon);
+        // Keep the catalogue on a failed refresh, but discard a count contradicted by orders.
+        if (open?.orders.length === 0) {
+          setInventory((current) => current && { ...current, reserved: [] });
+        }
       };
     }
     void load(false);
