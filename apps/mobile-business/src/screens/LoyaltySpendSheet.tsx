@@ -6,8 +6,15 @@ import type { EarnService } from '../earnRules';
 import type { Dictionary } from '../i18n';
 import type { CashbackForm } from '../loyalty';
 import { loyaltyWords } from '../loyaltyWords';
-import { Button, ErrorText } from '../ui';
-import { CatalogChoice, Choice, LoyaltySheet, Segments, styles } from './LoyaltyControls';
+import { Button } from '../ui';
+import {
+  CatalogChoice,
+  Choice,
+  LoyaltySaveError,
+  LoyaltySheet,
+  Segments,
+  styles,
+} from './LoyaltyControls';
 
 export function LoyaltySpendSheet(props: {
   t: Dictionary;
@@ -47,7 +54,7 @@ export function LoyaltySpendSheet(props: {
       }}
       footer={
         <>
-          {props.error && <ErrorText>{props.error}</ErrorText>}
+          {props.error && <LoyaltySaveError message={props.error} offline={t.offline.title} />}
           {props.refreshNotice}
           <Button
             disabled={!!props.refreshNotice}
@@ -102,7 +109,11 @@ export function LoyaltySpendSheet(props: {
           </>
         )}
       </View>
-      {current[enable] && <Text style={styles.muted}>{w.empty}</Text>}
+      {current[enable] && (
+        <Text style={styles.muted}>
+          {items?.length === 0 ? (products ? t.products.empty : t.loyalty.noServices) : w.empty}
+        </Text>
+      )}
     </LoyaltySheet>
   );
 }

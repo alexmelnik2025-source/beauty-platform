@@ -130,3 +130,34 @@ it('keeps tier and promotion editors reachable with localized names', () => {
     'aria-label="' + loyaltyWords.pl.promos + '"',
   );
 });
+
+for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
+  const t = DICTIONARIES[locale];
+  function sheet(startProducts: boolean, error = '') {
+    return render(
+      createElement(LoyaltySpendSheet, {
+        t,
+        locale,
+        form: { ...cashbackForm(program), spendServices: true, spendProducts: true },
+        services: [],
+        products: [],
+        startProducts,
+        close: jest.fn(),
+        busy: false,
+        error,
+        save: async () => {},
+      }),
+    );
+  }
+  it('explains empty product selection in ' + locale, () =>
+    expect(sheet(true)).toContain(t.products.empty),
+  );
+  it('explains empty service selection in ' + locale, () =>
+    expect(sheet(false)).toContain(t.loyalty.noServices),
+  );
+  it('keeps offline text without a second live alert in ' + locale, () => {
+    const offline = sheet(true, t.offline.title);
+    expect(offline).toContain(t.offline.title);
+    expect(offline).not.toContain('role="alert"');
+  });
+}
