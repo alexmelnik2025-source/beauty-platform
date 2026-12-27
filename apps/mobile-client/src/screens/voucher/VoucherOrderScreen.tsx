@@ -114,7 +114,7 @@ export function VoucherOrderScreen(props: {
             <View aria-hidden style={styles.check}>
               <View style={styles.tick} />
             </View>
-            <Heading>{words.ready}</Heading>
+            <Heading centered>{words.ready}</Heading>
             <Text style={[styles.muted, { textAlign: 'center' }]}>
               {voucher.gift && voucher.canGive
                 ? fill(words.paidGift, { name: voucher.gift.to })

@@ -109,6 +109,8 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: 150,
+    // At double text size a word wider than the row breaks instead of running out.
+    minWidth: 0,
     fontSize: 16,
     fontWeight: '700',
     color: colors.ink,
