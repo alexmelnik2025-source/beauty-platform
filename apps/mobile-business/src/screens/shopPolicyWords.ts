@@ -2,6 +2,7 @@ import type { Locale } from '../api';
 
 export const shopPolicyWords = {
   ru: {
+    off: 'Отключено',
     hold: 'Хранить заказ',
     missed: 'если клиент не пришёл',
     release: 'Если клиент не забрал заказ, товар вернётся в продажу.',
@@ -17,6 +18,7 @@ export const shopPolicyWords = {
     done: 'Готово',
   },
   uk: {
+    off: 'Вимкнено',
     hold: 'Зберігати замовлення',
     missed: 'якщо клієнт не прийшов',
     release: 'Якщо клієнт не забрав замовлення, товар повернеться у продаж.',
@@ -32,6 +34,7 @@ export const shopPolicyWords = {
     done: 'Готово',
   },
   pl: {
+    off: 'Wyłączone',
     hold: 'Przechowuj zamówienie',
     missed: 'jeśli klient nie przyszedł',
     release: 'Jeśli klient nie odbierze zamówienia, produkt wróci do sprzedaży.',
@@ -47,6 +50,7 @@ export const shopPolicyWords = {
     done: 'Gotowe',
   },
   en: {
+    off: 'Off',
     hold: 'Hold orders',
     missed: 'if the client doesn’t show up',
     release: 'If a client doesn’t collect an order, the product goes back on sale.',

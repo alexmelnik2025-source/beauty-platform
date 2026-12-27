@@ -290,7 +290,7 @@ it('shows default rules, associates invalid stock with the input and accepts zer
   const { updateLocation, onSaved } = showPolicy();
   expect(control([w.hold, w.missed, '14 days'].join(', ')).disabled).toBe(false);
   expect(control(w.pause).value).toBe(false);
-  await press([w.warn, w.low, '—'].join(', '));
+  await press([w.warn, w.low, 'Off'].join(', '));
   expect(control(stockLabel).value).toBe('');
   change(stockLabel, '-1');
   expectFieldError(stockLabel, t.products.stockInvalid);
@@ -357,4 +357,42 @@ it('keeps the confirmed pause switch and refreshes on a version conflict', async
   expect(texts()).toContain('! ' + t.salon.changedMeanwhile);
   expect(onSaved).not.toHaveBeenCalled();
   expect(onRefresh).toHaveBeenCalledTimes(1);
+});
+
+it('links a rejected threshold to its field and clears it on edit', async () => {
+  const { updateLocation } = showPolicy({ shopLowStockAt: 5 });
+  updateLocation.mockRejectedValueOnce(
+    new ApiError(400, 'invalid', 'VALIDATION_ERROR', [
+      { path: 'shopLowStockAt', message: 'invalid' },
+    ]),
+  );
+  await press([w.warn, w.low, '5 pcs'].join(', '));
+  change(stockLabel, '10');
+  const save = control(w.done).onPress!;
+  await act(async () => {
+    await Promise.all([save(), save()]);
+  });
+  expect(updateLocation).toHaveBeenCalledTimes(1);
+  expectFieldError(stockLabel, t.products.stockInvalid);
+  expect(control(stockLabel).value).toBe('10');
+  change(stockLabel, '8');
+  expect(control(stockLabel)['aria-invalid']).toBe(false);
+  await press(w.done);
+  expect(updateLocation).toHaveBeenLastCalledWith('org', 'loc', 7, { shopLowStockAt: 8 });
+});
+
+it('keeps the selected custom period visible after a conflict refresh', async () => {
+  const { updateLocation, onRefresh } = showPolicy({ shopReservationDays: 10 });
+  updateLocation.mockRejectedValueOnce(new ApiError(409, 'conflict'));
+  await press([w.hold, w.missed, '10 days'].join(', '));
+  await press(w.done);
+  expect(onRefresh).toHaveBeenCalledTimes(1);
+  const retry = showPolicy({ shopReservationDays: 12, version: 8 });
+  const checked = [...mockControls].filter(
+    (c) => c.accessibilityRole === 'radio' && c.accessibilityState?.checked,
+  );
+  expect(checked).toHaveLength(1);
+  expect(texts()).toContain('10 days');
+  await press(w.done);
+  expect(retry.updateLocation).toHaveBeenCalledWith('org', 'loc', 8, { shopReservationDays: 10 });
 });
