@@ -36,7 +36,7 @@ export const unsubscribeSchema = z.object({ endpoint: z.string().min(1).max(2048
 export type UnsubscribeInput = z.infer<typeof unsubscribeSchema>;
 
 /** A notification is tried at most this many times. */
-const MAX_ATTEMPTS = 3;
+const MAX_ATTEMPTS = 5;
 /** Older notifications are not pushed any more (the feed still has them). */
 const PUSH_WINDOW_MINUTES = 60;
 /** Notifications sent at the same time by one server: a slow one keeps one place, not the queue. */
@@ -56,7 +56,7 @@ interface ClaimedNotification {
   type: string;
   appointment_id: string | null;
   data: unknown;
-  push_delivered_to: string[] | null;
+  push_attempts: number;
 }
 
 /**
@@ -173,7 +173,8 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
           workers.push(work());
           const done = await this.pushOne(row);
           await this.prisma.notification.updateMany({
-            where: { id: row.id },
+            // A paused worker must not finish or release a newer attempt.
+            where: { id: row.id, pushAttempts: row.push_attempts },
             data: { pushLockedUntil: null, ...(done ? { pushedAt: new Date() } : {}) },
           });
         } finally {
@@ -230,7 +231,7 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
         LIMIT 1
         FOR UPDATE SKIP LOCKED
       )
-      RETURNING id, user_id, organization_id, type, appointment_id, data, push_delivered_to`;
+      RETURNING id, user_id, organization_id, type, appointment_id, data, push_attempts`;
     return row ?? null;
   }
 
@@ -284,18 +285,33 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
       data: row.data,
     };
     if (!(await mayStillBeTold(this.prisma, recipient))) return true;
-    const user = await this.prisma.user.findUnique({
-      where: { id: row.user_id },
-      select: { locale: true, pushSubscriptions: true },
+    // The checks above can outlive a lease. Only start a send if this attempt still
+    // owns the row for the full send timeout. Read the latest device receipts with it.
+    const current = await this.prisma.notification.findUnique({
+      where: {
+        id: row.id,
+        pushAttempts: row.push_attempts,
+        pushedAt: null,
+      },
+      select: {
+        pushLockedUntil: true,
+        pushDeliveredTo: true,
+        user: { select: { locale: true, pushSubscriptions: true } },
+      },
     });
-    if (!user) return true;
+    if (
+      !current?.pushLockedUntil ||
+      current.pushLockedUntil.getTime() <= Date.now() + this.sendLimitMs
+    )
+      return false;
+    const { user } = current;
     const message = pushMessage(user.locale as Locale, {
       type: row.type,
       appointmentId: row.appointment_id,
       data: row.data,
     });
     let failed = 0;
-    const delivered = new Set(row.push_delivered_to ?? []);
+    const delivered = new Set(current.pushDeliveredTo);
     const gone: Prisma.PushSubscriptionWhereInput[] = [];
     const reached: Prisma.PushSubscriptionWhereInput[] = [];
     // Send concurrently so the timeout is bounded by one device, not ten.
@@ -329,7 +345,7 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
         await this.prisma.$executeRaw`
           UPDATE notification
           SET push_delivered_to = array_append(push_delivered_to, ${subscription.id}::uuid)
-          WHERE id = ${row.id}::uuid`;
+          WHERE id = ${row.id}::uuid AND ${subscription.id}::uuid <> ALL(push_delivered_to)`;
       }),
     );
     // A browser may have changed accounts while the push service was responding.

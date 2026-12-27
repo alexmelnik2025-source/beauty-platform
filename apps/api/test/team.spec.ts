@@ -799,14 +799,24 @@ describe('notification feed', () => {
       expect(row?.pushedAt).not.toBeNull();
     });
 
-    it('gives up after 3 attempts', async () => {
+    it('stops after five failures and still sends the next booking to that device', async () => {
       const kasia = await joinAsStaff('kasia@example.com', kasiaId);
       await subscribe(kasia, device('laptop'));
       ctx.push.failing.add(device('laptop'));
       await bookOnline(kasiaId, 10);
-      for (let i = 0; i < 5; i += 1) await deliver();
-      const [row] = await ctx.prisma.notification.findMany({ where: { userId: kasia.userId } });
-      expect(row).toMatchObject({ pushAttempts: 3, pushedAt: null });
+      for (let i = 0; i < 5; i += 1) expect(await deliver()).toBe(1);
+      const row = await ctx.prisma.notification.findFirstOrThrow({
+        where: { userId: kasia.userId },
+      });
+      expect(row).toMatchObject({ pushAttempts: 5, pushedAt: null, pushLockedUntil: null });
+      ctx.push.failing.clear();
+      await bookOnline(kasiaId, 12);
+      expect(await deliver()).toBe(1);
+      expect(ctx.push.sent.map((m) => m.body)).toEqual([expect.stringContaining('12:00')]);
+      expect(await deliver()).toBe(0);
+      expect(await ctx.prisma.notification.findUniqueOrThrow({ where: { id: row.id } })).toEqual(
+        row,
+      );
     });
 
     it('only https push addresses; a device is removed only by its owner', async () => {
