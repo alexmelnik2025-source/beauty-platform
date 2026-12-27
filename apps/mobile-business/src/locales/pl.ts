@@ -1182,6 +1182,7 @@ export const pl = {
     },
   },
   waitlist: {
+    contactError: 'Nie udało się otworzyć linku. Spróbuj ponownie.',
     automaticBooking: 'Zapis automatyczny',
     title: 'Lista oczekujących',
     hint: 'Chcą wizyty w ten dzień. Gdy zwolni się termin, dostają e-mail i mogą zapisać się sami.',

@@ -1187,6 +1187,7 @@ export const en: Dictionary = {
     },
   },
   waitlist: {
+    contactError: 'Could not open the link. Try again.',
     automaticBooking: 'Automatic booking',
     title: 'Waiting list',
     hint: 'They want a visit on this day. When a time becomes free they get an email and can book it themselves.',

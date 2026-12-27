@@ -370,24 +370,7 @@ const WaitlistDetails = memo(function WaitlistDetails({
       <Text style={styles.muted}>
         {entry.serviceName} · {entry.staffName ?? w.anyStaff}
       </Text>
-      {entry.phone || entry.email ? (
-        <View style={styles.row}>
-          {entry.phone ? (
-            <Button
-              kind="link"
-              label={entry.phone}
-              onPress={() => void Linking.openURL(`tel:${entry.phone}`)}
-            />
-          ) : null}
-          {entry.email ? (
-            <Button
-              kind="link"
-              label={entry.email}
-              onPress={() => void Linking.openURL(`mailto:${entry.email}`)}
-            />
-          ) : null}
-        </View>
-      ) : null}
+      <WaitlistContacts phone={entry.phone} email={entry.email} w={w} />
       <Text style={styles.small}>
         {entry.windowFrom && entry.windowTo
           ? `${entry.windowFrom}–${entry.windowTo}`
@@ -397,6 +380,40 @@ const WaitlistDetails = memo(function WaitlistDetails({
     </>
   );
 });
+
+export function WaitlistContacts({
+  phone,
+  email,
+  w,
+}: {
+  phone: string | null;
+  email: string | null;
+  w: Dictionary['waitlist'];
+}) {
+  const [failed, setFailed] = useState(false);
+  if (!phone && !email) return null;
+
+  async function open(url: string) {
+    setFailed(false);
+    try {
+      await Linking.openURL(url);
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  return (
+    <>
+      <View style={styles.row}>
+        {phone ? <Button kind="link" label={phone} onPress={() => open(`tel:${phone}`)} /> : null}
+        {email ? (
+          <Button kind="link" label={email} onPress={() => open(`mailto:${email}`)} />
+        ) : null}
+      </View>
+      {failed ? <ErrorText>{w.contactError}</ErrorText> : null}
+    </>
+  );
+}
 
 const styles = StyleSheet.create({
   wrap: { minWidth: 0, maxWidth: '100%', gap: 10, marginTop: 8 },
