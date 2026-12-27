@@ -35,6 +35,8 @@ import type { SalonChoice } from './SalonsScreen';
 import { simpleShopWords } from './simpleShopWords';
 import { shopPolicyWords } from './shopPolicyWords';
 
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
 type Props = {
   api: BusinessApi;
   salon: SalonChoice;
@@ -116,11 +118,16 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
       setPreview(null);
       setLoading(true);
       try {
-        if ((asset.size ?? 0) > 10 * 1024 * 1024) {
+        // The picker may omit the size. Avoid reading known oversized files into memory.
+        if (asset.size !== undefined && asset.size > MAX_FILE_BYTES) {
           setError(w.large);
           return;
         }
         const file = asset.file ?? (await (await fetch(asset.uri)).blob());
+        if (file.size > MAX_FILE_BYTES) {
+          setError(w.large);
+          return;
+        }
         const type = /\.xml$/i.test(asset.name) ? 'application/xml' : 'text/csv';
         const feed = await withNetworkTimeout(service.preview(file, type, signal), signal);
         if (!feed.feedId || !Array.isArray(feed.products)) throw new Error('Invalid feed');

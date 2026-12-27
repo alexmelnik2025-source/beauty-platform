@@ -290,3 +290,17 @@ it('opens one picker and starts one import on double taps before rerender', asyn
   await act(async () => finish(result));
   expect(mockTexts).toContain(w.result);
 });
+
+it('rejects a 20 MiB file before upload even when the picker omits its size', async () => {
+  const large = new File([new Uint8Array(20 * 1024 * 1024)], 'large.csv');
+  pick.mockResolvedValueOnce({
+    canceled: false,
+    assets: [
+      { name: large.name, lastModified: large.lastModified, uri: 'blob:large', file: large },
+    ],
+  });
+  await press(w.file);
+  expect(preview).not.toHaveBeenCalled();
+  expect(mockTexts.has(w.large)).toBe(true);
+  expect(control(w.next).disabled).toBe(true);
+});
