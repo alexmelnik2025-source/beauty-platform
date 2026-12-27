@@ -110,7 +110,7 @@ it('keeps the code hidden on the card and names it for a screen reader by its en
     }),
   );
   expect(html).toContain('•••• 2X9K');
-  expect(html).toContain('Pokaż kod bonu, końcówka 2X9K');
+  expect(html).toContain('Pokaż kod karty podarunkowej, końcówka 2X9K');
   expect(html).not.toContain('ABCD2X9K');
   expect(html).toContain('27.12.2027');
 });
@@ -124,7 +124,12 @@ it('shows only what the ledger has for a paid visit', () => {
     earnedBonusGrosze: 420,
     vouchers: [{ id: 'v', amountGrosze: 10000, balanceGrosze: 20000 }],
   });
-  for (const part of ['−36 zł', '+4,20 zł', 'Opłacono bonem: 100 zł', 'Na bonie zostało 200 zł'])
+  for (const part of [
+    '−36 zł',
+    '+4,20 zł',
+    'Opłacono kartą podarunkową: 100 zł',
+    'Na karcie podarunkowej zostało 200 zł',
+  ])
     expect(all).toContain(part);
 });
 

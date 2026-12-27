@@ -292,7 +292,7 @@ for (const width of [320, 390])
     for (const locale of ['pl', 'ru'] as const)
       test(`nothing is cut off with the text twice as large, ${locale}`, async ({ page }) => {
         const words = buyWords[locale];
-        await mock(page, locale);
+        const till = await mock(page, locale);
         await openWallet(page, locale);
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
         await fits(page);
@@ -311,6 +311,14 @@ for (const width of [320, 390])
         await page.getByRole('button', { name: /· 200\s*zł$/ }).click();
         await expect(page.getByRole('heading', { name: words.waiting, exact: true })).toBeVisible();
         await expectAuditTextFits(page.getByLabel('4 8 2 1', { exact: true }));
+        await fits(page);
+        pay(till);
+        const ready = page.getByRole('heading', { name: words.ready, exact: true });
+        await expect(ready).toBeVisible({ timeout: 12_000 });
+        await expectAuditTextFits(ready);
+        const box = (await ready.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
         await fits(page);
       });
   });

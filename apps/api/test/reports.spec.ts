@@ -3856,7 +3856,7 @@ describe('salon report', () => {
     expect(text.startsWith('\uFEFF')).toBe(true);
     const lines = text.slice(1).trimEnd().split('\r\n');
     expect(lines).toEqual([
-      'Data;Godzina;Specjalista;Usługa;Klient;Status;Rezerwacja;Cena;Rabat;Do zapłaty;Opłacono;Sposób płatności;Napiwek;Kategoria;Odwołano (kiedy);Kupony;Rabat poziomu;Happy hours;Prowizja;Produkty;Zapłacono bonem',
+      'Data;Godzina;Specjalista;Usługa;Klient;Status;Rezerwacja;Cena;Rabat;Do zapłaty;Opłacono;Sposób płatności;Napiwek;Kategoria;Odwołano (kiedy);Kupony;Rabat poziomu;Happy hours;Prowizja;Produkty;Zapłacono kartą podarunkową',
       `${d1};12:00;Kasia;Strzyżenie;Jan Nowak;Odbyła się;Online;80,00;15,50;64,50;tak;karta;10,00;Włosy;;11,50;4,00;20,00;25,80;70,00;30,00`,
       `${d1};12:00;Ola;Broda;Jan Nowak;Odwołana przez klienta;Salon;50,00;0,00;50,00;nie;;0,00;;${addDays(d1, -1)} 18:30;;;;;;`,
       `${addDays(today, -1)};12:00;Ola;Strzyżenie;Jan Nowak;Nie przyszedł;Salon;80,00;0,00;80,00;nie;;0,00;Włosy;;;;;;;`,

@@ -261,7 +261,7 @@ test('visit section labels, errors and touch targets at 320 px with 130% text', 
     await button(sheet, pl.shipping.back).click();
     await expectLayout(hand);
 
-    // What vouchers have paid is listed in the checkout, under "Bon".
+    // What vouchers have paid is listed in the checkout, under "Karta podarunkowa".
     const vouchers = page.getByTestId('visit-vouchers');
     const checkout = visitCheckout(page);
     await checkout.open.click();

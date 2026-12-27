@@ -341,7 +341,11 @@ const VOUCHER_PAID_WORDS: Record<
   Locale,
   { paid: (amount: string) => string; mine: string; gift: string }
 > = {
-  pl: { paid: (a) => `Bon na ${a} opłacony.`, mine: 'Można korzystać!', gift: 'Można podarować!' },
+  pl: {
+    paid: (a) => `Karta podarunkowa na ${a} opłacona.`,
+    mine: 'Można korzystać!',
+    gift: 'Można podarować!',
+  },
   en: {
     paid: (a) => `The ${a} voucher is paid.`,
     mine: 'Ready to spend!',

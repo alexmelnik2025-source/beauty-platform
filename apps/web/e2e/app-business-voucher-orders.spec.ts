@@ -190,7 +190,20 @@ for (const width of [320, 390])
       await expectAuditTextFits(page.getByRole('heading', { name: /czekają na zapłatę/ }));
       await expectAuditTextFits(take);
       await expectAuditTextFits(page.getByText('№ 4821 · dziś, 12:40 · dla siebie'));
-      await expectAuditTextFits(page.getByText(w.sellInApp, { exact: true }));
+      const label = page.getByText(w.sellInApp, { exact: true });
+      await expectAuditTextFits(label);
+      const brokenWords = await label.evaluate((el) => {
+        const node = el.firstChild!;
+        const range = document.createRange();
+        return [...node.textContent!.matchAll(/\S+/g)]
+          .filter((word) => {
+            range.setStart(node, word.index);
+            range.setEnd(node, word.index + word[0].length);
+            return range.getClientRects().length > 1;
+          })
+          .map((word) => word[0]);
+      });
+      expect(brokenWords).toEqual([]);
       const side = () =>
         page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(await side()).toBe(0);

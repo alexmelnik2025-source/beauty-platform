@@ -1,4 +1,5 @@
 import { KeyboardSafe } from './KeyboardSafe';
+import { wrapText } from './screens/profile/text';
 import {
   Children,
   createContext,
@@ -228,9 +229,13 @@ export function FieldInput({ error, style, ...props }: TextInputProps & { error?
   );
 }
 
-export function Heading({ children }: { children: ReactNode }) {
+export function Heading({ children, centered }: { children: ReactNode; centered?: boolean }) {
   return (
-    <Text role="heading" aria-level={1} style={styles.heading}>
+    <Text
+      role="heading"
+      aria-level={1}
+      style={[styles.heading, centered && { maxWidth: '100%', textAlign: 'center' }]}
+    >
       {children}
     </Text>
   );
@@ -351,7 +356,7 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   heading: { fontSize: 26, fontWeight: '700', color: colors.ink },
-  error: { color: colors.danger, fontSize: 15 },
+  error: { ...wrapText, color: colors.danger, fontSize: 15 },
   card: {
     backgroundColor: colors.card,
     borderRadius: 14,

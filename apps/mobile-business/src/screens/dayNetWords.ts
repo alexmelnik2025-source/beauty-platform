@@ -98,7 +98,7 @@ export const dayNetWords = {
     seller: 'sprzedaż: {name}',
     other: 'Inaczej',
     tips: 'Napiwki {amount}: w całości dla specjalistów, poza przychodem',
-    vouchers: 'Sprzedane bony {amount}: poza przychodem',
+    vouchers: 'Sprzedane karty podarunkowe {amount}: poza przychodem',
     delivery: 'Dostawa {amount}: poza przychodem',
     vatMissing: 'jeszcze nieodjęty',
     setUp: 'Ustaw',

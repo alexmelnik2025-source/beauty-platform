@@ -281,7 +281,8 @@ for (const width of [320, 390]) {
         await expect(page.getByText(/🔒 Bonusy/).locator('..')).toContainText(/20,00\s*zł/);
         await expect(page.getByRole('textbox', { name: /Bonusy/ })).toHaveCount(0);
         await expect(page.getByText(/🔒 Bonusy/)).toBeVisible();
-        for (const name of ['Gotówka', 'Karta', 'BLIK', 'Bon']) await fits(button(name), width);
+        for (const name of ['Gotówka', 'Karta', 'BLIK', 'Karta podarunkowa'])
+          await fits(button(name), width);
         await button('Karta').click();
         await page.getByLabel('Napiwek', { exact: true }).fill('10');
         await expect(button(/Rozlicz · 110,00/)).toBeDisabled();

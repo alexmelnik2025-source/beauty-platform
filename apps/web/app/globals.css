@@ -629,6 +629,14 @@ fieldset.field > legend {
   overflow-wrap: anywhere;
 }
 
+/* "podarunkowymi" is wider than a button on a narrow screen with large text. */
+.voucher-words :is(h2, .row > .btn, .form > .btn, .row > .link-btn),
+.voucher-words > .link-btn,
+.voucher-check > .btn {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 /* Task 651: a page's explanation opened with "?" under the title (".page" comes later in this file). */
 .page.page-help {
   padding-bottom: 8px;

@@ -4,7 +4,15 @@ import { OfflineError, screenRead } from '../network';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import {
+  BackHandler,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewInstance,
+  type TextStyle,
+} from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -1321,7 +1329,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     color: colors.ink,
   },
-  subheading: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 8 },
+  subheading: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.ink,
+    marginTop: 8,
+    // The space at a line break must not hang outside the box in a browser.
+    ...(Platform.OS === 'web' && ({ whiteSpace: 'normal' } as TextStyle)),
+  },
   code: { fontSize: 16, fontWeight: '700', color: colors.ink, letterSpacing: 1 },
   text: { color: colors.ink, fontSize: 15 },
   muted: { color: colors.muted, fontSize: 14 },

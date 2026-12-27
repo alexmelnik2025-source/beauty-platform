@@ -146,15 +146,15 @@ test.describe('the wallet', () => {
     await expect(mine).toContainText(/z 300\s*zł · .*27\.12\.2027/);
     await expect(mine.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '67');
     await expect(mine).not.toContainText('ABCD');
-    await mine.getByRole('button', { name: 'Pokaż kod bonu, końcówka 2X9K' }).click();
+    await mine.getByRole('button', { name: 'Pokaż kod karty podarunkowej, końcówka 2X9K' }).click();
     await expect(mine.getByText('ABCD 2X9K', { exact: true })).toBeVisible();
     await mine.getByRole('button', { name: w.hideCode }).click();
     await expect(mine).not.toContainText('ABCD');
     const rows = mine.getByRole('listitem');
     await expect(rows).toHaveCount(3);
     await expect(rows.nth(0)).toContainText(/26\.12\.2026 · Strzyżenie−60\s*zł/);
-    await expect(rows.nth(1)).toContainText(/10\.12\.2026 · Płatność bonem−40\s*zł/);
-    await expect(rows.nth(2)).toContainText(/01\.12\.2026 · Bon kupiony300\s*zł/);
+    await expect(rows.nth(1)).toContainText(/10\.12\.2026 · Płatność kartą podarunkową−40\s*zł/);
+    await expect(rows.nth(2)).toContainText(/01\.12\.2026 · Karta podarunkowa kupiona300\s*zł/);
 
     for (const [end, status] of [
       ['2222', t.voucherCheck.statusUsed],

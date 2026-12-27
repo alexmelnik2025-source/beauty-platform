@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
+import {
+  BackHandler,
+  Platform,
+  StyleSheet,
+  Switch,
+  Text,
+  useWindowDimensions,
+  View,
+  type TextStyle,
+} from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -200,7 +209,7 @@ function AmountField(props: {
   );
 }
 
-/** The owner's switch "Sprzedawaj w aplikacji" and the amounts the client sees. */
+/** The owner's switch "Sprzedawaj karty podarunkowe w aplikacji" and the amounts the client sees. */
 export function VoucherSelling(props: {
   api: BusinessApi;
   t: Dictionary;
@@ -210,6 +219,7 @@ export function VoucherSelling(props: {
 }) {
   const { api, t, w, salon } = props;
   const { orgId, locationId, currency } = salon;
+  const { fontScale } = useWindowDimensions();
   const [settings, setSettings] = useState<GiftVoucherSettings | null>(null);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
@@ -265,7 +275,9 @@ export function VoucherSelling(props: {
   return (
     <Card>
       <View style={[styles.switchRow, styles.wrap]}>
-        <Text style={[styles.bold, styles.switchLabel]}>{w.sellInApp}</Text>
+        <Text style={[styles.bold, styles.switchLabel, { flexBasis: 120 * fontScale }]}>
+          {w.sellInApp}
+        </Text>
         <View style={[styles.switchRow, styles.switch]}>
           <Button
             kind="link"
@@ -394,6 +406,13 @@ const styles = StyleSheet.create({
   switch: { marginLeft: 'auto' },
   wrap: { flexWrap: 'wrap' },
   // On a narrow phone the switch goes under the words, which then fit in the largest text.
-  switchLabel: { flexGrow: 1, flexShrink: 1, flexBasis: 120, minWidth: 0 },
+  switchLabel: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 'auto',
+    maxWidth: '100%',
+    // The space at a line break must not hang outside the box in a browser.
+    ...(Platform.OS === 'web' && ({ whiteSpace: 'normal' } as TextStyle)),
+  },
   shrink: { flexShrink: 1, minWidth: 0 },
 });

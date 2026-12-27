@@ -70,7 +70,7 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
       'Happy hours',
       'Prowizja',
       'Produkty',
-      'Zapłacono bonem',
+      'Zapłacono kartą podarunkową',
     ],
     method: {
       cash: 'gotówka',

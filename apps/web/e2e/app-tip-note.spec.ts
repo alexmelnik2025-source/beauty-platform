@@ -220,10 +220,14 @@ for (const locale of LOCALES)
                 range.selectNodeContents(el);
                 const box = el.parentElement!.getBoundingClientRect();
                 const text = range.getBoundingClientRect();
-                return [
-                  range.getClientRects().length,
-                  text.left >= box.left && text.right <= box.right,
-                ];
+                // A name of two words may take two lines, but no word is broken.
+                const node = el.firstChild!;
+                const lines = [...node.textContent!.matchAll(/\S+/g)].map((word) => {
+                  range.setStart(node, word.index);
+                  range.setEnd(node, word.index + word[0].length);
+                  return range.getClientRects().length;
+                });
+                return [Math.max(...lines), text.left >= box.left && text.right <= box.right];
               }),
             name,
           ).toEqual([1, true]);

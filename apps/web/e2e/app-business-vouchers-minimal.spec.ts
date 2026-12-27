@@ -77,7 +77,7 @@ for (const width of [320, 390]) {
       await expectAuditTextFits(
         page
           .getByRole('status')
-          .filter({ hasText: /Zapłacono bonem 15,00\s*zł. Zostało 35,00\s*zł/ }),
+          .filter({ hasText: /Zapłacono kartą podarunkową 15,00\s*zł. Zostało 35,00\s*zł/ }),
       );
       await expect(sale).toHaveAttribute('aria-expanded', 'false');
 
@@ -90,7 +90,7 @@ for (const width of [320, 390]) {
       await expect(sale).toHaveAttribute('aria-expanded', 'true');
       await field(v.amount).fill('75');
       await button(v.sell).click();
-      await expectAuditTextFits(page.getByText(/Bon sprzedany.*EFGH5678/));
+      await expectAuditTextFits(page.getByText(/Karta podarunkowa sprzedana.*EFGH5678/));
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     });
   });

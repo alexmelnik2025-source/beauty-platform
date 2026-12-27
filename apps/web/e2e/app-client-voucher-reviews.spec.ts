@@ -183,17 +183,21 @@ test('client app checks voucher balance and browses salon reviews in Polish at 3
     await expect(reviews.getByRole('status')).toHaveCount(0);
     finishLoading();
 
-    await phone.getByRole('button', { name: 'Mam bon podarunkowy', exact: true }).click();
-    const code = phone.getByLabel('Kod bonu');
+    await phone.getByRole('button', { name: 'Mam kartę podarunkową', exact: true }).click();
+    const code = phone.getByLabel('Kod karty podarunkowej');
     const check = phone.getByRole('button', { name: 'Sprawdź', exact: true });
     await expect(check).toBeDisabled();
     await code.fill('ZZZZ-ZZZZ');
     await check.click();
-    const error = phone.getByText('Ten salon nie ma bonu z takim kodem. Sprawdź litery i cyfry.');
+    const error = phone.getByText(
+      'Ten salon nie ma karty podarunkowej z takim kodem. Sprawdź litery i cyfry.',
+    );
     await expect(error).toBeVisible();
     await expect(code).toHaveAttribute('aria-invalid', 'true');
 
-    await expect(code).toHaveAccessibleDescription(/Ten salon nie ma bonu z takim kodem/);
+    await expect(code).toHaveAccessibleDescription(
+      /Ten salon nie ma karty podarunkowej z takim kodem/,
+    );
 
     // The user corrects the code before an earlier lookup returns.
     const slowVoucher = '**/gift-vouchers/SLOW-CODE';
@@ -211,7 +215,7 @@ test('client app checks voucher balance and browses salon reviews in Polish at 3
     await check.click();
     const balance = phone.getByRole('status').filter({ hasText: 'Zostało' });
     await expect(balance).toContainText(/Zostało\s*150\s*zł\s*z 200\s*zł/);
-    await expect(balance.getByText('Ważny', { exact: true })).toBeVisible();
+    await expect(balance.getByText('Ważna', { exact: true })).toBeVisible();
     await expect(balance.getByText(/^do \d/)).toBeVisible();
     const oldLookup = phone.waitForResponse(slowVoucher);
     await lookup.continue();
