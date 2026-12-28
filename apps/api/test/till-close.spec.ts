@@ -137,6 +137,59 @@ describe('till close (task 232)', () => {
     });
   });
 
+  it.each(['first count', 'recount'])(
+    'accepts only one concurrent %s from two managers',
+    async (scenario) => {
+      const managers: SignedInUser[] = [];
+      for (const name of ['Marek', 'Ewa']) {
+        const manager = await signUp(ctx, `${name.toLowerCase()}@example.com`, name);
+        await ctx.prisma.membership.create({
+          data: {
+            userId: manager.userId,
+            organizationId: orgId,
+            role: 'manager',
+            locations: { create: [{ locationId }] },
+          },
+        });
+        managers.push(manager);
+      }
+      if (scenario === 'recount') await close({ date: DAY, countedCashGrosze: 100 }).expect(200);
+      const seen = (await till().expect(200)).body.close;
+      const expectedClosedAt = seen?.closedAt ?? null;
+      const counts = [
+        { countedCashGrosze: 1200, note: 'Marek' },
+        { countedCashGrosze: 1500, note: 'Ewa' },
+      ];
+      const results = await Promise.all(
+        managers.map((manager, i) =>
+          close({ date: DAY, expectedClosedAt, ...counts[i] }, manager.auth),
+        ),
+      );
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      expectError(results.find((r) => r.status === 409)!.body, 'VERSION_CONFLICT');
+      const winner = results.findIndex((r) => r.status === 200);
+      const saved = results[winner]!.body.close;
+      expect(saved).toMatchObject(counts[winner]!);
+      expect(saved.closedAt).not.toBe(expectedClosedAt);
+      expect(await ctx.prisma.tillClose.findMany({ where: { locationId } })).toMatchObject([
+        {
+          ...counts[winner],
+          date: new Date(DAY),
+          closedByUserId: managers[winner]!.userId,
+          closedAt: new Date(saved.closedAt),
+        },
+      ]);
+    },
+  );
+
+  it('rejects malformed timestamps and stale versions for an open till', async () => {
+    const input = { date: DAY, countedCashGrosze: 100 };
+    await close({ ...input, expectedClosedAt: 'bad' }).expect(400);
+    const stale = await close({ ...input, expectedClosedAt: at(22) }).expect(409);
+    expectError(stale.body, 'VERSION_CONFLICT');
+    expect(await ctx.prisma.tillClose.count({ where: { locationId } })).toBe(0);
+  });
+
   it('refuses a day that has not started and wrong amounts', async () => {
     const tomorrow = addDays(DAY, 3);
     expectError(
@@ -177,6 +230,13 @@ describe('till close (task 232)', () => {
 
     const stranger = await signUp(ctx, 'stranger@example.com');
     const other = await createOrgWithLocation(ctx, stranger, 'Other');
+    await ctx
+      .http()
+      .put(`/v1/organizations/${other.orgId}/locations/${locationId}/reports/till-close`)
+      .set(stranger.auth)
+      .send({ date: DAY, countedCashGrosze: 1, expectedClosedAt: null })
+      .expect(404);
+    expect((await till().expect(200)).body.close).toEqual(res.body.close);
     await ctx
       .http()
       .put(`/v1/organizations/${other.orgId}/locations/${locationId}/reports/till-close`)
@@ -273,6 +333,23 @@ describe('till close (task 232)', () => {
 describe('cash put into or taken out of the till (task 236)', () => {
   const move = (body: Record<string, unknown>, auth = owner.auth) =>
     ctx.http().post(`${base}/reports/till-movements`).set(auth).send(body);
+
+  it("includes movements posted after reading yesterday's close in the salon time zone", async () => {
+    await close({ date: DAY, countedCashGrosze: 0, expectedClosedAt: null }).expect(200);
+    const seen = (await till().expect(200)).body.close;
+    await move({ date: DAY, kind: 'in', amountGrosze: 1500, note: 'Reszta' }).expect(201);
+    await move({ date: DAY, kind: 'out', amountGrosze: 200, note: 'Poczta' }).expect(201);
+    const result = await close({
+      date: DAY,
+      countedCashGrosze: 1300,
+      expectedClosedAt: seen.closedAt,
+    }).expect(200);
+    expect(result.body).toMatchObject({
+      date: DAY,
+      close: { expectedCashGrosze: 1300, differenceGrosze: 0 },
+    });
+    expect((await till(addDays(DAY, 1)).expect(200)).body.close).toBeNull();
+  });
 
   it.each(['in', 'out'])('records a retried %s movement once, even in parallel', async (kind) => {
     const body = { date: DAY, kind, amountGrosze: 2501, note: 'Reszta' };

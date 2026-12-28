@@ -145,11 +145,14 @@ for (const width of [320, 390]) {
             await expect(field(page)).toHaveAttribute('aria-invalid', 'true');
             await expect(field(page)).toHaveAccessibleDescription('! ' + reason);
             // Under the field, not at the top of the screen.
-            const [input, message] = await Promise.all([
-              field(page).boundingBox(),
-              alert.boundingBox(),
-            ]);
-            expect(message!.y).toBeGreaterThanOrEqual(input!.y + input!.height - 1);
+            // Both measured in one step: the page may still be scrolling to the message.
+            const input = await field(page).elementHandle();
+            const gap = await alert.evaluate(
+              (message, el) =>
+                message.getBoundingClientRect().top - el!.getBoundingClientRect().bottom,
+              input,
+            );
+            expect(gap).toBeGreaterThanOrEqual(-1);
             await expectAuditTextFits(alert);
             await expect(page.getByTestId('friend-code-price')).toHaveCount(0);
             await expect(footer(page)).toContainText(money('80'));

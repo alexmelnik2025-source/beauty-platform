@@ -12,10 +12,21 @@ export async function readMyWaitlist(
   salon: SalonChoice,
   signal: AbortSignal,
 ): Promise<MyWaitlist> {
-  const list = await api.myWaitlist(salon.orgId, salon.locationId, signal);
-  if (!Array.isArray(list?.items)) throw new ApiError(200, 'Missing waiting clients');
-  if (!signal.aborted) cache.set(salon, list);
-  return list;
+  // The screen always refreshes. Detach the previous read so a late reply cannot
+  // replace the new badge, even if the latest request fails.
+  cache.clear(salon);
+  return cache.read(
+    salon,
+    async () => {
+      const list = await api.myWaitlist(salon.orgId, salon.locationId, signal);
+      if (!Array.isArray(list?.items) || list.items.some((item) => !item?.id)) {
+        throw new ApiError(200, 'Missing waiting clients');
+      }
+      return list;
+    },
+    undefined,
+    signal,
+  );
 }
 
 /** How many clients wait; 0 until it is known. The menu works without it. */
