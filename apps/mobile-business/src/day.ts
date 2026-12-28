@@ -78,15 +78,19 @@ export function shortDay(
   locale: DayLocale,
   now: Date | number = Date.now(),
 ): string {
-  const year = (at: Date | number) =>
-    new Intl.DateTimeFormat('en', { timeZone, year: 'numeric' }).format(at);
-  const at = new Date(iso);
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const at = Date.parse(iso);
+  const year = salonFormatter(timeZone, { year: 'numeric' });
+  if (!Number.isFinite(at) || !year) return '—';
+  const format = salonFormatter(
     timeZone,
-    day: 'numeric',
-    month: 'long',
-    ...(year(at) === year(now) ? {} : { year: 'numeric' }),
-  }).format(at);
+    {
+      day: 'numeric',
+      month: 'long',
+      ...(year.format(at) === year.format(now) ? {} : { year: 'numeric' }),
+    },
+    INTL_LOCALE[locale],
+  );
+  return format?.format(at) ?? '—';
 }
 
 /** A numeric date for the narrow calendar toolbar. */
@@ -101,7 +105,8 @@ export function calendarDate(date: string, locale: DayLocale): string {
 /** HH:MM of a moment in the salon's time zone. */
 export function timeIn(iso: string, timeZone: string): string {
   const format = salonFormatter(timeZone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  return format?.format(new Date(iso)) ?? '—';
+  const at = Date.parse(iso);
+  return format && Number.isFinite(at) ? format.format(at) : '—';
 }
 
 export type DayVisit = {
@@ -131,21 +136,36 @@ export function visitsOfDay(calendar: Calendar, date: string): DayVisit[] {
     hourCycle: 'h23',
   });
   const zone = salonFormatter(calendar.location.timezone, { timeZoneName: 'shortOffset' });
-  const offset = (instant: Date) =>
-    zone?.formatToParts(instant).find((p) => p.type === 'timeZoneName')?.value;
-  return calendar.appointments
+  const offset = (instant: number) =>
+    Number.isFinite(instant)
+      ? zone?.formatToParts(instant).find((p) => p.type === 'timeZoneName')?.value
+      : undefined;
+  // The same local start can occur twice even when neither visit spans the rollback.
+  const firstOffset = new Map<string, string>();
+  const repeated = new Set<string>();
+  const visits = calendar.appointments
     .filter((a) => a.date === date && !['held', 'expired', 'cancelled'].includes(a.status))
-    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
     .map((a) => {
-      const end = new Date(a.end);
-      const endTime = clock?.format(end) ?? '—';
-      const startZone = offset(new Date(a.start));
+      const start = Date.parse(a.start);
+      const startZone = offset(start);
+      if (startZone) {
+        const first = firstOffset.get(a.time);
+        if (!first) firstOffset.set(a.time, startZone);
+        else if (first !== startZone) repeated.add(a.time);
+      }
+      return { a, start: Number.isFinite(start) ? start : Infinity, startZone };
+    });
+  return visits
+    .sort((a, b) => a.start - b.start)
+    .map(({ a, startZone }) => {
+      const end = Date.parse(a.end);
+      const endTime = clock && Number.isFinite(end) ? clock.format(end) : '—';
       const endZone = offset(end);
-      const changesOffset = startZone !== endZone;
+      const showOffset = startZone && endZone && (startZone !== endZone || repeated.has(a.time));
       return {
         id: a.id,
-        start: changesOffset ? `${a.time} ${startZone}` : a.time,
-        end: changesOffset ? `${endTime} ${endZone}` : endTime,
+        start: showOffset ? `${a.time} ${startZone}` : a.time,
+        end: showOffset ? `${endTime} ${endZone}` : endTime,
         status: a.status,
         service: a.service.name,
         staff: a.staff?.displayName ?? '—',
