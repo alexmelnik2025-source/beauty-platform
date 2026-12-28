@@ -38,12 +38,14 @@ export const tokenStore: TokenStore =
           value ? SecureStore.setItemAsync(KEY, value) : SecureStore.deleteItemAsync(KEY),
       };
 
+let languageWrite = Promise.resolve();
 const LANGUAGES_KEY = 'beauty.catalog.languages';
 
 /** Task 192: the languages chosen in the catalogue last time, kept on this device. */
 export const catalogLanguagesStore = {
   async get(): Promise<string[]> {
     try {
+      if (Platform.OS !== 'web') await languageWrite;
       const raw =
         Platform.OS === 'web'
           ? (globalThis.localStorage?.getItem(LANGUAGES_KEY) ?? null)
@@ -58,7 +60,13 @@ export const catalogLanguagesStore = {
     try {
       const value = JSON.stringify(codes);
       if (Platform.OS === 'web') globalThis.localStorage?.setItem(LANGUAGES_KEY, value);
-      else await SecureStore.setItemAsync(LANGUAGES_KEY, value);
+      else {
+        // Rapid changes must reach native storage in selection order, even after a failure.
+        languageWrite = languageWrite
+          .then(() => SecureStore.setItemAsync(LANGUAGES_KEY, value))
+          .catch(() => {});
+        await languageWrite;
+      }
     } catch {
       // Private mode or no storage: the choice is just not remembered.
     }
@@ -132,6 +140,8 @@ export type SavedMerge = {
 export type SavedOrder = { personId: string; key: string; version: string; locale: Locale };
 
 function savedRequest<T extends { personId: string }>(key: string) {
+  // A failed write must shadow stale storage until the next successful save or clear.
+  let fallback: string | null | undefined;
   let pending: Promise<unknown> = Promise.resolve();
   // Writes keep their order: a slow save must not overtake the removal that follows it.
   const next = <R>(work: () => Promise<R>, otherwise: R) => {
@@ -144,9 +154,11 @@ function savedRequest<T extends { personId: string }>(key: string) {
     get: (personId: string) =>
       next<T | undefined>(async () => {
         const raw =
-          Platform.OS === 'web'
-            ? globalThis.localStorage?.getItem(key)
-            : await SecureStore.getItemAsync(key);
+          fallback !== undefined
+            ? fallback
+            : Platform.OS === 'web'
+              ? globalThis.localStorage?.getItem(key)
+              : await SecureStore.getItemAsync(key);
         const saved = JSON.parse(raw ?? 'null') as T | null;
         return saved?.personId === personId ? saved : undefined;
       }, undefined),
@@ -154,11 +166,15 @@ function savedRequest<T extends { personId: string }>(key: string) {
     set: (value: T | null) =>
       next(async () => {
         const text = value && JSON.stringify(value);
+        fallback = text;
         if (Platform.OS === 'web') {
-          if (text) globalThis.localStorage?.setItem(key, text);
-          else globalThis.localStorage?.removeItem(key);
+          const storage = globalThis.localStorage;
+          if (!storage) return;
+          if (text) storage.setItem(key, text);
+          else storage.removeItem(key);
         } else if (text) await SecureStore.setItemAsync(key, text);
         else await SecureStore.deleteItemAsync(key);
+        fallback = undefined;
       }, undefined),
   };
 }
