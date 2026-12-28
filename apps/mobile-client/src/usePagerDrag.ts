@@ -43,12 +43,14 @@ export function usePagerDrag(
     return -g.step * Math.min(width.current, Math.max(0, (g.x - e.nativeEvent.pageX) * g.step));
   }
   function cancel() {
+    if (!drag.current) return;
     drag.current = null;
     translate?.(0, !reduced);
   }
   return {
     onLayout: (e: LayoutChangeEvent) => {
       width.current = e.nativeEvent.layout.width;
+      if (width.current <= 0) cancel();
     },
     onStartShouldSetResponderCapture(e: GestureResponderEvent) {
       drag.current =
@@ -76,6 +78,10 @@ export function usePagerDrag(
         return false;
       }
       return true;
+    },
+    // After capture, additional touches go directly to the responder.
+    onResponderStart(e: GestureResponderEvent) {
+      if (e.nativeEvent.touches.length !== 1) cancel();
     },
     onResponderMove(e: GestureResponderEvent) {
       if (e.nativeEvent.touches.length !== 1) return cancel();
