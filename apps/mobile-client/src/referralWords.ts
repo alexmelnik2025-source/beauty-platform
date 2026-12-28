@@ -6,6 +6,10 @@ export const referralWords = {
     title: 'Poleć znajomego',
     terms:
       'Znajomy dostanie −{percent} na pierwszą wizytę.\nTy — {amount} w bonusach po tej wizycie.',
+    termsWithoutPercent:
+      'Znajomy dostanie rabat na pierwszą wizytę.\nTy — {amount} w bonusach po tej wizycie.',
+    shareWithoutPercent:
+      '{salon}: z moim kodem {code} dostaniesz rabat na pierwszą wizytę. Umów się online: {url}',
     yourCode: 'Twój kod',
     share: 'Udostępnij',
     copy: 'Kopiuj',
@@ -24,6 +28,10 @@ export const referralWords = {
     title: 'Refer a friend',
     terms:
       'Your friend gets −{percent} on the first visit.\nYou get {amount} in bonuses after that visit.',
+    termsWithoutPercent:
+      'Your friend gets a discount on the first visit.\nYou get {amount} in bonuses after that visit.',
+    shareWithoutPercent:
+      '{salon}: use my code {code} for a discount on your first visit. Book online: {url}',
     yourCode: 'Your code',
     share: 'Share',
     copy: 'Copy',
@@ -41,6 +49,10 @@ export const referralWords = {
   uk: {
     title: 'Приведи друга',
     terms: 'Друг отримає −{percent} на перший візит.\nВи — {amount} бонусами після цього візиту.',
+    termsWithoutPercent:
+      'Друг отримає знижку на перший візит.\nВи — {amount} бонусами після цього візиту.',
+    shareWithoutPercent:
+      '{salon}: з моїм кодом {code} ви отримаєте знижку на перший візит. Запис онлайн: {url}',
     yourCode: 'Ваш код',
     share: 'Поділитися',
     copy: 'Копіювати',
@@ -58,6 +70,10 @@ export const referralWords = {
   ru: {
     title: 'Приведи друга',
     terms: 'Друг получит −{percent} на первый визит.\nВы — {amount} бонусами после этого визита.',
+    termsWithoutPercent:
+      'Друг получит скидку на первый визит.\nВы — {amount} бонусами после этого визита.',
+    shareWithoutPercent:
+      '{salon}: с моим кодом {code} вы получите скидку на первый визит. Запись онлайн: {url}',
     yourCode: 'Ваш код',
     share: 'Поделиться',
     copy: 'Копировать',
@@ -76,6 +92,10 @@ export const referralWords = {
     title: 'Arkadaşını getir',
     terms:
       'Arkadaşınız ilk ziyarette −{percent} indirim alır.\nSiz bu ziyaretten sonra {amount} bonus kazanırsınız.',
+    termsWithoutPercent:
+      'Arkadaşınız ilk ziyarette indirim alır.\nSiz bu ziyaretten sonra {amount} bonus kazanırsınız.',
+    shareWithoutPercent:
+      '{salon}: {code} kodumla ilk ziyaretinizde indirim alırsınız. Online randevu: {url}',
     yourCode: 'Kodunuz',
     share: 'Paylaş',
     copy: 'Kopyala',
@@ -94,6 +114,10 @@ export const referralWords = {
     title: 'Sill një mik',
     terms:
       'Miku juaj merr −{percent} në vizitën e parë.\nJu merrni {amount} bonus pas kësaj vizite.',
+    termsWithoutPercent:
+      'Miku juaj merr zbritje në vizitën e parë.\nJu merrni {amount} bonus pas kësaj vizite.',
+    shareWithoutPercent:
+      '{salon}: me kodin tim {code} merrni zbritje në vizitën e parë. Rezervoni online: {url}',
     yourCode: 'Kodi juaj',
     share: 'Ndaj',
     copy: 'Kopjo',
