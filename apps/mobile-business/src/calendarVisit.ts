@@ -1,3 +1,4 @@
+import { hasVisibleText, isDrink } from './wishes';
 import { colors } from './colors';
 import type { Calendar } from './api';
 import type { Dictionary } from './i18n';
@@ -27,13 +28,21 @@ export function calendarVisit(visit: Appointment, t: Dictionary, now = Date.now(
     : waiting
       ? colors.waitingBorder
       : colors.visitInk;
-  const drink =
-    visit.wishes?.drinkName || (visit.wishes?.drink && t.visit.drink[visit.wishes.drink]);
-  const products = visit.reservedProducts?.map((product) => product.name).join(', ');
+  const { drink, drinkName } = visit.wishes ?? {};
+  const products = Array.isArray(visit.reservedProducts)
+    ? visit.reservedProducts
+        .map((product) => product?.name)
+        .filter(hasVisibleText)
+        .join(', ')
+    : '';
   const hint = waiting
     ? t.day.newVisitHint
     : products
       ? t.day.reserveHint + ': ' + products
-      : drink;
+      : hasVisibleText(drinkName)
+        ? drinkName
+        : isDrink(drink)
+          ? t.visit.drink[drink]
+          : undefined;
   return { current, hint, style: { backgroundColor, borderLeftColor, borderLeftWidth: 3 } };
 }

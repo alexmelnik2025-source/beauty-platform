@@ -9,6 +9,14 @@ export const DRINK_ICON = { coffee: '☕', tea: '🍵', water: '💧', none: '�
 export const OFFERED_DRINKS = ['coffee', 'tea', 'water'] as const;
 export type OfferedDrink = (typeof OFFERED_DRINKS)[number];
 
+export function hasVisibleText(value: unknown): value is string {
+  return typeof value === 'string' && /[^\s\p{Default_Ignorable_Code_Point}]/u.test(value);
+}
+
+export function isDrink(value: unknown): value is keyof typeof DRINK_ICON {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(DRINK_ICON, value);
+}
+
 /**
  * Task 80: the client's wishes in the visit card, one line each — "🤫 Woli ciszę",
  * "☕ Kawa", "✍️ <note>". Nothing answered → no lines. No React Native here (tested in Vitest).
@@ -20,15 +28,11 @@ export function wishLines(wishes: Wishes | null | undefined, v: Dictionary['visi
   if (typeof mood === 'string' && Object.prototype.hasOwnProperty.call(MOOD_ICON, mood)) {
     lines.push(`${MOOD_ICON[mood]} ${v.mood[mood]}`);
   }
-  if (
-    !wishes.drinkName &&
-    typeof drink === 'string' &&
-    Object.prototype.hasOwnProperty.call(DRINK_ICON, drink)
-  ) {
+  if (!hasVisibleText(wishes.drinkName) && isDrink(drink)) {
     lines.push(`${DRINK_ICON[drink]} ${v.drink[drink]}`);
   }
   // Pasted formatting marks alone should not create an empty note in the visit card.
-  if (typeof note === 'string' && /[^\s\p{Default_Ignorable_Code_Point}]/u.test(note)) {
+  if (hasVisibleText(note)) {
     lines.push(`✍️ ${note}`);
   }
   return lines;
