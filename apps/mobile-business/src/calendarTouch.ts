@@ -5,13 +5,14 @@ import { salonNow } from './openNow';
 
 export type Span = { start: number; end: number };
 export type CalendarSelection = Span & { date: string; staffId: string; step: number };
-export type CalendarAction = 'block' | 'absence' | 'visit';
+export type CalendarAction = 'block' | 'visit';
 export type GridItem = Span & {
   id: string;
   title: string;
   kind: 'visit' | 'block' | 'busy';
   visit?: Calendar['appointments'][number];
   block?: TimeBlock;
+  off?: NonNullable<Calendar['timeOff']>[number];
   whole: boolean;
 };
 
@@ -94,6 +95,25 @@ export function placeSlot(gaps: Span[], start: number, step: number): Span | nul
   const length = Math.min(SLOT_MINUTES, best.end - best.start);
   const from = Math.max(best.start, Math.min(best.end - length, at));
   return { start: from, end: from + length };
+}
+/**
+ * The new block while a finger holds it: its lower edge is at the finger, so the hand does not
+ * cover the block and its time (owner, 28.12.2026). Free ranges are chosen as in `placeSlot`.
+ */
+export function slotAbove(gaps: Span[], finger: number, step: number): Span | null {
+  const at = Math.round(finger / step) * step;
+  let best: Span | null = null;
+  let nearest = Infinity;
+  for (const gap of gaps) {
+    const distance = Math.max(gap.start + step - at, at - gap.end, 0);
+    if (distance >= nearest) continue;
+    nearest = distance;
+    best = gap;
+  }
+  if (!best) return null;
+  const length = Math.min(SLOT_MINUTES, best.end - best.start);
+  const end = Math.max(best.start + length, Math.min(best.end, at));
+  return { start: end - length, end };
 }
 export function shiftStart(span: Span, start: number): Span {
   const duration = span.end - span.start;
@@ -225,9 +245,30 @@ export function gridItems(
   }
   for (const off of calendar.timeOff ?? []) {
     if (off.staffId === staffId)
-      add(off.start, off.end, { id: off.id, title: absenceLabel, kind: 'busy' });
+      add(off.start, off.end, { id: off.id, title: absenceLabel, kind: 'busy', off });
   }
   return items;
+}
+
+/** An absence or a block that starts or ends at midnight: "all day", or one of several days. */
+const toMidnight = (item: Pick<GridItem, 'visit' | 'kind'> & Span) =>
+  item.kind !== 'visit' && !item.visit && (item.start === 0 || item.end === 1440);
+
+/**
+ * The hours a day shows: work, visits and shorter blocks, in whole hours. A day off must not
+ * stretch the calendar to 00:00–24:00 (owner, 28.12.2026). When only such a day off is left, a
+ * usual working day is shown. Null when there is nothing at all.
+ */
+export function gridHours(
+  columns: { shifts: Span[]; items: (Pick<GridItem, 'visit' | 'kind'> & Span)[] }[],
+): { begin: number; finish: number } | null {
+  const items = columns.flatMap((c) => c.items);
+  const spans = [...columns.flatMap((c) => c.shifts), ...items.filter((item) => !toMidnight(item))];
+  if (!spans.length) return items.length ? { begin: 9 * 60, finish: 18 * 60 } : null;
+  return {
+    begin: Math.floor(Math.min(...spans.map((s) => s.start)) / 60) * 60,
+    finish: Math.ceil(Math.max(...spans.map((s) => s.end)) / 60) * 60,
+  };
 }
 
 export type Lane = { index: number; count: number };

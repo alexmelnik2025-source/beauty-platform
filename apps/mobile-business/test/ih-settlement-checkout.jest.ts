@@ -108,10 +108,11 @@ const salon = {
   currency: 'PLN',
 } as const;
 const api = new BusinessApi('', { get: async () => null, set: async () => {} });
-const common = { api, salon, t, locale: 'pl' } as const;
+const common = { api, salon, t, locale: 'pl', timeZone: 'Europe/Warsaw' } as const;
 const money = (grosze: number) => formatPrice(grosze, 'PLN', 'pl');
 let root: { render(node: ReactNode): void; unmount(): void };
 beforeEach(() => {
+  jest.spyOn(api, 'shopOrders').mockResolvedValue({ currency: 'PLN', openCount: 0, orders: [] });
   Object.assign(globalThis, {
     window: { HTMLIFrameElement: class {} },
     IS_REACT_ACT_ENVIRONMENT: true,
