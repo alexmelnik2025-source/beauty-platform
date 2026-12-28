@@ -19,9 +19,9 @@ const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 function validEntry(client: WaitingClient): boolean {
   if (!client || !isScheduleDate(client.date)) return false;
   const { windowFrom, windowTo } = client;
-  // Only an explicit pair of nulls means the client accepts the whole day.
+  // All-day entries may omit both bounds. Never widen a one-sided window.
   return (
-    (windowFrom === null && windowTo === null) ||
+    (windowFrom == null && windowTo == null) ||
     (typeof windowFrom === 'string' &&
       typeof windowTo === 'string' &&
       clockTime.test(windowFrom) &&

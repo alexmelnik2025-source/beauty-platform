@@ -165,3 +165,9 @@ it('accepts a window ending at midnight and a valid empty schedule', async () =>
   expect(text.mock.calls.map(([p]) => p.children)).toContain(t.mySpace.noTimes);
   expect(find(t.retry)).toBeUndefined();
 });
+
+it('still offers all-day booking when both window fields are omitted', async () => {
+  await mount({ ...client, windowFrom: undefined, windowTo: undefined });
+  await press(t.mySpace.pick);
+  expect(find('02:30 (GMT+1)')).toBeDefined();
+});
