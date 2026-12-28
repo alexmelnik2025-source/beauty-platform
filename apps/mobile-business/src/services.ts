@@ -23,12 +23,15 @@ export interface ServiceGroup {
   services: Service[];
 }
 
+// A missing position must not make two known positions compare as equal.
+const position = (order: number) => (Number.isFinite(order) ? order : Number.MAX_SAFE_INTEGER);
+
 /** The salon's order; equal ones keep the server's (older first), as on the booking page. */
-const byOrder = (a: Service, b: Service) => a.sortOrder - b.sortOrder;
+const byOrder = (a: Service, b: Service) => position(a.sortOrder) - position(b.sortOrder);
 
 /** Categories in the salon's order (as the server sorts them: place, then name). */
 export const byCategoryOrder = (a: ServiceCategoryList[number], b: ServiceCategoryList[number]) =>
-  a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'pl');
+  position(a.sortOrder) - position(b.sortOrder) || a.name.localeCompare(b.name, 'pl');
 
 /** Categories in the salon's order; empty categories are left out. */
 export function priceList(services: ServiceList, categories: ServiceCategoryList): ServiceGroup[] {
@@ -113,14 +116,18 @@ export function bookingProblem(service: Service): 'hidden' | 'nobody' | null {
 
 /** "1 h 20 min", "45 min", "2 h" — units from the dictionary. */
 export function durationText(minutes: number, units: { h: string; min: string }): string {
+  if (!Number.isFinite(minutes)) return '';
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   if (h === 0) return `${m} ${units.min}`;
   return m === 0 ? `${h} ${units.h}` : `${h} ${units.h} ${m} ${units.min}`;
 }
 
+const durationInput = (minutes: number) => (Number.isFinite(minutes) ? String(minutes) : '');
+
 /** 9050 → "90,50", 9000 → "90" — for the price field. */
 export function priceInput(hundredths: number): string {
+  if (!Number.isFinite(hundredths)) return '';
   const whole = Math.floor(hundredths / 100);
   const cents = hundredths % 100;
   return cents === 0 ? String(whole) : `${whole},${String(cents).padStart(2, '0')}`;
@@ -234,7 +241,7 @@ export function copyForm(source: Service, template: string): CopyForm {
   return {
     name: copyName(template, source.name),
     price: priceInput(source.priceGrosze),
-    duration: String(source.durationMinutes),
+    duration: durationInput(source.durationMinutes),
     active: source.active,
     categoryId: source.categoryId,
   };
@@ -271,6 +278,18 @@ export function serviceCopy(
   };
 }
 
+// An absent rate is neither a zero price nor an override to delete on save.
+function serviceRates(rates: StaffPrices, serviceId: string) {
+  return {
+    prices: (rates.prices ?? []).filter(
+      (p) => p.serviceId === serviceId && Number.isFinite(p.priceGrosze),
+    ),
+    durations: (rates.durations ?? []).filter(
+      (d) => d.serviceId === serviceId && Number.isFinite(d.durationMinutes),
+    ),
+  };
+}
+
 /**
  * Task 310: the specialists' own prices and durations of the source, for the copy — only of
  * the specialists who perform the copy (as the cabinet's "Duplikuj", task 251).
@@ -284,12 +303,13 @@ export function copiedRates(
   durations: { staffId: string; durationMinutes: number }[];
 } {
   const performs = new Set(staffIds);
+  const { prices, durations } = serviceRates(rates, sourceId);
   return {
-    prices: rates.prices
-      .filter((p) => p.serviceId === sourceId && performs.has(p.staffId))
+    prices: prices
+      .filter((p) => performs.has(p.staffId))
       .map((p) => ({ staffId: p.staffId, priceGrosze: p.priceGrosze })),
-    durations: rates.durations
-      .filter((d) => d.serviceId === sourceId && performs.has(d.staffId))
+    durations: durations
+      .filter((d) => performs.has(d.staffId))
       .map((d) => ({ staffId: d.staffId, durationMinutes: d.durationMinutes })),
   };
 }
@@ -352,7 +372,7 @@ export function editServiceForm(
     buffer: String(service.bufferMinutes),
     wishPhotos: service.wishPhotos,
     price: priceInput(service.priceGrosze),
-    duration: String(service.durationMinutes),
+    duration: durationInput(service.durationMinutes),
     active: service.active,
     categoryId: service.categoryId,
     staffIds: service.staffIds,
@@ -426,11 +446,9 @@ export function ratesForm(
     form[staffId] = found;
     return found;
   };
-  for (const p of rates.prices)
-    if (p.serviceId === serviceId) row(p.staffId).price = priceInput(p.priceGrosze);
-  for (const d of rates.durations) {
-    if (d.serviceId === serviceId) row(d.staffId).duration = String(d.durationMinutes);
-  }
+  const { prices, durations } = serviceRates(rates, serviceId);
+  for (const p of prices) row(p.staffId).price = priceInput(p.priceGrosze);
+  for (const d of durations) row(d.staffId).duration = String(d.durationMinutes);
   for (const [staffId, fields] of Object.entries(overrides ?? {}))
     Object.assign(row(staffId), fields);
   return form;
@@ -474,8 +492,7 @@ export function ratesChange(
         durations.push({ staffId, durationMinutes: duration });
     }
   }
-  const nowPrices = rates.prices.filter((p) => p.serviceId === service.id);
-  const nowDurations = rates.durations.filter((d) => d.serviceId === service.id);
+  const { prices: nowPrices, durations: nowDurations } = serviceRates(rates, service.id);
   return {
     ok: true,
     prices: sameRows(prices, nowPrices, (r) => r.priceGrosze) ? null : prices,
