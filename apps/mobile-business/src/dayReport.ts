@@ -84,16 +84,42 @@ export function olderReport(day: DayMoneyData, net: DayNet | null, currency: str
 
 type Salon = { orgId: string; locationId: string; role: string; currency: string };
 
+function validPayments(payments: DayReport['payments']) {
+  return Array.isArray(payments) && payments.every((p) => Number.isSafeInteger(p?.amountGrosze));
+}
+
+function validPart(part: Pick<ReportPart, 'revenueGrosze' | 'payments'>) {
+  return Number.isSafeInteger(part?.revenueGrosze) && validPayments(part.payments);
+}
+
+// Keep incomplete responses on the screen's retry path, without turning missing money into zero.
+function checkedReport(report: DayReport, date: string): DayReport {
+  if (
+    report?.date !== date ||
+    !validPart(report) ||
+    !Array.isArray(report.staff) ||
+    !report.staff.every((person) => typeof person?.name === 'string') ||
+    (report.sale != null && !validPart(report.sale)) ||
+    (report.net != null &&
+      (report.net.date !== date ||
+        !validPart(report.net) ||
+        !Number.isSafeInteger(report.net.netGrosze)))
+  )
+    throw new ApiError(502, 'Invalid day report');
+  return report.clients === undefined ? { ...report, clients: null } : report;
+}
+
 export async function readDayReport(
   api: BusinessApi,
   salon: Salon,
   date: string,
 ): Promise<DayReport> {
   try {
-    return await api['authed']<FullReport>(
+    const report = await api['authed']<FullReport>(
       'GET',
       `/v1/organizations/${encodeURIComponent(salon.orgId)}/locations/${encodeURIComponent(salon.locationId)}/reports/day-report?date=${encodeURIComponent(date)}`,
     );
+    return checkedReport(report, date);
   } catch (e) {
     if (!(e instanceof ApiError && (e.status === 404 || e.status === 501))) throw e;
     // Nobody but the owner may ask for VAT, purchase costs and the net.
@@ -101,6 +127,6 @@ export async function readDayReport(
       readDayMoney(api, salon, date),
       salon.role === 'owner' ? readDayNet(api, salon, date) : null,
     ]);
-    return olderReport(day, net, salon.currency);
+    return checkedReport(olderReport(day, net, salon.currency), day.date);
   }
 }
