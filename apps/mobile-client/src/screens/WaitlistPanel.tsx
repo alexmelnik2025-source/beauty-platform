@@ -281,6 +281,14 @@ export function WaitlistPanel(props: {
           }),
         );
         if (submitting.current !== request) return;
+        // An ambiguous response needs the same read-before-retry as a lost response.
+        if (
+          (result.alreadyWaiting !== undefined && typeof result.alreadyWaiting !== 'boolean') ||
+          (result.date !== undefined && result.date !== date) ||
+          (result.status !== undefined && result.status !== 'waiting')
+        ) {
+          throw new TypeError('Invalid waitlist confirmation');
+        }
         writing = false;
         if (result.alreadyWaiting) pendingReads.current.set(date, { windowKey, confirmed: true });
         else pendingReads.current.delete(date);

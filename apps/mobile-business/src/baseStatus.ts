@@ -17,9 +17,31 @@ export type BaseCardState =
   /** Working: products, the last renewal and the button. */
   | { kind: 'on' };
 
-/** Reject an empty response before it enters the salon cache. */
+function validCount(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+/** Reject incomplete connection data before it enters the salon cache. */
 export function checkedBaseStatus(status: BaseIntegration): BaseIntegration {
   if (typeof status?.connected !== 'boolean') throw new Error('Missing Base connection status');
+  if (!status.connected) return status;
+  if (typeof status.tokenReadable !== 'boolean') throw new Error('Missing Base token status');
+  if (
+    !status.tokenReadable ||
+    status.lastErrorCode === 'BASE_RECONNECT' ||
+    status.inventoryId === null
+  )
+    return status;
+  if (
+    typeof status.inventoryId !== 'string' ||
+    !status.inventoryId.trim() ||
+    !validCount(status.importedProducts)
+  )
+    throw new Error('Invalid Base catalogue status');
+  // Older catalogue responses omit the interval. Use the same default as the API.
+  if (status.syncEveryMinutes === undefined) return { ...status, syncEveryMinutes: 60 };
+  if (!Number.isSafeInteger(status.syncEveryMinutes) || status.syncEveryMinutes <= 0)
+    throw new Error('Invalid Base sync interval');
   return status;
 }
 
@@ -32,11 +54,15 @@ export function baseCardState(status: BaseIntegration): BaseCardState {
   return { kind: 'on' };
 }
 
+// Date.parse also accepts non-ISO inputs such as "0" as dates in the distant past.
+function timestamp(iso: string | null): number {
+  return typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(iso) ? Date.parse(iso) : NaN;
+}
+
 /** Time elapsed since a saved timestamp, or an empty string if the date is unavailable. */
 export function agoText(iso: string | null, t: Dictionary, now = new Date()): string {
   const s = t.shop.base;
-  if (typeof iso !== 'string') return '';
-  const elapsed = now.getTime() - Date.parse(iso);
+  const elapsed = now.getTime() - timestamp(iso);
   if (!Number.isFinite(elapsed)) return '';
   const minutes = Math.max(0, Math.floor(elapsed / 60_000));
   if (minutes < 1) return s.justNow;
@@ -52,7 +78,9 @@ const SKIPPED_SOME = 'OTHER_MARKET';
 
 /** The run did not go through at all (one that only skipped some products did). */
 export function runFailed(run: BaseSyncRun): boolean {
-  return !!run.errorCode && run.errorCode !== SKIPPED_SOME;
+  if (!run) return true;
+  if (run.errorCode && run.errorCode !== SKIPPED_SOME) return true;
+  return !validCount(run.checked) || !validCount(run.changed) || !validCount(run.missing);
 }
 
 /** A failed import or renewal in the salon's words; unknown codes get the general sentence. */
@@ -75,8 +103,8 @@ export function baseErrorText(code: string, t: Dictionary): string {
 
 /** The next scheduled stock/price update is due for this catalogue. */
 export function isSyncOverdue(status: BaseIntegration, now = new Date()): boolean {
-  const sync = Date.parse(status.lastSyncAt ?? '');
-  const last = Number.isFinite(sync) ? sync : Date.parse(status.lastImportAt ?? '');
+  const sync = timestamp(status.lastSyncAt);
+  const last = Number.isFinite(sync) ? sync : timestamp(status.lastImportAt);
   return (
     status.importedProducts > 0 &&
     status.syncEveryMinutes > 0 &&
@@ -87,7 +115,7 @@ export function isSyncOverdue(status: BaseIntegration, now = new Date()): boolea
 /** The line under the products: when it was renewed last, or that it failed. */
 export function lastSyncLine(status: BaseIntegration, t: Dictionary, now = new Date()): string {
   const s = t.shop.base;
-  const when = agoText(status.lastSyncAt ?? status.lastImportAt, t, now);
+  const when = agoText(status.lastSyncAt, t, now);
   if (status.lastErrorCode) {
     const why = baseErrorText(status.lastErrorCode, t);
     if (when && status.lastErrorCode === SKIPPED_SOME)
@@ -102,7 +130,10 @@ export function lastSyncLine(status: BaseIntegration, t: Dictionary, now = new D
  * Why some products were skipped is said by the card's own warning (`lastSyncLine`). */
 export function runResultText(run: BaseSyncRun, t: Dictionary): string {
   const s = t.shop.base;
-  if (run.errorCode && runFailed(run)) return baseErrorText(run.errorCode, t);
+  if (runFailed(run))
+    return run?.errorCode && run.errorCode !== SKIPPED_SOME
+      ? baseErrorText(run.errorCode, t)
+      : s.errors.other;
   const parts = [
     fill(s.checked, { n: String(run.checked) }),
     fill(s.changed, { n: String(run.changed) }),

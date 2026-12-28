@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { Dictionary } from './i18n';
 import type { BusinessNetwork } from './network';
 import { Pressable, colors } from './ui';
@@ -14,7 +14,11 @@ export function OfflineBanner({
   const retry = notice.retry;
   return (
     <View style={styles.card} testID="offline-banner">
-      <Text role="alert" style={styles.title}>
+      <Text
+        role="alert"
+        accessibilityLiveRegion={Platform.OS === 'android' ? 'polite' : undefined}
+        style={styles.title}
+      >
         {t.offline.title}
       </Text>
       {__DEV__ && <Text style={styles.hint}>{t.offline.hint}</Text>}

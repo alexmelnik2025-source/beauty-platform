@@ -25,6 +25,27 @@ const holdLists = recentReads<VisitPhotoList>();
 const visitLists = recentReads<VisitPhotoList>();
 const PHOTO_TIMEOUT_MS = 30_000;
 
+// Check successful responses before caching a list or advancing the upload queue.
+function checkedPhoto(photo: VisitPhoto) {
+  if (
+    typeof photo?.id !== 'string' ||
+    !photo.id.trim() ||
+    typeof photo.url !== 'string' ||
+    !photo.url.trim()
+  ) {
+    throw new TypeError('Incomplete wish photo');
+  }
+  return photo;
+}
+
+function photoList(request: Promise<VisitPhotoList>) {
+  return photoRequest(request).then((list) => {
+    if (!Array.isArray(list?.items)) throw new TypeError('Incomplete wish photo list');
+    list.items.forEach(checkedPhoto);
+    return list;
+  });
+}
+
 function photoListFailure(error: unknown, t: Dictionary, retry: () => void): FormFailure {
   // A failed list read is safe to repeat even after an internal server error.
   if (error instanceof ApiError && error.status === 500)
@@ -108,7 +129,7 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
   useEffect(() => {
     let live = true;
     holdLists
-      .read(api, holdKey, () => photoRequest(api.holdPhotos(holdRef.current)))
+      .read(api, holdKey, () => photoList(api.holdPhotos(holdRef.current)))
       .then(
         ({ items }) => {
           if (!live) return;
@@ -178,7 +199,7 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
     let postStarted = reconcile;
     try {
       if (reconcile) {
-        const { items } = await photoRequest(api.holdPhotos(hold));
+        const { items } = await photoList(api.holdPhotos(hold));
         if (signal.aborted) return;
         setPhotos(items);
         // A lost response may have hidden a successful upload of the first pending photo.
@@ -196,7 +217,9 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
         if (signal.aborted) return;
         const type = wishUploadType(asset, blob);
         postStarted = true;
-        const saved = await photoRequest(uploader.addHoldPhoto(hold, blob, type), abort);
+        const saved = checkedPhoto(
+          await photoRequest(uploader.addHoldPhoto(hold, blob, type), abort),
+        );
         if (signal.aborted) return;
         pending = pending.slice(1);
         knownIds.push(saved.id);
@@ -223,7 +246,7 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
     setFailure(null);
     try {
       if (reconcile) {
-        const current = await photoRequest(api.holdPhotos(hold));
+        const current = await photoList(api.holdPhotos(hold));
         if (signal.aborted) return;
         setPhotos(current.items);
         if (!current.items.some((photo) => photo.id === id)) return;
@@ -400,7 +423,7 @@ function VisitPhotoCard(props: VisitPhotoProps) {
   useEffect(() => {
     let live = true;
     visitLists
-      .read(api, visit.id, () => photoRequest(api.visitPhotos(visit.id)))
+      .read(api, visit.id, () => photoList(api.visitPhotos(visit.id)))
       .then(
         (photos) => live && setList(photos),
         (error: unknown) => {
@@ -422,7 +445,7 @@ function VisitPhotoCard(props: VisitPhotoProps) {
     setFailure(null);
     try {
       if (reconcile) {
-        const current = await photoRequest(api.visitPhotos(visit.id));
+        const current = await photoList(api.visitPhotos(visit.id));
         if (signal.aborted) return;
         setList(current);
         if (!current.items.some((photo) => photo.id === id)) return;

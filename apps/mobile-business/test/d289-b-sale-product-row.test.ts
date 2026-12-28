@@ -127,3 +127,14 @@ it('shows the full name, price and free stock and disables unavailable products'
     expect(row).toContain('aria-disabled="true"');
   }
 });
+
+it.each([null, { photoId: {} }])(
+  'retries a malformed catalogue card on reopening (case %#)',
+  async (card) => {
+    const { catalogCard, mount } = picker();
+    catalogCard.mockResolvedValueOnce(card);
+    expect((await mount())()).toBeUndefined();
+    expect((await mount())()?.source.uri).toBe('/v1/public/photos/old');
+    expect(catalogCard).toHaveBeenCalledTimes(2);
+  },
+);

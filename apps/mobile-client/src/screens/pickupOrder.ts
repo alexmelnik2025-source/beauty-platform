@@ -2,6 +2,7 @@ import type { components, paths } from '@beauty/api-client';
 import type { StockItem } from './market/catalog';
 import { ApiError, type ShippingOrder } from '../api';
 import { API_URL } from '../config';
+import { parseInstant } from '../format';
 import { tokenStore } from '../storage';
 
 export type Schedule = components['schemas']['PickupSchedule'];
@@ -41,8 +42,46 @@ async function request<T>(path: string, init: RequestInit) {
   return (await response.json()) as T;
 }
 
-export function pickupSchedule(slug: string, signal: AbortSignal) {
-  return request<Schedule>(pickupPath(slug, 'public'), { signal });
+function validSchedule(schedule: Schedule) {
+  if (typeof schedule?.timezone !== 'string' || !Array.isArray(schedule.days)) return false;
+  let clock: Intl.DateTimeFormat;
+  try {
+    clock = new Intl.DateTimeFormat('en-GB', {
+      timeZone: schedule.timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+  } catch (error) {
+    if (error instanceof RangeError) return false;
+    throw error;
+  }
+
+  // The picker shows local labels but submits the instant. Both must refer to the same slot.
+  return schedule.days.every(
+    (day) =>
+      Array.isArray(day?.slots) &&
+      day.slots.every((slot) => {
+        const instant = parseInstant(slot?.pickupAt);
+        if (!Number.isFinite(instant)) return false;
+        const parts = Object.fromEntries(
+          clock.formatToParts(instant).map((p) => [p.type, p.value]),
+        );
+        return (
+          day.date === `${parts.year}-${parts.month}-${parts.day}` &&
+          slot.time === `${parts.hour}:${parts.minute}`
+        );
+      }),
+  );
+}
+
+export async function pickupSchedule(slug: string, signal: AbortSignal) {
+  const schedule = await request<Schedule>(pickupPath(slug, 'public'), { signal });
+  if (!validSchedule(schedule)) throw new ApiError(502, 'Invalid pickup schedule');
+  return schedule;
 }
 
 export async function orderPickup(
@@ -137,5 +176,10 @@ export async function refreshGuest(order: Ticket, signal: AbortSignal) {
     'public/shop/orders/' + encodeURIComponent(order.statusToken),
     { signal },
   );
-  return { ...order, status: latest.status, pickupAt: latest.pickupAt };
+  return {
+    ...order,
+    status: latest.status,
+    pickupAt: latest.pickupAt ?? order.pickupAt,
+    pickupTimezone: latest.pickupTimezone ?? order.pickupTimezone,
+  };
 }
