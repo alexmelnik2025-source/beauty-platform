@@ -30,6 +30,11 @@ export function salonStep(value: number | undefined) {
 export function overlaps(a: Span, b: Span) {
   return a.start < b.end && b.start < a.end;
 }
+/** Cleanup can extend a visit, but a missing or invalid value must never shorten it. */
+export function occupiedUntil(visit: Calendar['appointments'][number]) {
+  return Date.parse(visit.blockedUntil) > Date.parse(visit.end) ? visit.blockedUntil : visit.end;
+}
+
 /**
  * Check the destination interval including the cleanup time following the visit. As on the server,
  * a block may already lie over the visit: only the time that the change adds must be free of
@@ -43,7 +48,7 @@ export function visitConflicts(
   staffId = visit.staff?.id,
 ) {
   const end = Date.parse(newEnd);
-  const buffer = Math.max(0, Date.parse(visit.blockedUntil ?? visit.end) - Date.parse(visit.end));
+  const buffer = Date.parse(occupiedUntil(visit)) - Date.parse(visit.end);
   const occupied = { start: Date.parse(newStart), end: end + buffer };
   const conflicts = (start: string, until: string, taken = occupied) =>
     overlaps(taken, { start: Date.parse(start), end: Date.parse(until) });
@@ -62,7 +67,7 @@ export function visitConflicts(
         other.id !== visit.id &&
         other.staff?.id === staffId &&
         !['cancelled', 'expired'].includes(other.status) &&
-        conflicts(other.start, other.blockedUntil ?? other.end),
+        conflicts(other.start, occupiedUntil(other)),
     ) ||
     calendar.blocks?.some(
       (block) =>
@@ -223,12 +228,13 @@ export function gridItems(
     if (visit.staff?.id !== staffId || ['cancelled', 'expired'].includes(visit.status)) continue;
     add(visit.start, visit.end, {
       id: visit.id,
-      title: visit.service.name,
+      title: visit.service?.name ?? '',
       kind: visit.status === 'held' ? 'busy' : 'visit',
       visit,
     });
-    if (Date.parse(visit.blockedUntil) > Date.parse(visit.end))
-      add(visit.end, visit.blockedUntil, {
+    const until = occupiedUntil(visit);
+    if (until !== visit.end)
+      add(visit.end, until, {
         id: visit.id + BUFFER,
         title: blockLabel,
         kind: 'busy',
