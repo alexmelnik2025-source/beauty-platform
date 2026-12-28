@@ -70,7 +70,10 @@ export function dialForTimeZone(timeZone: string): string {
  * "050 123 45 67" in Ukraine → "+380501234567" (the national 0 is dropped); "+…" is kept.
  */
 export function normalizePhone(value: string, dial = '48'): string {
-  const compact = value.replace(/[\s()\u2010\u2011-]/g, '');
+  // UK contacts often show the domestic trunk prefix as optional after +44.
+  const compact = value
+    .replace(/^\s*((?:\+|00)44)\s*\(0\)/, '$1')
+    .replace(/[\s()\u2010\u2011-]/g, '');
   // An international calling code cannot start with zero.
   if (/^(?:\+|00)0/.test(compact)) return '';
   if (compact.startsWith('+')) return compact;

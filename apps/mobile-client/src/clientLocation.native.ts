@@ -5,6 +5,7 @@ import {
   requestForegroundPermissionsAsync,
 } from 'expo-location';
 import { locate, type Place } from './location';
+import { withNetworkTimeout } from './withNetworkTimeout';
 
 const provider = {
   getCurrentPosition(ok: (position: { coords: Place }) => void, fail: (error: unknown) => void) {
@@ -12,11 +13,20 @@ const provider = {
   },
 };
 
+let prompt: ReturnType<typeof requestForegroundPermissionsAsync> | undefined;
+
+function requestOnce() {
+  prompt ??= withNetworkTimeout(requestForegroundPermissionsAsync()).finally(() => {
+    prompt = undefined;
+  });
+  return prompt;
+}
+
 export async function clientLocation(requestPermission: boolean) {
   try {
     const permission = requestPermission
-      ? await requestForegroundPermissionsAsync()
-      : await getForegroundPermissionsAsync();
+      ? await requestOnce()
+      : await withNetworkTimeout(getForegroundPermissionsAsync());
     return permission.granted ? locate(provider) : null;
   } catch {
     return null;
