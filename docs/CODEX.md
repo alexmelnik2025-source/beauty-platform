@@ -2685,6 +2685,42 @@
    - O — салон: `screens/ShopSettingsScreen.tsx` (настройки магазина; `BaseStatusCard.tsx` и `baseStatus.ts` не менять); ветка `codex/p311o-shop-settings`.
    - P — салон: `day.ts` (дни и время: полночь, перевод часов, часовой пояс салона); ветка `codex/p311p-day-logic`.
 
+312. **Пакет 28.12 12:20 — места не простаивают (пометка «ЗАТОР 2», п. 5; `docs/codex-zagruzka.md` п. 3). GPT-6.3 Astra, среда beauty-platform.** Задач владельца, которые можно начать, нет: все E и C запущены, проверены или у Claude; C30 ждёт вливания E011 (1168), E055 (1190), E056 (1191). Все 16 чатов пакета 311 открыли PR, в работе 0 — свободно 120 мест. Потоки — по одному файлу экрана, которого нет в открытых PR (64 PR, 217 файлов), в пакетах 308–311 и в «Не трогать» `docs/2026-12-26-poisk-oshibok-3.md`. Общие правила — как в пакетах 306, 307, 309 и 311 (настоящие ошибки: 320 px, шрифт 200 %, подписи для VoiceOver/TalkBack, касание 44×44, пустые и неполные ответы сервера, обрыв сети и повтор, двойное нажатие, полночь и часовой пояс салона, формы слов 0, 1, 2, 5, 11–14, 22 на pl, en, uk, ru; на каждую ошибку сначала падающий тест, потом починка; нет доказанной ошибки — PR не открывать, в чате перечислить проверенное; новых функций не добавлять, вид, порядок экранов и смысл старых вызовов не менять; менять только свой файл и новые тесты `apps/<приложение>/test/p312<буква>-*.test.ts(x)`; словари — только новые ключи, сразу на всех языках; запусков вне песочницы не просить; `docs/CODEX.md` в PR не менять). Уровень всех — «Среднее». Вливает загрузчик, кроме D (деньги) — черновик, вливает Claude. Пути салона — от `apps/mobile-business/src/`, клиента — от `apps/mobile-client/src/`.
+   - A — клиент: `screens/SalonScreen.tsx` (страница салона); ветка `codex/p312a-salon-screen`.
+   - B — салон: `screens/ClientsScreen.tsx` (список клиентов); ветка `codex/p312b-clients-screen`.
+   - C — салон: `screens/ShopOrdersScreen.tsx` (заказы магазина); ветка `codex/p312c-shop-orders`.
+   - D — клиент: `screens/voucher/BuyVoucher.tsx` (покупка сертификата; деньги — черновик, вливает Claude); ветка `codex/p312d-buy-voucher`.
+   - E — салон: `screens/NotificationsScreen.tsx` (уведомления); ветка `codex/p312e-notifications`.
+   - F — салон: `screens/OrderSheet.tsx` (карточка заказа); ветка `codex/p312f-order-sheet`.
+   - G — клиент: `screens/visitChanges.tsx` (изменения визита); ветка `codex/p312g-visit-changes`.
+   - H — клиент: `screens/BookingProductsCard.tsx` (товары к визиту); ветка `codex/p312h-booking-products-card`.
+   - I — салон: `screens/DeliveryCard.tsx` (доставка); ветка `codex/p312i-delivery-card`.
+   - J — салон: `screens/StocktakeCard.tsx` (пересчёт склада); ветка `codex/p312j-stocktake-card`.
+   - K — салон: `screens/CalendarHeader.tsx` (шапка календаря); ветка `codex/p312k-calendar-header`.
+   - L — клиент: `ReviewCard.tsx` (карточка отзыва); ветка `codex/p312l-review-card`.
+   - M — салон: `screens/ReferralScreen.tsx` (приглашения); ветка `codex/p312m-referral-screen`.
+   - N — салон: `screens/SellerProfileCard.tsx` (профиль продавца); ветка `codex/p312n-seller-profile`.
+   - O — салон: `screens/WeekScreen.tsx` (неделя); ветка `codex/p312o-week-screen`.
+   - P — клиент: `SalonMap.tsx`, `map.ts` (карта салонов); ветка `codex/p312p-salon-map`.
+   - Q — салон: `screens/MyWaitlistScreen.tsx` (лист ожидания мастера); ветка `codex/p312q-my-waitlist`.
+   - R — салон: `screens/ShippingSettingsCard.tsx` (настройки доставки); ветка `codex/p312r-shipping-settings`.
+   - S — салон: `screens/StaffAlertSettingsSection.tsx` (уведомления сотрудникам); ветка `codex/p312s-staff-alerts`.
+   - T — салон: `screens/ProfileScreen.tsx` (профиль); ветка `codex/p312t-profile-screen`.
+   - U — салон: `screens/ShippingOrderRow.tsx` (строка заказа с доставкой); ветка `codex/p312u-shipping-order-row`.
+   - V — клиент: `screens/home/LocationPill.tsx` (выбор места на главной); ветка `codex/p312v-location-pill`.
+   - W — салон: `screens/ShopPolicyRows.tsx` (правила магазина); ветка `codex/p312w-shop-policy`.
+   - X — салон: `screens/WeekStrip.tsx` (полоса недели); ветка `codex/p312x-week-strip`.
+   - Y — салон: `screens/AnalysisScreen.tsx` (анализ); ветка `codex/p312y-analysis-screen`.
+   - Z — салон: `screens/OpenVisitsScreen.tsx` (открытые визиты; `Visit*.tsx` не менять); ветка `codex/p312z-open-visits`.
+   - AA — клиент: `screens/UsedProductsCard.tsx` (использованные товары); ветка `codex/p312aa-used-products`.
+   - AB — клиент: `SalonPhotos.tsx` (фото салона); ветка `codex/p312ab-salon-photos`.
+   - AC — салон: `screens/DrinkMenuEditor.tsx` (меню напитков); ветка `codex/p312ac-drink-menu`.
+   - AD — клиент: `screens/BirthdayRow.tsx` (день рождения в профиле); ветка `codex/p312ad-birthday-row`.
+   - AE — салон: `screens/MonthlyGoalSection.tsx` (цель месяца); ветка `codex/p312ae-monthly-goal`.
+   - AF — клиент: `screens/FavoritesView.tsx` (избранное); ветка `codex/p312af-favorites`.
+   - AG — клиент: `screens/ReferralCard.tsx` (пригласить друга); ветка `codex/p312ag-referral-card`.
+   - AH — клиент: `screens/ShippingOrders.tsx` (заказы с доставкой); ветка `codex/p312ah-shipping-orders`.
+
 **Запуск 28.12 ~11:20 (Codex: загрузка, облако, Chrome доступен): влито 46 PR — 1193, 1194, 1195, 1197, 1199–1204, 1209, 1210, 1212, 1214, 1216–1220, 1222, 1223, 1226, 1229, 1230, 1232, 1235–1239, 1241, 1243, 1245, 1247–1250, 1252, 1253, 1256–1258, 1261, 1264, 1265, 1267 (пакеты 304, 306–310); только `apps/mobile-*`, их тесты и сценарии `apps/web/e2e`, `check`, `static-checks`, `e2e`, `build` зелёные, вливал по одному. Не влиты: конфликт — 1146 (303 E, все проверки зелёные); красный CI (младше 24 часов) — 1150, 1170, 1196, 1198, 1205, 1207, 1211, 1221, 1224, 1225, 1228, 1254, 1259. Черновики E, C и денежные/права потоки 306–310 (1112, 1115, 1116, 1118, 1125, 1145, 1148, 1168, 1172, 1179, 1190–1192, 1206, 1208, 1213, 1215, 1227, 1231, 1233, 1234, 1240, 1242, 1244, 1246, 1251, 1255, 1260, 1262, 1263, 1266, 1268, 1269) — ждут Claude. 1189 (`claude/…`, сервер и `pnpm-lock.yaml`) — не только docs, не вливал. Задач владельца, которые можно начать, нет (C30 ждёт вливания E011, E055, E056). Записан и ЗАПУЩЕН пакет 311 — 16 чатов A–P, GPT-6.3 Astra «Среднее», среда beauty-platform, файлы, освобождённые вливанием. Создание PR подтверждал «Разрешить один раз». PR: A — 1270, B — 1283, D — 1281, E — 1271, F — 1272, G — 1280, H — 1273, I — 1279, J — 1278, L — 1274, N — 1275, O — 1285, P — 1284; черновики, ждут Claude: C — 1282, K — 1276, M — 1277. Процент недельного лимита на странице не показан, лимит не исчерпан. В работе у Codex: 0 чатов без PR. Следующему запуску: вливать зелёные PR 309–311.**
 
 **Запуск 28.12 ~04:10 (Codex: загрузка, облако, Chrome доступен): влито 0 PR — готовых нет: у PR пакетов 306–309 проверки ещё в очереди CI (~90 открытых PR); красный e2e (младше 24 часов) — 1150, 1170, 1196, 1198, 1205, 1211, 1221, 1224, 1225, 1228, 1214 (browser-tests 5/6); конфликт — 1146 (303 E, все проверки зелёные). 1189 (`claude/…`, сервер и `pnpm-lock.yaml`) — не только docs, не вливал. Черновики E, C и денежные/права потоки 306–309 — ждут Claude. Задач владельца, которые можно начать, нет (C30 ждёт вливания E011, E055, E056). Записан и ЗАПУЩЕН пакет 310 — 5 чатов, GPT-6.3 Astra «Среднее», среда beauty-platform; свободных файлов почти не осталось, поэтому мало. Создание PR подтверждал «Разрешить один раз». Все 5 открыли PR: A — 1265, D — 1267; черновики, ждут Claude: E — 1266, B — 1268, C — 1269. Процент недельного лимита на странице не показан, лимит не исчерпан. В работе у Codex: 0 чатов без PR. Следующему запуску: вливать зелёные PR 306–310 по мере прохождения CI.**
