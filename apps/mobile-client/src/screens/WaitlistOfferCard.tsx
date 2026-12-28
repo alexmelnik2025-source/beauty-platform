@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Text, type TextInput, View } from 'react-native';
+import { Platform, Text, type TextInput, View } from 'react-native';
 import type { ClientApi, ClientWaitlistEntry, Locale } from '../api';
 import { errorText, isNetworkError } from '../errors';
-import { parseInstant } from '../format';
+import { formatDay, parseInstant } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors, ErrorText, FieldInput } from '../ui';
 import { answerOffer, minutesLeft, offerTitle } from '../waitlistOffer';
@@ -97,6 +97,12 @@ export function WaitlistOfferCard({
   }
   if (!left) return null;
   const retry = failure && isNetworkError(failure.cause) ? failure.action : undefined;
+  const confirmLabel = retry === 'confirm' ? t.retry + ': ' + words.confirm : words.confirm;
+  const declineLabel = retry === 'decline' ? t.retry + ': ' + words.decline : words.decline;
+  const actionLabel = (label: string) =>
+    Platform?.OS === 'web'
+      ? undefined
+      : `${label}: ${entry.salon.name}, ${formatDay(offer.date, locale)}, ${offer.time}`;
   return (
     <View style={{ gap: 8 }}>
       <Text style={{ fontWeight: '700' }}>{title}</Text>
@@ -133,13 +139,15 @@ export function WaitlistOfferCard({
       )}
       {failure ? <ErrorText>{errorText(failure.cause, t)}</ErrorText> : null}
       <Button
-        label={retry === 'confirm' ? t.retry + ': ' + words.confirm : words.confirm}
+        label={confirmLabel}
+        a11yLabel={actionLabel(confirmLabel)}
         disabled={busy || !left}
         onPress={() => void respond('confirm')}
       />
       <Button
         kind="secondary"
-        label={retry === 'decline' ? t.retry + ': ' + words.decline : words.decline}
+        label={declineLabel}
+        a11yLabel={actionLabel(declineLabel)}
         disabled={busy || !left}
         onPress={() => void respond('decline')}
       />

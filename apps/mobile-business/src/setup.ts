@@ -24,13 +24,13 @@ function isActiveService(service: ServiceList[number]): boolean {
 export function bookableStaff(services: ServiceList, staff: StaffList): StaffList {
   if (!Array.isArray(services) || !Array.isArray(staff)) return [];
   const active = new Set(services.filter(isActiveService).map((s) => s.id));
-  return staff.filter(
-    (s) =>
-      s?.active === true &&
-      hasText(s.id) &&
-      Array.isArray(s.serviceIds) &&
-      s.serviceIds.some((id) => active.has(id)),
-  );
+  const seen = new Set<string>();
+  return staff.filter((s) => {
+    if (s?.active !== true || !hasText(s.id) || seen.has(s.id)) return false;
+    if (!Array.isArray(s.serviceIds) || !s.serviceIds.some((id) => active.has(id))) return false;
+    seen.add(s.id);
+    return true;
+  });
 }
 
 function isClock(text: unknown): text is string {
@@ -67,8 +67,8 @@ export function setupState(input: {
     services: Array.isArray(input.services) && input.services.some(isActiveService),
     team: hasTeam,
     hours: hasTeam && input.hoursSet,
-    legal: hasText(input.location.bookingTerms) && hasText(input.location.privacyPolicy),
-    online: input.location.onlineBookingEnabled === true,
+    legal: hasText(input.location?.bookingTerms) && hasText(input.location?.privacyPolicy),
+    online: input.location?.onlineBookingEnabled === true,
   };
   return SETUP_STEPS.map((step) => ({ step, done: done[step] }));
 }

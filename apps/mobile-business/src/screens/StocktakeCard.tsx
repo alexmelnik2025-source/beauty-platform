@@ -245,7 +245,7 @@ export function StocktakeCard(props: {
         key={product.id}
         product={product}
         draft={draft}
-        busy={busy}
+        busy={busy || loadFailed}
         count={count}
         saveError={
           stale

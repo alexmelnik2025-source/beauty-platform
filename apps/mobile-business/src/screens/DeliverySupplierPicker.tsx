@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -34,6 +34,11 @@ export function DeliverySupplierPicker({
   onChange: (value: string) => void;
 }) {
   const [query, setQuery] = useState<string | null>(null);
+  const open = useRef(false);
+  function close() {
+    open.current = false;
+    setQuery(null);
+  }
   const label = t.products.supplier;
   const summary = label + ': ' + (value || t.products.supplierAll);
   return (
@@ -43,7 +48,10 @@ export function DeliverySupplierPicker({
         accessibilityLabel={summary}
         accessibilityState={{ expanded: query !== null, disabled }}
         disabled={disabled}
-        onPress={() => setQuery('')}
+        onPress={() => {
+          open.current = true;
+          setQuery('');
+        }}
         style={styles.trigger}
       >
         <Text style={styles.label}>{summary}</Text>
@@ -54,7 +62,7 @@ export function DeliverySupplierPicker({
           transparent
           animationType="slide"
           accessibilityLabel={label}
-          onRequestClose={() => setQuery(null)}
+          onRequestClose={close}
         >
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -65,7 +73,7 @@ export function DeliverySupplierPicker({
                 <Text role="heading" style={styles.title}>
                   {label}
                 </Text>
-                <Button kind="link" label={t.salon.choiceClose} onPress={() => setQuery(null)} />
+                <Button kind="link" label={t.salon.choiceClose} onPress={close} />
               </View>
               <TextInput
                 autoCorrect={false}
@@ -73,7 +81,9 @@ export function DeliverySupplierPicker({
                 placeholder={t.salon.choiceSearchPlaceholder}
                 placeholderTextColor={colors.placeholder}
                 value={query}
-                onChangeText={setQuery}
+                onChangeText={(text) => {
+                  if (open.current) setQuery(text);
+                }}
                 style={styles.input}
               />
               <FlatList
@@ -97,8 +107,9 @@ export function DeliverySupplierPicker({
                     disabled={disabled}
                     style={styles.option}
                     onPress={() => {
+                      if (!open.current || disabled) return;
+                      close();
                       onChange(item.value);
-                      setQuery(null);
                     }}
                   >
                     <Text style={styles.label}>

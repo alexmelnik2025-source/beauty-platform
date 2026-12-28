@@ -170,7 +170,7 @@ function OrderCard(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={fill(words.openOrder, { salon: order.salonName, amount })}
+      accessibilityLabel={`${fill(words.openOrder, { salon: order.salonName, amount })}, ${words.number} ${String(order.number).split('').join(' ')}`}
       onPress={() => props.onPress(order)}
     >
       <WaitingCard>

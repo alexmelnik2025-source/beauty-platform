@@ -158,3 +158,13 @@ for (const component of [SalonTierRow, VisitPointsHint]) {
     },
   );
 }
+
+it('hides an unnamed salon tier just like the badge', () => {
+  const card = {
+    bookingSlug: 'salon',
+    enabled: true,
+    tier: { current: { name: '  ' }, next: null },
+  };
+  vi.mocked(useState).mockReturnValueOnce([card, update]);
+  expect(SalonTierRow({ ...props, api: client(), slug: 'salon', onPress: vi.fn() })).toBeNull();
+});

@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, type ComponentRef, type RefObject } from 'react';
+import { memo, useCallback, useContext, useRef, type ComponentRef, type RefObject } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Locale, OpenVisits } from '../api';
 import { dateRange, dayTitle } from '../day';
@@ -6,8 +6,9 @@ import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { OfflineError } from '../network';
 import { pluralForm } from '../plural';
-import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
+import { BusinessNetworkContext, Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import { LoadingSkeleton } from './HistoryScreen';
+import { useInlineError } from './SalonDraft';
 import type { OpenVisitsState } from './useOpenVisits';
 
 type OpenVisit = OpenVisits['visits'][number];
@@ -48,10 +49,15 @@ export function OpenVisitsCard({
   );
 }
 
-/** The card could not be read or renewed; when offline, the banner offers the retry. */
+/** The card could not be read or renewed; keep retry available when navigation clears the banner. */
 export function OpenVisitsFailure({ state, t }: { state: OpenVisitsState; t: Dictionary }) {
-  if (!state.failure || state.failure instanceof OfflineError) return null;
-  const message = errorText(state.failure, t);
+  const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
+  if (!state.failure) return null;
+  const message =
+    state.failure instanceof OfflineError
+      ? inlineError(t.error.network)
+      : errorText(state.failure, t);
+  if (!message) return null;
   return (
     <>
       <ErrorText>
@@ -61,7 +67,7 @@ export function OpenVisitsFailure({ state, t }: { state: OpenVisitsState; t: Dic
         kind="secondary"
         label={t.retry}
         a11yLabel={`${t.retry}: ${t.notifications.openVisits.title}`}
-        onPress={() => void state.load()}
+        onPress={state.load}
       />
     </>
   );
@@ -150,7 +156,7 @@ export function OpenVisitsScreen({
                   <VisitRow
                     key={visit.appointmentId}
                     visit={visit}
-                    client={visit.customerName ?? t.day.walkIn}
+                    client={visit.customerName?.trim() || t.day.walkIn}
                     staff={showStaff ? visit.staffName : undefined}
                     divided={i > 0}
                     onVisit={openVisit}

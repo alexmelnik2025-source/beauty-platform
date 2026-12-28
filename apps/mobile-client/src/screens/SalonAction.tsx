@@ -1,5 +1,5 @@
 import { useLargeText } from './useLargeText';
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, Pressable } from '../ui';
 
@@ -19,6 +19,7 @@ export function SalonAction({
   onPress: () => void;
 }) {
   const large = useLargeText();
+  const hintId = useId();
   const lastShare = useRef(-Infinity);
   function press() {
     // A clipboard share can finish before the second tap arrives.
@@ -35,6 +36,7 @@ export function SalonAction({
       role="button"
       accessibilityLabel={label ?? title}
       accessibilityHint={hint}
+      aria-describedby={hintId}
       aria-expanded={expanded}
       onPress={press}
       style={[styles.row, icon !== 'bag' && styles.border]}
@@ -60,7 +62,9 @@ export function SalonAction({
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.title}>{title}</Text>
-        <Text style={styles.hint}>{hint}</Text>
+        <Text nativeID={hintId} style={styles.hint}>
+          {hint}
+        </Text>
       </View>
       <Text aria-hidden style={styles.chevron}>
         {expanded ? '⌄' : '›'}

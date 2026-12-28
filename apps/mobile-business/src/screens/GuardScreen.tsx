@@ -553,18 +553,19 @@ export function GuardScreen(props: {
                   </View>
                 </FormCard>
               ) : null}
-
-              <Text style={styles.section} role="heading">
-                {g.clients}
-              </Text>
             </>
           )}
+          {settings || marked ? (
+            <Text style={styles.section} role="heading">
+              {g.clients}
+            </Text>
+          ) : null}
         </View>
       }
       ListEmptyComponent={
-        settings && marked ? (
+        marked ? (
           <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
-            {settings.enabled ? g.none : g.offList}
+            {settings?.enabled === false ? g.offList : g.none}
           </Text>
         ) : undefined
       }

@@ -47,14 +47,21 @@ export function WaitingOrders(props: {
   w: OrderWords;
   onPay: (order: GiftVoucherOrder) => void;
 }) {
-  const { w } = props;
+  const { w, orders, count } = props;
+  const shown = orders.length === count ? String(count) : `${orders.length} / ${count}`;
+  const labels = new Map<string, number>();
+  const rows = orders.map((order) => {
+    const amount = voucherMoney(order.amountGrosze, props.currency, props.locale);
+    const label = `${w.take}: ${w.item}, ${order.clientName}, ${amount}`;
+    labels.set(label, (labels.get(label) ?? 0) + 1);
+    return { order, amount, label };
+  });
   return (
     <View style={styles.list}>
       <Text role="heading" aria-level={2} style={styles.subheading}>
-        {fill(w.waiting, { n: String(props.count) })}
+        {fill(w.waiting, { n: shown })}
       </Text>
-      {props.orders.map((order) => {
-        const amount = voucherMoney(order.amountGrosze, props.currency, props.locale);
+      {rows.map(({ order, amount, label }) => {
         return (
           <Card key={order.id}>
             <View style={styles.titleRow}>
@@ -66,7 +73,7 @@ export function WaitingOrders(props: {
             <View style={styles.take}>
               <Button
                 label={w.take}
-                a11yLabel={`${w.take}: ${w.item}, ${order.clientName}, ${amount}`}
+                a11yLabel={labels.get(label) === 1 ? label : `${label}, № ${order.number}`}
                 onPress={() => props.onPay(order)}
               />
             </View>
@@ -269,8 +276,13 @@ export function VoucherSelling(props: {
     ) : null;
 
   const change = (patch: Partial<SellingForm>) => {
-    setForm((current) => current && { ...current, ...patch });
-    setWrong(null);
+    if (!form) return;
+    const next = { ...form, ...patch };
+    setForm(next);
+    if (wrong && wrong in patch) setWrong(null);
+    // Lowering the minimum can also resolve a maximum below it.
+    else if (wrong === 'max' && 'min' in patch && !('wrong' in readSellingForm(next)))
+      setWrong(null);
   };
   return (
     <Card>

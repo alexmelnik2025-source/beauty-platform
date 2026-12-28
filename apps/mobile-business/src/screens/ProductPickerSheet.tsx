@@ -106,10 +106,9 @@ export function ProductPickerSheet({
     return products.filter((product) => {
       const card = cards[product.catalogProductId ?? ''];
       return (
-        product.name.toLocaleLowerCase().includes(needle) ||
-        product.barcode?.toLocaleLowerCase().includes(needle) ||
-        card?.brand?.toLocaleLowerCase().includes(needle) ||
-        card?.ean?.toLocaleLowerCase().includes(needle)
+        matchesProductSearch(product, needle) ||
+        (card &&
+          matchesProductSearch({ name: card.brand ?? '', barcode: card.ean ?? null }, needle))
       );
     });
   }, [products, needle, cards, selling]);
@@ -121,14 +120,16 @@ export function ProductPickerSheet({
   const showLabel = fontScale >= 1.5 || largeInput;
   const words = usedProductsWords[locale];
   const sell = saleProductsWords[locale];
-  const [soldOutCode, setSoldOutCode] = useState('');
-  const codeError = soldOutCode && soldOutCode === query ? t.products.outOfStock : '';
+  const [submitted, setSubmitted] = useState(false);
+  const code = sale && parseBarcode(query);
+  const found = code ? products.find((product) => product.barcode === code) : undefined;
+  const soldOut = found && !hasSaleStock(found.stockQuantity, found.reserved);
+  const codeError = submitted && soldOut ? t.products.outOfStock : '';
   /** Enter after a typed or scanned barcode sells one piece of exactly that product. */
   const sellByCode = () => {
-    const code = parseBarcode(query);
-    const found = code ? products.find((product) => product.barcode === code) : undefined;
     if (!sale || busy || !found) return;
-    if (!hasSaleStock(found.stockQuantity, found.reserved)) return setSoldOutCode(query);
+    if (soldOut) return setSubmitted(true);
+    setSubmitted(false);
     sale.onSell(found.id, () => setQuery((current) => (current === query ? '' : current)));
   };
   const done = fill(words.done, { n: String(pending.length) });
@@ -175,7 +176,10 @@ export function ProductPickerSheet({
           <TextInput
             onLayout={(e) => setLargeInput(e.nativeEvent.layout.height > 50)}
             value={query}
-            onChangeText={setQuery}
+            onChangeText={(text) => {
+              setSubmitted(false);
+              setQuery(text);
+            }}
             accessibilityLabel={words.search}
             placeholder={showLabel ? undefined : words.search}
             placeholderTextColor={sale ? colors.placeholder : undefined}

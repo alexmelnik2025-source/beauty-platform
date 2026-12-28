@@ -13,6 +13,7 @@ import { VisitScreen } from '../src/screens/VisitScreen';
 import { Button, ErrorText } from '../src/ui';
 
 jest.mock('react-native', () => ({
+  ScrollView: ({ children }: { children: ReactNode }) => children,
   View: ({ children }: { children: ReactNode }) => children,
   Text: jest.fn(() => null),
   Platform: { OS: 'ios' },

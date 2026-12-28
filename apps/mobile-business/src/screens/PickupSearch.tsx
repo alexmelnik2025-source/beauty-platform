@@ -1,4 +1,4 @@
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useId, useRef, useState } from 'react';
 import { Platform, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import type { Locale, ShippingOrder } from '../api';
 import { DICTIONARIES } from '../i18n';
@@ -49,7 +49,7 @@ export function PickupSearch({
   const [failed, fail] = useState(false);
   const scanned = useRef(false);
   const [requesting, setRequesting] = useState(false);
-  const code = normalizeCode(value);
+  const problemId = useId();
   const order = orders && findPickup(orders, value);
   const labels = DICTIONARIES[locale].businessMenu.orders;
   const problem = invalid
@@ -58,7 +58,7 @@ export function PickupSearch({
       ? labels.handed
       : order?.status === 'cancelled'
         ? labels.cancelled
-        : orders && code.length > 0 && !hasMatches
+        : orders && value.trim().length > 0 && !hasMatches
           ? w.missing
           : '';
 
@@ -109,6 +109,8 @@ export function PickupSearch({
           editable={!disabled && !requesting && !camera}
           value={value}
           accessibilityHint={problem || undefined}
+          aria-invalid={!!problem}
+          aria-describedby={problem ? problemId : undefined}
           onChangeText={(text) => {
             change(isPickupCode(text) ? normalizeCode(text) : text);
             setInvalid(false);
@@ -164,7 +166,7 @@ export function PickupSearch({
           }}
         />
       )}
-      {!!problem && <ErrorText>! {problem}</ErrorText>}
+      {!!problem && <ErrorText nativeID={problemId}>! {problem}</ErrorText>}
       {failed && <ErrorText>{formWords[locale].camera}</ErrorText>}
     </View>
   );

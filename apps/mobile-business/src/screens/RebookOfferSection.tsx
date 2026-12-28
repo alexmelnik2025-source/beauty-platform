@@ -12,6 +12,18 @@ export function offerState(offer: RebookOffer | null) {
   return offer?.enabled && offer.available ? 'available' : 'hidden';
 }
 
+// Only an explicit null confirms that the offer has not been sent.
+function checkedOffer(offer: RebookOffer) {
+  if (typeof offer?.sentAt === 'string' && Number.isFinite(Date.parse(offer.sentAt))) return offer;
+  if (
+    offer?.sentAt === null &&
+    typeof offer.enabled === 'boolean' &&
+    typeof offer.available === 'boolean'
+  )
+    return offer;
+  throw new Error('Incomplete rebooking status');
+}
+
 export function offerError(cause: unknown, t: Dictionary) {
   const words = t.visit.rebookOffer;
   if (cause instanceof ApiError && cause.status === 409) {
@@ -46,15 +58,18 @@ function VisitOffer({ api, orgId, locationId, id, t }: Props) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
-    api.rebookOffer(orgId, locationId, id).then(
-      (result) => {
-        if (active) setOffer(result);
-      },
-      (cause) => {
-        if (!active || (cause instanceof ApiError && [403, 404].includes(cause.status))) return;
-        setFailure({ cause });
-      },
-    );
+    api
+      .rebookOffer(orgId, locationId, id)
+      .then(checkedOffer)
+      .then(
+        (result) => {
+          if (active) setOffer(result);
+        },
+        (cause) => {
+          if (!active || (cause instanceof ApiError && [403, 404].includes(cause.status))) return;
+          setFailure({ cause });
+        },
+      );
     return () => {
       active = false;
     };
@@ -88,7 +103,9 @@ function VisitOffer({ api, orgId, locationId, id, t }: Props) {
     setBusy(true);
     setFailure(null);
     try {
-      setOffer(await api.sendRebookOffer(orgId, locationId, id));
+      const result = checkedOffer(await api.sendRebookOffer(orgId, locationId, id));
+      if (!result.sentAt) throw new Error('Unconfirmed rebooking offer');
+      setOffer(result);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409 && cause.code === 'ALREADY_SENT') {
         setAlreadySent(true);
@@ -102,7 +119,7 @@ function VisitOffer({ api, orgId, locationId, id, t }: Props) {
       } else {
         // A lost response can hide a successful send. Check before allowing another POST.
         try {
-          const current = await api.rebookOffer(orgId, locationId, id);
+          const current = checkedOffer(await api.rebookOffer(orgId, locationId, id));
           setOffer(current);
           if (offerState(current) === 'available') setFailure({ cause });
         } catch (checkError) {

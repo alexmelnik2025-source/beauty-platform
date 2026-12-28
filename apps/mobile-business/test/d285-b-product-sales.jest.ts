@@ -122,3 +122,33 @@ it('retries the read without repeating DELETE and keeps an unremoved sale', asyn
   expect(button(t.products.removeSale)?.disabled).toBe(false);
   expect([...controls].some((c) => c.children === t.error.network)).toBe(true);
 });
+
+it.each([{ sales: [sale] }, { sales: [null], totalGrosze: 2500 }, { totalGrosze: 0 }])(
+  'retries incomplete sales without sending a broken total to checkout (case %#)',
+  async (partial) => {
+    const total = jest.fn();
+    const read = jest
+      .spyOn(api, 'productSales')
+      .mockResolvedValueOnce(partial as unknown as typeof sold)
+      .mockResolvedValue(sold);
+    await open(total);
+    expect(total).not.toHaveBeenCalled();
+    expect(button(t.retry)?.disabled).toBe(false);
+    await act(async () => button(t.retry)!.onPress!());
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(total).toHaveBeenLastCalledWith(2500);
+  },
+);
+
+it('checks sales after an incomplete DELETE response without deleting again', async () => {
+  const total = jest.fn();
+  const read = jest.spyOn(api, 'productSales').mockResolvedValueOnce(sold).mockResolvedValue(empty);
+  const remove = jest
+    .spyOn(api, 'removeProductSale')
+    .mockResolvedValue({ sales: [] } as unknown as typeof empty);
+  await open(total);
+  await act(async () => button(t.products.removeSale)!.onPress!());
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(total.mock.calls).toEqual([[2500], [0]]);
+});

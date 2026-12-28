@@ -34,25 +34,41 @@ export function HomeSalonCard(props: {
   const compact = variant === 'recent';
   const cardWidth = Math.min(width - 40, compact && !large ? 184 : 280);
   const photo = details?.photoUrl;
-  const rating =
-    details?.rating != null && details.reviewCount > 0 ? oneDecimal(details.rating, locale) : '';
-  const score = rating && '★ ' + rating;
   const count = details?.reviewCount != null && reviewCount(locale, details.reviewCount);
+  const rating =
+    count &&
+    details.reviewCount > 0 &&
+    typeof details.rating === 'number' &&
+    details.rating >= 1 &&
+    details.rating <= 5
+      ? oneDecimal(details.rating, locale)
+      : '';
+  const score = rating && '★ ' + rating;
   const badge =
     variant === 'recommended'
       ? t.discovery.recommended
       : variant === 'ranked' && score
         ? [score, count].join(' · ')
         : '';
-  const address = [details?.addressLine, details?.city].filter(Boolean).join(', ');
+  const address = [details?.addressLine, details?.city]
+    .map((part) => (typeof part === 'string' ? part.trim() : ''))
+    .filter(Boolean)
+    .join(', ');
   const location = [
-    details?.distanceKm != null && formatKm(details.distanceKm, locale) + ' km',
+    details?.distanceKm != null &&
+      Number.isFinite(details.distanceKm) &&
+      details.distanceKm >= 0 &&
+      formatKm(details.distanceKm, locale) + ' km',
     address,
   ]
     .filter(Boolean)
     .join(' · ');
   const info = [
-    details?.specialties?.map((kind) => t.specialty[kind]).join(', '),
+    Array.isArray(details?.specialties) &&
+      details.specialties
+        .map((kind) => typeof kind === 'string' && t.specialty[kind])
+        .filter((label) => typeof label === 'string')
+        .join(', '),
     variant !== 'ranked' && count,
   ]
     .filter(Boolean)

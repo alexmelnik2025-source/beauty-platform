@@ -11,6 +11,7 @@ import { pluralForm } from '../plural';
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -31,6 +32,7 @@ import {
   View,
 } from 'react-native';
 import {
+  ApiError,
   bookingUrl,
   type ClientApi,
   type DirectorySalon,
@@ -111,6 +113,7 @@ export function SalonScreen(props: {
   const currentDate = () =>
     salon && availability ? salonNow(Date.now(), salon.timezone).date : null;
   const today = useSyncExternalStore(subscribeToClock, currentDate, currentDate);
+  const teamId = useId();
   const freeToday = availability?.date === today ? availability.ids : null;
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -153,6 +156,7 @@ export function SalonScreen(props: {
 
   // null = not known yet (or not signed in): no button.
   const [saved, setSaved] = useState<boolean | null>(null);
+  const savingFavorite = useRef(false);
   const [saving, setSaving] = useState(false);
   const [favoriteError, setFavoriteError] = useState('');
   const [shareInfo, setShareInfo] = useState('');
@@ -188,14 +192,23 @@ export function SalonScreen(props: {
       })
       .catch(() => undefined);
 
-    void Promise.all([api.salon(slug, options), catalogLanguagesStore.get()])
+    void withNetworkTimeout(Promise.all([api.salon(slug, options), catalogLanguagesStore.get()]))
       .then(([loaded, chosen]) => {
         if (signal.aborted) return;
+        if (
+          !Array.isArray(loaded.services) ||
+          !Array.isArray(loaded.staff) ||
+          !Array.isArray(loaded.categories) ||
+          !Array.isArray(loaded.languages)
+        )
+          throw new ApiError(502, 'Incomplete salon response');
         setSalon({ ...loaded, staff: speakersFirst(loaded.staff, chosen) });
         viewedRef.current?.({ slug: loaded.slug, name: loaded.name });
       })
       .catch((e: unknown) => {
-        if (!signal.aborted) setError(errorText(e, tRef.current));
+        if (signal.aborted) return;
+        controller.abort();
+        setError(errorText(e, tRef.current));
       });
     return () => controller.abort();
   }, [api, props.slug, locale, attempt]);
@@ -233,7 +246,8 @@ export function SalonScreen(props: {
   }, [api, signedIn, props.slug, favoriteAttempt]);
 
   const toggleFavorite = useCallback(async () => {
-    if (saved === null) return;
+    if (saved === null || savingFavorite.current) return;
+    savingFavorite.current = true;
     setSaving(true);
     setFavoriteError('');
     try {
@@ -243,6 +257,7 @@ export function SalonScreen(props: {
     } catch (e) {
       setFavoriteError(favoriteFailure(api, e, tRef.current));
     } finally {
+      savingFavorite.current = false;
       setSaving(false);
     }
   }, [api, saved, props.slug, onFavoriteChanged]);
@@ -577,12 +592,27 @@ export function SalonScreen(props: {
             <Section title={t.salon.team}>
               {salon.staff.map((m) => {
                 const codes = staffLanguageCodes(m.languages, t);
+                const name = codes ? m.displayName + ', ' + codes.label : m.displayName;
+                const availabilityId = `${teamId}-today-${m.id}`;
+                const ratingId = `${teamId}-rating-${m.id}`;
+                const availabilityLabel = freeToday?.has(m.id) ? t.salon.freeToday : null;
+                const rating =
+                  m.rating != null && m.reviewCount > 0
+                    ? ratingText(m, t.catalog.rating, locale)
+                    : null;
                 return (
                   <View key={m.id} style={{ gap: 6 }}>
                     <Pressable
                       role="button"
                       accessibilityLabel={
-                        codes ? m.displayName + ', ' + codes.label : m.displayName
+                        Platform.OS === 'web'
+                          ? name
+                          : [name, availabilityLabel, rating].filter(Boolean).join(', ')
+                      }
+                      aria-describedby={
+                        [availabilityLabel && availabilityId, rating && ratingId]
+                          .filter(Boolean)
+                          .join(' ') || undefined
                       }
                       onPress={() => props.onBook(salon, { staffId: m.id })}
                       style={[styles.person, large && styles.stack]}
@@ -601,18 +631,18 @@ export function SalonScreen(props: {
                             </Text>
                           </View>
                         )}
-                        {m.rating != null && m.reviewCount > 0 && (
-                          <Text style={styles.ratingBadge}>
-                            {ratingText(m, t.catalog.rating, locale)}
+                        {rating && (
+                          <Text nativeID={ratingId} style={styles.ratingBadge}>
+                            {rating}
                           </Text>
                         )}
                       </View>
                       <View style={large ? undefined : { flex: 1, minWidth: 0 }}>
                         <Text style={body}>{m.displayName}</Text>
                         {codes && <Text style={styles.small}>{codes.text}</Text>}
-                        {freeToday?.has(m.id) ? (
-                          <Text role="note" style={styles.freeToday}>
-                            ● {t.salon.freeToday}
+                        {availabilityLabel ? (
+                          <Text nativeID={availabilityId} role="note" style={styles.freeToday}>
+                            ● {availabilityLabel}
                           </Text>
                         ) : null}
                         {specialtyText(m, t.specialty) ? (
@@ -859,7 +889,10 @@ export function SalonGallery({
   const window = useWindowDimensions();
   const [width, setWidth] = useState(window.width);
   const [index, setIndex] = useState(0);
-  if (!salon.photos?.length) return null;
+  const photos = Array.isArray(salon.photos)
+    ? salon.photos.filter((photo) => photo?.id && typeof photo.url === 'string' && photo.url.trim())
+    : [];
+  if (!photos.length) return null;
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <ScrollView
@@ -872,18 +905,18 @@ export function SalonGallery({
             Math.max(
               0,
               Math.min(
-                salon.photos.length - 1,
+                photos.length - 1,
                 Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width)),
               ),
             ),
           )
         }
       >
-        {salon.photos.map((p, index) => (
+        {photos.map((p, index) => (
           <PhotoThumbnail
             key={p.id}
             url={p.url}
-            label={index === 0 ? salon.name : `${salon.name}, ${index + 1}/${salon.photos.length}`}
+            label={index === 0 ? salon.name : `${salon.name}, ${index + 1}/${photos.length}`}
             unavailable={unavailable}
             width={width}
             size="salon"
@@ -891,7 +924,7 @@ export function SalonGallery({
         ))}
       </ScrollView>
       <Text pointerEvents="none" style={styles.counter}>
-        {index + 1}/{salon.photos.length}
+        {index + 1}/{photos.length}
       </Text>
     </View>
   );

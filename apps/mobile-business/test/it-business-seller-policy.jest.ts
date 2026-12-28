@@ -3,6 +3,8 @@ import { act, createElement as h, isValidElement, type ReactNode } from 'react';
 import { ApiError, type BusinessApi, type Location, type SellerProfile } from '../src/api';
 import { DICTIONARIES, fill } from '../src/i18n';
 import { OfflineError } from '../src/network';
+import { ShippingSettingsCard } from '../src/screens/ShippingSettingsCard';
+import { simpleShopWords } from '../src/screens/simpleShopWords';
 import { SellerProfileCard } from '../src/screens/SellerProfileCard';
 import { ShopPolicyRows } from '../src/screens/ShopPolicyRows';
 import { shopPolicyWords } from '../src/screens/shopPolicyWords';
@@ -11,6 +13,7 @@ import { shopPolicyWords } from '../src/screens/shopPolicyWords';
 type Control = {
   children?: ReactNode;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
   accessibilityRole?: string;
   accessibilityState?: { checked?: boolean };
   'aria-describedby'?: string;
@@ -163,6 +166,38 @@ async function openSeller(result: SellerProfile = data, empty = false) {
   return api;
 }
 
+it('announces the courier and payment terms on the native shipping disclosure', () => {
+  act(() =>
+    root.render(
+      h(ShippingSettingsCard, {
+        api: {} as BusinessApi,
+        salon,
+        t,
+        locale: 'en',
+        canEdit: true,
+        location: { shopFulfillment: ['shipping'] } as Location,
+        onSaved: jest.fn(),
+        onRefresh: jest.fn(),
+      }),
+    ),
+  );
+  const heading = [...mockControls].find(
+    (c) => c.accessibilityRole === 'button' && c.accessibilityLabel !== t.shipping.save,
+  );
+  expect(heading?.accessibilityLabel).toContain(simpleShopWords.en.courier);
+  expect(heading?.accessibilityLabel).toContain(simpleShopWords.en.payment);
+});
+
+it('exposes missing consent on the focused checkbox until it is checked', async () => {
+  await openSeller();
+  await press(s.submit);
+  expect(control('checkbox')['aria-invalid']).toBe(true);
+  expect(control('checkbox').accessibilityHint).toBe(s.consent);
+  await press('checkbox');
+  expect(control('checkbox')['aria-invalid']).toBe(false);
+  expect(control('checkbox').accessibilityHint).toBeUndefined();
+});
+
 it('creates a draft for an empty salon and flags only required fields and consent', async () => {
   const api = await openSeller(
     { ...data, seller: { ...data.seller, status: 'draft' }, profile: null, permittedCountries: [] },
@@ -290,7 +325,7 @@ it('shows default rules, associates invalid stock with the input and accepts zer
   const { updateLocation, onSaved } = showPolicy();
   expect(control([w.hold, w.missed, '14 days'].join(', ')).disabled).toBe(false);
   expect(control(w.pause).value).toBe(false);
-  await press([w.warn, w.low, '—'].join(', '));
+  await press([w.warn, w.low, 'Off'].join(', '));
   expect(control(stockLabel).value).toBe('');
   change(stockLabel, '-1');
   expectFieldError(stockLabel, t.products.stockInvalid);
@@ -357,4 +392,42 @@ it('keeps the confirmed pause switch and refreshes on a version conflict', async
   expect(texts()).toContain('! ' + t.salon.changedMeanwhile);
   expect(onSaved).not.toHaveBeenCalled();
   expect(onRefresh).toHaveBeenCalledTimes(1);
+});
+
+it('links a rejected threshold to its field and clears it on edit', async () => {
+  const { updateLocation } = showPolicy({ shopLowStockAt: 5 });
+  updateLocation.mockRejectedValueOnce(
+    new ApiError(400, 'invalid', 'VALIDATION_ERROR', [
+      { path: 'shopLowStockAt', message: 'invalid' },
+    ]),
+  );
+  await press([w.warn, w.low, '5 pcs'].join(', '));
+  change(stockLabel, '10');
+  const save = control(w.done).onPress!;
+  await act(async () => {
+    await Promise.all([save(), save()]);
+  });
+  expect(updateLocation).toHaveBeenCalledTimes(1);
+  expectFieldError(stockLabel, t.products.stockInvalid);
+  expect(control(stockLabel).value).toBe('10');
+  change(stockLabel, '8');
+  expect(control(stockLabel)['aria-invalid']).toBe(false);
+  await press(w.done);
+  expect(updateLocation).toHaveBeenLastCalledWith('org', 'loc', 7, { shopLowStockAt: 8 });
+});
+
+it('keeps the selected custom period visible after a conflict refresh', async () => {
+  const { updateLocation, onRefresh } = showPolicy({ shopReservationDays: 10 });
+  updateLocation.mockRejectedValueOnce(new ApiError(409, 'conflict'));
+  await press([w.hold, w.missed, '10 days'].join(', '));
+  await press(w.done);
+  expect(onRefresh).toHaveBeenCalledTimes(1);
+  const retry = showPolicy({ shopReservationDays: 12, version: 8 });
+  const checked = [...mockControls].filter(
+    (c) => c.accessibilityRole === 'radio' && c.accessibilityState?.checked,
+  );
+  expect(checked).toHaveLength(1);
+  expect(texts()).toContain('10 days');
+  await press(w.done);
+  expect(retry.updateLocation).toHaveBeenCalledWith('org', 'loc', 8, { shopReservationDays: 10 });
 });

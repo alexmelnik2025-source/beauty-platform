@@ -5,7 +5,7 @@ import { parseSteps, type StepDraft } from '../src/commissions';
 import * as fields from '../src/formFields';
 import { DICTIONARIES, LOCALES } from '../src/i18n';
 import { businessSetupWords } from '../src/screens/businessSetupWords';
-import { RateSteps } from '../src/screens/RateSteps';
+import { RateProgress, RateSteps } from '../src/screens/RateSteps';
 import { rateStepWords } from '../src/screens/rateStepWords';
 import * as ui from '../src/ui';
 
@@ -131,3 +131,29 @@ it.each(LOCALES)(
       expect(html).toContain(text);
   },
 );
+
+it.each(LOCALES)('%s announces exact whole percentages on the monthly revenue bar', (locale) => {
+  const html = renderToStaticMarkup(
+    createElement(RateProgress, {
+      locale,
+      currency: 'PLN',
+      person: {
+        staffId: 'anna',
+        displayName: 'Anna',
+        active: true,
+        commissionPercent: 30,
+        productCommissionPercent: 0,
+        monthServicesGrosze: 2900,
+        ratePlan: {
+          wholeMonth: true,
+          steps: [
+            { fromGrosze: 0, percent: 30 },
+            { fromGrosze: 10000, percent: 40 },
+          ],
+        },
+      },
+    }),
+  );
+  expect(html).toContain('aria-label="' + rateStepWords[locale].revenue + '"');
+  expect(html).toContain('aria-valuenow="29"');
+});

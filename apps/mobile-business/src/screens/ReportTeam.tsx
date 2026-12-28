@@ -71,6 +71,11 @@ export const ReportTeam = memo(function ReportTeam({
   const labels = reportLabels[locale];
   return (
     <>
+      {people.length === 0 && idle.length === 0 && (
+        <Text role="status" style={styles.note}>
+          {labels.empty}
+        </Text>
+      )}
       {people.length > 0 && (
         <Card>
           <ReportRows rows={people}>

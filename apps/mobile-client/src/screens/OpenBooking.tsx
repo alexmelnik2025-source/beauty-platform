@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { memo, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import type { ClientApi, PublicLocation } from '../api';
 import { errorText } from '../errors';
@@ -78,11 +78,20 @@ const BookingStatus = memo(function BookingStatus(props: {
   retry: () => void;
 }) {
   const { failure, retry } = props;
+  const leaving = useRef(false);
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <View style={styles.top}>
-        <Button kind="link" label={props.t.book.back} onPress={props.onBack} />
+        <Button
+          kind="link"
+          label={props.t.book.back}
+          onPress={() => {
+            if (leaving.current) return;
+            leaving.current = true;
+            props.onBack();
+          }}
+        />
       </View>
       <Heading>{props.name || props.t.book.title}</Heading>
       {failure ? (
@@ -94,6 +103,8 @@ const BookingStatus = memo(function BookingStatus(props: {
         <ActivityIndicator
           accessible
           accessibilityRole="progressbar"
+          accessibilityState={{ busy: true }}
+          aria-busy={true}
           accessibilityLabel={props.t.loading}
           style={{ marginTop: 24 }}
           color={colors.ink}

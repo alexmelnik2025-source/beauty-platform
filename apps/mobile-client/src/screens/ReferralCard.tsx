@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { bookingUrl, type ClientLoyaltyCard, type Locale } from '../api';
 import { WEB_URL } from '../config';
@@ -22,28 +22,32 @@ export const ReferralCard = memo(function ReferralCard({
   card: ClientLoyaltyCard;
   locale: Locale;
 }) {
-  const [info, setInfo] = useState('');
+  const [info, setInfo] = useState<'copied' | 'textCopied' | 'failed' | null>(null);
+  const copying = useRef(false);
   const referral = card.referral;
   if (!referral) return null;
   const w = referralWords[locale];
   const salon = card.organization.name;
-  const failed = fill(w.failed, { code: referral.code });
 
   async function copy() {
-    const write = shareTools().copy;
+    if (copying.current) return;
+    copying.current = true;
     try {
+      const write = shareTools().copy;
       if (!write) throw new Error('No clipboard');
       await write(referral!.code);
-      setInfo(w.copied);
+      setInfo('copied');
     } catch {
-      setInfo(failed);
+      setInfo('failed');
+    } finally {
+      copying.current = false;
     }
   }
   async function share() {
     const url = card.bookingSlug ? bookingUrl(WEB_URL, locale, card.bookingSlug) : '';
     const content = referralShare(referral!, salon, url, locale);
     const result = await shareSalon(content, shareTools(), 'message');
-    setInfo(result === 'copied' ? w.textCopied : result === 'failed' ? failed : '');
+    setInfo(result === 'copied' ? 'textCopied' : result === 'failed' ? 'failed' : null);
   }
 
   return (
@@ -81,7 +85,7 @@ export const ReferralCard = memo(function ReferralCard({
           </View>
           {info ? (
             <Text role="status" aria-live="polite" style={styles.muted}>
-              {info}
+              {info === 'failed' ? fill(w.failed, { code: referral.code }) : w[info]}
             </Text>
           ) : null}
         </View>

@@ -35,6 +35,7 @@ export function VoucherOrderScreen(props: {
   const [voucher, setVoucher] = useState<ClientVoucher | null>(null);
   const [gone, setGone] = useState(false);
   const [asking, setAsking] = useState(false);
+  const cancelling = useRef(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
   const live = useRef(true);
@@ -82,6 +83,8 @@ export function VoucherOrderScreen(props: {
   }, [voucher, gone, refresh]);
 
   async function cancel() {
+    if (cancelling.current) return;
+    cancelling.current = true;
     setBusy(true);
     setFailure(null);
     try {
@@ -93,6 +96,7 @@ export function VoucherOrderScreen(props: {
       if (cause instanceof ApiError && cause.code === 'VOUCHER_ORDER_PAID') await refresh();
       else setFailure(cause);
     } finally {
+      cancelling.current = false;
       if (live.current) setBusy(false);
     }
   }

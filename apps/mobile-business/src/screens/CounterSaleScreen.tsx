@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
@@ -131,6 +131,11 @@ export function CounterSaleScreen(props: {
     return () => sub.remove();
   }, [active]);
 
+  // A retry can finish after the original refresh has already returned.
+  useEffect(() => {
+    if (products) setCart((current) => keepChoice(current, products));
+  }, [products]);
+
   const lines = products ? cartLines(cart, products) : [];
   const total = cartTotal(lines);
 
@@ -161,9 +166,7 @@ export function CounterSaleScreen(props: {
       setUnconfirmed(null);
       if (!alive.current) return;
       if (problem === 'changed') {
-        const fresh = await load();
-        if (!alive.current) return;
-        if (fresh) setCart((current) => keepChoice(current, fresh));
+        void load(true);
         setError(w.changed);
         setStep('products');
       } else if (problem === 'visitPaid') {
@@ -215,7 +218,7 @@ export function CounterSaleScreen(props: {
     setSold(null);
     setError('');
     setStep('products');
-    void load();
+    void load(true);
   }
 
   // While the first answer is awaited the payment stays on the screen.
@@ -535,6 +538,8 @@ function BuyerStep(props: {
   const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<{ search: string; rows: CustomerList } | null>(null);
+  const searchErrorId = useId();
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const [searchError, setSearchError] = useState('');
   useEffect(() => {
     const controller = screenRead(() => setAttempt((n) => n + 1));
@@ -553,6 +558,8 @@ function BuyerStep(props: {
   }, [api, orgId, locationId, attempt, t]);
   const wanted = search.trim();
   useEffect(() => {
+    setFound(null);
+    setSearchError('');
     if (wanted.length < 2) return;
     const controller = new AbortController();
     const { signal } = controller;
@@ -574,7 +581,7 @@ function BuyerStep(props: {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [api, orgId, wanted, t]);
+  }, [api, orgId, wanted, searchAttempt, t]);
   const results = found?.search === wanted ? found.rows : null;
   return (
     <VisitActionLayout contentStyle={saleStyles.screen} action={null}>
@@ -612,17 +619,26 @@ function BuyerStep(props: {
         <>
           <TextInput
             accessibilityLabel={w.find}
+            accessibilityHint={searchError || undefined}
+            aria-invalid={!!searchError}
+            aria-describedby={searchError ? searchErrorId : undefined}
             placeholder={w.find}
             placeholderTextColor={colors.placeholder}
             value={search}
-            onChangeText={(text) => {
-              setSearch(text);
-              setSearchError('');
-            }}
+            onChangeText={setSearch}
             autoCorrect={false}
-            style={saleStyles.input}
+            style={[saleStyles.input, !!searchError && { borderColor: colors.danger }]}
           />
-          {searchError ? <ErrorText>{searchError}</ErrorText> : null}
+          {searchError ? (
+            <>
+              <ErrorText nativeID={searchErrorId}>! {searchError}</ErrorText>
+              <Button
+                kind="secondary"
+                label={t.retry}
+                onPress={() => setSearchAttempt((n) => n + 1)}
+              />
+            </>
+          ) : null}
           {wanted.length >= 2 && results?.length === 0 ? (
             <Text accessibilityLiveRegion="polite" style={saleStyles.muted}>
               {w.notFound}

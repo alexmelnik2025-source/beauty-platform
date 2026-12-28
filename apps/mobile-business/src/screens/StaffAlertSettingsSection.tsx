@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type StaffAlertSettings } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
+import { currencySign } from '../money';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { businessSetupWords } from './businessSetupWords';
@@ -19,6 +20,26 @@ const switches = [
   'masterStatement',
   'noShowRebookOffer',
 ] as const;
+
+function validSettings(value: StaffAlertSettings, previous: StaffAlertSettings | null) {
+  return (
+    value != null &&
+    switches.some((key) => typeof value[key] === 'boolean') &&
+    switches.every(
+      (key) =>
+        typeof value[key] === 'boolean' ||
+        (value[key] === undefined && previous?.[key] === undefined),
+    ) &&
+    Number.isSafeInteger(value.version) &&
+    value.version >= 0 &&
+    Number.isSafeInteger(value.awaitingApprovalHours) &&
+    value.awaitingApprovalHours >= 1 &&
+    value.awaitingApprovalHours <= 48 &&
+    Number.isSafeInteger(value.tillDifferenceGrosze) &&
+    value.tillDifferenceGrosze >= 0 &&
+    value.tillDifferenceGrosze <= 1_000_000
+  );
+}
 
 function pendingChanges(
   settings: StaffAlertSettings,
@@ -55,13 +76,23 @@ export function StaffAlertSettingsSection({
   const [conflict, setConflict] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const saving = useRef(false);
+  const inFlight = useRef(false);
   const [needsRefresh, setNeedsRefresh] = useState(false);
   async function load() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    try {
+      await refresh();
+    } finally {
+      inFlight.current = false;
+    }
+  }
+  async function refresh() {
     setBusy(true);
     setError('');
     try {
       const current = await api.getStaffAlertSettings(salon.orgId, salon.locationId);
+      if (!validSettings(current, settings)) throw new Error('Invalid staff alert settings');
       setSettings(current);
       setNeedsRefresh(false);
       if (settings) {
@@ -100,25 +131,30 @@ export function StaffAlertSettingsSection({
     setSaved(false);
   }
   async function save() {
-    if (!settings || busy || saved || saving.current || needsRefresh) return;
-    saving.current = true;
+    if (!settings || busy || saved || inFlight.current || needsRefresh) return;
+    inFlight.current = true;
     setInvalid([]);
     setBusy(true);
     setError('');
     setSaved(false);
     setConflict(false);
     try {
-      setSettings(
-        await api.saveStaffAlertSettings(salon.orgId, salon.locationId, {
-          ...changes,
-          version: settings.version,
-        }),
-      );
+      const current = await api.saveStaffAlertSettings(salon.orgId, salon.locationId, {
+        ...changes,
+        version: settings.version,
+      });
+      if (!validSettings(current, settings)) {
+        // The write may have succeeded. Reconcile the draft before sending it again.
+        setNeedsRefresh(true);
+        setError(t.error.network);
+        return;
+      }
+      setSettings(current);
       setChanges({});
       setSaved(true);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        await load();
+        await refresh();
       } else {
         const fields =
           err instanceof ApiError && err.code === 'VALIDATION_ERROR'
@@ -136,11 +172,12 @@ export function StaffAlertSettingsSection({
         else setError(errorText(err, t) || t.error.network);
       }
     } finally {
-      saving.current = false;
+      inFlight.current = false;
       setBusy(false);
     }
   }
   const form = settings && { ...settings, ...changes };
+  const availableSwitches = switches.filter((key) => form?.[key] !== undefined);
   function fieldError(key: string) {
     return invalid.includes(key) ? (
       <ErrorText
@@ -199,7 +236,7 @@ export function StaffAlertSettingsSection({
           {conflict && <ErrorText>{words.conflict}</ErrorText>}
           {form && (
             <>
-              {switches.map((key) => (
+              {availableSwitches.map((key) => (
                 <View key={key} style={{ gap: 4 }}>
                   <Pressable
                     accessibilityRole="switch"
@@ -260,7 +297,7 @@ export function StaffAlertSettingsSection({
                 words.tillDifference,
                 [5, 10, 20, 50, 100, settings.tillDifferenceGrosze / 100],
                 form.tillDifferenceGrosze / 100,
-                (v) => words.tillDifferenceValue.replace('{amount}', String(v)),
+                (v) => v + ' ' + currencySign(salon.currency),
                 (v) => edit({ tillDifferenceGrosze: Math.round(v * 100) }),
               )}
               <Button

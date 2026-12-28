@@ -68,7 +68,7 @@ function elements<P>(node: ReactNode, type: React.JSXElementConstructor<P>) {
   });
 }
 
-function mountSettings(api: BusinessApi) {
+function mountSettings(api: BusinessApi, currency = salon.currency) {
   const lock = jest.spyOn(React, 'useRef').mockReturnValue({ current: false });
   const state: unknown[] = [];
   let cursor = 0;
@@ -84,7 +84,12 @@ function mountSettings(api: BusinessApi) {
   });
   function render() {
     cursor = 0;
-    const tree = StaffAlertSettingsSection({ api, salon, t: pl, locale: 'pl' });
+    const tree = StaffAlertSettingsSection({
+      api,
+      salon: { ...salon, currency },
+      t: pl,
+      locale: 'pl',
+    });
     return {
       button: (label: string) => elements(tree, Button).find((b) => b.props.label === label)!.props,
       toggle: (label: string) =>
@@ -193,6 +198,25 @@ it('loads server values, saves the changed fields and rereads on a version confl
         method,
       ]),
     );
+  } finally {
+    restore();
+  }
+});
+
+it('labels till thresholds in the currency of the salon without converting values', async () => {
+  const api = new BusinessApi('', store);
+  jest.spyOn(api, 'getStaffAlertSettings').mockResolvedValue(server);
+  const save = jest.spyOn(api, 'saveStaffAlertSettings').mockResolvedValue(server);
+  const { render, restore } = mountSettings(api, 'EUR');
+  try {
+    await render().button(words.title).onPress();
+    expect(render().button('5 EUR').selected).toBe(true);
+    await render().button('20 EUR').onPress();
+    await render().button(words.save).onPress();
+    expect(save).toHaveBeenCalledWith('org', 'loc', {
+      version: server.version,
+      tillDifferenceGrosze: 2000,
+    });
   } finally {
     restore();
   }

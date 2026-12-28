@@ -8,7 +8,7 @@ import { chipStyles } from './chipStyles';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -37,6 +37,12 @@ import {
 import { StaffLanguagesField } from './StaffLanguagesField';
 import { PermissionsScreen } from './PermissionsScreen';
 import type { SalonChoice } from './SalonsScreen';
+
+async function readTeamList<T>(request: Promise<T[]>): Promise<T[]> {
+  const list = await withNetworkTimeout(request);
+  if (!Array.isArray(list)) throw new ApiError(200, 'Invalid team list');
+  return list;
+}
 
 /** Whom the open invitation form is for: a specialist profile without an account, or someone new. */
 type Form = { staffMemberId: string | null; name: string | null };
@@ -76,29 +82,30 @@ export function TeamScreen(props: {
   const canManageAccess = salon.role === 'owner' || salon.role === 'manager';
 
   const staff = useTeamRead(
-    useCallback(() => api.staff(salon.orgId, salon.locationId), [api, salon]),
+    useCallback(() => readTeamList(api.staff(salon.orgId, salon.locationId)), [api, salon]),
     t,
   );
   const members = useTeamRead(
     useCallback(
-      () => (canManageAccess ? api.members(salon.orgId) : Promise.resolve([])),
+      () => (canManageAccess ? readTeamList(api.members(salon.orgId)) : Promise.resolve([])),
       [api, salon, canManageAccess],
     ),
     t,
   );
   const invitations = useTeamRead(
     useCallback(
-      () =>
-        canManageAccess ? withNetworkTimeout(api.invitations(salon.orgId)) : Promise.resolve([]),
+      () => (canManageAccess ? readTeamList(api.invitations(salon.orgId)) : Promise.resolve([])),
       [api, salon, canManageAccess],
     ),
     t,
   );
   const rates = useTeamRead(
-    useCallback(
-      () => (canManageAccess ? withNetworkTimeout(readRates(api, salon)) : Promise.resolve(null)),
-      [api, salon, canManageAccess],
-    ),
+    useCallback(async () => {
+      if (!canManageAccess) return null;
+      const result = await withNetworkTimeout(readRates(api, salon));
+      if (!Array.isArray(result.staff)) throw new ApiError(200, 'Invalid team rates');
+      return result;
+    }, [api, salon, canManageAccess]),
     t,
   );
   const [selected, select] = useState(form?.staffMemberId ?? null);
@@ -128,6 +135,13 @@ export function TeamScreen(props: {
     !invitations.error &&
     !members.loading &&
     !invitations.loading;
+  const accessStatus = !accessReady
+    ? '…'
+    : row?.state === 'account'
+      ? z.hasAccount
+      : row?.state === 'invited'
+        ? z.invited
+        : t.reports.commissionNone;
   function load(failedOnly = false) {
     for (const part of resources) if (!failedOnly || part.error) void part.reload();
   }
@@ -254,7 +268,7 @@ export function TeamScreen(props: {
     try {
       let failure: string | undefined;
       try {
-        await run();
+        await withNetworkTimeout(run());
       } catch (e) {
         if (e instanceof ApiError && e.code === 'CANNOT_REMOVE_OWNER') {
           setError(t.rights.changedMeanwhile);
@@ -493,7 +507,8 @@ export function TeamScreen(props: {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={z.access}
+              accessibilityLabel={Platform.OS === 'web' ? z.access : `${z.access}: ${accessStatus}`}
+              aria-describedby="team-access-status"
               accessibilityState={{ expanded: accessOpen }}
               disabled={busy}
               style={[styles.inviteRow, styles.tableDivider, { flexWrap: 'wrap' }]}
@@ -501,14 +516,8 @@ export function TeamScreen(props: {
             >
               <Text style={[styles.text, { flexGrow: 1, flexBasis: 64 }]}>{z.access}</Text>
               <View style={styles.accessStatus}>
-                <Text style={[styles.name, { flexShrink: 1 }]}>
-                  {!accessReady
-                    ? '…'
-                    : row.state === 'account'
-                      ? z.hasAccount
-                      : row.state === 'invited'
-                        ? z.invited
-                        : t.reports.commissionNone}
+                <Text nativeID="team-access-status" style={[styles.name, { flexShrink: 1 }]}>
+                  {accessStatus}
                 </Text>
                 <Text aria-hidden style={styles.muted}>
                   {accessOpen ? '▾' : '›'}

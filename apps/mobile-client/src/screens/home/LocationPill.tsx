@@ -16,6 +16,7 @@ import {
 import type { ClientApi, Locale } from '../../api';
 import type { Dictionary } from '../../i18n';
 import { colors, Pressable } from '../../ui';
+import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { errorText } from '../../errors';
 import { matchingPlaces, recentPlaces } from './homePlaces';
 import { savePlaces, savedPlaces } from './homePosition';
@@ -40,6 +41,8 @@ export const LocationPill = memo(function LocationPill(props: Props) {
   const words = placeWords(locale);
   const anchor = useRef<ComponentRef<typeof View>>(null);
   const { height } = useWindowDimensions();
+  const pickerOpen = useRef(false);
+  const scrollY = useRef(0);
   const [top, setTop] = useState<number>();
   const [recent, setRecent] = useState<string[]>([]);
   const [query, setQuery] = useState('');
@@ -57,16 +60,25 @@ export const LocationPill = memo(function LocationPill(props: Props) {
     if (!term || !open) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      void api
-        .directory({ q: term, pageSize: 50 }, { locale, signal: controller.signal })
+      void withNetworkTimeout(
+        api.directory({ q: term, pageSize: 50 }, { locale, signal: controller.signal }),
+      )
         .then(({ items }) => {
           if (controller.signal.aborted) return;
-          const options = matchingPlaces(items, term);
+          const places = items
+            .filter((item) => typeof item?.city === 'string')
+            .map(({ city, addressLine }) => ({
+              city,
+              addressLine: typeof addressLine === 'string' ? addressLine : '',
+            }));
+          const options = matchingPlaces(places, term);
           setMatches(options);
           if (!options.length) setMessage(t.catalog.noMatch);
         })
         .catch((err) => {
-          if (!controller.signal.aborted) setMessage(errorText(err, t));
+          if (controller.signal.aborted) return;
+          controller.abort();
+          setMessage(errorText(err, t));
         });
     }, 220);
     return () => {
@@ -76,6 +88,8 @@ export const LocationPill = memo(function LocationPill(props: Props) {
   }, [api, locale, t, term, open]);
 
   function close() {
+    pickerOpen.current = false;
+    scrollY.current = 0;
     setTop(undefined);
     onOpenChange(false);
     setQuery('');
@@ -83,6 +97,7 @@ export const LocationPill = memo(function LocationPill(props: Props) {
     setMessage('');
   }
   function choose(place: string | null) {
+    if (!pickerOpen.current) return;
     if (place) {
       const next = recentPlaces(recent, place);
       setRecent(next);
@@ -102,7 +117,8 @@ export const LocationPill = memo(function LocationPill(props: Props) {
     } else void Linking.openSettings().catch(() => setMessage(t.catalog.locationFailed));
   }
   const swipe = PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, g) => g.dy > 10 && g.dy > Math.abs(g.dx),
+    onMoveShouldSetPanResponderCapture: (_, g) =>
+      scrollY.current <= 0 && g.dy > 10 && g.dy > Math.abs(g.dx),
     onPanResponderRelease: (_, g) => {
       if (g.dy > 40) close();
     },
@@ -119,6 +135,7 @@ export const LocationPill = memo(function LocationPill(props: Props) {
           style={[styles.target, large && { maxWidth: '100%' }]}
           onPress={() =>
             anchor.current?.measureInWindow((_, y, __, h) => {
+              pickerOpen.current = true;
               setTop(y + h);
               onOpenChange(true);
             })
@@ -155,7 +172,14 @@ export const LocationPill = memo(function LocationPill(props: Props) {
               {...swipe.panHandlers}
             >
               <View style={styles.arrow} />
-              <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                bounces={false}
+                scrollEventThrottle={16}
+                onScroll={(event) => {
+                  scrollY.current = event.nativeEvent.contentOffset.y;
+                }}
+              >
                 <Pressable
                   role="button"
                   accessibilityState={{ selected: !!gps && !manual }}

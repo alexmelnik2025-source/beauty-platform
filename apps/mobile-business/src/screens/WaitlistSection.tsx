@@ -20,8 +20,26 @@ import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 
 const waitlistCache = new SalonReadCache<SalonWaitlist>();
 
-function checkedWaitlist(list: SalonWaitlist) {
+function validTimestamp(value: unknown) {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value));
+}
+
+function checkedWaitlist(list: SalonWaitlist, date: string) {
   if (!Array.isArray(list?.items)) throw new ApiError(200, 'Missing waitlist entries');
+  // Reject before caching so a retry can fetch a usable list for this day.
+  for (const entry of list.items) {
+    if (!entry) throw new ApiError(200, 'Missing waitlist entry');
+    if (entry.date !== date) continue;
+    if (
+      (canBookEntry(entry) && !validTimestamp(entry.createdAt)) ||
+      (entry.status === 'notified' && entry.notifiedAt && !validTimestamp(entry.notifiedAt)) ||
+      (entry.status === 'offered' &&
+        entry.offerTime &&
+        entry.offerExpiresAt &&
+        !validTimestamp(entry.offerExpiresAt))
+    )
+      throw new ApiError(200, 'Invalid waitlist timestamp');
+  }
   return list;
 }
 
@@ -151,7 +169,10 @@ function DayWaitlist(props: DayWaitlistProps) {
       pending.current ??
       waitlistCache.read(
         salon,
-        () => api.waitlist(orgId, locationId, date, scope.current?.signal).then(checkedWaitlist),
+        () =>
+          api
+            .waitlist(orgId, locationId, date, scope.current?.signal)
+            .then((list) => checkedWaitlist(list, date)),
         cacheKey,
         scope.current?.signal,
       );
@@ -190,7 +211,10 @@ function DayWaitlist(props: DayWaitlistProps) {
         waitlistCache.clear(salon);
         const request = waitlistCache.read(
           salon,
-          () => api.waitlist(orgId, locationId, date, scope.current?.signal).then(checkedWaitlist),
+          () =>
+            api
+              .waitlist(orgId, locationId, date, scope.current?.signal)
+              .then((list) => checkedWaitlist(list, date)),
           cacheKey,
           signal,
         );
@@ -370,24 +394,7 @@ const WaitlistDetails = memo(function WaitlistDetails({
       <Text style={styles.muted}>
         {entry.serviceName} · {entry.staffName ?? w.anyStaff}
       </Text>
-      {entry.phone || entry.email ? (
-        <View style={styles.row}>
-          {entry.phone ? (
-            <Button
-              kind="link"
-              label={entry.phone}
-              onPress={() => void Linking.openURL(`tel:${entry.phone}`)}
-            />
-          ) : null}
-          {entry.email ? (
-            <Button
-              kind="link"
-              label={entry.email}
-              onPress={() => void Linking.openURL(`mailto:${entry.email}`)}
-            />
-          ) : null}
-        </View>
-      ) : null}
+      <WaitlistContacts phone={entry.phone} email={entry.email} w={w} />
       <Text style={styles.small}>
         {entry.windowFrom && entry.windowTo
           ? `${entry.windowFrom}–${entry.windowTo}`
@@ -397,6 +404,40 @@ const WaitlistDetails = memo(function WaitlistDetails({
     </>
   );
 });
+
+export function WaitlistContacts({
+  phone,
+  email,
+  w,
+}: {
+  phone: string | null;
+  email: string | null;
+  w: Dictionary['waitlist'];
+}) {
+  const [failed, setFailed] = useState(false);
+  if (!phone && !email) return null;
+
+  async function open(url: string) {
+    setFailed(false);
+    try {
+      await Linking.openURL(url);
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  return (
+    <>
+      <View style={styles.row}>
+        {phone ? <Button kind="link" label={phone} onPress={() => open(`tel:${phone}`)} /> : null}
+        {email ? (
+          <Button kind="link" label={email} onPress={() => open(`mailto:${email}`)} />
+        ) : null}
+      </View>
+      {failed ? <ErrorText>{w.contactError}</ErrorText> : null}
+    </>
+  );
+}
 
 const styles = StyleSheet.create({
   wrap: { minWidth: 0, maxWidth: '100%', gap: 10, marginTop: 8 },

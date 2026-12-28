@@ -34,6 +34,30 @@ export const catalogStaff = new SalonReadCache<StaffList>();
 
 export const promotionList = new SalonReadCache<{ rules: Rule[] }>();
 
+// Reject incomplete lists before caching them so the normal retry can fetch them again.
+function checkedCatalog<T extends StaffList | ServiceList>(items: T): T {
+  if (!Array.isArray(items) || items.some((item) => !item?.id)) {
+    throw new Error('Invalid salon catalog');
+  }
+  return items;
+}
+
+function checkedPromotions(hours: { rules: Rule[] }) {
+  if (
+    !Array.isArray(hours?.rules) ||
+    hours.rules.some(
+      (rule) =>
+        (!(rule?.kind === 'lastMinute' && rule.weekdays == null) &&
+          !Array.isArray(rule?.weekdays)) ||
+        !Array.isArray(rule.staffIds) ||
+        !Array.isArray(rule.serviceIds),
+    )
+  ) {
+    throw new Error('Invalid promotion list');
+  }
+  return hours;
+}
+
 const WEEK = [1, 2, 3, 4, 5, 6, 7];
 const EMPTY_FORM = {
   weekdays: [] as number[],
@@ -65,7 +89,7 @@ export function HappyHoursScreen(props: {
   const daysErrorId = useId();
   const [rules, setRules] = useState<ReturnType<typeof promotionRows> | null>(null);
 
-  const [staffNames, setStaffNames] = useState(new Map<string, string>());
+  const [staffNames, setStaffNames] = useState<Map<string, string> | null>(null);
   const [serviceNames, setServiceNames] = useState<Map<string, string> | null>(null);
   const [staffOrder, setStaffOrder] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState('');
@@ -107,7 +131,9 @@ export function HappyHoursScreen(props: {
     };
     const { orgId, locationId } = salon;
     void Promise.all([
-      read(promotionList, (signal) => api.happyHours(orgId, locationId, signal)).then((hours) => {
+      read(promotionList, (signal) =>
+        api.happyHours(orgId, locationId, signal).then(checkedPromotions),
+      ).then((hours) => {
         if (current && version === revision.current) {
           // Recheck an empty list on return so the first promotion created elsewhere appears.
           if (!hours.rules.length) promotionList.clear(salon);
@@ -115,7 +141,9 @@ export function HappyHoursScreen(props: {
           setRules(promotionRows(hours.rules));
         }
       }, failed),
-      read(catalogStaff, (signal) => api.staff(orgId, locationId, signal)).then((staff) => {
+      read(catalogStaff, (signal) =>
+        api.staff(orgId, locationId, signal).then(checkedCatalog),
+      ).then((staff) => {
         if (!current) return;
         setStaffNames(new Map(staff.map((s) => [s.id, s.displayName])));
         setStaffOrder(
@@ -125,20 +153,19 @@ export function HappyHoursScreen(props: {
             .map((s) => ({ id: s.id, name: s.displayName })),
         );
       }, failed),
-      read(catalogServices, (signal) => api.services(orgId, locationId, signal)).then(
-        (services) => {
-          if (current)
-            setServiceNames(
-              new Map(
-                services.map((s) => [
-                  s.id,
-                  s.active === false ? s.name + ' · ' + t.services.hidden : s.name,
-                ]),
-              ),
-            );
-        },
-        failed,
-      ),
+      read(catalogServices, (signal) =>
+        api.services(orgId, locationId, signal).then(checkedCatalog),
+      ).then((services) => {
+        if (current)
+          setServiceNames(
+            new Map(
+              services.map((s) => [
+                s.id,
+                s.active === false ? s.name + ' · ' + t.services.hidden : s.name,
+              ]),
+            ),
+          );
+      }, failed),
     ]);
     return () => {
       current = false;
@@ -176,7 +203,7 @@ export function HappyHoursScreen(props: {
       setError('');
       // PUT replaces every rule. Merge with concurrent edits, never with a cached list.
       promotionList.clear(salon);
-      const fresh = await api.happyHours(salon.orgId, salon.locationId);
+      const fresh = await api.happyHours(salon.orgId, salon.locationId).then(checkedPromotions);
       if (!active.current) return;
       revision.current++;
       const current =
@@ -197,6 +224,7 @@ export function HappyHoursScreen(props: {
             fresh.rules.map((rule) => rule.id),
           )
         : fresh;
+      checkedPromotions(saved);
       promotionList.clear(salon);
       if (!active.current) return;
       revision.current++;
@@ -204,7 +232,7 @@ export function HappyHoursScreen(props: {
       // Keep just our new rule until a read confirms it, never the previous list.
       const added = next && 'add' in change ? saved.rules.at(-1) : null;
       unconfirmed.current =
-        added?.kind === 'lastMinute' && !added.weekdays.length
+        added?.kind === 'lastMinute' && !added.weekdays?.length
           ? { ...added, weekdays: WEEK }
           : null;
       if (saved.rules.length && !unconfirmed.current) promotionList.set(salon, saved, selection);
@@ -218,7 +246,9 @@ export function HappyHoursScreen(props: {
         // Refresh without replaying the write or clearing the submitted draft.
         promotionList.clear(salon);
         try {
-          const latest = await api.happyHours(salon.orgId, salon.locationId);
+          const latest = await api
+            .happyHours(salon.orgId, salon.locationId)
+            .then(checkedPromotions);
           if (!active.current) return;
           revision.current++;
           unconfirmed.current = null;
@@ -597,7 +627,7 @@ const PromotionRow = memo(
     rowKey: string;
     t: Dictionary;
     locale: Locale;
-    staffNames: Map<string, string>;
+    staffNames: Map<string, string> | null;
     serviceNames: Map<string, string> | null;
     select: (key: string) => void;
     children: ReactNode;
@@ -613,7 +643,7 @@ const PromotionRow = memo(
         <Text style={styles.discount}>{`−${rule.discountPercent}%`}</Text>
         <Text style={styles.name}>{summary}</Text>
         <Text style={styles.muted}>
-          {`${h.staff}: ${namesText(rule.staffIds, staffNames, rule.staffIds.length ? '…' : h.allStaff)}`}
+          {`${h.staff}: ${namesText(rule.staffIds, staffNames, h.allStaff, h.missingStaff)}`}
         </Text>
         <Text style={styles.muted}>
           {`${h.services}: ${namesText(rule.serviceIds, serviceNames, h.allServices, h.missingService)}`}

@@ -40,16 +40,22 @@ export function StaffShopScreen(props: {
       <BackLink label={t.shop.back} onPress={onBack} />
       <Heading>{t.shop.title}</Heading>
       <Button label={counterSaleWords[locale].title} onPress={() => setSelling(true)} />
-      {error !== null ? (
+      {error ? (
         <>
           <ErrorText>{error}</ErrorText>
-          <Button kind="secondary" label={t.retry} onPress={() => void load()} />
+          <Button
+            kind="secondary"
+            label={t.retry}
+            onPress={async () => {
+              await load();
+            }}
+          />
         </>
       ) : products ? (
         <CounterProductList api={api} t={t} locale={locale} salon={salon} products={products} />
-      ) : (
+      ) : error === null ? (
         <LoadingSkeleton label={t.loading} />
-      )}
+      ) : null}
     </ScrollView>
   );
 }

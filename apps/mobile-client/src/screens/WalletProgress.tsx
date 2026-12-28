@@ -11,6 +11,10 @@ export function WalletProgress(props: {
   dark?: boolean;
 }) {
   const share = props.total > 0 ? Math.max(0, Math.min(1, props.value / props.total)) : 0;
+  const percent = share * 100;
+  const rounded = Math.round(percent);
+  // Avoid announcing an empty or full balance while part of it remains.
+  const announced = rounded === 0 || rounded === 100 ? percent : rounded;
   return (
     <View
       accessible
@@ -18,7 +22,7 @@ export function WalletProgress(props: {
       accessibilityLabel={props.label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(share * 100)}
+      aria-valuenow={announced}
       style={{
         height: 6,
         borderRadius: 3,
@@ -30,7 +34,7 @@ export function WalletProgress(props: {
         style={{
           height: 6,
           borderRadius: 3,
-          width: `${share * 100}%`,
+          width: `${percent}%`,
           backgroundColor: props.dark ? colors.card : colors.ink,
         }}
       />

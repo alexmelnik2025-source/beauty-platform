@@ -39,17 +39,33 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
   const [settings, setSettings] = useState<ReferralSettings>();
   const [draft, setDraft] = useState<ReferralDraft>();
   const [attempt, retry] = useState(0);
+  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState<ReferralProblem>();
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
 
-  function show(next: ReferralSettings) {
+  function show(next: ReferralSettings, afterSave = false) {
+    // Validate before replacing the draft. Missing amounts on read can still be corrected.
+    if (
+      !next ||
+      typeof next.loyaltyEnabled !== 'boolean' ||
+      (next.loyaltyEnabled &&
+        (typeof next.enabled !== 'boolean' ||
+          !Number.isSafeInteger(next.version) ||
+          next.version < 0 ||
+          (next.currency != null && typeof next.currency !== 'string') ||
+          (next.friendsCame != null && !Number.isSafeInteger(next.friendsCame)))) ||
+      (afterSave && 'problem' in referralTerms(referralDraft(next)))
+    )
+      throw new ApiError(502, 'Invalid referral settings');
+
     setSettings(next);
     setDraft(referralDraft(next));
   }
   useEffect(() => {
+    setLoadError('');
     const controller = screenRead(() => retry((n) => n + 1));
     const { signal } = controller;
     void api
@@ -58,7 +74,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
         if (!signal.aborted) show(next);
       })
       .catch((e: unknown) => {
-        if (!signal.aborted) setError(errorText(e, t) || t.error.network);
+        if (!signal.aborted) setLoadError(errorText(e, t) || t.error.network);
       });
     return () => controller.abort();
   }, [api, orgId, t, attempt]);
@@ -73,7 +89,11 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
   function change(fields: Partial<ReferralDraft>) {
     if (!draft || saving.current) return;
     setDraft({ ...draft, ...fields });
-    setProblem(undefined);
+    if (
+      (problem === 'badPercent' && ('percent' in fields || 'percentText' in fields)) ||
+      (problem === 'badReward' && ('reward' in fields || 'rewardText' in fields))
+    )
+      setProblem(undefined);
     setError('');
     setNote('');
   }
@@ -89,14 +109,17 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
     setError('');
     setNote('');
     try {
-      show(await api.saveReferral(orgId, { ...check.terms, version: settings.version }));
+      show(await api.saveReferral(orgId, { ...check.terms, version: settings.version }), true);
       setNote(w.saved);
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
-        setError(w.changed);
-        retry((n) => n + 1);
-      } else if (e instanceof ApiError && e.code === 'REFERRAL_NEEDS_LOYALTY') {
-        setError(w.needsLoyalty);
+      if (
+        e instanceof ApiError &&
+        (e.code === 'VERSION_CONFLICT' || e.code === 'REFERRAL_NEEDS_LOYALTY')
+      ) {
+        // The rejected version is no longer editable, even if the refresh fails.
+        setSettings(undefined);
+        setDraft(undefined);
+        setError(e.code === 'VERSION_CONFLICT' ? w.changed : w.needsLoyalty);
         retry((n) => n + 1);
       } else setError(errorText(e, t) || t.error.network);
     } finally {
@@ -135,13 +158,13 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
       </View>
       <Heading>{w.title}</Heading>
       {!settings || !draft ? (
-        error ? (
+        loadError ? (
           <>
-            <ErrorText>{error}</ErrorText>
+            <ErrorText>{loadError}</ErrorText>
             <Button
               label={t.retry}
               onPress={() => {
-                setError('');
+                setLoadError('');
                 retry((n) => n + 1);
               }}
             />
@@ -161,7 +184,8 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
             <Pressable
               accessibilityRole="switch"
               accessibilityLabel={w.toggle}
-              accessibilityState={{ checked: draft.enabled }}
+              disabled={busy}
+              accessibilityState={{ checked: draft.enabled, disabled: busy }}
               aria-checked={draft.enabled}
               onPress={() => change({ enabled: !draft.enabled })}
               style={s.toggle}
@@ -189,6 +213,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
                 {w.discount}
               </Text>
               <Chips
+                disabled={busy}
                 label={w.discount}
                 options={FRIEND_PERCENTS.map((value) => ({
                   value,
@@ -221,6 +246,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
                 {w.reward}
               </Text>
               <Chips
+                disabled={busy}
                 label={w.reward}
                 options={REWARD_AMOUNTS.map((value) => ({
                   value,
@@ -270,6 +296,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
 /** One choice of a few: the usual numbers and "other". */
 function Chips<T extends number>(props: {
   label: string;
+  disabled: boolean;
   options: { value: T; label: string }[];
   other: string;
   value: number | 'other';
@@ -285,7 +312,8 @@ function Chips<T extends number>(props: {
             key={option.value}
             accessibilityRole="radio"
             accessibilityLabel={option.label}
-            accessibilityState={{ checked: selected }}
+            disabled={props.disabled}
+            accessibilityState={{ checked: selected, disabled: props.disabled }}
             aria-checked={selected}
             onPress={() => props.onChange(option.value)}
             style={[s.chip, selected && s.chipOn]}

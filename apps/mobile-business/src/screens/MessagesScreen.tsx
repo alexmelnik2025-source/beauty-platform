@@ -325,7 +325,7 @@ export function MessagesScreen(props: {
               on={!custom && Number(value) === n}
               onPress={() => {
                 setOther({ ...other, [field]: false });
-                setFieldError(null);
+                if (fieldError === field) setFieldError(null);
                 edit({ [field]: String(n) });
               }}
             />
@@ -574,7 +574,7 @@ export function MessagesScreen(props: {
                             label={n ? m.birthdaySendBefore : m.birthdaySendOnDay}
                             on={(form.birthdaySendDaysBefore ?? birthdaySendDays(location!)) === n}
                             onPress={() => {
-                              setFieldError(null);
+                              if (fieldError === 'birthdaySendDaysBefore') setFieldError(null);
                               edit({ birthdaySendDaysBefore: n });
                             }}
                           />
@@ -667,6 +667,17 @@ export function MessagesScreen(props: {
   );
 }
 
+export async function readMessagePreview(
+  request: ReturnType<BusinessApi['notificationPreview']>,
+  signal: AbortSignal,
+) {
+  const preview = await withNetworkTimeout(request, signal);
+  if (typeof preview.subject !== 'string' || typeof preview.text !== 'string') {
+    throw new ApiError(200, 'Invalid notification preview');
+  }
+  return preview;
+}
+
 function Letter({
   api,
   salon,
@@ -710,7 +721,7 @@ function Letter({
     const timer = setTimeout(async () => {
       const signal = requests.start()!;
       try {
-        const result = await withNetworkTimeout(
+        const result = await readMessagePreview(
           api.notificationPreview(salon.orgId, salon.locationId, kind, text),
           signal,
         );

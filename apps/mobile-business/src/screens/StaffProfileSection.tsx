@@ -82,7 +82,13 @@ export function StaffProfileSection(props: {
       );
       const person = list.find((entry) => entry.id === staffId);
       // A roster summary is not an editable profile. Do not invent empty selections.
-      if (person && (!Array.isArray(person.specialties) || !Array.isArray(person.serviceIds))) {
+      if (
+        person &&
+        (typeof person.displayName !== 'string' ||
+          !person.displayName.trim() ||
+          !Array.isArray(person.specialties) ||
+          !Array.isArray(person.serviceIds))
+      ) {
         throw new ApiError(502, 'Incomplete staff profile');
       }
       return person ?? null;
@@ -584,7 +590,7 @@ export function StaffProfileSection(props: {
                   );
                 },
               )}
-              {form.serviceIds.length === 0 ? (
+              {!services.some((s) => s.active && form.serviceIds.includes(s.id)) ? (
                 <Text style={styles.warn}>{p.noServices}</Text>
               ) : null}
             </View>

@@ -5,7 +5,7 @@ import { useScreenLifetime } from './HistoryScreen';
 import { matchesSettings, useInlineError } from './SalonDraft';
 import { OfflineError } from '../network';
 import { useContext, useRef, useState } from 'react';
-import { Switch, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type Location } from '../api';
 import { errorText } from '../errors';
 import { FieldError, FormField } from '../formFields';
@@ -184,7 +184,9 @@ export function ShippingSettingsCard({
             justifyContent: 'center',
           }}
           accessibilityRole={enabled ? 'button' : 'header'}
-          accessibilityLabel={s.title}
+          accessibilityLabel={
+            Platform.OS === 'web' ? s.title : words.courier + '. ' + words.payment
+          }
           accessibilityState={{ expanded: enabled ? showDetails : undefined }}
           aria-expanded={enabled ? showDetails : undefined}
           disabled={!enabled || hasErrors || busy}

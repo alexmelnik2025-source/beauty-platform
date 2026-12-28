@@ -52,7 +52,7 @@ export function ShopPolicyRows({
   const [sheet, setSheet] = useState<'days' | 'stock' | null>(null);
   const [days, setDays] = useState(confirmedDays);
   const [stock, setStock] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ message?: string; stock?: boolean }>({});
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const disabled = !canEdit || busy;
@@ -60,14 +60,14 @@ export function ShopPolicyRows({
   function close() {
     if (lock.current) return;
     setSheet(null);
-    setError('');
+    setError({});
   }
   async function save(change: ShopPolicyChange) {
     if (disabled || lock.current) return;
     const signal = lifetime.current!.signal;
     lock.current = true;
     setBusy(true);
-    setError('');
+    setError({});
     try {
       const saved = await api.updateLocation(
         salon.orgId,
@@ -81,9 +81,16 @@ export function ShopPolicyRows({
     } catch (cause) {
       if (signal.aborted) return;
       if (cause instanceof ApiError && cause.status === 409) {
-        setError(t.salon.changedMeanwhile);
+        setError({ message: t.salon.changedMeanwhile });
         onRefresh();
-      } else setError(errorText(cause, t) || t.offline.title);
+      } else if (
+        sheet === 'stock' &&
+        cause instanceof ApiError &&
+        cause.code === 'VALIDATION_ERROR' &&
+        cause.details.some(({ path }) => path === 'shopLowStockAt')
+      ) {
+        setError({ stock: true });
+      } else setError({ message: errorText(cause, t) || t.offline.title });
     } finally {
       lock.current = false;
       if (!signal.aborted) setBusy(false);
@@ -104,8 +111,7 @@ export function ShopPolicyRows({
       </View>
     );
   }
-  const presets = [3, 7, 14, 30];
-  if (!presets.includes(confirmedDays)) presets.push(confirmedDays);
+  const presets = [...new Set([3, 7, 14, 30, confirmedDays, days])];
   return (
     <>
       {(
@@ -123,17 +129,21 @@ export function ShopPolicyRows({
           key={id}
           style={[styles.row, { flexWrap: 'wrap' }]}
           accessibilityRole="button"
-          accessibilityLabel={[title, hint, value].join(', ')}
+          accessibilityLabel={[
+            title,
+            hint,
+            id === 'stock' && location.shopLowStockAt == null ? w.off : value,
+          ].join(', ')}
           disabled={disabled}
           onPress={() => {
             setDays(confirmedDays);
             setStock(String(location.shopLowStockAt ?? ''));
-            setError('');
+            setError({});
             setSheet(id);
           }}
         >
           {label(title, hint)}
-          <Text style={{ ...styles.muted, fontSize: 16, maxWidth: '40%' }}>{value} ›</Text>
+          <Text style={{ ...styles.muted, fontSize: 16, maxWidth: '100%' }}>{value} ›</Text>
         </Pressable>
       ))}
       <View style={[styles.row, { flexWrap: 'wrap' }]}>
@@ -149,7 +159,7 @@ export function ShopPolicyRows({
           onValueChange={(shopPaused) => void save({ shopPaused })}
         />
       </View>
-      {!sheet && <FieldError message={error} />}
+      {!sheet && <FieldError message={error.message} />}
       {sheet && (
         <Modal transparent animationType="slide" onRequestClose={close}>
           <KeyboardAvoidingView
@@ -205,7 +215,7 @@ export function ShopPolicyRows({
                           style={styles.row}
                           onPress={() => {
                             setDays(n);
-                            setError('');
+                            setError({});
                           }}
                         >
                           <Text style={[styles.title, { flex: 1 }]}>{holdLabel(locale, n)}</Text>
@@ -229,10 +239,12 @@ export function ShopPolicyRows({
                     value={stock}
                     onChangeText={(value) => {
                       setStock(value);
-                      setError('');
+                      setError({});
                     }}
                     placeholder={w.unit}
-                    error={threshold === undefined ? t.products.stockInvalid : undefined}
+                    error={
+                      threshold === undefined || error.stock ? t.products.stockInvalid : undefined
+                    }
                     style={{
                       borderRadius: 12,
                       borderColor: colors.line,
@@ -242,7 +254,7 @@ export function ShopPolicyRows({
                     }}
                   />
                 )}
-                <FieldError message={error} />
+                <FieldError message={error.message} />
                 <Button
                   label={w.done}
                   busy={busy}

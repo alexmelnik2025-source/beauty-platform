@@ -8,6 +8,7 @@ import { WaitlistOfferCard } from '../src/screens/WaitlistOfferCard';
 import { Button, ErrorText } from '../src/ui';
 
 jest.mock('react-native', () => ({
+  ScrollView: ({ children }: { children: ReactNode }) => children,
   View: ({ children }: { children: ReactNode }) => children,
   Text: () => null,
 }));

@@ -28,6 +28,19 @@ import { homePosition } from './home/homePosition';
 import { useRecentDetails } from './home/useRecentDetails';
 import { homeWords } from './homeWords';
 
+function homeSalons(items: DirectorySalon[]) {
+  if (!Array.isArray(items)) throw new Error('Missing salon list');
+  const salons = items.filter(
+    (salon) =>
+      typeof salon?.slug === 'string' &&
+      salon.slug.trim() &&
+      typeof salon.name === 'string' &&
+      salon.name.trim(),
+  );
+  if (items.length && !salons.length) throw new Error('No usable salon cards');
+  return salons;
+}
+
 const SalonCard = memo(function SalonCard({
   toggle,
   ...props
@@ -137,11 +150,11 @@ export function HomeScreen(props: {
     )
       .then((res) => {
         if (!controller.signal.aborted) {
-          const items = res.items ?? [];
+          setOpenCount(res.openNowCount);
+          const items = homeSalons(res.items);
           const list = manual ? items.filter((s) => placesFor(s).includes(manual)) : items;
           setRecommended(list.slice(0, 6));
           setLoadedLocale(locale);
-          setOpenCount(res.openNowCount);
         }
       })
       .catch((err) => {
@@ -172,7 +185,7 @@ export function HomeScreen(props: {
       const res = await withNetworkTimeout(
         api.directory({ near: place, pageSize: 4 }, { locale, signal: controller.signal }),
       );
-      if (!controller.signal.aborted) setNearby(nearestSalons(res.items, 4));
+      if (!controller.signal.aborted) setNearby(nearestSalons(homeSalons(res.items), 4));
     }
     void load().catch(() => {
       if (controller.signal.aborted) return;
@@ -352,6 +365,7 @@ export function HomeScreen(props: {
           <SectionTitle
             title={t.catalog.recent}
             action={t.catalog.clearLanguages}
+            actionLabel={`${t.catalog.clearLanguages}: ${t.catalog.recent}`}
             onPress={props.onClear}
           />
           {cards(recent, 'recent')}

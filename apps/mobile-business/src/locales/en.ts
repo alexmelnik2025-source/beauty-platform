@@ -848,6 +848,7 @@ export const en: Dictionary = {
     wholeDay: 'All day',
   },
   blocks: {
+    targetUnavailable: 'The selected specialist is no longer available.',
     noResults: 'No results',
     reasonRequired: 'Enter a reason',
     title: 'Blocked time',
@@ -1186,6 +1187,7 @@ export const en: Dictionary = {
     },
   },
   waitlist: {
+    contactError: 'Could not open the link. Try again.',
     automaticBooking: 'Automatic booking',
     title: 'Waiting list',
     hint: 'They want a visit on this day. When a time becomes free they get an email and can book it themselves.',
@@ -1908,6 +1910,7 @@ export const en: Dictionary = {
     },
   },
   happyHours: {
+    missingStaff: 'Staff member missing from team list',
     missingService: 'Service missing from catalog',
     open: 'Promotions',
     title: 'Promotions',
@@ -2113,6 +2116,7 @@ export const en: Dictionary = {
     bonusChange: 'Change extra rules',
     bonusName: 'Name of rule {n}',
     bonusStaff: 'Specialists (none chosen = everyone)',
+    bonusChoice: '{label} · rule {n}',
     bonusDays: 'Days (none chosen = every day)',
     bonusMultiplier: 'Multiplier × (rule {n})',
     bonusExtra: 'Extra amount (zł) · {n}',

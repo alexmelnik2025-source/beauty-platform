@@ -44,8 +44,9 @@ export function analysisView(data: MyAnalysis, w: Words, locale: Locale, voice: 
 
   function comparison() {
     if (current.totalGrosze === 0 && previous.totalGrosze === 0) {
-      return current.servicesGrosze === null ? null : w.empty;
+      return current.servicesGrosze === null || previous.servicesGrosze === null ? null : w.empty;
     }
+    if (!before?.to || !Number.isFinite(before.totalGrosze)) return null;
     // One of them without pay for services: the two sums do not mean the same.
     if ((current.servicesGrosze === null) !== (before.servicesGrosze === null)) return null;
     const difference = current.totalGrosze - before.totalGrosze;
@@ -109,8 +110,9 @@ export function parseGoal(text: string): number | null {
 
 /** "Цель 8 000 zł · осталось 1 520 zł" against the sum the card shows; null without a goal. */
 export function goalView(data: MyAnalysis, w: Words, locale: Locale) {
-  const goal = data.goal.amountGrosze;
-  if (goal === null) return null;
+  const goal = data.goal?.amountGrosze;
+  if (goal == null || !Number.isSafeInteger(goal) || goal < GOAL_MIN || goal > GOAL_MAX)
+    return null;
   const earned = data.current.totalGrosze;
   const amount = analysisAmount(goal, data.currency, locale);
   const left = analysisAmount(goal - earned, data.currency, locale);

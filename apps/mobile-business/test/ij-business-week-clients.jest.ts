@@ -1,6 +1,6 @@
 import { ClientScreen } from '../src/screens/ClientScreen';
 import { createDraftStore, FormDrafts } from '../src/formDrafts';
-import type { CustomerDetail } from '../src/api';
+import type { CustomerDetail, CustomerList, GuardedClient } from '../src/api';
 import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { act, createElement as h, type ReactNode } from 'react';
 import { BusinessApi, type Calendar, type Location } from '../src/api';
@@ -17,6 +17,9 @@ type ElementProps = {
   children?: ReactNode;
   label?: string;
   accessibilityLabel?: string;
+  accessibilityValue?: { text?: string };
+  'aria-describedby'?: string;
+  nativeID?: string;
   a11yLabel?: string;
   accessibilityRole?: string;
   accessibilityState?: { checked?: boolean };
@@ -38,7 +41,26 @@ jest.mock('react-native', () => ({
   ...jest.requireActual<object>('react-native-web'),
   BackHandler: { addEventListener: () => ({ remove: jest.fn() }) },
   useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1, scale: 1 }),
-  FlatList: ({ ListHeaderComponent }: { ListHeaderComponent: ReactNode }) => ListHeaderComponent,
+  Pressable: mockElement,
+  FlatList: ({
+    ListHeaderComponent,
+    data,
+    renderItem,
+  }: {
+    ListHeaderComponent: ReactNode;
+    data?: CustomerList;
+    renderItem: (row: { item: CustomerList[number] }) => ReactNode;
+  }) => {
+    const React = jest.requireActual<typeof import('react')>('react');
+    return React.createElement(
+      React.Fragment,
+      null,
+      ListHeaderComponent,
+      data?.map((item) =>
+        React.createElement(React.Fragment, { key: item.id }, renderItem({ item })),
+      ),
+    );
+  },
   View: ({ children }: ElementProps) => children,
   Modal: ({ children }: ElementProps) => children,
   ScrollView: ({ children }: ElementProps) => children,
@@ -319,4 +341,71 @@ it('discards local notes when a staff member reopens a client erased by the owne
   expect([...mockMounted].map((item) => item.label)).not.toContain(t.clients.save);
   expect(store.get('client.a.note')).toBeUndefined();
   expect(store.get('client.b.note')?.value).toBe('Other client');
+});
+
+it('distinguishes namesake client buttons by their visible contacts', async () => {
+  const client = {
+    name: 'Anna Nowak',
+    phone: null,
+    email: null,
+    tags: null,
+    note: null,
+    birthday: null,
+    anonymizedAt: null,
+    locale: 'pl',
+    version: 1,
+    createdAt: '',
+  } as const;
+  jest.spyOn(api, 'customers').mockResolvedValue([
+    { ...client, id: 'a', phone: '+48600111222' },
+    { ...client, id: 'b', email: 'anna@example.org' },
+  ]);
+  jest.spyOn(api, 'customerTags').mockResolvedValue({ tags: [] });
+  jest.spyOn(api, 'customerSegments').mockRejectedValue(new Error());
+  await render(h(ClientsScreen, { api, t, salon, locale: 'pl', timeZone, onBack: jest.fn() }));
+  const rows = [...mockMounted].filter(
+    (item) =>
+      item.accessibilityRole === 'button' &&
+      item.accessibilityLabel === `${t.clients.card}: ${client.name}`,
+  );
+  expect(rows).toHaveLength(2);
+  expectDetails(rows[0]!, '+48600111222');
+  expectDetails(rows[1]!, 'anna@example.org');
+});
+
+function expectDetails(button: ElementProps, text: string) {
+  expect(button.accessibilityValue?.text).toBe(text);
+  const id = button['aria-describedby'];
+  expect(id).toBeTruthy();
+  expect([...mockMounted].find((item) => item.nativeID === id)?.children).toBe(text);
+}
+
+it('announces the current booking rule on the collapsed client card control', async () => {
+  Object.assign(window, { addEventListener: jest.fn(), removeEventListener: jest.fn() });
+  jest.spyOn(api, 'customer').mockResolvedValue({
+    id: 'a',
+    name: 'Anna',
+    phone: null,
+    email: null,
+    note: null,
+    tags: null,
+    marketingConsent: null,
+    visits: [],
+    summary: { lastVisitAt: null },
+    products: { purchases: [], totals: [] },
+  } as unknown as CustomerDetail);
+  jest.spyOn(api, 'guardClient').mockResolvedValue({
+    rule: 'trusted',
+    flagged: false,
+    history: [],
+  } as unknown as GuardedClient);
+  jest.spyOn(api, 'customerTags').mockResolvedValue({ tags: [] });
+  jest.spyOn(api, 'permissions').mockRejectedValue(new Error());
+  jest.spyOn(api, 'loyaltyAccount').mockRejectedValue(new Error());
+  await render(
+    h(ClientScreen, { api, t, salon, id: 'a', locale: 'pl', timeZone, onBack: jest.fn() }),
+  );
+  await press(t.navigation.more);
+  const guard = t.clients.guard;
+  expectDetails(control(guard.rulesTitle, 'button'), guard.rules.trusted);
 });

@@ -117,6 +117,25 @@ type CatalogResult = { data: PublicSalonDirectory } | { error: unknown };
 
 type CatalogRequest = { current: AbortController | null; page?: number };
 
+export function validateCatalogPage(data: PublicSalonDirectory) {
+  // Reject incomplete pages before merging rows or replacing the current filters.
+  if (
+    !Array.isArray(data?.items) ||
+    data.items.some(
+      (salon) =>
+        !salon?.slug || !Array.isArray(salon.languages) || !Array.isArray(salon.todayHours),
+    ) ||
+    !data.languageCounts ||
+    !data.specialtyCounts ||
+    !Number.isInteger(data.total) ||
+    !Number.isInteger(data.page) ||
+    !Number.isInteger(data.pageCount)
+  ) {
+    throw new TypeError('Incomplete salon directory page');
+  }
+  return data;
+}
+
 export async function readCatalogPage(
   request: CatalogRequest,
   read: (signal: AbortSignal) => Promise<PublicSalonDirectory>,
@@ -238,17 +257,19 @@ export function CatalogScreen(props: {
       await readCatalogPage(
         request,
         (signal) =>
-          api.directory(
-            {
-              page: nextPage,
-              pageSize: MAP_PAGE,
-              language: languages,
-              specialty: specialty ?? undefined,
-              ...catalogSearch(search, openNow, near),
-              bestRated,
-            },
-            { locale, signal, refresh },
-          ),
+          api
+            .directory(
+              {
+                page: nextPage,
+                pageSize: MAP_PAGE,
+                language: languages,
+                specialty: specialty ?? undefined,
+                ...catalogSearch(search, openNow, near),
+                bestRated,
+              },
+              { locale, signal, refresh },
+            )
+            .then(validateCatalogPage),
         (result) => {
           pending.current = null;
           setBusy(false);
@@ -397,7 +418,10 @@ export function CatalogScreen(props: {
                 aria-expanded={sheetOpen}
                 accessibilityState={{ expanded: sheetOpen }}
                 onPress={() => setSheetOpen(true)}
-                style={styles.filterButton}
+                style={[
+                  styles.filterButton,
+                  large && selected.length > 0 && styles.largeFilterButton,
+                ]}
               >
                 <View accessible={false} aria-hidden style={{ gap: 3, alignItems: 'center' }}>
                   {[18, 12, 6].map((width) => (
@@ -405,7 +429,7 @@ export function CatalogScreen(props: {
                   ))}
                 </View>
                 {selected.length > 0 && (
-                  <Text aria-hidden style={styles.count}>
+                  <Text aria-hidden style={[styles.count, large && styles.largeCount]}>
                     {selected.length}
                   </Text>
                 )}
@@ -705,6 +729,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  largeFilterButton: {
+    width: 'auto',
+    height: 'auto',
+    minHeight: 48,
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 10,
+  },
+  largeCount: { position: 'relative', right: 0, top: 0 },
   count: {
     position: 'absolute',
     right: -2,

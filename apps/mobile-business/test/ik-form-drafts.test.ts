@@ -144,3 +144,74 @@ it('keeps forms editable when saved data is damaged or device storage is unavail
   offline.set('name', '', 'Eva');
   expect(offline.get('name')?.value).toBe('Eva');
 });
+
+it.each(['edit', 'submit'])(
+  'does not replay a failed browser write over a later %s in another tab',
+  async (action) => {
+    webStorage();
+    const first = await open();
+    first.set('newVisit.note', '', 'Initial');
+    const second = await open();
+    const write = vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => {
+      throw new Error('Quota exceeded');
+    });
+    first.set('newVisit.note', '', 'Offline edit');
+    write.mockRestore();
+    expect(first.get('newVisit.note')?.value).toBe('Offline edit');
+    if (action === 'edit') second.set('newVisit.note', '', 'Latest');
+    else second.clear('newVisit.', second.snapshot());
+
+    first.set('service.name', '', 'Cut');
+    first.set('service.name', '', 'Wash');
+    const restored = await open();
+    expect(restored.get('newVisit.note')?.value).toBe(action === 'edit' ? 'Latest' : undefined);
+    expect(first.get('newVisit.note')?.value).toBe('Offline edit');
+    first.set('newVisit.note', '', 'Explicit edit');
+    expect((await open()).get('newVisit.note')?.value).toBe('Explicit edit');
+  },
+);
+
+it('retries a failed browser write when the stored field has not changed', async () => {
+  webStorage();
+  const salon = await open();
+  const write = vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => {
+    throw new Error('Quota exceeded');
+  });
+  salon.set('newVisit.note', '', 'Keep');
+  write.mockRestore();
+  salon.set('service.name', '', 'Cut');
+  expect((await open()).get('newVisit.note')?.value).toBe('Keep');
+});
+
+it('restores the latest unsubmitted edit after a transient native write failure', async () => {
+  platform.OS = 'android';
+  const salon = await open();
+  salon.set('newVisit.note', '', 'Initial');
+  await vi.waitFor(() => expect(records.size).toBe(1));
+  secure.setItemAsync.mockRejectedValueOnce(new Error('Unavailable'));
+  salon.set('newVisit.note', '', 'Latest');
+  await vi.waitFor(async () => expect((await open()).get('newVisit.note')?.value).toBe('Latest'));
+});
+
+it('does not restore a submitted draft after a transient native delete failure', async () => {
+  platform.OS = 'ios';
+  const salon = await open();
+  salon.set('newVisit.note', '', 'Latest');
+  await vi.waitFor(() => expect(records.size).toBe(1));
+  secure.deleteItemAsync.mockRejectedValueOnce(new Error('Unavailable'));
+  salon.clear('newVisit.', salon.snapshot());
+  await vi.waitFor(() => expect(records.size).toBe(0));
+});
+
+it('does not replace another tab’s edit when browser storage becomes available again', async () => {
+  webStorage();
+  const salon = await open();
+  salon.set('newVisit.note', '', 'Initial');
+  const second = await open();
+  vi.stubGlobal('localStorage', undefined);
+  salon.set('newVisit.note', '', 'Pending');
+  webStorage();
+  second.set('newVisit.note', '', 'Latest');
+  salon.set('service.name', '', 'Cut');
+  expect((await open()).get('newVisit.note')?.value).toBe('Latest');
+});

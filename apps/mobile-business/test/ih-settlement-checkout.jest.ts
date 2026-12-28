@@ -222,23 +222,92 @@ describe('SettlementScreen', () => {
     expect(button(t.accounting.finished).disabled).toBe(true);
   });
 
-  it('blocks another payment after an uncertain network result until a fresh read', async () => {
-    const visit = {
-      id: 'v',
-      version: 3,
-      time: '12:00',
-      customer: 'Jan',
-      completed: true,
-      paid: false,
-      marked: false,
-      method: null,
-      amountGrosze: 5000,
-      dueGrosze: 4000,
-      bonusGrosze: 1000,
-      voucherGrosze: 0,
-      tipGrosze: 0,
-      tipPaidOut: false,
+  const unpaidVisit = {
+    id: 'v',
+    version: 3,
+    time: '12:00',
+    customer: 'Jan',
+    completed: true,
+    paid: false,
+    marked: false,
+    method: null,
+    amountGrosze: 5000,
+    dueGrosze: 4000,
+    bonusGrosze: 1000,
+    voucherGrosze: 0,
+    tipGrosze: 0,
+    tipPaidOut: false,
+  };
+
+  it('shows a lost no-show response and waits for refresh before retrying', async () => {
+    const visit = { ...unpaidVisit, completed: false, ended: true };
+    jest
+      .spyOn(api, 'settlement')
+      .mockResolvedValue({ ...day, staff: [{ ...shift, missing: 1, visits: [visit] }] });
+    const status = jest.spyOn(api, 'setStatus').mockRejectedValue(new Error('offline'));
+    await open();
+    await press(t.accounting.cameNot, true);
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(texts()).toContain(t.error.network);
+    expect(button(t.accounting.cameNot).disabled).toBe(true);
+    await press(t.day.refresh);
+    expect(texts()).not.toContain(t.error.network);
+    expect(button(t.accounting.cameNot).disabled).toBe(false);
+    expect(status).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a corrected cash amount unsaved when the previous close returns late', async () => {
+    const till = {
+      date,
+      currency: 'PLN',
+      controlled: true,
+      expectedCashGrosze: 0,
+      visitsCashGrosze: 0,
+      visitsVoucherGrosze: 0,
+      visitsProductsGrosze: 0,
+      vouchersCashGrosze: 0,
+      otherPayments: [],
+      cashInGrosze: 0,
+      cashOutGrosze: 0,
+      movements: [],
+      close: null,
+      unclosedDay: null,
     };
+    jest.spyOn(api, 'settlement').mockResolvedValue({ ...day, scope: 'location', staff: [] });
+    jest.spyOn(api, 'tillClose').mockResolvedValue(till);
+    let resolveClose!: (result: typeof till) => void;
+    const close = jest
+      .spyOn(api, 'closeTill')
+      .mockResolvedValue(till)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveClose = resolve;
+          }),
+      );
+    await act(async () =>
+      root.render(
+        createElement(SettlementScreen, {
+          ...common,
+          salon: { ...salon, role: 'owner' },
+          date,
+          onBack: jest.fn(),
+        }),
+      ),
+    );
+    await input(t.accounting.counted, '10');
+    await input(t.accounting.fiscal, '0');
+    await press(t.day.tillClose, true);
+    expect(close).toHaveBeenCalledTimes(1);
+    await input(t.accounting.counted, '12');
+    await act(async () => resolveClose(till));
+    await press(t.day.tillClose);
+    expect(close.mock.calls.map((call) => call[3])).toEqual([1000, 1200]);
+    expect(button(t.day.tillClosed).disabled).toBe(true);
+  });
+
+  it('blocks another payment after an uncertain network result until a fresh read', async () => {
+    const visit = unpaidVisit;
     jest
       .spyOn(api, 'settlement')
       .mockResolvedValue({ ...day, staff: [{ ...shift, missing: 1, visits: [visit] }] });

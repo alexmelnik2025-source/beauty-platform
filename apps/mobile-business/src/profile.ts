@@ -35,7 +35,7 @@ export function toggleLanguageEdit(
   edits: LanguageEdits,
   code: SpokenLanguage,
 ): LanguageEdits {
-  const savedValue = saved.includes(code);
+  const savedValue = saved?.includes(code) ?? false;
   const nextValue = !(edits[code] ?? savedValue);
   const next = { ...edits };
   if (nextValue === savedValue) delete next[code];
@@ -76,7 +76,7 @@ export async function saveLanguages(
     if (error instanceof ApiError && error.status < 500) throw error;
     const staff = await api.staff(org, location);
     const mine = staff.find((row) => row.id === staffId);
-    if (!mine || languagesChanged(mine.languages, chosen)) throw error;
+    if (!Array.isArray(mine?.languages) || languagesChanged(mine.languages, chosen)) throw error;
     return mine;
   }
 }

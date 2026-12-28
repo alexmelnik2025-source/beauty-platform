@@ -28,6 +28,17 @@ function draftKey(id: string, field: keyof RateDraft) {
   return field === 'commissionPercent' ? id : `products.${id}`;
 }
 
+type RateChange = NonNullable<ReturnType<typeof commissionChanges>['change']>;
+
+// A lost response leaves two possible baselines. Include edits that undo a
+// submitted rate, even when they match the value still shown by the form.
+function pendingChanges(person: StaffEntry, draft: RateDraft, uncertain?: RateChange) {
+  const result = commissionChanges(person, draft);
+  if (!uncertain || result.invalid) return result;
+  const applied = commissionChanges({ ...person, ...uncertain }, draft);
+  return { ...result, change: { ...result.change, ...applied.change } };
+}
+
 const initialDrafts: Record<string, string> = {};
 export const commissionsCache = new SalonReadCache<TeamRatesData>();
 
@@ -132,7 +143,7 @@ function CommissionEditor({
   );
   const lifetime = useScreenLifetime(salon);
   const pending = useRef(false);
-  const uncertain = useRef(new Set<string>());
+  const [uncertain, setUncertain] = useState<Record<string, RateChange>>({});
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState('');
   const [saved, setSaved] = useState('');
@@ -203,7 +214,7 @@ function CommissionEditor({
       if (!canSet || pending.current) return;
       const { staffId } = person;
       const submitted = formDraft(person, draft);
-      const { invalid, change } = commissionChanges(person, submitted);
+      const { invalid, change } = pendingChanges(person, submitted, uncertain[staffId]);
       if (invalid) {
         setFieldError({ staffId: draftKey(staffId, invalid), message: r.commissionInvalid });
         return;
@@ -217,7 +228,7 @@ function CommissionEditor({
       setError('');
       try {
         let updated: TeamRatesData | undefined;
-        if (uncertain.current.has(staffId)) {
+        if (uncertain[staffId]) {
           // Older service-only reports expose the rate on the specialist's row.
           if (
             person.productCommissionPercent === undefined &&
@@ -239,16 +250,14 @@ function CommissionEditor({
           } else {
             const fresh = await withNetworkTimeout(readRates(api, salon), signal);
             const row = fresh.staff.find((item) => item.staffId === staffId);
-            if (
-              row &&
-              rateFields.every(
-                (field) => change[field] === undefined || change[field] === row[field],
-              )
-            )
-              updated = fresh;
+            if (row) {
+              for (const field of rateFields) {
+                if (change[field] === row[field]) delete change[field];
+              }
+              if (!Object.keys(change).length) updated = fresh;
+            }
           }
           if (signal.aborted) return;
-          uncertain.current.delete(staffId);
         }
         updated ??= keepPlans(
           await withNetworkTimeout(
@@ -261,6 +270,13 @@ function CommissionEditor({
           commissionsCache.clear(salon);
           return;
         }
+        if (uncertain[staffId]) {
+          setUncertain((current) => {
+            const remaining = { ...current };
+            delete remaining[staffId];
+            return remaining;
+          });
+        }
         commissionsCache.set(salon, updated);
         setList(updated.staff);
         setSaved(staffId);
@@ -269,7 +285,11 @@ function CommissionEditor({
         // A timeout or gateway error can arrive after the write was committed.
         if (!(e instanceof ApiError) || e.status === 408 || e.status >= 500) {
           commissionsCache.clear(salon);
-          uncertain.current.add(staffId);
+          // A failed verification read must not replace the original pending write.
+          setUncertain((current) => ({
+            ...current,
+            [staffId]: { ...change, ...current[staffId] },
+          }));
         }
         if (e instanceof ApiError && e.code === 'COMMISSION_STEPS_SET') {
           // The steps were set elsewhere after this form was opened: show them instead of the field.
@@ -312,6 +332,7 @@ function CommissionEditor({
       onSaved,
       t,
       r.commissionInvalid,
+      uncertain,
       report.to,
       list,
     ],
@@ -349,6 +370,7 @@ function CommissionEditor({
               <CommissionField
                 key={person.staffId}
                 person={person}
+                uncertain={uncertain[person.staffId]}
                 draft={drafts[person.staffId]}
                 productDraft={drafts[draftKey(person.staffId, 'productCommissionPercent')]}
                 productError={
@@ -377,6 +399,7 @@ function CommissionEditor({
 
 const CommissionField = memo(function CommissionField({
   person: s,
+  uncertain,
   draft,
   productDraft,
   productError,
@@ -391,6 +414,7 @@ const CommissionField = memo(function CommissionField({
   cancel,
 }: {
   person: StaffEntry;
+  uncertain: RateChange | undefined;
   draft: string | undefined;
   productDraft: string | undefined;
   productError: string;
@@ -412,7 +436,7 @@ const CommissionField = memo(function CommissionField({
   const { fontScale } = useWindowDimensions();
   const [tallInput, setTallInput] = useState(false);
   const large = fontScale >= 1.5 || tallInput;
-  const result = commissionChanges(s, submitted);
+  const result = pendingChanges(s, submitted, uncertain);
   const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
   return (
     <FormCard>

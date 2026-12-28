@@ -60,7 +60,7 @@ function DayContent({ days, api, salon, date, locale, t, onBack, onVisit }: Prop
             <ErrorText>
               {message === t.error.generic ? t.notifications.dayLoadError : message}
             </ErrorText>
-            <Button label={t.retry} onPress={() => retry((n) => n + 1)} />
+            <Button label={t.retry} onPress={() => retry((n) => (n === revision ? n + 1 : n))} />
           </>
         ) : null
       ) : visits === null ? (

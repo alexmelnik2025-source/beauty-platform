@@ -12,6 +12,9 @@ import { BusinessApi } from '../src/api';
 import { pl } from '../src/locales/pl';
 import { BusinessNetwork } from '../src/network';
 import { MyShopScreen } from '../src/screens/MyShopScreen';
+import { StaffShopScreen } from '../src/screens/StaffShopScreen';
+import { reservations } from '../src/screens/ShippingOrderRow';
+import { Button } from '../src/ui';
 import { NoticeDayScreen } from '../src/screens/NoticeDayScreen';
 import { ShopSettingsScreen } from '../src/screens/ShopSettingsScreen';
 
@@ -45,7 +48,12 @@ const calendar = {
   ],
 };
 const inventory = { products: [{ name: 'Original' }], reserved: [{ quantity: 1 }] };
-const data = { products: inventory, location: { name: 'Salon' }, calendar };
+const data = {
+  staff: { products: [] },
+  products: inventory,
+  location: { name: 'Salon' },
+  calendar,
+};
 type Screen = keyof typeof data;
 
 afterEach(() => {
@@ -58,6 +66,7 @@ function controls(node: ReactNode): {
   accessibilityLabel?: string;
   onPress?: () => void;
   location?: unknown;
+  products?: unknown;
   children?: ReactNode;
 }[] {
   return Children.toArray(node).flatMap((child) => {
@@ -145,6 +154,7 @@ async function mount(screen: Screen) {
       deps = next;
       cleanup = effect();
     });
+    if (screen === 'staff') return StaffShopScreen(props);
     if (screen === 'products') return MyShopScreen(props);
     if (screen === 'location') return ShopSettingsScreen(props);
     const content = NoticeDayScreen(props);
@@ -160,6 +170,7 @@ async function mount(screen: Screen) {
   const press = (label: string) =>
     items().find((item) => item.label === label || item.accessibilityLabel === label)!.onPress!();
   function checkData() {
+    if (screen === 'staff') expect(items().find((item) => item.products)?.products).toEqual([]);
     if (screen === 'products') expect(render().props.inventory).toEqual(inventory);
     if (screen === 'location')
       expect(items().find((item) => item.location)?.location).toEqual(data.location);
@@ -170,7 +181,7 @@ async function mount(screen: Screen) {
   return { reads, network, render, items, press, flush, changed, salon, checkData };
 }
 
-it.each(['products', 'location', 'calendar'] as const)(
+it.each(['products', 'staff', 'location', 'calendar'] as const)(
   'retries only the stalled %s read through the offline banner',
   async (screen) => {
     const m = await mount(screen);
@@ -256,4 +267,60 @@ it('does not set state after leaving the notification day', async () => {
   m.reads[0]!.reply(calendar);
   await m.flush();
   expect(m.changed).not.toHaveBeenCalled();
+});
+
+it('keeps the staff retry locked until the catalogue arrives', async () => {
+  const m = await mount('staff');
+  m.reads[0]!.reply({}, 503);
+  await m.flush();
+  const retry = m.items().find((item) => item.label === pl.retry)!;
+  const button = Button({ label: pl.retry, onPress: retry.onPress! });
+  const first = button.props.onPress();
+  void button.props.onPress();
+  await m.flush();
+  expect(m.reads).toHaveLength(2);
+  expect(m.reads[1]!.signal.aborted).toBe(false);
+  m.reads[1]!.reply(data.staff);
+  await first;
+  m.checkData();
+});
+
+it('does not restore a cleared pickup count when the inventory refresh fails', async () => {
+  const m = await mount('products');
+  m.reads[0]!.reply(inventory);
+  await m.flush();
+  const pickup = () =>
+    m.items().find((item) => item.onPress && !item.accessibilityLabel && !item.label);
+  pickup()!.onPress!();
+  const orders = m.render();
+  reservations.open.set(m.salon, { orders: [], openCount: 0, currency: 'PLN' }, 'org/loc');
+  orders.props.onBack();
+  m.render();
+  await m.flush();
+  m.reads[1]!.reply({}, 503);
+  await m.flush();
+  expect(pickup()).toBeUndefined();
+  m.press(pl.retry);
+  await m.flush();
+  m.reads[2]!.reply(inventory);
+  await m.flush();
+  expect(pickup()).toBeDefined();
+});
+
+it('keeps the first calendar retry alive when the same button is pressed twice', async () => {
+  const m = await mount('calendar');
+  m.reads[0]!.reply({}, 503);
+  await m.flush();
+  const retry = m.items().find((item) => item.label === pl.retry)!.onPress!;
+  retry();
+  m.render();
+  await m.flush();
+  retry();
+  m.render();
+  await m.flush();
+  expect(m.reads).toHaveLength(2);
+  expect(m.reads[1]!.signal.aborted).toBe(false);
+  m.reads[1]!.reply(calendar);
+  await m.flush();
+  m.checkData();
 });

@@ -16,7 +16,7 @@ vi.mock('../src/screens/pickupOrder', () => ({
   orderPickup: vi.fn(),
   pickupSchedule: vi.fn(),
 }));
-vi.mock('../src/OpenNow', () => ({ OpenNow: () => null, SalonRating: () => null }));
+vi.mock('../src/OpenNow', () => ({ useOpenNow: () => null, salonRatingContent: () => null }));
 vi.mock('react-native', () => {
   const wrap = ({ children }: { children: ReactNode }) => children;
   return {

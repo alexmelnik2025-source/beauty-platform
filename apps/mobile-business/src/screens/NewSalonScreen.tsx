@@ -466,9 +466,10 @@ function NewSalonFormScreen(props: NewSalonProps) {
             accessibilityRole="button"
             accessibilityLabel={`${t.salon.choiceChange}: ${label}`}
             accessibilityValue={{ text: value }}
+            accessibilityHint={invalid ? problems[key] : undefined}
             aria-invalid={invalid}
             aria-describedby={invalid ? `new-salon-${key}-error` : undefined}
-            disabled={busy || !countries.length}
+            disabled={busy || !countries.length || (key === 'timezone' && !market)}
             onPress={() => {
               setQuery('');
               setPicker(key);

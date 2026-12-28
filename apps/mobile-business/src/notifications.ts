@@ -11,7 +11,16 @@ export function noticesOfSalon(
   orgId: string,
   locationId: string,
 ): Notice[] {
-  return list.filter((n) => n?.organizationId === orgId && n.data?.locationId === locationId);
+  // Keep the first occurrence in server order, but never lose a confirmed read.
+  const byId = new Map<string, Notice>();
+  for (const n of list) {
+    if (n?.organizationId !== orgId || n.data?.locationId !== locationId) continue;
+    if (typeof n.id !== 'string' || !n.id.trim()) continue;
+    const first = byId.get(n.id);
+    if (!first) byId.set(n.id, n);
+    else if (n.read && !first.read) byId.set(n.id, { ...first, read: true });
+  }
+  return [...byId.values()];
 }
 
 export interface InboxPage {
@@ -113,7 +122,7 @@ export function newsRows(
   };
   for (const notice of notices) {
     if (!isNews(notice, today)) continue;
-    const at = new Date(notice.createdAt);
+    const at = new Date(notice.createdAt ?? NaN);
     if (Number.isNaN(+at)) {
       groups.earlier.push({ notice, arrived: '' });
       continue;

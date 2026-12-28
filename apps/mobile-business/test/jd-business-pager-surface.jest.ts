@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { act, createElement, type ReactNode } from 'react';
 import { PagerSurface } from '../src/PagerSurface';
+import { PagerSurface as NativePagerSurface } from '../src/PagerSurface.native';
 import type { usePagerDrag } from '../src/usePagerDrag';
 
 type Drag = ReturnType<typeof usePagerDrag>;
@@ -10,6 +11,7 @@ function MockView(props: Drag & { children: ReactNode }) {
   return props.children;
 }
 jest.mock('react-native', () => ({ Platform: { OS: 'web' }, View: MockView }));
+jest.mock('react-native-pager-view', () => () => null);
 
 // Minimal DOM for React's track and portals in the Node Jest environment.
 class Div {
@@ -80,7 +82,7 @@ function render(index: number, enabled = true, reduced = false) {
   );
 }
 function layout(width: number) {
-  drag.onLayout({ nativeEvent: { layout: { width } } } as Parameters<Drag['onLayout']>[0]);
+  drag.onLayout?.({ nativeEvent: { layout: { width } } } as Parameters<Drag['onLayout']>[0]);
 }
 function touch(pageX: number, pageY = 40) {
   const target = { contains: () => true };
@@ -193,3 +195,36 @@ it('cancels the preview when a dialog disables swiping before release', () => {
   expect(visible()).toEqual(['Clients']);
   expect(onSelect).not.toHaveBeenCalled();
 });
+
+it.each([true, false])(
+  'tracks native width before enabling reduced motion (initially reduced = %s)',
+  (initiallyReduced) => {
+    function renderNative(reduced: boolean) {
+      act(() =>
+        root.render(
+          createElement(NativePagerSurface, {
+            index: 0,
+            enabled: true,
+            reduced,
+            onSelect,
+            children: [
+              createElement('div', { key: 'calendar' }),
+              createElement('div', { key: 'clients' }),
+            ],
+          }),
+        ),
+      );
+    }
+    if (initiallyReduced) {
+      renderNative(true);
+      layout(844);
+    }
+    renderNative(false);
+    // Rotation happens while the native recognizer handles swipes.
+    layout(320);
+    renderNative(true);
+    expect(move(-71)).toBe(true);
+    drag.onResponderRelease(touch(89));
+    expect(onSelect.mock.calls).toEqual([[1]]);
+  },
+);

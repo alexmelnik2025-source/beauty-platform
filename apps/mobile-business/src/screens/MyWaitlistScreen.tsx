@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale } from '../api';
 import { dayLabel, shortDay } from '../day';
 import { errorText } from '../errors';
@@ -11,6 +11,7 @@ import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } fro
 import { readMyWaitlist } from '../waitingCount';
 import { waitlistWords } from '../waitlistWords';
 import { withNetworkTimeout } from './HistoryScreen';
+import { WaitlistContacts } from './WaitlistSection';
 import type { SalonChoice } from './SalonsScreen';
 
 interface Props {
@@ -37,6 +38,7 @@ export function MyWaitlistScreen(props: Props) {
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState('');
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
@@ -102,24 +104,7 @@ export function MyWaitlistScreen(props: Props) {
           <Text style={styles.muted}>
             {fill(s.since, { date: shortDay(client.createdAt, timeZone, locale) })}
           </Text>
-          {client.phone || client.email ? (
-            <View style={styles.contacts}>
-              {client.phone ? (
-                <Button
-                  kind="link"
-                  label={client.phone}
-                  onPress={() => void Linking.openURL(`tel:${client.phone}`)}
-                />
-              ) : null}
-              {client.email ? (
-                <Button
-                  kind="link"
-                  label={client.email}
-                  onPress={() => void Linking.openURL(`mailto:${client.email}`)}
-                />
-              ) : null}
-            </View>
-          ) : null}
+          <WaitlistContacts phone={client.phone} email={client.email} w={t.waitlist} />
           {client.status === 'offered' ? (
             <Text style={styles.note}>{s.offered}</Text>
           ) : !props.canBook ? null : !canTake(client) ? (
@@ -128,6 +113,8 @@ export function MyWaitlistScreen(props: Props) {
             <TakeClient
               {...props}
               client={client}
+              busy={busy}
+              setBusy={setBusy}
               onClose={() => setChosen(null)}
               onDone={(message, booked) => {
                 setChosen(null);
@@ -143,6 +130,7 @@ export function MyWaitlistScreen(props: Props) {
               <Button
                 kind="secondary"
                 label={s.pick}
+                disabled={busy}
                 a11yLabel={fill(s.pickFor, { name: client.firstName })}
                 onPress={() => {
                   setInfo('');
@@ -165,10 +153,14 @@ function TakeClient({
   salon,
   staffId,
   client,
+  busy,
+  setBusy,
   onClose,
   onDone,
 }: Props & {
   client: WaitingClient;
+  busy: boolean;
+  setBusy: (value: boolean) => void;
   onClose: () => void;
   onDone: (message: string, booked: boolean) => void;
 }) {
@@ -177,7 +169,6 @@ function TakeClient({
   const [start, setStart] = useState('');
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const open = useRef(true);
   useEffect(() => {
@@ -245,7 +236,7 @@ function TakeClient({
       if (cause instanceof ApiError && cause.status < 500) setAttempt((n) => n + 1);
     } finally {
       saving.current = false;
-      if (open.current) setBusy(false);
+      setBusy(false);
     }
   }
 
@@ -307,7 +298,6 @@ const styles = StyleSheet.create({
   muted: { fontSize: 15, color: colors.muted },
   note: { marginTop: 6, fontSize: 15, color: colors.muted },
   info: { fontSize: 15, color: colors.success },
-  contacts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   action: { marginTop: 8 },
   take: { marginTop: 8, gap: 10 },
   times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

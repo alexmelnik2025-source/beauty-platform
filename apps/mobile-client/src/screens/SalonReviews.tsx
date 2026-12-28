@@ -2,7 +2,7 @@ import { useLargeText } from './useLargeText';
 import { useBatchedRows } from './useBatchedRows';
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { ClientApi, type Locale, type PublicReviews } from '../api';
+import { ApiError, ClientApi, type Locale, type PublicReviews } from '../api';
 import { LOCALE_TAGS, parseInstant } from '../format';
 import { API_URL } from '../config';
 import { tokenStore } from '../storage';
@@ -161,6 +161,41 @@ const ReviewRows = memo(function ReviewRows({
   ));
 });
 
+// Reject incomplete responses before updating the cache or scheduling React state updates.
+function checkedPage(page: PublicReviews): PublicReviews {
+  if (page?.enabled === false) {
+    return {
+      enabled: false,
+      count: 0,
+      average: null,
+      stars: [],
+      staff: [],
+      items: [],
+      nextBefore: null,
+    };
+  }
+  if (
+    typeof page?.enabled !== 'boolean' ||
+    !Number.isInteger(page.count) ||
+    !(page.average === null || Number.isFinite(page.average)) ||
+    !Array.isArray(page.stars) ||
+    !Array.isArray(page.staff) ||
+    !page.staff.every(
+      (s) =>
+        s?.staffId &&
+        typeof s.displayName === 'string' &&
+        Number.isInteger(s.count) &&
+        (s.average === null || Number.isFinite(s.average)),
+    ) ||
+    !Array.isArray(page.items) ||
+    !page.items.every((item) => item?.id && Number.isInteger(item.rating)) ||
+    !(page.nextBefore === null || typeof page.nextBefore === 'string')
+  ) {
+    throw new ApiError(502, 'Incomplete reviews response');
+  }
+  return page;
+}
+
 function sameStaff(a: PublicReviews['staff'], b: PublicReviews['staff']) {
   return (
     a.length === b.length &&
@@ -230,7 +265,9 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
                 ...(withStars ? { rating: withStars } : {}),
                 ...(before ? { before } : {}),
               }),
-            ).finally(() => requests.delete(key));
+            )
+              .then(checkedPage)
+              .finally(() => requests.delete(key));
             requests.set(key, pending);
           }
           page = await pending;
@@ -304,14 +341,16 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
     const client = reader.current;
     if (!client || !all?.refreshSummary) return;
     let cancelled = false;
-    void withNetworkTimeout(client.salonReviews(slug)).then(
-      (summary) => {
-        if (!cancelled) setAll((current) => (current === all ? summary : current));
-      },
-      () => {
-        // Keep the filtered reviews usable without showing an outdated average.
-      },
-    );
+    void withNetworkTimeout(client.salonReviews(slug))
+      .then(checkedPage)
+      .then(
+        (summary) => {
+          if (!cancelled) setAll((current) => (current === all ? summary : current));
+        },
+        () => {
+          // Keep the filtered reviews usable without showing an outdated average.
+        },
+      );
     return () => {
       cancelled = true;
     };

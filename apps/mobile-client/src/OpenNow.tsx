@@ -53,11 +53,16 @@ export function useCurrentMinute() {
  * Tasks 363–364: "Otwarte · do 20:00" / "Zamknięte · otwarcie o 10:00" / "Zamknięte" on a salon
  * card (catalogue, map) — today's real hours of the salon, in its time zone.
  */
-export function OpenNow(props: {
+type OpenNowProps = {
   salon: Pick<DirectorySalon, 'timezone' | 'todayHours'>;
   t: Dictionary;
   locale: Locale;
-}) {
+};
+export function OpenNow(props: OpenNowProps) {
+  return useOpenNow(props)?.element ?? null;
+}
+
+export function useOpenNow(props: OpenNowProps) {
   const { salon, t, locale } = props;
   const { timezone, todayHours } = salon;
   const minute = useCurrentMinute();
@@ -71,44 +76,51 @@ export function OpenNow(props: {
     if (hours.date !== now.date) return null;
     const status = openStatus({ openingHours: [], todayHours: hours }, now);
     const text = openStatusText(status, t.salon, locale);
-    return (
-      <Text
-        accessible
-        role="status"
-        aria-live="polite"
-        accessibilityLabel={text}
-        style={styles.status}
-      >
-        <Text aria-hidden style={{ color: status.kind === 'open' ? colors.open : colors.muted }}>
-          ●{' '}
+    return {
+      text,
+      element: (
+        <Text
+          accessible
+          role="status"
+          aria-live="polite"
+          accessibilityLabel={text}
+          style={styles.status}
+        >
+          <Text aria-hidden style={{ color: status.kind === 'open' ? colors.open : colors.muted }}>
+            ●{' '}
+          </Text>
+          {text}
         </Text>
-        {text}
-      </Text>
-    );
+      ),
+    };
   }, [minute, timezone, hours, t.salon, locale]);
 }
 
 /** The visible stars and the spoken score share the same localized number. */
-export function SalonRating(props: {
+type RatingProps = {
   salon: Pick<DirectorySalon, 'rating' | 'reviewCount'>;
   t: Dictionary;
   locale: Locale;
   style: TextProps['style'];
-}) {
+};
+export function SalonRating(props: RatingProps) {
+  return salonRatingContent(props)?.element ?? null;
+}
+
+export function salonRatingContent(props: RatingProps) {
   const { rating, reviewCount } = props.salon;
   if (rating === null || !reviewCount) return null;
   const score = oneDecimal(rating, props.locale);
   const outOfFive = fill(props.t.review.outOf, { n: score });
-  return (
-    <Text
-      accessible
-      role="img"
-      accessibilityLabel={`${props.t.review.rating}: ${outOfFive}, ${props.t.salonReviews.title}: ${reviewCount}`}
-      style={props.style}
-    >
-      {fill(props.t.catalog.rating, { rating: score, n: String(reviewCount) })}
-    </Text>
-  );
+  const label = `${props.t.review.rating}: ${outOfFive}, ${props.t.salonReviews.title}: ${reviewCount}`;
+  return {
+    label,
+    element: (
+      <Text accessible role="img" accessibilityLabel={label} style={props.style}>
+        {fill(props.t.catalog.rating, { rating: score, n: String(reviewCount) })}
+      </Text>
+    ),
+  };
 }
 
 const styles = StyleSheet.create({

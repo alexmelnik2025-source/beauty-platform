@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Text, View, Vibration, Platform } from 'react-native';
+import { Text, View, Vibration, Platform, type GestureResponderEvent } from 'react-native';
 import { colors } from '../ui';
 
 export function StaffDragHandle({
@@ -17,6 +17,12 @@ export function StaffDragHandle({
   const start = useRef({ x: 0, y: 0 });
   const dragging = useRef(false);
   useEffect(() => () => clearTimeout(timer.current), []);
+  function movedBeyondTap({ nativeEvent }: GestureResponderEvent) {
+    return (
+      Math.abs(nativeEvent.pageY - start.current.y) > 8 ||
+      Math.abs(nativeEvent.pageX - start.current.x) > 8
+    );
+  }
   function finish(cancelled: boolean) {
     clearTimeout(timer.current);
     if (dragging.current) onEnd(cancelled);
@@ -55,12 +61,11 @@ export function StaffDragHandle({
         if (event.nativeEvent.touches?.length > 1) return finish(true);
         const dy = event.nativeEvent.pageY - start.current.y;
         if (dragging.current) onDrag(dy);
-        else if (Math.abs(dy) > 8 || Math.abs(event.nativeEvent.pageX - start.current.x) > 8)
-          finish(true);
+        else if (movedBeyondTap(event)) finish(true);
       }}
       onResponderTerminationRequest={() => !dragging.current}
       onResponderTerminate={() => finish(true)}
-      onResponderRelease={() => finish(false)}
+      onResponderRelease={(event) => finish(!dragging.current && !!event && movedBeyondTap(event))}
     >
       <Text selectable={false} style={{ fontSize: 22, color: active ? colors.ink : colors.muted }}>
         ≡

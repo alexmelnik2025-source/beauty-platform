@@ -848,6 +848,7 @@ export const ru: Dictionary = {
     wholeDay: 'Весь день',
   },
   blocks: {
+    targetUnavailable: 'Выбранный мастер больше недоступен.',
     noResults: 'Ничего не найдено',
     reasonRequired: 'Укажите причину блокировки',
     title: 'Заблокированное время',
@@ -1183,6 +1184,7 @@ export const ru: Dictionary = {
     },
   },
   waitlist: {
+    contactError: 'Не удалось открыть ссылку. Попробуйте ещё раз.',
     automaticBooking: 'Автоматическая запись',
     title: 'Лист ожидания',
     hint: 'Хотят визит в этот день. Когда освободится время, получат письмо и смогут записаться сами.',
@@ -1907,6 +1909,7 @@ export const ru: Dictionary = {
     },
   },
   happyHours: {
+    missingStaff: 'Мастера нет в списке сотрудников',
     missingService: 'Услуги нет в каталоге',
     open: 'Акции',
     title: 'Акции',
@@ -2113,6 +2116,7 @@ export const ru: Dictionary = {
     bonusChange: 'Изменить дополнительные правила',
     bonusName: 'Название правила {n}',
     bonusStaff: 'Мастера (ничего не выбрано = все)',
+    bonusChoice: '{label} · правило {n}',
     bonusDays: 'Дни (ничего не выбрано = каждый день)',
     bonusMultiplier: 'Множитель × (правило {n})',
     bonusExtra: 'Дополнительно (zł) · {n}',

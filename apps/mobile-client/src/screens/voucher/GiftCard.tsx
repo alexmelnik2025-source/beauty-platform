@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientVoucher, Locale } from '../../api';
 import { formatPrice } from '../../format';
-import { fill } from '../../i18n';
+import { DICTIONARIES, fill } from '../../i18n';
 import { colors } from '../../ui';
 import { spacedCode, voucherDay } from '../../voucherBuy';
 import { wrapText } from '../profile/text';
@@ -34,7 +34,11 @@ export function GiftCard(props: {
       {code ? (
         <>
           <View style={styles.cut} />
-          <Text selectable style={styles.code}>
+          <Text
+            selectable
+            accessibilityLabel={`${DICTIONARIES[locale].voucherCheck.code} ${code.split('').join(' ')}`}
+            style={styles.code}
+          >
             {spacedCode(code)}
           </Text>
         </>

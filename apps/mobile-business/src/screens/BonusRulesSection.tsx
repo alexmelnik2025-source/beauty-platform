@@ -311,6 +311,7 @@ export function BonusRulesSection(props: {
     setDraft({ ...draft, rows }),
   );
 
+  const days = WEEKDAYS.map((d) => ({ d, label: shortWeekday(d, locale) }));
   const validate = () => bonusToSave(editor.rows.map(({ value }) => value));
   const checked = showProblems ? validate() : null;
   const invalid = checked && !checked.ok ? checked : null;
@@ -327,6 +328,8 @@ export function BonusRulesSection(props: {
       {editor.rows.map(({ key, value: row }, i) => {
         if (draft.custom && key.startsWith('saved:') && invalid?.row !== i) return null;
         const n = { n: String(i + 1) };
+        const choiceLabel = (label: string) =>
+          editor.rows.length > 1 ? fill(l.bonusChoice, { ...n, label }) : label;
         return (
           <View key={key} style={styles.item}>
             <Text style={styles.label}>{fill(l.bonusName, n)}</Text>
@@ -357,11 +360,12 @@ export function BonusRulesSection(props: {
             </View>
             <Text style={styles.label}>{l.bonusDays}</Text>
             <View style={styles.row}>
-              {WEEKDAYS.map((d) => (
+              {days.map(({ d, label }) => (
                 <Chip
                   disabled={busy}
                   key={d}
-                  label={shortWeekday(d, locale)}
+                  label={label}
+                  accessibilityLabel={choiceLabel(label)}
                   on={row.weekdays.includes(d)}
                   onPress={() => editor.change(key, { weekdays: toggled(row.weekdays, d) })}
                 />
@@ -376,6 +380,7 @@ export function BonusRulesSection(props: {
                       key={s.id}
                       disabled={busy}
                       label={s.name}
+                      accessibilityLabel={choiceLabel(s.name)}
                       checked={row.staffIds.includes(s.id)}
                       select={() => editor.change(key, { staffIds: toggled(row.staffIds, s.id) })}
                     />
@@ -447,10 +452,16 @@ function Labeled(props: {
   );
 }
 
-function Chip(props: { disabled: boolean; label: string; on: boolean; onPress: () => void }) {
+function Chip(props: {
+  accessibilityLabel: string;
+  disabled: boolean;
+  label: string;
+  on: boolean;
+  onPress: () => void;
+}) {
   return (
     <Pressable
-      accessibilityLabel={props.label}
+      accessibilityLabel={props.accessibilityLabel}
       accessibilityRole="button"
       aria-pressed={props.on}
       disabled={props.disabled}

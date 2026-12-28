@@ -8,6 +8,8 @@ import { pl } from '../src/locales/pl';
 import { LocationPill } from '../src/screens/home/LocationPill';
 import { HomeCategories } from '../src/screens/home/HomeCategories';
 import { homePosition } from '../src/screens/home/homePosition';
+import { Platform } from 'react-native';
+import { Pressable } from '../src/ui';
 import { HomeScreen } from '../src/screens/HomeScreen';
 import { HomeSalonCard } from '../src/screens/home/HomeSalonCard';
 
@@ -19,7 +21,7 @@ jest.mock('react-native', () => ({
   AppState: { addEventListener: () => ({ remove: jest.fn() }) },
   StyleSheet: { create: (styles: unknown) => styles },
 }));
-jest.mock('../src/ui', () => ({ colors: {}, Pressable: () => null, Button: () => null }));
+jest.mock('../src/ui', () => ({ colors: {}, Pressable: jest.fn(() => null), Button: () => null }));
 jest.mock('../src/OpenNow', () => ({}));
 jest.mock('../src/screens/home/HomeIcon', () => ({ HomeIcon: () => null }));
 jest.mock('../src/screens/home/LocationPill', () => ({ LocationPill: jest.fn(() => null) }));
@@ -152,8 +154,12 @@ it('cancels only the search covered by a late nearby result', async () => {
   }
 });
 
-async function openHome(directory: (params: { near?: { latitude: number } }) => Promise<unknown>) {
+async function openHome(
+  directory: (params: { near?: { latitude: number } }) => Promise<unknown>,
+  recent: Parameters<typeof HomeScreen>[0]['recent'] = [],
+) {
   const root = mount();
+  const onClear = jest.fn<() => void>();
   const onSearch = jest.fn<Parameters<typeof HomeScreen>[0]['onSearch']>();
   const noop = () => {};
   const api = { directory } as unknown as ClientApi;
@@ -164,12 +170,12 @@ async function openHome(directory: (params: { near?: { latitude: number } }) => 
           api,
           t: DICTIONARIES[locale],
           locale,
-          recent: [],
+          recent,
           visible: true,
           active: true,
           onOpen: noop,
           onSearch,
-          onClear: noop,
+          onClear,
           onOpenNow: noop,
           onBestRated: noop,
         }),
@@ -178,6 +184,7 @@ async function openHome(directory: (params: { near?: { latitude: number } }) => 
   await show('pl');
   return {
     show,
+    onClear,
     onSearch,
     location: () => jest.mocked(LocationPill).mock.lastCall![0],
     search: () => jest.mocked(HomeCategories).mock.lastCall![0].onSearch,
@@ -223,6 +230,22 @@ it('drops the previous nearby city while results for new coordinates are pending
     expect(home.location().gps).toBe('Kraków');
   } finally {
     next.resolve({ items: [] });
+    await home.close();
+  }
+});
+
+it.each(['ios', 'android'] as const)('names the history being cleared on %s', async (os) => {
+  jest.replaceProperty(Platform, 'OS', os);
+  const home = await openHome(async () => ({ items: [] }), [{ slug: 'a', name: 'A' }]);
+  try {
+    await home.show('ru');
+    const clear = jest
+      .mocked(Pressable)
+      .mock.calls.filter(([p]) => p.onPress === home.onClear)
+      .at(-1)?.[0];
+    const { catalog } = DICTIONARIES.ru;
+    expect(clear?.accessibilityLabel).toBe(`${catalog.clearLanguages}: ${catalog.recent}`);
+  } finally {
     await home.close();
   }
 });

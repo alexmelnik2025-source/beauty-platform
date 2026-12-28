@@ -75,6 +75,50 @@ function press(label: string) {
 }
 const star = (rating: number) => fill(t.review.outOf, { n: String(rating) });
 
+it('ends an expired session when loading the review', async () => {
+  const api = new ClientApi('', { get: vi.fn(), set: vi.fn() });
+  const onSessionEnded = vi.fn();
+  vi.spyOn(api, 'visitReview').mockRejectedValue(new ApiError(401, 'Unauthorized'));
+  vi.mocked(useEffect).mockImplementationOnce((load) => {
+    load();
+  });
+  renderToStaticMarkup(
+    createElement(ReviewCard, {
+      api,
+      visitId: 'visit',
+      staffName: 'Anna',
+      t,
+      locale: 'en',
+      onSessionEnded,
+    }),
+  );
+  await vi.waitFor(() => expect(onSessionEnded).toHaveBeenCalledTimes(1));
+});
+
+it('offers a retry after a rate-limited review read', async () => {
+  const api = new ClientApi('', { get: vi.fn(), set: vi.fn() });
+  const read = vi
+    .spyOn(api, 'visitReview')
+    .mockRejectedValueOnce(new ApiError(429, 'Too many requests'))
+    .mockResolvedValue({ canReview: true, review: null, reviewUntil: null });
+  const render = screen(
+    createElement(ReviewCard, { api, visitId: 'visit', staffName: 'Anna', t, locale: 'en' }),
+    10,
+  );
+  const loadReview = () => {
+    vi.mocked(useEffect).mockImplementationOnce((load) => {
+      load();
+    });
+    render();
+  };
+  loadReview();
+  await vi.waitFor(() => expect(render()).toContain(t.error.tooMany));
+  button(t.retry).onPress();
+  loadReview();
+  await vi.waitFor(() => expect(render()).toContain(t.review.send));
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
 async function openReview() {
   const api = new ClientApi('', { get: vi.fn(), set: vi.fn() });
   const empty: VisitReview = { canReview: true, review: null, reviewUntil: null };
