@@ -163,6 +163,17 @@ const ReviewRows = memo(function ReviewRows({
 
 // Reject incomplete responses before updating the cache or scheduling React state updates.
 function checkedPage(page: PublicReviews): PublicReviews {
+  if (page?.enabled === false) {
+    return {
+      enabled: false,
+      count: 0,
+      average: null,
+      stars: [],
+      staff: [],
+      items: [],
+      nextBefore: null,
+    };
+  }
   if (
     typeof page?.enabled !== 'boolean' ||
     !Number.isInteger(page.count) ||

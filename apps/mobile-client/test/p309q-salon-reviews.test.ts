@@ -118,3 +118,11 @@ it('keeps visible reviews and retries the same cursor after an incomplete page',
   expect(read).toHaveBeenLastCalledWith('more', { before: 'first' });
   expect(texts()).toEqual(expect.arrayContaining([review.text, second.text]));
 });
+
+it('hides disabled reviews even when the response omits the unused lists', async () => {
+  vi.spyOn(ClientApi.prototype, 'salonReviews').mockResolvedValueOnce({
+    enabled: false,
+  } as PublicReviews);
+  await render('disabled');
+  expect(mounted.size).toBe(0);
+});
