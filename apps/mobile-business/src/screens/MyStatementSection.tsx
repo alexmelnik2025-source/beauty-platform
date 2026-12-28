@@ -107,9 +107,16 @@ export function StatementResult({
     return (
       <View style={styles.feedback}>
         <Text accessibilityRole="alert">
-          {error instanceof ApiError && error.status === 403 ? labels.denied : errorText(error, t)}
+          {error instanceof ApiError && error.status === 403
+            ? labels.denied
+            : errorText(error, t) || t.error.network}
         </Text>
-        <Button kind="link" label={t.retry} onPress={retry} />
+        <Button
+          kind="link"
+          label={t.retry}
+          a11yLabel={`${labels.title}, ${t.retry}`}
+          onPress={retry}
+        />
       </View>
     );
   if (!row) return <Text role="status">{t.loading}</Text>;
