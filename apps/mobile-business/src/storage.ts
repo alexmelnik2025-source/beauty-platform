@@ -76,8 +76,13 @@ export function saveLocale(locale: Locale): Promise<void> {
 const ownCalendarKey = (userId: string, locationId: string) =>
   `beauty.business.ownCalendar.${userId}.${locationId}`;
 
+// Keep pending and failed choices across screen remounts until persistence succeeds.
+const unsavedCalendars = new Map<string, { own: boolean }>();
+
 export async function readOwnCalendar(userId: string, locationId: string): Promise<boolean> {
   const key = ownCalendarKey(userId, locationId);
+  const pending = unsavedCalendars.get(key);
+  if (pending) return pending.own;
   try {
     const saved =
       Platform.OS === 'web'
@@ -91,10 +96,19 @@ export async function readOwnCalendar(userId: string, locationId: string): Promi
 
 export function saveOwnCalendar(userId: string, locationId: string, own: boolean): Promise<void> {
   const key = ownCalendarKey(userId, locationId);
+  const choice = { own };
+  unsavedCalendars.set(key, choice);
+  const saved = () => {
+    if (unsavedCalendars.get(key) === choice) unsavedCalendars.delete(key);
+  };
   if (Platform.OS === 'web') {
     try {
-      if (own) globalThis.localStorage?.setItem(key, '1');
-      else globalThis.localStorage?.removeItem(key);
+      const storage = globalThis.localStorage;
+      if (storage) {
+        if (own) storage.setItem(key, '1');
+        else storage.removeItem(key);
+        saved();
+      }
     } catch {
       // Storage can be blocked. Keep the selection for this session.
     }
@@ -102,6 +116,7 @@ export function saveOwnCalendar(userId: string, locationId: string, own: boolean
   }
   pendingWrite = pendingWrite
     .then(() => (own ? SecureStore.setItemAsync(key, '1') : SecureStore.deleteItemAsync(key)))
+    .then(saved)
     .catch(() => {});
   return pendingWrite;
 }
