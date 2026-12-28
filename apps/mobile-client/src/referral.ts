@@ -11,10 +11,16 @@ import type { ShareMessage } from './share';
 export type Referral = NonNullable<ClientLoyaltyCard['referral']>;
 export type ReferralFriend = Referral['friends'][number];
 
+function referralPercent(value: number, locale: Locale): string {
+  return Number.isInteger(value) && value >= 1 && value <= 100 ? formatPercent(value, locale) : '';
+}
+
 /** "Znajomy dostanie −15% na pierwszą wizytę. Ty — 20 zł w bonusach po tej wizycie." */
 export function referralTerms(referral: Referral, currency: string, locale: Locale): string {
-  return fill(referralWords[locale].terms, {
-    percent: formatPercent(referral.friendPercent, locale),
+  const w = referralWords[locale];
+  const percent = referralPercent(referral.friendPercent, locale);
+  return fill(percent ? w.terms : w.termsWithoutPercent, {
+    percent,
     amount: formatPrice(referral.rewardGrosze, currency, locale),
   });
 }
@@ -26,10 +32,12 @@ export function referralShare(
   url: string,
   locale: Locale,
 ): ShareMessage {
-  const message = fill(referralWords[locale].shareText, {
+  const w = referralWords[locale];
+  const percent = referralPercent(referral.friendPercent, locale);
+  const message = fill(percent ? w.shareText : w.shareWithoutPercent, {
     salon,
     code: referral.code,
-    percent: formatPercent(referral.friendPercent, locale),
+    percent,
     url,
   });
   return { message, url, title: salon };
@@ -37,8 +45,12 @@ export function referralShare(
 
 /** "12 grudnia": the day of the friend's visit, as the salon's calendar has it. */
 export function referralDay(date: string, locale: Locale): string {
+  return formatReferralDay(date, locale) ?? date;
+}
+
+function formatReferralDay(date: string, locale: Locale): string | null {
   const day = new Date(date + 'T00:00:00Z');
-  if (Number.isNaN(day.getTime())) return date;
+  if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== date) return null;
   return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
     day: 'numeric',
     month: 'long',
@@ -50,10 +62,17 @@ export function referralDay(date: string, locale: Locale): string {
 export function referralFriend(friend: ReferralFriend, currency: string, locale: Locale) {
   const w = referralWords[locale];
   const rewarded = friend.status === 'rewarded';
+  let badge = w.waiting;
+  if (rewarded) {
+    const amount = formatPrice(friend.rewardGrosze, currency, locale);
+    badge = amount === '—' ? amount : '+' + amount;
+  }
   return {
     name: friend.firstName?.trim() || w.friend,
-    detail: fill(rewarded ? w.visited : w.booked, { date: referralDay(friend.date, locale) }),
+    detail: fill(rewarded ? w.visited : w.booked, {
+      date: formatReferralDay(friend.date, locale) ?? '—',
+    }),
     rewarded,
-    badge: rewarded ? '+' + formatPrice(friend.rewardGrosze, currency, locale) : w.waiting,
+    badge,
   };
 }
