@@ -1,13 +1,13 @@
+import { salonZoneOf } from './country';
+
 /**
  * Phone numbers outside Poland too (launch task L5): the salon's country code is suggested from
- * its time zone and a number typed without a code gets it. The same rules as apps/web/lib/phone.ts
- * and apps/mobile-client/src/phone.ts.
+ * its time zone and a number typed without a code gets it.
  */
 
 /** Country calling code by the salon's time zone (EU, the rest of Europe, the CIS, Albania, Turkey). */
 const DIAL_BY_TIME_ZONE: Record<string, string> = {
   'Europe/Warsaw': '48',
-  'Europe/Kyiv': '380',
   'Europe/Kiev': '380',
   'Europe/Minsk': '375',
   'Europe/Vilnius': '370',
@@ -62,7 +62,7 @@ const DIAL_BY_TIME_ZONE: Record<string, string> = {
 
 /** "48" for a salon in Europe/Warsaw, "90" in Europe/Istanbul; Poland when the zone is not listed. */
 export function dialForTimeZone(timeZone: string): string {
-  return DIAL_BY_TIME_ZONE[timeZone] ?? '48';
+  return DIAL_BY_TIME_ZONE[salonZoneOf(timeZone)] ?? '48';
 }
 
 /**
@@ -70,10 +70,12 @@ export function dialForTimeZone(timeZone: string): string {
  * "050 123 45 67" in Ukraine → "+380501234567" (the national 0 is dropped); "+…" is kept.
  */
 export function normalizePhone(value: string, dial = '48'): string {
-  const compact = value.replace(/[\s()-]/g, '');
+  const compact = value.replace(/[\s()\u2010-\u2014-]/g, '');
   if (compact.startsWith('+')) return compact;
   if (compact.startsWith('00')) return `+${compact.slice(2)}`;
   if (!/^\d{6,14}$/.test(compact)) return compact;
+  // A Polish landline can start with 48 too. Only skip the prefix for 48 plus nine digits.
+  if (dial === '48' && /^48\d{9}$/.test(compact)) return '+' + compact;
   // The national 0 is dropped (Ukraine, Turkey, the UK…), except in Italy where it is part of the number.
   return `+${dial}${dial === '39' ? compact : compact.replace(/^0/, '')}`;
 }
