@@ -53,12 +53,14 @@ export function locate(geolocation?: Geolocation, timeoutMs = 10_000): Promise<P
     try {
       provider.getCurrentPosition(
         (position) => {
-          const coords = position?.coords;
-          finish(
-            hasCoordinates(coords)
-              ? { latitude: coords.latitude, longitude: coords.longitude }
-              : null,
-          );
+          // The callback can run after getCurrentPosition has returned.
+          try {
+            const { latitude, longitude } = position.coords;
+            const place = { latitude, longitude };
+            finish(hasCoordinates(place) ? place : null);
+          } catch {
+            finish(null);
+          }
         },
         () => finish(null),
         { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 5 * 60_000 },
