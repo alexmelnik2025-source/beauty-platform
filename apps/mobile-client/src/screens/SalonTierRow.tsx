@@ -39,7 +39,7 @@ export function SalonTierRow({
     };
   }, [api, slug]);
 
-  if (!card?.enabled || card.bookingSlug !== slug || !card.tier?.current) return null;
+  if (!card?.enabled || card.bookingSlug !== slug || !card.tier?.current?.name?.trim()) return null;
   const tier = tierText(t, card, locale);
   if (!tier) return null;
   return (

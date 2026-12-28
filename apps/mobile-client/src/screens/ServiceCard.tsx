@@ -26,7 +26,12 @@ export function ServiceCard({
 }) {
   const large = useLargeText();
   const detailId = useId();
-  const duration = durationText(s.durationMinutes, t.units);
+  const from = s.durationFromMinutes ?? s.durationMinutes;
+  const to = s.durationToMinutes ?? from;
+  const duration =
+    from === to
+      ? durationText(from, t.units)
+      : `${durationText(from, t.units)} – ${durationText(to, t.units)}`;
   const price = servicePriceText(s, currency, locale, t.book.priceFrom);
   return (
     <View style={styles.serviceCard}>

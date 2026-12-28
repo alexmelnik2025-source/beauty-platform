@@ -167,3 +167,47 @@ it.each([false, true])('ServiceCard announces the lower price and selection=%s',
   button.onPress();
   expect(onPress).toHaveBeenCalledTimes(1);
 });
+
+it('links each salon action to its own visible hint on the web', () => {
+  const hints = [pl.salon.shopHint, pl.salon.voucherHint, pl.salon.shareHint];
+  const html = renderToStaticMarkup(
+    createElement(
+      'div',
+      null,
+      ...(['bag', 'gift', 'share'] as const).map((icon, index) =>
+        createElement(SalonAction, {
+          key: icon,
+          icon,
+          title: icon,
+          hint: hints[index]!,
+          onPress: jest.fn(),
+        }),
+      ),
+    ),
+  );
+  expect(mockControls).toHaveLength(3);
+  mockControls.forEach((button, index) => {
+    expect(html).toContain(`id="${button['aria-describedby']}">${hints[index]}</span>`);
+  });
+});
+
+it.each<[number, number, string]>([
+  [45, 45, '45 min'],
+  [45, 90, '45 min – 1 godz. 30 min'],
+])('uses specialist times %i to %i in both service lists', (from, to, expected) => {
+  for (const selected of [undefined, false]) {
+    const html = renderToStaticMarkup(
+      createElement(ServiceCard, {
+        ...card,
+        selected,
+        onPress: jest.fn(),
+        service: { ...service, durationFromMinutes: from, durationToMinutes: to },
+      }),
+    );
+    expect(html).toContain(` · ${expected}</span>`);
+    const button = mockControls.at(-1)!;
+    expect(selected === undefined ? button.accessibilityHint : button.accessibilityLabel).toContain(
+      expected,
+    );
+  }
+});
