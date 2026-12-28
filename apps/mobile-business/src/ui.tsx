@@ -191,6 +191,7 @@ export function Disclosure({ label, children }: { label: string; children: React
 export function LoadingCards({ label }: { label: string }) {
   return (
     <View
+      accessible
       accessibilityLabel={label}
       accessibilityRole="progressbar"
       aria-busy={true}
