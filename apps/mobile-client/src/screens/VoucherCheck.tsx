@@ -25,15 +25,51 @@ import { withNetworkTimeout } from '../withNetworkTimeout';
 
 export { voucherLookupCode };
 
+function hasVoucherDetails(voucher: PublicGiftVoucher | null): boolean {
+  if (!voucher) return false;
+  const { amountGrosze, balanceGrosze, currency, status, validUntil } = voucher;
+  if (
+    !Number.isSafeInteger(amountGrosze) ||
+    amountGrosze <= 0 ||
+    !Number.isSafeInteger(balanceGrosze) ||
+    balanceGrosze < 0 ||
+    balanceGrosze > amountGrosze ||
+    typeof currency !== 'string' ||
+    !/^[a-z]{3}$/i.test(currency)
+  )
+    return false;
+
+  // Only an explicit null means no expiry. Date would roll February 30 into March.
+  if (validUntil !== null) {
+    if (typeof validUntil !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(validUntil)) return false;
+    const day = new Date(validUntil + 'T00:00:00Z');
+    if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== validUntil)
+      return false;
+  }
+
+  // The server determines expiry in the salon's time zone.
+  switch (status) {
+    case 'active':
+      return balanceGrosze > 0;
+    case 'expired':
+      return balanceGrosze > 0 && validUntil !== null;
+    case 'used':
+      return balanceGrosze === 0;
+    case 'cancelled':
+      return true;
+    default:
+      return false;
+  }
+}
+
 /** "17 lutego 2027": a voucher may be valid into the next year, so the year is shown. */
 function dayWithYear(date: string, tag: string): string {
-  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
   return new Intl.DateTimeFormat(tag, {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
-  }).format(new Date(Date.UTC(y, m - 1, d)));
+  }).format(new Date(date + 'T00:00:00Z'));
 }
 
 export function VoucherResult({
@@ -46,7 +82,7 @@ export function VoucherResult({
   locale: Locale;
 }) {
   const large = useLargeText();
-  const money = (value: number) => formatPrice(value, voucher.currency ?? 'PLN', locale);
+  const money = (value: number) => formatPrice(value, voucher.currency, locale);
   const v = t.voucherCheck;
   const percent =
     voucher.amountGrosze > 0
@@ -145,8 +181,9 @@ function VoucherForm({ api, t, locale, slug, close }: VoucherProps & { close: ()
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [invalidCode, setInvalidCode] = useState(false);
-  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
-  const error = failure ? errorText(failure.cause, t) : '';
+  const [failure, setFailure] = useState<{ cause: unknown } | 'invalidResponse' | null>(null);
+  const error =
+    failure === 'invalidResponse' ? t.error.generic : failure ? errorText(failure.cause, t) : '';
   const [voucher, setVoucher] = useState<PublicGiftVoucher | null>(null);
 
   async function check() {
@@ -164,7 +201,9 @@ function VoucherForm({ api, t, locale, slug, close }: VoucherProps & { close: ()
     setInvalidCode(false);
     try {
       const result = await withNetworkTimeout(reader.current.voucherBalance(slug, lookupCode));
-      if (current === pending.current) setVoucher(result);
+      if (current !== pending.current) return;
+      if (hasVoucherDetails(result)) setVoucher(result);
+      else setFailure('invalidResponse');
     } catch (err) {
       if (current !== pending.current) return;
       if (err instanceof ApiError && err.status === 404) {
