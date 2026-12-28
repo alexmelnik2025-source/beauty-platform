@@ -13,6 +13,26 @@ import { Button, colors, FieldInput } from './ui';
 const visitReviews = recentReads<VisitReview>();
 const saving = new WeakMap<ClientApi, Map<string, Promise<VisitReview>>>();
 
+function checkedReview(result: VisitReview, operation: 'read' | 'write'): VisitReview {
+  const review = result?.review;
+  // Only an explicit null on read means that there is no previous review.
+  if (
+    typeof result?.canReview !== 'boolean' ||
+    (review === null
+      ? operation === 'write'
+      : !review ||
+        !Number.isInteger(review.rating) ||
+        review.rating < 1 ||
+        review.rating > 5 ||
+        (review.text !== null && typeof review.text !== 'string') ||
+        (review.reply != null && typeof review.reply !== 'string') ||
+        (review.private !== undefined && typeof review.private !== 'boolean'))
+  ) {
+    throw new ApiError(502, 'Invalid visit review response');
+  }
+  return result;
+}
+
 /**
  * Task 165b: "Twoja opinia" in the visit card — after a visit that took place the client gives
  * 1–5 stars to the specialist and a few words, and may change them for 30 days. Nothing is
@@ -48,7 +68,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
     const pending = saving.get(api)?.get(visitId);
     const read = () =>
       visitReviews.read(api, visitId, async () => {
-        const res = await withNetworkTimeout(api.visitReview(visitId));
+        const res = checkedReview(await withNetworkTimeout(api.visitReview(visitId)), 'read');
         // Published reviews may receive a salon reply before the next visit to this screen.
         if (res.review) visitReviews.clear(api, visitId);
         return res;
@@ -108,7 +128,9 @@ export const ReviewCard = memo(function ReviewCard(props: {
     const writes = saving.get(api) ?? new Map<string, Promise<VisitReview>>();
     saving.set(api, writes);
     visitReviews.clear(api, visitId);
-    const write = withNetworkTimeout(api.writeReview(visitId, rating, text.trim(), onlySalon));
+    const write = withNetworkTimeout(api.writeReview(visitId, rating, text.trim(), onlySalon)).then(
+      (result) => checkedReview(result, 'write'),
+    );
     writes.set(visitId, write);
     try {
       const res = await write;
