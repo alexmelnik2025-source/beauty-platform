@@ -103,10 +103,23 @@ export function recoveredOrganization(
   attempt: OrganizationAttempt,
   organizations: { id: string; name: string; role: string }[],
 ) {
-  const added = organizations.filter(
-    (org) => org.role === 'owner' && !attempt.previousIds.includes(org.id),
-  );
-  const matches = added.filter((org) => org.name === attempt.name);
+  if (!Array.isArray(organizations)) return 'ambiguous';
+  const added = new Map<string, (typeof organizations)[number]>();
+  for (const org of organizations) {
+    if (typeof org?.id !== 'string' || !org.id.trim()) return 'ambiguous';
+    if (attempt.previousIds.includes(org.id)) continue;
+    if (
+      !['owner', 'manager', 'staff'].includes(org.role) ||
+      typeof org.name !== 'string' ||
+      !org.name.trim()
+    )
+      return 'ambiguous';
+    const prior = added.get(org.id);
+    if (prior && (prior.role !== org.role || prior.name !== org.name)) return 'ambiguous';
+    added.set(org.id, org);
+  }
+  const owners = [...added.values()].filter((org) => org.role === 'owner');
+  const matches = owners.filter((org) => org.name === attempt.name);
   if (matches.length === 1) return matches[0];
-  return added.length ? 'ambiguous' : null;
+  return owners.length ? 'ambiguous' : null;
 }
