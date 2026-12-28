@@ -17,9 +17,15 @@ function localClock(minute: number, timezone: string) {
   }
   const clock = zoneClocks.get(timezone);
   if (clock) return clock;
-  const now = salonNow(minute * 60_000, timezone);
-  zoneClocks.set(timezone, now);
-  return now;
+  if (!timezone) return null;
+  try {
+    const now = salonNow(minute * 60_000, timezone);
+    zoneClocks.set(timezone, now);
+    return now;
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
 }
 
 const currentMinute = () => Math.floor(Date.now() / 60_000);
@@ -62,18 +68,25 @@ export function OpenNow(props: OpenNowProps) {
   return useOpenNow(props)?.element ?? null;
 }
 
+// Directory hours have no date. Keep the first local date across card remounts
+// without retaining discarded responses. A fresh response supplies a new array.
+const hoursDates = new WeakMap<DirectorySalon['todayHours'], { timezone: string; date: string }>();
+
 export function useOpenNow(props: OpenNowProps) {
   const { salon, t, locale } = props;
   const { timezone, todayHours } = salon;
   const minute = useCurrentMinute();
-  // Directory responses contain one local day's intervals without a date.
-  const hours = useMemo(
-    () => ({ date: localClock(currentMinute(), timezone).date, intervals: todayHours }),
-    [timezone, todayHours],
-  );
   return useMemo(() => {
+    if (!Array.isArray(todayHours)) return null;
     const now = localClock(minute, timezone);
-    if (hours.date !== now.date) return null;
+    if (!now) return null;
+    const seen = hoursDates.get(todayHours);
+    if (seen && seen.timezone === timezone) {
+      if (seen.date !== now.date) return null;
+    } else {
+      hoursDates.set(todayHours, { timezone, date: now.date });
+    }
+    const hours = { date: now.date, intervals: todayHours };
     const status = openStatus({ openingHours: [], todayHours: hours }, now);
     const text = openStatusText(status, t.salon, locale);
     return {
@@ -93,7 +106,7 @@ export function useOpenNow(props: OpenNowProps) {
         </Text>
       ),
     };
-  }, [minute, timezone, hours, t.salon, locale]);
+  }, [minute, timezone, todayHours, t.salon, locale]);
 }
 
 /** The visible stars and the spoken score share the same localized number. */
