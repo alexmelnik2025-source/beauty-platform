@@ -25,5 +25,5 @@ const words = {
 } satisfies Record<Locale, { allDay: string; offered: string; booked: string }>;
 
 export function waitlistWords(t: Dictionary) {
-  return words[LOCALES.find((locale) => DICTIONARIES[locale] === t) ?? 'pl'];
+  return words[LOCALES.find((locale) => DICTIONARIES[locale].waitlist === t.waitlist) ?? 'pl'];
 }
