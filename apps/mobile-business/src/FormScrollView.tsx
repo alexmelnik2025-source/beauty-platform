@@ -178,6 +178,27 @@ export function FormScrollView({
         field !== (focused.current?.current ?? TextInput.State.currentlyFocusedInput())
       )
         return;
+      // A wrapped label can push the input below the viewport when the
+      // whole group cannot fit. In that case prioritize the editing area.
+      if (group && size > height.current) {
+        const input = TextInput.State.currentlyFocusedInput();
+        if (input) {
+          input.measureLayout(content, (_, inputTop) => {
+            if (
+              view !== scroll.current ||
+              group !== focused.current?.current ||
+              input !== TextInput.State.currentlyFocusedInput() ||
+              inputTop < top ||
+              inputTop >= top + size
+            )
+              return;
+            // Keep as much of the error below the input as will fit.
+            const y = Math.min(inputTop, top + size - height.current);
+            if (y !== offset.current) view.scrollTo({ y: Math.max(0, y), animated: false });
+          });
+          return;
+        }
+      }
       // Standalone TextInputs render their hint/error outside the input.
       const bottom = top + size + (group ? 8 : 80);
       if (top < offset.current || bottom > offset.current + height.current) {
