@@ -82,9 +82,10 @@ export function birthdayText(birthday: string | null | undefined, locale: Locale
 const saved = new Map<string, string | null>();
 
 export function knownBirthday(person: { id: string; birthday?: string | null }): string | null {
-  return saved.has(person.id) ? (saved.get(person.id) ?? null) : (person.birthday ?? null);
+  const birthday = saved.has(person.id) ? saved.get(person.id) : person.birthday;
+  return birthday && parts(birthday) ? birthday : null;
 }
 
 export function rememberBirthday(personId: string, birthday: string | null): void {
-  saved.set(personId, birthday);
+  if (typeof personId === 'string' && personId.trim()) saved.set(personId, birthday);
 }
