@@ -133,7 +133,13 @@ export function salonTimeZones(
   current?: string,
 ): { timeZone: string; label: string }[] {
   const zones = Object.keys(REGION_BY_TIME_ZONE);
-  if (current && !zones.includes(current)) zones.push(current);
+  const saved = current?.trim();
+  if (saved) {
+    // Keep the selected spelling of Kyiv without offering the same city twice.
+    const canonical = knownZone(saved);
+    if (!canonical) zones.push(saved);
+    else if (canonical !== saved) zones[zones.indexOf(canonical)] = saved;
+  }
   return zones
     .map((timeZone) => ({ timeZone, label: timeZoneLabel(timeZone, locale) }))
     .sort((a, b) =>
