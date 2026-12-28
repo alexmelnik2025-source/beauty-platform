@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientAppointment, Locale } from '../api';
-import { formatDay, formatInstant, salonAddress, visitActions } from '../format';
+import { formatDay, formatInstant, visitActions } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { Card, colors, ErrorText, Pressable } from '../ui';
 import { SoftButton } from './booking/SoftButton';
@@ -22,7 +22,17 @@ export function UpcomingVisitCard(props: {
   const v = t.visit;
   const large = useLargeText();
   const actions = visitActions(visit);
-  const address = salonAddress(visit.salon);
+  const address = [visit.salon?.addressLine, visit.salon?.city]
+    .filter((part) => typeof part === 'string' && part.trim())
+    .join(', ');
+  const duration = visit.service?.durationMinutes;
+  const details = [
+    visit.service?.name,
+    visit.staff?.displayName,
+    Number.isFinite(duration) ? `${duration} ${t.visits.minutes}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const muted = [styles.muted, large && { lineHeight: undefined }];
   return (
     <Card>
@@ -31,14 +41,8 @@ export function UpcomingVisitCard(props: {
       </Text>
       {/* A confirmed visit needs no word about it; one the salon still has to accept does. */}
       {visit.awaitingApproval ? <Text style={styles.badge}>⏳ {t.visits.waiting}</Text> : null}
-      <Text style={styles.what}>
-        {[
-          visit.service.name,
-          visit.staff.displayName,
-          `${visit.service.durationMinutes} ${t.visits.minutes}`,
-        ].join(' · ')}
-      </Text>
-      <Text style={styles.salon}>{visit.salon.name}</Text>
+      {details ? <Text style={styles.what}>{details}</Text> : null}
+      {visit.salon?.name ? <Text style={styles.salon}>{visit.salon.name}</Text> : null}
       {address ? <Text style={muted}>{address}</Text> : null}
       <View style={styles.actions}>
         {actions.move && !changes.moving && !changes.asking ? (
@@ -62,7 +66,8 @@ export function UpcomingVisitCard(props: {
           <Text style={muted}>
             {fill(visitCardWords[locale].changeUntil, {
               when: formatInstant(visit.changeableUntil, locale, {
-                timeZone: visit.timezone,
+                // An undefined zone would silently use the device's time.
+                timeZone: visit.timezone ?? '',
                 day: 'numeric',
                 month: 'short',
                 hour: '2-digit',
