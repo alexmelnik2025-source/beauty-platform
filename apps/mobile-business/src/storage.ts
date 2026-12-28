@@ -42,13 +42,16 @@ export const tokenStore: TokenStore =
 const localeKey = 'beauty.business.locale';
 let pendingWrite = Promise.resolve();
 
+async function readPreference(key: string) {
+  if (Platform.OS === 'web') return globalThis.localStorage?.getItem(key);
+  // A screen can reopen before its queued preference changes reach SecureStore.
+  await pendingWrite;
+  return SecureStore.getItemAsync(key);
+}
+
 export async function readLocale(): Promise<Locale> {
   try {
-    const saved =
-      Platform.OS === 'web'
-        ? globalThis.localStorage?.getItem(localeKey)
-        : await SecureStore.getItemAsync(localeKey);
-    return pickLocale(saved);
+    return pickLocale(await readPreference(localeKey));
   } catch {
     return 'pl';
   }
@@ -79,11 +82,7 @@ const ownCalendarKey = (userId: string, locationId: string) =>
 export async function readOwnCalendar(userId: string, locationId: string): Promise<boolean> {
   const key = ownCalendarKey(userId, locationId);
   try {
-    const saved =
-      Platform.OS === 'web'
-        ? globalThis.localStorage?.getItem(key)
-        : await SecureStore.getItemAsync(key);
-    return saved === '1';
+    return (await readPreference(key)) === '1';
   } catch {
     return false;
   }
