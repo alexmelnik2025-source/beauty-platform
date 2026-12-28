@@ -1,7 +1,7 @@
 import type { Calendar } from './api';
 import { localToIso } from './blocks';
 import { freeRanges } from './calendarTouch';
-import { timeIn, todayIn } from './day';
+import { salonFormatter, timeIn, todayIn } from './day';
 import { parseTime } from './newVisit';
 
 /** Resolve overrides and absences for the selected specialist, independently of occupied slots. */
@@ -15,7 +15,7 @@ export function outsideHours(
 ) {
   if (!permitted || !calendar || durationMinutes <= 0) return null;
   const day = calendar.staff.find((s) => s.id === staffId)?.days.find((d) => d.date === date);
-  if (!day) return null;
+  if (!day || !zone || !salonFormatter(zone, {})) return null;
   const instant = (time: string) => Date.parse(localToIso(date, time, zone));
   const shifts = freeRanges(
     day.intervals.map((i) => ({ start: instant(i.start), end: instant(i.end) })),
@@ -38,6 +38,7 @@ export function outsideHours(
       const start = instant(time);
       const iso = new Date(start).toISOString();
       if (
+        todayIn(zone, new Date(start)) !== date ||
         timeIn(iso, zone) !== time ||
         shifts.some((s) => start >= s.start && start + duration <= s.end)
       )

@@ -119,8 +119,30 @@ function openingRanges(
   return ranges.sort((a, b) => a.start - b.start);
 }
 
+type Schedule = Pick<PublicHours, 'openingHours' | 'todayHours'>;
+
+// Missing hours are unknown. Only an explicit empty schedule confirms a day off.
+function intervalsFor(salon: Schedule, weekday: number, today?: string): Interval[] | null {
+  let intervals: Interval[];
+  if (today && !salon.todayHours?.date) return null;
+  if (today && salon.todayHours.date === today) {
+    intervals = salon.todayHours.intervals;
+  } else {
+    if (!Array.isArray(salon.openingHours)) return null;
+    const day = salon.openingHours.find((d) => d?.weekday === weekday);
+    intervals = day ? day.intervals : [];
+  }
+  if (!Array.isArray(intervals)) return null;
+  const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  return intervals.every(
+    (i) => i && clock.test(i.start) && (clock.test(i.end) || i.end === '24:00') && i.start < i.end,
+  )
+    ? intervals
+    : null;
+}
+
 export function openStatus(
-  salon: Pick<PublicHours, 'openingHours' | 'todayHours'>,
+  salon: Schedule,
   now: {
     date: string;
     weekday: number;
@@ -132,10 +154,8 @@ export function openStatus(
   const change = now.nextClockChange?.();
   for (let inDays = 0; inDays <= 7; inDays++) {
     const weekday = ((now.weekday - 1 + inDays) % 7) + 1;
-    const intervals =
-      inDays === 0 && salon.todayHours.date === now.date
-        ? salon.todayHours.intervals
-        : (salon.openingHours.find((day) => day.weekday === weekday)?.intervals ?? []);
+    const intervals = intervalsFor(salon, weekday, inDays === 0 ? now.date : undefined);
+    if (!intervals) return { kind: 'unknown' };
     const dayStart = inDays * DAY;
     const clock = (elapsed: number) => {
       const jump = change && elapsed >= change.before ? change.after - change.before : 0;
@@ -195,10 +215,8 @@ export function openStatusText(
 export function todayHoursText(salon: PublicHours, instant: number): string {
   const now = salonNow(instant, salon.timezone);
   if (!now) return '';
-  const list =
-    salon.todayHours.date === now.date
-      ? salon.todayHours.intervals
-      : (salon.openingHours.find((d) => d.weekday === now.weekday)?.intervals ?? []);
+  const list = intervalsFor(salon, now.weekday, now.date);
+  if (!list) return '';
   return [...list]
     .sort((a, b) => clockMinutes(a.start) - clockMinutes(b.start))
     .map((i) => `${i.start}–${i.end}`)
