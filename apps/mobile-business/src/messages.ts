@@ -148,7 +148,7 @@ export function messagesChanges(
   if (form.winbackEnabled) {
     const text = form.winbackText.trim();
     if (text.length > 500) return { problem: 'winbackText' };
-    if (text !== saved.winbackText) changes.winbackText = text || null;
+    if (text !== saved.winbackText.trim()) changes.winbackText = text || null;
   }
   if (form.reminderHoursBefore !== location.reminderHoursBefore) {
     changes.reminderHoursBefore = form.reminderHoursBefore;
@@ -162,8 +162,7 @@ export function messagesChanges(
     // When reminders are switched off the editor is hidden. Keep the saved template
     // if its unfinished replacement is too long to send.
     if (text.length > 500) return form.rebookOn ? { problem: 'rebookText' } : { changes };
-    if ((text || null) !== (location.rebookReminderText ?? null))
-      changes.rebookReminderText = text || null;
+    if (text !== saved.rebookText.trim()) changes.rebookReminderText = text || null;
   }
   return { changes };
 }

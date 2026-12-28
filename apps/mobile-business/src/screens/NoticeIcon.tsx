@@ -241,7 +241,9 @@ const unknown: Outline = {
 };
 
 export const NoticeIcon = memo(function NoticeIcon({ type }: { type: Notice['type'] }) {
-  const { lines, rounds = [] } = (noticeIcons as Partial<Record<string, Outline>>)[type] ?? unknown;
+  const { lines, rounds = [] } = Object.hasOwn(noticeIcons, type)
+    ? noticeIcons[type as keyof typeof noticeIcons]
+    : unknown;
   return (
     <View aria-hidden style={styles.tile}>
       <View style={styles.icon}>

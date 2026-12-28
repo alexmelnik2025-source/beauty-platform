@@ -19,3 +19,7 @@ it('draws every kind, also one newer than the app, inside its 22-point box', () 
     for (const [x, y, w, h] of rounds) expect(Math.max(x + w, y + h)).toBeLessThanOrEqual(21);
   }
 });
+
+it('uses the fallback icon for unknown types inherited from Object', () => {
+  expect(draw('constructor')).toBe(draw('future.event'));
+});

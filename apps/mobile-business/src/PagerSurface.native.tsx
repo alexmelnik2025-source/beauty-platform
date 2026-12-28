@@ -32,6 +32,8 @@ export function PagerSurface(props: PagerProps) {
     pager.current?.setScrollEnabled(scrollEnabled && !value);
   }
   const nativeDrag = {
+    // Enabling reduced motion does not trigger a new layout.
+    onLayout: reducedDrag.onLayout,
     onStartShouldSetResponderCapture(event: GestureResponderEvent) {
       block(event.nativeEvent.touches.length !== 1 || ownsHorizontalTouch(event));
       return false;

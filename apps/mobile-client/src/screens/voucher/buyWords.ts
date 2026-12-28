@@ -58,6 +58,7 @@ export const buyWords = {
     send: 'Wyślij kartkę',
     copy: 'Skopiuj kod',
     copied: 'Kod skopiowany.',
+    copyFailed: 'Nie udało się skopiować kodu. Spróbuj ponownie.',
     shareFailed: 'Nie udało się wysłać. Skopiuj kod.',
     shareCode:
       'Kod: {code}, ważny do {date}. Dodaj kartę podarunkową po kodzie w aplikacji, w Portfelu.',
@@ -118,6 +119,7 @@ export const buyWords = {
     send: 'Надіслати листівку',
     copy: 'Скопіювати код',
     copied: 'Код скопійовано.',
+    copyFailed: 'Не вдалося скопіювати код. Спробуйте ще раз.',
     shareFailed: 'Не вдалося надіслати. Скопіюйте код.',
     shareCode: 'Код: {code}, діє до {date}. Додайте сертифікат за кодом у застосунку, у Гаманці.',
     waitingHint: 'Оплатіть у салоні, і сертифікат запрацює',
@@ -177,6 +179,7 @@ export const buyWords = {
     send: 'Отправить открытку',
     copy: 'Скопировать код',
     copied: 'Код скопирован.',
+    copyFailed: 'Не удалось скопировать код. Попробуйте ещё раз.',
     shareFailed: 'Не получилось отправить. Скопируйте код.',
     shareCode:
       'Код: {code}, действует до {date}. Добавьте сертификат по коду в приложении, в Кошельке.',
@@ -236,6 +239,7 @@ export const buyWords = {
     send: 'Send the card',
     copy: 'Copy the code',
     copied: 'Code copied.',
+    copyFailed: 'Could not copy the code. Try again.',
     shareFailed: 'It could not be sent. Copy the code.',
     shareCode:
       'Code: {code}, valid until {date}. Add the voucher by its code in the app, in the Wallet.',
@@ -296,6 +300,7 @@ export const buyWords = {
     send: 'Kartı gönder',
     copy: 'Kodu kopyala',
     copied: 'Kod kopyalandı.',
+    copyFailed: 'Kod kopyalanamadı. Tekrar deneyin.',
     shareFailed: 'Gönderilemedi. Kodu kopyalayın.',
     shareCode:
       'Kod: {code}, {date} tarihine kadar geçerli. Çeki uygulamada, Cüzdan bölümünde koduyla ekleyin.',
@@ -355,6 +360,7 @@ export const buyWords = {
     send: 'Dërgo kartolinën',
     copy: 'Kopjo kodin',
     copied: 'Kodi u kopjua.',
+    copyFailed: 'Kodi nuk u kopjua. Provoni përsëri.',
     shareFailed: 'Nuk u dërgua. Kopjoni kodin.',
     shareCode:
       'Kodi: {code}, vlen deri më {date}. Shtojeni kuponin me kod në aplikacion, te Portofoli.',

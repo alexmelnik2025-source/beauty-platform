@@ -1,5 +1,13 @@
 import { useEffect, useRef, type ComponentRef } from 'react';
-import { Keyboard, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Keyboard,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Locale } from '../api';
 import { amountDigits } from '../day';
@@ -35,7 +43,11 @@ export function SettleWindow(props: Props) {
   useEffect(() => {
     Keyboard.dismiss();
     // Screen readers start at the window, not at the calendar behind it.
-    if (Platform.OS !== 'web' || !title.current) return;
+    if (!title.current) return;
+    if (Platform.OS !== 'web') {
+      AccessibilityInfo.sendAccessibilityEvent(title.current, 'focus');
+      return;
+    }
     const heading = title.current as unknown as HTMLElement;
     heading.tabIndex = -1;
     // It is read out, not operated: no focus frame around it.
@@ -71,7 +83,7 @@ export function SettleWindow(props: Props) {
           <View aria-hidden style={s.circle}>
             {required ? <LockIcon /> : <CardIcon />}
           </View>
-          <Text ref={title} role="heading" aria-level={1} style={s.title}>
+          <Text ref={title} accessible role="heading" aria-level={1} style={s.title}>
             {heading}
           </Text>
           <Text style={s.hint}>{missing === 0 ? w.review : required ? w.markAll : w.mark}</Text>

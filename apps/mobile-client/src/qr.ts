@@ -335,6 +335,8 @@ function penalty(size: number, dark: (x: number, y: number) => boolean): number 
 
 /** UTF-8 bytes of the text (no TextEncoder — not every phone's JavaScript engine has it). */
 export function utf8(text: string): number[] {
+  // Iterating an array of strings would silently encode only the first code point of each item.
+  if (typeof text !== 'string') throw new TypeError('Expected a string for QR encoding');
   const out: number[] = [];
   for (const ch of text) {
     let c = ch.codePointAt(0) ?? 0;

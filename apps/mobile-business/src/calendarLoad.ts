@@ -3,6 +3,7 @@ import {
   freeRanges,
   gridItems,
   minutes,
+  occupiedUntil,
   overlaps,
   salonStep,
   skippedMinutes,
@@ -37,8 +38,7 @@ export function weekLoad(calendar: Calendar, from: string, today: string): LoadD
     const previous = addDays(date, -1);
     const appointments = calendar.appointments.filter(
       (v) =>
-        (v.date === date ||
-          (v.date < date && (v.blockedUntil ?? v.end).slice(0, 10) >= previous)) &&
+        (v.date === date || (v.date < date && occupiedUntil(v).slice(0, 10) >= previous)) &&
         (!past || (v.status !== 'held' && v.status !== 'no_show')),
     );
     const schedule = {

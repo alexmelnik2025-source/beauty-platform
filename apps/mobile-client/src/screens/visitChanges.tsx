@@ -9,7 +9,7 @@ import {
   type Locale,
   type Slot,
 } from '../api';
-import { errorText, formFailure, isNetworkError, type FormFailure } from '../errors';
+import { errorText, isNetworkError, type FormFailure } from '../errors';
 import { FormFeedback } from '../FormFeedback';
 import { dayChip, formatDay, slotsByDay } from '../format';
 import { fill, type Dictionary } from '../i18n';
@@ -79,12 +79,21 @@ export function useVisitChanges<T extends BookedVisit>(options: {
     setSlotFailure(null);
     setSlots(null);
     setPending(null);
+    const retry = () => void loadSlots();
     try {
       const res = await withNetworkTimeout(client.freeTimes(visit, todayIn(visit.timezone)));
+      if (!Array.isArray(res?.slots)) {
+        setSlots([]);
+        setSlotFailure({ message: t.error.generic, retry });
+        return;
+      }
       setSlots(res.slots);
     } catch (e) {
       setSlots([]);
-      setSlotFailure(formFailure(e, t, () => void loadSlots()));
+      setSlotFailure({
+        message: errorText(e, t),
+        retry: visitChangeRetry(e) === 'network' ? retry : undefined,
+      });
     } finally {
       loadingSlots.current = false;
     }

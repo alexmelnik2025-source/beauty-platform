@@ -1,4 +1,13 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentRef,
+} from 'react';
 import {
   AccessibilityInfo,
   Image,
@@ -15,8 +24,8 @@ import { formatPrice } from './format';
 import { fill, type Dictionary } from './i18n';
 import { hasCoordinates } from './location';
 import { mapHeight, mapLayout, MARKER_SIZE } from './map';
-import { OpenNow, SalonRating } from './OpenNow';
-import { addressText } from './salon';
+import { OpenNow, SalonRating, subscribeToClock } from './OpenNow';
+import { addressText, salonNow } from './salon';
 import { Button, colors, Pressable } from './ui';
 
 function focusSalonHeading(heading: ComponentRef<typeof View> | null) {
@@ -46,7 +55,11 @@ export const SalonMap = memo(function SalonMap(props: {
   const heading = useRef<ComponentRef<typeof View>>(null);
   const [width, setWidth] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
-  const [availability, setAvailability] = useState<{ slug: string; free: boolean } | null>(null);
+  const [availability, setAvailability] = useState<{
+    slug: string;
+    date: string;
+    free: boolean;
+  } | null>(null);
   const [tiles, setTiles] = useState<{ attempt: number; failed: string[] }>({
     attempt: 0,
     failed: [],
@@ -73,20 +86,51 @@ export const SalonMap = memo(function SalonMap(props: {
   }, [salon?.slug]);
 
   const activeSlug = props.visible ? salon?.slug : undefined;
-  const freeToday = availability && availability.slug === activeSlug ? availability.free : null;
+  const price =
+    salon?.priceFromGrosze == null
+      ? null
+      : formatPrice(salon.priceFromGrosze, salon.currency, props.locale);
+  const timezone = salon?.timezone;
+  const getDay = () => {
+    if (!timezone) return null;
+    try {
+      return salonNow(Date.now(), timezone).date;
+    } catch {
+      // A malformed directory time zone must not prevent opening the salon.
+      return null;
+    }
+  };
+  const today = useSyncExternalStore(
+    timezone ? subscribeToClock : () => () => undefined,
+    getDay,
+    getDay,
+  );
+  const freeToday =
+    availability && availability.slug === activeSlug && availability.date === today
+      ? availability.free
+      : null;
   useEffect(() => {
     setAvailability(null);
-    if (!activeSlug) return;
+    if (!activeSlug || !today) return;
     const controller = new AbortController();
-    props.api
-      .freeToday(activeSlug, { locale: props.locale, signal: controller.signal })
-      .then((res) => {
-        if (!controller.signal.aborted)
-          setAvailability({ slug: activeSlug, free: res.staffIds.length > 0 });
-      })
-      .catch(() => undefined);
+    const options = { locale: props.locale, signal: controller.signal };
+    const load = async () => {
+      let res = await props.api.freeToday(activeSlug, options);
+      // The public cache can outlive the salon's local day.
+      if (!options.signal.aborted && res.date && res.date !== today)
+        res = await props.api.freeToday(activeSlug, { ...options, refresh: true });
+      if (
+        options.signal.aborted ||
+        (res.date !== undefined && res.date !== today) ||
+        !Array.isArray(res.staffIds) ||
+        !res.staffIds.every((id) => typeof id === 'string' && id.trim())
+      )
+        return;
+      setAvailability({ slug: activeSlug, date: today, free: res.staffIds.length > 0 });
+    };
+    void load().catch(() => undefined);
     return () => controller.abort();
-  }, [props.api, props.locale, activeSlug]);
+  }, [props.api, props.locale, activeSlug, today]);
 
   // A salon filtered away closes its card.
   useEffect(() => {
@@ -210,17 +254,13 @@ export const SalonMap = memo(function SalonMap(props: {
               <Text style={styles.name}>{salon.name}</Text>
             </View>
             <Text style={styles.small}>{addressText(salon)}</Text>
-            <OpenNow salon={salon} t={t} locale={props.locale} />
+            {today && <OpenNow salon={salon} t={t} locale={props.locale} />}
             <SalonRating salon={salon} t={t} locale={props.locale} style={styles.small} />
             {props.languages.length > 0 && salon.staffSpeaking ? (
               <Text style={styles.small}>{speakingText(salon.staffSpeaking)}</Text>
             ) : null}
-            {salon.priceFromGrosze !== null ? (
-              <Text style={styles.small}>
-                {fill(t.catalog.priceFrom, {
-                  price: formatPrice(salon.priceFromGrosze, salon.currency, props.locale),
-                })}
-              </Text>
+            {price && price !== '—' ? (
+              <Text style={styles.small}>{fill(t.catalog.priceFrom, { price })}</Text>
             ) : null}
             {freeToday !== null ? (
               <Text style={[styles.small, freeToday && styles.free]}>

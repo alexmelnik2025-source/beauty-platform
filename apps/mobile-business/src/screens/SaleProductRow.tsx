@@ -16,14 +16,17 @@ function readPhoto(api: BusinessApi, salon: SalonChoice, cardId: string) {
   photos.set(salon, known);
   let photo = known.get(cardId);
   if (!photo) {
-    photo = withNetworkTimeout(api.catalogCard(salon.orgId, salon.locationId, cardId)).then(
-      (card) => card.photoId ?? null,
-      () => {
+    photo = withNetworkTimeout(api.catalogCard(salon.orgId, salon.locationId, cardId))
+      .then((card) => {
+        if (!card || (card.photoId != null && typeof card.photoId !== 'string'))
+          throw new Error('Invalid catalogue photo');
+        return card.photoId ?? null;
+      })
+      .catch(() => {
         // The picture is optional. The next time the row is shown it is asked for again.
         known.delete(cardId);
         return null;
-      },
-    );
+      });
     known.set(cardId, photo);
   }
   return photo;

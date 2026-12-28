@@ -11,6 +11,14 @@ import { fill, type Dictionary } from '../i18n';
 import { BusinessNetworkContext, Button, Card, colors, ErrorText, switchTouchTarget } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
+function hasText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function cardLabel(card: CatalogProduct) {
+  return [card.name, card.brand, card.ean && `EAN ${card.ean}`].filter(Boolean).join(' · ');
+}
+
 export function ProductVisibility({
   locale,
   more,
@@ -47,6 +55,18 @@ export function ProductVisibility({
   const [written, setWritten] = useState<Product | null>(null);
   const [reloadFailed, setReloadFailed] = useState(false);
   const submitting = useRef(false);
+  // Creation and linking are separate writes. A failed link can reuse the new card.
+  const pendingCardId = useRef<string | null>(null);
+  useEffect(() => {
+    pendingCardId.current = null;
+  }, [
+    salon.orgId,
+    salon.locationId,
+    product.id,
+    product.name,
+    product.barcode,
+    product.catalogProductId,
+  ]);
   const revision = useRef(0);
   useEffect(
     () => () => {
@@ -62,7 +82,21 @@ export function ProductVisibility({
     if (value.trim().length < 2) return;
     try {
       const result = await api.catalogSearch(salon.orgId, salon.locationId, value.trim());
-      if (current === revision.current) setFound(result.products);
+      if (current !== revision.current) return;
+      if (
+        !Array.isArray(result?.products) ||
+        !result.products.every(
+          (c) =>
+            hasText(c?.id) &&
+            hasText(c.name) &&
+            (c.brand == null || typeof c.brand === 'string') &&
+            (c.ean == null || typeof c.ean === 'string'),
+        )
+      ) {
+        setSearchError(t.error.generic);
+        return;
+      }
+      setFound(result.products);
     } catch (e) {
       if (current === revision.current) setSearchError(errorText(e, t) || t.error.network);
     }
@@ -77,6 +111,7 @@ export function ProductVisibility({
       if (action) {
         await action();
         if (signal.aborted) return;
+        pendingCardId.current = null;
         setWritten(product);
         setPicking(false);
         revision.current++;
@@ -228,15 +263,13 @@ export function ProductVisibility({
                 found.map((c) => (
                   <View key={c.id} style={styles.foundRow}>
                     <Text style={styles.small}>
-                      {c.name}
-                      {c.brand ? ` · ${c.brand}` : ''}
-                      {c.ean ? ` · EAN ${c.ean}` : ''}
+                      {cardLabel(c)}
                       {c.sellers > 0 ? ` · ${fill(s.sellers, { n: String(c.sellers) })}` : ''}
                     </Text>
                     <Button
                       kind="secondary"
                       label={s.choose}
-                      a11yLabel={fill(s.chooseCard, { name: c.name })}
+                      a11yLabel={fill(s.chooseCard, { name: cardLabel(c) })}
                       disabled={busy}
                       onPress={() => void patch({ catalogProductId: c.id })}
                     />
@@ -254,16 +287,20 @@ export function ProductVisibility({
                 onPress={() =>
                   void run(async () => {
                     const signal = lifetime.current!.signal;
-                    const made = await api.createCatalogCard(salon.orgId, salon.locationId, {
-                      name: product.name,
-                      ean:
-                        product.barcode && /^\d{8,14}$/.test(product.barcode)
-                          ? product.barcode
-                          : null,
-                    });
-                    if (signal.aborted) return;
+                    if (!pendingCardId.current) {
+                      const made = await api.createCatalogCard(salon.orgId, salon.locationId, {
+                        name: product.name,
+                        ean:
+                          product.barcode && /^\d{8,14}$/.test(product.barcode)
+                            ? product.barcode
+                            : null,
+                      });
+                      if (signal.aborted) return;
+                      if (!hasText(made?.id)) throw new Error('Missing catalog card id');
+                      pendingCardId.current = made.id;
+                    }
                     await api.updateProduct(salon.orgId, salon.locationId, product.id, {
-                      catalogProductId: made.id,
+                      catalogProductId: pendingCardId.current,
                     });
                   })
                 }

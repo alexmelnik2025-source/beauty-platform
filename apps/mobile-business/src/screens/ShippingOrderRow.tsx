@@ -133,6 +133,20 @@ export function ShippingOrderRow({
         order.id,
         action,
       );
+      // The parent replaces the entire cached row. Verify an incomplete reply before doing so.
+      if (
+        updated?.id !== order.id ||
+        updated.status !== action.status ||
+        typeof updated.name !== 'string' ||
+        !Array.isArray(updated.items) ||
+        updated.items.some(
+          (item) => typeof item?.name !== 'string' || !Number.isFinite(item.quantity),
+        ) ||
+        !Number.isFinite(updated.totalGrosze) ||
+        !/^[a-z]{3}$/i.test(updated.currency)
+      ) {
+        throw new Error('Invalid shipping order response');
+      }
       setForm(null);
       onChanged(updated);
     } catch (cause) {

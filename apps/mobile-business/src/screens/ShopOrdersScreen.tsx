@@ -18,7 +18,7 @@ import { businessMenuAccess } from '../businessMenu';
 import { shippingDone } from '../shipping';
 import { reservations, OrdersBusy, OrderButton, ShippingOrderRow } from './ShippingOrderRow';
 import { errorText } from '../errors';
-import { formatPrice, todayIn, timeIn } from '../day';
+import { DEFAULT_TIME_ZONE, formatPrice, todayIn, timeIn } from '../day';
 import { PickupSearch } from './PickupSearch';
 import { matchPickup, isPickupCode, normalizeCode } from '../pickupCode';
 import { pickupDesk, pickupWords } from '../pickupWords';
@@ -143,7 +143,12 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
     reservations[status]
       .read(
         salon,
-        () => api.shopOrders(salon.orgId, salon.locationId, status, read.signal),
+        async () => {
+          const result = await api.shopOrders(salon.orgId, salon.locationId, status, read.signal);
+          if (!Array.isArray(result?.orders) || result.orders.some((row) => !row?.id))
+            throw new Error('Invalid visit orders');
+          return result;
+        },
         scope,
         read.signal,
       )
@@ -181,7 +186,22 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
       if (!canShip) return [];
       return shippingCache.read(
         salon,
-        async () => (await api.shippingOrders(salon.orgId, salon.locationId, read.signal)).orders,
+        async () => {
+          const { orders } = await api.shippingOrders(salon.orgId, salon.locationId, read.signal);
+          if (
+            !Array.isArray(orders) ||
+            orders.some(
+              (row) =>
+                !row?.id ||
+                typeof row.name !== 'string' ||
+                !Array.isArray(row.items) ||
+                row.items.some((item) => !item) ||
+                (row.pickupAt != null && !Number.isFinite(Date.parse(row.pickupAt))),
+            )
+          )
+            throw new Error('Invalid shipping orders');
+          return orders;
+        },
         scope,
         read.signal,
       );
@@ -413,17 +433,18 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
 
   const done = status === 'done';
   const number = (row: ShippingOrder) => '#' + row.id.slice(0, 8).toUpperCase();
-  const pickupTime = (row: ShippingOrder, short = false) =>
-    row.pickupAt
-      ? orderTime(
-          t,
-          locale,
-          todayIn(row.pickupTimezone, new Date(row.pickupAt)),
-          timeIn(row.pickupAt, row.pickupTimezone ?? zone ?? 'Europe/Warsaw'),
-          row.pickupTimezone,
-          short,
-        )
-      : '';
+  const pickupTime = (row: ShippingOrder, short = false) => {
+    if (!row.pickupAt) return '';
+    const pickupZone = row.pickupTimezone ?? zone ?? DEFAULT_TIME_ZONE;
+    return orderTime(
+      t,
+      locale,
+      todayIn(pickupZone, new Date(row.pickupAt)),
+      timeIn(row.pickupAt, pickupZone),
+      pickupZone,
+      short,
+    );
+  };
   const visitTime = (row: VisitOrder, short = false) =>
     orderTime(t, locale, row.visitDate, row.visitTime, zone, short);
   const visitAmount = (row: VisitOrder) =>

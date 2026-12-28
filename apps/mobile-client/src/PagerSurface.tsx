@@ -46,6 +46,8 @@ export function PagerSurface(props: PagerProps) {
     }
     element.style.transition = animate ? 'transform 180ms ease-out' : 'none';
     element.style.transform = `translate3d(calc(${-index * 100}% + ${dx}px), 0, 0)`;
+    // Returning to the origin before release leaves no transition to end.
+    if (!dx && !animate && dragging.current) hideOthers();
     if (!dx) dragging.current = false;
   }
   const drag = usePagerDrag(props, translate);

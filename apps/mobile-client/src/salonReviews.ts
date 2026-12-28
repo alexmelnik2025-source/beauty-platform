@@ -42,7 +42,14 @@ export function salonReviewSummary(
   t: Dictionary,
   locale: Locale,
 ): string | null {
-  if (!data.enabled || data.count === 0 || data.average === null) return null;
+  if (
+    !data?.enabled ||
+    !Number.isInteger(data.count) ||
+    data.count <= 0 ||
+    data.average == null ||
+    !Number.isFinite(data.average)
+  )
+    return null;
   return fill(t.salonReviews.summary, {
     average: oneDecimal(data.average, locale),
     count: String(data.count),
@@ -51,8 +58,12 @@ export function salonReviewSummary(
 
 /** "Kasia ★ 4,5 (2)" — a specialist's chip. */
 export function staffChip(staff: PublicReviews['staff'][number], locale: Locale): string {
-  const avg = staff.average === null ? '' : ` ★ ${oneDecimal(staff.average, locale)}`;
-  return `${staff.displayName}${avg} (${staff.count})`;
+  const avg =
+    staff.average == null || !Number.isFinite(staff.average)
+      ? ''
+      : ` ★ ${oneDecimal(staff.average, locale)}`;
+  const count = Number.isInteger(staff.count) ? ` (${staff.count})` : '';
+  return `${staff.displayName}${avg}${count}`;
 }
 
 /** "Kasia · Strzyżenie · 5 lis 2026" — with whom, what and when the review was written. */
@@ -69,8 +80,8 @@ export function salonReviewLine(review: SalonReview, locale: Locale): string {
 export function appendSalonReviews(shown: SalonReview[], page: SalonReview[]): SalonReview[] {
   const seen = new Set(shown.map((r) => r.id));
   const result = [...shown];
-  for (const review of page) {
-    if (seen.has(review.id)) continue;
+  for (const review of page ?? []) {
+    if (!review?.id?.trim() || seen.has(review.id)) continue;
     result.push(review);
     seen.add(review.id);
   }
@@ -90,7 +101,7 @@ export function applyReviewPage(
   before?: string,
   previousCursors: readonly string[] = [],
 ) {
-  const next = page.nextBefore;
+  const next = page.nextBefore?.trim() ? page.nextBefore : null;
   const repeated =
     before !== undefined && next !== null && (next === before || previousCursors.includes(next));
   return {
@@ -113,6 +124,7 @@ export function starChips(
   stars: number[],
   chosen: number | null,
 ): { rating: number; label: string }[] {
+  if (!stars) return [];
   const shown = [5, 4, 3, 2, 1].filter((n) => (stars[n - 1] ?? 0) > 0 || n === chosen);
   if (shown.length < 2 && chosen === null) return [];
   return shown.map((n) => ({ rating: n, label: `★ ${n} (${stars[n - 1] ?? 0})` }));

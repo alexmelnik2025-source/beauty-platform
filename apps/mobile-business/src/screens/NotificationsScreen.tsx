@@ -3,7 +3,8 @@ import { memo, useMemo, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { businessMenuAccess } from '../businessMenu';
-import { type DayVisit, isScheduleDate, todayIn } from '../day';
+import { localToIso } from '../blocks';
+import { type DayVisit, DEFAULT_TIME_ZONE, isScheduleDate, salonFormatter, todayIn } from '../day';
 import { SettlementScreen } from './SettlementScreen';
 import { NoticeDayScreen } from './NoticeDayScreen';
 import { MyShopScreen } from './MyShopScreen';
@@ -80,6 +81,17 @@ function Inbox(props: InboxProps) {
   const [closing, setClosing] = useState(false);
   const listOffset = useRef(0);
   const today = todayIn(timeZone);
+  const [, refreshDay] = useState(0);
+  useEffect(() => {
+    // Regroup cached news and retire the morning summary even without a new request.
+    const zone = salonFormatter(timeZone, {})?.resolvedOptions().timeZone ?? DEFAULT_TIME_ZONE;
+    const midnight = Date.parse(localToIso(today, '24:00', zone));
+    const timer = setTimeout(
+      () => refreshDay((tick) => tick + 1),
+      Math.max(0, midnight - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [today, timeZone]);
   const [destination, setDestination] = useState<Exclude<
     InboxDestination,
     { screen: 'visit' }
@@ -297,6 +309,7 @@ function Inbox(props: InboxProps) {
     (notice: Notice, target: InboxDestination | null) => {
       if (opening.current) return;
       if (!notice.read) void markRead(notice.id);
+      if (target?.screen === 'settlement' && !isScheduleDate(target.date)) return;
       if (target) {
         if (target.screen !== 'day') days.clear(salon);
         // The list kept from before may not have this order yet.
@@ -328,7 +341,9 @@ function Inbox(props: InboxProps) {
           first={row.first}
           last={row.last}
           open={open}
-          canOpenShop={canOpenShop && notice.type.startsWith('shop.')}
+          canOpenShop={
+            canOpenShop && typeof notice.type === 'string' && notice.type.startsWith('shop.')
+          }
           error={
             !notice.read && markErrors.has(notice.id)
               ? errorText(markErrors.get(notice.id), t) || t.error.network
@@ -391,7 +406,7 @@ function Inbox(props: InboxProps) {
     );
   }
 
-  if (destination?.screen === 'settlement' && isScheduleDate(destination.date))
+  if (destination?.screen === 'settlement')
     return <SettlementScreen {...props} date={destination.date} onBack={closeDestination} />;
   if (destination?.screen === 'day') {
     const date = isScheduleDate(destination.date) ? destination.date : todayIn(props.timeZone);

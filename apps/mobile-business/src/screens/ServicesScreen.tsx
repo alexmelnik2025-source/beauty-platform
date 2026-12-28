@@ -1118,6 +1118,12 @@ export function ServicesScreen(props: {
     [visibleGroups],
   );
 
+  // A refresh after a failed write can remove the row that would show its error.
+  const hasErrorTarget =
+    errorAt === 'newCategory'
+      ? options && !!groups
+      : !!errorAt && items.some(({ row, key }) => (row ? row.service.id : key) === errorAt);
+
   const header = (
     <View style={{ gap: 12 }}>
       <View style={styles.row}>
@@ -1132,7 +1138,7 @@ export function ServicesScreen(props: {
           {info}
         </Text>
       ) : null}
-      {error && !errorAt ? <ErrorText>{error}</ErrorText> : null}
+      {error && !hasErrorTarget ? <ErrorText>{error}</ErrorText> : null}
       {loadError ? (
         <>
           <ErrorText>{loadError}</ErrorText>

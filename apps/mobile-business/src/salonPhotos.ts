@@ -48,10 +48,31 @@ export function workOutcome(
   serviceName: string,
   uniqueName: boolean,
 ) {
-  const added = after.filter((row) => !before.some((old) => old.id === row.id));
+  if (!Array.isArray(before) || !Array.isArray(after)) return 'unknown';
+  const previous = new Set<string>();
+  for (const row of before) {
+    if (typeof row?.id !== 'string' || !row.id.trim()) return 'unknown';
+    previous.add(row.id);
+  }
+  const fresh = new Map<string, PortfolioPhotos[number]>();
+  for (const row of after) {
+    if (typeof row?.id !== 'string' || !row.id.trim()) return 'unknown';
+    if (previous.has(row.id)) continue;
+    if (typeof row.caption !== 'string' || !row.caption.trim()) return 'unknown';
+    const prior = fresh.get(row.id);
+    if (prior && (prior.caption !== row.caption || prior.serviceName !== row.serviceName))
+      return 'unknown';
+    fresh.set(row.id, row);
+  }
+  const added = [...fresh.values()];
+  if (
+    added.some(
+      (row) =>
+        row.caption === caption && (typeof row.serviceName !== 'string' || !row.serviceName.trim()),
+    )
+  )
+    return 'unknown';
   const matches = added.filter((row) => row.caption === caption && row.serviceName === serviceName);
   if (matches.length === 1 && uniqueName) return 'saved';
-  if (matches.length || added.some((row) => row.caption === caption && !row.serviceName))
-    return 'unknown';
-  return 'missing';
+  return matches.length ? 'unknown' : 'missing';
 }

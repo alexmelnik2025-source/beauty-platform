@@ -1,10 +1,11 @@
 import { locate } from './location';
+import { withNetworkTimeout } from './withNetworkTimeout';
 
 export async function clientLocation(requestPermission: boolean) {
   if (!requestPermission) {
     try {
-      if ((await navigator.permissions?.query({ name: 'geolocation' }))?.state !== 'granted')
-        return null;
+      const permission = navigator.permissions?.query({ name: 'geolocation' });
+      if (!permission || (await withNetworkTimeout(permission))?.state !== 'granted') return null;
     } catch {
       return null;
     }
