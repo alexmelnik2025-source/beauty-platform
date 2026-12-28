@@ -25,8 +25,18 @@ function tookPlace(visit: ClientAppointment, now: number): boolean {
 function bookableHistory(past: ClientAppointment[], now: number) {
   // Latest first, so the first visit seen with a specialist is their latest one.
   return past
-    .filter((v) => tookPlace(v, now) && v.bookAgain?.staffId === v.staff.id)
+    .filter(
+      (v) =>
+        tookPlace(v, now) &&
+        v.staff?.id?.trim() &&
+        v.bookAgain?.staffId === v.staff.id &&
+        v.staff.displayName?.trim(),
+    )
     .sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+}
+
+function nameKey(name: string) {
+  return name.trim().toLowerCase().normalize('NFC');
 }
 
 export function recentSpecialists(past: ClientAppointment[], now = Date.now()) {
@@ -49,12 +59,12 @@ export function recentSpecialists(past: ClientAppointment[], now = Date.now()) {
       visits: 1,
       preset: { serviceId, staffId },
     });
-    const name = staffName.trim().toLowerCase();
+    const name = nameKey(staffName);
     names.set(name, (names.get(name) ?? 0) + 1);
   }
   return Array.from(specialists.values(), (specialist) => ({
     ...specialist,
-    showSalon: names.get(specialist.staffName.trim().toLowerCase())! > 1,
+    showSalon: names.get(nameKey(specialist.staffName))! > 1,
   }));
 }
 
