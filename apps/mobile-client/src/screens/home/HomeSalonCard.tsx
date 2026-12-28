@@ -63,19 +63,20 @@ export function HomeSalonCard(props: {
   ]
     .filter(Boolean)
     .join(' · ');
+  const countInBadge = variant === 'ranked' && !!score;
   const info = [
     Array.isArray(details?.specialties) &&
       details.specialties
         .map((kind) => typeof kind === 'string' && t.specialty[kind])
         .filter((label) => typeof label === 'string')
         .join(', '),
-    variant !== 'ranked' && count,
+    !countInBadge && count,
   ]
     .filter(Boolean)
     .join(' · ');
   const description = [
     rating && `${t.review.rating}: ${rating}`,
-    variant === 'ranked' && count,
+    countInBadge && count,
     location,
     info,
   ]
@@ -113,7 +114,11 @@ export function HomeSalonCard(props: {
           ) : (
             <Text
               numberOfLines={badge && !large ? 2 : undefined}
-              style={[styles.placeholder, !!badge && !large && styles.underBadge]}
+              style={[
+                styles.placeholder,
+                !!badge && !large && styles.underBadge,
+                !badge && props.saved !== undefined && styles.underHeart,
+              ]}
             >
               {salon.name}
             </Text>
@@ -195,6 +200,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   underBadge: { marginTop: 50 },
+  underHeart: { marginTop: 56 },
   badge: {
     position: 'absolute',
     left: 10,
