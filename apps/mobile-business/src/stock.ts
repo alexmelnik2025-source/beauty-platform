@@ -4,20 +4,30 @@ import { fill, type Dictionary } from './i18n';
 export function needsReorder(
   product: Pick<Product, 'active' | 'lowStock' | 'stockQuantity'>,
 ): boolean {
-  return product.active && (product.lowStock || product.stockQuantity === 0);
+  return (
+    product.active &&
+    (product.lowStock || (product.stockQuantity != null && product.stockQuantity <= 0))
+  );
 }
 
 export type VisitSaleProduct = Product & { reserved: number };
 
+function freeStock(stockQuantity: number, reserved: number): number {
+  return stockQuantity - Math.max(0, reserved);
+}
+
 /** Both the button and the scanner sell one piece. Null means stock is not counted. */
 export function hasSaleStock(stockQuantity: number | null, reserved = 0): boolean {
-  return stockQuantity === null || stockQuantity - reserved >= 1;
+  return stockQuantity === null || freeStock(stockQuantity, reserved) >= 1;
 }
 
 export function visitSaleProducts(list: ProductList): VisitSaleProduct[] {
-  const reserved = new Map((list.reserved ?? []).map((row) => [row.productId, row.quantity]));
+  const reserved = new Map<string, number>();
+  for (const row of list.reserved ?? []) {
+    if (row?.quantity > 0) reserved.set(row.productId, row.quantity);
+  }
   return list.products
-    .filter((product) => product.active)
+    .filter((product) => product?.active)
     .map((product) => ({ ...product, reserved: reserved.get(product.id) ?? 0 }));
 }
 
@@ -31,7 +41,7 @@ export function visitStockLabel(
   labels: Dictionary['products'],
 ): string {
   if (stockQuantity === null) return '';
-  const free = stockQuantity - reserved;
+  const free = freeStock(stockQuantity, reserved);
   const parts: string[] = [];
   if (stockQuantity < 1) parts.push(labels.stockNone);
   else if (free > 0) parts.push(fill(labels.stockLeft, { n: String(free) }));
@@ -49,7 +59,7 @@ export function saleStockNote(
   words: { left: string; none: string; held: string },
 ): string {
   if (product.stockQuantity === null) return '';
-  const free = product.stockQuantity - product.reserved;
+  const free = freeStock(product.stockQuantity, product.reserved);
   if (free > 0)
     return free <= (product.effectiveLowStockAt ?? 2) ? fill(words.left, { n: String(free) }) : '';
   return product.stockQuantity > 0 ? words.held : words.none;
@@ -88,7 +98,7 @@ export function toOrderNames<T extends { name: string; supplier: string | null }
   noSupplier: string,
 ): string {
   const line = (list: readonly T[]) => list.map((x) => `${x.name} (${state(x)})`).join(', ');
-  if (items.every((x) => x.supplier === null || x.supplier.trim() === '')) return line(items);
+  if (items.every((x) => !x.supplier?.trim())) return line(items);
   const groups = new Map<string, { label: string; items: T[] }>();
   const without: T[] = [];
   for (const item of items) {
@@ -149,7 +159,7 @@ export function orderText<
       (x) =>
         `- ${x.name} — ${labels.pieces.replace('{n}', String(orderQuantity(x, sold30.get(x.id) ?? 0)))}`,
     );
-  if (items.every((x) => x.supplier === null || x.supplier.trim() === '')) {
+  if (items.every((x) => !x.supplier?.trim())) {
     return [`${labels.title}:`, ...lines(items)].join('\n');
   }
   const groups = new Map<string, { label: string; items: T[] }>();
