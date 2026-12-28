@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import { ApiError, parseEmail, type ClientApi, type ClientPerson, type Locale } from '../api';
 import { countdown } from '../booking';
+import { parseInstant } from '../format';
 import { errorText, formFailure, isNetworkError, isCodeError, validationField } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { LanguageRow } from '../LanguageRow';
@@ -252,7 +253,7 @@ export const SignInForm = memo(function SignInForm(
     setActiveRequest('send');
     try {
       const { codeExpiresAt } = await withNetworkTimeout(api.requestCode(email, locale));
-      setExpiresAt(Number.isFinite(Date.parse(codeExpiresAt)) ? codeExpiresAt : null);
+      setExpiresAt(Number.isFinite(parseInstant(codeExpiresAt)) ? codeExpiresAt : null);
       focusAfterSend.current = true;
       setFieldIssue(null);
       setSentTo(email);
