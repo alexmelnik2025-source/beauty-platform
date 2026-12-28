@@ -54,6 +54,8 @@ export function ReportPeriodForm({
       ))}
       <Button
         label={t.reports.showReport}
+        // Keep the Button guard through the current event even for a synchronous apply.
+        busy={false}
         onPress={() => {
           setAttempt((n) => n + 1);
           if (!error('from') && !error('to')) apply(draft);
