@@ -173,14 +173,7 @@ it.each([false, true])(
   (reduced) => {
     const select = jest.fn();
     const props = { ...pager('market', select), reduced };
-    // Only the portal containers and track are DOM nodes in the web surface.
-    const createPage = jest.fn(() => ({ nodeType: 1, style: {} }));
-    const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
-    Object.defineProperty(globalThis, 'document', {
-      configurable: true,
-      value: { createElement: createPage },
-    });
-    try {
+    withWebPages((pages) => {
       const surface = renderResult(() => WebSurface(props));
       const track = { style: { transform: '', transition: '' }, appendChild: jest.fn() };
       surface.props.children.props.ref.current = track;
@@ -193,13 +186,61 @@ it.each([false, true])(
       } else {
         expect(track.style.transform).toContain('-150px');
         expect(track.style.transition).toBe('none');
-        expect(track.appendChild.mock.calls).toEqual([[createPage.mock.results[2]!.value]]);
+        expect(track.appendChild.mock.calls).toEqual([[pages[2]!]]);
       }
       surface.props.onResponderRelease(end);
       expect(select.mock.calls).toEqual([['visits']]);
-    } finally {
-      if (original) Object.defineProperty(globalThis, 'document', original);
-      else Reflect.deleteProperty(globalThis, 'document');
-    }
+    });
   },
 );
+
+it.each([
+  { enabled: false, reduced: false },
+  { enabled: true, reduced: true },
+])(
+  'restores the active panel if a native swipe finishes after scrolling stops ($enabled, $reduced)',
+  (mode) => {
+    const select = jest.fn();
+    const pagerProps = pager('market', select);
+    const view = renderResult(() => NativeSurface({ ...pagerProps, ...mode })).props.children.props;
+    const setPageWithoutAnimation = jest.fn();
+    view.ref.current = { setPageWithoutAnimation };
+    view.onPageSelected({ nativeEvent: { position: 2 } });
+    view.onPageSelected({ nativeEvent: { position: 1 } });
+    expect(select).not.toHaveBeenCalled();
+    expect(setPageWithoutAnimation.mock.calls).toEqual([[1]]);
+  },
+);
+
+it('removes the web preview when the finger returns to the start before release', () => {
+  const select = jest.fn();
+  const props = { ...pager('market', select), reduced: false };
+  withWebPages((pages) => {
+    const surface = renderResult(() => WebSurface(props));
+    const track = { style: { transform: '', transition: '' }, appendChild: jest.fn() };
+    surface.props.children.props.ref.current = track;
+    move(surface.props, -100);
+    const preview = pages[2]!;
+    expect(track.appendChild).toHaveBeenCalledWith(preview);
+    surface.props.onResponderMove(touch(195));
+    surface.props.onResponderRelease(touch(195));
+    expect(select).not.toHaveBeenCalled();
+    expect(preview.remove).toHaveBeenCalled();
+  });
+});
+
+function withWebPages(check: (pages: { remove: ReturnType<typeof jest.fn> }[]) => void) {
+  const pages = Array.from(destinations, () => ({ nodeType: 1, style: {}, remove: jest.fn() }));
+  let next = 0;
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => pages[next++] },
+  });
+  try {
+    check(pages);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'document', original);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
+}
