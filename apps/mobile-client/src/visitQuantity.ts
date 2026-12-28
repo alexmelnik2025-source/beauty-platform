@@ -27,6 +27,12 @@ export function visitRows(items: Reservation[]) {
 const reserved = (data: VisitProducts, id: string) =>
   data.reservations.some((r) => r.id === id && r.status === 'reserved');
 
+async function cancelReservation(api: VisitProductsApi, visitId: string, id: string) {
+  const data = await api.unreserveProduct(visitId, id);
+  if (reserved(data, id)) throw new TypeError('Reservation still active');
+  return data;
+}
+
 // Only cancel the original IDs, even if a retry follows another addition.
 export async function removeReservations(
   api: VisitProductsApi,
@@ -37,7 +43,7 @@ export async function removeReservations(
 ) {
   for (const id of ids) {
     if (!reserved(data, id)) continue;
-    data = await withNetworkTimeout(api.unreserveProduct(visitId, id));
+    data = await withNetworkTimeout(cancelReservation(api, visitId, id));
     update(data);
   }
   return data;
@@ -66,11 +72,15 @@ export function quantityChange(before: VisitProducts, productId: string, directi
         throw new ApiError(409, 'Unavailable', 'OUT_OF_STOCK');
       data = await api.reserveProduct(visitId, productId, quantity);
     }
-    if (!target || !reserved(data, target.id)) return data;
+    if (!target) {
+      if (!created(data)) throw new TypeError('Missing reservation');
+      return data;
+    }
+    if (!reserved(data, target.id)) return data;
     if (quantity && created(data)?.status !== 'reserved')
       throw new TypeError('Missing replacement');
     try {
-      return await api.unreserveProduct(visitId, target.id);
+      return await cancelReservation(api, visitId, target.id);
     } catch (error) {
       if (!quantity) throw error;
       // The deletion may have succeeded. Roll back only our own replacement
