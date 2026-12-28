@@ -20,9 +20,10 @@ const ProductImportScreen = lazy(() => import('./ProductImportScreen'));
 
 function validShopLocation(location: Location, salon: SalonChoice) {
   if (!location || typeof location !== 'object' || Array.isArray(location)) return false;
-  const { id, organizationId, name, shopFulfillment, shopPaused } = location;
+  const { id, organizationId, shopFulfillment, shopPaused } = location;
   return (
-    (id === undefined ? typeof name === 'string' && !!name.trim() : id === salon.locationId) &&
+    Object.keys(location).length > 0 &&
+    (id === undefined || id === salon.locationId) &&
     (organizationId === undefined || organizationId === salon.orgId) &&
     (shopPaused === undefined || typeof shopPaused === 'boolean') &&
     (shopFulfillment === undefined ||

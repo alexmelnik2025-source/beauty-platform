@@ -53,6 +53,16 @@ it.each([
   expect(recovered.some((item) => item.label === pl.retry)).toBe(false);
 });
 
+it('accepts versioned shipping settings without salon metadata', async () => {
+  const shipping = {
+    version: 1,
+    shopFulfillment: ['pickup_at_salon', 'shipping'],
+    shippingPriceGrosze: 1000,
+  };
+  const items = await mount(shipping)();
+  expect(items.find((item) => item.location)).toMatchObject({ location: shipping, canEdit: true });
+});
+
 it('does not allow writes without the location version', async () => {
   const partial = { ...valid, version: undefined };
   const items = await mount(partial)();
