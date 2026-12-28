@@ -1,6 +1,14 @@
 import { FormScrollView } from '../FormScrollView';
 import type { ComponentRef, ReactNode } from 'react';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   AppState,
   BackHandler,
@@ -146,7 +154,7 @@ export function dayActions() {
 }
 
 /** One day of the salon's calendar; a specialist's own column comes first (the server decides whose they see). */
-export function DayScreen(props: {
+type DayScreenProps = {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
@@ -156,10 +164,17 @@ export function DayScreen(props: {
   onChangeSalon: () => void;
   onSignOut: () => void;
   onLocale: (locale: Locale) => void;
-}) {
+};
+
+export function DayScreen(props: DayScreenProps) {
+  const { orgId, locationId, role } = props.salon;
+  return <SalonDay key={JSON.stringify([orgId, locationId, role, props.timeZone])} {...props} />;
+}
+
+function SalonDay(props: DayScreenProps) {
   const { api, t, salon } = props;
   const insets = useSafeAreaInsets();
-  const today = todayIn(props.timeZone);
+  const [today, setToday] = useState(() => todayIn(props.timeZone));
   const [date, setDate] = useState(today);
   const [dayResponse, setCalendar] = useState<Calendar | null>(null);
   const [error, setError] = useState('');
@@ -338,7 +353,21 @@ export function DayScreen(props: {
           signal,
           api.calendar(salon.orgId, salon.locationId, date, signal),
         );
-        if (signal.aborted || currentDay.from !== date) return;
+        if (signal.aborted) return;
+        if (
+          currentDay.from !== date ||
+          (currentDay.to != null && currentDay.to !== date) ||
+          !currentDay.location ||
+          (currentDay.location.id != null && currentDay.location.id !== salon.locationId) ||
+          !Array.isArray(currentDay.staff) ||
+          !currentDay.staff.every((person) => Array.isArray(person?.days)) ||
+          !Array.isArray(currentDay.appointments) ||
+          !currentDay.appointments.every((visit) => typeof visit?.service?.name === 'string') ||
+          (currentDay.blocks != null && !Array.isArray(currentDay.blocks))
+        ) {
+          setError(t.error.generic);
+          return;
+        }
         setCalendar(currentDay);
         setReloads((n) => n + 1);
         setError('');
@@ -356,15 +385,39 @@ export function DayScreen(props: {
     await readCalendar();
   }, [api, salon, date, t, network, startCalendar, startBlocks, startUnread]);
 
+  const refreshDay = useEffectEvent(() => {
+    const next = todayIn(props.timeZone);
+    if (next !== today) {
+      setToday(next);
+      // Follow today only on the calendar. Keep an open form or report on its original date.
+      if (
+        date === today &&
+        tab === 'calendar' &&
+        !summaryOpen &&
+        !weekOpen &&
+        !openId &&
+        !adding &&
+        !blockOpen &&
+        !seriesOpen &&
+        !settlementDate &&
+        !locked
+      ) {
+        setDate(next);
+        return;
+      }
+    }
+    void load();
+  });
+
   useEffect(() => {
     activeDate.current = date;
     setError('');
     setCalendar(null);
     setBlocks(null);
     void load();
-    const timer = setInterval(() => void load(), REFRESH_MS);
+    const timer = setInterval(() => refreshDay(), REFRESH_MS);
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void load();
+      if (state === 'active') refreshDay();
     });
     return () => {
       clearInterval(timer);
@@ -1286,20 +1339,12 @@ export function DayScreen(props: {
             style={({ pressed }) => pressed && { opacity: 0.7 }}
           >
             <View style={[styles.visit, style]}>
-              <Text numberOfLines={1} style={[styles.time, ink]}>
+              <Text style={[styles.time, ink]}>
                 {v.start}–{v.end}
               </Text>
-              <Text numberOfLines={1} style={[styles.customer, ink]}>
-                {v.customer ?? t.day.walkIn}
-              </Text>
-              <Text numberOfLines={1} style={[styles.muted, ink]}>
-                {v.service}
-              </Text>
-              {!!hint && (
-                <Text numberOfLines={1} style={[styles.muted, ink]}>
-                  {hint}
-                </Text>
-              )}
+              <Text style={[styles.customer, ink]}>{v.customer ?? t.day.walkIn}</Text>
+              <Text style={[styles.muted, ink]}>{v.service}</Text>
+              {!!hint && <Text style={[styles.muted, ink]}>{hint}</Text>}
             </View>
           </Pressable>
         );
@@ -1481,7 +1526,12 @@ export function DayScreen(props: {
         {visitCards}
         {pending && <LoadingCards label={t.loading} />}
       </View>
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      {error ? (
+        <>
+          <ErrorText>{error}</ErrorText>
+          <Button kind="secondary" label={t.retry} busy={loading} onPress={load} />
+        </>
+      ) : null}
       {info ? <Text style={styles.info}>{info}</Text> : null}
 
       {salon.role !== 'staff' && date === today ? (
