@@ -49,8 +49,8 @@ export function weekSummary(calendar: Calendar, from: string): WeekDay[] {
       continue;
     day.visits++;
     if (visit.awaitingApproval) day.waiting++;
-    if (!day.first || visit.start < day.first.start) day.first = visit;
-    if (visit.end > day.end) day.end = visit.end;
+    if (!day.first || Date.parse(visit.start) < Date.parse(day.first.start)) day.first = visit;
+    if (!day.end || Date.parse(visit.end) > Date.parse(day.end)) day.end = visit.end;
   }
   for (const specialist of calendar.staff) {
     for (const shift of specialist.days) {

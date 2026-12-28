@@ -48,9 +48,14 @@ export function serviceGroups(
   preferred: string[] = [],
 ): ServiceGroup[] {
   const groups = new Map<string, ServiceGroup>();
-  for (const { id, name } of salon.categories) groups.set(id, { id, name, services: [] });
+  for (const category of salon.categories ?? []) {
+    if (!category?.id) continue;
+    const { id, name } = category;
+    groups.set(id, { id, name, services: [] });
+  }
   const other: ServiceGroup = { id: null, name: null, services: [] };
-  for (const service of salon.services) {
+  for (const service of salon.services ?? []) {
+    if (!service?.id) continue;
     const { categoryId } = service;
     const group = categoryId == null ? other : (groups.get(categoryId) ?? other);
     group.services.push(service);
@@ -75,10 +80,9 @@ export function openingRows(
   locale: Locale,
 ): { weekday: number; name: string; hours: string | null }[] {
   return [1, 2, 3, 4, 5, 6, 7].map((weekday) => {
-    const day = salon.openingHours.find((d) => d.weekday === weekday);
-    const hours = day?.intervals.length
-      ? day.intervals.map((i) => `${i.start}–${i.end}`).join(', ')
-      : null;
+    const day = salon.openingHours?.find((d) => d?.weekday === weekday);
+    const intervals = completeIntervals(day?.intervals);
+    const hours = intervals.length ? intervals.map((i) => `${i.start}–${i.end}`).join(', ') : null;
     return { weekday, name: weekdayName(weekday, locale), hours };
   });
 }
@@ -111,7 +115,7 @@ export function specialtyText(
   staff: PublicLocation['staff'][number],
   names: Record<PublicLocation['staff'][number]['specialties'][number], string>,
 ): string {
-  const list = staff.specialties.map((s) => names[s]);
+  const list = (staff.specialties ?? []).map((s) => names[s]).filter(Boolean);
   if (staff.customSpecialty) list.push(staff.customSpecialty);
   return list.join(' · ');
 }
@@ -119,6 +123,10 @@ export function specialtyText(
 interface Interval {
   start: string;
   end: string;
+}
+
+function completeIntervals(intervals?: Interval[]) {
+  return (intervals ?? []).filter((i) => i?.start?.trim() && i.end?.trim());
 }
 
 /** Task 362: the salon now — "Otwarte · do 20:00", "Zamknięte · otwarcie o 10:00" and so on. */
@@ -165,12 +173,12 @@ export function openStatus(
   now: { date: string; weekday: number; minute: number },
 ): OpenStatus {
   const weekdayHours = (weekday: number) =>
-    salon.openingHours.find((d) => d.weekday === weekday)?.intervals ?? [];
+    salon.openingHours?.find((d) => d?.weekday === weekday)?.intervals ?? [];
   const sorted = (list: Interval[]) =>
-    [...list].sort((a, b) => clockMinutes(a.start) - clockMinutes(b.start));
-  const hours = sorted(
-    salon.todayHours.date === now.date ? salon.todayHours.intervals : weekdayHours(now.weekday),
-  );
+    completeIntervals(list).sort((a, b) => clockMinutes(a.start) - clockMinutes(b.start));
+  // An explicit empty list overrides the weekly schedule on a day off.
+  const today = salon.todayHours?.date === now.date ? salon.todayHours.intervals : undefined;
+  const hours = sorted(today ?? weekdayHours(now.weekday));
   const current = hours.find(
     (i) => clockMinutes(i.start) <= now.minute && now.minute < clockMinutes(i.end),
   );

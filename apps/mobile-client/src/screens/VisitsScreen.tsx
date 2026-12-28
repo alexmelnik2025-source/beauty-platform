@@ -150,12 +150,21 @@ async function loadTab(
   tab: Tab,
   past: () => ReturnType<ClientApi['appointments']>,
 ): Promise<TabData> {
-  if (tab === 'orders') return { tab, items: (await api.shippingOrders()).orders };
+  if (tab === 'orders') {
+    const { orders } = await api.shippingOrders();
+    if (!Array.isArray(orders) || orders.some((order) => !Array.isArray(order?.items))) {
+      throw new TypeError('Incomplete shipping orders');
+    }
+    return { tab, items: orders };
+  }
   if (tab === 'bonuses') return { tab, items: (await api.loyalty()).items };
   if (tab === 'vouchers') return { tab, ...(await api.vouchers()) };
   if (tab === 'favorites') return { tab, items: (await api.favorites()).items };
   if (tab === 'past') {
     const [visits, summary] = await Promise.all([past(), api.visitSummary()]);
+    if (!Array.isArray(visits.items) || (summary.completed > 0 && !Array.isArray(summary.spent))) {
+      throw new TypeError('Incomplete visit history');
+    }
     return { tab, items: visits.items, summary };
   }
   const [visits, waiting, history] = await Promise.all([
@@ -163,6 +172,9 @@ async function loadTab(
     api.waitlist(),
     past(),
   ]);
+  if (!Array.isArray(visits.items) || !Array.isArray(waiting.items)) {
+    throw new TypeError('Incomplete upcoming visits');
+  }
   return {
     tab,
     items: visits.items,

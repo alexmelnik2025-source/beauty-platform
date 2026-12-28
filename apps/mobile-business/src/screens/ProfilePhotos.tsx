@@ -297,6 +297,24 @@ export function Portfolio(props: PortfolioProps) {
   );
 }
 
+// Only a complete list can confirm a write after a lost response.
+function checkedPortfolio(works: PortfolioPhotos) {
+  if (
+    !Array.isArray(works) ||
+    works.some(
+      (work) =>
+        typeof work?.id !== 'string' ||
+        !work.id.trim() ||
+        typeof work.url !== 'string' ||
+        !work.url.trim() ||
+        typeof work.caption !== 'string' ||
+        typeof work.serviceName !== 'string',
+    )
+  )
+    throw new ApiError(502, 'Incomplete portfolio');
+  return works;
+}
+
 function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: PortfolioProps) {
   const [rows, setRows] = useState<PortfolioPhotos | null>(null);
   const [services, setServices] = useState<ServiceList | null>(null);
@@ -322,6 +340,7 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
     setReading(true);
     api
       .portfolio(salon.orgId, salon.locationId, staffId)
+      .then(checkedPortfolio)
       .then((works) => {
         if (!active) return;
         setRows(works);
@@ -367,7 +386,7 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
     const { signal } = lifetime.current!;
     setInfo(null);
     if (before) {
-      const current = await api.portfolio(...args);
+      const current = checkedPortfolio(await api.portfolio(...args));
       if (signal.aborted) return;
       const outcome = workOutcome(
         before,
@@ -401,7 +420,7 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
       } catch (e) {
         if (signal.aborted) return;
         pendingDelete.current = id;
-        const current = await api.portfolio(...args);
+        const current = checkedPortfolio(await api.portfolio(...args));
         if (signal.aborted) return;
         pendingDelete.current = null;
         if (current.some((row) => row.id === id)) throw e;

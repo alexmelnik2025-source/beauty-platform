@@ -44,7 +44,13 @@ function split(url: string): { path: string[]; query: URLSearchParams } | null {
       return null;
     }
   } else if (scheme === 'exp' || scheme === 'exps') {
-    if (!path.shift()) return null;
+    const host = path.shift();
+    if (!host || /[\\@\s]/.test(host)) return null;
+    try {
+      new URL(url.trim());
+    } catch {
+      return null;
+    }
     const marker = path.indexOf('--');
     if (marker < 0) return null;
     path.splice(0, marker + 1);
@@ -76,7 +82,7 @@ export function parseDeepLink(url: string | null | undefined): DeepLink | null {
   // Ambiguous presets must not silently book the first of two different services.
   const singleId = (key: string) => {
     const values = query.getAll(key);
-    return values.length === 1 ? (values[0] ?? '') : '';
+    return values.length === 1 ? (values[0] ?? '').toLowerCase() : '';
   };
   const service = singleId('service');
   const staff = singleId('staff');

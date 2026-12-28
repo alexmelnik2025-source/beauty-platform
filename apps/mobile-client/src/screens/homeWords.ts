@@ -16,6 +16,7 @@ export function homeWords(locale: Locale) {
 }
 
 export function reviewCount(locale: Locale, count: number) {
+  if (!Number.isSafeInteger(count) || count < 0) return '';
   const forms = {
     pl: ['opinia', 'opinie', 'opinii'],
     en: ['review', 'reviews', 'reviews'],

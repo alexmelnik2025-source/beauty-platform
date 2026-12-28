@@ -52,12 +52,14 @@ export function locate(geolocation?: Geolocation, timeoutMs = 10_000): Promise<P
     };
     try {
       provider.getCurrentPosition(
-        ({ coords }) =>
+        (position) => {
+          const coords = position?.coords;
           finish(
             hasCoordinates(coords)
               ? { latitude: coords.latitude, longitude: coords.longitude }
               : null,
-          ),
+          );
+        },
         () => finish(null),
         { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 5 * 60_000 },
       );

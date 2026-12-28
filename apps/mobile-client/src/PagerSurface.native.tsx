@@ -32,7 +32,13 @@ export function PagerSurface(props: PagerProps) {
         }}
         onPageSelected={(event) => {
           const page = event.nativeEvent.position;
-          if (!userDrag.current || !enabled || reduced) return;
+          // A swipe can settle after native scrolling has been disabled.
+          // Only the controlled panel accepts touches and accessibility focus.
+          if (!enabled || reduced) {
+            if (page !== index) pager.current?.setPageWithoutAnimation(index);
+            return;
+          }
+          if (!userDrag.current) return;
           userDrag.current = false;
           position.current = page;
           if (page !== index) onSelect(page);

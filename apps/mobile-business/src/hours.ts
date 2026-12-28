@@ -115,7 +115,7 @@ export function likeMonday(inputs: Record<number, string>): Record<number, strin
 export function weekInputs(hours: Pick<WorkingHours, 'weekly'>): Record<number, string> {
   const inputs: Record<number, string> = {};
   for (let weekday = 1; weekday <= 7; weekday++) {
-    inputs[weekday] = hoursInput(hours.weekly.find((d) => d.weekday === weekday)?.intervals ?? []);
+    inputs[weekday] = hoursInput(hours.weekly?.find((d) => d.weekday === weekday)?.intervals ?? []);
   }
   return inputs;
 }
@@ -157,7 +157,7 @@ export function specialBody(
 
 /** The field for a date: its special hours if it already has them, otherwise empty. */
 export function specialInput(hours: Pick<WorkingHours, 'overrides'>, date: string): string {
-  return hoursInput(hours.overrides.find((o) => o.date === date)?.intervals ?? []);
+  return hoursInput(hours.overrides?.find((o) => o.date === date)?.intervals ?? []);
 }
 
 /**
@@ -198,8 +198,8 @@ export function scheduledBreak(hours: WorkingHours, date: string, text: string) 
   }
   const weekday = new Date(date).getUTCDay() || 7;
   const shifts =
-    hours.overrides.find((day) => day.date === date) ??
-    hours.weekly.find((day) => day.weekday === weekday);
+    hours.overrides?.find((day) => day.date === date) ??
+    hours.weekly?.find((day) => day.weekday === weekday);
   let covered = start;
   for (const shift of shifts?.intervals ?? []) {
     if (shift.start > covered) break;
@@ -225,10 +225,29 @@ export function pickDate(form: TimeOffDraft, date: string): TimeOffDraft {
   return { ...form, from: extend ? form.from : date, to: date, picked: true };
 }
 
+// The API moves a nonexistent midnight forward by the clock gap.
+function resolveTimeOff(range: { start: string; end: string }, timezone: string) {
+  const resolve = (local: string) => localToIso(local.slice(0, 10), local.slice(11), timezone);
+  const start = resolve(range.start);
+  const end = resolve(range.end);
+  return {
+    startsAt: Date.parse(start),
+    endsAt: Date.parse(end),
+    start: start.slice(0, 16),
+    end: end.slice(0, 16),
+  };
+}
+
 export function timeOffRange(hours: WorkingHours, form: TimeOffDraft) {
   if (form.part !== null) return scheduledBreak(hours, form.from, form.part);
   const range = daysOff(form.from, form.to);
-  return range ? ({ ok: true, range } as const) : ({ ok: false, problem: 'badRange' } as const);
+  const invalid = { ok: false, problem: 'badRange' } as const;
+  if (!range) return invalid;
+  const { start, end, startsAt, endsAt } = resolveTimeOff(range, hours.timezone);
+  // Match the API's 366-day limit in local calendar days, including the final day off.
+  const limit = addDays(start.slice(0, 10), 366) + start.slice(10);
+  if (endsAt <= startsAt || end > limit) return invalid;
+  return { ok: true, range } as const;
 }
 
 /** A retry can find the original absence even if the phone lost the response to its POST. */
@@ -245,15 +264,14 @@ export function timeOffStatus(
   body: { start: string; end: string; note?: string },
   timezone: string,
 ): 'saved' | 'overlap' | 'available' {
-  const instant = (local: string) =>
-    Date.parse(localToIso(local.slice(0, 10), local.slice(11), timezone));
-  const start = instant(body.start);
-  const end = instant(body.end);
+  const resolved = resolveTimeOff(body, timezone);
+  const { startsAt: start, endsAt: end } = resolved;
+  const normalized = { ...body, start: resolved.start, end: resolved.end };
   let overlap = false;
   for (const off of existing) {
     const offStart = Date.parse(off.startsAt);
     const offEnd = Date.parse(off.endsAt);
-    if (start === offStart && end === offEnd && matchesTimeOff(off, body)) return 'saved';
+    if (start === offStart && end === offEnd && matchesTimeOff(off, normalized)) return 'saved';
     if (start < offEnd && offStart < end) overlap = true;
   }
   return overlap ? 'overlap' : 'available';

@@ -34,6 +34,7 @@ export function MonthlyGoalSection({
   const [invalid, setInvalid] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const writing = useRef(false);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -43,6 +44,9 @@ export function MonthlyGoalSection({
   }, []);
 
   async function write(amountGrosze: number | null) {
+    // The keyboard and both buttons can submit before busy reaches the controls.
+    if (writing.current) return;
+    writing.current = true;
     setBusy(true);
     setError('');
     setInvalid(0);
@@ -55,17 +59,20 @@ export function MonthlyGoalSection({
       if (!alive.current) return;
       if (cause instanceof ApiError && cause.status === 409) {
         // Saved on another phone meanwhile: show that goal, never overwrite it silently.
-        const latest = await reload().catch(() => null);
-        if (!alive.current) return;
-        if (latest) {
+        try {
+          const latest = await reload();
+          if (!alive.current) return;
           onChange(latest);
           setText(null);
           setError(w.conflict);
-          return;
+        } catch (reloadError) {
+          if (alive.current) setError(errorText(reloadError, t) || t.error.network);
         }
+      } else {
+        setError(errorText(cause, t) || t.error.network);
       }
-      setError(errorText(cause, t) || t.error.network);
     } finally {
+      writing.current = false;
       if (alive.current) setBusy(false);
     }
   }
@@ -97,6 +104,7 @@ export function MonthlyGoalSection({
             value={text}
             onChangeText={(value) => {
               setText(value);
+              setError('');
               setInvalid(0);
             }}
             onSubmitEditing={() => void submit()}
@@ -113,7 +121,10 @@ export function MonthlyGoalSection({
               kind="secondary"
               label={w.cancel}
               disabled={busy}
-              onPress={() => setText(null)}
+              onPress={() => {
+                setError('');
+                setText(null);
+              }}
             />
             {goal && (
               <Button

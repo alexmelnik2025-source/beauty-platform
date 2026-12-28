@@ -1,7 +1,8 @@
 import { OfflineError, onReadRetry, readTimeout } from '../network';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, FlatList, StyleSheet, Text, View } from 'react-native';
-import type { AuditLog, BusinessApi, Locale } from '../api';
+import { ApiError, type AuditLog, type BusinessApi, type Locale } from '../api';
+import { isScheduleDate } from '../day';
 import { errorText } from '../errors';
 import {
   appendPage,
@@ -129,6 +130,24 @@ export function LoadingSkeleton({ label }: { label: string }) {
   );
 }
 
+// Validate before deduplication and caching so a failed read can retry the same cursor.
+function checkedPage(page: AuditLog): AuditLog {
+  if (!Array.isArray(page?.items) || (page.next != null && typeof page.next !== 'string'))
+    throw new ApiError(200, 'Invalid audit log page');
+  for (const entry of page.items) {
+    if (
+      typeof entry?.id !== 'string' ||
+      !entry.id.trim() ||
+      typeof entry.at !== 'string' ||
+      !isScheduleDate(entry.at.slice(0, 10)) ||
+      !Number.isFinite(Date.parse(entry.at)) ||
+      (entry.date != null && (typeof entry.date !== 'string' || !isScheduleDate(entry.date)))
+    )
+      throw new ApiError(200, 'Invalid audit log entry');
+  }
+  return page;
+}
+
 const historyCache = new SalonReadCache<AuditLog>();
 const HistoryRow = memo(function HistoryRow({
   entry,
@@ -198,9 +217,11 @@ export function HistoryScreen(props: {
       try {
         let result: AuditLog;
         if (previous?.next) {
-          const older = await withNetworkTimeout(
-            api.auditLog(salon.orgId, previous.next, undefined, signal),
-            signal,
+          const older = checkedPage(
+            await withNetworkTimeout(
+              api.auditLog(salon.orgId, previous.next, undefined, signal),
+              signal,
+            ),
           );
           if (signal.aborted) return;
           result = {
@@ -213,7 +234,9 @@ export function HistoryScreen(props: {
           result = await historyCache.read(
             salon,
             async () => {
-              const first = await api.auditLog(salon.orgId, undefined, undefined, signal);
+              const first = checkedPage(
+                await api.auditLog(salon.orgId, undefined, undefined, signal),
+              );
               return { ...first, items: appendPage([], first.items) };
             },
             undefined,

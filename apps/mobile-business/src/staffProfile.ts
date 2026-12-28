@@ -47,7 +47,7 @@ export interface StaffChange {
 
 export function profileForm(staff: Staff): StaffProfileForm {
   return {
-    displayName: staff.displayName,
+    displayName: staff.displayName ?? '',
     bio: staff.bio ?? '',
     specialties: [...staff.specialties],
     customSpecialty: staff.customSpecialty ?? '',
@@ -79,10 +79,10 @@ export function profileChanges(
   const change: StaffChange = {};
   if (name !== staff.displayName) change.displayName = name;
   const bio = form.bio.trim() || null;
-  if (bio !== staff.bio) change.bio = bio;
+  if (bio !== (staff.bio?.trim() || null)) change.bio = bio;
   if (!sameList(form.specialties, staff.specialties)) change.specialties = form.specialties;
   const custom = form.customSpecialty.trim() || null;
-  if (custom !== staff.customSpecialty) change.customSpecialty = custom;
+  if (custom !== (staff.customSpecialty?.trim() || null)) change.customSpecialty = custom;
   if (form.active !== staff.active) change.active = form.active;
   return {
     change: Object.keys(change).length > 0 ? change : null,
@@ -106,7 +106,7 @@ export function teamForProfiles(staff: StaffList): StaffList {
     (a, b) =>
       Number(b.active) - Number(a.active) ||
       a.sortOrder - b.sortOrder ||
-      a.displayName.localeCompare(b.displayName),
+      (a.displayName ?? '').localeCompare(b.displayName ?? ''),
   );
 }
 

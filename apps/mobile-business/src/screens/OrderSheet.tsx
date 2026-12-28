@@ -226,10 +226,28 @@ function StaffPicker({
   const [selected, select] = useState(currentId === undefined ? credit.saleStaffId : currentId);
   useEffect(() => {
     let active = true;
+    setStaff(undefined);
     setError('');
     withNetworkTimeout(api.commissions(salon.orgId, salon.locationId)).then(
       (result) => {
-        if (active) setStaff(result.staff);
+        if (!active) return;
+        const rows = result?.staff;
+        if (
+          !Array.isArray(rows) ||
+          !rows.every(
+            (row) =>
+              typeof row?.staffId === 'string' &&
+              row.staffId.trim() &&
+              typeof row.displayName === 'string' &&
+              row.displayName.trim() &&
+              typeof row.active === 'boolean' &&
+              Number.isFinite(row.productCommissionPercent),
+          )
+        ) {
+          setError(t.error.network);
+          return;
+        }
+        setStaff(rows);
       },
       (cause) => {
         if (active) setError(errorText(cause, t) || t.error.network);

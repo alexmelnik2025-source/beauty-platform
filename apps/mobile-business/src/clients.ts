@@ -7,7 +7,8 @@ import type { DayLocale } from './day';
 
 const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
 
-export function clientInitials(name: string): string {
+export function clientInitials(name: string | null | undefined): string {
+  if (!name) return '';
   const words = name
     .normalize('NFC')
     .trim()
@@ -30,7 +31,19 @@ export function appendClients(current: CustomerList, page: CustomerList): Custom
   for (const client of page) {
     const index = positions.get(client.id);
     if (index !== undefined) {
-      if (client.version > result[index]!.version) result[index] = client;
+      const previous = result[index]!;
+      if (client.version > previous.version) result[index] = client;
+      else if (client.version === previous.version) {
+        // Permissions may change without a card edit. Keep redactions across overlapping pages.
+        const hidden = (['phone', 'email', 'birthday', 'note', 'tags'] as const).filter(
+          (key) => client[key] == null && previous[key] != null,
+        );
+        if (hidden.length) {
+          const updated = { ...previous };
+          for (const key of hidden) updated[key] = null;
+          result[index] = updated;
+        }
+      }
       continue;
     }
     positions.set(client.id, result.length);

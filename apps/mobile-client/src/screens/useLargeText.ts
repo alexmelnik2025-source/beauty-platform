@@ -11,7 +11,7 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   if (!cleanup) {
     const sample = document.createElement('span');
-    sample.style.cssText = 'position:fixed;visibility:hidden;font:16px sans-serif';
+    sample.style.cssText = 'position:fixed;visibility:hidden;font:1rem sans-serif';
     // An empty line tracks text enlargement without inserting text into the page.
     sample.appendChild(document.createElement('br'));
     document.body.appendChild(sample);

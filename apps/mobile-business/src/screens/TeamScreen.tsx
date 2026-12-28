@@ -38,6 +38,12 @@ import { StaffLanguagesField } from './StaffLanguagesField';
 import { PermissionsScreen } from './PermissionsScreen';
 import type { SalonChoice } from './SalonsScreen';
 
+async function readTeamList<T>(request: Promise<T[]>): Promise<T[]> {
+  const list = await withNetworkTimeout(request);
+  if (!Array.isArray(list)) throw new ApiError(200, 'Invalid team list');
+  return list;
+}
+
 /** Whom the open invitation form is for: a specialist profile without an account, or someone new. */
 type Form = { staffMemberId: string | null; name: string | null };
 
@@ -76,29 +82,30 @@ export function TeamScreen(props: {
   const canManageAccess = salon.role === 'owner' || salon.role === 'manager';
 
   const staff = useTeamRead(
-    useCallback(() => api.staff(salon.orgId, salon.locationId), [api, salon]),
+    useCallback(() => readTeamList(api.staff(salon.orgId, salon.locationId)), [api, salon]),
     t,
   );
   const members = useTeamRead(
     useCallback(
-      () => (canManageAccess ? api.members(salon.orgId) : Promise.resolve([])),
+      () => (canManageAccess ? readTeamList(api.members(salon.orgId)) : Promise.resolve([])),
       [api, salon, canManageAccess],
     ),
     t,
   );
   const invitations = useTeamRead(
     useCallback(
-      () =>
-        canManageAccess ? withNetworkTimeout(api.invitations(salon.orgId)) : Promise.resolve([]),
+      () => (canManageAccess ? readTeamList(api.invitations(salon.orgId)) : Promise.resolve([])),
       [api, salon, canManageAccess],
     ),
     t,
   );
   const rates = useTeamRead(
-    useCallback(
-      () => (canManageAccess ? withNetworkTimeout(readRates(api, salon)) : Promise.resolve(null)),
-      [api, salon, canManageAccess],
-    ),
+    useCallback(async () => {
+      if (!canManageAccess) return null;
+      const result = await withNetworkTimeout(readRates(api, salon));
+      if (!Array.isArray(result.staff)) throw new ApiError(200, 'Invalid team rates');
+      return result;
+    }, [api, salon, canManageAccess]),
     t,
   );
   const [selected, select] = useState(form?.staffMemberId ?? null);
@@ -261,7 +268,7 @@ export function TeamScreen(props: {
     try {
       let failure: string | undefined;
       try {
-        await run();
+        await withNetworkTimeout(run());
       } catch (e) {
         if (e instanceof ApiError && e.code === 'CANNOT_REMOVE_OWNER') {
           setError(t.rights.changedMeanwhile);

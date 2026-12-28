@@ -22,6 +22,26 @@ import { usedProductsWords } from './usedProductsWords';
 import { ProductPickerSheet } from './ProductPickerSheet';
 import { PendingVisitWrites, VisitReadError } from './VisitCouponsSection';
 
+// Validate before caching or publishing a total. A malformed write response
+// needs the same reconciliation as a lost response.
+function checkedSales(value: VisitProductSales): VisitProductSales {
+  if (
+    !Array.isArray(value?.sales) ||
+    !Number.isSafeInteger(value.totalGrosze) ||
+    value.sales.some(
+      (row) =>
+        !row ||
+        typeof row.id !== 'string' ||
+        typeof row.name !== 'string' ||
+        !Number.isSafeInteger(row.quantity) ||
+        !Number.isSafeInteger(row.totalGrosze),
+    ) ||
+    (value.usedProductIds !== undefined && !Array.isArray(value.usedProductIds))
+  )
+    throw new Error('Invalid visit product sales');
+  return value;
+}
+
 function quantity(sales: VisitProductSales, productId: string) {
   return sales.sales.reduce(
     (sum, row) => sum + (row.productId === productId ? row.quantity : 0),
@@ -133,7 +153,10 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
       if (!active) return;
       const sold = await salesCache.read(
         salon,
-        () => withNetworkTimeout(api.productSales(salon.orgId, salon.locationId, appointmentId)),
+        () =>
+          withNetworkTimeout(api.productSales(salon.orgId, salon.locationId, appointmentId)).then(
+            checkedSales,
+          ),
         appointmentId,
       );
       if (!active) return;
@@ -193,7 +216,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
     setError('');
     const updateSales = async () => {
       try {
-        const sold = await action();
+        const sold = checkedSales(await action());
         invalidateSaleStock(salon, false);
         salesCache.set(salon, sold, appointmentId);
         onSold?.();
@@ -362,7 +385,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                     if (checkUsed.current) {
                       latest = await withNetworkTimeout(
                         api.productSales(salon.orgId, salon.locationId, appointmentId),
-                      );
+                      ).then(checkedSales);
                       if (signal?.aborted) return latest;
                       setSales(latest);
                       checkUsed.current = false;
@@ -371,13 +394,9 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                       if (signal?.aborted) break;
                       if (latest.usedProductIds?.includes(id)) continue;
                       checkUsed.current = true;
-                      latest = await api.setUsedProduct(
-                        salon.orgId,
-                        salon.locationId,
-                        appointmentId,
-                        id,
-                        true,
-                      );
+                      latest = await api
+                        .setUsedProduct(salon.orgId, salon.locationId, appointmentId, id, true)
+                        .then(checkedSales);
                       checkUsed.current = false;
                       if (!signal?.aborted) setSales(latest);
                     }
