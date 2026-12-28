@@ -14,16 +14,19 @@ export function shareTools(): ShareTools {
     };
   }
   const nav = typeof navigator === 'undefined' ? undefined : navigator;
-  // A restricted browser can throw even when reading the clipboard property.
-  let clipboard: typeof navigator.clipboard | undefined;
+  // Restricted browsers can deny access to either API even during feature detection.
+  const tools: ShareTools = {};
   try {
-    clipboard = nav?.clipboard;
+    if (typeof nav?.share === 'function') tools.webShare = nav.share.bind(nav);
+  } catch {
+    // Copying may still be available.
+  }
+  try {
+    const clipboard = nav?.clipboard;
+    if (typeof clipboard?.writeText === 'function')
+      tools.copy = clipboard.writeText.bind(clipboard);
   } catch {
     // The browser share menu may still work.
   }
-  return {
-    webShare: typeof nav?.share === 'function' ? (data) => nav.share(data) : undefined,
-    copy:
-      typeof clipboard?.writeText === 'function' ? (text) => clipboard.writeText(text) : undefined,
-  };
+  return tools;
 }
