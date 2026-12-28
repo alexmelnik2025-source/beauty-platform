@@ -5,9 +5,12 @@ type Me = PermissionCatalog['me'];
 type Grants = Partial<Me['permissions']>;
 
 /** Match the cabinet's section permissions. Staff grants come from the organization's server response. */
-export function businessMenuAccess(role: Me['role'], permissions: Grants = {}) {
+export function businessMenuAccess(role: Me['role'], permissions?: Grants | null) {
   const manages = role === 'owner' || role === 'manager';
-  const can = (key: keyof Grants) => manages || permissions[key] === true;
+  const can = (key: keyof Grants) => manages || permissions?.[key] === true;
+  const clients = can('frontDesk');
+  const shop = can('manageShop');
+  const reports = can('viewReports') || can('viewOwnEarnings');
   // The cabinet allows every salon member to open reviews and check vouchers.
   const member = manages || role === 'staff';
   return {
@@ -16,20 +19,19 @@ export function businessMenuAccess(role: Me['role'], permissions: Grants = {}) {
     reviews: member,
     vouchers: member,
     sellVouchers: can('sellVouchers'),
-    clients: can('frontDesk'),
+    clients,
     team: can('manageTeam'),
-    schedule: role === 'staff' && !permissions.frontDesk,
-    // «Мой анализ»: off until the owner switches it on for the specialist (owner 26.12.2026). The
-    // server's gate is `mayViewAnalysis`; owners open it from the team in the reports.
-    analysis: role === 'staff' && permissions.viewOwnEarnings === true,
+    schedule: role === 'staff' && !clients,
+    // Match mayViewAnalysis: salon-wide reports also include the specialist's own analysis.
+    analysis: role === 'staff' && reports,
     services: can('manageServices'),
     settings: can('manageSettings'),
-    reports: can('viewReports') || can('viewOwnEarnings'),
+    reports,
     history: role === 'owner',
-    shop: can('manageShop'),
+    shop,
     // A specialist without the shop tab sees the products of the salon and sells them.
-    sell: role === 'staff' && !permissions.manageShop,
-    orders: can('manageShop') || can('frontDesk'),
+    sell: role === 'staff' && !shop,
+    orders: shop || clients,
     waitlist: manages,
     messages: manages,
   };
