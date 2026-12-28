@@ -210,3 +210,32 @@ it('sells by an exact barcode on Enter, never a piece that is put aside for a cl
   view().search('oil');
   expect(view().error).toBeUndefined();
 });
+
+it('finds used products by grouped salon barcodes and catalog EANs', async () => {
+  const { render } = picker();
+  const items = products.map((item) => (item.id === 'oil' ? { ...item, barcode: 'OIL-1' } : item));
+  const view = () => render({ products: items });
+  view();
+  await settle();
+  view().search('oil - 1');
+  expect(view().names).toEqual(['Olejek']);
+  view().search('590 1234 567893');
+  expect(view().names).toEqual(['Wosk']);
+  view().search('590-1234-567893');
+  expect(view().names).toEqual(['Wosk']);
+});
+
+it('clears the barcode warning when reserved stock becomes available', () => {
+  const { render } = picker();
+  const sale = { added: () => 0, onSell: jest.fn() };
+  const view = (reserved: number) =>
+    render({
+      sale,
+      products: [{ ...products[1]!, barcode: 'OIL-1', stockQuantity: 1, reserved }],
+    });
+  view(1).search('OIL-1');
+  (view(1).submit as () => void)();
+  expect(view(1).error).toBe(pl.products.outOfStock);
+  expect(view(0).error).toBeUndefined();
+  expect(sale.onSell).not.toHaveBeenCalled();
+});
