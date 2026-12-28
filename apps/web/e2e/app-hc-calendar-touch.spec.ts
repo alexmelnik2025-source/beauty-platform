@@ -136,9 +136,10 @@ for (const locale of ['pl', 'en'] as const)
           const free = page.getByTestId('free-09:00');
           await free.click({ position: { x: 10, y: 20 } });
           await expect(button(t.touch.visit)).toBeVisible();
-          await expect(button(t.touch.absence)).toBeVisible();
+          await expect(button(t.blocks.add)).toBeVisible();
+          await expect(button(t.touch.absence)).toHaveCount(0);
           await button(t.blocks.cancel).click();
-          await slide(page, free, 48, -36, width === 320);
+          await slide(page, free, 48, 36, width === 320);
           await expect(page.getByText('09:10–10:10', { exact: true })).toBeVisible();
           await button(t.blocks.add).click();
           await button(t.touch.start + ' · 09:10').click();
@@ -320,7 +321,7 @@ test.describe('calendar gesture boundaries', () => {
       await last.tap({ position: { x: 10, y: 24 } });
       await expect(button(t.touch.visit)).toHaveCount(0);
       await slide(page, last, 24, 0, true);
-      for (const name of [t.touch.visit, t.blocks.add, t.touch.absence, t.blocks.cancel]) {
+      for (const name of [t.touch.visit, t.blocks.add, t.blocks.cancel]) {
         await expect(button(name)).toBeInViewport({ ratio: 1 });
       }
       const menu = (await page.getByTestId('slot-menu').boundingBox())!;
@@ -331,7 +332,7 @@ test.describe('calendar gesture boundaries', () => {
         ['12:30', 12, 120, '12:30–13:00'],
         ['11:30', 12, 0, '11:30–12:00'],
         ['11:30', 12, 120, '12:30–13:00'],
-        ['11:30', 12, -120, '09:50–10:50'],
+        ['11:30', 12, -60, '09:50–10:50'],
         ['09:00', 3, -120, '09:00–10:00'],
       ] as const) {
         await slide(page, page.getByTestId('free-' + start), offset, delta, false);
@@ -381,7 +382,7 @@ test.describe('calendar gesture boundaries', () => {
       const bounds = (await free.boundingBox())!;
       await input.send('Input.dispatchTouchEvent', {
         type: 'touchStart',
-        touchPoints: [{ x: bounds.x + 10, y: bounds.y + 24 }],
+        touchPoints: [{ x: bounds.x + 10, y: bounds.y + 96 }],
       });
       await expect(page.getByText('09:20–10:20', { exact: true })).toBeVisible();
       // Activate the staff switch independently of the finger held on Anna's grid.
