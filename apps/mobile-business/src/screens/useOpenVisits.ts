@@ -48,7 +48,7 @@ export function useOpenVisits(api: BusinessApi, salon: SalonChoice) {
   const more =
     list && list.visits.length < Math.min(list.total, MOST)
       ? () => {
-          limit.current = Math.min(limit.current + PAGE, MOST);
+          limit.current = Math.min(list.visits.length + PAGE, MOST);
           return load();
         }
       : undefined;
