@@ -11,7 +11,10 @@ function readSalon(value: unknown): RecentSalon | null {
   if (!value || typeof value !== 'object' || !('slug' in value) || !('name' in value)) return null;
   const slug = typeof value.slug === 'string' && value.slug.trim().toLowerCase();
   const name = typeof value.name === 'string' && value.name.trim();
-  return slug && name ? { slug, name } : null;
+  // Match client booking links and reject names that would render a blank button.
+  if (!slug || !/^[a-z0-9-]{1,80}$/.test(slug)) return null;
+  if (!name || !/[^\s\u200b-\u200f\u2060]/u.test(name)) return null;
+  return { slug, name };
 }
 
 function firstDistinctSalons(entries: unknown[]): RecentSalon[] {

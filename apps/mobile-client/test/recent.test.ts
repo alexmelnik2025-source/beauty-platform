@@ -42,3 +42,14 @@ describe('"Ostatnio oglądane" (task 402)', () => {
     ).toEqual([{ slug: 'a', name: 'A' }]);
   });
 });
+
+it('skips broken salon links and invisible names before filling the five history slots', () => {
+  const valid = ['a', 'b', 'c', 'd', 'e'].map((slug) => ({ slug, name: slug }));
+  const broken = [
+    { slug: 'a/b', name: 'Broken' },
+    { slug: 'a', name: ' \u200b\u200d ' },
+    { slug: 'bad link', name: 'Invalid' },
+  ];
+  expect(parseRecent(JSON.stringify([...broken, ...valid]))).toEqual(valid);
+  for (const salon of broken) expect(rememberViewed(valid, salon)).toEqual(valid);
+});
