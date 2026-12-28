@@ -6,9 +6,14 @@ type PastVisit = Pick<ClientAppointment, 'id' | 'start' | 'status'> & { salon: {
 
 function lastCompletedVisit(visits: PastVisit[], slug: string) {
   let latest: PastVisit | undefined;
+  let latestStart = -Infinity;
   for (const visit of visits) {
-    if (visit.status !== 'completed' || visit.salon.slug !== slug) continue;
-    if (!latest || Date.parse(visit.start) > Date.parse(latest.start)) latest = visit;
+    if (visit.status !== 'completed' || visit.salon?.slug !== slug) continue;
+    const start = Date.parse(visit.start);
+    if (start > latestStart) {
+      latestStart = start;
+      latest = visit;
+    }
   }
   return latest;
 }
@@ -35,8 +40,12 @@ export function sameBookingContact(
   );
 }
 
+// Both booking confirmation endpoints limit distinct products and pieces per product.
+const MAX_PRODUCTS = 10;
+const MAX_PIECES = 10;
+
 export function remaining(product: BookingProduct) {
-  return product.available ? (product.stockQuantity ?? Infinity) : 0;
+  return product.available ? Math.min(product.stockQuantity ?? Infinity, MAX_PIECES) : 0;
 }
 
 export async function loadBookingProducts(
@@ -72,6 +81,7 @@ export async function loadBookingProducts(
 
 export function changeQuantity(ids: string[], product: BookingProduct, direction: 1 | -1) {
   if (direction === 1) {
+    if (!ids.includes(product.id) && new Set(ids).size >= MAX_PRODUCTS) return ids;
     return ids.filter((id) => id === product.id).length < remaining(product)
       ? [...ids, product.id]
       : ids;

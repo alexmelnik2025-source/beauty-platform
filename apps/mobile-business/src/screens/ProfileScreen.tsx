@@ -26,6 +26,19 @@ import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 const profiles = new SalonReadCache<StaffList[number]>();
 const noEdits: LanguageEdits = {};
 
+function checkedProfile(member: StaffList[number], staffId: string) {
+  if (
+    member?.id !== staffId ||
+    typeof member.displayName !== 'string' ||
+    !member.displayName.trim() ||
+    !Array.isArray(member.languages) ||
+    !member.languages.every((code) => SPOKEN.some((language) => language.code === code))
+  ) {
+    throw new ApiError(502, 'Invalid staff profile');
+  }
+  return member;
+}
+
 /**
  * Task 96: "Mój profil" — the signed-in specialist's own profile in this salon: the languages
  * they speak with clients (task 81: the "Mówi po" filter and the flags next to their name).
@@ -100,7 +113,7 @@ function StaffProfile(props: ProfileProps) {
           const staff = await api.staff(salon.orgId, salon.locationId);
           const mine = staff.find((member) => member.id === staffId);
           if (!mine) throw new ApiError(404, 'Profile not found');
-          return mine;
+          return checkedProfile(mine, staffId);
         },
         cacheKey,
         signal,
@@ -133,7 +146,16 @@ function StaffProfile(props: ProfileProps) {
       profiles.clear(salon);
       const updatedProfile = await profiles.read(
         salon,
-        () => saveLanguages(api, salon.orgId, salon.locationId, staffId, chosen),
+        async () => {
+          const updated = checkedProfile(
+            await saveLanguages(api, salon.orgId, salon.locationId, staffId, chosen),
+            staffId,
+          );
+          if (languagesChanged(updated.languages, chosen)) {
+            throw new ApiError(502, 'Unconfirmed language selection');
+          }
+          return updated;
+        },
         cacheKey,
       );
       setMe(updatedProfile);
