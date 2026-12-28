@@ -12,9 +12,20 @@ export function offerState(offer: RebookOffer | null) {
   return offer?.enabled && offer.available ? 'available' : 'hidden';
 }
 
+// Date.parse alone accepts a bare year and normalizes dates such as February 31.
+function isSentAt(value: unknown) {
+  if (
+    typeof value !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+  )
+    return false;
+  const day = value.slice(0, 10);
+  return Number.isFinite(Date.parse(value)) && new Date(day).toISOString().startsWith(day);
+}
+
 // Only an explicit null confirms that the offer has not been sent.
 function checkedOffer(offer: RebookOffer) {
-  if (typeof offer?.sentAt === 'string' && Number.isFinite(Date.parse(offer.sentAt))) return offer;
+  if (isSentAt(offer?.sentAt)) return offer;
   if (
     offer?.sentAt === null &&
     typeof offer.enabled === 'boolean' &&
