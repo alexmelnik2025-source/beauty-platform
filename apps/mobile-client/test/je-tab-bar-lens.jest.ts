@@ -192,7 +192,7 @@ it('honors initial reduce motion and remeasures enlarged labels on a 320 px scre
 });
 
 const point = (clientX: number, clientY: number) => ({
-  nativeEvent: { clientX, clientY, pointerId: 1 },
+  nativeEvent: { clientX, clientY, pointerId: 1, isPrimary: true, button: 0 },
 });
 function webTrack() {
   return track as Layout &
@@ -228,6 +228,41 @@ it('ignores a release from outside after a web drag', async () => {
     web.onPointerUp(point(170, 21));
     web.onPointerUp(point(250, 10));
     expect(onSelect.mock.calls).toEqual([['visits']]);
+  } finally {
+    platform.restore();
+  }
+});
+
+it('keeps the original web drag when a second finger touches the bar', async () => {
+  const platform = jest.replaceProperty(Platform, 'OS', 'web');
+  try {
+    await select('home');
+    act(() => layout(track, 278));
+    const web = webTrack();
+    web.onPointerDown(point(30, 20));
+    web.onPointerMove(point(170, 21));
+    const second = {
+      nativeEvent: { ...point(80, 20).nativeEvent, pointerId: 2, isPrimary: false },
+    };
+    web.onPointerDown(second);
+    web.onPointerUp(second);
+    web.onPointerUp(point(170, 21));
+    expect(onSelect.mock.calls).toEqual([['visits']]);
+  } finally {
+    platform.restore();
+  }
+});
+
+it('does not navigate on a right-button drag', async () => {
+  const platform = jest.replaceProperty(Platform, 'OS', 'web');
+  try {
+    await select('home');
+    act(() => layout(track, 278));
+    const web = webTrack();
+    web.onPointerDown({ nativeEvent: { ...point(30, 20).nativeEvent, button: 2 } });
+    web.onPointerMove(point(170, 21));
+    web.onPointerUp(point(170, 21));
+    expect(onSelect).not.toHaveBeenCalled();
   } finally {
     platform.restore();
   }

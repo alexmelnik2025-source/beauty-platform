@@ -24,12 +24,14 @@ export const PhotoThumbnail = memo(function PhotoThumbnail({
   label,
   width,
   unavailable,
+  viewerLoaded,
 }: {
   url: string;
   size: 'service' | 'work' | 'salon';
   label?: string;
   width?: number;
   unavailable?: string;
+  viewerLoaded?: boolean;
 }) {
   const container = useRef<ComponentRef<typeof View>>(null);
   const [visible, setVisible] = useState(false);
@@ -49,6 +51,10 @@ export const PhotoThumbnail = memo(function PhotoThumbnail({
     observer.observe(container.current as unknown as Element);
     return () => observer.disconnect();
   }, []);
+  // The full-size viewer uses the same URL and can recover after a network failure.
+  useEffect(() => {
+    if (viewerLoaded) setFailedUrl('');
+  }, [viewerLoaded]);
   if (failedUrl === url) {
     return unavailable ? (
       <View
@@ -97,13 +103,13 @@ export const StaffPortfolio = memo(function StaffPortfolio({
   t: Dictionary['salon'];
 }) {
   const [active, setActive] = useState<number | null>(null);
-  const [failed, setFailed] = useState('');
+  const [result, setResult] = useState<{ url: string; loaded: boolean }>();
   const touch = useRef({ x: 0, y: 0 });
   const works = staff.portfolio;
   if (!works?.length) return null;
   const photo = active === null ? undefined : works[active];
   const move = (delta: number) => {
-    setFailed('');
+    setResult(undefined);
     setActive((index) =>
       index === null ? null : Math.max(0, Math.min(works.length - 1, index + delta)),
     );
@@ -127,7 +133,7 @@ export const StaffPortfolio = memo(function StaffPortfolio({
               .filter(Boolean)
               .join(', ')}
             onPress={() => {
-              setFailed('');
+              setResult(undefined);
               setActive(index);
             }}
             style={{ width: 108, gap: 2 }}
@@ -135,6 +141,7 @@ export const StaffPortfolio = memo(function StaffPortfolio({
             <PhotoThumbnail
               size="work"
               url={work.url}
+              viewerLoaded={result?.url === work.url && result.loaded}
               unavailable={active === null ? t.photoUnavailable : undefined}
             />
             <Text>{work.caption}</Text>
@@ -160,7 +167,7 @@ export const StaffPortfolio = memo(function StaffPortfolio({
                   move(dx < 0 ? 1 : -1);
               }}
             >
-              {failed === photo.url ? (
+              {result?.url === photo.url && !result.loaded ? (
                 <Text>{t.photoUnavailable}</Text>
               ) : (
                 <Image
@@ -170,7 +177,8 @@ export const StaffPortfolio = memo(function StaffPortfolio({
                   resizeMode="contain"
                   accessibilityLabel={photo.caption || staff.displayName}
                   style={StyleSheet.absoluteFill}
-                  onError={() => setFailed(photo.url)}
+                  onLoad={() => setResult({ url: photo.url, loaded: true })}
+                  onError={() => setResult({ url: photo.url, loaded: false })}
                 />
               )}
             </View>

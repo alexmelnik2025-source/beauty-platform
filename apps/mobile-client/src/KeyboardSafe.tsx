@@ -44,27 +44,32 @@ export function useKeyboardFooter(layout: 'page' | 'modal' = 'page') {
   useEffect(() => {
     if (Platform.OS === 'web') {
       const viewport = window.visualViewport;
-      const resize = () => {
+      const updateInset = () => {
         const node = footer.current as unknown as HTMLElement | null;
         if (!node) return;
         const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
         // A sliding modal is translated during its opening animation. Its final edge is the window bottom.
         const edge = layout === 'modal' ? window.innerHeight : node.getBoundingClientRect().bottom;
         setInset(Math.max(0, edge - bottom));
+      };
+      const resize = () => {
+        updateInset();
         requestAnimationFrame(() => {
+          const node = footer.current as unknown as HTMLElement | null;
           const field = document.activeElement;
-          if (
-            footer.current &&
-            field?.matches('input,textarea') &&
-            node.parentElement?.contains(field)
-          ) {
+          if (node && field?.matches('input,textarea') && node.parentElement?.contains(field)) {
             field.scrollIntoView({ block: 'nearest' });
           }
         });
       };
+      // A sheet can mount with the keyboard open. Panning changes offsetTop
+      // without a resize, and should not force the user back to the input.
+      updateInset();
+      viewport?.addEventListener('scroll', updateInset);
       window.addEventListener('resize', resize);
       viewport?.addEventListener('resize', resize);
       return () => {
+        viewport?.removeEventListener('scroll', updateInset);
         window.removeEventListener('resize', resize);
         viewport?.removeEventListener('resize', resize);
       };
