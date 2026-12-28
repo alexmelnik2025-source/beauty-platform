@@ -4,11 +4,16 @@ import type { Place } from '../../location';
 export async function homeDistrict(place: Place | null) {
   if (!place) return null;
   try {
-    const [address] = await reverseGeocodeAsync(place);
-    return (
-      [...new Set([address?.city?.trim(), address?.district?.trim()].filter(Boolean))].join(', ') ||
-      null
-    );
+    for (const address of await reverseGeocodeAsync(place)) {
+      const city = address?.city?.trim();
+      const district = address?.district?.trim();
+      if (city && district && city.toLowerCase() !== district.toLowerCase()) {
+        return city + ', ' + district;
+      }
+      if (city) return city;
+      if (district) return district;
+    }
+    return null;
   } catch {
     return null;
   }

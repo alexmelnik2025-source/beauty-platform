@@ -25,13 +25,13 @@ export const NOTE_MAX = 200;
 
 /** Does the salon ask anything at all? */
 export function asksWishes(q: WishQuestions | null | undefined): q is WishQuestions {
-  return Boolean(q && (q.mood || q.drinkMenu?.length || q.drinks.length > 0 || q.note));
+  return Boolean(q && (q.mood || q.drinkMenu?.length || q.drinks?.length || q.note));
 }
 
 /** The drinks to offer, plus "nothing" — or none when the salon does not ask. */
 export function drinkChoices(q: WishQuestions): VisitDrink[] {
   if (q.drinkMenu?.length) return ['none'];
-  return q.drinks.length > 0 ? [...new Set(q.drinks), 'none'] : [];
+  return q.drinks?.length ? [...new Set(q.drinks), 'none'] : [];
 }
 
 /** After a tap, continue once every choice offered by this salon has an answer. */
@@ -77,7 +77,8 @@ export function wishesToSend(w: VisitWishes, q: WishQuestions): VisitWishes {
   const note = (w.note ?? '')
     .trim()
     .slice(0, NOTE_MAX)
-    .replace(/[\uD800-\uDBFF]$/, '');
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trimEnd();
   return {
     mood: q.mood ? w.mood : null,
     ...(w.drinkId && q.drinkMenu?.some((d) => d.id === w.drinkId) ? { drinkId: w.drinkId } : {}),
