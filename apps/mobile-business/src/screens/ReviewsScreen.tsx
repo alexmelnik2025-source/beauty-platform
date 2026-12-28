@@ -297,14 +297,25 @@ export function ReviewsScreen(props: {
             api.reviews(salon.orgId, salon.locationId, { before }, signal),
             signal,
           );
+        // Only a confirmed reply can replace the row and clear its draft.
+        const confirmed = (saved: Review) => {
+          if (
+            saved?.id !== review.id ||
+            saved.reply !== value ||
+            !saved.updatedAt ||
+            (value === null ? saved.repliedAt !== null : !saved.repliedAt)
+          )
+            throw new Error('Incomplete review reply confirmation');
+          return saved;
+        };
         const publish = async () => {
           if (uncertain.has(review.id)) {
             const found = await confirmedReply(read, review.id, value);
-            if (found) return found;
+            if (found) return confirmed(found);
           }
           const expectedUpdatedAt = review.updatedAt;
           try {
-            return await withNetworkTimeout(
+            const saved = await withNetworkTimeout(
               value === null
                 ? api.removeReviewReply(salon.orgId, salon.locationId, review.id, {
                     expectedRepliedAt: review.repliedAt ?? undefined,
@@ -315,6 +326,7 @@ export function ReviewsScreen(props: {
                     expectedUpdatedAt,
                   }),
             );
+            return confirmed(saved);
           } catch (e) {
             if (!(e instanceof ApiError && e.code === 'VERSION_CONFLICT')) throw e;
             reviewsCache.delete(salon);
