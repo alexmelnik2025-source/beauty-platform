@@ -51,6 +51,16 @@ import { csvTools } from './csvTools';
 import type { SalonChoice } from './SalonsScreen';
 
 const PAGE = 50;
+
+function hasClientId(client: { id: string }) {
+  return typeof client?.id === 'string' && client.id.trim().length > 0;
+}
+
+function checkedPage(page: CustomerList) {
+  if (!Array.isArray(page) || !page.every(hasClientId)) throw new Error('Invalid client page');
+  return page;
+}
+
 /** Task 140: "who hasn't been for a while" — 0 = everyone. */
 const INACTIVE = [0, 30, 60, 90, 180] as const;
 /** Task 280: the orders of the list (283: `paid` — who paid the most; owner and managers only). */
@@ -159,6 +169,7 @@ export function ClientsScreen(props: {
   const [segments, setSegments] = useState<CustomerSegments | null>(null);
   // Task 269: the owner downloads all clients as the cabinet's CSV.
   const retryRead = useClientReadRetry();
+  const exporting = useRef(false);
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvInfo, setCsvInfo] = useState('');
 
@@ -186,7 +197,8 @@ export function ClientsScreen(props: {
   const [moreBusy, setMoreBusy] = useState(false);
 
   const downloadCsv = async () => {
-    if (csvBusy) return;
+    if (exporting.current) return;
+    exporting.current = true;
     setCsvBusy(true);
     setCsvInfo('');
     try {
@@ -196,6 +208,7 @@ export function ClientsScreen(props: {
     } catch (e) {
       setCsvInfo(errorText(e, t) || t.error.network);
     } finally {
+      exporting.current = false;
       setCsvBusy(false);
     }
   };
@@ -220,22 +233,24 @@ export function ClientsScreen(props: {
             setMoreBusy(false);
             setHasMore(false);
           }
-          return api.customers(
-            salon.orgId,
-            term,
-            PAGE,
-            inactiveDays,
-            tag,
-            birthdays ? 7 : 0,
-            consented,
-            newcomers ? 30 : 0,
-            overdue,
-            noShows,
-            once,
-            start,
-            order,
-            signal,
-          );
+          return api
+            .customers(
+              salon.orgId,
+              term,
+              PAGE,
+              inactiveDays,
+              tag,
+              birthdays ? 7 : 0,
+              consented,
+              newcomers ? 30 : 0,
+              overdue,
+              noShows,
+              once,
+              start,
+              order,
+              signal,
+            )
+            .then(checkedPage);
         },
         (page) => {
           pendingSearch.current = false;
@@ -300,7 +315,18 @@ export function ClientsScreen(props: {
     const counts = new ClientRead();
     labels.run(
       (signal) => reads.labels('', signal),
-      (result) => setTags(result.tags),
+      (result) =>
+        setTags(
+          Array.isArray(result?.tags)
+            ? result.tags.filter(
+                (item) =>
+                  typeof item?.tag === 'string' &&
+                  item.tag.trim() &&
+                  Number.isInteger(item.clients) &&
+                  item.clients >= 0,
+              )
+            : [],
+        ),
       () => setTags([]),
     );
     counts.run(
@@ -328,7 +354,7 @@ export function ClientsScreen(props: {
   async function findCreated(body: NewCustomer) {
     for (const term of [body.phone, body.email]) {
       if (!term) continue;
-      const rows = await api.customers(salon.orgId, term);
+      const rows = checkedPage(await api.customers(salon.orgId, term));
       const match = rows.find(
         (row) =>
           row.id !== exists?.id &&
@@ -367,6 +393,12 @@ export function ClientsScreen(props: {
     try {
       const recovered = attempt.uncertain.has(key) ? await findCreated(body) : undefined;
       const created = recovered ?? (await api.createCustomer(salon.orgId, body, key));
+      // A successful POST with an incomplete response may already have saved the client.
+      if (!hasClientId(created)) {
+        attempt.uncertain.add(key);
+        setAddError(t.error.network);
+        return;
+      }
       creation.current = null;
       setFormOpen(false);
       setAdding(null);
