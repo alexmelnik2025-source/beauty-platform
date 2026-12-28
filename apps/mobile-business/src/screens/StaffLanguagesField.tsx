@@ -44,7 +44,7 @@ export function StaffLanguagesField({
       setEdits({});
       setOpen(false);
     } catch (e) {
-      setError(errorText(e, t));
+      setError(errorText(e, t) || t.offline.title);
     } finally {
       writing.current = false;
       setBusy(false);

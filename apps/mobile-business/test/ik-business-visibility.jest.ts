@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
-import { act, createElement, useLayoutEffect, type ReactNode } from 'react';
+import { act, createElement, Fragment, useLayoutEffect, type ReactNode } from 'react';
 import type { ShopStock } from '../../shared/shopStock';
 import { stockWords } from '../../shared/shopStockWords';
 import { BusinessApi, type Product } from '../src/api';
 import { pl as t } from '../src/locales/pl';
 import { ProductVisibility } from '../src/screens/ProductVisibility';
 import { ShopStockPanel } from '../src/screens/ShopStockPanel';
+import { OfflineError } from '../src/network';
+import { DeliverySupplierPicker } from '../src/screens/DeliverySupplierPicker';
 import { StaffLanguagesField } from '../src/screens/StaffLanguagesField';
 import { simpleShopWords } from '../src/screens/simpleShopWords';
 import type { Specialist } from '../src/team';
@@ -39,6 +41,15 @@ function mockContainer({ children }: Control) {
 jest.mock('react-native', () => ({
   ...jest.requireActual<object>('react-native-web'),
   View: mockContainer,
+  Modal: mockContainer,
+  KeyboardAvoidingView: mockContainer,
+  FlatList: ({
+    data,
+    renderItem,
+  }: {
+    data: { value: string; label: string }[];
+    renderItem: (row: { item: { value: string; label: string } }) => ReactNode;
+  }) => data.map((item) => createElement(Fragment, { key: item.value }, renderItem({ item }))),
   Text: mockControl,
   Switch: mockControl,
   TextInput: mockControl,
@@ -314,4 +325,45 @@ it('omits empty read-only languages and shows saved codes without an editor', as
   );
   expect(control('Mówi: ukraiński').children).toBe('UA');
   expect([...mounted].some((item) => item.onPress)).toBe(false);
+});
+
+it('shows an offline error beside the languages and retries the same selection once', async () => {
+  const save = jest.fn(async () => {}).mockRejectedValueOnce(new OfflineError());
+  await render(createElement(StaffLanguagesField, { locale: 'pl', staff, t, onSave: save }));
+  await press(languages);
+  await press('English');
+  await press(t.profile.save);
+  expect(messages()).toContain('! ' + t.offline.title);
+  expect(control('English')['aria-checked']).toBe(true);
+  const retry = control(t.profile.save).onPress!;
+  await act(async () => {
+    retry();
+    retry();
+  });
+  expect(save.mock.calls).toEqual([[['en']], [['en']]]);
+  expect(find('English')).toBeUndefined();
+});
+
+it('accepts only one supplier selection per opening, even before React commits the close', async () => {
+  const onChange = jest.fn();
+  await render(
+    createElement(DeliverySupplierPicker, {
+      t,
+      suppliers: ['Alfa', 'Beta', 'Gamma', 'Delta', 'Omega'],
+      value: '',
+      disabled: false,
+      onChange,
+    }),
+  );
+  const trigger = t.products.supplier + ': ' + t.products.supplierAll;
+  await press(trigger);
+  const select = control('Alfa').onPress!;
+  await act(async () => {
+    select();
+    select();
+  });
+  expect(onChange.mock.calls).toEqual([['Alfa']]);
+  await press(trigger);
+  await press('Alfa');
+  expect(onChange).toHaveBeenCalledTimes(2);
 });
