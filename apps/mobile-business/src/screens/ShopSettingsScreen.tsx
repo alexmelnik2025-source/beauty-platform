@@ -18,6 +18,20 @@ import type { SalonChoice } from './SalonsScreen';
 
 const ProductImportScreen = lazy(() => import('./ProductImportScreen'));
 
+function validShopLocation(location: Location, salon: SalonChoice) {
+  if (!location || typeof location !== 'object' || Array.isArray(location)) return false;
+  const { id, organizationId, shopFulfillment, shopPaused } = location;
+  return (
+    Object.keys(location).length > 0 &&
+    (id === undefined || id === salon.locationId) &&
+    (organizationId === undefined || organizationId === salon.orgId) &&
+    (shopPaused === undefined || typeof shopPaused === 'boolean') &&
+    (shopFulfillment === undefined ||
+      (Array.isArray(shopFulfillment) &&
+        shopFulfillment.every((method) => method === 'pickup_at_salon' || method === 'shipping')))
+  );
+}
+
 export function ShopSettingsScreen({
   locale,
   api,
@@ -59,6 +73,10 @@ export function ShopSettingsScreen({
       (next) => {
         if (!controller.signal.aborted) {
           setLoading(false);
+          if (!validShopLocation(next, salon)) {
+            setError(t.error.generic);
+            return;
+          }
           setLoaded({ key, location: next });
         }
       },
@@ -77,7 +95,7 @@ export function ShopSettingsScreen({
     salon,
     t,
     location,
-    canEdit: canEdit && !loading && error === null,
+    canEdit: canEdit && !loading && error === null && Number.isSafeInteger(location.version),
     onSaved: (saved: Location) => {
       setLoaded({ key, location: saved });
       if (saved.shopLowStockAt !== location.shopLowStockAt) onSynced?.();

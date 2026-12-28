@@ -39,6 +39,46 @@ export function SellerProfileCard(props: Props & { subtitle: string }) {
   );
 }
 
+function nonBlank(value: unknown) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function validSeller(seller: Seller, orgId: string) {
+  return (
+    seller != null &&
+    (seller.organizationId === undefined || seller.organizationId === orgId) &&
+    nonBlank(seller.id) &&
+    nonBlank(seller.name) &&
+    Array.isArray(seller.locationIds) &&
+    seller.locationIds.every(nonBlank)
+  );
+}
+
+function hasWriteMetadata(seller: Seller) {
+  return nonBlank(seller.organizationId) && Number.isInteger(seller.version);
+}
+
+function validProfile(data: SellerProfile, orgId: string, id: string, t: Dictionary) {
+  if (!data || !validSeller(data.seller, orgId) || data.seller.id !== id) return false;
+  const { seller, profile, agreementVersion, countries, permittedCountries } = data;
+  return (
+    (hasWriteMetadata(seller) || (seller.status === 'draft' && profile === null)) &&
+    Object.hasOwn(t.sellerProfile.statuses, seller.status) &&
+    nonBlank(agreementVersion) &&
+    Array.isArray(countries) &&
+    countries.every((c) => nonBlank(c?.iso2) && nonBlank(c.name)) &&
+    Array.isArray(permittedCountries) &&
+    permittedCountries.every(nonBlank) &&
+    (profile === null ||
+      (nonBlank(profile?.acceptedAt) &&
+        nonBlank(profile.agreementVersion) &&
+        fields.every(
+          (field) =>
+            typeof profile[field] === 'string' || (field === 'vatId' && profile[field] === null),
+        )))
+  );
+}
+
 function Shops({ api, salon, t }: Props) {
   const { orgId, locationId, locationName } = salon;
   const s = t.sellerProfile;
@@ -58,10 +98,14 @@ function Shops({ api, salon, t }: Props) {
     async function read() {
       if (id) {
         const result = await withNetworkTimeout(api.sellerProfile(orgId, id, signal), signal);
-        if (!signal.aborted) setData(result);
+        if (signal.aborted) return;
+        if (!validProfile(result, orgId, id, t)) return setError(t.error.generic);
+        setData(result);
       } else {
         const list = await withNetworkTimeout(api.sellers(orgId, signal), signal);
         if (signal.aborted) return;
+        if (!Array.isArray(list) || !list.every((shop) => validSeller(shop, orgId)))
+          return setError(t.error.generic);
         const available = list.filter(
           (shop) => !shop.locationIds.length || shop.locationIds.includes(locationId),
         );
@@ -80,6 +124,8 @@ function Shops({ api, salon, t }: Props) {
     setError('');
     try {
       const draft = await withNetworkTimeout(api.createSeller(orgId, locationId, locationName));
+      if (!validSeller(draft, orgId) || !draft.locationIds.includes(locationId))
+        return setError(t.error.generic);
       setShops((current) => [...(current ?? []), draft]);
       setId(draft.id);
     } catch (cause) {
@@ -179,6 +225,9 @@ function ProfileForm({
       const result = await withNetworkTimeout(
         api.submitSellerProfile(seller.organizationId, seller.id, body),
       );
+      // A draft may have no profile on read, but a successful submission must return it.
+      if (!validProfile(result, seller.organizationId, seller.id, t) || !result.profile)
+        return setError(t.error.generic);
       setValues(sellerFields(result.profile));
       setAccepted(false);
       setSaved(true);
@@ -301,7 +350,7 @@ function ProfileForm({
               {s.saved}
             </Text>
           )}
-          {stale ? (
+          {stale || !hasWriteMetadata(seller) ? (
             <>
               <ErrorText>{s.reload}</ErrorText>
               <Button label={t.retry} onPress={reload} />
