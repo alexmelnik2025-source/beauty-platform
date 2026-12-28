@@ -22,6 +22,8 @@ const review = {
   visitStartAt: '2026-12-03T08:00:00Z',
   rating: 5,
   text: 'Super',
+  updatedAt: '2026-12-03T12:00:00Z',
+  repliedAt: null,
   reply: null,
 };
 const emptyReviews = {
@@ -93,7 +95,9 @@ for (const width of [320, 1280]) {
           writes.push(route.request().postDataJSON());
           return writes.length === 1
             ? route.abort('connectionreset')
-            : route.fulfill({ json: { ...review, reply: 'Dziękuję!' } });
+            : route.fulfill({
+                json: { ...review, repliedAt: '2026-12-03T13:00:00Z', reply: 'Dziękuję!' },
+              });
         });
         await openSection(r.open);
         if (unanswered) {
@@ -138,7 +142,12 @@ for (const width of [320, 1280]) {
             page.getByLabel(r.replyLabel + ': Dziękuję!', { exact: true }),
           ).toBeFocused();
         }
-        expect(writes).toEqual([{ text: 'Dziękuję!' }, { text: 'Dziękuję!' }]);
+        const expectedWrite = {
+          text: 'Dziękuję!',
+          expectedUpdatedAt: review.updatedAt,
+          expectedRepliedAt: null,
+        };
+        expect(writes).toEqual([expectedWrite, expectedWrite]);
       });
     }
     test('keeps message edits after a failed save', async () => {

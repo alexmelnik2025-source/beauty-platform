@@ -55,21 +55,22 @@ test('a failed reply stays with its review across navigation and other replies c
     staffName: 'Kasia',
     serviceName: 'Broda',
     visitStartAt: '2026-11-24T10:00:00Z',
-    reply: null,
+    updatedAt: '2026-11-24T12:00:00Z',
+    repliedAt: null as string | null,
+    reply: null as string | null,
   };
   const second = { ...first, id: 'review-1', customerName: 'Ola' };
-  let savedReply: string | null = null;
   await page.route(base + '/reviews', (route) =>
     route.fulfill({
       json: {
         enabled: true,
         count: 2,
         average: 5,
-        unanswered: savedReply ? 1 : 2,
+        unanswered: first.reply ? 1 : 2,
         stars: [0, 0, 0, 0, 2],
         staff: [],
         services: [],
-        items: [{ ...first, reply: savedReply }, second],
+        items: [first, second],
         nextBefore: null,
       },
     }),
@@ -113,8 +114,9 @@ test('a failed reply stays with its review across navigation and other replies c
   await openBusinessMenu(page, r.open);
   await expect(page.getByRole('heading', { name: r.title, exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: r.replySave, disabled: false })).toHaveCount(0);
-  savedReply = retry.request().postDataJSON().text;
-  await retry.fulfill({ json: { ...first, reply: savedReply } });
+  first.repliedAt = '2026-11-24T13:00:00Z';
+  first.reply = retry.request().postDataJSON().text;
+  await retry.fulfill({ json: first });
   await expect(anna.getByText(draft.trim(), { exact: true })).toBeVisible();
   await button(anna, r.replyChange).click();
   await expect(field(anna)).toHaveValue(draft.trim());
