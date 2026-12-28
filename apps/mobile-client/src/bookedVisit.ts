@@ -82,6 +82,7 @@ export function missingProducts(chosen: readonly string[], data: VisitProducts) 
   for (const id of chosen) missing.set(id, (missing.get(id) ?? 0) + 1);
   for (const { productId, quantity, status } of data.reservations) {
     if (!productId || (status !== 'reserved' && status !== 'handed')) continue;
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) continue;
     const left = (missing.get(productId) ?? 0) - quantity;
     if (left > 0) missing.set(productId, left);
     else missing.delete(productId);
