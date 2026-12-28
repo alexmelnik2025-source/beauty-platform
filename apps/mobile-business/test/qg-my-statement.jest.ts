@@ -1,3 +1,4 @@
+import { OfflineError } from '../src/network';
 import { expect, it, jest } from '@jest/globals';
 import { createElement, type ReactNode } from 'react';
 import { ApiError, BusinessApi, type StaffStatement } from '../src/api';
@@ -153,4 +154,10 @@ it.each(LOCALES)('formats the statement in %s and announces an empty month', (lo
   const empty = render(emptyMonth);
   expect(empty).toContain('role="status"');
   expect(empty).toContain(labels.empty);
+});
+
+it('explains an offline statement and identifies its retry among report actions', () => {
+  const html = renderResult(null, new OfflineError());
+  expect(html).toContain(pl.error.network);
+  expect(html).toContain(`aria-label="${statementLabels.pl.title}, ${pl.retry}"`);
 });
