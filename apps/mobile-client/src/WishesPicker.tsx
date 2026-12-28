@@ -54,7 +54,29 @@ export function WishesPicker(props: {
     [update],
   );
   if (!asksWishes(questions)) return null;
-  const drinks = drinkChoices(questions);
+  const drinkMenu = Array.isArray(questions.drinkMenu) ? questions.drinkMenu : [];
+  const seen = new Set<string>();
+  const menu = drinkMenu.filter((item) => {
+    if (
+      typeof item?.id !== 'string' ||
+      !item.id.trim() ||
+      typeof item.name !== 'string' ||
+      !item.name.trim() ||
+      seen.has(item.id)
+    )
+      return false;
+    seen.add(item.id);
+    return true;
+  });
+  // Keep the salon menu's precedence and the opt-out even if all its entries are incomplete.
+  const drinks = drinkChoices({
+    ...questions,
+    drinkMenu,
+    drinks: Array.isArray(questions.drinks)
+      ? questions.drinks.filter((code) => code === 'coffee' || code === 'tea' || code === 'water')
+      : [],
+  });
+  if (!questions.mood && !questions.note && !drinks.length) return null;
   return (
     <View role="region" style={styles.box} accessibilityLabel={w.title}>
       {!booking && !page && (
@@ -90,7 +112,7 @@ export function WishesPicker(props: {
             error={invalid === 'drink' || invalid === 'drinkId' ? w.badChoice : undefined}
           >
             <View style={styles.chips}>
-              {questions.drinkMenu?.map((item) => {
+              {menu.map((item) => {
                 const selected = value.drinkId === item.id;
                 return (
                   <Pressable
