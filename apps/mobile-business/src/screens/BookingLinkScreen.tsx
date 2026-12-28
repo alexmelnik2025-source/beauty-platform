@@ -97,6 +97,18 @@ interface Props {
   onBack: () => void;
 }
 
+function salonLinks({ slug, defaultLocale }: Location) {
+  // Match the booking site's fallback when the location response omits its language.
+  return bookingLinks(WEB_URL, {
+    slug,
+    defaultLocale: defaultLocale?.trim() ? defaultLocale : 'pl',
+  });
+}
+
+function hasStaffId(staff: StaffList[number]) {
+  return typeof staff?.id === 'string' && staff.id.trim().length > 0;
+}
+
 function shareBooking(t: Dictionary, name: string, url: string) {
   return shareLink(
     { message: fill(t.bookingLink.message, { name, url }), url, title: name },
@@ -135,7 +147,7 @@ export function MenuBookingLink({
     );
     return () => scope.abort();
   }, [api, salon, attempt]);
-  const url = location && bookingLinks(WEB_URL, location)?.booking;
+  const url = location && salonLinks(location)?.booking;
   async function share() {
     if (!location || !url || sharing.current) return;
     sharing.current = true;
@@ -208,7 +220,8 @@ function BookingLinks(props: Props) {
   const labels = bookingLinkLabels(t);
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const [location, setLocation] = useState<Location | null>(null);
-  const [staff, setStaff] = useState<StaffList>([]);
+  const [team, setTeam] = useState<StaffList>([]);
+  const staff = useMemo(() => team.filter((s) => hasStaffId(s) && s.active), [team]);
   const [qrStaff, setQrStaff] = useState('');
   const [staffInfo, setStaffInfo] = useState<{ id: string; result: ShareResult } | null>(null);
   const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
@@ -252,11 +265,15 @@ function BookingLinks(props: Props) {
       staffCache,
       salon,
       scope.signal,
-      () => api.staff(orgId, locationId),
+      async () => {
+        const list = await api.staff(orgId, locationId);
+        if (!Array.isArray(list)) throw new Error('Invalid staff list');
+        return list;
+      },
       salonSelectionKey(salon),
     ).then(
       (team) => {
-        if (!scope.signal.aborted) setStaff(team.filter((s) => s.active));
+        if (!scope.signal.aborted) setTeam(team);
       },
       (cause: unknown) => {
         if (!scope.signal.aborted) setStaffFailure({ cause });
@@ -283,7 +300,7 @@ function BookingLinks(props: Props) {
     );
   }
 
-  const links = useMemo(() => location && bookingLinks(WEB_URL, location), [location]);
+  const links = useMemo(() => location && salonLinks(location), [location]);
   const specialist = staff.find((s) => s.id === qrStaff);
   const specialistLink = links && specialist ? links.staffQr(specialist.id) : null;
   const selectStaff = useCallback((id: string) => {
@@ -526,8 +543,8 @@ export function MyLinkScreen({
     return () => sub.remove();
   }, [onBack]);
 
-  const bookable = staff.active && location?.onlineBookingEnabled;
-  const url = (bookable && bookingLinks(WEB_URL, location)?.staffQr(staff.id)) || null;
+  const bookable = staff.active && hasStaffId(staff) && location?.onlineBookingEnabled;
+  const url = (bookable && salonLinks(location)?.staffQr(staff.id)) || null;
   async function run(copy: boolean, action: (url: string) => Promise<ShareResult>) {
     if (!url || busy.current) return;
     busy.current = true;
