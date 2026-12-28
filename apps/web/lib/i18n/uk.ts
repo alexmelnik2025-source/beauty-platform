@@ -279,6 +279,7 @@ export const uk: Dict = {
     loginLead: 'Календар, клієнти й онлайн-запис в одному місці.',
     email: 'E-mail',
     password: 'Пароль',
+    passwordTooLong: 'Не більше 128 символів',
     signIn: 'Увійти',
     noAccount: 'Немає акаунта?',
     createAccount: 'Створити акаунт',
