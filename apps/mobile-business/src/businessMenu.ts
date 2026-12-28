@@ -10,7 +10,6 @@ export function businessMenuAccess(role: Me['role'], permissions?: Grants | null
   const can = (key: keyof Grants) => manages || permissions?.[key] === true;
   const clients = can('frontDesk');
   const shop = can('manageShop');
-  const reports = can('viewReports') || can('viewOwnEarnings');
   // The cabinet allows every salon member to open reviews and check vouchers.
   const member = manages || role === 'staff';
   return {
@@ -22,11 +21,11 @@ export function businessMenuAccess(role: Me['role'], permissions?: Grants | null
     clients,
     team: can('manageTeam'),
     schedule: role === 'staff' && !clients,
-    // Match mayViewAnalysis: salon-wide reports also include the specialist's own analysis.
-    analysis: role === 'staff' && reports,
+    // The personal shortcut needs its own grant. Salon-wide analysis lives in reports.
+    analysis: role === 'staff' && can('viewOwnEarnings'),
     services: can('manageServices'),
     settings: can('manageSettings'),
-    reports,
+    reports: can('viewReports') || can('viewOwnEarnings'),
     history: role === 'owner',
     shop,
     // A specialist without the shop tab sees the products of the salon and sells them.

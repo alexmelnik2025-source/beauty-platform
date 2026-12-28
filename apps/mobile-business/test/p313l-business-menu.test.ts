@@ -3,11 +3,11 @@ import { businessMenuAccess, businessMenuSections } from '../src/businessMenu';
 import { pl } from '../src/locales/pl';
 
 describe('staff menu and tabs', () => {
-  it('matches the server analysis gate for staff with salon-wide reports', () => {
+  it('keeps the personal analysis shortcut off with salon-wide reports alone', () => {
     const access = businessMenuAccess('staff', { viewReports: true, viewOwnEarnings: false });
     const work = (hasProfile: boolean) =>
       businessMenuSections(pl, access, hasProfile)[0]?.map(({ id }) => id);
-    expect(work(true)).toEqual(['schedule', 'analysis', 'reports']);
+    expect(work(true)).toEqual(['schedule', 'reports']);
     expect(work(false)).toEqual(['reports']);
   });
 
