@@ -67,6 +67,9 @@ function separateMarkers<T>(
 
   const columns = Math.floor(width / MARKER_SIZE);
   const rows = Math.floor(height / MARKER_SIZE);
+  // Half-pixel origins keep adjacent grid cells exactly MARKER_SIZE apart on fractional layouts.
+  const firstX = Math.floor(width % MARKER_SIZE) / 2 + MARKER_RADIUS;
+  const firstY = Math.floor(height % MARKER_SIZE) / 2 + MARKER_RADIUS;
   for (const marker of markers) {
     if (!alignAll && fits(marker.x, marker.y)) {
       placed.push(marker);
@@ -76,8 +79,8 @@ function separateMarkers<T>(
     let closest = Infinity;
     for (let col = 0; col < columns; col++) {
       for (let row = 0; row < rows; row++) {
-        const x = (width % MARKER_SIZE) / 2 + MARKER_RADIUS + col * MARKER_SIZE;
-        const y = (height % MARKER_SIZE) / 2 + MARKER_RADIUS + row * MARKER_SIZE;
+        const x = firstX + col * MARKER_SIZE;
+        const y = firstY + row * MARKER_SIZE;
         const distance = (x - marker.x) ** 2 + (y - marker.y) ** 2;
         if (distance < closest && fits(x, y)) {
           best = { ...marker, x, y };
