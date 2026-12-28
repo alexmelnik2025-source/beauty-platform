@@ -124,3 +124,11 @@ it('keeps nearby salons with a valid distance when another row lacks a slug', as
   await renderHome({ items: [] }, { items: [null, { name: 'No slug', distanceKm: 0.1 }, close] });
   expect(card.mock.calls).toEqual([[close]]);
 });
+
+it('keeps the open-now count when the directory omits recommendations', async () => {
+  await renderHome({ openNowCount: 3 });
+  expect(button).toHaveBeenCalledWith(
+    expect.objectContaining({ label: pl.catalog.openNow + ' (3)' }),
+  );
+  expect(button).toHaveBeenCalledWith(expect.objectContaining({ label: pl.retry }));
+});
