@@ -75,6 +75,10 @@ export const SLOT_STEPS = [5, 10, 15, 30] as const;
 /** A week in minutes: the most the server allows for the lead time and the change deadline. */
 const WEEK_MINUTES = 7 * 24 * 60;
 
+function legalText(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
 /** What the form starts with: the salon as the server has it. */
 export function salonForm(location: Location): SalonForm {
   return {
@@ -101,8 +105,8 @@ export function salonForm(location: Location): SalonForm {
     country: location.country,
     timezone: location.timezone,
     currency: location.currency,
-    bookingTerms: location.bookingTerms ?? '',
-    privacyPolicy: location.privacyPolicy ?? '',
+    bookingTerms: legalText(location.bookingTerms),
+    privacyPolicy: legalText(location.privacyPolicy),
   };
 }
 
@@ -149,7 +153,7 @@ export interface SalonChanges {
 
 /** Task 321: the salon's place as one line of text; empty when it has none. */
 export function formatCoordinates(latitude: number | null, longitude: number | null): string {
-  return latitude === null || longitude === null ? '' : `${latitude}, ${longitude}`;
+  return Number.isFinite(latitude) && Number.isFinite(longitude) ? `${latitude}, ${longitude}` : '';
 }
 
 /** Task 321: null = empty (not on the map); 'invalid' = not two numbers in range. */
@@ -256,7 +260,10 @@ export function salonChanges(
   if (!sameSelection(form.drinks, savedDrinks)) changes.drinks = [...new Set(form.drinks)];
   const latitude = point?.latitude ?? null;
   const longitude = point?.longitude ?? null;
-  if (latitude !== location.latitude || longitude !== location.longitude) {
+  if (
+    formatCoordinates(latitude, longitude) !==
+    formatCoordinates(location.latitude, location.longitude)
+  ) {
     changes.latitude = latitude;
     changes.longitude = longitude;
   }
@@ -270,7 +277,7 @@ export function salonChanges(
   // An emptied text is sent as '' — the server removes it.
   for (const key of LEGAL_KEYS) {
     const text = form[key].trim();
-    if (text !== (location[key] ?? '').trim()) changes[key] = text;
+    if (text !== legalText(location[key]).trim()) changes[key] = text;
   }
   return { changes };
 }
