@@ -11,21 +11,21 @@ import { fill, type Dictionary } from './i18n';
  */
 
 export type MarkedClient = GuardedClients['items'][number];
+const DEFAULT_WINDOW_HOURS = 30 * 24; // Same default as the cancellation guard service.
 
 /** Managers and owners always have settings access. Staff need the section grant. */
 export function mayManageGuard(
   role: 'owner' | 'manager' | 'staff',
   manageSettings = false,
 ): boolean {
-  return role !== 'staff' || manageSettings;
+  return role === 'owner' || role === 'manager' || (role === 'staff' && manageSettings === true);
 }
 
 /** Switching on needs at least one rule (the server refuses it otherwise). */
 export function hasRule(settings: CancellationGuard): boolean {
+  if (!settings) return false;
   return (
-    settings.maxChanges !== null ||
-    settings.lateCancelMinutes !== null ||
-    settings.maxNoShows !== null
+    settings.maxChanges != null || settings.lateCancelMinutes != null || settings.maxNoShows != null
   );
 }
 
@@ -38,19 +38,20 @@ export function guardToSave(settings: CancellationGuard, enabled: boolean): Canc
 export function ruleLines(settings: CancellationGuard, t: Dictionary): string[] {
   const g = t.guard;
   const lines: string[] = [];
-  if (settings.maxChanges !== null) {
-    const days = settings.windowHours % 24 === 0;
+  if (settings.maxChanges != null) {
+    const windowHours = settings.windowHours ?? DEFAULT_WINDOW_HOURS;
+    const days = windowHours % 24 === 0;
     lines.push(
       fill(days ? g.ruleChangesDays : g.ruleChangesHours, {
         n: String(settings.maxChanges),
-        period: String(days ? settings.windowHours / 24 : settings.windowHours),
+        period: String(days ? windowHours / 24 : windowHours),
       }),
     );
   }
-  if (settings.lateCancelMinutes !== null) {
+  if (settings.lateCancelMinutes != null) {
     lines.push(fill(g.ruleLate, { min: String(settings.lateCancelMinutes) }));
   }
-  if (settings.maxNoShows !== null) {
+  if (settings.maxNoShows != null) {
     lines.push(fill(g.ruleNoShows, { n: String(settings.maxNoShows) }));
   }
   return lines;
@@ -105,12 +106,14 @@ export interface GuardForm {
 /** The form of the saved settings (the cabinet's defaults for rules never set). */
 export function guardForm(settings: CancellationGuard): GuardForm {
   return {
-    changesOn: settings.maxChanges !== null,
+    changesOn: settings.maxChanges != null,
     changes: String(settings.maxChanges ?? 3),
-    windowDays: String(Math.max(1, Math.round(settings.windowHours / 24))),
-    lateOn: settings.lateCancelMinutes !== null,
+    windowDays: String(
+      Math.max(1, Math.round((settings.windowHours ?? DEFAULT_WINDOW_HOURS) / 24)),
+    ),
+    lateOn: settings.lateCancelMinutes != null,
     lateMinutes: String(settings.lateCancelMinutes ?? 120),
-    noShowsOn: settings.maxNoShows !== null,
+    noShowsOn: settings.maxNoShows != null,
     noShows: String(settings.maxNoShows ?? 2),
     action: settings.action,
   };
@@ -151,13 +154,13 @@ export function guardRulesToSave(
   form: GuardForm,
 ): { ok: true; save: CancellationGuard } | { ok: false; problem: GuardProblem } {
   let maxChanges: number | null = null;
-  let windowHours = settings.windowHours;
+  let windowHours = settings.windowHours ?? DEFAULT_WINDOW_HOURS;
   if (form.changesOn) {
     maxChanges = whole(form.changes, 1, 50);
     if (maxChanges === null) return { ok: false, problem: 'changes' };
     const days = whole(form.windowDays, 1, 365);
     if (days === null) return { ok: false, problem: 'windowDays' };
-    if (days !== Math.max(1, Math.round(settings.windowHours / 24))) windowHours = days * 24;
+    if (days !== Math.max(1, Math.round(windowHours / 24))) windowHours = days * 24;
   }
   let lateCancelMinutes: number | null = null;
   if (form.lateOn) {
