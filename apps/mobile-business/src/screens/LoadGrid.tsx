@@ -67,11 +67,14 @@ export const LoadGrid = memo(function LoadGrid({
   w,
   theme,
   today,
-  large,
+  large: largeHeader,
   timeZone,
   onOpenDay,
 }: Props) {
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const firstDay = days[0];
+  if (!firstDay) return null;
+  const large = largeHeader || fontScale >= 2;
   const hours = month ? [] : loadHours(days);
   const closedWeek = !month && !hours.length;
   const columnsWidth = 7 * 44;
@@ -86,7 +89,7 @@ export const LoadGrid = memo(function LoadGrid({
   const long = format('long');
   const names = days.slice(0, 7).map((d) => long.format(new Date(d.date)));
   const weekdays = days.slice(0, 7).map((d) => short.format(new Date(d.date)).replace('.', ''));
-  const showCounts = !month && days[0]!.date < today;
+  const showCounts = !month && firstDay.date < today;
   const windows = month
     ? []
     : bestWindows(days, today, minutes(timeIn(new Date().toISOString(), timeZone)));
@@ -162,15 +165,18 @@ export const LoadGrid = memo(function LoadGrid({
         ) : month ? (
           <>
             <View style={s.row}>
-              {weekdays.map((name, i) => (
+              {Array.from({ length: 7 }, (_, i) => (
                 <Text key={i} style={[s.column, s.small, muted]}>
-                  {name}
+                  {weekdays[i]}
                 </Text>
               ))}
             </View>
-            {Array.from({ length: days.length / 7 }, (_, i) => (
+            {Array.from({ length: Math.ceil(days.length / 7) }, (_, i) => (
               <View key={i} style={s.row}>
-                {days.slice(i * 7, i * 7 + 7).map(dayButton)}
+                {Array.from({ length: 7 }, (_, j) => {
+                  const day = days[i * 7 + j];
+                  return day ? dayButton(day, j) : <View style={s.column} key={j} />;
+                })}
               </View>
             ))}
           </>
