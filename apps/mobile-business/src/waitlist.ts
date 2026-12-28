@@ -33,18 +33,24 @@ export interface NewVisitPreset {
   slot?: true;
 }
 
+// Keep missing timestamps at the end without disturbing the order of known times.
+function joinTime(entry: WaitlistEntry) {
+  const time = Date.parse(entry.createdAt);
+  return Number.isFinite(time) ? time : Infinity;
+}
+
 /** Clients waiting for this day, who asked first on top. */
 export function waitlistOfDay(list: SalonWaitlist, date: string): WaitlistEntry[] {
   return list.items
     .filter(
       (e) =>
-        e.date === date &&
+        e?.date === date &&
         (e.status === 'waiting' ||
           e.status === 'notified' ||
           e.status === 'offered' ||
           e.status === 'booked'),
     )
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    .sort((a, b) => joinTime(a) - joinTime(b));
 }
 
 /** The server can finish an offer between opening the confirmation and removing it. */
@@ -66,16 +72,20 @@ export async function removeWaitingEntry(
   }
 }
 
+function waitlistTime(iso: string, timeZone: string) {
+  return Number.isFinite(Date.parse(iso)) ? timeIn(iso, timeZone) : '—';
+}
+
 /** "Czeka" or "Powiadomiony(-a) 14:05" (salon time) and "Zapisał(a) się 09:12". */
 export function waitlistStatus(
   entry: Pick<WaitlistEntry, 'status' | 'notifiedAt' | 'createdAt'>,
   timeZone: string,
   w: { waiting: string; notified: string; askedAt: string },
 ): string {
-  const asked = w.askedAt.replace('{time}', timeIn(entry.createdAt, timeZone));
+  const asked = w.askedAt.replace('{time}', waitlistTime(entry.createdAt, timeZone));
   const state =
     (entry.status === 'notified' || entry.status === 'offered') && entry.notifiedAt
-      ? w.notified.replace('{time}', timeIn(entry.notifiedAt, timeZone))
+      ? w.notified.replace('{time}', waitlistTime(entry.notifiedAt, timeZone))
       : w.waiting;
   return `${state} · ${asked}`;
 }
@@ -92,7 +102,12 @@ export function waitlistEntryStatus(
 ): string {
   if (entry.status === 'booked') return words.booked;
   if (entry.status !== 'offered') return waitlistStatus(entry, timeZone, w);
-  if (!entry.offerTime || !entry.offerExpiresAt) return held;
+  if (
+    !entry.offerTime ||
+    !entry.offerExpiresAt ||
+    !Number.isFinite(Date.parse(entry.offerExpiresAt))
+  )
+    return held;
   return fill(words.offered, {
     time: entry.offerTime,
     until: timeIn(entry.offerExpiresAt, timeZone),
