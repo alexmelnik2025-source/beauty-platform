@@ -8795,6 +8795,8 @@ export interface components {
                 commissionBase?: "net" | "mixed";
                 /** @description RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set, in hundredths of the salon currency */
                 commissionGrosze: number;
+                /** @description Part of commissionGrosze for earlier days of the month after reaching a higher rate. Returned only when withSteps=1 and the top-up is nonzero, in hundredths of the salon currency */
+                monthTopUpGrosze?: number;
                 /** @description Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none */
                 productCommissionPercent: number;
                 /**
