@@ -604,6 +604,7 @@ export function SettlementScreen(
       setBusy(true);
       setFailure(undefined);
       let reading = !write;
+      let visitId = options.visitId;
       try {
         if (write) await write();
         if (!options.close) {
@@ -612,6 +613,8 @@ export function SettlementScreen(
           const shift = fresh.staff.find((r) => r.id === options.cover);
           if (shift && !shift.missing && !shift.settled) {
             reading = false;
+            // The payment went through: a refusal now is about the shift, not about the client.
+            visitId = undefined;
             await api.settlement(orgId, locationId, date, shift);
             reading = true;
             await refresh();
@@ -621,7 +624,7 @@ export function SettlementScreen(
       } catch (e) {
         const kind = settlementFailure(e, reading);
         setFailure({
-          visitId: options.visitId,
+          visitId,
           kind,
           message:
             kind === 'voucher'

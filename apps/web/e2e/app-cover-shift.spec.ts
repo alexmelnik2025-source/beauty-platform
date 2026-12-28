@@ -127,7 +127,9 @@ test('the last payment finishes the shift of a covered specialist', async ({ pag
   await button(page, t.businessMenu.orders.confirmHand).click();
   await expect(paste).toHaveCount(0);
   await button(page, t.visit.paymentMethods.cash).last().click();
-  await button(page, t.checkout.settle + ' · 205 zł').click();
+  await page
+    .getByRole('button', { name: new RegExp('^' + t.checkout.settle + ' · 205,00\\s*zł$') })
+    .click();
   await expect(button(page, w.finished)).toBeDisabled();
   await shot(page, 'cover-2');
   expect(state.paidTotal).toBe(20500);
@@ -140,7 +142,9 @@ test('the last payment finishes the shift of a covered specialist', async ({ pag
 test('a refused finish keeps the payment and can be repeated by hand', async ({ page }) => {
   const state = await open(page, true);
   await button(page, t.visit.paymentMethods.cash).last().click();
-  await button(page, t.checkout.settle + ' · 100 zł').click();
+  await page
+    .getByRole('button', { name: new RegExp('^' + t.checkout.settle + ' · 100,00\\s*zł$') })
+    .click();
   await expect(page.getByRole('alert')).toBeVisible();
   expect(state.paid).toBe(true);
   await button(page, t.day.refresh).click();
