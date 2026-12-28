@@ -179,6 +179,7 @@ export function TabBarLens<T extends string>({
   // Pointer capture keeps a web drag attached when the finger leaves the capsule.
   const webDrag = {
     onPointerDown: (event: PointerEvent) => {
+      if (!event.nativeEvent.isPrimary || event.nativeEvent.button !== 0) return;
       const { pointerId, clientX, clientY } = event.nativeEvent;
       pointer.current = { id: pointerId, x: clientX, y: clientY, dragged: false };
     },

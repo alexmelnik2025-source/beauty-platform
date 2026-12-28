@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { SETTLEMENT_MODES } from '../settleWindow';
@@ -6,6 +7,7 @@ import type { SalonDraft } from './SalonDraft';
 
 /** "Who settles the day": three choices and, apart from them, counting the cash. */
 export function WhoSettlesSection({ draft, t }: { draft: SalonDraft; t: Dictionary }) {
+  const hintId = useId();
   const w = t.accounting;
   const form = draft.values;
   const words = {
@@ -26,6 +28,7 @@ export function WhoSettlesSection({ draft, t }: { draft: SalonDraft; t: Dictiona
                 accessibilityRole="radio"
                 accessibilityLabel={label}
                 accessibilityHint={hint}
+                aria-describedby={`${hintId}-${mode}`}
                 aria-checked={checked}
                 accessibilityState={{ checked }}
                 onPress={() => draft.change('settlementMode', mode)}
@@ -36,7 +39,9 @@ export function WhoSettlesSection({ draft, t }: { draft: SalonDraft; t: Dictiona
                 </View>
                 <View style={s.words}>
                   <Text style={s.label}>{label}</Text>
-                  <Text style={s.hint}>{hint}</Text>
+                  <Text nativeID={`${hintId}-${mode}`} style={s.hint}>
+                    {hint}
+                  </Text>
                 </View>
               </Pressable>
             );

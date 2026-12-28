@@ -119,10 +119,21 @@ export function SettleGate(props: {
   }, [open]);
 
   const behind = useRef<ComponentRef<typeof View>>(null);
-  useEffect(() => {
-    // The keyboard must not reach the calendar behind the window in a browser either.
-    if (Platform.OS === 'web' && behind.current)
-      (behind.current as unknown as HTMLElement).inert = open;
+  const previousFocus = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web' || !behind.current) return;
+    const background = behind.current as unknown as HTMLElement;
+    const active = document.activeElement;
+    if (open && active instanceof HTMLElement && background.contains(active)) {
+      previousFocus.current = active;
+    }
+    background.inert = open;
+    if (!open) {
+      // A new screen may already have taken focus after opening "My day".
+      const target = previousFocus.current;
+      previousFocus.current = null;
+      if (active === document.body && target && background.contains(target)) target.focus();
+    }
   }, [open]);
 
   return (

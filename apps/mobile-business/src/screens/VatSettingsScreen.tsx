@@ -59,7 +59,7 @@ function Choice<T extends string | boolean>(props: {
           <Pressable
             key={label}
             accessibilityRole="radio"
-            accessibilityLabel={label}
+            accessibilityLabel={props.label + ', ' + label}
             accessibilityState={{ checked: on, disabled: props.disabled }}
             aria-checked={on}
             disabled={props.disabled}

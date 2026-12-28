@@ -277,3 +277,37 @@ it('does not lengthen a five-minute visit on a 15-minute grid when the held hand
   handle.onResponderRelease!(at(111));
   expect(save).not.toHaveBeenCalled();
 });
+
+it.each([100, 550])('does not resize a visit when a second finger lands after %i ms', (delay) => {
+  vi.mocked(useWindowDimensions).mockReturnValue({
+    width: 320,
+    height: 640,
+    fontScale: 2,
+    scale: 1,
+  });
+  vi.useFakeTimers();
+  const { api } = renderGrid();
+  const save = vi.spyOn(api, 'reschedule').mockImplementation(() => new Promise(() => {}));
+  const handle = vi.mocked(View).mock.calls.find(([p]) => p.testID === 'resize-visit')![0];
+  const at = (pageY: number, ...ids: number[]) =>
+    ({
+      nativeEvent: {
+        pageX: 50,
+        pageY,
+        locationX: 15,
+        locationY: 1,
+        touches: ids.map((identifier) => ({ identifier })),
+      },
+    }) as unknown as GestureResponderEvent;
+  handle.onResponderGrant!(at(110, 1));
+  vi.advanceTimersByTime(delay);
+  handle.onResponderStart?.(at(110, 1, 2));
+  vi.advanceTimersByTime(500);
+  handle.onResponderRelease!(at(190));
+  expect(save).not.toHaveBeenCalled();
+
+  handle.onResponderGrant!(at(110, 3));
+  vi.advanceTimersByTime(500);
+  handle.onResponderRelease!(at(190));
+  expect(save).toHaveBeenCalledOnce();
+});
