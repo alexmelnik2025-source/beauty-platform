@@ -26,7 +26,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
   staffName: string;
   onSessionEnded?: () => void;
 }) {
-  const { api, t, locale, visitId } = props;
+  const { api, t, locale, visitId, onSessionEnded } = props;
   const r = t.review;
   const [state, setState] = useState<VisitReview | null>(null);
   const [editing, setEditing] = useState(false);
@@ -69,7 +69,12 @@ export const ReviewCard = memo(function ReviewCard(props: {
         setOnlySalon(res.review?.private);
       })
       .catch((error: unknown) => {
-        if (live && (isNetworkError(error) || (error instanceof ApiError && error.status >= 500))) {
+        if (!live) return;
+        if (error instanceof ApiError && error.status === 401) return onSessionEnded?.();
+        if (
+          isNetworkError(error) ||
+          (error instanceof ApiError && (error.status === 429 || error.status >= 500))
+        ) {
           const retry = () => {
             setFailure(null);
             retryLoad((attempt) => attempt + 1);
@@ -80,7 +85,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
     return () => {
       live = false;
     };
-  }, [api, visitId, loadAttempt]);
+  }, [api, visitId, loadAttempt, onSessionEnded]);
 
   const chooseRating = useCallback((value: number) => {
     setRating(value);
@@ -111,8 +116,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
       setEditing(false);
       setThanks(true);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401 && props.onSessionEnded)
-        return props.onSessionEnded();
+      if (e instanceof ApiError && e.status === 401 && onSessionEnded) return onSessionEnded();
       const invalid = validationField(e, ['rating', 'text']);
       if (invalid) setField(invalid);
       else if (e instanceof ApiError && e.code === 'REVIEW_NOT_POSSIBLE') {
