@@ -18,6 +18,7 @@ export function WalletTabs(props: {
   return (
     <View
       role="tablist"
+      aria-orientation={large ? 'vertical' : 'horizontal'}
       aria-label={props.label}
       style={[styles.tabs, large && { flexDirection: 'column' }]}
     >
