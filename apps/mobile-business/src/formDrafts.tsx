@@ -139,6 +139,7 @@ function browserDrafts(prefix: string) {
   }
 
   const persisted = new Map(entries);
+  const failedWrites = new WeakSet<DraftEntry>();
   let closed = false;
   const store = draftStore(entries, (state) => {
     if (closed) return;
@@ -158,6 +159,12 @@ function browserDrafts(prefix: string) {
     for (const [field, entry] of state) {
       if (persisted.get(field) === entry) continue;
       try {
+        // An unrelated edit may retry a failed write long after another tab saved the form.
+        if (
+          failedWrites.has(entry) &&
+          (versions.get(field) ?? null) !== globalThis.localStorage.getItem(prefix + field)
+        )
+          continue;
         // A fresh revision distinguishes an identical edit made in another open tab.
         const record = JSON.stringify({ ...entry, revision: Math.random().toString(36) });
         globalThis.localStorage.setItem(prefix + field, record);
@@ -165,6 +172,7 @@ function browserDrafts(prefix: string) {
         persisted.set(field, entry);
       } catch {
         // Keep this edit in memory without blocking other fields.
+        failedWrites.add(entry);
       }
     }
   });
@@ -216,13 +224,16 @@ export async function restoreSalonDrafts(
   function persist(state: DraftsState) {
     latest = state;
     // Finish the in-flight write first. Skip snapshots superseded while it was pending.
+    const write = () => {
+      if (latest !== state) return;
+      return state.size
+        ? secure.setItemAsync(key, JSON.stringify(Object.fromEntries(state)))
+        : secure.deleteItemAsync(key);
+    };
+    // Retry a transient device error once, only while this snapshot is still current.
     writing = writing
-      .then(() => {
-        if (latest !== state) return;
-        return state.size
-          ? secure.setItemAsync(key, JSON.stringify(Object.fromEntries(state)))
-          : secure.deleteItemAsync(key);
-      })
+      .then(write)
+      .catch(write)
       .catch(() => {});
   }
 
