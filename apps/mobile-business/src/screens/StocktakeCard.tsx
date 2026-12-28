@@ -54,6 +54,34 @@ export function confirmedStocktake(
   return { products, changed: lines.length, missingPieces, extraPieces };
 }
 
+function validQuantity(value: number) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+function checkedProducts<T extends { products: Product[] }>(
+  result: T,
+  submitted?: DeliveryLine[],
+): T {
+  if (!Array.isArray(result?.products)) throw new Error('Missing stocktake products');
+  const ids = new Set<string>();
+  for (const product of result.products) {
+    if (
+      typeof product?.id !== 'string' ||
+      !product.id.trim() ||
+      ids.has(product.id) ||
+      typeof product.name !== 'string' ||
+      !product.name.trim() ||
+      (product.stockQuantity !== null && !validQuantity(product.stockQuantity))
+    )
+      throw new Error('Invalid stocktake product');
+    ids.add(product.id);
+  }
+  // The list is read after the transaction. A sale may already have changed quantities.
+  if (submitted?.some(({ productId }) => !ids.has(productId)))
+    throw new Error('Missing counted product');
+  return result;
+}
+
 export function loadStocktake(
   api: Pick<BusinessApi, 'products'>,
   salon: Pick<SalonChoice, 'orgId' | 'locationId'>,
@@ -61,7 +89,10 @@ export function loadStocktake(
 ) {
   const controller = screenRead(retry);
   const { signal } = controller;
-  const request = withNetworkTimeout(api.products(salon.orgId, salon.locationId, signal), signal);
+  const request = withNetworkTimeout(
+    api.products(salon.orgId, salon.locationId, signal),
+    signal,
+  ).then(checkedProducts);
   return { controller, request };
 }
 
@@ -267,11 +298,12 @@ export function StocktakeCard(props: {
     saving.current = true;
     setBusy(true);
     setError(null);
+    let submitted = changes;
     try {
       const fresh = await withNetworkTimeout(
         api.products(salon.orgId, salon.locationId, signal),
         signal,
-      );
+      ).then(checkedProducts);
       if (signal.aborted) return;
       const saved = confirmedStocktake(unconfirmed, fresh.products);
       if (saved) return complete(saved, signal);
@@ -287,7 +319,9 @@ export function StocktakeCard(props: {
       if (!changes.length) return;
       const attempt = stockSubmission(submission, changes);
       setUnconfirmed(attempt);
-      const counts = attempt.lines.map(({ productId, quantity, before }) => ({
+      // A retry reuses the original request order, even after the list was reordered.
+      submitted = attempt.lines;
+      const counts = submitted.map(({ productId, quantity, before }) => ({
         productId,
         quantity,
         expectedQuantity: before,
@@ -295,7 +329,14 @@ export function StocktakeCard(props: {
       try {
         const result = await withNetworkTimeout(
           api.stocktake(salon.orgId, salon.locationId, counts, attempt.key),
-        );
+        ).then((receipt) => checkedProducts(receipt, submitted));
+        // An incomplete receipt leaves the write unconfirmed until the next stock read.
+        if (
+          !validQuantity(result.changed) ||
+          !validQuantity(result.missingPieces) ||
+          !validQuantity(result.extraPieces)
+        )
+          throw new Error('Incomplete stocktake receipt');
         complete(result, signal);
       } catch (cause) {
         if (stockRejected(cause)) setUnconfirmed(null);
@@ -304,7 +345,7 @@ export function StocktakeCard(props: {
           const latest = await withNetworkTimeout(
             api.products(salon.orgId, salon.locationId, signal),
             signal,
-          );
+          ).then(checkedProducts);
           if (!signal.aborted) {
             props.onRefresh(latest.products);
             setError({ message: t.clients.bonus.changed });
@@ -317,7 +358,7 @@ export function StocktakeCard(props: {
       if (!signal.aborted)
         setError({
           message: errorText(e, t) || t.error.network,
-          productId: stocktakeErrorProduct(e, changes),
+          productId: stocktakeErrorProduct(e, submitted),
         });
     } finally {
       saving.current = false;

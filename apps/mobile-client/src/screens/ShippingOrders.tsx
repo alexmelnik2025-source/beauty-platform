@@ -53,7 +53,15 @@ export function carrierName(carrier: ShippingOrder['carrier'], t: Dictionary) {
   if (carrier === 'other') return t.shipping.other;
   if (carrier === 'poczta_polska') return 'Poczta Polska';
   if (carrier === 'inpost') return 'InPost';
-  return carrier?.toUpperCase();
+  return typeof carrier === 'string' ? carrier.toUpperCase() : undefined;
+}
+
+function hasOrderItems(order: ShippingOrder) {
+  return (
+    typeof order?.id === 'string' &&
+    Array.isArray(order.items) &&
+    order.items.every((item) => typeof item?.name === 'string' && Number.isFinite(item.quantity))
+  );
 }
 
 const ShippingRow = memo(function ShippingRow({
@@ -128,6 +136,9 @@ export function ShippingOrders({
     withNetworkTimeout(api.shippingOrders(request.signal))
       .then((result) => {
         if (request.signal.aborted || api.sessionId !== session) return;
+        if (!Array.isArray(result?.orders) || !result.orders.every(hasOrderItems)) {
+          throw new TypeError('Invalid shipping orders response');
+        }
         const next = reuseOrders(orders ?? [], result.orders);
         setLoading(false);
         setSnapshot({ api, session, attempt, until: Date.now() + orderFreshMs });

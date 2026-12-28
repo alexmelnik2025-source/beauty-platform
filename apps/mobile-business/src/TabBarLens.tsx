@@ -185,22 +185,23 @@ export function TabBarLens<T extends string>({
           {...(Platform.OS === 'web' ? webDrag : pan.panHandlers)}
         >
           {width > 0 && index >= 0 && (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.lens,
-                {
-                  width: lensWidth,
-                  transform: [
-                    { translateX: position },
-                    { scaleX: scale([0.85, 1, 1.25]) },
-                    { scaleY: scale([0.85, 1, 0.9]) },
-                  ],
-                },
-              ]}
-            >
-              <View style={styles.highlight} />
-            </Animated.View>
+            <View pointerEvents="none" style={styles.lensMask}>
+              <Animated.View
+                style={[
+                  styles.lens,
+                  {
+                    width: lensWidth,
+                    transform: [
+                      { translateX: position },
+                      { scaleX: scale([0.85, 1, 1.25]) },
+                      { scaleY: scale([0.85, 1, 0.9]) },
+                    ],
+                  },
+                ]}
+              >
+                <View style={styles.highlight} />
+              </Animated.View>
+            </View>
           )}
           {tabs.map(({ id, label }) => {
             const active = selected === id;
@@ -249,6 +250,10 @@ const styles = StyleSheet.create({
   track: {
     ...(Platform.OS === 'web' ? { touchAction: 'pan-y' } : {}),
     flexDirection: 'row',
+  },
+  // Clip the spring overshoot without cutting off enlarged tab labels.
+  lensMask: {
+    ...StyleSheet.absoluteFill,
     borderRadius: 26,
     overflow: 'hidden',
   },
@@ -274,6 +279,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     flexBasis: 'auto',
     minWidth: 44,
+    paddingHorizontal: 2,
     minHeight: 50,
     alignItems: 'center',
     justifyContent: 'center',

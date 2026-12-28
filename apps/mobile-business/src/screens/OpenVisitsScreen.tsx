@@ -1,7 +1,7 @@
 import { memo, useCallback, useContext, useRef, type ComponentRef, type RefObject } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Locale, OpenVisits } from '../api';
-import { dateRange, dayTitle } from '../day';
+import { dateRange, dayTitle, isScheduleDate } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { OfflineError } from '../network';
@@ -28,15 +28,16 @@ export function OpenVisitsCard({
   onOpen: () => void;
 }) {
   const w = t.notifications.openVisits;
-  const days = list.days.slice(0, 3).map(({ date }) => dateRange(date, date, locale));
-  if (list.days.length > 3) days.push(`+${list.days.length - 3}`);
+  const summary = (list.days ?? []).filter((day) => isScheduleDate(day?.date));
+  const days = summary.slice(0, 3).map(({ date }) => dateRange(date, date, locale));
+  if (summary.length > 3) days.push(`+${summary.length - 3}`);
   return (
     <View testID="open-visits" style={styles.black}>
       <Text style={styles.count}>
         {fill(w.count[pluralForm(locale, list.total)], { n: String(list.total) })}
       </Text>
       {!!salonName && <Text style={styles.days}>{salonName}</Text>}
-      <Text style={styles.days}>{days.join(' · ')}</Text>
+      {days.length > 0 && <Text style={styles.days}>{days.join(' · ')}</Text>}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={w.title}
@@ -50,11 +51,20 @@ export function OpenVisitsCard({
 }
 
 /** The card could not be read or renewed; keep retry available when navigation clears the banner. */
-export function OpenVisitsFailure({ state, t }: { state: OpenVisitsState; t: Dictionary }) {
+export function OpenVisitsFailure({
+  state,
+  t,
+  incomplete,
+}: {
+  state: OpenVisitsState;
+  t: Dictionary;
+  incomplete?: boolean;
+}) {
   const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
-  if (!state.failure) return null;
-  const message =
-    state.failure instanceof OfflineError
+  if (!state.failure && (!incomplete || state.loading)) return null;
+  const message = !state.failure
+    ? t.notifications.openVisits.loadError
+    : state.failure instanceof OfflineError
       ? inlineError(t.error.network)
       : errorText(state.failure, t);
   if (!message) return null;
@@ -97,6 +107,30 @@ export function OpenVisitsScreen({
   const n = t.notifications;
   const w = n.openVisits;
   const { list, loading, more } = state;
+  // Rows arrive in salon order. The summary includes counts beyond the loaded page.
+  const counts = new Map((list?.days ?? []).map((day) => [day?.date, day?.count]));
+  const groups = new Map<
+    string,
+    { visit: OpenVisit; client: string; staff?: string; label: string }[]
+  >();
+  // Only announce the day when the same button label occurs on different days.
+  const labelDays = new Map<string, string | null>();
+  let incomplete = !!list?.total && !list.visits?.length;
+  for (const visit of list?.visits ?? []) {
+    if (!visit?.appointmentId?.trim() || !isScheduleDate(visit.date)) {
+      incomplete = true;
+      continue;
+    }
+    const client = visit.customerName?.trim() || t.day.walkIn;
+    const staff = showStaff ? visit.staffName : undefined;
+    const label = [visit.time, client, visit.serviceName, staff].filter(Boolean).join(', ');
+    const seen = labelDays.get(label);
+    labelDays.set(label, seen === undefined || seen === visit.date ? visit.date : null);
+    const row = { visit, client, staff, label };
+    const group = groups.get(visit.date);
+    if (group) group.push(row);
+    else groups.set(visit.date, [row]);
+  }
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const restored = useRef(false);
   const leaving = useRef(false);
@@ -134,7 +168,7 @@ export function OpenVisitsScreen({
       <Heading>{w.title}</Heading>
       {!!salonName && <Text style={styles.salon}>{salonName}</Text>}
       {!!list?.total && <Text style={styles.hint}>{w.hint}</Text>}
-      <OpenVisitsFailure state={state} t={t} />
+      <OpenVisitsFailure state={state} t={t} incomplete={incomplete} />
       {!list ? (
         loading && <LoadingSkeleton label={t.loading} />
       ) : list.total === 0 ? (
@@ -142,22 +176,22 @@ export function OpenVisitsScreen({
           {w.empty}
         </Text>
       ) : (
-        list.days.map(({ date, count }) => {
-          const visits = list.visits.filter((visit) => visit.date === date);
-          if (!visits.length) return null;
+        Array.from(groups, ([date, visits]) => {
+          const count = counts.get(date);
           const day = dayTitle(date, locale);
           return (
             <View key={date} style={styles.day}>
               <Text role="heading" aria-level={2} style={styles.dayTitle}>
-                {`${day.charAt(0).toLocaleUpperCase()}${day.slice(1)} · ${count}`}
+                {`${day.charAt(0).toLocaleUpperCase()}${day.slice(1)}${count != null ? ` · ${count}` : ''}`}
               </Text>
               <View role="list" style={styles.card}>
-                {visits.map((visit, i) => (
+                {visits.map(({ visit, client, staff, label }, i) => (
                   <VisitRow
                     key={visit.appointmentId}
                     visit={visit}
-                    client={visit.customerName?.trim() || t.day.walkIn}
-                    staff={showStaff ? visit.staffName : undefined}
+                    label={labelDays.get(label) === null ? `${day}, ${label}` : label}
+                    client={client}
+                    staff={staff}
                     divided={i > 0}
                     onVisit={openVisit}
                   />
@@ -174,12 +208,14 @@ export function OpenVisitsScreen({
 
 const VisitRow = memo(function VisitRow({
   visit,
+  label,
   client,
   staff,
   divided,
   onVisit,
 }: {
   visit: OpenVisit;
+  label: string;
   client: string;
   staff?: string;
   divided: boolean;
@@ -190,9 +226,7 @@ const VisitRow = memo(function VisitRow({
     <View role="listitem" style={divided && styles.divided}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={[visit.time, client, visit.serviceName, staff]
-          .filter(Boolean)
-          .join(', ')}
+        accessibilityLabel={label}
         onPress={() => onVisit(visit.appointmentId)}
         style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
       >

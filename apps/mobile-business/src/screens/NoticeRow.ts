@@ -13,6 +13,14 @@ import {
   type InboxDestination,
 } from '../notifications';
 
+function localWhen(day: string, time: string) {
+  return [day, /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : ''].filter(Boolean).join(', ');
+}
+
+function hasMoney(amount: number, currency: string) {
+  return Number.isFinite(amount) && typeof currency === 'string' && /^[a-z]{3}$/i.test(currency);
+}
+
 function describeNotice(
   notice: Notice,
   t: Dictionary,
@@ -25,7 +33,7 @@ function describeNotice(
   const kind = noticeKind(notice);
   const day = data.date && isScheduleDate(data.date) ? dayLabel(data.date, locale) : '';
   const staffName = shownStaff(notice, ownName);
-  const when = [day, data.time].filter(Boolean).join(', ');
+  const when = localWhen(day, data.time);
   const details = () =>
     [data.customerName, data.serviceName, staffName].filter(Boolean).join(' · ');
   const prepare = () =>
@@ -34,7 +42,7 @@ function describeNotice(
     return {
       title: n.kind[kind],
       when,
-      source: data.by === 'client' ? n.byClient : n.bySalon,
+      source: data.by === 'client' ? n.byClient : data.by === 'salon' ? n.bySalon : undefined,
       body: [
         data.customerName ?? t.day.walkIn,
         data.serviceName,
@@ -65,10 +73,13 @@ function describeNotice(
         title: data.staffName ? w.mine : w.morning,
         when: day,
         body: [
-          fill(w.visitsCount, { n: String(s?.visits ?? 0) }),
+          Number.isFinite(s?.visits) ? fill(w.visitsCount, { n: String(s?.visits) }) : '',
           data.staffName
             ? staffName
-            : s?.byStaff?.map((row) => [row.staffName, row.visits].join(' ')).join(', '),
+            : s?.byStaff
+                ?.filter((row) => row?.staffName && Number.isFinite(row.visits))
+                .map((row) => [row.staffName, row.visits].join(' '))
+                .join(', '),
           s?.newClients ? fill(w.newClients, { n: String(s.newClients) }) : '',
           prepare(),
         ]
@@ -80,22 +91,28 @@ function describeNotice(
     case 'statement.monthly': {
       const own = notice.type === 'statement.monthly' ? data.statement : undefined;
       const s = own ?? data.monthly;
-      const sum = s && formatPrice(own ? own.payoutGrosze : s.revenueGrosze, s.currency, locale);
+      const amount = own ? own.payoutGrosze : s?.revenueGrosze;
+      const month = s && `${s.month}-01`;
       return {
         title: notice.type === 'summary.monthly' ? w.monthly : w.statement,
-        when: s && monthTitle(`${s.month}-01`, locale),
-        body: s
-          ? [
-              fill(w.visitsCount, { n: String(s.visits) }),
-              fill(own ? w.payout : w.revenue, { sum: sum! }),
-            ].join(' · ')
-          : '',
+        when: month && isScheduleDate(month) ? monthTitle(month, locale) : undefined,
+        body: [
+          Number.isFinite(s?.visits) ? fill(w.visitsCount, { n: String(s?.visits) }) : '',
+          s && amount !== undefined && hasMoney(amount, s.currency)
+            ? fill(own ? w.payout : w.revenue, { sum: formatPrice(amount, s.currency, locale) })
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
       };
     }
     case 'shop.sync_failed':
       return {
         title: w.syncFailed,
-        body: [fill(w.failures, { n: String(data.failures ?? 2) }), data.errorCode]
+        body: [
+          Number.isFinite(data.failures) ? fill(w.failures, { n: String(data.failures) }) : '',
+          data.errorCode,
+        ]
           .filter(Boolean)
           .join(' · '),
       };
@@ -104,10 +121,12 @@ function describeNotice(
         title: w.lowStock,
         body: [
           data.productName,
-          fill(w.stockLevel, {
-            stock: String(data.stock ?? 0),
-            threshold: String(data.threshold ?? 0),
-          }),
+          Number.isFinite(data.stock) && Number.isFinite(data.threshold)
+            ? fill(w.stockLevel, {
+                stock: String(data.stock),
+                threshold: String(data.threshold),
+              })
+            : '',
         ]
           .filter(Boolean)
           .join(' · '),
@@ -116,13 +135,12 @@ function describeNotice(
     case 'shop.order_cancelled': {
       const pickup = data.order?.pickup;
       const pickupDay = pickup && isScheduleDate(pickup.date) ? dayLabel(pickup.date, locale) : '';
+      const slot = pickup && localWhen(pickupDay, pickup.time);
       return {
         title: notice.type === 'shop.order_new' ? w.orderNew : w.orderCancelled,
         body: [
           data.order?.number,
-          pickup
-            ? `${pickupLabel(t)}: ${[pickupDay, pickup.time].filter(Boolean).join(', ')}`
-            : t.shipping.title,
+          slot ? `${pickupLabel(t)}: ${slot}` : pickup === null ? t.shipping.title : '',
         ]
           .filter(Boolean)
           .join(' · '),
@@ -131,19 +149,28 @@ function describeNotice(
     case 'voucher.order_new': {
       const order = data.voucherOrder;
       const words = orderWords[locale];
+      const name = data.customerName ?? words.client;
       return {
         title: words.newOrder,
-        body: fill(words.newOrderBody, {
-          name: data.customerName ?? words.client,
-          amount: order ? voucherMoney(order.amountGrosze, order.currency, locale) : '',
-        }),
+        body:
+          order && hasMoney(order.amountGrosze, order.currency)
+            ? fill(words.newOrderBody, {
+                name,
+                amount: voucherMoney(order.amountGrosze, order.currency, locale),
+              })
+            : name,
       };
     }
     case 'appointment.awaiting_approval':
       return {
         title: w.approval,
         when,
-        body: [details(), fill(w.waiting, { hours: String(data.waitingHours ?? 0) })]
+        body: [
+          details(),
+          Number.isFinite(data.waitingHours)
+            ? fill(w.waiting, { hours: String(data.waitingHours) })
+            : '',
+        ]
           .filter(Boolean)
           .join(' · '),
       };

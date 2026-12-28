@@ -36,6 +36,10 @@ export function shippingSwitchState(confirmed: boolean, draft: boolean | null, f
   };
 }
 
+function hasVersion(location: Location) {
+  return Number.isSafeInteger(location?.version) && location.version > 0;
+}
+
 function amountText(amount: number | null | undefined, saved?: string) {
   if (amount == null) return '';
   if (saved !== undefined && shippingAmount(saved) === amount) return saved;
@@ -131,6 +135,9 @@ export function ShippingSettingsCard({
       if (uncertain.current) {
         base = await api.location(salon.orgId, salon.locationId, signal);
         if (signal.aborted) return;
+        if (!hasVersion(base) || !Array.isArray(base.shopFulfillment)) {
+          throw new ApiError(200, 'Incomplete location response');
+        }
         uncertain.current = false;
         confirmed = matchesSettings(base, changes);
         if (!confirmed && base.version !== location.version) {
@@ -144,6 +151,7 @@ export function ShippingSettingsCard({
         ? base
         : await api.updateLocation(salon.orgId, salon.locationId, base.version, changes);
       if (signal.aborted) return;
+      if (!hasVersion(updated)) throw new ApiError(200, 'Missing location version');
       setDraft(null);
       if (enabled) {
         setSavedAmounts({ price, threshold });
@@ -162,7 +170,11 @@ export function ShippingSettingsCard({
     } catch (cause) {
       if (signal.aborted) return;
       setDraft(enabled);
-      uncertain.current = cause instanceof OfflineError || cause instanceof TypeError;
+      // A failed verification read cannot resolve an earlier uncertain write.
+      uncertain.current ||=
+        cause instanceof OfflineError ||
+        cause instanceof TypeError ||
+        (cause instanceof ApiError && cause.status >= 200 && cause.status < 300);
       setExpanded(true);
       setErrors(shippingSaveErrors(cause, enabled, t));
       if (cause instanceof ApiError && cause.status === 409) onRefresh();
