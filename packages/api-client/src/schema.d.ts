@@ -23306,6 +23306,8 @@ export interface operations {
                         productsGrosze?: number;
                     };
                     date: string;
+                    /** @description Last seen close.closedAt, or null if open. A mismatch returns 409 VERSION_CONFLICT. Omit for an unconditional count. */
+                    expectedClosedAt?: string | null;
                     countedCashGrosze: number;
                     note?: string | null;
                     nonCashChecked?: boolean;
