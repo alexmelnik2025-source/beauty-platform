@@ -117,6 +117,25 @@ type CatalogResult = { data: PublicSalonDirectory } | { error: unknown };
 
 type CatalogRequest = { current: AbortController | null; page?: number };
 
+export function validateCatalogPage(data: PublicSalonDirectory) {
+  // Reject incomplete pages before merging rows or replacing the current filters.
+  if (
+    !Array.isArray(data?.items) ||
+    data.items.some(
+      (salon) =>
+        !salon?.slug || !Array.isArray(salon.languages) || !Array.isArray(salon.todayHours),
+    ) ||
+    !data.languageCounts ||
+    !data.specialtyCounts ||
+    !Number.isInteger(data.total) ||
+    !Number.isInteger(data.page) ||
+    !Number.isInteger(data.pageCount)
+  ) {
+    throw new TypeError('Incomplete salon directory page');
+  }
+  return data;
+}
+
 export async function readCatalogPage(
   request: CatalogRequest,
   read: (signal: AbortSignal) => Promise<PublicSalonDirectory>,
@@ -238,17 +257,19 @@ export function CatalogScreen(props: {
       await readCatalogPage(
         request,
         (signal) =>
-          api.directory(
-            {
-              page: nextPage,
-              pageSize: MAP_PAGE,
-              language: languages,
-              specialty: specialty ?? undefined,
-              ...catalogSearch(search, openNow, near),
-              bestRated,
-            },
-            { locale, signal, refresh },
-          ),
+          api
+            .directory(
+              {
+                page: nextPage,
+                pageSize: MAP_PAGE,
+                language: languages,
+                specialty: specialty ?? undefined,
+                ...catalogSearch(search, openNow, near),
+                bestRated,
+              },
+              { locale, signal, refresh },
+            )
+            .then(validateCatalogPage),
         (result) => {
           pending.current = null;
           setBusy(false);
