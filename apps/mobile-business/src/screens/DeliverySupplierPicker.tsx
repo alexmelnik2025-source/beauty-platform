@@ -15,7 +15,10 @@ import { Button, colors, Pressable } from '../ui';
 
 export function supplierOptions(suppliers: string[], all: string, query: string) {
   return matching(
-    ['', ...suppliers].map((value) => ({ value, label: value || all })),
+    ['', ...new Set(suppliers.filter((name) => name?.trim()))].map((value) => ({
+      value,
+      label: value || all,
+    })),
     query,
   );
 }

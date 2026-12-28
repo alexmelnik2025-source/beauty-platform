@@ -60,9 +60,19 @@ export function ShopStockPanel({
     (price) => formatPrice(price, salon.currency, locale),
     async (change) => {
       try {
-        return await withNetworkTimeout(
+        const stock = await withNetworkTimeout(
           api.shopStock(salon.orgId, salon.locationId, productId, change),
         );
+        // A missing lot list is not an empty one. Retry with a read, even after a write.
+        if (
+          typeof stock?.version !== 'string' ||
+          !stock.version.trim() ||
+          !Array.isArray(stock.lots) ||
+          stock.lots.some((lot) => !lot?.id)
+        ) {
+          throw new Error('Incomplete stock response');
+        }
+        return stock;
       } finally {
         if (change?.action === 'promotion') {
           invalidateSaleStock(salon, false);
