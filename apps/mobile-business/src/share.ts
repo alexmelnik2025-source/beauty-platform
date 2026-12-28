@@ -1,4 +1,5 @@
 import type { Location } from './api';
+import { fitsQr } from './qr';
 
 /**
  * "Link do rezerwacji" in the business app (task 152): the owner or a manager sends the salon's
@@ -56,19 +57,43 @@ export function embedCode(
   return `<script src="${base}/embed.js" data-salon="${location.slug}" data-lang="${location.defaultLocale}" async></script>`;
 }
 
+// Lone surrogates from JSON make encodeURIComponent throw during render.
+function usableId(value: string | null | undefined): value is string {
+  return typeof value === 'string' && !!value.trim() && !/[\uD800-\uDFFF]/u.test(value);
+}
+
+function validWebLink(url: string): boolean {
+  // URL alone repairs missing slashes, backslashes and embedded line breaks.
+  if (!/^https?:\/\/[^/]/i.test(url) || /[\\\s]/.test(url)) return false;
+  try {
+    new URL(url);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** A location without a public slug has no booking page or QR destination yet. */
 export function bookingLinks(
   webUrl: string,
   location: Pick<Location, 'defaultLocale'> & { slug?: string | null },
 ) {
-  const slug = location.slug?.trim();
-  if (!slug) return null;
+  if (!usableId(location.slug) || !validWebLink(webUrl) || /[?#]/.test(webUrl)) return null;
+  const slug = location.slug.trim();
+  if (slug === '.' || slug === '..') return null;
   const salon = { defaultLocale: location.defaultLocale, slug };
+  const qr = qrLink(webUrl, salon);
+  if (!fitsQr(qr)) return null;
   return {
     booking: bookingLink(webUrl, salon),
     short: shortLink(webUrl, salon),
-    qr: qrLink(webUrl, salon),
-    staffQr: (staffId: string) => staffQrLink(webUrl, salon, staffId),
+    qr,
+    staffQr: (staffId: string) => {
+      // Both specialist views hide the QR and sharing actions for an empty link.
+      if (!usableId(staffId)) return '';
+      const link = staffQrLink(webUrl, salon, staffId);
+      return fitsQr(link) ? link : '';
+    },
     embed: embedCode(webUrl, salon),
   };
 }
@@ -98,13 +123,7 @@ function shareCancelled(error: unknown): boolean {
 
 /** Shares with what the platform has: share sheet → browser menu → copying the link. */
 export async function shareLink(content: ShareMessage, tools: ShareTools): Promise<ShareResult> {
-  // URL alone repairs "https:/pl/b/..." by turning the language into the host.
-  if (!/^https?:\/\/[^/\\\s]/i.test(content.url)) return 'failed';
-  try {
-    new URL(content.url);
-  } catch {
-    return 'failed';
-  }
+  if (!validWebLink(content.url)) return 'failed';
   if (tools.native) {
     try {
       const result = await tools.native(content);

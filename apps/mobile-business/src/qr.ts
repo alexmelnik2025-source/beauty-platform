@@ -87,10 +87,17 @@ function bit(value: number, i: number): boolean {
 // Keep only the last link so repeated screen renders reuse its matrix.
 let lastQr: { text: string; code: QrCode } | undefined;
 
+// Version 40-M in byte mode. Check the complete URL, including escaped parameters.
+const MAX_QR_BYTES = 2331;
+
+export function fitsQr(text: string): boolean {
+  return text.length <= MAX_QR_BYTES && utf8(text).length <= MAX_QR_BYTES;
+}
+
 export function encodeQr(text: string): QrCode {
   if (lastQr?.text === text) return lastQr.code;
   // UTF-8 uses at least one byte per UTF-16 code unit. Version 40-M fits 2331 bytes.
-  if (text.length > 2331) throw new RangeError('Text too long for a QR code');
+  if (text.length > MAX_QR_BYTES) throw new RangeError('Text too long for a QR code');
   const bytes = utf8(text);
   let ver = 1;
   for (; ; ver++) {
