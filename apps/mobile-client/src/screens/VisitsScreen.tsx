@@ -808,6 +808,13 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                       t={t}
                       locale={locale}
                       onResult={(result) => {
+                        // The booking already succeeded even if refreshing visits fails.
+                        if (result === 'confirm') {
+                          setData(
+                            (current) =>
+                              current && withoutEntry(current, { tab: 'upcoming', id: entry.id }),
+                          );
+                        }
                         setOutcomes((old) => ({
                           ...old,
                           [entry.id]: { expiresAt: entry.offer!.expiresAt, result },
