@@ -124,12 +124,15 @@ export async function resizePhoto(req: Request, side: number, square = false) {
       .resize(side, side, { fit: square ? 'cover' : 'inside', withoutEnlargement: !square });
     if (square) image.webp({ quality: 82 });
     const { data, info } = await image.toBuffer({ resolveWithObject: true });
+    // Resizing can increase the encoded size, e.g. when a grayscale PNG becomes RGB.
+    if (data.length > MAX_PHOTO_BYTES) throw tooLarge(MAX_PHOTO_BYTES);
     return {
       data: new Uint8Array(data),
       sizeBytes: data.length,
       contentType: `image/${info.format}`,
     };
-  } catch {
+  } catch (error) {
+    if (error instanceof AppException) throw error;
     throw unsupported();
   }
 }
