@@ -34,10 +34,11 @@ export function matchesProductSearch(
 ): boolean {
   const text = search.trim().toLocaleLowerCase();
   if (text === '') return true;
-  if (product.name.toLocaleLowerCase().includes(text)) return true;
-  const code = text.replace(/\s+/g, '').toUpperCase();
-  if (!product.barcode || code.length > 32) return false;
-  if (product.barcode.includes(code)) return true;
+  if (typeof product.name === 'string' && product.name.toLocaleLowerCase().includes(text))
+    return true;
+  const code = search.replace(/\s+/g, '').toUpperCase();
+  if (typeof product.barcode !== 'string' || !product.barcode) return false;
+  if (code.length <= 32 && product.barcode.includes(code)) return true;
   // A grouped numeric search can find a plain barcode. Keep custom SKU hyphens literal.
   return (
     /^\d+$/.test(product.barcode) &&
