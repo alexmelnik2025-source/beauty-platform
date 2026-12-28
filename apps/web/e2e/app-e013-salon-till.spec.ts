@@ -82,6 +82,8 @@ test('retry yesterday’s withdrawal after a restart, then change the amount', a
     keys.push(route.request().headers()['idempotency-key']!);
     // Restart while the first POST is still in flight, before the app can handle any response.
     if (keys.length === 1) return;
+    if (keys.length === 3)
+      return route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMITED' } } });
     return route.fulfill({ status: 503, json: {} });
   });
   const till = await yesterday(page);
@@ -109,6 +111,10 @@ test('retry yesterday’s withdrawal after a restart, then change the amount', a
   await expect.poll(() => keys.length).toBe(3);
   expect(keys[2]).toBeTruthy();
   expect(keys[2]).not.toBe(keys[0]);
+  await expect(form.getByRole('alert')).toBeVisible();
+  await save.click();
+  await expect.poll(() => keys.length).toBe(4);
+  expect(keys[3]).toBe(keys[2]);
 });
 test('a colleague closed yesterday’s till while the count was open', async ({ page }) => {
   const till = await yesterday(page);
@@ -118,6 +124,7 @@ test('a colleague closed yesterday’s till while the count was open', async ({ 
   const closedAt = '2026-11-25T23:00:00.000Z';
   await page.route('**/reports/till-close?*', async (route) => {
     const date = new URL(route.request().url()).searchParams.get('date');
+    if (date !== '2026-11-25') return route.fallback();
     return route.fulfill({
       json: {
         date,
@@ -139,6 +146,10 @@ test('a colleague closed yesterday’s till while the count was open', async ({ 
       },
     });
   });
+  // A restored count must use its original version even if the latest report has changed.
+  await page.reload();
+  await yesterday(page);
+  await expect(amount).toHaveValue('23,50');
   const bodies: unknown[] = [];
   await page.route('**/reports/till-close', (route) => {
     bodies.push(route.request().postDataJSON());

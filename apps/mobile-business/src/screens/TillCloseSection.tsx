@@ -394,7 +394,6 @@ function TillMovements(props: PartProps & { reload: () => void }) {
     if (!ready || parsed === null) return;
     setError('');
     const movement = { kind, amountGrosze: parsed, note: note.trim() };
-    let posting = false;
     try {
       await write(
         async () => {
@@ -412,7 +411,6 @@ function TillMovements(props: PartProps & { reload: () => void }) {
           const requestKey = key && (!pending || retry) ? key : movementKey();
           setKey(requestKey);
           setPending({ ...movement, ids: before.movements.map((row) => row.id) });
-          posting = true;
           return api.addTillMovement(
             salon.orgId,
             salon.locationId,
@@ -426,16 +424,8 @@ function TillMovements(props: PartProps & { reload: () => void }) {
         },
       );
     } catch (e) {
-      if (
-        posting &&
-        e instanceof ApiError &&
-        e.status >= 400 &&
-        e.status < 500 &&
-        e.status !== 408
-      ) {
-        setPending(null);
-        setKey(movementKey());
-      }
+      // A rejected retry (e.g. 429) says nothing about an earlier interrupted POST.
+      // Keep the key until the user changes the movement or starts a new one.
       setError(errorText(e, t) || t.error.network);
     }
   };
