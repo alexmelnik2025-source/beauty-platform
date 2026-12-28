@@ -235,12 +235,24 @@ export function CalendarHeader(props: {
               <View key={w} style={s.week}>
                 {Array.from({ length: 7 }, (_, i) => {
                   const day = addDays(weekStart(month), 7 * w + i);
+                  const label =
+                    day.slice(0, 4) === month.slice(0, 4)
+                      ? dayTitle(day, locale)
+                      : format(day, {
+                          weekday: 'long',
+                          day: 'numeric',
+                          month: 'long',
+                          year: 'numeric',
+                        });
                   return (
                     <Pressable
                       key={day}
                       testID={'pick-' + day}
                       accessibilityRole="button"
-                      accessibilityLabel={dayTitle(day, locale)}
+                      accessibilityLabel={
+                        day === today && Platform.OS !== 'web' ? t.day.today + ' · ' + label : label
+                      }
+                      aria-current={day === today && Platform.OS === 'web' ? 'date' : undefined}
                       accessibilityState={{ selected: day === date }}
                       aria-pressed={day === date}
                       onPress={() => select(day)}
