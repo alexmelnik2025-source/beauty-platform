@@ -26,9 +26,11 @@ export function referralDraft(
   return {
     enabled: settings.enabled,
     percent: percent ? settings.friendPercent : 'other',
-    percentText: percent ? '' : String(settings.friendPercent),
+    percentText:
+      percent || !Number.isFinite(settings.friendPercent) ? '' : String(settings.friendPercent),
     reward: reward ? settings.rewardGrosze : 'other',
-    rewardText: reward ? '' : tipInput(settings.rewardGrosze),
+    rewardText:
+      reward || !Number.isFinite(settings.rewardGrosze) ? '' : tipInput(settings.rewardGrosze),
   };
 }
 
@@ -42,14 +44,20 @@ export function referralTerms(
   | { problem: ReferralProblem } {
   const typed = draft.percentText.trim();
   const friendPercent = draft.percent === 'other' ? Number(typed) : draft.percent;
-  if (draft.percent === 'other' && (!/^\d{1,3}$/.test(typed) || !friendPercent))
+  if (draft.percent === 'other' && !/^\d{1,3}$/.test(typed)) return { problem: 'badPercent' };
+  if (!Number.isInteger(friendPercent) || friendPercent < 1 || friendPercent > 100)
     return { problem: 'badPercent' };
-  if (friendPercent > 100) return { problem: 'badPercent' };
   const rewardGrosze = draft.reward === 'other' ? parseTip(draft.rewardText) : draft.reward;
-  if (!rewardGrosze) return { problem: 'badReward' };
+  if (
+    rewardGrosze === null ||
+    !Number.isInteger(rewardGrosze) ||
+    rewardGrosze < 1 ||
+    rewardGrosze > 10_000_000
+  )
+    return { problem: 'badReward' };
   return { terms: { enabled: draft.enabled, friendPercent, rewardGrosze } };
 }
 
 /** "20 zł" on a chip and in the counter. */
 export const referralMoney = (grosze: number, currency: string, locale: Locale) =>
-  promoMoney(grosze, currency, locale);
+  Number.isFinite(grosze) ? promoMoney(grosze, currency, locale) : '—';
