@@ -58,14 +58,14 @@ export const pickupWords = {
 
 export function pickupMessage(order: ShippingOrder, locale: Locale) {
   const { pickupAt, pickupTimezone: timeZone } = order;
-  if (!pickupAt || !timeZone) return '';
-  return fill(pickupWords[locale].confirmation, {
-    day: formatInstant(pickupAt, locale, { timeZone, day: 'numeric', month: 'long' }),
-    time: formatInstant(pickupAt, locale, {
-      timeZone,
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    }),
+  if (!pickupAt || typeof timeZone !== 'string' || !timeZone) return '';
+  const day = formatInstant(pickupAt, locale, { timeZone, day: 'numeric', month: 'long' });
+  const time = formatInstant(pickupAt, locale, {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
   });
+  if (day === '—' || time === '—') return '';
+  return fill(pickupWords[locale].confirmation, { day, time });
 }
