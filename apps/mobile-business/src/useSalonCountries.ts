@@ -5,6 +5,22 @@ export const SalonCurrencyContext = createContext<
   ((locationId: string, currency: string) => void) | null
 >(null);
 
+// Dropping a broken row could make the form auto-select the only remaining country.
+function checkedCountries(rows: LocationCountry[]): LocationCountry[] | 'failed' {
+  if (!Array.isArray(rows)) return 'failed';
+  const countries = new Map<string, LocationCountry>();
+  const fields = ['country', 'name', 'timezone', 'currency', 'postalCodePattern'] as const;
+  for (const row of rows) {
+    if (fields.some((key) => typeof row?.[key] !== 'string' || !row[key].trim())) return 'failed';
+    const prior = countries.get(row.country);
+    if (prior && fields.some((key) => prior[key] !== row[key])) return 'failed';
+    // Compile here so a malformed pattern reaches the existing load error handler.
+    new RegExp(row.postalCodePattern);
+    countries.set(row.country, row);
+  }
+  return [...countries.values()];
+}
+
 export function useSalonCountries(api: BusinessApi, locale: Locale, enabled = true) {
   const [rows, setRows] = useState<LocationCountry[] | null | 'failed'>(null);
   const [attempt, setAttempt] = useState(0);
@@ -16,7 +32,7 @@ export function useSalonCountries(api: BusinessApi, locale: Locale, enabled = tr
     api
       .locationCountries()
       .then((data) => {
-        if (generation.current === request) setRows(data);
+        if (generation.current === request) setRows(checkedCountries(data));
       })
       .catch(() => {
         if (generation.current === request) setRows('failed');
