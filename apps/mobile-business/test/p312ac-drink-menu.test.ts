@@ -6,6 +6,7 @@ import { DrinkMenuEditor } from '../src/screens/DrinkMenuEditor';
 import { SalonDraft } from '../src/screens/SalonDraft';
 
 type ButtonProps = { label: string; a11yLabel?: string; onPress(): void };
+const platform = vi.hoisted(() => ({ OS: 'android', select: () => undefined }));
 const buttons = new Map<string, ButtonProps>();
 const inputs = new Map<string, (name: string) => void>();
 vi.mock('expo-image-picker', () => ({}));
@@ -13,7 +14,7 @@ vi.mock('../src/FormScrollView', () => ({
   FormGroup: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('react-native', () => ({
-  Platform: { OS: 'android', select: () => undefined },
+  Platform: platform,
   useWindowDimensions: () => ({ width: 320, fontScale: 2 }),
   View: ({ children }: { children: ReactNode }) => children,
   Text: () => null,
@@ -41,6 +42,7 @@ const api = new BusinessApi('', { get: vi.fn(), set: vi.fn() });
 const t = DICTIONARIES.ru;
 const s = t.salon;
 beforeEach(() => {
+  platform.OS = 'android';
   buttons.clear();
   inputs.clear();
   vi.stubGlobal('window', { HTMLIFrameElement: class {} });
@@ -113,4 +115,13 @@ it('does not restore a removed drink on a queued move', () => {
   press(s.photoRemoveYes);
   press(fill(t.services.up, { name: 'Water' }));
   expect(names()).toEqual(['Tea']);
+});
+
+it('keeps the web replacement button name stable after a format error', () => {
+  platform.OS = 'web';
+  draft.change('drinkMenu', [
+    { key: 'tea', name: 'Tea', photoUrl: null, photo: { uri: 'file://tea' } },
+  ]);
+  show(t, { tea: s.drinkPhotoFormat });
+  expect(buttons.has(s.changeDrinkPhoto + ' · Tea')).toBe(true);
 });

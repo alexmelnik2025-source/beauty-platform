@@ -89,7 +89,10 @@ export function DrinkMenuEditor({
         const accessError = pickerError === row.key && s.photoNoAccess;
         const formatError = error === s.drinkPhotoFormat;
         const photoIssue = accessError || (formatError && error);
-        const photoHint = photoIssue || (photoOffline && t.error.network);
+        const photoHint =
+          accessError ||
+          (photoOffline && t.error.network) ||
+          (Platform.OS !== 'web' && formatError && error);
         const issue =
           validate && !row.name.trim() ? s.drinkNameError : !photoOffline && !formatError && error;
         return (
