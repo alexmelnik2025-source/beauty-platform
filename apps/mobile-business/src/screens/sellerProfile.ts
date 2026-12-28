@@ -16,11 +16,28 @@ export const fields = [
 ] as const;
 export type Field = (typeof fields)[number];
 
+const sellerTypes: readonly SubmitSellerProfile['sellerType'][] = [
+  'salon',
+  'barbershop',
+  'independent',
+  'online_store',
+  'distributor',
+  'manufacturer',
+  'brand_store',
+];
+
+function selectableType(value: string) {
+  return sellerTypes.find((type) => type === value);
+}
+
 export function sellerFields(profile: SellerProfile['profile']) {
-  return Object.fromEntries(fields.map((key) => [key, profile?.[key] ?? ''])) as Record<
-    Field,
-    string
-  >;
+  return Object.fromEntries(
+    fields.map((key) => {
+      const value = profile?.[key];
+      if (typeof value !== 'string') return [key, ''];
+      return [key, key === 'sellerType' ? (selectableType(value) ?? '') : value];
+    }),
+  ) as Record<Field, string>;
 }
 
 export function sellerSubmission(
@@ -28,11 +45,11 @@ export function sellerSubmission(
   values: Record<Field, string>,
   accepted: boolean,
 ): SubmitSellerProfile | null {
-  const sellerType = values.sellerType;
+  const sellerType = selectableType(values.sellerType);
   if (!accepted || !sellerType || data.seller.status === 'blocked') return null;
   return {
     ...values,
-    sellerType: sellerType as SubmitSellerProfile['sellerType'],
+    sellerType,
     vatId: values.vatId.trim() || null,
     version: data.seller.version,
     agreementVersion: data.agreementVersion,
