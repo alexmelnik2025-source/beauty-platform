@@ -3,6 +3,8 @@ import { MAX_PHOTO_BYTES } from '../scheduling/photos.service';
 import { fetchProductImage } from './integrations/product-photos';
 import { plainText } from './integrations/seller-products';
 
+const graphemes = new Intl.Segmenter();
+const descriptionLimit = 600;
 const promotion =
   /^(?:💡|🎁)|darmow[ąa] dostaw[ąaę]|wybierz 100 ml|\+\s*30 zł|dodaj ją do koszyka/iu;
 
@@ -32,10 +34,14 @@ export function catalogDescription(html: string): string | null {
     .join(' ')
     .replace(/ +([.,!?])/g, '$1');
   if (!clean) return null;
-  if (clean.length <= 600) return clean;
-  const start = clean.slice(0, 600);
+  if (clean.length <= descriptionLimit) return clean;
+  const start = clean.slice(0, descriptionLimit);
   const end = start.match(/^.*[.!?…](?=\s|$)/u)?.[0];
-  return end ?? start.replace(/\s+\S*$/, '').trimEnd() + '…';
+  if (end) return end;
+  const space = start.lastIndexOf(' ');
+  // Without a word break, reserve one unit for the ellipsis and keep emoji intact.
+  const cut = space >= 0 ? space : graphemes.segment(clean).containing(descriptionLimit - 1)!.index;
+  return clean.slice(0, cut) + '…';
 }
 
 export async function downloadDescription(handle: string) {
