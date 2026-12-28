@@ -32,6 +32,7 @@ import {
   View,
 } from 'react-native';
 import {
+  ApiError,
   bookingUrl,
   type ClientApi,
   type DirectorySalon,
@@ -191,14 +192,23 @@ export function SalonScreen(props: {
       })
       .catch(() => undefined);
 
-    void Promise.all([api.salon(slug, options), catalogLanguagesStore.get()])
+    void withNetworkTimeout(Promise.all([api.salon(slug, options), catalogLanguagesStore.get()]))
       .then(([loaded, chosen]) => {
         if (signal.aborted) return;
+        if (
+          !Array.isArray(loaded.services) ||
+          !Array.isArray(loaded.staff) ||
+          !Array.isArray(loaded.categories) ||
+          !Array.isArray(loaded.languages)
+        )
+          throw new ApiError(502, 'Incomplete salon response');
         setSalon({ ...loaded, staff: speakersFirst(loaded.staff, chosen) });
         viewedRef.current?.({ slug: loaded.slug, name: loaded.name });
       })
       .catch((e: unknown) => {
-        if (!signal.aborted) setError(errorText(e, tRef.current));
+        if (signal.aborted) return;
+        controller.abort();
+        setError(errorText(e, tRef.current));
       });
     return () => controller.abort();
   }, [api, props.slug, locale, attempt]);
@@ -879,7 +889,10 @@ export function SalonGallery({
   const window = useWindowDimensions();
   const [width, setWidth] = useState(window.width);
   const [index, setIndex] = useState(0);
-  if (!salon.photos?.length) return null;
+  const photos = Array.isArray(salon.photos)
+    ? salon.photos.filter((photo) => photo?.id && typeof photo.url === 'string' && photo.url.trim())
+    : [];
+  if (!photos.length) return null;
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <ScrollView
@@ -892,18 +905,18 @@ export function SalonGallery({
             Math.max(
               0,
               Math.min(
-                salon.photos.length - 1,
+                photos.length - 1,
                 Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width)),
               ),
             ),
           )
         }
       >
-        {salon.photos.map((p, index) => (
+        {photos.map((p, index) => (
           <PhotoThumbnail
             key={p.id}
             url={p.url}
-            label={index === 0 ? salon.name : `${salon.name}, ${index + 1}/${salon.photos.length}`}
+            label={index === 0 ? salon.name : `${salon.name}, ${index + 1}/${photos.length}`}
             unavailable={unavailable}
             width={width}
             size="salon"
@@ -911,7 +924,7 @@ export function SalonGallery({
         ))}
       </ScrollView>
       <Text pointerEvents="none" style={styles.counter}>
-        {index + 1}/{salon.photos.length}
+        {index + 1}/{photos.length}
       </Text>
     </View>
   );
