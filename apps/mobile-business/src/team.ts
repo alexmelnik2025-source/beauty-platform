@@ -60,16 +60,21 @@ export function teamOf(
       return invitation ? { staff: s, state: 'invited', invitation } : { staff: s, state: 'none' };
     });
   const linkedUsers = new Set(staff.map((s) => s.userId).filter(Boolean));
-  const tiedInvitations = new Set(staff.map((s) => s.id));
+  // Only hide invitations already displayed on a specialist row.
+  const shownInvitations = new Set(
+    specialists.flatMap((row) => (row.state === 'invited' ? [row.invitation.id] : [])),
+  );
   const roleOrder = { owner: 0, manager: 1, staff: 2 } as const;
   return {
     specialists,
     managers: salonMembers
       .filter((m) => !linkedUsers.has(m.user.id))
       .sort(
-        (a, b) => roleOrder[a.role] - roleOrder[b.role] || a.user.name.localeCompare(b.user.name),
+        (a, b) =>
+          roleOrder[a.role] - roleOrder[b.role] ||
+          (a.user.name ?? '').localeCompare(b.user.name ?? ''),
       ),
-    invitations: waiting.filter((i) => !(i.staffMemberId && tiedInvitations.has(i.staffMemberId))),
+    invitations: waiting.filter((i) => !shownInvitations.has(i.id)),
   };
 }
 
