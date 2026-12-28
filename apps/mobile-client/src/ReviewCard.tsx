@@ -13,13 +13,13 @@ import { Button, colors, FieldInput } from './ui';
 const visitReviews = recentReads<VisitReview>();
 const saving = new WeakMap<ClientApi, Map<string, Promise<VisitReview>>>();
 
-function checkedReview(result: VisitReview, operation: 'read' | 'write'): VisitReview {
+function checkedReview(result: VisitReview, previous: VisitReview['review'] = null): VisitReview {
   const review = result?.review;
-  // Only an explicit null on read means that there is no previous review.
+  // The response permits null, but editing must never erase an existing review.
   if (
     typeof result?.canReview !== 'boolean' ||
     (review === null
-      ? operation === 'write'
+      ? previous !== null
       : !review ||
         !Number.isInteger(review.rating) ||
         review.rating < 1 ||
@@ -68,7 +68,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
     const pending = saving.get(api)?.get(visitId);
     const read = () =>
       visitReviews.read(api, visitId, async () => {
-        const res = checkedReview(await withNetworkTimeout(api.visitReview(visitId)), 'read');
+        const res = checkedReview(await withNetworkTimeout(api.visitReview(visitId)));
         // Published reviews may receive a salon reply before the next visit to this screen.
         if (res.review) visitReviews.clear(api, visitId);
         return res;
@@ -129,7 +129,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
     saving.set(api, writes);
     visitReviews.clear(api, visitId);
     const write = withNetworkTimeout(api.writeReview(visitId, rating, text.trim(), onlySalon)).then(
-      (result) => checkedReview(result, 'write'),
+      (result) => checkedReview(result, state?.review),
     );
     writes.set(visitId, write);
     try {

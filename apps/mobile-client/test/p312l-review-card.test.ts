@@ -20,14 +20,22 @@ const saved: VisitReview = {
   },
 };
 const buttons = new Map<string, () => void>();
+let chooseStar: (() => void) | undefined;
+let thanks = false;
 let retry: (() => void) | undefined;
 let input: { value: string; onChangeText(value: string): void };
 vi.mock('react-native', () => ({
   Platform: { OS: 'web' },
   StyleSheet: { create: (styles: unknown) => styles },
   View: ({ children }: { children: ReactNode }) => children,
-  Text: () => null,
-  Pressable: () => null,
+  Text: ({ children }: { children: ReactNode }) => {
+    if (children === t.review.thanks) thanks = true;
+    return null;
+  },
+  Pressable: ({ role, onPress }: { role?: string; onPress: () => void }) => {
+    if (role === 'radio') chooseStar = onPress;
+    return null;
+  },
 }));
 vi.mock('../src/ui', () => ({
   colors: {},
@@ -52,6 +60,8 @@ let root: Root;
 let api: ClientApi;
 beforeEach(() => {
   buttons.clear();
+  chooseStar = undefined;
+  thanks = false;
   retry = undefined;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('window', {});
@@ -125,4 +135,15 @@ it('keeps the private draft for retry when a save returns no review', async () =
   await act(async () => retry!());
   expect(write.mock.calls).toEqual(Array(2).fill(['v', 4, 'Updated', true]));
   expect(buttons.has(t.review.change)).toBe(true);
+});
+
+it('acknowledges a successful first submission with an explicit null review', async () => {
+  const empty = { canReview: true, reviewUntil: null, review: null };
+  vi.spyOn(api, 'visitReview').mockResolvedValue(empty);
+  vi.spyOn(api, 'writeReview').mockResolvedValue(empty);
+  await openCard();
+  await act(async () => chooseStar!());
+  await act(async () => buttons.get(t.review.send)!());
+  expect(thanks).toBe(true);
+  expect(retry).toBeUndefined();
 });
