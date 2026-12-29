@@ -25,9 +25,11 @@ export function ClientTabPager({
       pending = false;
       setReduced(value);
     });
-    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
-      if (pending) setReduced(value);
-    });
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => true)
+      .then((value) => {
+        if (pending) setReduced(value);
+      });
     return () => {
       pending = false;
       sub?.remove();
@@ -39,7 +41,10 @@ export function ClientTabPager({
       index={tabs.indexOf(selected)}
       enabled={swipeEnabled}
       reduced={reduced}
-      onSelect={(index) => onSelect(tabs[index]!)}
+      onSelect={(index) => {
+        const tab = tabs[index];
+        if (tab !== undefined) onSelect(tab);
+      }}
     >
       {tabs.map((tab) => (
         <View

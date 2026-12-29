@@ -132,6 +132,7 @@ export function formatInstant(
 
 /** "10 listopada 15:30" — a moment (ISO) shown in the salon's time zone, not the phone's. */
 export function formatMoment(iso: string, timeZone: string, locale: Locale): string {
+  if (!timeZone) return '—';
   return formatInstant(iso, locale, {
     timeZone,
     day: 'numeric',
@@ -299,12 +300,18 @@ export function visitSummaryLines(
   if (summary.salons > 1) parts.push(fill(texts.summarySalons, { n: String(summary.salons) }));
   if (summary.firstVisitAt) {
     const date = formatDate(summary.firstVisitAt, timeZone, locale);
-    parts.push(fill(texts.summarySince, { date }));
+    if (date !== '—') parts.push(fill(texts.summarySince, { date }));
   }
-  const spent = summary.spent.map((s) => formatPrice(s.amountGrosze, s.currency, locale));
+  // Never present a partial sum as the total across all currencies.
+  const spent = Array.isArray(summary.spent)
+    ? summary.spent.map((s) => formatPrice(s?.amountGrosze, s?.currency, locale))
+    : [];
   return {
     visits: parts.join(' · '),
-    spent: spent.length ? fill(texts.summarySpent, { amount: spent.join(' + ') }) : null,
+    spent:
+      spent.length && !spent.includes('—')
+        ? fill(texts.summarySpent, { amount: spent.join(' + ') })
+        : null,
   };
 }
 

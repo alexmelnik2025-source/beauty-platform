@@ -115,7 +115,7 @@ export class PublicShopController {
   @ApiZodResponse(publicShopListSchema)
   list(
     @Req() req: AppRequest,
-    @Query(new ZodValidationPipe(publicShopQuerySchema.extend(countryQuery.shape)))
+    @Query(new ZodValidationPipe(publicShopQuerySchema.safeExtend(countryQuery.shape)))
     query: PublicShopQuery & CountryQuery,
   ): Promise<PublicShopListResponse> {
     this.limiter.hit(`public:shop:ip:${req.ip}`, 120, 60_000);

@@ -16,7 +16,8 @@ export function StaffDragHandle({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const start = useRef({ x: 0, y: 0 });
   const dragging = useRef(false);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // A list refresh can remove the handle while the parent still has scrolling disabled.
+  useEffect(() => () => finish(true), []);
   function movedBeyondTap({ nativeEvent }: GestureResponderEvent) {
     return (
       Math.abs(nativeEvent.pageY - start.current.y) > 8 ||

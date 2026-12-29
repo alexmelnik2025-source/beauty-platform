@@ -183,13 +183,17 @@ export interface VoucherPaymentAttempt {
   priorUseIds: ReadonlySet<string>;
 }
 
+function isNewId(id: string, prior: ReadonlySet<string>): boolean {
+  return typeof id === 'string' && id.trim().length > 0 && !prior.has(id);
+}
+
 const isAttempt = (
   payment: VisitVoucherPayments['payments'][number],
   attempt: VoucherPaymentAttempt,
 ) =>
   payment.voucherId === attempt.voucherId &&
   payment.amountGrosze === attempt.amountGrosze &&
-  !attempt.priorUseIds.has(payment.id);
+  isNewId(payment.id, attempt.priorUseIds);
 
 /** After a lost redemption response, check the visit ledger before accepting another payment. */
 export function hasNewVoucherPayment(
@@ -258,7 +262,7 @@ export function hasCounterPayment(uses: GiftVoucherDetails['uses'], attempt: Cou
   const prior = new Set(attempt.priorIds);
   return uses.some(
     (use) =>
-      !prior.has(use.id) &&
+      isNewId(use.id, prior) &&
       !use.undoneDate &&
       !use.appointmentId &&
       use.amountGrosze === attempt.amountGrosze,
@@ -291,16 +295,17 @@ export function newestSale(list: GiftVoucherList | null, amountGrosze: number) {
 
 /** The list shows a voucher the unfinished sale may have made. */
 export function saleListed(list: GiftVoucherList, attempt: VoucherAttempt): boolean {
-  return (
-    attempt.priorSale !== undefined && newestSale(list, attempt.amountGrosze) !== attempt.priorSale
-  );
+  if (attempt.priorSale === undefined) return false;
+  const latest = newestSale(list, attempt.amountGrosze);
+  return typeof latest === 'string' && latest.trim().length > 0 && latest !== attempt.priorSale;
 }
 
 /** The history shows the unfinished payment, even one a manager has undone since. */
 export function paymentListed(uses: GiftVoucherDetails['uses'], attempt: VoucherAttempt): boolean {
   const prior = new Set(attempt.priorIds);
   return uses.some(
-    (use) => !prior.has(use.id) && !use.appointmentId && use.amountGrosze === attempt.amountGrosze,
+    (use) =>
+      isNewId(use.id, prior) && !use.appointmentId && use.amountGrosze === attempt.amountGrosze,
   );
 }
 

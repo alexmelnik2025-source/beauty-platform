@@ -11,7 +11,7 @@
  */
 
 import type { PaymentMethod } from '../generated/prisma/client';
-import { amount, cell, type CsvLocale } from './visits-csv';
+import { amount, cell, reportTextCell, type CsvLocale } from './visits-csv';
 
 export interface ProductsCsvLine {
   /** The visit's date and time in the salon's own time. */
@@ -131,8 +131,8 @@ export function productsCsv(lines: ProductsCsvLine[], locale: CsvLocale, withCos
       [
         l.date,
         l.time,
-        cell(l.staff),
-        cell(l.product),
+        reportTextCell(l.staff),
+        reportTextCell(l.product),
         String(l.quantity),
         amount(l.unitPriceGrosze, locale),
         amount(sum, locale),
