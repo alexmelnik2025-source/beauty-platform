@@ -82,9 +82,11 @@ export const ClientContactsFields = memo(function ClientContactsFields(props: {
     </View>
   );
   // A language the app does not offer (set elsewhere) stays shown and chosen.
-  const languages: ContactsForm['locale'][] = (CLIENT_LANGUAGES as string[]).includes(form.locale)
-    ? CLIENT_LANGUAGES
-    : [...CLIENT_LANGUAGES, form.locale];
+  const { locale } = form;
+  const languages: ContactsForm['locale'][] =
+    typeof locale === 'string' && locale.trim() && !CLIENT_LANGUAGES.some((code) => code === locale)
+      ? [...CLIENT_LANGUAGES, locale]
+      : CLIENT_LANGUAGES;
   return (
     <>
       {input('name', k.name, {})}

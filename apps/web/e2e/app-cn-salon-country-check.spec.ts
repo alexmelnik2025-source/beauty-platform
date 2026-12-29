@@ -36,6 +36,7 @@ for (const locale of LOCALES)
         );
       });
       test('retry without losing the address or duplicating the company', async ({ page }) => {
+        let companies = 0;
         await page.route('**/v1/me', (route) =>
           route.fulfill({
             json: {
@@ -46,7 +47,7 @@ for (const locale of LOCALES)
                 locale,
                 emailVerified: true,
               },
-              organizations: [],
+              organizations: companies ? [{ id: 'org', name: 'Studio', role: 'owner' }] : [],
               isPlatformAdmin: false,
             },
           }),
@@ -56,13 +57,13 @@ for (const locale of LOCALES)
           (route) => route.fulfill({ status: 503, json: {} }),
           { times: 1 },
         );
-        let companies = 0;
         const writes: unknown[] = [];
         await page.route('**/v1/organizations', (route) => {
           companies++;
           return route.fulfill({ json: { id: 'org', name: 'Studio' } });
         });
         await page.route('**/v1/organizations/org/locations', (route) => {
+          if (route.request().method() === 'GET') return route.fulfill({ json: [] });
           writes.push(route.request().postDataJSON());
           if (writes.length === 1) return route.abort();
           return route.fulfill(currencyError);
