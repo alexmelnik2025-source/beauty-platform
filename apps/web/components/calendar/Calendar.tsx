@@ -325,7 +325,8 @@ export function Calendar() {
         if (b.staffId && b.staffId !== c.staff.id) continue;
         const start = dayMinute(b.start, c.date, tz),
           end = dayMinute(b.end, c.date, tz);
-        if (end > start) {
+        // A day off lasts until midnight and must not stretch the calendar to the whole day.
+        if (end > start && start > 0 && end < 24 * 60) {
           first = Math.min(first, start);
           last = Math.max(last, end);
         }

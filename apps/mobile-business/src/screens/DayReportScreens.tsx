@@ -49,6 +49,9 @@ export function SalonDay({
   const w = dayReportWords[locale];
   const names = dayNetWords[locale];
   const { net } = report;
+  const revenue = money(report.revenueGrosze);
+  const netLabel = net ? names.net : w.keeps;
+  const netAmount = result(net?.netGrosze ?? report.revenueGrosze - report.commissionGrosze, money);
   const tile = (n: number, of: 'clientForms' | 'serviceForms') => (
     <View style={s.tile}>
       <Text style={s.count}>{n}</Text>
@@ -57,17 +60,28 @@ export function SalonDay({
   );
   return (
     <>
-      <Pressable testID="day-top" accessibilityRole="button" onPress={onTeam} style={s.card}>
+      <Pressable
+        testID="day-top"
+        accessibilityRole="button"
+        accessibilityLabel={[
+          w.team,
+          names.revenue,
+          revenue,
+          netLabel,
+          netAmount,
+          servedText(report, locale),
+        ].join(' · ')}
+        onPress={onTeam}
+        style={s.card}
+      >
         <View style={s.between}>
           <Text style={s.hint}>{names.revenue}</Text>
           <Chevron />
         </View>
-        <Amount style={s.hero}>{money(report.revenueGrosze)}</Amount>
+        <Amount style={s.hero}>{revenue}</Amount>
         <View style={[s.between, s.line, s.net]}>
-          <Text style={s.netLabel}>{net ? names.net : w.keeps}</Text>
-          <Amount style={s.netAmount}>
-            {result(net?.netGrosze ?? report.revenueGrosze - report.commissionGrosze, money)}
-          </Amount>
+          <Text style={s.netLabel}>{netLabel}</Text>
+          <Amount style={s.netAmount}>{netAmount}</Amount>
         </View>
         <View style={s.tiles}>
           {report.clients !== null && tile(report.clients, 'clientForms')}

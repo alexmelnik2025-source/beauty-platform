@@ -77,6 +77,8 @@ export function SalonsScreen(props: {
       {props.choices.map((c) => {
         const name = salonChoiceName(c);
         const details = salonChoiceDetails(c, t.salons.role[c.role]);
+        // Native hints can be switched off, leaving same-name branches indistinguishable.
+        const label = name && Platform.OS !== 'web' ? `${name} · ${details}` : name || details;
         const detailsId = `salon-details-${encodeURIComponent(c.orgId)}/${encodeURIComponent(c.locationId)}`;
         return (
           <Pressable
@@ -84,9 +86,8 @@ export function SalonsScreen(props: {
             disabled={signingOut}
             accessibilityState={{ disabled: signingOut }}
             accessibilityRole="button"
-            accessibilityLabel={name || details}
-            accessibilityHint={name ? details : undefined}
-            aria-describedby={name ? detailsId : undefined}
+            accessibilityLabel={label}
+            aria-describedby={name && Platform.OS === 'web' ? detailsId : undefined}
             onPress={() =>
               navigate(() => {
                 selections.set(c, (selections.get(c) ?? 0) + 1);

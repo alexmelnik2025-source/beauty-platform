@@ -37,6 +37,7 @@ const words = {
 } satisfies Record<Locale, Record<SpokenLanguage | 'speaks', string>>;
 
 export function staffLanguageCodes(languages: readonly string[], locale: Locale) {
+  if (!Array.isArray(languages)) return null;
   const selected = SPOKEN.filter(({ code }) => languages.includes(code));
   if (!selected.length) return null;
   const names = words[locale];

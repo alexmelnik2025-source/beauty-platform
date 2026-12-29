@@ -26,16 +26,22 @@ for (const [locale, t] of [
       await page.route('**/v1/auth/refresh', (route) =>
         route.fulfill({ json: { accessToken: 'test' } }),
       );
-      await page.route('**/v1/me', (route) =>
-        route.fulfill({ json: { user: { id: 'owner' }, organizations: [] } }),
-      );
       let organizations = 0;
+      await page.route('**/v1/me', (route) =>
+        route.fulfill({
+          json: {
+            user: { id: 'owner' },
+            organizations: organizations ? [{ id: 'org', name: 'Studio', role: 'owner' }] : [],
+          },
+        }),
+      );
       await page.route('**/v1/organizations', (route) => {
         organizations++;
         return route.fulfill({ json: { id: 'org', name: 'Studio' } });
       });
       const requests: Route[] = [];
       await page.route('**/v1/organizations/org/locations', (route) => {
+        if (route.request().method() === 'GET') return route.fulfill({ json: [] });
         requests.push(route);
       });
       const button = (name: string) => page.getByRole('button', { name, exact: true });

@@ -77,3 +77,27 @@ it.each([undefined, {}, { clipboard: {} }])('handles missing browser APIs (%j)',
 
   expect(shareTools()).toEqual({ webShare: undefined, copy: undefined });
 });
+
+it('sends the booking link only once to browser share targets that combine text and URL', async () => {
+  platform.OS = 'web';
+  const browserShare = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { share: browserShare });
+  const content = shareMessage('{name} — book: {url}', 'Studio', 'https://example.com/studio');
+  await expect(shareSalon(content, shareTools())).resolves.toBe('shared');
+  const [data] = browserShare.mock.calls[0]!;
+  expect([data.text, data.url].filter(Boolean).join(' ')).toBe(content.message);
+});
+
+it('can copy the link when the browser blocks access to the share method', async () => {
+  platform.OS = 'web';
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', {
+    get share() {
+      throw new DOMException('Blocked', 'SecurityError');
+    },
+    clipboard: { writeText },
+  });
+  const content = shareMessage('{name}: {url}', 'Studio', 'https://example.com/studio');
+  await expect(shareSalon(content, shareTools())).resolves.toBe('copied');
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(content.url);
+});

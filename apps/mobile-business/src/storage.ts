@@ -42,13 +42,16 @@ export const tokenStore: TokenStore =
 const localeKey = 'beauty.business.locale';
 let pendingWrite = Promise.resolve();
 
+async function readPreference(key: string) {
+  if (Platform.OS === 'web') return globalThis.localStorage?.getItem(key);
+  // A screen can reopen before its queued preference changes reach SecureStore.
+  await pendingWrite;
+  return SecureStore.getItemAsync(key);
+}
+
 export async function readLocale(): Promise<Locale> {
   try {
-    const saved =
-      Platform.OS === 'web'
-        ? globalThis.localStorage?.getItem(localeKey)
-        : await SecureStore.getItemAsync(localeKey);
-    return pickLocale(saved);
+    return pickLocale(await readPreference(localeKey));
   } catch {
     return 'pl';
   }
@@ -76,14 +79,15 @@ export function saveLocale(locale: Locale): Promise<void> {
 const ownCalendarKey = (userId: string, locationId: string) =>
   `beauty.business.ownCalendar.${userId}.${locationId}`;
 
+// Keep pending and failed choices across screen remounts until persistence succeeds.
+const unsavedCalendars = new Map<string, { own: boolean }>();
+
 export async function readOwnCalendar(userId: string, locationId: string): Promise<boolean> {
   const key = ownCalendarKey(userId, locationId);
+  const pending = unsavedCalendars.get(key);
+  if (pending) return pending.own;
   try {
-    const saved =
-      Platform.OS === 'web'
-        ? globalThis.localStorage?.getItem(key)
-        : await SecureStore.getItemAsync(key);
-    return saved === '1';
+    return (await readPreference(key)) === '1';
   } catch {
     return false;
   }
@@ -91,10 +95,19 @@ export async function readOwnCalendar(userId: string, locationId: string): Promi
 
 export function saveOwnCalendar(userId: string, locationId: string, own: boolean): Promise<void> {
   const key = ownCalendarKey(userId, locationId);
+  const choice = { own };
+  unsavedCalendars.set(key, choice);
+  const saved = () => {
+    if (unsavedCalendars.get(key) === choice) unsavedCalendars.delete(key);
+  };
   if (Platform.OS === 'web') {
     try {
-      if (own) globalThis.localStorage?.setItem(key, '1');
-      else globalThis.localStorage?.removeItem(key);
+      const storage = globalThis.localStorage;
+      if (storage) {
+        if (own) storage.setItem(key, '1');
+        else storage.removeItem(key);
+        saved();
+      }
     } catch {
       // Storage can be blocked. Keep the selection for this session.
     }
@@ -102,6 +115,7 @@ export function saveOwnCalendar(userId: string, locationId: string, own: boolean
   }
   pendingWrite = pendingWrite
     .then(() => (own ? SecureStore.setItemAsync(key, '1') : SecureStore.deleteItemAsync(key)))
+    .then(saved)
     .catch(() => {});
   return pendingWrite;
 }

@@ -113,16 +113,19 @@ test('sign-in keeps the contact and code, and recovers the salon list', async ({
 
 test('creating a salon retries only the failed step with the same form', async ({ page }) => {
   await restoreSession(page);
+  const owner = { ...organization, role: 'owner' };
+  let companyCreated = false;
   let created = false;
   await page.route('**/v1/me', (r) =>
-    r.fulfill({ json: { user: { id: 'user' }, organizations: created ? [organization] : [] } }),
+    r.fulfill({ json: { user: { id: 'user' }, organizations: companyCreated ? [owner] : [] } }),
   );
-  const company = await holdFirst(page, '**/v1/organizations', (r) =>
-    r.fulfill({ status: 201, json: organization }),
-  );
+  const company = await holdFirst(page, '**/v1/organizations', (r) => {
+    companyCreated = true;
+    return r.fulfill({ status: 201, json: owner });
+  });
   let posts = 0;
   await page.route('**' + locations, async (r) => {
-    if (r.request().method() === 'GET') return r.fulfill({ json: [salon] });
+    if (r.request().method() === 'GET') return r.fulfill({ json: created ? [salon] : [] });
     posts++;
     if (posts === 1) return r.abort();
     expect(r.request().postDataJSON()).toMatchObject({
