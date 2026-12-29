@@ -101,6 +101,17 @@ export async function readImageBody(
   return { bytes, type };
 }
 
+/** Catalog cards keep the original bytes. Decode before replacing the current picture. */
+export async function readOriginalPhoto(req: Request) {
+  const photo = await readImageBody(req);
+  try {
+    await sharp(photo.bytes, { limitInputPixels: 40_000_000 }).resize(1, 1).raw().toBuffer();
+  } catch {
+    throw unsupported();
+  }
+  return photo;
+}
+
 export async function resizePhoto(req: Request, side: number, square = false) {
   const { bytes, type } = await readImageBody(req);
   try {

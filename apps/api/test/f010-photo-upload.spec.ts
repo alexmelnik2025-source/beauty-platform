@@ -1,7 +1,12 @@
 import { Readable } from 'node:stream';
 import type { Request } from 'express';
 import { expect, it } from 'vitest';
-import { MAX_PHOTO_BYTES, readImageBody, resizePhoto } from '../src/scheduling/photos.service';
+import {
+  MAX_PHOTO_BYTES,
+  readImageBody,
+  readOriginalPhoto,
+  resizePhoto,
+} from '../src/scheduling/photos.service';
 import { grayscalePhoto } from './f010-photo-fixture';
 import { sampleImage } from './profile-image';
 
@@ -44,4 +49,18 @@ it('rejects a damaged PNG even if the header is intact', async () => {
     status: 415,
     code: 'UNSUPPORTED_PHOTO',
   });
+});
+
+it('rejects a damaged catalog original with an intact PNG header', async () => {
+  const bytes = await sampleImage('png');
+  const incomplete = bytes.subarray(0, bytes.length - 24);
+  await expect(readOriginalPhoto(upload(incomplete))).rejects.toMatchObject({
+    status: 415,
+    code: 'UNSUPPORTED_PHOTO',
+  });
+});
+
+it('keeps the original bytes and type of a valid catalog photo', async () => {
+  const bytes = await sampleImage('jpeg');
+  await expect(readOriginalPhoto(upload(bytes))).resolves.toEqual({ bytes, type: 'image/jpeg' });
 });
