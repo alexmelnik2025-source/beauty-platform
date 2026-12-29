@@ -203,6 +203,7 @@ export const reportLabels = {
 
 export function reportCount(locale: Locale, key: 'staff' | 'paid' | 'visits', count: number) {
   if (!Number.isSafeInteger(count) || count < 0) return '—';
+  if (key !== 'staff' && key !== 'paid' && key !== 'visits') return '—';
   const form = pluralForm(locale, count);
   const words = reportLabels[locale][key];
   return count + ' ' + words[form === 'one' ? 0 : form === 'few' ? 1 : 2];
