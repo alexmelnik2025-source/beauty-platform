@@ -26,14 +26,19 @@ export function blocksOfDay(
   const names = new Map(staff.map((s) => [s.id, s.displayName]));
   // The end is exclusive, even when it falls exactly at local midnight.
   return blocks
-    .filter(
-      (b) =>
-        !b.deleted && b.date <= date && todayIn(timeZone, new Date(Date.parse(b.end) - 1)) >= date,
-    )
-    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
-    .map((b) => ({
+    .flatMap((b) => {
+      if (!b || b.deleted) return [];
+      const start = Date.parse(b.start);
+      const end = Date.parse(b.end);
+      if (!(start < end)) return [];
+      const first = todayIn(timeZone, new Date(start));
+      if (first > date || todayIn(timeZone, new Date(end - 1)) < date) return [];
+      return [{ b, first, start }];
+    })
+    .sort((a, b) => a.start - b.start)
+    .map(({ b, first }) => ({
       id: b.id,
-      start: b.date === date ? timeIn(b.start, timeZone) : '00:00',
+      start: first === date ? timeIn(b.start, timeZone) : '00:00',
       end: todayIn(timeZone, new Date(b.end)) === date ? timeIn(b.end, timeZone) : '24:00',
       staffId: b.staffId,
       staff: b.staffId ? (names.get(b.staffId) ?? null) : null,
@@ -119,7 +124,8 @@ export function localToIso(date: string, time: string, timeZone: string): string
 
 /** A spring clock change can move the chosen start up to or beyond the end. */
 export function blockRange(date: string, from: string, to: string, timeZone: string) {
-  if (from >= to) return null;
+  const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  if (!clock.test(from) || (to !== '24:00' && !clock.test(to)) || from >= to) return null;
   const start = localToIso(date, from, timeZone);
   const end = localToIso(date, to, timeZone);
   return Date.parse(start) < Date.parse(end) ? { start, end } : null;

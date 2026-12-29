@@ -57,6 +57,7 @@ export function useClientPush(
   openVouchers: () => void = () => undefined,
 ) {
   const [device, setDevice] = useState<{ personId: string; token: string } | null>(null);
+  const prompted = useRef(false);
   const writes = useRef(Promise.resolve());
   const openVisit = useEffectEvent(open);
   const showOffer = useEffectEvent(openOffer);
@@ -81,14 +82,14 @@ export function useClientPush(
         }),
       });
       stopPresentation = () => notifications.setNotificationHandler(null);
-      let handled: string | undefined;
+      const handled = new Set<string>();
       function tapped(response: NotificationResponse | null) {
         if (!active || !response) return;
         const request = response.notification.request;
-        if (handled === request.identifier) return;
-        handled = request.identifier;
-        const appointment = appointmentFromPush(request.content.data);
         notifications.clearLastNotificationResponse();
+        if (handled.has(request.identifier)) return;
+        handled.add(request.identifier);
+        const appointment = appointmentFromPush(request.content.data);
         const entry = waitlistEntryFromPush(request.content.data);
         const gift = bonusesFromPush(request.content.data);
         if (entry) showOffer(entry);
@@ -103,16 +104,23 @@ export function useClientPush(
       const permission = await notifications.getPermissionsAsync();
       if (!permission.granted) {
         const key = 'beauty.client.push.prompted';
-        if (!permission.canAskAgain || (await SecureStore.getItemAsync(key)) || !active) return;
-        await SecureStore.setItemAsync(key, '1');
-        if (!active) return;
-        const accepted = await new Promise<boolean>((resolve) =>
+        if (
+          !permission.canAskAgain ||
+          prompted.current ||
+          (await SecureStore.getItemAsync(key)) ||
+          !active
+        )
+          return;
+        const accepted = new Promise<boolean>((resolve) =>
           Alert.alert(copy.pushTitle, copy.pushMessage, [
             { text: copy.pushLater, style: 'cancel', onPress: () => resolve(false) },
             { text: copy.pushAllow, onPress: () => resolve(true) },
           ]),
         );
-        if (!active || !accepted) return;
+        // Remember the displayed prompt even if the session changes during the write.
+        prompted.current = true;
+        void SecureStore.setItemAsync(key, '1').catch(() => undefined);
+        if (!(await accepted) || !active) return;
       }
       if (!active) return;
       if (Platform.OS === 'android') {

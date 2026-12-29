@@ -10,7 +10,9 @@ function search(api: ClientApi, locale: Locale, q: string) {
       const { items } = await withNetworkTimeout(
         api.directory({ q }, { locale, signal: controller.signal }),
       );
-      return items;
+      return Array.isArray(items)
+        ? items.filter((salon) => typeof salon?.slug === 'string' && salon.slug.trim())
+        : [];
     } catch {
       controller.abort();
       return [];

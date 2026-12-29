@@ -106,7 +106,21 @@ export class SalonDraft {
     const next = new SalonDraft(settingsForm(location));
     // The server may normalize the submitted values. Keep only edits made while saving.
     for (const key of Object.keys(submitted) as (keyof Values)[]) {
-      if (this.values[key] !== submitted[key]) next.change(key, this.values[key]);
+      if (this.values[key] === submitted[key]) continue;
+      if (key === 'drinkMenu') {
+        // A retry can confirm the first save after the user renamed or moved a new drink.
+        // Match by its local key in the submitted order, never by its edited name or position.
+        const menu = this.values.drinkMenu.map((row) => {
+          if (row.id) return row;
+          const index = submitted.drinkMenu.findIndex((item) => item.key === row.key);
+          const saved = next.values.drinkMenu[index];
+          if (!saved || saved.name !== submitted.drinkMenu[index]?.name.trim()) return row;
+          return { ...row, id: saved.id, key: saved.key, photoUrl: saved.photoUrl };
+        });
+        next.change(key, menu);
+      } else {
+        next.change(key, this.values[key]);
+      }
     }
     return next;
   }

@@ -37,12 +37,12 @@ export function validationField<Field extends string>(
     return undefined;
   }
   const details: unknown[] = error.details;
-  return fields.find((field) =>
-    details.some(
-      (detail) =>
-        typeof detail === 'object' && detail !== null && 'path' in detail && detail.path === field,
-    ),
-  );
+  for (const detail of details) {
+    if (typeof detail !== 'object' || detail === null || !('path' in detail)) continue;
+    const field = fields.find((candidate) => candidate === detail.path);
+    if (field !== undefined) return field;
+  }
+  return undefined;
 }
 
 export function isCodeError(error: unknown): boolean {

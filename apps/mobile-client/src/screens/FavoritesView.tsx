@@ -29,6 +29,10 @@ export function favoriteFailure(api: ClientApi, error: unknown, t: Dictionary) {
   return '';
 }
 
+function hasSlug(salon: FavoriteSalon) {
+  return typeof salon?.slug === 'string' && salon.slug.trim() !== '';
+}
+
 export async function removeEntry(api: ClientApi, tab: 'favorites' | 'upcoming', id: string) {
   try {
     if (tab === 'favorites') await withNetworkTimeout(api.removeFavorite(id));
@@ -36,11 +40,14 @@ export async function removeEntry(api: ClientApi, tab: 'favorites' | 'upcoming',
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 404) || !api.signedIn) throw error;
     // A previous attempt may have succeeded but lost its reply.
-    const present =
-      tab === 'favorites'
-        ? (await withNetworkTimeout(api.favorites())).items.some((s) => s.slug === id)
-        : (await withNetworkTimeout(api.waitlist())).items.some((entry) => entry.id === id);
-    if (present) throw error;
+    if (tab === 'favorites') {
+      const list = await withNetworkTimeout(api.favorites());
+      // An unidentified row could still be the salon we tried to remove.
+      if (!Array.isArray(list?.items) || list.items.some((s) => !hasSlug(s) || s.slug === id))
+        throw error;
+    } else if ((await withNetworkTimeout(api.waitlist())).items.some((entry) => entry.id === id)) {
+      throw error;
+    }
   }
 }
 
@@ -63,7 +70,14 @@ export const FavoritesView = memo(function FavoritesView(props: {
   onRemove: (slug: string) => Promise<void>;
 }) {
   const { t } = props;
-  const items = useMemo(() => distinctFavoriteSalons(props.items), [props.items]);
+  const items = useMemo(() => {
+    if (!Array.isArray(props.items)) return [];
+    return distinctFavoriteSalons(
+      props.items.filter(
+        (salon) => hasSlug(salon) && typeof salon.name === 'string' && salon.name.trim() !== '',
+      ),
+    );
+  }, [props.items]);
   const removalPending = useRef(false);
   const [removing, setRemoving] = useState<string | null>(null);
   if (items.length === 0)
@@ -148,6 +162,23 @@ function FavoriteActions({
   );
 }
 
+function hasSchedule({ timezone, todayHours }: FavoriteSalon) {
+  // An empty array means a day off. Missing hours or an unknown zone tell us nothing.
+  if (!timezone || !Array.isArray(todayHours)) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: timezone });
+  } catch {
+    return false;
+  }
+  return todayHours.every(
+    (interval) =>
+      typeof interval?.start === 'string' &&
+      interval.start.trim() &&
+      typeof interval.end === 'string' &&
+      interval.end.trim(),
+  );
+}
+
 const FavoriteInfo = memo(function FavoriteInfo({
   salon,
   t,
@@ -163,7 +194,7 @@ const FavoriteInfo = memo(function FavoriteInfo({
         {salon.name}
       </Text>
       <Text style={styles.muted}>{addressText(salon)}</Text>
-      {salon.bookable ? (
+      {salon.bookable && hasSchedule(salon) ? (
         <View style={styles.status}>
           <OpenNow salon={salon} t={t} locale={locale} />
         </View>
