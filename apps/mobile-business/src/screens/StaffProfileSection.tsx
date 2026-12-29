@@ -60,7 +60,6 @@ function checkedProfile(person: StaffList[number], staffId: string) {
     person.id !== staffId ||
     typeof person.displayName !== 'string' ||
     !person.displayName.trim() ||
-    !Number.isSafeInteger(person.version) ||
     typeof person.active !== 'boolean' ||
     (person.bio != null && typeof person.bio !== 'string') ||
     (person.customSpecialty != null && typeof person.customSpecialty !== 'string') ||
@@ -185,9 +184,13 @@ export function StaffProfileSection(props: {
       if (checked.change) {
         // A successful GET dismisses the offline banner, so verify a lost PATCH
         // on the next save. A changed version needs review unless our fields match.
-        if (verifyProfile.current) {
+        if (verifyProfile.current || !Number.isSafeInteger(staff.version)) {
           const fresh = await profile.reload();
           if (!fresh) return;
+          if (!Number.isSafeInteger(fresh.version)) {
+            setError(t.error.generic);
+            return;
+          }
           verifyProfile.current = false;
           if (appliedProfileChange(fresh, checked.change)) saved = fresh;
           else if (fresh.version !== staff.version) {

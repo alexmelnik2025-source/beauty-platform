@@ -122,7 +122,7 @@ async function openProfile(first: unknown = person) {
 }
 
 it('keeps an incomplete profile closed until a successful retry', async () => {
-  const { staff, find, field } = await openProfile({ ...person, version: undefined });
+  const { staff, find, field } = await openProfile({ ...person, active: undefined });
   expect(find(p.edit)).toBeUndefined();
   staff.mockResolvedValue([null, person]);
   await field(t.retry).onPress();
@@ -198,4 +198,19 @@ it('retries a disconnected PATCH only after checking the server version', async 
   expect(staff).toHaveBeenCalledTimes(2);
   expect(updateStaff).toHaveBeenCalledTimes(2);
   expect(onSaved).toHaveBeenCalledTimes(1);
+});
+
+it('never sends a profile change without a version', async () => {
+  const { field, updateStaff, staff } = await openProfile({ ...person, version: undefined });
+  await field(p.edit).onPress();
+  field(p.name).onChangeText('Eva');
+  await field(p.save).onPress();
+  expect(updateStaff).not.toHaveBeenCalled();
+  expect(field(p.name).value).toBe('Eva');
+  staff.mockResolvedValue([person]);
+  await field(p.save).onPress();
+  expect(updateStaff).not.toHaveBeenCalled();
+  updateStaff.mockResolvedValue({ ...person, displayName: 'Eva', version: 4 });
+  await field(p.save).onPress();
+  expect(updateStaff).toHaveBeenCalledTimes(1);
 });
