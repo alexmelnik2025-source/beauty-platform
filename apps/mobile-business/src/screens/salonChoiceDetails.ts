@@ -1,20 +1,24 @@
 import type { SalonChoice } from './SalonsScreen';
 
+function cleanText(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 export function salonChoiceName({
   locationName,
   orgName,
 }: Pick<SalonChoice, 'locationName' | 'orgName'>): string {
-  return locationName.trim() || orgName.trim();
+  return cleanText(locationName) || cleanText(orgName);
 }
 
 export function salonChoiceDetails(
   { locationName, orgName, city }: Pick<SalonChoice, 'locationName' | 'orgName' | 'city'>,
   roleLabel: string,
 ): string {
-  const company = orgName.trim();
+  const company = cleanText(orgName);
   return [
     company === salonChoiceName({ locationName, orgName }) ? '' : company,
-    city.trim(),
+    cleanText(city),
     roleLabel,
   ]
     .filter(Boolean)

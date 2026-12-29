@@ -158,6 +158,7 @@ export function Button(props: {
       </Text>
       {props.busy && (
         <ActivityIndicator
+          aria-hidden={true}
           style={StyleSheet.absoluteFill}
           color={kind === 'primary' ? '#fff' : colors.ink}
         />
@@ -222,7 +223,7 @@ export function FieldInput({ error, style, ...props }: TextInputProps & { error?
         {...props}
         aria-invalid={Boolean(error)}
         {...(error && { 'aria-describedby': errorId, accessibilityHint: error })}
-        style={[style, error && styles.invalid]}
+        style={[styles.touchTarget, style, error && styles.invalid]}
       />
       {error ? <ErrorText nativeID={errorId}>! {error}</ErrorText> : null}
     </KeyboardSafe>
