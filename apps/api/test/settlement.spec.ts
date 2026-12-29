@@ -330,6 +330,54 @@ describe('CO2', () => {
   });
 });
 
+describe('a shift settled by an owner or a manager from the visits', () => {
+  const pay = (v: { id: string; version: number }, method: string, user = owner) =>
+    ctx
+      .http()
+      .post(base + '/appointments/' + v.id + '/payment')
+      .set(user.auth)
+      .send({ version: v.version, paid: true, method })
+      .expect(200);
+  const annaShift = async () => (await read()).staff.find((s) => s.id === anna)!;
+
+  it('finishes with the last payment and stays finished after a correction', async () => {
+    await mode(true);
+    const first = await visit(anna, 0);
+    const second = await visit(anna, 0.5);
+    await visit(ola, 0);
+    await pay(first, 'cash');
+    expect(await annaShift()).toMatchObject({ missing: 1, settled: false });
+    const paid = await pay(second, 'cash', manager);
+    expect(await annaShift()).toMatchObject({ missing: 0, settled: true });
+    expect((await read()).staff.find((s) => s.id === ola)).toMatchObject({ settled: false });
+    expect(
+      await ctx.prisma.shiftSettlement.findFirstOrThrow({ where: { staffId: anna } }),
+    ).toMatchObject({ settledByUserId: manager.userId });
+    const changed = await pay({ id: second.id, version: paid.body.version }, 'card');
+    expect(await annaShift()).toMatchObject({ cardGrosze: 12000, settled: true });
+    await ctx
+      .http()
+      .post(base + '/appointments/' + second.id + '/payment')
+      .set(owner.auth)
+      .send({ version: changed.body.version, paid: false })
+      .expect(200);
+    expect(await annaShift()).toMatchObject({ missing: 1, settled: false });
+  });
+
+  it('leaves the shift to the specialist who marks their own clients', async () => {
+    await mode(true);
+    const v = await visit(anna, 0);
+    await pay(v, 'cash', staff);
+    expect(await annaShift()).toMatchObject({ missing: 0, settled: false });
+  });
+
+  it('writes no shift where days are not settled', async () => {
+    const v = await visit(anna, 0);
+    await pay(v, 'cash');
+    expect(await ctx.prisma.shiftSettlement.count()).toBe(0);
+  });
+});
+
 describe('CO3', () => {
   const yesterday = addDays(date, -1);
   const at = (minute: number, day = date) => new Date(zonedToInstant(day, minute, tz));
