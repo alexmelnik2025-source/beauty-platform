@@ -58,8 +58,16 @@ export function maySearchClients(me: MyRights): boolean {
 
 /** Services the salon still offers, in the salon's order. */
 export function activeServices(services: ServiceList): ServiceList {
+  if (!Array.isArray(services)) return [];
   return services
-    .filter((s) => s.active && s.durationMinutes > 0 && s.staffIds.length > 0)
+    .filter(
+      (s) =>
+        s?.active &&
+        Number.isFinite(s.durationMinutes) &&
+        s.durationMinutes > 0 &&
+        Array.isArray(s.staffIds) &&
+        s.staffIds.length > 0,
+    )
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
 }
 
@@ -100,7 +108,12 @@ export function freeTimes(
   staffId: string,
   date: string,
 ): { time: string; start: string; label?: string }[] {
-  if (!Array.isArray(availability?.slots) || availability.durationMinutes <= 0) return [];
+  if (
+    !Array.isArray(availability?.slots) ||
+    !Number.isFinite(availability.durationMinutes) ||
+    availability.durationMinutes <= 0
+  )
+    return [];
   const slots = availability.slots
     .filter(
       (s) =>
