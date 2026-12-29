@@ -245,6 +245,13 @@ export const SignInForm = memo(function SignInForm(
     }
   }, [fieldIssue, requestIssue, sentTo, busy]);
 
+  function rejectEmail() {
+    setSentTo('');
+    setCode('');
+    setExpiresAt(null);
+    setFieldIssue({ reason: 'badEmail' });
+  }
+
   async function send(email = parseEmail(input)) {
     if (submitting.current || (sentTo && waitingToResend)) return;
     setRequestIssue(null);
@@ -267,7 +274,7 @@ export const SignInForm = memo(function SignInForm(
       setSentTo(email);
       setCode('');
     } catch (e) {
-      if (!sentTo && validationField(e, ['email'])) setFieldIssue({ reason: 'badEmail' });
+      if (validationField(e, ['email'])) rejectEmail();
       else setRequestIssue({ error: e, action: 'send' });
     } finally {
       submitting.current = false;
@@ -289,7 +296,8 @@ export const SignInForm = memo(function SignInForm(
       if (e instanceof ApiError && isCodeError(e)) {
         if (e.code !== 'INVALID_CODE') setExpiresAt(null);
         setFieldIssue({ reason: e });
-      } else if (validationField(e, ['code'])) setFieldIssue({ reason: 'badCode' });
+      } else if (validationField(e, ['email'])) rejectEmail();
+      else if (validationField(e, ['code'])) setFieldIssue({ reason: 'badCode' });
       else {
         if (isNetworkError(e)) setExpiresAt(null);
         setRequestIssue({ error: e, action: 'confirm' });
