@@ -191,12 +191,20 @@ export class TillCloseService {
     const closedByName = await this.userName(userId);
     await this.settle(async (tx) => {
       const current = await tx.location.findUniqueOrThrow({ where: { id: locationId } });
+      const date = new Date(input.date);
+      const where = { locationId_date: { locationId, date } };
+      const previous = await tx.tillClose.findUnique({ where, select: { closedAt: true } });
+      if (
+        input.expectedClosedAt !== undefined &&
+        input.expectedClosedAt !== (previous?.closedAt.toISOString() ?? null)
+      ) {
+        throw new AppException(HttpStatus.CONFLICT, 'VERSION_CONFLICT', 'Reload the till close');
+      }
       if (current.countCash) {
         const day = await readDay(tx, current, input.date);
         if (!input.fiscal || day.staff.some((s) => !s.settled)) throw settlementConflict();
       } else if (input.fiscal) throw settlementConflict();
       const { expected } = await this.cash(current, input.date, tx);
-      const date = new Date(input.date);
       const data = {
         countedCashGrosze: input.countedCashGrosze,
         expectedCashGrosze: expected,
@@ -204,7 +212,8 @@ export class TillCloseService {
         nonCashChecked: input.nonCashChecked ?? false,
         closedByUserId: userId,
         closedByName,
-        closedAt: new Date(),
+        // Even a legacy recount in the same millisecond must invalidate the previous version.
+        closedAt: new Date(Math.max(Date.now(), (previous?.closedAt.getTime() ?? 0) + 1)),
         ...(input.fiscal
           ? {
               fiscalTotalGrosze: input.fiscal.totalGrosze,
@@ -214,7 +223,7 @@ export class TillCloseService {
           : {}),
       };
       await tx.tillClose.upsert({
-        where: { locationId_date: { locationId, date } },
+        where,
         create: { locationId, date, ...data },
         update: data,
       });

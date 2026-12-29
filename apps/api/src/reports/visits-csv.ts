@@ -274,6 +274,13 @@ export function cell(value: string): string {
   return /[";\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
+/** Importers may trim whitespace and accept both comma and semicolon as separators.
+ * Only apply this to free text: decimal commas in money cells must stay numeric. */
+export function reportTextCell(value: string): string {
+  const escaped = cell(/^\s+[=+\-@]/.test(value) ? `'${value}` : value);
+  return escaped.includes(',') && !escaped.startsWith('"') ? `"${escaped}"` : escaped;
+}
+
 export function amount(hundredths: number, locale: CsvLocale): string {
   const text = (hundredths / 100).toFixed(2);
   return locale === 'en' ? text : text.replace('.', ',');
@@ -295,9 +302,9 @@ export function visitsCsv(visits: CsvVisit[], locale: CsvLocale): string {
       [
         v.date,
         v.time,
-        v.staff,
-        v.service,
-        v.client ?? t.walkIn,
+        reportTextCell(v.staff),
+        reportTextCell(v.service),
+        reportTextCell(v.client ?? t.walkIn),
         status,
         v.online ? t.online : t.manual,
         amount(v.priceGrosze, locale),
@@ -306,7 +313,7 @@ export function visitsCsv(visits: CsvVisit[], locale: CsvLocale): string {
         v.paid ? t.yes : t.no,
         v.paid && v.method ? t.method[v.method] : '',
         amount(v.tipGrosze, locale),
-        v.category ?? '',
+        reportTextCell(v.category ?? ''),
         v.cancelledAt ?? '',
         // Task 306: where the discount came from; empty cells when there was none.
         optional(v.discountGrosze - v.tierDiscountGrosze, locale),
@@ -315,9 +322,7 @@ export function visitsCsv(visits: CsvVisit[], locale: CsvLocale): string {
         v.commissionGrosze === null ? '' : amount(v.commissionGrosze, locale),
         optional(v.productsGrosze, locale),
         optional(v.voucherGrosze, locale),
-      ]
-        .map(cell)
-        .join(';'),
+      ].join(';'),
     );
   }
   return `\uFEFF${lines.join('\r\n')}\r\n`;

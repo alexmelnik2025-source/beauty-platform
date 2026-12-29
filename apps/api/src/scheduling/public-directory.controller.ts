@@ -12,6 +12,7 @@ import { likeText } from '../common/same-text';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
 import { PUBLIC_REVIEW_WHERE } from '../reviews/took-place';
+import { anySalon, MARKED, PLAIN, searchWords, stemPattern } from './search-words';
 import {
   publicDirectoryQuerySchema,
   publicDirectorySchema,
@@ -32,20 +33,6 @@ type Kind = (typeof KINDS)[number];
  * A language matches when the salon or one of its active staff members speaks it; a kind of
  * place when one of its active staff members does it.
  */
-/** Letters with marks the search ignores, and what they become (the same as `plain`). */
-const MARKED = 'ąćęłńóśźżçğışöüëé';
-const PLAIN = 'acelnoszzcgisouee';
-
-/** Task 180b: lower case without the marks, as the database compares it. */
-export function plain(text: string): string {
-  return [...text.toLowerCase()]
-    .map((ch) => {
-      const at = MARKED.indexOf(ch);
-      return at >= 0 ? PLAIN[at] : ch;
-    })
-    .join('');
-}
-
 /**
  * Task 624: a specialist a client can book — active and doing at least one active service
  * (as on the salon page and in the free times). A profile without services (e.g. a reception
@@ -342,32 +329,52 @@ export class PublicDirectoryController {
 
   /**
    * Task 180b: salons whose name, city, street or a bookable service has every word of `q`
-   * (without letter marks, in any order). Only ids: the other filters are applied as usual.
+   * (without letter marks, in any order). A word that names a trade in any of our languages
+   * ("nail", "ногти") also finds the salons that do it, whatever language they write in. Only
+   * ids: the other filters are applied as usual.
    */
   private async matching(q: string): Promise<string[]> {
-    const words = plain(q)
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 5)
-      // LIKE wildcards typed by the client are plain characters.
-      .map((word) => `%${likeText(word)}%`);
+    const words = searchWords(q);
     if (words.length === 0) return [];
-    const text = Prisma.sql`translate(lower(
-      l.name || ' ' || l.city || ' ' || l.address_line || ' ' || coalesce((
-        SELECT string_agg(s.name, ' ') FROM service s WHERE s.location_id = l.id AND s.active
-        AND EXISTS (
-          SELECT 1 FROM staff_service ss
-          JOIN staff_member sm ON sm.id = ss.staff_id
-          WHERE ss.service_id = s.id AND sm.location_id = l.id AND sm.active
-        )
-      ), '')), ${MARKED}, ${PLAIN})`;
+    const bookable = Prisma.sql`EXISTS (
+      SELECT 1 FROM staff_service ss
+      JOIN staff_member sm ON sm.id = ss.staff_id
+      WHERE ss.service_id = s.id AND sm.location_id = l.id AND sm.active)`;
+    const fits = words.map(({ text, stems, specialties }) => {
+      // LIKE wildcards typed by the client are plain characters.
+      const typed = Prisma.sql`t.place || ' ' || t.offer LIKE ${`%${likeText(text)}%`}`;
+      if (stems.length === 0) return typed;
+      const trade = Prisma.sql`t.name || ' ' || t.offer || ' ' || t.categories ~ ${stemPattern(stems)}`;
+      const does = Prisma.sql`EXISTS (
+        SELECT 1 FROM staff_member sm
+        JOIN staff_service ss ON ss.staff_id = sm.id
+        JOIN service s ON s.id = ss.service_id AND s.active
+        WHERE sm.location_id = l.id AND sm.active
+        AND sm.specialties::text[] && ${specialties}::text[])`;
+      return Prisma.sql`(${typed} OR ${trade} OR ${does})`;
+    });
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT l.id::text AS id FROM location l
-      WHERE ${Prisma.join(
-        words.map((word) => Prisma.sql`${text} LIKE ${word}`),
-        ' AND ',
-      )}`;
-    return rows.map((row) => row.id);
+      CROSS JOIN LATERAL (
+        SELECT string_agg(s.name, ' ') AS services, string_agg(c.name, ' ') AS categories
+        FROM service s LEFT JOIN service_category c ON c.id = s.category_id
+        WHERE s.location_id = l.id AND s.active AND ${bookable}
+      ) o
+      CROSS JOIN LATERAL (
+        SELECT
+          translate(lower(l.name), ${MARKED}, ${PLAIN}) AS name,
+          translate(lower(l.name || ' ' || l.city || ' ' || l.address_line), ${MARKED}, ${PLAIN}) AS place,
+          translate(lower(coalesce(o.services, '')), ${MARKED}, ${PLAIN}) AS offer,
+          translate(lower(coalesce(o.categories, '')), ${MARKED}, ${PLAIN}) AS categories
+      ) t
+      WHERE ${Prisma.join(fits, ' AND ')}`;
+    if (rows.length > 0 || !anySalon(q)) return rows.map((row) => row.id);
+    // "салон красоты": no salon is called so, and every one of them is meant.
+    const all = await this.prisma.location.findMany({
+      where: catalogueWhere([]),
+      select: { id: true },
+    });
+    return all.map(({ id }) => id);
   }
 
   /**

@@ -59,12 +59,14 @@ export function ToHandSection(props: {
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
-  visit: AppointmentDetail;
+  visit: Pick<AppointmentDetail, 'customer' | 'date' | 'time' | 'staff'>;
   timeZone: string;
   appointmentId: string;
   canChange: boolean;
   completed: boolean;
   onHanded: () => void;
+  /** Runs before a product is handed over: the day's settlement marks the visit as "came". */
+  prepare?: () => Promise<unknown>;
 }) {
   const { api, t, salon, appointmentId, canChange, completed, onHanded } = props;
   const p = t.products;
@@ -153,6 +155,7 @@ export function ToHandSection(props: {
     setBusy(true);
     setError(null);
     try {
+      if (action === 'hand-over') await props.prepare?.();
       const updated = await reservationAction(
         api,
         salon,

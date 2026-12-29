@@ -52,7 +52,9 @@ export function DrinkMenuEditor({
     );
   }
   function move(index: number, delta: number) {
-    const next = [...menu];
+    const current = draft.values.drinkMenu;
+    if (current[index]?.key !== menu[index]?.key || !current[index + delta]) return;
+    const next = [...current];
     next.splice(index + delta, 0, ...next.splice(index, 1));
     draft.change('drinkMenu', next);
   }
@@ -87,7 +89,10 @@ export function DrinkMenuEditor({
         const accessError = pickerError === row.key && s.photoNoAccess;
         const formatError = error === s.drinkPhotoFormat;
         const photoIssue = accessError || (formatError && error);
-        const photoHint = accessError || (photoOffline && t.error.network);
+        const photoHint =
+          accessError ||
+          (photoOffline && t.error.network) ||
+          (Platform.OS !== 'web' && formatError && error);
         const issue =
           validate && !row.name.trim() ? s.drinkNameError : !photoOffline && !formatError && error;
         return (
@@ -182,7 +187,7 @@ export function DrinkMenuEditor({
                   onPress={() => {
                     draft.change(
                       'drinkMenu',
-                      menu.filter((r) => r.key !== row.key),
+                      draft.values.drinkMenu.filter((r) => r.key !== row.key),
                     );
                     setConfirm('');
                   }}
@@ -203,12 +208,14 @@ export function DrinkMenuEditor({
         label={s.addDrink}
         disabled={busy || menu.length >= 12}
         onPress={() => {
+          const current = draft.values.drinkMenu;
+          if (current.length !== menu.length) return;
           // Browser drafts can outlive the module counter.
           let key: string;
           do {
             key = 'new-' + ++nextKey;
-          } while (menu.some((row) => row.key === key));
-          draft.change('drinkMenu', [...menu, { key, name: '', photoUrl: null }]);
+          } while (current.some((row) => row.key === key));
+          draft.change('drinkMenu', [...current, { key, name: '', photoUrl: null }]);
         }}
       />
     </View>

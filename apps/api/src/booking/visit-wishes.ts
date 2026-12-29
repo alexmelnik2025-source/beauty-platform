@@ -89,8 +89,10 @@ export function acceptedWishes(location: AskingLocation, input: VisitWishesInput
   const asked = wishQuestions(location);
   if (asked.mood && input.mood !== undefined) out.wishMood = input.mood;
   if (location.askDrink && (location.drinkMenu?.length || asked.drinks.length)) {
-    const selected = input.drinkId
-      ? location.drinkMenu?.find((d) => d.id === input.drinkId)
+    // PostgreSQL returns lowercase UUIDs, even if a client used uppercase.
+    const drinkId = input.drinkId?.toLowerCase();
+    const selected = drinkId
+      ? location.drinkMenu?.find((d) => d.id === drinkId)
       : location.drinkMenu?.find((d) => d.legacy && d.legacy === input.drink);
     if (selected) {
       out.wishDrink = selected.legacy;

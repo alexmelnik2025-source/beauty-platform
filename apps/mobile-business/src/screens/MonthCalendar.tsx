@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../api';
-import { addDays, dayTitle, monthTitle, weekdayName } from '../day';
+import { addDays, INTL_LOCALE, isScheduleDate, monthTitle, weekdayName } from '../day';
 import type { Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
 import { monthStart, weekStart } from '../week';
@@ -20,6 +20,13 @@ export function MonthCalendar(props: {
 }) {
   const { month, from, to, min, locale, t } = props;
   const next = monthStart(month, 1);
+  const dayLabel = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    timeZone: 'UTC',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
   const weeks: string[] = [];
   for (let monday = weekStart(month); monday < next; monday = addDays(monday, 7)) {
     weeks.push(monday);
@@ -42,7 +49,7 @@ export function MonthCalendar(props: {
           kind="link"
           label="›"
           a11yLabel={t.day.nextMonth}
-          disabled={props.disabled}
+          disabled={props.disabled || !isScheduleDate(next)}
           onPress={() => props.onMonth(next)}
         />
       </View>
@@ -65,7 +72,7 @@ export function MonthCalendar(props: {
                 key={date}
                 testID={'pick-' + date}
                 accessibilityRole="button"
-                accessibilityLabel={dayTitle(date, locale)}
+                accessibilityLabel={dayLabel.format(new Date(date))}
                 accessibilityState={{ selected: on, disabled: past || props.disabled }}
                 aria-pressed={on}
                 disabled={past || props.disabled}

@@ -35,6 +35,18 @@ export interface CategoryForm {
   permissions: Record<PermissionKey, boolean>;
 }
 
+// Only an absent key inherits. A missing map or malformed value is not a grant.
+function permissionValue(map: PermissionMap, key: PermissionKey, fallback: boolean): boolean {
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return false;
+  return (map[key] === undefined ? fallback : map[key]) === true;
+}
+
+function categoryValue(category: Category | null, key: PermissionKey, fallback: boolean) {
+  return category === null
+    ? fallback === true
+    : permissionValue(category.permissions as PermissionMap, key, fallback);
+}
+
 /** A new category starts from the defaults; an existing one from its values (defaults for the rest). */
 export function categoryForm(
   category: Category | null,
@@ -42,7 +54,7 @@ export function categoryForm(
 ): CategoryForm {
   const permissions = {} as Record<PermissionKey, boolean>;
   for (const p of catalog) {
-    permissions[p.key] = (category?.permissions as PermissionMap | undefined)?.[p.key] ?? p.default;
+    permissions[p.key] = categoryValue(category, p.key, p.default);
   }
   return { name: category?.name ?? '', permissions };
 }
@@ -63,8 +75,9 @@ export function exceptionOf(
   overrides: Member['overrides'],
   key: PermissionKey | SectionKey | OwnerGrant,
 ): Exception {
+  if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) return 'no';
   const value = overrides[key];
-  return value === undefined ? 'category' : value ? 'yes' : 'no';
+  return value === undefined ? 'category' : value === true ? 'yes' : 'no';
 }
 
 export function withException(
@@ -105,10 +118,7 @@ export function effective(
 ): Record<PermissionKey, boolean> {
   const result = {} as Record<PermissionKey, boolean>;
   for (const p of catalog) {
-    result[p.key] =
-      overrides[p.key] ??
-      (category?.permissions as PermissionMap | undefined)?.[p.key] ??
-      p.default;
+    result[p.key] = permissionValue(overrides, p.key, categoryValue(category, p.key, p.default));
   }
   return result;
 }
@@ -202,13 +212,16 @@ export function pickLevel(
 
 /** Staff with an account in this salon, by name (owners and managers may do everything). */
 export function specialistsWithAccess(members: MemberList, locationId: string): MemberList {
+  if (!Array.isArray(members)) return [];
   return members
     .filter(
       (m) =>
-        m.role === 'staff' &&
+        m?.role === 'staff' &&
         (m.access == null || STAFF_LEVELS.some((level) => level === m.access)) &&
         m.status === 'active' &&
-        m.locationIds.includes(locationId),
+        Array.isArray(m.locationIds) &&
+        m.locationIds.includes(locationId) &&
+        typeof m.user?.name === 'string',
     )
     .sort((a, b) => a.user.name.localeCompare(b.user.name));
 }
