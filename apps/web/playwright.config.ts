@@ -190,6 +190,7 @@ const mockedApps = [
   'gr-review-card',
   'gs-till-close',
   'guard-reviews-speed',
+  'h041-promo-limits',
   'hc-calendar-touch',
   'hf-menu-shop',
   'hi-shop-unify',
