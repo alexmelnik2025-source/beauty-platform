@@ -5,8 +5,8 @@ export async function homeDistrict(place: Place | null) {
   if (!place) return null;
   try {
     for (const address of await reverseGeocodeAsync(place)) {
-      const city = address?.city?.trim();
-      const district = address?.district?.trim();
+      const city = typeof address?.city === 'string' ? address.city.trim() : '';
+      const district = typeof address?.district === 'string' ? address.district.trim() : '';
       if (city && district && city.toLowerCase() !== district.toLowerCase()) {
         return city + ', ' + district;
       }
