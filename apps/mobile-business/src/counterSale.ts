@@ -36,7 +36,12 @@ export type PayChoice = CounterMethod | 'onBill';
 const MAX_PIECES = 99;
 const MAX_PRODUCTS = 50;
 
-const limitOf = (product: CounterProduct) => Math.min(product.available ?? MAX_PIECES, MAX_PIECES);
+function limitOf({ priceGrosze, available }: CounterProduct): number {
+  if (!Number.isSafeInteger(priceGrosze) || priceGrosze < 0) return 0;
+  // Only an explicit null means that stock is not tracked.
+  if (available === null) return MAX_PIECES;
+  return Number.isSafeInteger(available) && available > 0 ? Math.min(available, MAX_PIECES) : 0;
+}
 
 export function mayAdd(cart: Cart, product: CounterProduct): boolean {
   const count = cart[product.id] ?? 0;
@@ -54,21 +59,19 @@ export function changeCount(cart: Cart, product: CounterProduct, step: 1 | -1): 
 
 /** The choice after the products were read again: what is still there stays chosen. */
 export function keepChoice(cart: Cart, products: readonly CounterProduct[]): Cart {
-  const known = new Map(products.map((p) => [p.id, p]));
   return Object.fromEntries(
-    Object.entries(cart).flatMap(([id, count]) => {
-      const product = known.get(id);
-      const left = product ? Math.min(count, limitOf(product)) : 0;
-      return left > 0 ? [[id, left]] : [];
-    }),
+    cartLines(cart, products).map(({ product, quantity }) => [product.id, quantity]),
   );
 }
 
 export function cartLines(cart: Cart, products: readonly CounterProduct[]) {
   const known = new Map(products.map((p) => [p.id, p]));
-  return Object.entries(cart).flatMap(([id, quantity]) => {
+  // The refreshed products can render before the cart update takes effect.
+  return Object.entries(cart).flatMap(([id, count]) => {
     const product = known.get(id);
-    return product ? [{ product, quantity, totalGrosze: quantity * product.priceGrosze }] : [];
+    if (!product || !Number.isSafeInteger(count) || count <= 0) return [];
+    const quantity = Math.min(count, limitOf(product));
+    return quantity > 0 ? [{ product, quantity, totalGrosze: quantity * product.priceGrosze }] : [];
   });
 }
 export type CartLine = ReturnType<typeof cartLines>[number];
@@ -126,7 +129,12 @@ export type SaleProblem = 'changed' | 'visitPaid' | 'unconfirmed' | 'other';
 
 /** Without a clear refusal the sale may have been written: only the same request may follow. */
 export function saleProblem(error: unknown): SaleProblem {
-  if (!(error instanceof ApiError) || error.status >= 500 || error.status === 408)
+  if (
+    !(error instanceof ApiError) ||
+    error.status < 400 ||
+    error.status >= 500 ||
+    error.status === 408
+  )
     return 'unconfirmed';
   switch (error.code) {
     case 'PRICE_CHANGED':

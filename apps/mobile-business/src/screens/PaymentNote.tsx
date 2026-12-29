@@ -115,7 +115,7 @@ export function PaymentNote({
     setError('');
     try {
       if (draft.trim() !== note) await save(draft.trim() || null);
-      setDraft(undefined);
+      setDraft((current) => (current === draft ? undefined : current));
     } catch (e) {
       setError(errorText(e, t) || t.error.network);
     } finally {

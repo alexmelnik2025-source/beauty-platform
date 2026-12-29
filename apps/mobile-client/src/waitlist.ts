@@ -1,5 +1,6 @@
 import { addDays, type ClientWaitlistEntry } from './api';
 import { dialForTimeZone, normalizePhone } from './phone';
+import { minutesLeft } from './waitlistOffer';
 
 /**
  * Task 51: the days the waiting list is offered for — the days of the booking window that have
@@ -50,8 +51,15 @@ export function savedWaitlistState(
   );
   const waiting = matching.find((entry) => entry.status === 'waiting');
   if (waiting) return waiting.autoBook ? 'automatic' : 'waiting';
-  if (matching.some((entry) => entry.status === 'notified' || entry.status === 'offered'))
-    return 'notified';
+  // An offer can expire before the server moves it back to waiting.
+  // Like a waiting entry, it takes precedence over older notifications.
+  const offered = matching.filter((entry) => entry.status === 'offered');
+  if (offered.length) {
+    return offered.some(({ offer }) => !offer || minutesLeft(offer.expiresAt) > 0)
+      ? 'notified'
+      : 'waiting';
+  }
+  if (matching.some((entry) => entry.status === 'notified')) return 'notified';
   // The list is capped. The join response still confirmed the date.
   return 'waiting';
 }

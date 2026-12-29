@@ -281,9 +281,18 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         SET locked_until = now() + make_interval(secs => ${LOCK_SECONDS}::int), attempts = attempts + 1,
             dedupe_key = CASE WHEN type = 'client_changed' THEN id::text ELSE dedupe_key END
         WHERE id = (
-          SELECT id FROM notification_outbox
+          SELECT id FROM notification_outbox AS candidate
           WHERE status = 'pending' AND next_attempt_at <= now()
             AND (locked_until IS NULL OR locked_until < now())
+            -- A confirmation may be locked by another worker or waiting for a retry.
+            -- Only moves for the same visit must wait for earlier versions to finish.
+            AND (candidate.type NOT IN ('client_rescheduled', 'client_changed') OR NOT EXISTS (
+              SELECT 1 FROM notification_outbox AS earlier
+              WHERE earlier.status = 'pending'
+                AND earlier.type IN ('client_confirmation', 'client_rescheduled', 'client_changed')
+                AND earlier.payload ->> 'appointmentId' = candidate.payload ->> 'appointmentId'
+                AND earlier.payload -> 'version' < candidate.payload -> 'version'
+            ))
           ORDER BY next_attempt_at, id
           LIMIT 1
           FOR UPDATE SKIP LOCKED
@@ -348,7 +357,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       where: { id: row.id },
       data: {
         status: failed ? 'failed' : 'pending',
-        lastError: message.slice(0, 500),
+        lastError: Array.from(message.slice(0, 1000)).slice(0, 500).join(''),
         lockedUntil: null,
         nextAttemptAt: new Date(Date.now() + delayMs),
       },

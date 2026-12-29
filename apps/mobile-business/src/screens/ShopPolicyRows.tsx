@@ -76,6 +76,15 @@ export function ShopPolicyRows({
         change,
       );
       if (signal.aborted) return;
+      if (
+        !Number.isSafeInteger(saved?.version) ||
+        saved.version <= location.version ||
+        (saved.id !== undefined && saved.id !== salon.locationId)
+      ) {
+        setError({ message: t.error.generic });
+        onRefresh();
+        return;
+      }
       onSaved({ ...location, ...change, ...saved });
       setSheet(null);
     } catch (cause) {

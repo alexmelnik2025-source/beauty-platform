@@ -18,25 +18,32 @@ type Row = MyClientList['items'][number];
 type ClientPage = { search: string; total: number; rows: Row[]; offset: number };
 
 /** «Мои клиенты»: who came to the signed-in specialist; a tap opens the client's card. */
-export function MyClientsScreen(props: {
+type Props = {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
   timeZone: string;
   onBack: () => void;
-}) {
+};
+
+export function MyClientsScreen(props: Props) {
+  const { orgId, locationId } = props.salon;
+  return <MyClientsList key={JSON.stringify([orgId, locationId])} {...props} />;
+}
+
+function MyClientsList(props: Props) {
   const { api, t, locale, salon, timeZone, onBack } = props;
   const s = t.mySpace;
   const [query, setQuery] = useState('');
   const [pageState, setList] = useState<ClientPage | null>(null);
   const [failure, setFailure] = useState<{ search: string; cause: unknown } | null>(null);
-  const pending = useRef<string | null>(null);
   const [moreBusy, setMoreBusy] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [pages] = useState(() => new ClientRead());
   const asked = useRef<string | null>(null);
 
+  const pending = useRef<string | null>(null);
   const read = useCallback(
     (search: string, previous?: ClientPage | null) => {
       if (pending.current === search) return;
@@ -59,8 +66,24 @@ export function MyClientsScreen(props: {
           );
         },
         (page) => {
-          // A visit finished meanwhile can move a client to the next page once more.
           pending.current = null;
+          setMoreBusy(false);
+          if (
+            !Number.isSafeInteger(page?.total) ||
+            page.total < 0 ||
+            !Array.isArray(page.items) ||
+            page.items.some(
+              (row) =>
+                !row?.id ||
+                typeof row.name !== 'string' ||
+                !Number.isInteger(row.visits) ||
+                !Number.isFinite(Date.parse(row.lastVisitAt)),
+            )
+          ) {
+            setFailure({ search, cause: null });
+            return;
+          }
+          // A visit finished meanwhile can move a client to the next page once more.
           const rows = previous?.rows ?? [];
           const known = new Set(rows.map((row) => row.id));
           setList({
@@ -70,11 +93,10 @@ export function MyClientsScreen(props: {
             offset: page.items.length ? offset + page.items.length : page.total,
             rows: [...rows, ...page.items.filter((row) => !known.has(row.id))],
           });
-          setMoreBusy(false);
         },
         (cause) => {
-          setMoreBusy(false);
           pending.current = null;
+          setMoreBusy(false);
           setFailure({ search, cause });
         },
       );

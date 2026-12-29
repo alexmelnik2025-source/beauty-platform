@@ -151,8 +151,9 @@ export function DeliveryCard(props: {
   const suppliers = [
     ...new Map(
       active
-        .filter((x) => x.supplier !== null)
-        .map((x) => [x.supplier!.toLocaleLowerCase(), x.supplier!]),
+        .map((x) => x.supplier)
+        .filter((name): name is string => typeof name === 'string' && name.trim() !== '')
+        .map((name) => [name.toLocaleLowerCase(), name]),
     ).values(),
   ].sort((a, b) => a.localeCompare(b));
   const supplier =
@@ -234,6 +235,17 @@ export function DeliveryCard(props: {
       try {
         // Keep the lock until the write settles. A read during a pending write can still show old stock.
         const result = await api.delivery(salon.orgId, salon.locationId, payload, attempt.key);
+        // A partial response may follow a committed write. Keep the key for reconciliation.
+        if (
+          !Array.isArray(result?.list) ||
+          result.products !== payload.length ||
+          result.pieces !== total
+        )
+          throw new Error('Incomplete delivery receipt');
+        const ids = new Set(result.list.map((product) => product.id));
+        if (payload.some(({ productId }) => !ids.has(productId))) {
+          throw new Error('Missing delivered product');
+        }
         return complete(result, lines);
       } catch (e) {
         if (stockRejected(e)) setUnconfirmed(null);

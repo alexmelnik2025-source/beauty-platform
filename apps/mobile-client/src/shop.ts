@@ -36,12 +36,23 @@ export function availableOffers(product: ShopProduct): ShopOffer[] {
   return product.offers.filter((o) => o.available);
 }
 
+type StockPrice = Pick<ShopOffer, 'available' | 'priceGrosze'>;
+
+// Partial responses can omit stock or price. A quoted zero is still a valid price.
+function byStockAndPrice(a: StockPrice, b: StockPrice) {
+  const stock = Number(Boolean(b.available)) - Number(Boolean(a.available));
+  if (stock) return stock;
+  if (a.priceGrosze == null) return b.priceGrosze == null ? 0 : 1;
+  if (b.priceGrosze == null) return -1;
+  return a.priceGrosze - b.priceGrosze;
+}
+
 /** Reflect a rejected pickup in both the detail view and the catalog summary. */
 export function markOfferSoldOut(product: ShopProduct, offerId: string): ShopProduct {
   const offers = product.offers.map((offer) =>
     offer.productId === offerId ? { ...offer, available: false } : offer,
   );
-  offers.sort((a, b) => Number(b.available) - Number(a.available) || a.priceGrosze - b.priceGrosze);
+  offers.sort(byStockAndPrice);
   return { ...product, offers, fromPriceGrosze: offers[0]?.priceGrosze ?? 0 };
 }
 
@@ -201,12 +212,7 @@ export function salonCards(rows: SalonRow[]) {
   for (const row of rows) {
     const key = row.variantLabel && row.catalogProductId ? row.catalogProductId : row.id;
     const before = cards.get(key);
-    if (
-      !before ||
-      Number(row.available) > Number(before.available) ||
-      (row.available === before.available && row.priceGrosze < before.priceGrosze)
-    )
-      cards.set(key, row);
+    if (!before || byStockAndPrice(row, before) < 0) cards.set(key, row);
   }
   return [...cards.values()];
 }
