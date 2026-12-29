@@ -92,6 +92,14 @@ function rejectedCreate(e: unknown) {
   );
 }
 
+function invalidCategoryName(e: unknown) {
+  return (
+    e instanceof ApiError &&
+    e.code === 'VALIDATION_ERROR' &&
+    e.details.some(({ path }) => path === 'name')
+  );
+}
+
 function uncertain(e: unknown) {
   return !(e instanceof ApiError) || e.status >= 500 || e.code === 'VERSION_CONFLICT';
 }
@@ -663,6 +671,7 @@ export function ServicesScreen(props: {
       setInfo(fill(u.saved, { name }));
       setFieldError(null);
     } catch (e) {
+      if (invalidCategoryName(e)) return setFieldError({ field: 'category' });
       setError(
         e instanceof ApiError && e.code === 'VERSION_CONFLICT'
           ? u.conflict
@@ -905,6 +914,7 @@ export function ServicesScreen(props: {
       clearNewCategory();
       setInfo(fill(u.categoryAdded, { name }));
     } catch (e) {
+      if (invalidCategoryName(e)) return setFieldError({ field: 'newCategory' });
       setError(errorText(e, t) || t.error.network);
     } finally {
       endWrite();
@@ -953,9 +963,15 @@ export function ServicesScreen(props: {
       return undefined;
     }
     const existing = categories.find((row) => row.name === name);
-    const category =
-      pendingCategory?.name === name || !existing ? await createCategory(name) : existing;
-    return category.id;
+    if (existing && pendingCategory?.name !== name) return existing.id;
+    try {
+      return (await createCategory(name)).id;
+    } catch (e) {
+      // Both requests validate "name". Handle the category before saving the service.
+      if (!invalidCategoryName(e)) throw e;
+      setFieldError({ field: 'newCategoryName' });
+      return undefined;
+    }
   }
 
   function serviceCategoryField(
