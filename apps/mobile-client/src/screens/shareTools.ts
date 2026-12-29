@@ -14,17 +14,27 @@ export function shareTools(): ShareTools {
     };
   }
   const nav = typeof navigator === 'undefined' ? undefined : navigator;
-  // Restricted browsers can deny access to either API even during feature detection.
+  // Restricted browsers can block either API even when reading its methods.
   const tools: ShareTools = {};
   try {
-    if (typeof nav?.share === 'function') tools.webShare = nav.share.bind(nav);
+    const share = nav?.share?.bind(nav);
+    if (share) {
+      tools.webShare = (data) => {
+        // Share targets may append the URL to the text themselves.
+        const { text, url } = data;
+        return share(
+          url && text.endsWith(url)
+            ? { ...data, text: text.slice(0, -url.length).trimEnd() }
+            : data,
+        );
+      };
+    }
   } catch {
-    // Copying may still be available.
+    // Copying may still work.
   }
   try {
     const clipboard = nav?.clipboard;
-    if (typeof clipboard?.writeText === 'function')
-      tools.copy = clipboard.writeText.bind(clipboard);
+    tools.copy = clipboard?.writeText?.bind(clipboard);
   } catch {
     // The browser share menu may still work.
   }

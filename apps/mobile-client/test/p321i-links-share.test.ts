@@ -38,16 +38,16 @@ it.each([
   expect(parseDeepLink(salon.url + '?' + query)).toEqual({ slug: 'studio', preset });
 });
 
-it('can copy when reading the browser share property is blocked', async () => {
-  const writeText = vi.fn();
+it('reports failure when both browser APIs are blocked', async () => {
   vi.stubGlobal('navigator', {
     get share() {
       throw new Error('Access denied');
     },
-    clipboard: { writeText },
+    get clipboard() {
+      throw new Error('Access denied');
+    },
   });
-  await expect(shareSalon(salon, shareTools())).resolves.toBe('copied');
-  expect(writeText).toHaveBeenCalledExactlyOnceWith(salon.url);
+  await expect(shareSalon(salon, shareTools())).resolves.toBe('failed');
 });
 
 it('can cancel the menu even when reading the clipboard method is blocked', async () => {

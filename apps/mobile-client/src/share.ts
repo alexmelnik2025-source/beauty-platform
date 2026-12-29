@@ -62,9 +62,10 @@ export function shareSalon(
   return request;
 }
 
-// Only one share menu can be open at a time. A competing tap must not
+// A second tap with different content must not
 // fall through to the clipboard when a menu is already open.
-let sheetOpen = false;
+let nativeSheetOpen = false;
+let webSheetOpen = false;
 
 async function send(
   content: ShareMessage,
@@ -72,8 +73,8 @@ async function send(
   copy: 'url' | 'message',
 ): Promise<ShareResult> {
   if (tools.native) {
-    if (sheetOpen) return 'cancelled';
-    sheetOpen = true;
+    if (nativeSheetOpen) return 'cancelled';
+    nativeSheetOpen = true;
     try {
       const result = await tools.native(content);
       return result.action === 'dismissedAction' ? 'cancelled' : 'shared';
@@ -81,12 +82,12 @@ async function send(
       if (isShareCancellation(error)) return 'cancelled';
       // The device could not open the share sheet. Try the remaining tools.
     } finally {
-      sheetOpen = false;
+      nativeSheetOpen = false;
     }
   }
   if (tools.webShare) {
-    if (sheetOpen) return 'cancelled';
-    sheetOpen = true;
+    if (webSheetOpen) return 'cancelled';
+    webSheetOpen = true;
     try {
       await tools.webShare({
         title: content.title,
@@ -98,7 +99,7 @@ async function send(
       // The person closed the menu: nothing to say. Any other problem: copy the link instead.
       if (isShareCancellation(error)) return 'cancelled';
     } finally {
-      sheetOpen = false;
+      webSheetOpen = false;
     }
   }
   if (tools.copy) {
