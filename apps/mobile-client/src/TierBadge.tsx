@@ -5,7 +5,8 @@ import type { ClientLoyaltyCard } from './api';
 import { fill, type Dictionary } from './i18n';
 
 export function TierBadge({ t, tier }: { t: Dictionary; tier: ClientLoyaltyCard['tier'] }) {
-  const name = tier?.current?.name?.trim();
+  const rawName = tier?.current?.name;
+  const name = typeof rawName === 'string' ? rawName.trim() : '';
   if (!tier || !name) return null;
   return (
     <BadgeText

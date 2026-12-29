@@ -11,7 +11,7 @@ export function visitDue(visit: Priced, productsGrosze = 0): number {
     0,
     visit.service.priceGrosze +
       productsGrosze -
-      visit.discountGrosze -
+      (visit.discountGrosze ?? 0) -
       (visit.reservedBonusGrosze ?? 0) -
       (visit.paidBonusGrosze ?? 0),
   );

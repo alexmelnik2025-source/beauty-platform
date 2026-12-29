@@ -439,3 +439,114 @@ it('keeps the old app drink choice when a standard drink gets the salon its own 
   const taken = await settings({ drinkMenu: [{ id: coffee.id, name: 'Herbata' }] });
   expect(taken.body.drinks).toEqual(['tea']);
 });
+
+describe('E073: wishes on the visit and in the calendar', () => {
+  const calendar = (user: SignedInUser) =>
+    ctx.http().get(`${base}/calendar`).query({ from: day, to: day }).set(user.auth).expect(200);
+
+  it('keeps the selected drink private from another specialist and another salon', async () => {
+    const saved = await settings({ askDrink: true, drinkMenu: [{ name: 'Latte' }] });
+    const drinkId: string = saved.body.drinkMenu[0].id;
+    const { appointment } = await book(10, {
+      drinkId: drinkId.toUpperCase(),
+      mood: 'quiet',
+      note: 'Bez perfum 🙂',
+    });
+    const path = `/appointments/${appointment.id}`;
+    const card = (
+      await ctx
+        .http()
+        .get(base + path)
+        .set(owner.auth)
+        .expect(200)
+    ).body;
+    expect(card.wishes).toMatchObject({
+      drinkId,
+      drinkName: 'Latte',
+      mood: 'quiet',
+      note: 'Bez perfum 🙂',
+    });
+    expect((await calendar(owner)).body.appointments[0].wishes).toEqual(card.wishes);
+
+    const colleague = await signUp(ctx, 'colleague@example.com');
+    const locationId: string = saved.body.id;
+    await ctx.prisma.membership.create({
+      data: {
+        organizationId: orgId,
+        userId: colleague.userId,
+        role: 'staff',
+        locations: { create: { locationId } },
+        permissionOverrides: { viewAllAppointments: false },
+      },
+    });
+    await ctx.prisma.staffMember.create({
+      data: { locationId, userId: colleague.userId, displayName: 'Ola' },
+    });
+    for (const suffix of ['', '/photos']) {
+      await ctx
+        .http()
+        .get(base + path + suffix)
+        .set(colleague.auth)
+        .expect(404);
+    }
+    expect((await calendar(colleague)).body.appointments).toEqual([]);
+
+    const other = await signUp(ctx, 'other@example.com');
+    const salon = await createOrgWithLocation(ctx, other, 'Other');
+    const foreign = `/v1/organizations/${salon.orgId}/locations/${salon.locationId}${path}`;
+    for (const suffix of ['', '/photos']) {
+      await ctx
+        .http()
+        .get(foreign + suffix)
+        .set(other.auth)
+        .expect(404);
+    }
+    await ctx
+      .http()
+      .post(foreign + '/cancel')
+      .set(other.auth)
+      .send({ version: card.version, reason: 'Wrong salon' })
+      .expect(404);
+    const unchanged = (
+      await ctx
+        .http()
+        .get(base + path)
+        .set(owner.auth)
+        .expect(200)
+    ).body;
+    expect(unchanged).toMatchObject({
+      status: 'confirmed',
+      version: card.version,
+      wishes: card.wishes,
+    });
+  });
+
+  it('clears the entire wish including the menu snapshot when the client is erased', async () => {
+    await settings({ askDrink: true, drinks: ['coffee'] });
+    const { appointment, manageToken } = await book(10, {
+      mood: 'quiet',
+      drink: 'coffee',
+      note: 'Bez perfum',
+    });
+    expect(appointment.wishes).toMatchObject({ drinkId: expect.any(String), drinkName: 'Kawa' });
+    await ctx.http().post(`/v1/public/appointments/${manageToken}/cancel`).send({}).expect(200);
+    const customer = await ctx.prisma.customer.findFirstOrThrow({ where: { email: CLIENT.email } });
+    await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/customers/${customer.id}/anonymize`)
+      .set(owner.auth)
+      .send({ version: customer.version })
+      .expect(200);
+
+    const empty = { drink: null, mood: null, note: null };
+    const card = await ctx
+      .http()
+      .get(`${base}/appointments/${appointment.id}`)
+      .set(owner.auth)
+      .expect(200);
+    expect(card.body.wishes).toEqual(empty);
+    const [visit] = (await calendar(owner)).body.appointments;
+    expect(visit.id).toBe(appointment.id);
+    expect(visit.wishes).toEqual(empty);
+  });
+});

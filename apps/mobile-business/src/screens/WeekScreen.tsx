@@ -88,7 +88,7 @@ export function WeekScreen({
   } | null>(null);
   const current = result?.selection === selection && result.cache === cache ? result : null;
   const shown = result?.cache === cache && result.shown?.month === month ? result.shown : undefined;
-  const error = current?.failure ? errorText(current.failure.cause, t) : '';
+  const error = current?.failure ? errorText(current.failure.cause, t) || t.error.network : '';
   const reload = () => select({ anchor, action: 'refresh' });
 
   useEffect(() => {
@@ -99,6 +99,8 @@ export function WeekScreen({
       if (pending) return pending;
       const ready = cache.weeks.get(monday);
       if (action !== 'refresh' && ready) return ready;
+      // The visible grid survives a failed refresh, but later ranges must fetch fresh data.
+      if (ready) cache.weeks.delete(monday);
       const request = api
         .calendarRange(orgId, locationId, monday, addDays(monday, 6))
         .then((calendar) => {

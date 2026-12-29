@@ -110,11 +110,10 @@ for (const width of [320, 390]) {
       await share.click();
       await expect.poll(() => shared(page)).toHaveLength(1);
       const [sent] = await shared(page);
-      expect(sent!.text).toContain('GESTALT Barbershop');
-      expect(sent!.text).toContain('ANNA7K2M');
-      expect(sent!.text).toContain('−15%');
-      expect(sent!.text).toMatch(/\/pl\/b\/gestalt-barbershop$/);
-      expect(sent!.url).toMatch(/\/pl\/b\/gestalt-barbershop$/);
+      expect(sent!.text).toBe(
+        'GESTALT Barbershop: z moim kodem ANNA7K2M dostaniesz −15% na pierwszą wizytę. Umów się online:',
+      );
+      expect(sent!.url).toMatch(/^https?:\/\/[^/]+\/pl\/b\/gestalt-barbershop$/);
       // The phone's own menu says the rest.
       await expect(box.getByRole('status')).toHaveCount(0);
 

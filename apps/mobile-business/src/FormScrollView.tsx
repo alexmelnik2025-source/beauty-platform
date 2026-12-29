@@ -165,8 +165,19 @@ export function FormScrollView({
     if (!view) return;
     if (Platform.OS === 'web') {
       const target = group as unknown as HTMLElement | null;
-      if (target && (view as unknown as HTMLElement).contains(target))
+      const viewport = view as unknown as HTMLElement;
+      if (target && viewport.contains(target)) {
         target.scrollIntoView({ block: 'nearest' });
+        // 'nearest' can leave the input above the viewport when the error
+        // spans both edges. Keep the editing area visible in that case.
+        const active = document.activeElement;
+        if (
+          active &&
+          target.contains(active) &&
+          target.getBoundingClientRect().height > viewport.clientHeight
+        )
+          active.scrollIntoView({ block: 'nearest' });
+      }
       return;
     }
     const field = group ?? TextInput.State.currentlyFocusedInput();
@@ -203,7 +214,7 @@ export function FormScrollView({
       const bottom = top + size + (group ? 8 : 80);
       if (top < offset.current || bottom > offset.current + height.current) {
         // Give up padding before clipping a wrapped validation message.
-        const inset = group ? Math.min(8, Math.max(0, height.current - size)) : 8;
+        const inset = Math.min(8, Math.max(0, height.current - size));
         const y = Math.min(top - inset, Math.max(offset.current, bottom - height.current));
         view.scrollTo({ y: Math.max(0, y), animated: false });
       }

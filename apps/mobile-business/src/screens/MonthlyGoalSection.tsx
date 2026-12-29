@@ -8,6 +8,14 @@ import { fill, type Dictionary } from '../i18n';
 import { tipInput as amountInput } from '../tip';
 import { Button, colors, ErrorText, Pressable } from '../ui';
 
+function validGoal(goal: MonthlyGoal | undefined) {
+  if (!goal || !Number.isSafeInteger(goal.version) || goal.version < 0) return false;
+  const amount = goal.amountGrosze;
+  return (
+    amount === null || (Number.isSafeInteger(amount) && amount >= GOAL_MIN && amount <= GOAL_MAX)
+  );
+}
+
 /**
  * «Цель на месяц» (owner 26.12.2026): the specialist sets it for themselves and it holds until
  * they change it. Whoever opens someone else's analysis only reads it.
@@ -28,7 +36,6 @@ export function MonthlyGoalSection({
   onChange: (data: MyAnalysis) => void;
 }) {
   const w = t.analysis.goal;
-  const goal = goalView(data, t.analysis, locale);
   /** What is typed; null = the form is closed. */
   const [text, setText] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(0);
@@ -53,6 +60,14 @@ export function MonthlyGoalSection({
     try {
       const saved = await save({ amountGrosze, version: data.goal.version });
       if (!alive.current) return;
+      if (
+        !validGoal(saved) ||
+        saved.amountGrosze !== amountGrosze ||
+        saved.version <= data.goal.version
+      ) {
+        setError(t.error.generic);
+        return;
+      }
       onChange({ ...data, goal: saved });
       setText(null);
     } catch (cause) {
@@ -62,6 +77,18 @@ export function MonthlyGoalSection({
         try {
           const latest = await reload();
           if (!alive.current) return;
+          // The parent replaces the entire analysis, including both monthly cards.
+          if (
+            !validGoal(latest?.goal) ||
+            !latest.current?.from ||
+            !latest.previous?.from ||
+            !Array.isArray(latest.returning) ||
+            !latest.currency ||
+            typeof latest.own !== 'boolean'
+          ) {
+            setError(t.error.generic);
+            return;
+          }
           onChange(latest);
           setText(null);
           setError(w.conflict);
@@ -89,6 +116,10 @@ export function MonthlyGoalSection({
     setText(amountInput(data.goal.amountGrosze ?? 0));
   }
 
+  if (!validGoal(data.goal)) {
+    return data.own ? <ErrorText>{t.error.generic}</ErrorText> : null;
+  }
+  const goal = goalView(data, t.analysis, locale);
   if (!goal && !data.own) return null;
   const limit = (grosze: number) => analysisAmount(grosze, data.currency, locale);
   return (

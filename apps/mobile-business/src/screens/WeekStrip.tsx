@@ -76,6 +76,8 @@ export function WeekStrip(props: {
   function place() {
     clearTimeout(timer.current);
     touched.current = false;
+    // A calendar jump or resize ends the drag. Do not reuse its page when revisiting a week.
+    if (passing.index === index && passing.page !== index) setPassing({ index, page: index });
     x.current = target;
     scroll.current?.scrollTo({ x: target, y: 0, animated: false });
   }

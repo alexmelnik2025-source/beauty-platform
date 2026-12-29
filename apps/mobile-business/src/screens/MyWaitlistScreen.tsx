@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale } from '../api';
-import { dayLabel, shortDay } from '../day';
+import { dayLabel, isScheduleDate, shortDay } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { canTake, timesForClient, type WaitingClient } from '../myWaitlist';
@@ -13,6 +13,22 @@ import { waitlistWords } from '../waitlistWords';
 import { withNetworkTimeout } from './HistoryScreen';
 import { WaitlistContacts } from './WaitlistSection';
 import type { SalonChoice } from './SalonsScreen';
+
+const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+function validEntry(client: WaitingClient): boolean {
+  if (!client || !isScheduleDate(client.date)) return false;
+  const { windowFrom, windowTo } = client;
+  // All-day entries may omit both bounds. Never widen a one-sided window.
+  return (
+    (windowFrom == null && windowTo == null) ||
+    (typeof windowFrom === 'string' &&
+      typeof windowTo === 'string' &&
+      clockTime.test(windowFrom) &&
+      (windowTo === '24:00' || clockTime.test(windowTo)) &&
+      windowFrom < windowTo)
+  );
+}
 
 interface Props {
   api: BusinessApi;
@@ -47,7 +63,15 @@ export function MyWaitlistScreen(props: Props) {
     const { signal } = controller;
     setError('');
     withNetworkTimeout(readMyWaitlist(api, salon, signal), signal).then(
-      (list) => !signal.aborted && setClients(list.items),
+      (list) => {
+        if (signal.aborted) return;
+        if (!list.items.every(validEntry)) {
+          setClients(null);
+          setError(t.error.network);
+          return;
+        }
+        setClients(list.items);
+      },
       (cause: unknown) => {
         if (signal.aborted) return;
         // Rights may have been taken away: the old list must not stay on the screen.
@@ -188,15 +212,24 @@ function TakeClient({
       api.availability(salon.orgId, salon.locationId, { serviceId, staffId, date }),
       signal,
     ).then(
-      (free) =>
-        !signal.aborted &&
+      (free) => {
+        if (signal.aborted) return;
+        if (
+          !Array.isArray(free?.slots) ||
+          !Number.isFinite(free.durationMinutes) ||
+          free.durationMinutes <= 0
+        ) {
+          setError(t.error.network);
+          return;
+        }
         setTimes(
           timesForClient(
             freeTimes(free, staffId, date),
             { windowFrom, windowTo },
             free.durationMinutes,
           ),
-        ),
+        );
+      },
       (cause: unknown) => !signal.aborted && setError(errorText(cause, t) || t.error.network),
     );
     return () => controller.abort();
@@ -206,7 +239,8 @@ function TakeClient({
     setError('');
     setAttempt((n) => n + 1);
   };
-  const time = times?.find((slot) => slot.start === start)?.time;
+  const selected = times?.find((slot) => slot.start === start);
+  const time = selected?.label ?? selected?.time;
 
   async function book() {
     if (!time || saving.current) return;
