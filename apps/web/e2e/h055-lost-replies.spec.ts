@@ -15,7 +15,8 @@ import { seedBusinessLocale } from './business-locale';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 
-test.use({ extraHTTPHeaders: freshAddress() });
+// Keep browser requests visible to Playwright even after the cabinet registers its service worker.
+test.use({ extraHTTPHeaders: freshAddress(), serviceWorkers: 'block' });
 
 async function json<T>(res: APIResponse): Promise<T> {
   await expect(res).toBeOK();
