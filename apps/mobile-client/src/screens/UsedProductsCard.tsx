@@ -37,6 +37,25 @@ const usedLabels = {
   sq: { title: 'Përdorur gjatë vizitës suaj', reserve: 'Rezervo' },
 };
 
+function hasText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function checkList(data: UsedProducts) {
+  if (
+    !Array.isArray(data?.products) ||
+    data.products.some((p) => !hasText(p?.id) || !hasText(p.name))
+  ) {
+    throw new Error('Invalid used products response');
+  }
+  return data;
+}
+
+// Reject incomplete reads before the shared cache can retain them.
+async function readProducts(this: ClientApi, visitId: string) {
+  return checkList(await this.usedProducts(visitId));
+}
+
 function UsedProductsContent(props: Props) {
   const { api, t, locale, visitId } = props;
   const large = useLargeText();
@@ -51,25 +70,33 @@ function UsedProductsContent(props: Props) {
     visitId,
     t,
     usedProductLists,
-    api.usedProducts,
+    readProducts,
   );
   const [order] = useState(() => usedProductOrder(api, visitId));
-  async function updateProduct(productId: string, request: Promise<UsedProducts>) {
-    try {
-      setData(await request);
-    } catch (error) {
-      if (!(error instanceof ApiError && error.code === 'OUT_OF_STOCK')) throw error;
-      // The order was refused even if the connection drops before another list can load.
-      setData(
-        (current) =>
-          current && {
-            ...current,
-            products: current.products.map((p) =>
-              p.id === productId ? { ...p, available: false } : p,
-            ),
-          },
-      );
-    }
+  function productAction(productId: string, method: 'orderPickup' | 'reserveForNext') {
+    // The retry button retains this action. After a successful POST with an
+    // incomplete body, only reload the list, even if the first refresh fails.
+    let saved = false;
+    return async () => {
+      if (saved) return refresh();
+      try {
+        const result = await order(productId, method);
+        saved = true;
+        setData(checkList(result));
+      } catch (error) {
+        if (!(error instanceof ApiError && error.code === 'OUT_OF_STOCK')) throw error;
+        // The order was refused even if the connection drops before another list can load.
+        setData(
+          (current) =>
+            current && {
+              ...current,
+              products: current.products.map((p) =>
+                p.id === productId ? { ...p, available: false } : p,
+              ),
+            },
+        );
+      }
+    };
   }
 
   if (!data)
@@ -143,7 +170,7 @@ function UsedProductsContent(props: Props) {
                   api={api}
                   label={s.orderForPickup}
                   a11yLabel={`${s.orderForPickup}: ${p.name}`}
-                  action={() => updateProduct(p.id, order(p.id, 'orderPickup'))}
+                  action={productAction(p.id, 'orderPickup')}
                 />
               )}
             </>
@@ -162,13 +189,13 @@ function UsedProductsContent(props: Props) {
               label={usedLabels[locale].reserve}
               a11yLabel={`${s.saveForNext}: ${p.name}`}
               disabled={!p.available}
-              action={() => updateProduct(p.id, order(p.id, 'reserveForNext'))}
+              action={productAction(p.id, 'reserveForNext')}
             />
           )}
         </View>
       ))}
       <Text style={mutedStyle}>{s.payAtPickup}</Text>
-      {next ? null : (
+      {next || !hasText(data.rebook?.serviceId) || !hasText(data.rebook.staffId) ? null : (
         <>
           <Text style={mutedStyle}>
             {s.noNext}

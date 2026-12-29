@@ -19,7 +19,7 @@ import { cartText } from '../shop';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import { bookingProductsWords } from './bookingProductsWords';
 import { ProductPhoto } from './market/ProductCard';
-import { productCount } from './marketWords';
+import { marketWords, productCount } from './marketWords';
 import { visitProductsWords } from './visitProductsWords';
 
 type Props = {
@@ -61,6 +61,18 @@ export function BookingProductsCard(props: Props) {
   );
 }
 
+function productName(p: BookingProduct, locale: Locale) {
+  return (typeof p.name === 'string' && p.name.trim()) || marketWords[locale].one;
+}
+
+function productLabel(p: BookingProduct, locale: Locale) {
+  const name = productName(p, locale);
+  const variant = typeof p.variantLabel === 'string' && p.variantLabel.trim();
+  return variant && name !== variant && !name.endsWith(' ' + variant)
+    ? name + ' · ' + variant
+    : name;
+}
+
 function Selection({
   items,
   locale,
@@ -75,10 +87,11 @@ function Selection({
   const quantities = new Map<string, number>();
   for (const id of selected) quantities.set(id, (quantities.get(id) ?? 0) + 1);
   const extra = items.other.filter((p) => quantities.has(p.id));
-  const total = [...items.previous, ...extra].reduce(
-    (sum, p) => sum + p.priceGrosze * (quantities.get(p.id) ?? 0),
-    0,
-  );
+  const total = [...items.previous, ...extra].reduce((sum, p) => {
+    const quantity = quantities.get(p.id);
+    if (!quantity) return sum;
+    return Number.isFinite(p.priceGrosze) ? sum + p.priceGrosze * quantity : NaN;
+  }, 0);
   const summary = (
     <View style={styles.summary} accessibilityLiveRegion="polite">
       <Text style={styles.priceMuted}>{productCount(locale, selected.length)}</Text>
@@ -88,14 +101,19 @@ function Selection({
 
   function counter(p: BookingProduct, tile = false) {
     const quantity = quantities.get(p.id) ?? 0;
-    const full = quantity >= remaining(p);
+    const full =
+      quantity >= remaining(p) ||
+      typeof p.name !== 'string' ||
+      !p.name.trim() ||
+      !Number.isFinite(p.priceGrosze);
+    const label = productLabel(p, locale);
     return (
       <View style={[styles.counter, !!quantity && styles.selected, tile && styles.tileCounter]}>
         {quantity > 0 && (
           <>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={cartText[locale].decrease + ': ' + p.name}
+              accessibilityLabel={cartText[locale].decrease + ': ' + label}
               disabled={disabled}
               onPress={() => change(p, -1)}
               style={styles.center}
@@ -109,7 +127,7 @@ function Selection({
         )}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t.visitProducts.reserve + ': ' + p.name}
+          accessibilityLabel={t.visitProducts.reserve + ': ' + label}
           disabled={disabled || full}
           onPress={() => change(p, 1)}
           style={[styles.center, !quantity && styles.full, full && styles.dim]}
@@ -131,14 +149,14 @@ function Selection({
           <View
             key={p.id}
             role="group"
-            accessibilityLabel={p.name}
+            accessibilityLabel={productLabel(p, locale)}
             style={[styles.row, index > 0 && styles.divider]}
           >
             <View style={styles.photo}>
               <ProductPhoto id={p.photoId} />
             </View>
             <View style={styles.details}>
-              <Text style={styles.name}>{p.name}</Text>
+              <Text style={styles.name}>{productLabel(p, locale)}</Text>
               <Text style={styles.price}>{money(p.priceGrosze)}</Text>
             </View>
             {counter(p)}
@@ -149,8 +167,9 @@ function Selection({
   }
 
   function tile(p: BookingProduct) {
-    const volume = p.name.match(/(?:^|[\s·,(-]+)(\d+(?:[.,]\d+)?)\s*(ml|мл)\)?$/i);
-    const name = volume?.index ? p.name.slice(0, volume.index).trim() : p.name;
+    const title = productName(p, locale);
+    const volume = title.match(/(?:^|[\s·,(-]+)(\d+(?:[.,]\d+)?)\s*(ml|мл)\)?$/i);
+    const name = volume?.index ? title.slice(0, volume.index).trim() : title;
     const details = [p.brand, volume?.index ? `${volume[1]}\u00a0${volume[2]}` : p.variantLabel]
       .filter(Boolean)
       .join(' · ');
@@ -158,9 +177,9 @@ function Selection({
       <View style={styles.cell}>
         <View style={styles.tile}>
           <View style={styles.image}>
-            <ProductPhoto id={p.photoId} name={p.name} />
+            <ProductPhoto id={p.photoId} name={title} />
           </View>
-          <Text accessibilityLabel={p.name} style={styles.tileName}>
+          <Text accessibilityLabel={productLabel(p, locale)} style={styles.tileName}>
             {name}
           </Text>
           {!!details && <Text style={styles.brand}>{details}</Text>}
@@ -235,7 +254,10 @@ function ProductPicker({
   }, []);
   const search = query.trim().toLocaleLowerCase(locale);
   const matches = (p: BookingProduct) =>
-    !search || [p.name, p.brand].some((value) => value?.toLocaleLowerCase(locale).includes(search));
+    !search ||
+    [productLabel(p, locale), p.brand].some(
+      (value) => typeof value === 'string' && value.toLocaleLowerCase(locale).includes(search),
+    );
   const used = items.previous.filter(matches);
   const other = items.other.filter(matches);
   return (

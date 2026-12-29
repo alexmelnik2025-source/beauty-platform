@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
-import { analysisView, returningText, type AnalysisVoice } from '../analysis';
-import { ApiError, type BusinessApi, type Locale, type MyAnalysis } from '../api';
-import { wrapAmount } from '../day';
+import { GOAL_MIN, GOAL_MAX, analysisView, returningText, type AnalysisVoice } from '../analysis';
+import { ApiError, type BusinessApi, type Locale, type MonthlyGoal, type MyAnalysis } from '../api';
+import { isScheduleDate, wrapAmount } from '../day';
 import { errorText } from '../errors';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import type { Dictionary } from '../i18n';
@@ -11,6 +11,55 @@ import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } fro
 import { withNetworkTimeout } from './HistoryScreen';
 import { MonthlyGoalSection } from './MonthlyGoalSection';
 import type { SalonChoice } from './SalonsScreen';
+
+function checkedGoal(goal: MonthlyGoal) {
+  if (
+    !Number.isSafeInteger(goal?.version) ||
+    goal.version < 0 ||
+    (goal.amountGrosze !== null &&
+      (!Number.isSafeInteger(goal.amountGrosze) ||
+        goal.amountGrosze < GOAL_MIN ||
+        goal.amountGrosze > GOAL_MAX))
+  ) {
+    throw new Error('Invalid monthly goal');
+  }
+  return goal;
+}
+
+function validEarnings(period: MyAnalysis['current']) {
+  return (
+    typeof period?.from === 'string' &&
+    isScheduleDate(period.from) &&
+    typeof period.to === 'string' &&
+    isScheduleDate(period.to) &&
+    Number.isSafeInteger(period.totalGrosze) &&
+    Number.isSafeInteger(period.tipsGrosze) &&
+    (period.servicesGrosze === null || Number.isSafeInteger(period.servicesGrosze)) &&
+    (period.productsGrosze === null || Number.isSafeInteger(period.productsGrosze))
+  );
+}
+
+// Reject incomplete responses before rendering amounts or replacing the report after a conflict.
+function checkedAnalysis(data: MyAnalysis) {
+  if (
+    typeof data?.currency !== 'string' ||
+    !/^[a-z]{3}$/i.test(data.currency) ||
+    typeof data.own !== 'boolean' ||
+    ![data.current, data.previous, data.previousToDate].every(validEarnings) ||
+    !Array.isArray(data.returning) ||
+    !data.returning.every(
+      (row) =>
+        (row?.months === 3 || row?.months === 6) &&
+        (row.percent === null ||
+          (Number.isInteger(row.percent) && row.percent >= 0 && row.percent <= 100)),
+    ) ||
+    new Set(data.returning.map((row) => row.months)).size !== data.returning.length
+  ) {
+    throw new Error('Invalid analysis');
+  }
+  checkedGoal(data.goal);
+  return data;
+}
 
 /**
  * «Мой анализ» (owner 26.12.2026): what a specialist earned this month and how many clients come
@@ -40,14 +89,16 @@ export function AnalysisScreen(props: {
     const { signal } = controller;
     setData(null);
     setError(null);
-    withNetworkTimeout(api.myAnalysis(orgId, locationId, staffId, signal), signal).then(
-      (result) => {
-        if (!signal.aborted) setData(result);
-      },
-      (cause: unknown) => {
-        if (!signal.aborted) setError(cause ?? new Error());
-      },
-    );
+    withNetworkTimeout(api.myAnalysis(orgId, locationId, staffId, signal), signal)
+      .then(checkedAnalysis)
+      .then(
+        (result) => {
+          if (!signal.aborted) setData(result);
+        },
+        (cause: unknown) => {
+          if (!signal.aborted) setError(cause ?? new Error());
+        },
+      );
     return () => controller.abort();
   }, [api, orgId, locationId, staffId, attempt]);
 
@@ -81,8 +132,12 @@ export function AnalysisScreen(props: {
             data={data}
             t={t}
             locale={locale}
-            save={(goal) => withNetworkTimeout(api.setMonthlyGoal(orgId, locationId, goal))}
-            reload={() => withNetworkTimeout(api.myAnalysis(orgId, locationId, staffId))}
+            save={(goal) =>
+              withNetworkTimeout(api.setMonthlyGoal(orgId, locationId, goal)).then(checkedGoal)
+            }
+            reload={() =>
+              withNetworkTimeout(api.myAnalysis(orgId, locationId, staffId)).then(checkedAnalysis)
+            }
             onChange={setData}
           />
         </AnalysisCards>

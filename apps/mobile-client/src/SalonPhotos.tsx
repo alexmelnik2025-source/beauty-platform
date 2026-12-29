@@ -18,6 +18,10 @@ const ViewerContainer = Platform.OS === 'ios' ? SafeAreaView : View;
 
 type Staff = PublicLocation['staff'][number];
 
+function hasPhotoUrl(url: unknown): url is string {
+  return typeof url === 'string' && url.trim().length > 0;
+}
+
 export const PhotoThumbnail = memo(function PhotoThumbnail({
   url,
   size,
@@ -55,7 +59,7 @@ export const PhotoThumbnail = memo(function PhotoThumbnail({
   useEffect(() => {
     if (viewerLoaded) setFailedUrl('');
   }, [viewerLoaded]);
-  if (failedUrl === url) {
+  if (!hasPhotoUrl(url) || failedUrl === url) {
     return unavailable ? (
       <View
         style={[
@@ -105,8 +109,15 @@ export const StaffPortfolio = memo(function StaffPortfolio({
   const [active, setActive] = useState<number | null>(null);
   const [result, setResult] = useState<{ url: string; loaded: boolean }>();
   const touch = useRef({ x: 0, y: 0 });
-  const works = staff.portfolio;
-  if (!works?.length) return null;
+  if (!Array.isArray(staff.portfolio)) return null;
+  const works = staff.portfolio
+    .filter((work) => hasPhotoUrl(work?.url))
+    .map((work) => ({
+      ...work,
+      caption: typeof work.caption === 'string' ? work.caption : '',
+      serviceName: typeof work.serviceName === 'string' ? work.serviceName : '',
+    }));
+  if (!works.length) return null;
   const photo = active === null ? undefined : works[active];
   const move = (delta: number) => {
     setResult(undefined);
