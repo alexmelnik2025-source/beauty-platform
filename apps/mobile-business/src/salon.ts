@@ -2,7 +2,7 @@ import { countsCash, settlementMode, type SettlementMode } from './settleWindow'
 import { ApiError, type Location } from './api';
 import { normalizePostalCode } from './newSalon';
 import { dialForTimeZone, normalizePhone } from './phone';
-import { sameSelection, type SpokenLanguage } from './profile';
+import { sameSelection, SPOKEN, type SpokenLanguage } from './profile';
 import { OFFERED_DRINKS, type OfferedDrink } from './wishes';
 
 /**
@@ -75,38 +75,63 @@ export const SLOT_STEPS = [5, 10, 15, 30] as const;
 /** A week in minutes: the most the server allows for the lead time and the change deadline. */
 const WEEK_MINUTES = 7 * 24 * 60;
 
-function legalText(value: unknown): string {
+function textValue(value: unknown): string {
   return typeof value === 'string' ? value : '';
+}
+
+function ruleValue(value: number): string {
+  return Number.isInteger(value) ? String(value) : '';
+}
+
+function menuDraft(rows: Location['drinkMenu']): DrinkDraft[] {
+  if (!Array.isArray(rows)) return [];
+  const menu: DrinkDraft[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (!textValue(row?.id).trim() || !textValue(row.name).trim() || seen.has(row.id)) continue;
+    seen.add(row.id);
+    menu.push({
+      key: row.id,
+      id: row.id,
+      name: row.name,
+      photoUrl: typeof row.photoUrl === 'string' ? row.photoUrl : null,
+    });
+  }
+  return menu;
 }
 
 /** What the form starts with: the salon as the server has it. */
 export function salonForm(location: Location): SalonForm {
   return {
-    name: location.name,
-    addressLine: location.addressLine,
-    city: location.city,
-    postalCode: location.postalCode,
-    phone: location.phone ?? '',
-    description: location.description ?? '',
+    name: textValue(location.name),
+    addressLine: textValue(location.addressLine),
+    city: textValue(location.city),
+    postalCode: textValue(location.postalCode),
+    phone: textValue(location.phone),
+    description: textValue(location.description),
     settlementMode: settlementMode(location),
     countCash: countsCash(location),
-    onlineBookingEnabled: location.onlineBookingEnabled,
-    minLeadMinutes: String(location.minLeadMinutes),
-    bookingHorizonDays: String(location.bookingHorizonDays),
-    clientCancelDeadlineMinutes: String(location.clientCancelDeadlineMinutes),
+    onlineBookingEnabled: location.onlineBookingEnabled === true,
+    minLeadMinutes: ruleValue(location.minLeadMinutes),
+    bookingHorizonDays: ruleValue(location.bookingHorizonDays),
+    clientCancelDeadlineMinutes: ruleValue(location.clientCancelDeadlineMinutes),
     slotStepMinutes: location.slotStepMinutes,
-    askMood: location.askMood,
-    askDrink: location.askDrink,
-    drinkMenu: (location.drinkMenu ?? []).map((row) => ({ ...row, key: row.id })),
-    drinks: Array.isArray(location.drinks) ? [...location.drinks] : [],
-    askNote: location.askNote,
+    askMood: location.askMood === true,
+    askDrink: location.askDrink === true,
+    drinkMenu: menuDraft(location.drinkMenu),
+    drinks: Array.isArray(location.drinks)
+      ? [...new Set(location.drinks.filter((d) => OFFERED_DRINKS.includes(d)))]
+      : [],
+    askNote: location.askNote === true,
     coordinates: formatCoordinates(location.latitude, location.longitude),
-    languages: Array.isArray(location.languages) ? [...location.languages] : [],
-    country: location.country,
-    timezone: location.timezone,
-    currency: location.currency,
-    bookingTerms: legalText(location.bookingTerms),
-    privacyPolicy: legalText(location.privacyPolicy),
+    languages: Array.isArray(location.languages)
+      ? [...new Set(location.languages.filter((l) => SPOKEN.some(({ code }) => code === l)))]
+      : [],
+    country: textValue(location.country),
+    timezone: textValue(location.timezone),
+    currency: textValue(location.currency),
+    bookingTerms: textValue(location.bookingTerms),
+    privacyPolicy: textValue(location.privacyPolicy),
   };
 }
 
@@ -153,7 +178,12 @@ export interface SalonChanges {
 
 /** Task 321: the salon's place as one line of text; empty when it has none. */
 export function formatCoordinates(latitude: number | null, longitude: number | null): string {
-  return Number.isFinite(latitude) && Number.isFinite(longitude) ? `${latitude}, ${longitude}` : '';
+  return typeof latitude === 'number' &&
+    typeof longitude === 'number' &&
+    Math.abs(latitude) <= 90 &&
+    Math.abs(longitude) <= 180
+    ? `${latitude}, ${longitude}`
+    : '';
 }
 
 /** Task 321: null = empty (not on the map); 'invalid' = not two numbers in range. */
@@ -194,6 +224,8 @@ export function salonChanges(
   form: SalonForm,
   postalCodePattern?: string,
 ): { changes: SalonChanges } | { problem: SalonProblem } {
+  // Compare against the same sanitized snapshot so unrelated edits never write back fallbacks.
+  const saved = salonForm(location);
   const name = form.name.trim();
   const addressLine = form.addressLine.trim();
   const city = form.city.trim();
@@ -208,7 +240,7 @@ export function salonChanges(
   if (postalCode === null) return { problem: 'postalCode' };
   const changes: SalonChanges = {};
   const typed = form.phone.trim();
-  if (typed !== (location.phone ?? '').trim()) {
+  if (typed !== saved.phone.trim()) {
     const phone = typed ? normalizePhone(typed, dialForTimeZone(form.timezone)) : null;
     if (phone !== null && !/^\+[1-9]\d{6,14}$/.test(phone)) return { problem: 'phone' };
     if (phone !== location.phone) changes.phone = phone;
@@ -233,11 +265,10 @@ export function salonChanges(
   if (addressLine !== location.addressLine) changes.addressLine = addressLine;
   if (city !== location.city) changes.city = city;
   if (postalCode !== location.postalCode) changes.postalCode = postalCode;
-  if (description !== (location.description ?? '')) changes.description = description;
-  if (form.settlementMode !== settlementMode(location))
-    changes.settlementMode = form.settlementMode;
-  if (form.countCash !== countsCash(location)) changes.countCash = form.countCash;
-  if (form.onlineBookingEnabled !== location.onlineBookingEnabled) {
+  if (description !== saved.description) changes.description = description;
+  if (form.settlementMode !== saved.settlementMode) changes.settlementMode = form.settlementMode;
+  if (form.countCash !== saved.countCash) changes.countCash = form.countCash;
+  if (form.onlineBookingEnabled !== saved.onlineBookingEnabled) {
     changes.onlineBookingEnabled = form.onlineBookingEnabled;
   }
   if (minLeadMinutes !== location.minLeadMinutes) changes.minLeadMinutes = minLeadMinutes;
@@ -250,34 +281,29 @@ export function salonChanges(
   if (form.slotStepMinutes !== location.slotStepMinutes) {
     changes.slotStepMinutes = form.slotStepMinutes;
   }
-  if (form.askMood !== location.askMood) changes.askMood = form.askMood;
-  if (form.askDrink !== location.askDrink) changes.askDrink = form.askDrink;
-  if (form.askNote !== location.askNote) changes.askNote = form.askNote;
+  if (form.askMood !== saved.askMood) changes.askMood = form.askMood;
+  if (form.askDrink !== saved.askDrink) changes.askDrink = form.askDrink;
+  if (form.askNote !== saved.askNote) changes.askNote = form.askNote;
   const menu = form.drinkMenu.map(({ id, name }) => ({ id, name: name.trim() }));
-  const savedMenu = (location.drinkMenu ?? []).map(({ id, name }) => ({ id, name }));
+  const savedMenu = saved.drinkMenu.map(({ id, name }) => ({ id, name }));
   if (JSON.stringify(menu) !== JSON.stringify(savedMenu)) changes.drinkMenu = menu;
-  const savedDrinks = Array.isArray(location.drinks) ? location.drinks : [];
-  if (!sameSelection(form.drinks, savedDrinks)) changes.drinks = [...new Set(form.drinks)];
+  if (!sameSelection(form.drinks, saved.drinks)) changes.drinks = [...new Set(form.drinks)];
   const latitude = point?.latitude ?? null;
   const longitude = point?.longitude ?? null;
-  if (
-    formatCoordinates(latitude, longitude) !==
-    formatCoordinates(location.latitude, location.longitude)
-  ) {
+  if (formatCoordinates(latitude, longitude) !== saved.coordinates) {
     changes.latitude = latitude;
     changes.longitude = longitude;
   }
-  const savedLanguages = Array.isArray(location.languages) ? location.languages : [];
-  if (!sameSelection(form.languages, savedLanguages))
+  if (!sameSelection(form.languages, saved.languages))
     changes.languages = [...new Set(form.languages)];
-  if (form.country !== location.country) changes.country = form.country;
-  if (form.timezone !== location.timezone) changes.timezone = form.timezone;
-  if (form.currency !== location.currency) changes.currency = form.currency;
+  if (form.country !== saved.country) changes.country = form.country;
+  if (form.timezone !== saved.timezone) changes.timezone = form.timezone;
+  if (form.currency !== saved.currency) changes.currency = form.currency;
   // Only when changed: a salon that took bookings before the texts existed still saves the rest.
   // An emptied text is sent as '' — the server removes it.
   for (const key of LEGAL_KEYS) {
     const text = form[key].trim();
-    if (text !== legalText(location[key]).trim()) changes[key] = text;
+    if (text !== saved[key].trim()) changes[key] = text;
   }
   return { changes };
 }
