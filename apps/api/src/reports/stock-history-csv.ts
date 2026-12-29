@@ -6,7 +6,7 @@
  * order mark, ";" between the columns. No client data at all. Only for owners and managers.
  */
 
-import { cell, type CsvLocale } from './visits-csv';
+import { cell, reportTextCell, type CsvLocale } from './visits-csv';
 
 export type StockHistoryKind =
   'sale' | 'sale_removed' | 'delivery' | 'correction' | 'write_off' | 'stocktake';
@@ -90,12 +90,12 @@ export function stockHistoryCsv(lines: StockHistoryCsvLine[], locale: CsvLocale)
       [
         l.date,
         l.time,
-        cell(l.product),
+        reportTextCell(l.product),
         cell(t.kinds[l.kind]),
         l.change > 0 ? `+${l.change}` : String(l.change),
         l.quantityAfter === null ? '' : String(l.quantityAfter),
-        cell(l.byName ?? ''),
-        cell(l.note ?? ''),
+        reportTextCell(l.byName ?? ''),
+        reportTextCell(l.note ?? ''),
       ].join(';'),
     );
   }

@@ -34,6 +34,7 @@ import {
   clock,
   freeRanges,
   gridEditRange,
+  gridHours,
   gridItems,
   layoutLanes,
   minutes,
@@ -43,6 +44,7 @@ import {
   resizeEnd,
   salonStep,
   shiftStart,
+  slotAbove,
   skippedMinutes,
   updateCalendarBlock,
   type GridItem,
@@ -99,6 +101,17 @@ type GridEdit = Span & {
 /** The block lifted by a hold on free time. `menu` is open after the finger is released. */
 type HeldSlot = Span & { staffId: string; column: number; menu: boolean };
 const label = (s: Span) => clock(s.start) + '–' + clock(s.end);
+
+/** "28.12", "28.12–03.01" or with hours: removing a long absence frees all of its days. */
+function offRange(off: NonNullable<GridItem['off']>, tz: string) {
+  const short = (day: string) => day.slice(8) + '.' + day.slice(5, 7);
+  const first = todayIn(tz, new Date(off.start));
+  const last = todayIn(tz, new Date(Date.parse(off.end) - 1));
+  const days = first === last ? short(first) : short(first) + '–' + short(last);
+  const from = timeIn(off.start, tz);
+  const to = timeIn(off.end, tz);
+  return from === '00:00' && to === '00:00' ? days : days + ', ' + from + '–' + to;
+}
 
 function latestRows<T extends { id: string; version: number }>(rows: T[], saved: Map<string, T>) {
   if (!saved.size) return rows;
@@ -194,11 +207,8 @@ function CalendarColumns(props: Props) {
   const headerHeight = Math.ceil((expanded ? 78 : 46) * Math.max(1, dimensions.fontScale));
   const focused = columns.find((c) => c.person.id === picked) ?? columns[0];
   const visible = props.detailed && focused ? [focused] : columns;
-  const spans = visible.flatMap((c) => [...c.shifts, ...c.items]);
   // A closed day still has a header row, with a zero-height time axis.
-  if (columns.length && !spans.length) spans.push({ start: 0, end: 0 });
-  const begin = Math.floor(Math.min(...spans.map((s) => s.start)) / 60) * 60;
-  const finish = Math.ceil(Math.max(...spans.map((s) => s.end)) / 60) * 60;
+  const { begin, finish } = gridHours(visible) ?? { begin: 0, finish: 0 };
   const { fontScale } = dimensions;
   const scale = gridScale(fontScale, calendar.location.slotStepMinutes);
   const axis = Math.ceil(39 * Math.max(1, fontScale));
@@ -224,7 +234,7 @@ function CalendarColumns(props: Props) {
       ))}
     </View>
   ) : null;
-  if (!columns.length || !spans.length)
+  if (!columns.length)
     return (
       <View>
         {pickups}
@@ -436,14 +446,15 @@ function StaffGrid(
       setPending(false);
     }
   }
-  /** Lift a block at the held place, then carry it whole with the finger. */
-  function hold(gap: Span, y: number, dy: number, x: number, menu: boolean) {
+  /**
+   * Lift a block at the held place, then carry it whole. A tap starts it at the finger, a hold
+   * carries it above the finger.
+   */
+  function hold(gap: Span, y: number, dy: number, x: number, menu: boolean, tap = false) {
     if (writing.current || edit?.saving) return;
-    const lifted = placeSlot([gap], gap.start + y / scale, step);
-    if (!lifted) return;
     setFailure(null);
     // A slight drift during a hold must not move the block.
-    const start = lifted.start + (Math.abs(dy) <= 4 ? 0 : dy / scale);
+    const at = gap.start + (y + (Math.abs(dy) <= 4 ? 0 : dy)) / scale;
     const over = props.column + Math.floor(x / props.columnWidth);
     setSlot((current) => {
       // Over a column that cannot take the block, it stays in the last one that could.
@@ -452,7 +463,9 @@ function StaffGrid(
         if (!target) continue;
         const staffId = target.person.id;
         if (salon.role === 'staff' && !mayVisit(staffId) && !mayBlock(staffId)) continue;
-        const span = placeSlot(target.gaps, start, step);
+        // At first only the range under the finger, even right next to a visit.
+        const gaps = Math.abs(dy) <= 4 && column === props.column ? [gap] : target.gaps;
+        const span = tap ? placeSlot(gaps, at, step) : slotAbove(gaps, at, step);
         if (!span) continue;
         return current?.staffId === staffId &&
           current.start === span.start &&
@@ -468,6 +481,26 @@ function StaffGrid(
     if (writing.current) return;
     setFailure(null);
     setSlot(null);
+  }
+  const [dayOff, setDayOff] = useState<GridItem | null>(null);
+  async function removeDayOff(off: NonNullable<GridItem['off']>) {
+    if (writing.current) return;
+    writing.current = true;
+    setPending(true);
+    setFailure(null);
+    try {
+      await api.removeTimeOff(salon.orgId, salon.locationId, off.staffId, off.id).catch((e) => {
+        // Already removed: by another admin, or by a request whose answer was lost.
+        if (!(e instanceof ApiError && e.status === 404)) throw e;
+      });
+      await props.refresh().catch(() => undefined);
+      setDayOff(null);
+    } catch (e) {
+      setFailure({ at: begin, message: errorText(e, t) || t.error.network });
+    } finally {
+      writing.current = false;
+      setPending(false);
+    }
   }
   const dragging = useRef(false);
   function cancelEdit(item: GridItem) {
@@ -605,7 +638,6 @@ function StaffGrid(
   const choices: { action: CalendarAction; label: string }[] = [];
   if (canVisit) choices.push({ action: 'visit', label: t.touch.visit });
   if (canBlock) choices.push({ action: 'block', label: t.blocks.add });
-  if (salon.role !== 'staff') choices.push({ action: 'absence', label: t.touch.absence });
   // Keep the source responder mounted while the finger crosses into another column.
   const destination =
     edit && (edit.staffId === person.id || (edit.item.block && !edit.item.block.staffId));
@@ -661,7 +693,7 @@ function StaffGrid(
             testID={'free-' + clock(gap.start)}
             onLock={lock}
             onCancel={() => setSlot(null)}
-            onTap={(y) => hold(gap, y, 0, 0, true)}
+            onTap={(y) => hold(gap, y, 0, 0, true, true)}
             onDrag={(y, dy, end, x) => hold(gap, y, dy, x, end)}
           >
             <View />
@@ -679,11 +711,18 @@ function StaffGrid(
         // The gesture reports x from the left edge of this card, not of the column.
         const inset = props.lanes.get(item) ?? WHOLE;
         const left = (inset.index * props.columnWidth) / inset.count;
-        const itemHeight = (span.end - span.start) * scale;
+        // A day off lasts until midnight, the calendar only shows the working hours of it.
+        const top = active ? span.start : Math.max(begin, span.start);
+        const bottom = active ? span.end : Math.min(finish, span.end);
+        if (bottom <= top) return null;
+        const cut = bottom - top < span.end - span.start;
+        const itemHeight = (bottom - top) * scale;
         if (edit?.item.visit && item.id === edit.item.id + BUFFER) return null;
+        const mayRemoveOff = !!item.off && salon.role !== 'staff';
         const mayEditBlock = !!item.block && canRemoveBlock(item.block, targets);
         const editable =
           item.whole &&
+          !cut &&
           (item.block
             ? mayEditBlock
             : item.visit &&
@@ -695,6 +734,10 @@ function StaffGrid(
         const tap = () => {
           if (item.kind === 'visit') props.onVisit(item.id);
           else if (item.block && mayEditBlock) void act('block', item, item.block);
+          else if (mayRemoveOff) {
+            setFailure(null);
+            setDayOff(item);
+          }
         };
         const category = item.visit
           ? item.kind === 'busy'
@@ -726,8 +769,7 @@ function StaffGrid(
                   clock(span.start)
                 : visit || active
                   ? label(span)
-                  : clock(span.start) +
-                    ' · ' +
+                  : (span.start === 0 && span.end === 1440 ? '' : clock(span.start) + ' · ') +
                     (item.block && props.dayVisits ? t.day.blocked : item.title)}
             </Text>
             {active && !visit && (
@@ -773,14 +815,14 @@ function StaffGrid(
                 left: lane.index * itemWidth,
                 right: undefined,
                 width: itemWidth,
-                top: (span.start - begin) * scale,
+                top: (top - begin) * scale,
                 height: Math.max(2, itemHeight),
                 minHeight: moving ? contentHeight * fontScale : undefined,
               },
             ]}
           >
             {!visit && <Hatching />}
-            {item.kind === 'visit' || mayEditBlock ? (
+            {item.kind === 'visit' || mayEditBlock || mayRemoveOff ? (
               <CalendarGesture
                 label={
                   dayVisit
@@ -792,6 +834,8 @@ function StaffGrid(
                 onTap={tap}
                 onDrag={(_, dy, end, x) => {
                   if (editable) drag(item, false, dy, end, left + x);
+                  // A day off or a cut block does not move, so a hold opens it like a tap.
+                  else if (end && !item.visit && Math.abs(dy) <= 7) tap();
                 }}
               >
                 {itemText}
@@ -889,6 +933,41 @@ function StaffGrid(
           </View>
         </Modal>
       )}
+      {dayOff?.off && (
+        <Modal transparent onRequestClose={() => setDayOff(null)}>
+          <View style={styles.backdrop}>
+            <View testID="day-off-menu" style={styles.menu} accessibilityViewIsModal>
+              <Text style={styles.menuTitle}>
+                {person.displayName} · {dayOff.title}
+                {'\n'}
+                {offRange(dayOff.off, calendar.location.timezone)}
+              </Text>
+              <Text style={styles.menuText}>{t.blocks.removeAsk}</Text>
+              <View style={styles.menuRow}>
+                <Button
+                  kind="link"
+                  label={t.blocks.remove}
+                  disabled={pending}
+                  onPress={() => void removeDayOff(dayOff.off!)}
+                />
+              </View>
+              <View style={styles.menuRow}>
+                <Button
+                  kind="link"
+                  label={t.blocks.cancel}
+                  disabled={pending}
+                  onPress={() => setDayOff(null)}
+                />
+              </View>
+              {failure && (
+                <View style={[styles.menuRow, { padding: 12 }]}>
+                  <ErrorText>{failure.message}</ErrorText>
+                </View>
+              )}
+            </View>
+          </View>
+        </Modal>
+      )}
       {covered && (
         <VisitsInTheWay
           t={t}
@@ -903,7 +982,7 @@ function StaffGrid(
           }}
         />
       )}
-      {failure && !slot?.menu && (
+      {failure && !slot?.menu && !dayOff && (
         <View style={[styles.popup, { top: (failure.at - begin) * scale }]}>
           <ErrorText>{failure.message}</ErrorText>
           <Button compact kind="link" label={t.visit.close} onPress={() => setFailure(null)} />
@@ -1011,6 +1090,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: colors.muted,
   },
+  menuText: { paddingHorizontal: 12, paddingBottom: 12, textAlign: 'center', color: colors.ink },
   menuRow: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   popup: {
     position: 'absolute',

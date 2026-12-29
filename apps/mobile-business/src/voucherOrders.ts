@@ -169,7 +169,7 @@ export function findOrders(orders: GiftVoucherOrder[], typed: string): GiftVouch
   if (!text) return orders;
   const number = /^(?:№|nr|no\.?|#)?\s*(\d+)$/.exec(text)?.[1];
   return orders.filter((order) =>
-    number ? String(order.number).startsWith(number) : plain(order.clientName).includes(text),
+    number ? String(order.number).startsWith(number) : plain(order.clientName ?? '').includes(text),
   );
 }
 
@@ -186,8 +186,9 @@ export function orderLine(
       ? w.today
       : order.date === yesterday
         ? w.yesterday
-        : order.date.split('-').reverse().join('.');
-  return `№ ${order.number} · ${day}, ${order.time} · ${order.gift ? w.gift : w.self}`;
+        : order.date?.split('-').reverse().join('.');
+  const when = [day, order.time].filter(Boolean).join(', ');
+  return [`№ ${order.number}`, when, order.gift ? w.gift : w.self].filter(Boolean).join(' · ');
 }
 
 export type OrderPayFailure = { text: string; closed: boolean };
@@ -207,7 +208,10 @@ const wholeAmount = (text: string) => {
   const amount = parseTip(text);
   return amount && amount % 100 === 0 ? amount : null;
 };
-export const amountsText = (amounts: number[]) => amounts.map((x) => x / 100).join(', ');
+export const amountsText = (amounts: number[]) =>
+  Array.isArray(amounts) && amounts.every(Number.isSafeInteger)
+    ? amounts.map((x) => x / 100).join(', ')
+    : '';
 
 export interface SellingForm {
   amounts: string;

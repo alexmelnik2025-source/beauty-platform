@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
-import type { ClientApi, PublicLocation } from '../api';
+import { ApiError, type ClientApi, type PublicLocation } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Button, colors, ErrorText, Heading } from '../ui';
@@ -17,7 +17,14 @@ export function loadSalon(api: ClientApi, slug: string) {
   }
   const pending = requests.get(slug);
   if (pending) return pending;
-  const request = withNetworkTimeout(api.salon(slug)).finally(() => requests.delete(slug));
+  const request = withNetworkTimeout(api.salon(slug))
+    .then((salon) => {
+      if (typeof salon?.slug !== 'string' || !salon.slug.trim()) {
+        throw new ApiError(502, 'Invalid salon response');
+      }
+      return salon;
+    })
+    .finally(() => requests.delete(slug));
   requests.set(slug, request);
   return request;
 }
