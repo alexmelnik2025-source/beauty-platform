@@ -26,13 +26,28 @@ export function ServiceCard({
 }) {
   const large = useLargeText();
   const detailId = useId();
+  if (typeof s?.id !== 'string' || !s.id.trim() || typeof s.name !== 'string' || !s.name.trim())
+    return null;
+
   const from = s.durationFromMinutes ?? s.durationMinutes;
-  const to = s.durationToMinutes ?? from;
+  const to = s.durationToMinutes;
   const duration =
-    from === to
-      ? durationText(from, t.units)
-      : `${durationText(from, t.units)} – ${durationText(to, t.units)}`;
-  const price = servicePriceText(s, currency, locale, t.book.priceFrom);
+    Number.isSafeInteger(from) && from > 0
+      ? Number.isSafeInteger(to) && to != null && to > from
+        ? `${durationText(from, t.units)} – ${durationText(to, t.units)}`
+        : durationText(from, t.units)
+      : '';
+  const priceFromGrosze = s.priceFromGrosze ?? s.priceGrosze;
+  const price =
+    Number.isSafeInteger(priceFromGrosze) && priceFromGrosze >= 0
+      ? servicePriceText(
+          { priceFromGrosze, priceToGrosze: s.priceToGrosze },
+          currency,
+          locale,
+          t.book.priceFrom,
+        )
+      : '';
+  const details = [price, duration].filter(Boolean).join(' · ');
   return (
     <View style={styles.serviceCard}>
       <Pressable
@@ -42,17 +57,19 @@ export function ServiceCard({
         }
         accessibilityState={selected === undefined ? undefined : { selected }}
         aria-pressed={selected}
-        accessibilityHint={selected === undefined ? `${price} · ${duration}` : undefined}
-        aria-describedby={selected === undefined ? detailId : undefined}
+        accessibilityHint={selected === undefined && details ? details : undefined}
+        aria-describedby={selected === undefined && details ? detailId : undefined}
         onPress={onPress}
         style={[styles.serviceRow, large && { flexDirection: 'column', alignItems: 'stretch' }]}
       >
         {s.photoUrl ? <PhotoThumbnail url={s.photoUrl} size="service" /> : null}
         <View style={large ? undefined : { flex: 1, minWidth: 0 }}>
           <Text style={[styles.body, large && { lineHeight: undefined }]}>{s.name}</Text>
-          <Text nativeID={detailId} style={styles.small}>
-            {price} · {duration}
-          </Text>
+          {details ? (
+            <Text nativeID={detailId} style={styles.small}>
+              {details}
+            </Text>
+          ) : null}
         </View>
         <View style={[styles.actionPill, large && { maxWidth: '100%' }]}>
           <Text style={styles.actionText}>{t.salon.bookService}</Text>
