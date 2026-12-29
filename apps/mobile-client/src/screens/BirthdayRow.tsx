@@ -34,7 +34,7 @@ export const BirthdayRow = memo(function BirthdayRow(props: {
   const [open, setOpen] = useState(false);
   const [fields, setFields] = useState(() => birthdayFields(knownBirthday(props.person)));
   const [problem, setProblem] = useState<'day' | 'month' | null>(null);
-  const [error, setError] = useState<{ cause: unknown } | null>(null);
+  const [error, setError] = useState<{ cause: unknown } | 'unconfirmed' | null>(null);
   const [info, setInfo] = useState<'removed' | 'saved' | null>(null);
   const writing = useRef(false);
   const [busy, setBusy] = useState<'save' | 'remove' | null>(null);
@@ -69,10 +69,14 @@ export const BirthdayRow = memo(function BirthdayRow(props: {
     setInfo(null);
     try {
       const person = await withNetworkTimeout(api.setBirthday(next));
-      rememberBirthday(props.person.id, person.birthday ?? null);
+      if (person?.id !== props.person.id || person.birthday !== next) {
+        if (alive.current) setError('unconfirmed');
+        return;
+      }
+      rememberBirthday(props.person.id, next);
       if (!alive.current) return;
-      setBirthday(person.birthday ?? null);
-      setFields(birthdayFields(person.birthday));
+      setBirthday(next);
+      setFields(birthdayFields(next));
       setOpen(false);
       setInfo(next === null ? 'removed' : 'saved');
     } catch (e) {
@@ -154,7 +158,13 @@ export const BirthdayRow = memo(function BirthdayRow(props: {
                 </View>
               ))}
             </View>
-            {error ? <ErrorText>{errorText(error.cause, t) || t.error.network}</ErrorText> : null}
+            {error ? (
+              <ErrorText>
+                {error === 'unconfirmed'
+                  ? t.error.generic
+                  : errorText(error.cause, t) || t.error.network}
+              </ErrorText>
+            ) : null}
             <Button
               label={words.save}
               busy={busy === 'save'}

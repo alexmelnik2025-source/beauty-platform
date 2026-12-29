@@ -3,7 +3,7 @@ import { visitWishesInputSchema } from './visit-wishes';
 import { z } from 'zod';
 import { LOCALES } from '../auth/auth.schemas';
 import { localDateSchema } from '../scheduling/scheduling.schemas';
-import { isSupportedInstant } from '../scheduling/time';
+import { addDays, daysBetween, isSupportedInstant, isValidLocalDate } from '../scheduling/time';
 import { paymentMethodSchema } from '../common/enums.schemas';
 
 /** An instant with an explicit offset, e.g. 2027-01-04T09:00:00.000Z — exactly as the slot list returns it. */
@@ -155,10 +155,15 @@ export const listAppointmentsSchema = z
     to: localDateSchema,
     staffId: z.uuid().optional(),
   })
-  .refine((q) => q.from <= q.to, { message: 'from must not be after to', path: ['to'] })
-  .refine((q) => (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 < 42, {
-    message: 'at most 42 days per request',
-    path: ['to'],
+  .superRefine(({ from, to }, ctx) => {
+    // Invalid dates already have a field error. Only compare real calendar days.
+    if (!isValidLocalDate(from) || !isValidLocalDate(to)) return;
+    const days = daysBetween(from, to) + 1;
+    const error = (message: string) => ctx.addIssue({ code: 'custom', path: ['to'], message });
+    if (days < 1) error('from must not be after to');
+    else if (days > 42) error('at most 42 days per request');
+    // Calendar queries use midnight after the last day as their exclusive end.
+    else if (!isValidLocalDate(addDays(to, 1))) error('to is out of range');
   });
 
 const customerInput = z.object({
@@ -276,23 +281,29 @@ export const updateCustomerSchema = z.object({
   birthday: birthday.nullable().optional(),
 });
 
+const queryInt = (min: number, max: number) =>
+  z.preprocess(
+    (value) => (typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value),
+    z.number().int().min(min).max(max),
+  );
+
 export const listCustomersSchema = z.object({
   search: z.string().trim().max(100).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  limit: queryInt(1, 100).default(50),
   /** Task 277: skip this many clients ("Pokaż więcej" asks for the next page). */
-  offset: z.coerce.number().int().min(0).max(100_000).default(0),
+  offset: queryInt(0, 100_000).default(0),
   /**
    * Task 140 — "haven't been for a while": only clients who have come before (a visit that took
    * place) but not in the last N days, and have no visit booked ahead.
    */
-  inactiveDays: z.coerce.number().int().min(14).max(730).optional(),
+  inactiveDays: queryInt(14, 730).optional(),
   /** Task 224: only clients with this label (exactly as written in the card). */
   tag: z.string().trim().min(1).max(30).optional(),
   /**
    * Task 240: only clients whose birthday falls today or in the next days — this many days in
    * all (1 = today only), soonest first. Empty without the permission to see client contacts.
    */
-  birthdayDays: z.coerce.number().int().min(1).max(31).optional(),
+  birthdayDays: queryInt(1, 31).optional(),
   /**
    * Task 245: only clients whose latest answer about the salon messages is "yes". Empty without
    * the permission to see client contacts.
@@ -302,7 +313,7 @@ export const listCustomersSchema = z.object({
    * Task 248: only clients whose first visit that took place (in the caller's salons) was in the
    * last N days (7–90), newest first.
    */
-  newDays: z.coerce.number().int().min(7).max(90).optional(),
+  newDays: queryInt(7, 90).optional(),
   /**
    * Task 262: only clients past their usual time to come back (latest visit + the median break
    * between their visits, from three visits) with nothing booked ahead, the most recently due first.
@@ -333,8 +344,8 @@ export const listCustomersSchema = z.object({
 export const listMyClientsSchema = z
   .object({
     search: z.string().trim().max(100).optional(),
-    limit: z.coerce.number().int().min(1).max(100).default(30),
-    offset: z.coerce.number().int().min(0).max(100_000).default(0),
+    limit: queryInt(1, 100).default(30),
+    offset: queryInt(0, 100_000).default(0),
   })
   .strict();
 export type ListMyClientsQuery = z.infer<typeof listMyClientsSchema>;

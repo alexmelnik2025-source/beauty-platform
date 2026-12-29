@@ -175,6 +175,7 @@ test.describe('390 px', () => {
 
   test('a specialist reads their own day and nothing of the salon', async ({ page }) => {
     await openDay(page, forSpecialist(pictureDay(date), 'ilian'), { role: 'staff' });
+    await expect(page.getByTestId('day-summary-screen')).toContainText('510');
     const text = await textOf(page, 'day-summary-screen');
     expect(text).toContain('26 декабря | 9 клиентов · 13 услуг · ✓ рассчитал в 00:38 | Выручка');
     // Their own pay is an income, not a deduction.

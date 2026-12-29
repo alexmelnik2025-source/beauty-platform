@@ -497,6 +497,67 @@ describe('courier delivery', () => {
       (await ctx.prisma.productReservation.count()) + (await ctx.prisma.shopOrder.count()),
     ).toBe(1);
   });
+  it('keeps the guest link and language when two employees accept the same order', async () => {
+    const body = await guest();
+    const { id } = (
+      await ctx
+        .http()
+        .post(checkout)
+        .send({ ...body, locale: 'uk' })
+        .expect(201)
+    ).body;
+    await ctx.app.get(ShippingMail).flush();
+    const link = ctx.mail.lastTo(email)!.text.match(/http\S+/)![0];
+    const staff = await signUp(ctx, 'shop@example.org');
+    await ctx.prisma.membership.create({
+      data: {
+        userId: staff.userId,
+        organizationId: orgId,
+        role: 'staff',
+        staffAccess: 'specialist_pro',
+        permissionOverrides: { manageShop: true },
+        locations: { create: { locationId } },
+      },
+    });
+    const orders = base + '/shop/orders';
+    const hidden = { email: null, phone: null, street: null, city: null, postalCode: null };
+    expect((await ctx.http().get(orders).set(staff.auth).expect(200)).body.orders).toMatchObject([
+      { id, ...hidden },
+    ]);
+    const path = orders + '/' + id.toUpperCase() + '/status';
+    const race = async (status: 'accepted' | 'delivered') => {
+      const attempts = await Promise.all(
+        [owner, staff].map((user) => ctx.http().post(path).set(user.auth).send({ status })),
+      );
+      expect(attempts.map((r) => r.status).sort()).toEqual([200, 409]);
+    };
+    await race('accepted');
+    const mails = await ctx.prisma.shopOrderMail.findMany({
+      where: { orderId: id, recipient: email },
+    });
+    expect(mails).toMatchObject([
+      { locale: 'uk', subject: 'Замовлення прийнято', text: expect.stringContaining(link) },
+    ]);
+    expect((await ctx.http().get(new URL(link).pathname).expect(200)).body).toMatchObject({
+      id,
+      status: 'accepted',
+      ...hidden,
+    });
+    const shipped = await ctx
+      .http()
+      .post(path)
+      .set(staff.auth)
+      .send({ status: 'shipped', carrier: 'dpd', trackingNumber: 'PL123' })
+      .expect(200);
+    expect(shipped.body).toMatchObject(hidden);
+    await race('delivered');
+    await change(id, { status: 'accepted' }).expect(409);
+    await change(id, { status: 'cancelled' }).expect(409);
+    expect(
+      await ctx.prisma.stockMovement.findMany({ where: { productId, kind: 'sale' } }),
+    ).toMatchObject([{ change: -1, quantityAfter: 1 }]);
+  });
+
   it('scopes staff permissions, locations and signed-in purchases', async () => {
     const client = async (recipient: string) => {
       await ctx.http().post('/v1/client/auth/code').send({ email: recipient }).expect(202);
@@ -553,6 +614,9 @@ describe('courier delivery', () => {
       .set(staff.auth)
       .send({ status: 'accepted' })
       .expect(404);
+    expect(
+      await ctx.prisma.shopOrder.findUniqueOrThrow({ where: { id: order.body.id } }),
+    ).toMatchObject({ status: 'new' });
   });
 });
 
@@ -608,6 +672,29 @@ describe('pickup without an appointment', () => {
       .send({ email, code, clientType: 'mobile' })
       .expect(200);
     buyer = { Authorization: 'Bearer ' + session.body.token };
+  });
+
+  it('rechecks the saved country for both pickup and courier checkout', async () => {
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { shopFulfillment: ['pickup_at_salon', 'shipping'] },
+    });
+    const { id: personId } = await ctx.prisma.person.findUniqueOrThrow({ where: { email } });
+    await ctx.prisma.clientMarket.create({ data: { personId, country: 'LV' } });
+    const courier = () =>
+      ctx
+        .http()
+        .post('/v1/client/locations/' + slug + '/shop/orders')
+        .set(buyer)
+        .send({ ...address, items: [{ productId, quantity: 1 }] });
+    await create().expect(404);
+    await courier().expect(404);
+    expect(await ctx.prisma.clientOrder.count()).toBe(0);
+    expect(await ctx.prisma.shopOrder.count()).toBe(0);
+    expect(await ctx.prisma.shopOrderMail.count()).toBe(0);
+    await ctx.prisma.clientMarket.update({ where: { personId }, data: { country: 'PL' } });
+    await courier().expect(201);
+    await create().expect(201);
   });
 
   it('rolls back pickup after a recount until a shipped order releases its hold', async () => {
@@ -1057,6 +1144,22 @@ describe('pickup without an appointment', () => {
           .set(owner.auth)
       ).body.orders[0],
     ).not.toHaveProperty('editToken');
+    const cancel = (id: string) =>
+      ctx
+        .http()
+        .patch('/v1/public/shop/pickups/' + id)
+        .set('x-pickup-token', order.editToken)
+        .send({ status: 'cancelled' });
+    const other = (await create().expect(201)).body;
+    await cancel(other.id).expect(404);
+    await cancel(order.id.toUpperCase()).expect(200);
+    const cancellation = await ctx.prisma.shopOrderMail.findFirstOrThrow({
+      where: { orderId: order.id, recipient: email, subject: 'Zamówienie anulowane' },
+    });
+    expect(cancellation.text).toContain('/v1/public/shop/orders/' + order.statusToken);
+    expect(await ctx.prisma.shopOrder.findUniqueOrThrow({ where: { id: other.id } })).toMatchObject(
+      { status: 'new' },
+    );
   });
 
   it.each([
