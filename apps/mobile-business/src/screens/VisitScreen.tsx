@@ -205,7 +205,10 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           if (afterConflict) refreshSums();
           setVisit(detail);
           setLoadFailure(null);
-          if (afterConflict) setNotice(t.visit.conflict);
+          if (afterConflict) {
+            setNotice(t.visit.conflict);
+            scroll.current?.scrollTo({ y: 0, animated: false });
+          }
         }
       } catch (cause) {
         if (!signal.aborted) setLoadFailure({ cause, afterConflict });
@@ -325,6 +328,12 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     } catch (e) {
       if (signal.aborted) return false;
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
+        // A confirmation belongs to the version the person reviewed.
+        if (isDraftSave(name)) {
+          setEditor(null);
+          setAskCancel(false);
+          if (name === 'move') setMoveDraft({ date: moveDate, start: null });
+        }
         setCheckout(false);
         setCorrection(null);
         await loadDetail(signal, true);
