@@ -3,6 +3,7 @@ import { formatPrice, LOCALE_TAGS } from './format';
 import { fill } from './i18n';
 import { buyWords } from './screens/voucher/buyWords';
 import type { ShareMessage } from './share';
+import { compactVoucherCode } from './voucherCode';
 
 /** The parts of buying a gift voucher that need no screen. */
 
@@ -21,15 +22,20 @@ export function voucherDay(date: string, locale: Locale): string {
 
 /** A typed amount in hundredths; null = not a whole amount the salon sells. */
 export function typedAmount(input: string, offer: VoucherOffer): number | null {
-  const digits = input.replace(/\s/g, '');
-  if (!/^\d{1,7}$/.test(digits)) return null;
+  const value = input.trim();
+  // Only thousands separators may join digits in a purchase amount.
+  if (!/^(?:\d{1,7}|\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,2})$/.test(value)) return null;
+  const digits = value.replace(/\s/g, '');
+  if (digits.length > 7) return null;
   const amount = Number(digits) * 100;
+  if (amount === 0) return null;
   const offered = offer.presetsGrosze.includes(amount);
   return offered || (amount >= offer.minGrosze && amount <= offer.maxGrosze) ? amount : null;
 }
 
 /** "JQXV KCDZ" */
-export const spacedCode = (code: string) => code.replace(/(.{4})(?=.)/g, '$1 ');
+export const spacedCode = (code: string) =>
+  compactVoucherCode(code)?.replace(/(.{4})(?=.)/g, '$1 ') ?? code;
 
 /** What the person who gets the gift reads in the message. */
 export function voucherShare(voucher: ClientVoucher, locale: Locale): ShareMessage {

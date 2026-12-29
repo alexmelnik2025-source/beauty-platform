@@ -1,6 +1,11 @@
 import type { PromoRequest } from './promo.schemas';
 import type { Appointment, Prisma, PromoCode } from '../generated/prisma/client';
-import { normalizePromoCode, promoError, promoStatus } from '../scheduling/promo-codes';
+import {
+  countedPromoVisits,
+  normalizePromoCode,
+  promoError,
+  promoStatus,
+} from '../scheduling/promo-codes';
 import type { HappyHoursService } from '../scheduling/happy-hours';
 import type { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import type { BonusVisit } from '../loyalty/salon-bonuses';
@@ -90,10 +95,9 @@ async function resolvePromo(db: Tx, visit: Visit, input: PromoRequest, lock: boo
   const promo = await db.promoCode.findUnique({ where: { locationId_code: { locationId, code } } });
   if (!promo) return resolveReferral(db, visit, input, code, lock);
   const quote = promoAmount(promo, visit);
-  // A use is a visit that carries the code and is not cancelled: cancelling gives the use back.
   const uses = {
+    ...countedPromoVisits(),
     promoCodeId: promo.id,
-    status: { not: 'cancelled' },
     id: { not: visit.id },
   } as const;
   if (

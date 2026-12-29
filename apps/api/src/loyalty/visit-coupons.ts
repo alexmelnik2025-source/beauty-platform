@@ -399,15 +399,19 @@ export class VisitCoupons {
         happyHours = { ...price, replacedHappyHourPercent: null };
       }
     }
+    const displaced: string[] = [];
     for (const [i, coupon] of coupons.entries()) {
       const amount = due.coupons[i]!;
-      if (amount !== (coupon.discountGrosze ?? 0)) {
+      if (amount === 0) {
+        displaced.push(coupon.id);
+      } else if (amount !== coupon.discountGrosze) {
         await tx.loyaltyCoupon.update({
           where: { id: coupon.id },
           data: { discountGrosze: amount, version: { increment: 1 } },
         });
       }
     }
+    if (displaced.length) await this.release(tx, displaced);
     await tx.appointment.update({
       where: { id: visit.id },
       data: {
@@ -564,7 +568,9 @@ function discountsDue(
   let discountGrosze = 0;
   const add = (terms: CouponTerms, before: number, now?: Date): number => {
     const { discountGrosze: due, problem } = couponDiscount(rules, visit, terms, applied, now);
-    const amount = Math.min(problem ? before : due, visit.priceGrosze - discountGrosze);
+    // A recalculated tier can fill the cap on its own. Never add an old amount above it.
+    const keepPrevious = problem !== null && problem !== 'NO_DISCOUNT';
+    const amount = Math.min(keepPrevious ? before : due, visit.priceGrosze - discountGrosze);
     applied.push({ id: terms.id, kind: terms.kind, discountGrosze: amount });
     discountGrosze += amount;
     return amount;

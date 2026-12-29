@@ -1,5 +1,11 @@
 import type { AuditLog } from './api';
-import type { DayLocale } from './day';
+import {
+  DEFAULT_TIME_ZONE,
+  INTL_LOCALE,
+  isScheduleDate,
+  salonFormatter,
+  type DayLocale,
+} from './day';
 import { fill, type Dictionary } from './i18n';
 
 /**
@@ -9,8 +15,6 @@ import { fill, type Dictionary } from './i18n';
  */
 
 export type HistoryEntry = AuditLog['items'][number];
-
-const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
 
 /** Only the owner opens the change log (the API says the same). */
 export function mayViewHistory(role: 'owner' | 'manager' | 'staff'): boolean {
@@ -36,15 +40,17 @@ export function historyTitle(entry: HistoryEntry, t: Dictionary): string {
 }
 
 export function historyFormatters(locale: DayLocale, timeZone: string) {
+  const options = {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  } as const;
   return {
-    timestamp: new Intl.DateTimeFormat(INTL_LOCALE[locale], {
-      timeZone,
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }),
+    timestamp:
+      salonFormatter(timeZone, options, INTL_LOCALE[locale]) ??
+      new Intl.DateTimeFormat(INTL_LOCALE[locale], { ...options, timeZone: DEFAULT_TIME_ZONE }),
     day: new Intl.DateTimeFormat(INTL_LOCALE[locale], {
       timeZone: 'UTC',
       weekday: 'short',
@@ -65,13 +71,11 @@ export function historyLine(
   timeZone: string,
   formatters = historyFormatters(locale, timeZone),
 ): string {
-  const when = formatters.timestamp.format(new Date(entry.at));
-  const parts = [entry.actor?.name ?? t.history.system, when];
-  if (entry.date) parts.push(fill(t.history.day, { date: dayText(entry.date, formatters.day) }));
+  const parts = [entry.actor?.name ?? t.history.system];
+  const when = Date.parse(entry.at);
+  if (Number.isFinite(when)) parts.push(formatters.timestamp.format(when));
+  if (entry.date && isScheduleDate(entry.date)) {
+    parts.push(fill(t.history.day, { date: formatters.day.format(new Date(entry.date)) }));
+  }
   return parts.join(' · ');
-}
-
-function dayText(date: string, formatter: Intl.DateTimeFormat): string {
-  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  return formatter.format(new Date(Date.UTC(y, m - 1, d, 12)));
 }

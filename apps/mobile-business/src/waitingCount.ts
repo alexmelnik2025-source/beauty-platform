@@ -12,28 +12,39 @@ export async function readMyWaitlist(
   salon: SalonChoice,
   signal: AbortSignal,
 ): Promise<MyWaitlist> {
-  const list = await api.myWaitlist(salon.orgId, salon.locationId, signal);
-  if (!Array.isArray(list?.items)) throw new ApiError(200, 'Missing waiting clients');
-  cache.set(salon, list);
-  return list;
+  // The screen always refreshes. Detach the previous read so a late reply cannot
+  // replace the new badge, even if the latest request fails.
+  cache.clear(salon);
+  return cache.read(
+    salon,
+    async () => {
+      const list = await api.myWaitlist(salon.orgId, salon.locationId, signal);
+      if (!Array.isArray(list?.items) || list.items.some((item) => !item?.id)) {
+        throw new ApiError(200, 'Missing waiting clients');
+      }
+      return list;
+    },
+    undefined,
+    signal,
+  );
 }
 
 /** How many clients wait; 0 until it is known. The menu works without it. */
 export function useWaitingCount(api: BusinessApi, salon: SalonChoice, enabled: boolean): number {
-  const [list, setList] = useState<MyWaitlist | null>(null);
+  const [badge, setBadge] = useState<{ salon: SalonChoice; count: number } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     const known = cache.peek(salon);
-    setList(known ?? null);
+    setBadge(known ? { salon, count: known.items.length } : null);
     if (known) return;
     const controller = screenRead(() => setAttempt((n) => n + 1));
     const { signal } = controller;
     readMyWaitlist(api, salon, signal).then(
-      (value) => !signal.aborted && setList(value),
+      (value) => !signal.aborted && setBadge({ salon, count: value.items.length }),
       () => undefined,
     );
     return () => controller.abort();
   }, [api, salon, enabled, attempt]);
-  return enabled ? (list?.items.length ?? 0) : 0;
+  return enabled && badge?.salon === salon ? badge.count : 0;
 }

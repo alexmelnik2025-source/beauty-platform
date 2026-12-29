@@ -22823,6 +22823,19 @@
                   "date": {
                     "type": "string"
                   },
+                  "expectedClosedAt": {
+                    "description": "Last seen close.closedAt, or null if open. A mismatch returns 409 VERSION_CONFLICT. Omit for an unconditional count.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "countedCashGrosze": {
                     "type": "integer",
                     "minimum": 0,
@@ -35675,6 +35688,12 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set, in hundredths of the salon currency"
+                },
+                "monthTopUpGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Part of commissionGrosze for earlier days of the month after reaching a higher rate. Returned only when withSteps=1 and the top-up is nonzero, in hundredths of the salon currency"
                 },
                 "productCommissionPercent": {
                   "type": "number",

@@ -83,6 +83,20 @@ export function OrderRowMenu({
   );
 }
 
+function incompleteDelivery(order: ShippingOrder, updated: ShippingOrder) {
+  // A status change must not erase the address or shipment details already on file.
+  const fields = ['street', 'postalCode', 'city', 'country', 'carrier', 'trackingNumber'] as const;
+  if (fields.some((key) => order[key] && !updated[key]?.trim())) return true;
+  if (updated.status === 'shipped' && (!updated.carrier?.trim() || !updated.trackingNumber?.trim()))
+    return true;
+
+  // History falls back to createdAt for older orders without a completion timestamp.
+  if (order.createdAt && !updated.createdAt) return true;
+  return [updated.createdAt, updated.deliveredAt, updated.cancelledAt].some(
+    (date) => date != null && (typeof date !== 'string' || !Number.isFinite(Date.parse(date))),
+  );
+}
+
 export function ShippingOrderRow({
   api,
   salon,
@@ -139,9 +153,14 @@ export function ShippingOrderRow({
         updated.status !== action.status ||
         typeof updated.name !== 'string' ||
         !Array.isArray(updated.items) ||
+        updated.items.length === 0 ||
         updated.items.some(
-          (item) => typeof item?.name !== 'string' || !Number.isFinite(item.quantity),
+          (item) =>
+            typeof item?.name !== 'string' ||
+            !Number.isInteger(item.quantity) ||
+            item.quantity <= 0,
         ) ||
+        incompleteDelivery(order, updated) ||
         !Number.isFinite(updated.totalGrosze) ||
         !/^[a-z]{3}$/i.test(updated.currency)
       ) {

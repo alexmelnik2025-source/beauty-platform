@@ -62,9 +62,10 @@ export function shareSalon(
   return request;
 }
 
-// Different messages cannot share a phone sheet. A competing tap must not
-// fall through to the clipboard when the phone is already presenting one.
+// A second tap with different content must not
+// fall through to the clipboard when a menu is already open.
 let nativeSheetOpen = false;
+let webSheetOpen = false;
 
 async function send(
   content: ShareMessage,
@@ -85,6 +86,8 @@ async function send(
     }
   }
   if (tools.webShare) {
+    if (webSheetOpen) return 'cancelled';
+    webSheetOpen = true;
     try {
       await tools.webShare({
         title: content.title,
@@ -95,6 +98,8 @@ async function send(
     } catch (error) {
       // The person closed the menu: nothing to say. Any other problem: copy the link instead.
       if (isShareCancellation(error)) return 'cancelled';
+    } finally {
+      webSheetOpen = false;
     }
   }
   if (tools.copy) {
