@@ -419,6 +419,8 @@ export class ShippingService {
     const { salonName, salonAddress } = ticket(order);
     return {
       ...view(order, false),
+      // The email receipt must not expose the name from the salon's customer card.
+      name: orderNumber(order.id),
       salonName,
       ...(order.pickupAt ? { salonAddress } : {}),
     };

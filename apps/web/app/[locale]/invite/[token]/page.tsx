@@ -59,6 +59,16 @@ export default function InvitePage() {
       setState('ready');
     })().catch((err: unknown) => {
       if (cancelled) return;
+      // The consumed link no longer returns personal details. Keep the preview from before sign-in.
+      if (
+        signedInFor === token &&
+        err instanceof ApiError &&
+        err.status === 410 &&
+        err.code === 'INVITATION_ACCEPTED'
+      ) {
+        setState('joined');
+        return;
+      }
       setLoadError(err);
       setState(
         err instanceof ApiError && [400, 404, 410].includes(err.status) ? 'invalid' : 'failed',

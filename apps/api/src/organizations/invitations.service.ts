@@ -307,14 +307,24 @@ export class InvitationsService {
   async preview(token: string): Promise<InvitationPreviewResponse> {
     const invitation = await this.prisma.invitation.findUnique({
       where: { tokenHash: hashToken(token) },
-      include: { organization: true },
+      include: { organization: { select: { name: true } } },
     });
     if (!invitation) throw notFound('Invitation');
+    const status = statusOf(invitation);
+    // Code sign-in rechecks this link to confirm success. It only needs the outcome.
+    if (status === 'accepted') {
+      throw new AppException(
+        HttpStatus.GONE,
+        'INVITATION_ACCEPTED',
+        'This invitation has already been accepted',
+      );
+    }
+    if (status !== 'pending') throw invitationGone();
     return {
       organizationName: invitation.organization.name,
       role: invitation.role,
       email: invitation.email,
-      status: statusOf(invitation),
+      status,
       expiresAt: invitation.expiresAt.toISOString(),
     };
   }
