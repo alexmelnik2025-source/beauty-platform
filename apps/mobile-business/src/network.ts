@@ -136,13 +136,20 @@ export class BusinessNetwork {
     const scope = this.scope;
     const access = this.access;
     const screenRead = retryable && signal ? screenRetries.get(signal) : undefined;
+    // A screen can close between reconnect resolving the wait and its continuation.
+    const canRetry = (again: boolean) => {
+      if (!again || scope !== this.scope) return false;
+      if (!signal?.aborted) return true;
+      if (this.notice?.retrying) this.publish(null);
+      return false;
+    };
     let offered = false;
     const offerScreenRetry = () => {
       if (!screenRead || offered || signal?.aborted || scope !== this.scope) return;
       offered = true;
       this.failedAt = this.attempt;
       void this.waitForRetry(resource, signal).then((again) => {
-        if (again && !signal?.aborted && scope === this.scope) screenRead.retry();
+        if (canRetry(again)) screenRead.retry();
       });
     };
     if (screenRead) screenRead.timeout = offerScreenRetry;
@@ -170,6 +177,9 @@ export class BusinessNetwork {
           this.recovered(attempt, resource);
           throw error;
         }
+        // A timeout already registered this failure. A late rejection must not
+        // move the recovery threshold past a retry that is now in flight.
+        if (offered) throw new OfflineError();
         this.failedAt = this.attempt;
         if (!retryable) {
           if (!this.notice) this.publish({});
@@ -179,7 +189,7 @@ export class BusinessNetwork {
           offerScreenRetry();
           throw new OfflineError();
         }
-        if (!(await this.waitForRetry(resource, signal)))
+        if (!canRetry(await this.waitForRetry(resource, signal)))
           throw signal?.reason ?? new OfflineError();
       } finally {
         if (screenRead?.timeout === offerScreenRetry) delete screenRead.timeout;

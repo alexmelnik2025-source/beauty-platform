@@ -1,5 +1,5 @@
 import type { ReviewSettings, SalonReviews } from './api';
-import type { DayLocale } from './day';
+import { isScheduleDate, type DayLocale } from './day';
 import { fill, type Dictionary } from './i18n';
 
 /**
@@ -23,10 +23,10 @@ export function replyProblem(text: string) {
 const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
 
 /** An older page is added below; a review already shown is not repeated. */
-export function appendReviews(shown: Review[], page: Review[]): Review[] {
+export function appendReviews(shown: Review[], page: Review[] | null | undefined): Review[] {
   const seen = new Set<string>();
-  return [...shown, ...page].filter((review) => {
-    if (seen.has(review.id)) return false;
+  return [...shown, ...(page ?? [])].filter((review) => {
+    if (!review?.id || seen.has(review.id)) return false;
     seen.add(review.id);
     return true;
   });
@@ -47,8 +47,25 @@ export function withReviewReply(page: SalonReviews, saved: Review, unansweredOnl
 
 /** "★★★★☆" for 4 of 5. */
 export function stars(rating: number): string {
-  const full = Number.isNaN(rating) ? 0 : Math.max(0, Math.min(5, Math.round(rating)));
+  const full = !Number.isFinite(rating) ? 0 : Math.max(0, Math.min(5, Math.round(rating)));
   return '★'.repeat(full) + '☆'.repeat(5 - full);
+}
+
+function formatAverage(
+  { count, average }: Pick<SalonReviews, 'count' | 'average'>,
+  locale: DayLocale,
+) {
+  if (
+    !Number.isInteger(count) ||
+    count <= 0 ||
+    typeof average !== 'number' ||
+    !(average >= 1 && average <= 5)
+  )
+    return null;
+  return new Intl.NumberFormat(INTL_LOCALE[locale], {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(average);
 }
 
 /** "★ 4,7 · opinie: 3", or "Brak opinii." without any. */
@@ -57,11 +74,8 @@ export function reviewSummary(
   t: Dictionary,
   locale: DayLocale,
 ): string {
-  if (data.count === 0 || data.average === null) return t.reviews.none;
-  const average = new Intl.NumberFormat(INTL_LOCALE[locale], {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  }).format(data.average);
+  const average = formatAverage(data, locale);
+  if (!average) return t.reviews.none;
   return fill(t.reviews.summary, { average, count: String(data.count) });
 }
 
@@ -79,7 +93,15 @@ export function reviewLine(
     review.customerName ?? t.reviews.removedClient,
     fill(t.reviews.service, { service: review.serviceName, staff: review.staffName }),
   ];
-  const instant = Date.parse(review.visitStartAt);
+  // A timestamp without an offset would use the phone's zone. Date.parse also rolls
+  // impossible days such as February 29 in a non-leap year into the next month.
+  const start = review.visitStartAt;
+  if (
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(start) ||
+    !isScheduleDate(start.slice(0, 10))
+  )
+    return parts.join(' · ');
+  const instant = Date.parse(start);
   if (Number.isFinite(instant) && timeZone) {
     try {
       parts.push(
@@ -128,14 +150,8 @@ export function starChips(
 
 /** Task 383: "Kasia ★ 4,8 (12)" — a specialist's chip in "Opinie". */
 export function staffReviewChip(staff: SalonReviews['staff'][number], locale: DayLocale): string {
-  const average =
-    staff.average === null
-      ? ''
-      : new Intl.NumberFormat(INTL_LOCALE[locale], {
-          minimumFractionDigits: 1,
-          maximumFractionDigits: 1,
-        }).format(staff.average);
-  return `${staff.displayName} ★ ${average} (${staff.count})`;
+  const average = formatAverage(staff, locale);
+  return `${staff.displayName}${average ? ` ★ ${average}` : ''} (${staff.count})`;
 }
 
 /** Task 420: "Broda ★ 4,5 (6)" — a service's chip in "Opinie". */
@@ -169,7 +185,7 @@ export async function readReview(read: (before?: string) => Promise<SalonReviews
   const seen = new Set<string>();
   for (;;) {
     const page = await read(before);
-    const review = page.items.find((item) => item.id === id);
+    const review = page.items?.find((item) => item?.id === id);
     if (review) return review;
     if (!page.nextBefore || seen.has(page.nextBefore)) return;
     before = page.nextBefore;

@@ -2,12 +2,17 @@ import type { PublicGiftVoucher } from './api';
 import type { Dictionary } from './i18n';
 
 /** Spaces and dashes are separators in a printed voucher code. */
+export function compactVoucherCode(input: string): string | null {
+  const compact = input.replace(/[\s-]/g, '');
+  return /^[A-Za-z0-9]{4,20}$/.test(compact) ? compact.toUpperCase() : null;
+}
+
 export function voucherLookupCode(input: string): string | null {
+  const compact = compactVoucherCode(input);
+  if (!compact) return null;
   const code = input.replace(/\s/g, '');
-  const compact = code.replace(/-/g, '');
-  if (!/^[A-Za-z0-9]{4,20}$/.test(compact)) return null;
   // The API also accepts printed dashes, up to 20 characters in the URL segment.
-  return (code.length <= 20 ? code : compact).toUpperCase();
+  return code.length <= 20 ? code.toUpperCase() : compact;
 }
 
 export function voucherStatus(status: PublicGiftVoucher['status'], t: Dictionary): string {
