@@ -14,16 +14,29 @@ export function shareTools(): ShareTools {
     };
   }
   const nav = typeof navigator === 'undefined' ? undefined : navigator;
-  // A restricted browser can throw even when reading the clipboard property.
-  let clipboard: typeof navigator.clipboard | undefined;
+  // Restricted browsers can block either API even when reading its methods.
+  const tools: ShareTools = {};
   try {
-    clipboard = nav?.clipboard;
+    const share = nav?.share?.bind(nav);
+    if (share) {
+      tools.webShare = (data) => {
+        // Share targets may append the URL to the text themselves.
+        const { text, url } = data;
+        return share(
+          url && text.endsWith(url)
+            ? { ...data, text: text.slice(0, -url.length).trimEnd() }
+            : data,
+        );
+      };
+    }
+  } catch {
+    // Copying may still work.
+  }
+  try {
+    const clipboard = nav?.clipboard;
+    tools.copy = clipboard?.writeText?.bind(clipboard);
   } catch {
     // The browser share menu may still work.
   }
-  return {
-    webShare: typeof nav?.share === 'function' ? (data) => nav.share(data) : undefined,
-    copy:
-      typeof clipboard?.writeText === 'function' ? (text) => clipboard.writeText(text) : undefined,
-  };
+  return tools;
 }

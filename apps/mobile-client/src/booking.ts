@@ -111,7 +111,7 @@ export function priceRows(
   const rows: PriceRow[] = [];
   for (const s of staff) {
     if (!s.serviceIds.includes(serviceId)) continue;
-    const own = s.prices.find((p) => p.serviceId === serviceId);
+    const own = s.prices?.find((p) => p.serviceId === serviceId);
     const priceGrosze = own?.priceGrosze ?? service.priceGrosze;
     const durationMinutes = own?.durationMinutes ?? service.durationMinutes;
     const row = rows.find(
@@ -189,7 +189,9 @@ export function dayParts(
   const afternoon: Slot[] = [];
   const evening: Slot[] = [];
   for (const slot of slots) {
-    const hour = Number.parseInt(slot.time, 10);
+    const time = slot?.time;
+    if (typeof time !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) continue;
+    const hour = Number.parseInt(time, 10);
     const group = hour < 12 ? morning : hour < 18 ? afternoon : evening;
     group.push(slot);
   }
