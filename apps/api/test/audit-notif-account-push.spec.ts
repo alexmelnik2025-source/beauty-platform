@@ -338,19 +338,30 @@ describe('N-PUSH staff web push edge cases', () => {
 
   it('a device that never answers delays nobody else, and no transaction waits for it', async () => {
     const [stuck, ...others] = await colleagues(20);
-    let answer: () => void = () => undefined;
+    let answer!: () => void;
+    const pending = new Promise<void>((resolve) => (answer = resolve));
     const send = ctx.push.send.bind(ctx.push);
     let now = 0;
     let most = 0;
     const spy = vi.spyOn(ctx.push, 'send').mockImplementation(async (target, message) => {
       most = Math.max(most, (now += 1));
-      if (target.endpoint === stuck) await new Promise<void>((resolve) => (answer = resolve));
+      if (target.endpoint === stuck) await pending;
       await send(target, message);
       now -= 1;
     });
+    const cycle = deliverPush(ctx);
     try {
-      const cycle = deliverPush(ctx);
-      await vi.waitFor(() => expect(ctx.push.sent).toHaveLength(others.length), 10_000);
+      // The sender records a message before the worker commits its receipt and releases the lease.
+      await vi.waitFor(async () => {
+        expect(spy).toHaveBeenCalledTimes(20);
+        // Let the other workers finish their final queue checks before starting the next cycle.
+        expect(ctx.app.get(PushService)['sending']).toBe(1);
+        expect(ctx.push.sent).toHaveLength(others.length);
+        expect(await ctx.prisma.notification.count({ where: { pushedAt: { not: null } } })).toBe(
+          others.length,
+        );
+      }, 10_000);
+      expect(ctx.push.sent.map((m) => m.endpoint).sort()).toEqual([...others].sort());
       const waiting = await ctx.prisma.$queryRaw<unknown[]>`
         SELECT 1 FROM pg_stat_activity
         WHERE datname = current_database() AND state LIKE 'idle in transaction%'`;
@@ -362,6 +373,12 @@ describe('N-PUSH staff web push edge cases', () => {
       });
       expect(await deliverPush(ctx)).toBe(others.length);
       expect(ctx.push.sent).toHaveLength(2 * others.length);
+      expect(
+        ctx.push.sent
+          .slice(others.length)
+          .map((m) => m.endpoint)
+          .sort(),
+      ).toEqual([...others].sort());
       answer();
       expect(await cycle).toBe(20);
       expect(ctx.push.sent.filter((m) => m.endpoint === stuck)).toHaveLength(1);
@@ -369,7 +386,7 @@ describe('N-PUSH staff web push edge cases', () => {
       expect(most).toBeLessThanOrEqual(MAX_PARALLEL);
     } finally {
       answer();
-      spy.mockRestore();
+      await cycle.finally(() => spy.mockRestore());
     }
   });
 
@@ -406,15 +423,16 @@ describe('N-PUSH staff web push edge cases', () => {
     await subscribe(salon.kasia.auth, phone);
     await subscribe(salon.kasia.auth, laptop);
     await bookOnline(ctx, salon, at(dayAhead(4), 10));
-    let answer: () => void = () => undefined;
+    let answer!: () => void;
+    const pending = new Promise<void>((resolve) => (answer = resolve));
     const send = ctx.push.send.bind(ctx.push);
     const spy = vi.spyOn(ctx.push, 'send').mockImplementation(async (target, message) => {
-      if (target.endpoint === phone) await new Promise<void>((resolve) => (answer = resolve));
+      if (target.endpoint === phone) await pending;
       await send(target, message);
     });
     const { userId } = salon.kasia;
+    const crashed = deliverPush(ctx);
     try {
-      const crashed = deliverPush(ctx);
       const row = () => ctx.prisma.notification.findFirstOrThrow({ where: { userId } });
       await vi.waitFor(async () => expect((await row()).pushDeliveredTo).toHaveLength(1), 5_000);
       expect(await deliverPush(ctx)).toBe(0);
@@ -428,7 +446,7 @@ describe('N-PUSH staff web push edge cases', () => {
       expect((await row()).pushDeliveredTo).toHaveLength(2);
     } finally {
       answer();
-      spy.mockRestore();
+      await crashed.finally(() => spy.mockRestore());
     }
   });
 
