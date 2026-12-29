@@ -21,15 +21,18 @@ export function useDayList(
     () => (calendar?.from === date ? staffOfDay(calendar, date, visitStaffId) : []),
     [calendar, date, visitStaffId],
   );
-  const dayBlocks = useMemo(
-    () =>
-      blocks
-        ? blocksOfDay(blocks, staff, date, timeZone).filter(
-            (block) => !blockStaffId || !block.staffId || block.staffId === blockStaffId,
-          )
-        : [],
-    [blocks, staff, date, timeZone, blockStaffId],
-  );
+  // The calendar may have a newer salon zone than the one saved at sign-in.
+  const blockZone = calendar?.from === date ? calendar.location.timezone || timeZone : timeZone;
+  const dayBlocks = useMemo(() => {
+    if (!blocks) return [];
+    const valid = blocks.filter(
+      (block) =>
+        block &&
+        (!blockStaffId || !block.staffId || block.staffId === blockStaffId) &&
+        Date.parse(block.start) < Date.parse(block.end),
+    );
+    return blocksOfDay(valid, staff, date, blockZone);
+  }, [blocks, staff, date, blockZone, blockStaffId]);
   return { visits, working, dayBlocks };
 }
 

@@ -7,11 +7,24 @@ import { teamForProfiles } from './staffProfile';
 // The same salon choice survives switching salons, but never a sign-out or a restart.
 export const calendarFilters = new WeakMap<SalonChoice, string>();
 
+type Column = Calendar['staff'][number];
+
+function completeColumn(person: Column, fallbackName = '—'): Column {
+  if (person.displayName?.trim() && person.days) return person;
+  return {
+    ...person,
+    displayName: person.displayName?.trim() || fallbackName,
+    days: person.days ?? [],
+  };
+}
+
 /** One specialist's own column: their hours, visits, absences and blocks (and the whole salon's). */
 export function onlyColumn(day: Calendar, staffId: string | null): Calendar {
   return {
     ...day,
-    staff: day.staff.filter((person) => person.id === staffId),
+    staff: (day.staff ?? [])
+      .filter((person) => person.id === staffId)
+      .map((person) => completeColumn(person)),
     appointments: summaryAppointments(day.appointments, staffId),
     blocks: day.blocks?.filter((block) => !block.staffId || block.staffId === staffId),
     timeOff: day.timeOff?.filter((off) => off.staffId === staffId),
@@ -48,18 +61,23 @@ function teamColumns(
   team: StaffList,
   salon: Pick<SalonChoice, 'locationId'>,
 ): Calendar {
-  if (!team.length) return day;
-  const remaining = new Map(day.staff.map((person) => [person.id, person]));
-  const staff: Calendar['staff'] = [];
+  const remaining = new Map((day.staff ?? []).map((person) => [person.id, person]));
+  const staff = new Map<string, Column>();
   for (const person of teamForProfiles(team)) {
+    if (staff.has(person.id)) continue;
     const scheduled = remaining.get(person.id);
     remaining.delete(person.id);
     if (person.active === false || (person.locationId && person.locationId !== salon.locationId))
       continue;
-    staff.push(scheduled ?? { id: person.id, displayName: person.displayName, days: [] });
+    const name = person.displayName?.trim() || '—';
+    staff.set(
+      person.id,
+      scheduled ? completeColumn(scheduled, name) : { id: person.id, displayName: name, days: [] },
+    );
   }
   // The calendar refreshes more often than the directory and can contain new hires.
-  return { ...day, staff: staff.concat([...remaining.values()]) };
+  for (const person of remaining.values()) staff.set(person.id, completeColumn(person));
+  return { ...day, staff: [...staff.values()] };
 }
 
 /** Preserve chronological order within each group. */

@@ -33,9 +33,9 @@ export function homePosition() {
 export async function savedPlaces(): Promise<string[]> {
   try {
     const list: unknown = JSON.parse((await read(recentKey)) ?? '[]');
-    return Array.isArray(list)
-      ? list.filter((v): v is string => typeof v === 'string' && !!v.trim()).slice(0, 2)
-      : [];
+    if (!Array.isArray(list)) return [];
+    const places = list.filter((v): v is string => typeof v === 'string' && !!v.trim());
+    return [...new Set(places)].slice(0, 2);
   } catch {
     return [];
   }

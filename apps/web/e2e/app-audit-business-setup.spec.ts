@@ -56,14 +56,20 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       page,
     }) => {
       await installAuditSession(page, 'owner');
-      await page.route('**/v1/me', (route) =>
-        route.fulfill({ json: { user: { id: 'user' }, organizations: [] } }),
-      );
       let companies = 0;
+      await page.route('**/v1/me', (route) =>
+        route.fulfill({
+          json: {
+            user: { id: 'user' },
+            organizations: companies ? [{ id: 'new', name: 'Studio DR', role: 'owner' }] : [],
+          },
+        }),
+      );
       await page.route('**/v1/organizations', (route) => {
         companies++;
         return route.fulfill({ json: { id: 'new' } });
       });
+      await page.route('**/v1/organizations/new/locations', (route) => route.fulfill({ json: [] }));
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       await page.goto(auditUrl());
       await scaleAuditText(page, page.getByRole('heading', { name: t.salons.title }));

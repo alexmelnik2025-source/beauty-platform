@@ -59,9 +59,11 @@ export function PagerSurface(props: PagerProps) {
         }}
         onPageSelected={({ nativeEvent: { position: page } }) => {
           if (!userDrag.current || blocked.current || !scrollEnabled || !children[page]) return;
+          // A previous tab press can be acknowledged after the next drag starts.
+          if (page === index) return;
           userDrag.current = false;
           position.current = page;
-          if (page !== index) onSelect(page);
+          onSelect(page);
         }}
       >
         {children}

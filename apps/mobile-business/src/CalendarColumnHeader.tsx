@@ -7,24 +7,36 @@ import type { CalendarViewport } from './CalendarGrid';
 export function useColumnHeaders(viewport: CalendarViewport) {
   const group = useRef<ComponentRef<typeof View>>(null);
   const lastViewport = useRef<CalendarViewport['current']>(null);
+  const measurement = useRef(0);
   const top = useRef(0);
   const scroll = useRef(0);
   const [offset] = useState(() => new Animated.Value(0));
-  const measure = () => {
+  const syncViewport = () => {
     if (lastViewport.current !== viewport.current) {
+      top.current = 0;
       scroll.current = 0;
       lastViewport.current = viewport.current;
     }
+  };
+  const measure = () => {
+    syncViewport();
     const content = viewport.current?.getInnerViewRef();
     if (!content) return;
     const header = group.current;
+    const request = ++measurement.current;
     header?.measureLayout(content, (_, y) => {
-      if (header !== group.current || content !== viewport.current?.getInnerViewRef()) return;
+      if (
+        request !== measurement.current ||
+        header !== group.current ||
+        content !== viewport.current?.getInnerViewRef()
+      )
+        return;
       top.current = y;
       offset.setValue(Math.max(0, scroll.current - y));
     });
   };
   const onScroll: ScrollViewProps['onScroll'] = (event) => {
+    syncViewport();
     scroll.current = event.nativeEvent.contentOffset.y;
     offset.setValue(Math.max(0, scroll.current - top.current));
   };

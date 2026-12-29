@@ -292,12 +292,15 @@ for (const width of [320, 390]) {
         await expect(page.getByText('Gotówki powinno być u mnie').locator('..')).toContainText(
           /-10,00/,
         );
-        await button('Zakończ zmianę').click();
         if (own) {
+          await button('Zakończ zmianę').click();
           await expect(button('Zmiana zakończona')).toBeDisabled();
           expect(tillReads).toBe(0);
           await expect(page.getByLabel('Kwota raportu dobowego')).toHaveCount(0);
         } else {
+          // The last payment marked for a specialist finishes the shift (owner, 28.12.2026).
+          await expect(button('Zmiana zakończona')).toBeDisabled();
+          await button(/Wróć/).click();
           await expect(page.getByText('✓ rozliczył')).toBeVisible();
           await page.getByLabel('Ile gotówki jest w kasie?').fill('530');
           await expect(page.getByText('Brakuje').locator('..')).toContainText(/10,00/);

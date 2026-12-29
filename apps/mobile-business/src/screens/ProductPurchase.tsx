@@ -51,10 +51,14 @@ export function Toggle({
   );
 }
 
+function hasVatRate(vat: number | null | undefined): vat is number {
+  return typeof vat === 'number' && vat > 0 && vat <= 100 && Number.isInteger(vat * 10);
+}
+
 /** What the purchase field holds now; a salon that does not pay VAT is not asked about it. */
 export function purchaseLabel(locale: Locale, vat: number | null | undefined, hasVat: boolean) {
   const w = formWords[locale];
-  if (!vat) return w.cost;
+  if (!hasVatRate(vat)) return w.cost;
   return hasVat ? w.costWithVat.replace('{percent}', percentText(vat, locale)) : w.costNet;
 }
 
@@ -75,11 +79,12 @@ export function PurchaseVat({
   onChange: (hasVat: boolean) => void;
 }) {
   const w = formWords[locale];
-  const net = vat && hasVat ? purchaseNet(cost, true, vat) : null;
+  const showVat = hasVatRate(vat);
+  const net = showVat && hasVat ? purchaseNet(cost, true, vat) : null;
   const [before, after] = w.costSaved.split('{amount}');
   return (
     <View style={{ gap: 6 }}>
-      {vat ? <Toggle strong label={w.costHasVat} value={hasVat} onChange={onChange} /> : null}
+      {showVat ? <Toggle strong label={w.costHasVat} value={hasVat} onChange={onChange} /> : null}
       {net != null && (
         <Text style={s.text} testID="purchase-net" accessibilityLiveRegion="polite">
           {before}

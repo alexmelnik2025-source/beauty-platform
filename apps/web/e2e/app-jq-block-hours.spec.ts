@@ -17,7 +17,7 @@ const date = '2027-01-04';
 for (const width of [320, 1280]) {
   test.describe(String(width), () => {
     test.use({ viewport: { width, height: 800 }, isMobile: true });
-    test('moves a whole-day absence from a shift ending at midnight', async ({ page }) => {
+    test('moves a whole-day block from a shift ending at midnight', async ({ page }) => {
       await installAuditSession(page, 'manager');
       await page.clock.setFixedTime(new Date(date + 'T09:00:00Z'));
       await page.route(base + '/calendar?*', (r) =>
@@ -39,13 +39,14 @@ for (const width of [320, 1280]) {
           },
         }),
       );
-      const path = base + '/staff/staff/time-off';
-      await page.route(path, (r) =>
-        r.fulfill({ json: r.request().method() === 'GET' ? [] : { id: 'off' } }),
+      await page.route(base + '/time-blocks', (r) =>
+        r.request().method() === 'POST'
+          ? r.fulfill({ status: 201, json: { id: 'day' } })
+          : r.fallback(),
       );
       await page.goto(app.url);
       await page.getByTestId('free-23:00').click({ position: { x: 10, y: 2 } });
-      await button(page, pl.touch.absence).click();
+      await button(page, pl.blocks.add).click();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       await button(page, pl.touch.wholeDay).click();
       const later = button(page, pl.touch.start + ' · ' + s.later);
@@ -54,13 +55,14 @@ for (const width of [320, 1280]) {
       expect(box!.width).toBeGreaterThanOrEqual(44);
       await later.click();
       const [post] = await Promise.all([
-        page.waitForRequest((r) => r.url().endsWith('/time-off') && r.method() === 'POST'),
-        button(page, s.save).click(),
+        page.waitForRequest((r) => r.url().endsWith('/time-blocks') && r.method() === 'POST'),
+        button(page, pl.blocks.save).click(),
       ]);
       expect(post.postDataJSON()).toEqual({
-        start: '2027-01-05T00:00',
-        end: '2027-01-06T00:00',
-        checkAppointments: true,
+        staffId: 'staff',
+        start: '2027-01-05T00:00:00+01:00',
+        end: '2027-01-06T00:00:00+01:00',
+        reason: '',
       });
       await expect(page.getByText(pl.touch.saved, { exact: true })).toBeVisible();
     });
