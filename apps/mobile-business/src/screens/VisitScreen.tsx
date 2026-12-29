@@ -110,6 +110,23 @@ export function atVisitStart(start: number, refresh: () => void) {
   return () => clearTimeout(timer);
 }
 
+function usableVisit(detail: AppointmentDetail, id: string, locationId: string) {
+  return (
+    detail?.id === id &&
+    (detail.locationId === undefined || detail.locationId === locationId) &&
+    Number.isInteger(detail.version) &&
+    ['held', 'confirmed', 'cancelled', 'expired', 'completed', 'no_show'].includes(detail.status) &&
+    typeof detail.service?.id === 'string' &&
+    typeof detail.service.name === 'string' &&
+    typeof detail.time === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(detail.date) &&
+    Number.isFinite(Date.parse(detail.date)) &&
+    Number.isFinite(Date.parse(detail.start)) &&
+    Number.isFinite(Date.parse(detail.end)) &&
+    detail.priceGrosze !== undefined
+  );
+}
+
 function VisitCard(props: VisitProps & { draftKey: string }) {
   const { api, t, salon, id, onBack, draftKey } = props;
   // As it was opened: a refresh of the calendar must not start reads the server refuses.
@@ -202,6 +219,10 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         if (signal.aborted) return;
         const detail = await api.appointment(orgId, locationId, id);
         if (!signal.aborted) {
+          if (!usableVisit(detail, id, locationId)) {
+            setLoadFailure({ cause: new ApiError(200, 'Incomplete visit'), afterConflict });
+            return;
+          }
           if (afterConflict) refreshSums();
           setVisit(detail);
           setLoadFailure(null);
@@ -235,7 +256,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       reading = true;
       try {
         const detail = await api.appointment(orgId, locationId, id);
-        if (active)
+        if (active && usableVisit(detail, id, locationId))
           setVisit((current) =>
             current?.version === detail.version &&
             current.id === detail.id &&
@@ -266,7 +287,19 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     const { signal } = controller;
     api.visitPhotos(orgId, locationId, id).then(
       (pictures) => {
-        if (!signal.aborted) setPhotos(pictures);
+        if (signal.aborted) return;
+        if (
+          !Array.isArray(pictures?.items) ||
+          !pictures.items.every(
+            (photo) =>
+              typeof photo?.id === 'string' && typeof photo.url === 'string' && photo.url.trim(),
+          )
+        ) {
+          setPhotoFailure({ cause: new ApiError(200, 'Incomplete visit photos') });
+          return;
+        }
+        setPhotoFailure(null);
+        setPhotos(pictures);
       },
       (cause) => {
         if (!signal.aborted) setPhotoFailure({ cause });
