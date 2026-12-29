@@ -29,8 +29,8 @@ export function percentInput(percent: number | null, locale: keyof typeof INTL_L
 }
 
 /** 45.5 → "45,5%". */
-export function percentText(percent: number, locale: keyof typeof INTL_LOCALE): string {
-  return `${percentInput(percent, locale)}%`;
+export function percentText(percent: number | null, locale: keyof typeof INTL_LOCALE): string {
+  return percent === null ? '—' : `${percentInput(percent, locale)}%`;
 }
 
 type Rates = Pick<
@@ -66,7 +66,8 @@ export function commissionSummary(staff: SalonReport['staff'], tips: SalonReport
   let total = 0;
   let payout = 0;
   for (const person of staff) {
-    if (person.commissionPercent === null) continue;
+    // A period spanning multiple rates can have a payout without a single percent.
+    if (person.commissionPercent == null && person.commissionGrosze == null) continue;
     const commission = person.commissionGrosze ?? 0;
     const tipsGrosze = tipsById.get(person.id) ?? 0;
     total += commission;
@@ -74,7 +75,7 @@ export function commissionSummary(staff: SalonReport['staff'], tips: SalonReport
     rows.push({
       id: person.id,
       displayName: person.displayName,
-      percent: person.commissionPercent,
+      percent: person.commissionPercent ?? null,
       commission,
       tips: tipsGrosze,
     });
@@ -115,7 +116,8 @@ export function parseSteps(rows: StepDraft[]) {
 
 // Show the live example at the last threshold, in integer hundredths.
 export function stepExample({ steps, wholeMonth }: RatePlan) {
-  const last = steps[steps.length - 1]!;
+  const last = steps[steps.length - 1];
+  if (!last) return undefined;
   const weighted = wholeMonth
     ? last.fromGrosze * Math.round(last.percent * 10)
     : steps

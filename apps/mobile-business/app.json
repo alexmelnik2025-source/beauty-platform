@@ -12,6 +12,10 @@
     "plugins": [
       "expo-secure-store",
       [
+        "expo-location",
+        { "locationWhenInUsePermission": "The app finds the salon on the map by its address." }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "Scan product barcodes for the salon catalogue.",

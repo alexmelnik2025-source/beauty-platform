@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale } from '../api';
 import { formatKm, formatPrice } from '../format';
@@ -83,6 +83,16 @@ export const NearbySalons = memo(function NearbySalons(props: {
   );
 });
 
+function validTimeZone(timeZone: string) {
+  if (!timeZone) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function NearbyLink({
   salon: s,
   t,
@@ -96,8 +106,29 @@ function NearbyLink({
   detailsId: string;
   onOpen: (salon: DirectorySalon) => void;
 }) {
-  const status = useOpenNow({ salon: s, t, locale });
-  const rating = salonRatingContent({ salon: s, t, locale, style: styles.strong });
+  const hasSchedule = useMemo(
+    () =>
+      Array.isArray(s.todayHours) &&
+      s.todayHours.every(
+        (hour) =>
+          typeof hour?.start === 'string' &&
+          hour.start.trim() &&
+          typeof hour.end === 'string' &&
+          hour.end.trim(),
+      ) &&
+      validTimeZone(s.timezone),
+    [s.timezone, s.todayHours],
+  );
+  // Keep the hook unconditional, but never display hours in a substitute time zone.
+  const current = useOpenNow({
+    salon: hasSchedule ? s : { timezone: 'UTC', todayHours: [] },
+    t,
+    locale,
+  });
+  const status = hasSchedule ? current : null;
+  const rating = Number.isFinite(s.rating)
+    ? salonRatingContent({ salon: s, t, locale, style: styles.strong })
+    : null;
   const address = addressText(s);
   const distance = fill(t.salon.nearbyDistance, {
     km: formatKm(s.distanceKm ?? 0, locale),

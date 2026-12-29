@@ -8,11 +8,13 @@ function plain(value: string) {
 
 // The directory has no district column. Use only address components, never a service
 // or salon name returned by the same full-text search.
-export function placesFor({ city, addressLine }: Pick<DirectorySalon, 'city' | 'addressLine'>) {
-  const [town, district] = (city ?? '').trim().split(/\s*[,(/]\s*|\s+[-–]\s+/);
+export function placesFor(salon: Pick<DirectorySalon, 'city' | 'addressLine'>) {
+  if (typeof salon?.city !== 'string') return [];
+  const addressLine = typeof salon.addressLine === 'string' ? salon.addressLine : '';
+  const [town, district] = salon.city.trim().split(/\s*[,(/]\s*|\s+[-–]\s+/);
   if (!town?.trim()) return [];
   const places = [town.trim()];
-  const components = [district, ...(addressLine ?? '').split(/[,()]/)];
+  const components = [district, ...addressLine.split(/[,()]/)];
   for (const part of components) {
     const name = part
       ?.replace(/\)$/, '')

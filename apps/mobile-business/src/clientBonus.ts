@@ -18,8 +18,11 @@ export function parseAdjustment(
   points: string,
   reason: string,
 ): { ok: true; points: number; reason: string } | { ok: false; problem: AdjustProblem } {
-  const raw = points.trim().replace(/\s+/g, '').replace('−', '-');
-  const n = /^[+-]?\d+(?:[.,]\d{1,2})?$/.test(raw) ? Number(raw.replace(',', '.')) : NaN;
+  const raw = points.trim().replace('−', '-');
+  // Only remove spaces after validating the sign and thousands grouping.
+  const valid =
+    /^(?:[+-][ \u00a0\u202f]?)?(?:\d+|\d{1,3}[ \u00a0\u202f]\d{3})(?:[.,]\d{1,2})?$/.test(raw);
+  const n = valid ? Number(raw.replace(/\s/g, '').replace(',', '.')) : NaN;
   if (!Number.isFinite(n) || n === 0 || n < -100_000 || n > 100_000) {
     return { ok: false, problem: 'points' };
   }
@@ -94,6 +97,8 @@ export type AdjustmentCheck = {
 };
 
 export function checkAdjustment(before: AdjustmentCheck, account: LoyaltyAccount) {
+  if (account.transactions.some((entry) => typeof entry?.id !== 'string' || !entry.id.trim()))
+    return 'unknown';
   const known = new Set(before.ids);
   const added = account.transactions.filter((entry) => !known.has(entry.id));
   const matches = added.filter(

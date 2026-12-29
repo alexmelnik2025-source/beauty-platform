@@ -1,4 +1,5 @@
 import type { Locale } from '../api';
+import { isScheduleDate } from '../day';
 import { pluralForm } from '../plural';
 
 export const reportLabels = {
@@ -201,12 +202,20 @@ export const reportLabels = {
 } as const;
 
 export function reportCount(locale: Locale, key: 'staff' | 'paid' | 'visits', count: number) {
+  if (!Number.isSafeInteger(count) || count < 0) return '—';
   const form = pluralForm(locale, count);
   const words = reportLabels[locale][key];
   return count + ' ' + words[form === 'one' ? 0 : form === 'few' ? 1 : 2];
 }
 
+function reportKeyDate(key: string) {
+  const day = key?.length === 7 ? key + '-01' : key;
+  return isScheduleDate(day) ? new Date(day) : null;
+}
+
 export function reportDate(key: string, locale: Locale, includeYear = false) {
+  const date = reportKeyDate(key);
+  if (!date) return '—';
   const month = key.length === 7;
   return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {
     timeZone: 'UTC',
@@ -214,11 +223,12 @@ export function reportDate(key: string, locale: Locale, includeYear = false) {
     month: 'short',
     year: includeYear ? 'numeric' : undefined,
   })
-    .format(new Date(month ? key + '-01' : key))
+    .format(date)
     .replace(/\.$/, '');
 }
 
 export function reportDates(from: string, to: string, locale: Locale) {
+  if (!isScheduleDate(from) || !isScheduleDate(to) || from > to) return '—';
   const format = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {
     timeZone: 'UTC',
     day: 'numeric',
@@ -232,6 +242,8 @@ export function reportDates(from: string, to: string, locale: Locale) {
 }
 
 export function reportPointTitle(key: string, locale: Locale) {
+  const date = reportKeyDate(key);
+  if (!date) return '—';
   const monthly = key.length === 7;
   const title = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {
     timeZone: 'UTC',
@@ -239,6 +251,6 @@ export function reportPointTitle(key: string, locale: Locale) {
     day: monthly ? undefined : 'numeric',
     month: 'long',
     year: monthly ? 'numeric' : undefined,
-  }).format(new Date(monthly ? key + '-01' : key));
+  }).format(date);
   return title.charAt(0).toLocaleUpperCase(locale) + title.slice(1);
 }

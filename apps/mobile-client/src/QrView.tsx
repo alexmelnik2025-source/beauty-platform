@@ -9,7 +9,7 @@ const QUIET = 4;
 let lastGraphic: ReturnType<typeof buildGraphic> | undefined;
 
 function buildGraphic(text: string) {
-  if (!text.trim()) return null;
+  if (typeof text !== 'string' || !text.trim()) return null;
   let qr;
   try {
     qr = encodeQr(text);
@@ -71,7 +71,7 @@ export const QrView = memo(function QrView(props: {
     <View
       accessible
       role="img"
-      accessibilityLabel={label}
+      accessibilityLabel={typeof label === 'string' && label.trim() ? label : 'QR'}
       testID="salon-qr"
       style={[styles.qr, { width: modules * module, maxWidth: '100%', aspectRatio: 1 }]}
     >
