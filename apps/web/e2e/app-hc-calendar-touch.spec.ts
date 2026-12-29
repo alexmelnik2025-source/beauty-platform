@@ -396,7 +396,8 @@ test.describe('calendar gesture boundaries', () => {
       ).toBeVisible();
       await expect(page.getByText('09:20–10:20', { exact: true })).toHaveCount(0);
       await expect(page.getByRole('button', { name: t.touch.visit, exact: true })).toHaveCount(0);
-      // The previous specialist's page leaves once the switch settles.
+      // Releasing the old slot must not click the staff filter now under the finger.
+      await expect(other).toHaveAttribute('aria-pressed', 'true');
       await expect(free).toHaveCount(1);
       await expect(free).toHaveAccessibleName(t.touch.free + ' 09:00–12:00');
     } finally {

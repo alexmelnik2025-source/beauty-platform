@@ -248,7 +248,15 @@ export const SignInForm = memo(function SignInForm(
   async function send(email = parseEmail(input)) {
     if (submitting.current || (sentTo && waitingToResend)) return;
     setRequestIssue(null);
-    if (!email || email.length > 254) return setFieldIssue({ reason: 'badEmail' });
+    if (
+      !email ||
+      email.length > 254 ||
+      email.includes('..') ||
+      email.startsWith('.') ||
+      email.includes('.@') ||
+      email.includes('@.')
+    )
+      return setFieldIssue({ reason: 'badEmail' });
     submitting.current = true;
     setActiveRequest('send');
     try {
