@@ -16,14 +16,21 @@ const PAGE = 30;
 type Row = MyClientList['items'][number];
 
 /** «Мои клиенты»: who came to the signed-in specialist; a tap opens the client's card. */
-export function MyClientsScreen(props: {
+type Props = {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
   timeZone: string;
   onBack: () => void;
-}) {
+};
+
+export function MyClientsScreen(props: Props) {
+  const { orgId, locationId } = props.salon;
+  return <MyClientsList key={JSON.stringify([orgId, locationId])} {...props} />;
+}
+
+function MyClientsList(props: Props) {
   const { api, t, locale, salon, timeZone, onBack } = props;
   const s = t.mySpace;
   const [query, setQuery] = useState('');
@@ -34,10 +41,13 @@ export function MyClientsScreen(props: {
   const [pages] = useState(() => new ClientRead());
   const asked = useRef<string | null>(null);
 
+  const pending = useRef<string | null>(null);
   const read = useCallback(
     (search: string, previous: Row[] = []) => {
+      if (pending.current === search) return;
       pages.run(
         (signal) => {
+          pending.current = search;
           asked.current = search;
           setError('');
           if (previous.length) setMoreBusy(true);
@@ -53,6 +63,23 @@ export function MyClientsScreen(props: {
           );
         },
         (page) => {
+          pending.current = null;
+          setMoreBusy(false);
+          if (
+            !Number.isSafeInteger(page?.total) ||
+            page.total < 0 ||
+            !Array.isArray(page.items) ||
+            page.items.some(
+              (row) =>
+                !row?.id ||
+                typeof row.name !== 'string' ||
+                !Number.isInteger(row.visits) ||
+                !Number.isFinite(Date.parse(row.lastVisitAt)),
+            )
+          ) {
+            setError(t.error.network);
+            return;
+          }
           // A visit finished meanwhile can move a client to the next page once more.
           const known = new Set(previous.map((row) => row.id));
           setList({
@@ -60,9 +87,9 @@ export function MyClientsScreen(props: {
             total: page.total,
             rows: [...previous, ...page.items.filter((row) => !known.has(row.id))],
           });
-          setMoreBusy(false);
         },
         (cause) => {
+          pending.current = null;
           setMoreBusy(false);
           setError(errorText(cause, t) || t.error.network);
         },
@@ -79,6 +106,7 @@ export function MyClientsScreen(props: {
   }, [text, read]);
   useEffect(
     () => () => {
+      pending.current = null;
       asked.current = null;
       pages.cancel();
     },
