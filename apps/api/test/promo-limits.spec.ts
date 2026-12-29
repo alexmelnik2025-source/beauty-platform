@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RateLimiterService } from '../src/common/rate-limiter.service';
+import { promoStatus } from '../src/scheduling/promo-codes';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
   createOrgWithLocation,
@@ -15,7 +16,7 @@ import {
 
 /**
  * Promo codes (owner 26.12.2026): "only for the first visit", "once per client" as a choice of
- * the salon, and a total number of uses. A use is a visit carrying the code that is not cancelled.
+ * the salon, and a total number of uses.
  */
 
 const TZ = 'Europe/Warsaw';
@@ -227,6 +228,20 @@ const salonVisit = (s: Salon, base: string, ids: { serviceId: string; staffId: s
     .expect(201);
 
 describe('Promo code settings', () => {
+  it('includes the last day until midnight at the salon, even when UTC is still a day behind', () => {
+    const promo = { validUntil: new Date('2026-07-01'), stoppedAt: null };
+    const midnight = Date.parse('2026-07-01T22:00:00Z');
+    const clock = vi.spyOn(Date, 'now');
+    try {
+      clock.mockReturnValue(midnight - 1);
+      expect(promoStatus(promo, TZ)).toBe('active');
+      clock.mockReturnValue(midnight);
+      expect(promoStatus(promo, TZ)).toBe('expired');
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('keeps a code saved the old way as it was: once per client, no other limit', async () => {
     const [code] = (await save().expect(201)).body;
     expect(code).toMatchObject({
@@ -395,6 +410,37 @@ describe('"Once per client"', () => {
 });
 
 describe('"How many times in total"', () => {
+  it.each(['held', 'expired'] as const)(
+    'ignores a timed-out hold with a saved code (status %s) for both limits and the salon count',
+    async (status) => {
+      const [code] = (await save({ maxUses: 1, oncePerClient: true }).expect(201)).body;
+      const plain = await book(ANNA, 9);
+      const { customerId } = await ctx.prisma.appointment.findUniqueOrThrow({
+        where: { id: plain.body.appointment.id },
+      });
+      const stale = await hold(10);
+      // A quote alone does not save a code. Model a hold that already carries its snapshot.
+      await ctx.prisma.appointment.update({
+        where: { id: stale.holdId },
+        data: {
+          status,
+          holdExpiresAt: new Date(Date.now() - 1000),
+          customerId,
+          promoCodeId: code.id,
+          promoCodeText: code.code,
+          promoPercent: 20,
+          promoDiscountGrosze: 1600,
+          discountGrosze: 1600,
+        },
+      });
+      expect.soft((await codes())[0]!.uses).toBe(0);
+      expect.soft((await preview(await hold(11))).status).toBe(200);
+      expect((await book(ANNA, 12, 'START')).status).toBe(200);
+      expect((await codes())[0]!.uses).toBe(1);
+      expectError((await book(BASIA, 13, 'START')).body, 'PROMO_USED_UP');
+    },
+  );
+
   it('refuses the code once used up, shows the count, and a cancelled visit frees a use', async () => {
     await save({ maxUses: 2 }).expect(201);
     const first = await book(ANNA, 10, 'START');

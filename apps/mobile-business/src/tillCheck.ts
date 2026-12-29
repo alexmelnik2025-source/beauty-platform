@@ -20,10 +20,18 @@ export function parseTerminalAmount(text: string): number | null | undefined {
   return text.trim() ? (parseTillAmount(text) ?? undefined) : null;
 }
 
+export function isGrosze(value: unknown): value is number {
+  return Number.isSafeInteger(value);
+}
+
 export function tillWarnings(check: TillCheck, t: Dictionary, money: (n: number) => string) {
+  if (!isGrosze(check.thresholdGrosze) || check.thresholdGrosze < 0) return [];
   return (['cash', 'card'] as const).flatMap((side) => {
-    const { warning, differenceGrosze } = check[side];
-    if (!warning || differenceGrosze === null) return [];
+    const entry = check[side];
+    if (entry?.warning !== true) return [];
+    const { differenceGrosze } = entry;
+    if (!isGrosze(differenceGrosze) || Math.abs(differenceGrosze) <= check.thresholdGrosze)
+      return [];
     return [
       fill(side === 'cash' ? t.tillCheck.cashWarning : t.tillCheck.cardWarning, {
         sum: signed(differenceGrosze, money),
