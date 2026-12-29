@@ -434,3 +434,56 @@ it('restores the last confirmed order on a server rejection even if a stale read
   expect(staff).toHaveBeenCalledTimes(1);
   expect(reorderStaff).toHaveBeenCalledTimes(1);
 });
+
+it.each([404, 504])('checks special hours after DELETE returns %i', async (status) => {
+  const special = { date: today, intervals: [{ start: '11:00', end: '15:00' }] };
+  let overrides = [special];
+  const removeSpecialDay = jest.fn(async () => {
+    throw new ApiError(status, 'failed');
+  });
+  const api = {
+    workingHours: async () => ({ ...hours, overrides }),
+    timeOff: async () => [],
+    removeSpecialDay,
+  } as unknown as BusinessApi;
+  const { get, press, render } = await mount(() => ScheduleScreen({ ...props, api }));
+  await press(s.specialRemove);
+  await press(s.yes);
+  expect(render().some((c) => c.children === s.specialRemoved)).toBe(false);
+  expect(get(s.no)).toBeDefined();
+  overrides = [];
+  await press(s.yes);
+  expect(render().some((c) => c.children === s.specialRemoved)).toBe(true);
+  expect(get(s.yes)).toBeUndefined();
+  expect(removeSpecialDay).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the latest leave list when adding another absence fails and the owner goes back', async () => {
+  const other = {
+    id: 'other',
+    start: '2026-12-24T10:00',
+    end: '2026-12-24T11:00',
+    startsAt: '2026-12-24T10:00Z',
+    endsAt: '2026-12-24T11:00Z',
+    note: 'Urlop',
+  };
+  let saved = [other];
+  const addTimeOff = jest.fn(async () => {
+    throw new Error('offline');
+  });
+  const api = {
+    workingHours: async () => hours,
+    timeOff: async () => saved,
+    addTimeOff,
+  } as unknown as BusinessApi;
+  const { press, render } = await mount(() => ScheduleScreen({ ...props, api }));
+  const hasLeave = () => render().some((c) => c.children === other.note);
+  expect(hasLeave()).toBe(true);
+  await press(s.absence);
+  saved = [];
+  render().find((c) => c.onPick)!.onPick!(today);
+  await press(saveToday);
+  expect(addTimeOff).toHaveBeenCalledTimes(1);
+  await press(s.back);
+  expect(hasLeave()).toBe(false);
+});
