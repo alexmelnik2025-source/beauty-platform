@@ -19,6 +19,18 @@ export function boundedRead<T>(
   return dayRead(signal, network ? network.send(read, true, signal) : read());
 }
 
+function validServices(list: ServiceList) {
+  return (
+    Array.isArray(list) &&
+    list.every(
+      (service) =>
+        typeof service?.active === 'boolean' &&
+        (!service.active ||
+          (Number.isFinite(service.durationMinutes) && Array.isArray(service.staffIds))),
+    )
+  );
+}
+
 interface Props extends DayWaitlistProps {
   calendar: Calendar;
   locale: Locale;
@@ -68,7 +80,9 @@ export function DayOverview(props: Props) {
     const { signal } = controller;
     boundedRead(network, signal, () => api.services(salon.orgId, salon.locationId)).then(
       (list) => {
-        if (!signal.aborted) setServices(list);
+        if (signal.aborted) return;
+        if (validServices(list)) setServices(list);
+        else setFailed(true);
       },
       () => {
         if (!signal.aborted) {
@@ -185,7 +199,9 @@ const styles = StyleSheet.create({
   caption: { fontSize: 12, color: colors.muted },
   tile: {
     minWidth: 0,
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 144,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 44,
