@@ -327,6 +327,14 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         setCheckout(false);
         setCorrection(null);
+        // A confirmation applies only to the version the employee reviewed.
+        if (name === 'cancel') setAskCancel(false);
+        if (name === 'move') {
+          setMoveDraft({ date: moveDate, start: null });
+          setTimes(null);
+          setTimesAttempt((n) => n + 1);
+        }
+        if (isDraftSave(name) || name === 'status') props.onChanged();
         await loadDetail(signal, true);
       } else if (
         name === 'cancel' &&
