@@ -1,6 +1,10 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import type { CalendarGestureProps } from './CalendarGesture';
 
+function suppressClick(event: TouchEvent) {
+  if (event.cancelable) event.preventDefault();
+}
+
 export function listenToCalendarGesture(
   node: HTMLDivElement,
   handlers: RefObject<CalendarGestureProps>,
@@ -106,7 +110,7 @@ export function listenToCalendarGesture(
   const lift = (e: TouchEvent) => {
     // Suppress the compatibility click when a hold reveals the slot menu under the finger.
     if (pointerId !== undefined) return;
-    if (gesture?.armed && e.cancelable) e.preventDefault();
+    if (gesture?.armed) suppressClick(e);
     if (e.changedTouches[0]) move(e.changedTouches[0], true);
   };
   node.addEventListener('pointerdown', down);
@@ -125,7 +129,13 @@ export function listenToCalendarGesture(
     ownerWindow?.removeEventListener('blur', cancel);
     node.ownerDocument?.removeEventListener('touchstart', checkMultiTouch, true);
     clearTimeout(timer);
-    if (gesture?.armed) handlers.current.onLock(false);
+    if (gesture?.armed) {
+      // Switching staff can unmount the held slot. It still receives touchend,
+      // but the browser would send the click to the new control under the finger.
+      if (pointerId === undefined)
+        node.addEventListener('touchend', suppressClick, { once: true, passive: false });
+      handlers.current.onLock(false);
+    }
     node.removeEventListener('pointerdown', down);
     node.removeEventListener('pointermove', drag);
     node.removeEventListener('pointerup', up);
