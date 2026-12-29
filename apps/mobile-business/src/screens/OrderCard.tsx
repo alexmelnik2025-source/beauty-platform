@@ -28,10 +28,16 @@ export function OrderTab({
       style={[styles.tab, selected && styles.selected]}
     >
       <Text style={[styles.tabText, selected && styles.white]}>
-        {count === undefined ? label : label + ' · ' + count}
+        {count !== undefined && Number.isSafeInteger(count) && count >= 0
+          ? label + ' · ' + count
+          : label}
       </Text>
     </Pressable>
   );
+}
+
+function orderSummary(parts: string[]) {
+  return parts.filter((part) => part?.trim()).join(' · ');
 }
 
 export function OrderCard({
@@ -67,7 +73,7 @@ export function OrderCard({
     <View style={finished ? styles.finished : styles.card}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={orderSummary(label?.split(' · ') ?? []) || undefined}
         disabled={disabled || busy}
         accessibilityState={{ disabled: disabled || busy }}
         onPress={onPress}
@@ -77,9 +83,7 @@ export function OrderCard({
         <View style={[styles.info, fontScale >= 1.5 && { flexBasis: '100%' }]}>
           <Text style={styles.name}>{client}</Text>
           {finished ? (
-            <Text style={styles.note}>
-              {product} · {detail}
-            </Text>
+            <Text style={styles.note}>{orderSummary([product, detail])}</Text>
           ) : (
             <>
               <Text style={styles.product}>{product}</Text>

@@ -5,6 +5,7 @@ export function listenToCalendarGesture(
   node: HTMLDivElement,
   handlers: RefObject<CalendarGestureProps>,
 ) {
+  const ownerWindow = node.ownerDocument?.defaultView;
   let gesture: {
     y: number;
     origin: number;
@@ -16,6 +17,8 @@ export function listenToCalendarGesture(
   let pointerId: number | undefined;
   let timer: ReturnType<typeof setTimeout>;
   function start({ clientX, clientY }: MouseEvent | Touch, mouse: boolean) {
+    // Switching windows can leave the gesture without an up or cancel event.
+    ownerWindow?.addEventListener('blur', cancel);
     const bounds = node.getBoundingClientRect();
     gesture = {
       left: bounds.left,
@@ -35,6 +38,7 @@ export function listenToCalendarGesture(
       }, 500);
   }
   function clear() {
+    ownerWindow?.removeEventListener('blur', cancel);
     node.ownerDocument?.removeEventListener('touchstart', checkMultiTouch, true);
     clearTimeout(timer);
     gesture = null;
@@ -118,6 +122,7 @@ export function listenToCalendarGesture(
   node.addEventListener('touchend', lift, { passive: false });
   node.addEventListener('touchcancel', cancelTouch);
   return () => {
+    ownerWindow?.removeEventListener('blur', cancel);
     node.ownerDocument?.removeEventListener('touchstart', checkMultiTouch, true);
     clearTimeout(timer);
     if (gesture?.armed) handlers.current.onLock(false);

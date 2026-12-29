@@ -9,9 +9,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => app?.server.close());
 
-test('keeps the calendar absence draft through overlap and a lost POST response', async ({
-  page,
-}) => {
+test('keeps the draft of a whole blocked day through a lost POST response', async ({ page }) => {
   await installAuditSession(page, 'manager');
   const date = '2027-01-04';
   await page.clock.setFixedTime(new Date(date + 'T09:00:00Z'));
@@ -34,46 +32,36 @@ test('keeps the calendar absence draft through overlap and a lost POST response'
       },
     }),
   );
-  const off = {
-    id: 'off',
-    start: date + 'T12:15',
-    end: date + 'T12:45',
-    startsAt: date + 'T11:15Z',
-    endsAt: date + 'T11:45Z',
-    note: '',
-  };
-  let existing = [off];
-  let posts = 0;
-  await page.route('**' + auditBase + '/staff/staff/time-off', (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: existing });
-    posts++;
+  let existing: object[] = [];
+  const posts: object[] = [];
+  await page.route('**' + auditBase + '/time-blocks?*', (route) =>
+    route.fulfill({ json: existing }),
+  );
+  await page.route('**' + auditBase + '/time-blocks', (route) => {
     const body = route.request().postDataJSON();
-    expect(body).toEqual({
-      start: date + 'T12:00',
-      end: date + 'T13:00',
-      note: 'Urlop',
-      checkAppointments: true,
-    });
-    existing = [{ ...body, id: 'saved', startsAt: date + 'T11:00Z', endsAt: date + 'T12:00Z' }];
+    posts.push(body);
+    existing = [{ ...body, id: 'saved', date, time: '00:00', version: 1, deleted: false }];
     return route.abort('connectionreset');
   });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await page.goto(app.url);
   await page.getByTestId('free-12:00').click({ position: { x: 10, y: 2 } });
-  await button(pl.touch.absence).click();
+  await button(pl.blocks.add).click();
+  await button(pl.touch.wholeDay).click();
   const reason = page.getByRole('textbox', { name: pl.touch.optionalReason });
   await reason.fill('Urlop');
-  const save = button(pl.schedule.save);
-  await save.click();
-  await expect(
-    page.getByRole('group', { name: pl.touch.end, exact: true }),
-  ).toHaveAccessibleDescription('! ' + pl.touch.overlap);
-  expect(posts).toBe(0);
-  existing = [];
+  const save = button(pl.blocks.save);
   await save.click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(reason).toHaveValue('Urlop');
   await save.click();
   await expect(page.getByText(pl.touch.saved, { exact: true })).toBeVisible();
-  expect(posts).toBe(1);
+  expect(posts).toEqual([
+    {
+      staffId: 'staff',
+      start: date + 'T00:00:00+01:00',
+      end: '2027-01-05T00:00:00+01:00',
+      reason: 'Urlop',
+    },
+  ]);
 });

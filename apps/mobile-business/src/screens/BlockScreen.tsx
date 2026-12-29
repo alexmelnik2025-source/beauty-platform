@@ -21,11 +21,10 @@ import {
 import { CalendarTimePicker } from '../CalendarTimePicker';
 import { clock, minutes, updateCalendarBlock, type CalendarSelection } from '../calendarTouch';
 import { addDays, dayTitle, timeIn, todayIn } from '../day';
-import { pendingRequest, type PendingRequest, unconfirmedWrite, writeErrorText } from '../guard';
+import { unconfirmedWrite, writeErrorText } from '../guard';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { VisitsInTheWay } from '../VisitsInTheWay';
-import { timeOffStatus } from '../hours';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -81,7 +80,6 @@ export function BlockScreen(props: {
   timeZone: string;
   selection?: CalendarSelection;
   edit?: TimeBlock;
-  absence?: boolean;
   targets: { staffId: string | null; name: string | null }[];
   onBack: () => void;
   /** What to tell the person on the day screen. */
@@ -89,13 +87,20 @@ export function BlockScreen(props: {
 }) {
   const { api, t, salon, date, onBack } = props;
   const b = t.blocks;
-  const { selection, edit, absence } = props;
+  const { selection, edit } = props;
   const touch = !!selection || !!edit;
   const step = selection?.step ?? STEP;
-  const [wholeDay, setWholeDay] = useState(false);
+  // A block from midnight to midnight: the form shows its days without the hours.
+  const lastDay = edit ? todayIn(props.timeZone, new Date(edit.end)) : date;
+  const [wholeDay, setWholeDay] = useState(
+    () =>
+      !!edit &&
+      timeIn(edit.start, props.timeZone) === '00:00' &&
+      timeIn(edit.end, props.timeZone) === '00:00',
+  );
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [first, setFirst] = useState(edit ? todayIn(props.timeZone, new Date(edit.start)) : date);
-  const [last, setLast] = useState(edit ? todayIn(props.timeZone, new Date(edit.end)) : date);
+  const [last, setLast] = useState(wholeDay ? addDays(lastDay, -1) : lastDay);
   const [staffId, setStaffId] = useState<string | null>(() =>
     edit
       ? edit.staffId
@@ -147,7 +152,7 @@ export function BlockScreen(props: {
         ? clock(selection.end)
         : shiftTime(from, 60),
   );
-  const draftKey = `block.${salon.locationId}.${date}.${touch ? (edit?.id ?? [selection?.staffId, selection?.start, absence].join('-')) + '.' : ''}`;
+  const draftKey = `block.${salon.locationId}.${date}.${touch ? (edit?.id ?? [selection?.staffId, selection?.start].join('-')) + '.' : ''}`;
   const [reason, setReason] = useFormDraft(`${draftKey}reason`, edit?.reason ?? '');
   const clearDraft = useClearFormDraft(draftKey);
   const [weekly, setWeekly] = useState(false);
@@ -189,7 +194,6 @@ export function BlockScreen(props: {
   const agreed = useRef('');
 
   const attempts = useRef(new Map<string, { before: Set<string>; requestKey: string }>());
-  const absenceAttempt = useRef<PendingRequest | null>(null);
   const currentEdit = useRef(edit);
   const checkEdit = useRef(false);
   const removing = useRef(false);
@@ -209,10 +213,19 @@ export function BlockScreen(props: {
       const next = { ...previous };
       delete next[field];
       if (field === 'start' && previous.end === b.badRange) delete next.end;
-      if ((field === 'start' || field === 'staffId') && previous.end === t.touch.overlap)
-        delete next.end;
       return next;
     });
+  }
+
+  function toggleWholeDay() {
+    // A day blocked from midnight to midnight has no hours to go back to.
+    if (wholeDay && from === '00:00' && to === '00:00') {
+      setFrom('12:00');
+      setTo('13:00');
+    }
+    setWholeDay(!wholeDay);
+    clearField('start');
+    clearField('end');
   }
 
   async function save(anyway = false) {
@@ -234,32 +247,7 @@ export function BlockScreen(props: {
       const allow = agreed.current === form;
       const allowed = allow ? { allowAppointments: true } : {};
       let message = touch ? t.touch.saved : b.added;
-      if (absence && staffId) {
-        const start = first + 'T' + (wholeDay ? '00:00' : from);
-        const end = wholeDay || to === '24:00' ? addDays(last, 1) + 'T00:00' : last + 'T' + to;
-        const existing = await api.timeOff(salon.orgId, salon.locationId, staffId);
-        const offBody = { start, end, ...(body.reason ? { note: body.reason } : {}) };
-        const status = timeOffStatus(existing, offBody, props.timeZone);
-        if (status === 'overlap') {
-          setFields({ end: t.touch.overlap });
-          return;
-        }
-        if (status === 'available') {
-          const off = { ...offBody, ...(allow ? {} : { checkAppointments: true }) };
-          const attempt = pendingRequest(absenceAttempt.current, 'off', [staffId, off]);
-          absenceAttempt.current = attempt;
-          try {
-            await api.addTimeOff(salon.orgId, salon.locationId, staffId, off, attempt.key);
-          } catch (e) {
-            if (
-              !unconfirmedWrite(e) &&
-              !(e instanceof ApiError && e.code === 'REQUEST_IN_PROGRESS')
-            )
-              absenceAttempt.current = null;
-            throw e;
-          }
-        }
-      } else if (edit) {
+      if (edit) {
         const changes = { ...body, reason: body.reason || null, ...allowed };
         const reconcile = async () => {
           const previous = currentEdit.current ?? edit;
@@ -354,7 +342,6 @@ export function BlockScreen(props: {
       } else if (e instanceof ApiError && e.code === 'VALIDATION_ERROR') {
         const issues: FieldErrors = {};
         for (const { path } of e.details) {
-          if (path === 'note' && absence) issues.reason = t.error.generic;
           if (path === '') issues.end = b.badRange;
           if (
             path === 'start' ||
@@ -494,7 +481,7 @@ export function BlockScreen(props: {
       <View style={styles.row}>
         <Button kind="link" label={t.schedule.back} disabled={busy} onPress={onBack} />
       </View>
-      <Heading>{absence ? t.touch.absence : edit ? t.touch.edit : b.add}</Heading>
+      <Heading>{edit ? t.touch.edit : b.add}</Heading>
       {!touch && <Text style={styles.muted}>{title}</Text>}
 
       {props.targets.length > 1 || !currentTarget ? (
@@ -602,20 +589,14 @@ export function BlockScreen(props: {
           {targetLabel} · {currentTarget.name ?? b.wholeSalon}
         </Text>
       )}
+      <ChoiceButton
+        label={t.touch.wholeDay}
+        selected={wholeDay}
+        disabled={busy}
+        onPress={toggleWholeDay}
+      />
       {touch && (
         <>
-          {absence && (
-            <ChoiceButton
-              label={t.touch.wholeDay}
-              selected={wholeDay}
-              disabled={busy}
-              onPress={() => {
-                setWholeDay(!wholeDay);
-                clearField('start');
-                clearField('end');
-              }}
-            />
-          )}
           <View
             role="group"
             accessibilityLabel={t.touch.start}
@@ -623,6 +604,7 @@ export function BlockScreen(props: {
             aria-describedby={fields.start ? 'block-start-error' : undefined}
             style={[styles.stepper, fields.start && styles.invalidRange]}
           >
+            {wholeDay && <Text style={styles.label}>{t.touch.start}</Text>}
             {dateControl(t.touch.start, first, (day) => changeStart(day, from))}
             {!wholeDay && (
               <CalendarTimePicker
@@ -643,6 +625,7 @@ export function BlockScreen(props: {
             aria-describedby={endError ? 'block-end-error' : undefined}
             style={[styles.stepper, endError && styles.invalidRange]}
           >
+            {wholeDay && <Text style={styles.label}>{t.touch.end}</Text>}
             {dateControl(t.touch.end, last, (day) => {
               setLast(day);
               clearField('end');
@@ -663,21 +646,25 @@ export function BlockScreen(props: {
             )}
             {fieldError('end', endError)}
           </View>
-          <Text accessibilityLiveRegion="polite">
-            {t.touch.period} ·{' '}
-            {[
-              duration >= 60 && Math.floor(duration / 60) + ' ' + t.touch.hourUnit,
-              (duration % 60 > 0 || !duration) && (duration % 60) + ' ' + t.touch.minuteUnit,
-            ]
-              .filter(Boolean)
-              .join(' ')}
-          </Text>
+          {!wholeDay && (
+            <Text accessibilityLiveRegion="polite">
+              {t.touch.period} ·{' '}
+              {[
+                duration >= 60 && Math.floor(duration / 60) + ' ' + t.touch.hourUnit,
+                (duration % 60 > 0 || !duration) && (duration % 60) + ' ' + t.touch.minuteUnit,
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            </Text>
+          )}
         </>
       )}
-      {!touch && stepper(b.from, from, setFrom, '00:00', '23:45', 'start', fields.start)}
-      {!touch && stepper(b.to, to, setTo, '00:15', '24:00', 'end', endError)}
+      {!touch &&
+        !wholeDay &&
+        stepper(b.from, from, setFrom, '00:00', '23:45', 'start', fields.start)}
+      {!touch && !wholeDay && stepper(b.to, to, setTo, '00:15', '24:00', 'end', endError)}
 
-      {!absence && !edit && (
+      {!edit && (
         <View style={styles.row}>
           {weekly && (
             <ChoiceButton
@@ -758,7 +745,7 @@ export function BlockScreen(props: {
         </FormGroup>
         <View style={styles.row}>
           <FormButton
-            label={absence ? t.schedule.save : edit ? t.salon.save : b.save}
+            label={edit ? t.salon.save : b.save}
             busy={busy}
             disabled={!currentTarget}
             onPress={() => save()}

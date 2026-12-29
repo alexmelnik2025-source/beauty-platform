@@ -24,22 +24,55 @@ export const dragWords = {
   },
 };
 
+type ShowTeam = (rows: StaffList) => void;
+
+// The screen's state setter is stable even when it passes fresh API callbacks.
+const pending = new WeakMap<
+  ShowTeam,
+  { team: StaffList; from: number; to: number; done: Promise<void> }
+>();
+
 export async function saveStaffOrder(
   team: StaffList,
   from: number,
   to: number,
-  show: (rows: StaffList) => void,
+  show: ShowTeam,
   save: (ids: string[]) => Promise<StaffList>,
   read?: () => Promise<StaffList>,
 ) {
   const member = team[from];
   if (!member || from === to || member.active !== team[to]?.active) return;
+  const previous = pending.get(show);
+  if (previous?.team === team && previous.from === from && previous.to === to) return previous.done;
+
   const next = team.slice();
   next.splice(from, 1);
   next.splice(to, 0, member);
+  const done = persistOrder(team, next, show, save, read);
+  pending.set(show, { team, from, to, done });
+  try {
+    await done;
+  } finally {
+    if (pending.get(show)?.done === done) pending.delete(show);
+  }
+}
+
+async function persistOrder(
+  team: StaffList,
+  next: StaffList,
+  show: ShowTeam,
+  save: (ids: string[]) => Promise<StaffList>,
+  read?: () => Promise<StaffList>,
+) {
   show(next);
   try {
-    show(teamForProfiles(await save(next.map((row) => row.id))));
+    const ids = next.map((row) => row.id);
+    const saved = await save(ids);
+    const returned = new Set(saved.map((row) => row.id));
+    if (saved.length !== ids.length || !ids.every((id) => returned.has(id))) {
+      throw new Error('Incomplete staff order');
+    }
+    show(teamForProfiles(saved));
   } catch (error) {
     if (read && !(error instanceof ApiError)) {
       const current = await read()

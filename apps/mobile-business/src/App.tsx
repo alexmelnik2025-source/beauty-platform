@@ -65,7 +65,7 @@ export default function App() {
   const organizationAttempt = useRef<OrganizationAttempt | null>(null);
   const salonDrafts = useRef(new Map<string, Salon['drafts']>());
   const starting = useRef<Promise<void> | null>(null);
-  const loggingOut = useRef(false);
+  const loggingOut = useRef<Promise<void> | null>(null);
   const api: BusinessApi = useMemo(
     () =>
       new BusinessApi(
@@ -138,7 +138,9 @@ export default function App() {
         const choices: Salon[] = [];
         const userId = me.user?.id;
         for (const org of me.organizations) {
+          if (!org.id?.trim()) throw new Error('Missing organization id');
           for (const location of await api.locations(org.id)) {
+            if (!location.id?.trim()) throw new Error('Missing location id');
             const scope = userId && JSON.stringify([userId, org.id, location.id]);
             let drafts = scope ? salonDrafts.current.get(scope) : undefined;
             if (!drafts) {
@@ -147,13 +149,13 @@ export default function App() {
             }
             choices.push({
               orgId: org.id,
-              orgName: org.name,
+              orgName: org.name ?? '',
               role: org.role,
               locationId: location.id,
-              locationName: location.name,
-              city: location.city,
+              locationName: location.name ?? '',
+              city: location.city ?? '',
               currency: location.currency,
-              timeZone: location.timezone ?? 'Europe/Warsaw',
+              timeZone: location.timezone?.trim() || 'Europe/Warsaw',
               drafts,
             });
           }
@@ -196,20 +198,22 @@ export default function App() {
     return () => window.removeEventListener('online', reconnect);
   }, [network, notice, startupOffline, start]);
 
-  const signOut = useCallback(async () => {
-    loggingOut.current = true;
-    const results = await Promise.allSettled([
+  const signOut = useCallback(() => {
+    if (loggingOut.current) return loggingOut.current;
+    loggingOut.current = Promise.allSettled([
       api.signOut(),
       ...Array.from(salonDrafts.current.values(), (drafts) => drafts.discard()),
-    ]);
-    loggingOut.current = false;
-    salonDrafts.current.clear();
-    organizationAttempt.current = null;
-    setPendingOrganization(null);
-    setStage({
-      kind: 'signIn',
-      failedLogout: results.some((result) => result.status === 'rejected'),
+    ]).then((results) => {
+      loggingOut.current = null;
+      salonDrafts.current.clear();
+      organizationAttempt.current = null;
+      setPendingOrganization(null);
+      setStage({
+        kind: 'signIn',
+        failedLogout: results.some((result) => result.status === 'rejected'),
+      });
     });
+    return loggingOut.current;
   }, [api]);
 
   const salon = stage.kind === 'day' ? stage.salon : null;

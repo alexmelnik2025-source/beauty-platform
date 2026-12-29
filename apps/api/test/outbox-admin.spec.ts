@@ -1,6 +1,8 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { APP_CONFIG } from '../src/config/config';
+import { ClientPushService } from '../src/client-push/client-push.service';
 import { LOCK_SECONDS, OutboxService, SimulatedCrash } from '../src/booking/outbox.service';
 import { MailRetryableError, maskEmails, ResendMailService } from '../src/mail/mail.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -26,7 +28,7 @@ let day: string;
 const at = (hh: number) => new Date(zonedToInstant(day, hh * 60, TZ)).toISOString();
 
 /** A manual appointment with a client email → one confirmation email in the queue. */
-const book = (hh: number, email = 'anna@example.com') =>
+const book = (hh: number, email = 'anna@example.com', phone = '+48600100200') =>
   ctx
     .http()
     .post(`${base}/appointments`)
@@ -35,7 +37,7 @@ const book = (hh: number, email = 'anna@example.com') =>
       serviceId,
       staffId,
       start: at(hh),
-      customer: { name: 'Anna', phone: '+48600100200', email },
+      customer: { name: 'Anna', phone, email },
     })
     .expect(201);
 
@@ -90,6 +92,117 @@ beforeEach(async () => {
     .expect(200);
   day = addDays(localToday(Date.now(), TZ), 3);
   ctx.mail.clear();
+});
+
+describe('E057 delivery under load', () => {
+  const due = new Date(0);
+  const queue = () => ctx.prisma.notificationOutbox;
+  const worker = () =>
+    new OutboxService(
+      ctx.prisma,
+      ctx.mail,
+      ctx.app.get(APP_CONFIG),
+      ctx.app.get(ClientPushService),
+    );
+
+  it('claims 2,000 messages once across three concurrent workers', async () => {
+    const { body: visit } = await book(10);
+    await queue().deleteMany();
+    await queue().createMany({
+      data: Array.from({ length: 2000 }, (_, index) => ({
+        type: 'client_confirmation',
+        payload: { appointmentId: visit.id, version: visit.version },
+        dedupeKey: 'load-' + index,
+        nextAttemptAt: due,
+      })),
+    });
+    const counts = await Promise.all([outbox.drain(), worker().drain(), worker().drain()]);
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(2000);
+    expect(await queue().count({ where: { status: 'sent', attempts: 1, lockedUntil: null } })).toBe(
+      2000,
+    );
+    expect(ctx.mail.allTo('anna@example.com')).toHaveLength(2000);
+  }, 120_000);
+
+  it.each([1, 5])(
+    'holds only the same visit’s move until confirmation resolves after %i failures',
+    async (failures) => {
+      const { body: visit } = await book(10);
+      await queue().deleteMany({ where: { type: { not: 'client_confirmation' } } });
+      ctx.mail.failNext(1);
+      await makeQueueDue();
+      await outbox.drain();
+      const first = await queue().findFirstOrThrow();
+      expect(first).toMatchObject({ status: 'pending', attempts: 1 });
+      await ctx
+        .http()
+        .post(`${base}/appointments/${visit.id}/reschedule`)
+        .set(owner.auth)
+        .send({ version: visit.version, start: at(11) })
+        .expect(200);
+      await book(13, 'other@example.com', '+48600100201');
+      await queue().updateMany({
+        where: { id: { not: first.id }, type: { in: ['client_changed', 'client_confirmation'] } },
+        data: { nextAttemptAt: due },
+      });
+      await worker().drain();
+      expect(ctx.mail.allTo('anna@example.com')).toHaveLength(0);
+      expect(await queue().count({ where: { type: 'client_confirmation', status: 'sent' } })).toBe(
+        1,
+      );
+      expect(await queue().findFirstOrThrow({ where: { type: 'client_changed' } })).toMatchObject({
+        status: 'pending',
+        attempts: 0,
+      });
+      const permanent = failures === 5;
+      if (permanent) ctx.mail.failNext(4, 'Mailbox unavailable');
+      for (let attempt = 2; attempt <= (permanent ? 5 : 2); attempt++) {
+        await queue().update({ where: { id: first.id }, data: { nextAttemptAt: due } });
+        await outbox.drain();
+      }
+      const result = await queue().findUniqueOrThrow({ where: { id: first.id } });
+      if (permanent) {
+        expect(result).toMatchObject({
+          status: 'failed',
+          attempts: 5,
+          lastError: 'Mailbox unavailable',
+          lockedUntil: null,
+        });
+      } else {
+        expect(result).toMatchObject({ status: 'sent', attempts: 2 });
+      }
+      expect(ctx.mail.allTo('anna@example.com')).toHaveLength(permanent ? 1 : 2);
+      expect(await queue().count({ where: { type: 'client_changed', status: 'sent' } })).toBe(1);
+    },
+  );
+
+  it('skips an erased client and rejects a move from a different salon without queuing mail', async () => {
+    const { body: visit } = await book(10);
+    const other = await createOrgWithLocation(ctx, owner, 'Other');
+    const before = await queue().findMany({ orderBy: { id: 'asc' } });
+    await ctx
+      .http()
+      .post(
+        `/v1/organizations/${other.orgId}/locations/${other.locationId}/appointments/${visit.id}/reschedule`,
+      )
+      .set(owner.auth)
+      .send({ version: visit.version, start: at(11) })
+      .expect(404);
+    expect(await queue().findMany({ orderBy: { id: 'asc' } })).toEqual(before);
+    expect(
+      await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } }),
+    ).toMatchObject({ version: visit.version, startAt: new Date(at(10)) });
+    await ctx.prisma.customer.update({
+      where: { id: visit.customer.id },
+      data: { anonymizedAt: new Date(), email: null },
+    });
+    await makeQueueDue();
+    await outbox.drain();
+    expect(
+      await queue().findFirstOrThrow({ where: { type: 'client_confirmation' } }),
+    ).toMatchObject({ status: 'skipped', lockedUntil: null });
+    expect(ctx.mail.allTo('anna@example.com')).toHaveLength(0);
+  });
 });
 
 describe('sending one email at a time', () => {
