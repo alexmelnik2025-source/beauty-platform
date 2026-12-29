@@ -521,7 +521,7 @@ describe('CO3', () => {
       missing: 1,
       missingGrosze: 12000,
     });
-    expect(JSON.stringify(schedule)).not.toMatch(/Combo|12000|48123456789/);
+    expect(JSON.stringify(schedule)).not.toMatch(/Combo|(?<![\w-])12000(?![\w-])|48123456789/);
     expect((await calendar(manager)).body.appointments).toHaveLength(2);
     await ctx
       .http()

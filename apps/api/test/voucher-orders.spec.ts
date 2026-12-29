@@ -150,7 +150,11 @@ describe('ordering', () => {
   it('waits without a code, and nothing in the salon counts it as a voucher', async () => {
     const { body } = await order(anna, { gift: GIFT }).expect(201);
     expect(registeredResponseSchema('ClientVoucherOrder').safeParse(body).error).toBeUndefined();
-    expect(body).toMatchObject({
+    expect(body).toEqual({
+      id: expect.stringMatching(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/),
+      number: expect.any(Number),
+      createdDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      expiresDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       salonName: 'Barber',
       amountGrosze: 20_000,
       currency: 'PLN',
@@ -164,12 +168,21 @@ describe('ordering', () => {
 
     const list = (await waiting().expect(200)).body;
     expect(registeredResponseSchema('GiftVoucherOrderList').safeParse(list).error).toBeUndefined();
-    expect(list.orders).toMatchObject([
-      { number: body.number, clientName: 'Anna Nowak', amountGrosze: 20_000, gift: true },
-    ]);
-    for (const shown of [JSON.stringify(body), JSON.stringify(list)])
-      expect(shown).not.toMatch(/"code"|[A-HJKMNP-Z2-9]{8}/);
-    expect(JSON.stringify(list)).not.toContain('SECRET');
+    expect(list).toEqual({
+      currency: 'PLN',
+      orders: [
+        {
+          id: body.id,
+          number: body.number,
+          clientName: 'Anna Nowak',
+          amountGrosze: 20_000,
+          gift: true,
+          date: body.createdDate,
+          time: expect.stringMatching(/^\d{2}:\d{2}$/),
+          status: 'waiting',
+        },
+      ],
+    });
 
     // Nothing that reads vouchers knows about it.
     expect(await vouchers()).toEqual([]);
