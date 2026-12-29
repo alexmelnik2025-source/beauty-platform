@@ -13,13 +13,13 @@ export function salonChoiceName({
 
 export function salonChoiceDetails(
   { locationName, orgName, city }: Pick<SalonChoice, 'locationName' | 'orgName' | 'city'>,
-  roleLabel: string,
+  roleLabel: string | undefined,
 ): string {
   const company = cleanText(orgName);
   return [
     company === salonChoiceName({ locationName, orgName }) ? '' : company,
     cleanText(city),
-    roleLabel,
+    cleanText(roleLabel),
   ]
     .filter(Boolean)
     .join(' · ');
