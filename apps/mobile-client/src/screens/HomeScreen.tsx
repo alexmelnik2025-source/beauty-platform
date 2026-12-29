@@ -183,7 +183,10 @@ export function HomeScreen(props: {
       setNearby((old) => (old.length ? [] : old));
       if (!place) return;
       const res = await withNetworkTimeout(
-        api.directory({ near: place, pageSize: 4 }, { locale, signal: controller.signal }),
+        api.directory(
+          { near: place, pageSize: 4 },
+          { locale, signal: controller.signal, refresh: attempt > 0 },
+        ),
       );
       if (!controller.signal.aborted) setNearby(nearestSalons(homeSalons(res.items), 4));
     }
@@ -196,7 +199,7 @@ export function HomeScreen(props: {
       controller.abort();
       subscription.remove();
     };
-  }, [api, locale, visible, refresh, refreshLocation]);
+  }, [api, locale, visible, refresh, refreshLocation, attempt]);
   const recentDetails = useRecentDetails(
     api,
     locale,
