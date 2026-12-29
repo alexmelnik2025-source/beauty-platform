@@ -23,6 +23,7 @@ import {
 } from '../organizations/membership.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  countedPromoVisits,
   editPromoInput,
   promoError,
   promoInput,
@@ -53,7 +54,7 @@ export class PromoCodesController {
     const location = await this.access.writable(m, locationId, 'manageSettings');
     const codes = await this.db.promoCode.findMany({
       where: { locationId },
-      include: { _count: { select: { visits: { where: { status: { not: 'cancelled' } } } } } },
+      include: { _count: { select: { visits: { where: countedPromoVisits() } } } },
       orderBy: { createdAt: 'desc' },
     });
     return codes

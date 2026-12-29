@@ -139,32 +139,40 @@ function browserDrafts(prefix: string) {
   }
 
   const persisted = new Map(entries);
-  const failedWrites = new WeakSet<DraftEntry>();
+  const failedWrites = new WeakMap<DraftEntry, 'retry' | 'stale'>();
   let closed = false;
   const store = draftStore(entries, (state) => {
     if (closed) return;
     // A full store must still allow saved fields to be removed.
     for (const field of persisted.keys()) {
       if (state.has(field)) continue;
-      try {
-        if (versions.get(field) === globalThis.localStorage.getItem(prefix + field)) {
-          globalThis.localStorage.removeItem(prefix + field);
+      // Retry once before the editor closes, rechecking ownership on each attempt.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          if (versions.get(field) === globalThis.localStorage.getItem(prefix + field)) {
+            globalThis.localStorage.removeItem(prefix + field);
+          }
+          versions.delete(field);
+          persisted.delete(field);
+          break;
+        } catch {
+          // Keep the field pending if storage stays unavailable.
         }
-        versions.delete(field);
-        persisted.delete(field);
-      } catch {
-        // Retry this field on the next change.
       }
     }
     for (const [field, entry] of state) {
-      if (persisted.get(field) === entry) continue;
+      const failure = failedWrites.get(entry);
+      if (persisted.get(field) === entry || failure === 'stale') continue;
       try {
         // An unrelated edit may retry a failed write long after another tab saved the form.
         if (
-          failedWrites.has(entry) &&
+          failure === 'retry' &&
           (versions.get(field) ?? null) !== globalThis.localStorage.getItem(prefix + field)
-        )
+        ) {
+          // A later save in that tab can make the field absent again.
+          failedWrites.set(entry, 'stale');
           continue;
+        }
         // A fresh revision distinguishes an identical edit made in another open tab.
         const record = JSON.stringify({ ...entry, revision: Math.random().toString(36) });
         globalThis.localStorage.setItem(prefix + field, record);
@@ -172,7 +180,7 @@ function browserDrafts(prefix: string) {
         persisted.set(field, entry);
       } catch {
         // Keep this edit in memory without blocking other fields.
-        failedWrites.add(entry);
+        failedWrites.set(entry, 'retry');
       }
     }
   });

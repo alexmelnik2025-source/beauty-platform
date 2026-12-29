@@ -503,16 +503,20 @@ export class ShopService {
           }
         : {}),
     };
-    const [total, cards] = await this.prisma.$transaction([
-      this.prisma.catalogProduct.count({ where }),
-      this.prisma.catalogProduct.findMany({
-        where,
-        include: this.publicInclude(offers),
-        orderBy: [{ name: 'asc' }, { id: 'asc' }],
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-    ]);
+    // A sale between COUNT and SELECT must not shift the page within this response.
+    const [total, cards] = await this.prisma.$transaction(
+      [
+        this.prisma.catalogProduct.count({ where }),
+        this.prisma.catalogProduct.findMany({
+          where,
+          include: this.publicInclude(offers),
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
+          skip: (query.page - 1) * query.pageSize,
+          take: query.pageSize,
+        }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
     const held = await this.reservations.heldByProduct(
       cards.flatMap((c) => c.offers.map((o) => o.id)),
     );
