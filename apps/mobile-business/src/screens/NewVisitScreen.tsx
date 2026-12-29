@@ -402,6 +402,17 @@ export function NewVisitScreen(props: {
     setStaffId(known ?? (options.length === 1 ? options[0]!.id : ''));
   }
 
+  function changeClient() {
+    setClientId(null);
+    setChosenClient(null);
+    setName('');
+    setPhone('');
+    setEmail('');
+    setPhoneLookup(null);
+    setProblem(null);
+    setTypingClient(false);
+  }
+
   function addClient() {
     const typed = newClientFrom(search);
     if (typed.name) setName(typed.name);
@@ -1108,16 +1119,7 @@ export function NewVisitScreen(props: {
       <View style={[styles.row, styles.between]}>
         <Text style={styles.fieldLabel}>{n.newClient}</Text>
         {searchable ? (
-          <Button
-            kind="link"
-            label={n.changeClient}
-            disabled={busy}
-            onPress={() => {
-              setProblem(null);
-              setPhoneLookup(null);
-              setTypingClient(false);
-            }}
-          />
+          <Button kind="link" label={n.changeClient} disabled={busy} onPress={changeClient} />
         ) : null}
       </View>
       {largeText && <Text style={styles.label}>{n.name}</Text>}
@@ -1185,7 +1187,7 @@ export function NewVisitScreen(props: {
       disabled={busy}
       label={client.phone ? `${client.name} · ${client.phone}` : client.name}
       change={n.changeClient}
-      onChange={() => setClientId(null)}
+      onChange={changeClient}
     />
   ) : restoreClientId ? (
     <View>
@@ -1202,7 +1204,7 @@ export function NewVisitScreen(props: {
       ) : (
         <Text style={styles.muted}>{t.loading}</Text>
       )}
-      <Button kind="link" label={n.changeClient} onPress={() => setClientId(null)} />
+      <Button kind="link" label={n.changeClient} onPress={changeClient} />
     </View>
   ) : addingClient ? (
     newClientFields
