@@ -174,7 +174,7 @@ export default function App() {
     [closeMarket],
   );
   const selectTab = (next: ClientTab) => {
-    if (next === selectedTab && !catalog) return;
+    if (next === selectedTab && !catalog && !visitsLogin) return;
     if (next !== 'profile') resumeVisit.current = null;
     setVisitsLogin(false);
     if (selectedTab === 'market' && !marketRoot) reopenMarket.current = true;
@@ -275,23 +275,32 @@ export default function App() {
       resumeVisit.current = null;
       setMarketKey((k) => k + 1);
       setFinderPath([{ kind: 'shop', cardId }]);
-      return;
+      return true;
     }
     const link = parseDeepLink(url);
-    if (!link) return;
+    if (!link) return false;
     resumeVisit.current = null;
     setFinderPath(
       link.preset
         ? [{ kind: 'open', slug: link.slug, name: '', preset: link.preset }]
         : [{ kind: 'catalog' }, { kind: 'salon', slug: link.slug, name: '' }],
     );
+    return true;
   }, []);
   useEffect(() => {
+    let acceptInitial = true;
     void Linking.getInitialURL()
-      .then(openLink)
+      .then((url) => {
+        if (acceptInitial) openLink(url);
+      })
       .catch(() => undefined);
-    const subscription = Linking.addEventListener('url', ({ url }) => openLink(url));
-    return () => subscription.remove();
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      if (openLink(url)) acceptInitial = false;
+    });
+    return () => {
+      acceptInitial = false;
+      subscription.remove();
+    };
   }, [openLink]);
 
   const signedIn = useCallback((person: ClientPerson) => {
@@ -320,8 +329,14 @@ export default function App() {
       try {
         const person = await withNetworkTimeout(api.restore());
         if (version !== sessionVersion.current) return;
-        if (person) signedIn(person);
-        else if (api.signedIn) {
+        if (
+          person &&
+          typeof person === 'object' &&
+          !Array.isArray(person) &&
+          Object.keys(person).length
+        )
+          signedIn(person);
+        else if (person != null || api.signedIn) {
           // A saved token survived, but the profile response body could not be read.
           setStage({ kind: 'failed', error: new TypeError('Incomplete profile response') });
         } else setStage({ kind: 'signIn' });
@@ -356,13 +371,22 @@ export default function App() {
     };
   }, [stage, start]);
 
-  const signOut = useCallback(async () => {
+  const signingOut = useRef<Promise<void> | null>(null);
+  const signOut = useCallback(() => {
+    if (signingOut.current) return signingOut.current;
     sessionVersion.current++;
-    await api.signOut();
-    resumeVisit.current = null;
-    setVisitsPage({ key: 0 });
-    setFinderPath((path) => path.filter((screen) => !isPrivate(screen)));
-    setStage({ kind: 'signIn' });
+    signingOut.current = api
+      .signOut()
+      .then(() => {
+        resumeVisit.current = null;
+        setVisitsPage({ key: 0 });
+        setFinderPath((path) => path.filter((screen) => !isPrivate(screen)));
+        setStage({ kind: 'signIn' });
+      })
+      .finally(() => {
+        signingOut.current = null;
+      });
+    return signingOut.current;
   }, [api]);
 
   const personId = stage.kind === 'visits' ? stage.person.id : undefined;

@@ -6,9 +6,12 @@ import type { CsvShareTools, TextShareTools } from '../share';
  * Task 334: the same for the client's data as JSON (`application/json`).
  */
 export function csvTools(type = 'text/csv;charset=utf-8'): CsvShareTools {
+  const isCsv = type.split(';')[0]?.trim().toLowerCase() === 'text/csv';
   if (Platform.OS !== 'web') {
     return {
       async native(content) {
+        // shareCsv strips the UTF-8 mark before opening the share sheet.
+        if (isCsv && !content.message.trim()) throw new Error('Empty CSV export');
         try {
           return await Share.share(content);
         } catch (error) {
@@ -27,6 +30,8 @@ export function csvTools(type = 'text/csv;charset=utf-8'): CsvShareTools {
   }
   return {
     download: (fileName, csv) => {
+      // BusinessApi adds a UTF-8 mark even to a 204 response. A real export has a header.
+      if (isCsv && csv.startsWith('\uFEFF') && !csv.trim()) throw new Error('Empty CSV export');
       const a = document.createElement('a');
       const url = URL.createObjectURL(new Blob([csv], { type }));
       try {
