@@ -80,10 +80,10 @@ test('F018: client cancels a salon pickup and releases the last piece', async ({
     const button = (name: string | RegExp) =>
       page.getByRole('button', { name, exact: typeof name === 'string' });
     const title = page.getByRole('heading', { name: 'Market', exact: true });
-    const size = () => title.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-    const before = await size();
+    // The catalog can replace the heading while loading. Check the current node at both scales.
+    await expect(title).toHaveCSS('font-size', '26px');
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
-    expect(await size()).toBeCloseTo(before * 2, 1);
+    await expect(title).toHaveCSS('font-size', '52px');
     await button(/Dodaj do koszyka: Wosk F018/).click();
     await button('Koszyk, 1').click();
     await button(/^Kiedy odbierzesz/).click();
