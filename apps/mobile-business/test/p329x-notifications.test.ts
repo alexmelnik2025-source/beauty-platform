@@ -126,8 +126,13 @@ it('retries a failed inbox once on double tap and announces an empty result only
   expect(empty).toBe(t.notifications.empty);
 });
 
-it('does not announce an empty salon when open visits could not be checked', async () => {
+it('keeps the empty inbox visible when only the separate open visits request fails', async () => {
   await mount({ openVisits: vi.fn().mockRejectedValue(new Error()) });
+  expect(empty).toBe(t.notifications.empty);
+});
+
+it('hides the empty message when the open visits card has work to show', async () => {
+  await mount({ openVisits: async () => ({ ...noVisits, total: 1 }) });
   expect(empty).toBeUndefined();
 });
 
