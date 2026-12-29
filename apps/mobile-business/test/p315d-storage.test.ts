@@ -54,8 +54,8 @@ describe.each(['web', 'ios', 'android'])('storage preferences on %s', (os) => {
     expect(await read()).toBe(true);
   });
 
-  it('keeps the previous choice on storage errors and allows a retry', async () => {
-    const { web, read, save } = await setup(os);
+  it('keeps the new choice for the session on storage errors and allows a retry', async () => {
+    const { data, web, read, save } = await setup(os);
     const error = new Error('Storage unavailable');
     const fail = () => {
       throw error;
@@ -69,8 +69,10 @@ describe.each(['web', 'ios', 'android'])('storage preferences on %s', (os) => {
     }
 
     await save(true);
-    expect(await read()).toBe(false);
+    expect(data.has(calendarKey)).toBe(false);
+    expect(await read()).toBe(true);
     await save(true);
+    expect(data.get(calendarKey)).toBe('1');
     expect(await read()).toBe(true);
 
     if (os === 'web') web.getItem.mockImplementationOnce(fail);
@@ -79,8 +81,10 @@ describe.each(['web', 'ios', 'android'])('storage preferences on %s', (os) => {
     expect(await read()).toBe(true);
 
     await save(false);
-    expect(await read()).toBe(true);
+    expect(data.get(calendarKey)).toBe('1');
+    expect(await read()).toBe(false);
     await save(false);
+    expect(data.has(calendarKey)).toBe(false);
     expect(await read()).toBe(false);
   });
 

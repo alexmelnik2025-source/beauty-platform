@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { PagerSurface } from './PagerSurface';
 import { TabPageContext } from './tabPage';
@@ -23,7 +23,13 @@ export function BusinessTabPager({
   const [nested, setNested] = useState(false);
   const activePage = useMemo(() => ({ active: true, setNested }), []);
   const inactivePage = useMemo(() => ({ active: false, setNested }), []);
-  const index = tabs.findIndex(({ id }) => id === selected);
+  const selectedIndex = tabs.findIndex(({ id }) => id === selected);
+  // Access can change while a tab is open. Keep the pager and tab bar in sync.
+  const fallback = selectedIndex < 0 ? tabs[0]?.id : undefined;
+  useLayoutEffect(() => {
+    if (fallback) onSelect(fallback);
+  }, [fallback, onSelect]);
+  const index = Math.max(0, selectedIndex);
   return (
     <PagerSurface
       key={tabs.map(({ id }) => id).join('-')}
@@ -36,7 +42,7 @@ export function BusinessTabPager({
       }}
     >
       {tabs.map(({ id, label }, i) => {
-        const active = selected === id;
+        const active = index === i;
         return (
           <View
             key={id}

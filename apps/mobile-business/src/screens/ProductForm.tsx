@@ -795,12 +795,12 @@ export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: P
               <Toggle label={w.track} value={f.track} onChange={(track) => patch({ track })} />
               {(!f.variants.length || !!f.barcode || !!errors.barcode) && (
                 <View style={{ gap: 10 }}>
-                  {!f.variants.length && f.track && field('stock', w.stock, 6, 'number-pad')}
+                  {!f.variants.length && f.track && field('stock', w.stock, 14, 'number-pad')}
                   {field('barcode', w.barcode, 32)}
                 </View>
               )}
               <View style={fields}>
-                {f.track && field('low', w.low, 6, 'number-pad')}
+                {f.track && field('low', w.low, 14, 'number-pad')}
                 {field('supplier', w.supplier)}
               </View>
             </Section>

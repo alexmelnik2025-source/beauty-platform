@@ -10,6 +10,7 @@ export function WalletProgress(props: {
   /** On the black card. */
   dark?: boolean;
 }) {
+  if (!Number.isFinite(props.value) || !Number.isFinite(props.total)) return null;
   const share = props.total > 0 ? Math.max(0, Math.min(1, props.value / props.total)) : 0;
   const percent = share * 100;
   const rounded = Math.round(percent);
