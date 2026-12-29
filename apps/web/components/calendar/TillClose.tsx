@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { FieldError } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { currencyLabel, formatPrice } from '@/lib/time';
 import type { TillCheck as TillCheckView, TillClose as TillCloseView } from '@/lib/types';
@@ -229,58 +229,28 @@ function TillMovements({ base, view, currency, timeZone, onChange }: TillPartPro
     if (parsed !== null) void save(parsed);
   };
 
-  // If the connection drops, look for a new matching row before sending the same cash twice.
-  const pending = useRef<{
-    ids: Set<string>;
-    kind: string;
-    amountGrosze: number;
-    note: string;
-  } | null>(null);
-  const reconcile = async () => {
-    const attempt = pending.current;
-    if (!attempt) return null;
-    const latest = await readTill(base, date);
-    const found = latest.movements.some(
-      (m) =>
-        !attempt.ids.has(m.id) &&
-        m.kind === attempt.kind &&
-        m.amountGrosze === attempt.amountGrosze &&
-        m.note === attempt.note,
-    );
-    if (!found) return null;
-    pending.current = null;
-    return latest;
-  };
-
+  // An identical row can belong to another cashier. Only the server can confirm a retry.
+  const pending = useRef<{ snapshot: string; key: string } | null>(null);
   const save = (amountGrosze: number) =>
     run(
       async () => {
         const body = { date, kind, amountGrosze, note: note.trim() };
-        const attempt = pending.current;
-        if (attempt) {
-          const previous = await reconcile();
-          if (previous) {
-            if (
-              attempt.kind === kind &&
-              attempt.amountGrosze === amountGrosze &&
-              attempt.note === body.note
-            )
-              return previous;
-            onChange(previous);
-          }
+        const snapshot = JSON.stringify(body);
+        if (pending.current?.snapshot !== snapshot) {
+          pending.current = { snapshot, key: newIdempotencyKey() };
         }
         try {
           const saved = await api<TillCloseView>(`${base}/reports/till-movements`, {
             method: 'POST',
             body,
+            idempotencyKey: pending.current.key,
           });
           pending.current = null;
           return saved;
         } catch (e) {
           if (uncertain(e)) {
-            pending.current = { ...body, ids: new Set(view.movements.map((m) => m.id)) };
-            const saved = await reconcile();
-            if (saved) return saved;
+            const latest = await readTill(base, date).catch(() => null);
+            if (latest) onChange(latest);
           }
           throw e;
         }
@@ -411,6 +381,7 @@ function TillMovements({ base, view, currency, timeZone, onChange }: TillPartPro
           <button
             type="button"
             className="btn btn--quiet btn--small"
+            disabled={busy}
             onClick={() => setOpen(false)}
           >
             {t.calendar.tillCancel}
@@ -515,7 +486,10 @@ function TillCount({ base, view, currency, timeZone, onChange }: TillPartProps) 
       const saved =
         savedCash.current === snapshot
           ? current
-          : await api<TillCloseView>(`${base}/reports/till-close`, { method: 'PUT', body });
+          : await api<TillCloseView>(`${base}/reports/till-close`, {
+              method: 'PUT',
+              body: { ...body, expectedClosedAt: openedAt ?? null },
+            });
       savedCash.current = snapshot;
       setOpenedAt(saved.close?.closedAt);
       // AU-C3: only a check of the terminal — it changes no money.
@@ -533,7 +507,10 @@ function TillCount({ base, view, currency, timeZone, onChange }: TillPartProps) 
       onChange(saved);
       setOpen(false);
     } catch (e) {
-      if (uncertain(e)) {
+      if (
+        uncertain(e) ||
+        (e instanceof ApiError && e.status === 409 && e.code === 'VERSION_CONFLICT')
+      ) {
         const latest = await readTill(base, date).catch(() => null);
         if (latest) onChange(latest);
       }
@@ -639,7 +616,12 @@ function TillCount({ base, view, currency, timeZone, onChange }: TillPartProps) 
         <button type="submit" className="btn btn--small" disabled={busy || conflict}>
           {t.calendar.tillSave}
         </button>
-        <button type="button" className="btn btn--quiet btn--small" onClick={() => setOpen(false)}>
+        <button
+          type="button"
+          className="btn btn--quiet btn--small"
+          disabled={busy}
+          onClick={() => setOpen(false)}
+        >
           {t.calendar.tillCancel}
         </button>
         {conflict ? (
@@ -650,6 +632,7 @@ function TillCount({ base, view, currency, timeZone, onChange }: TillPartProps) 
               time: tillTime(close.closedAt, tag, timeZone),
             })}{' '}
             · {money(close.countedCashGrosze)}
+            {close.note ? ` · ${close.note}` : null}
           </span>
         ) : error ? (
           <span className="small" role="alert">

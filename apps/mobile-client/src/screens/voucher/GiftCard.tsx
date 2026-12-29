@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientVoucher, Locale } from '../../api';
-import { formatPrice } from '../../format';
+import { formatPrice, parseInstant } from '../../format';
 import { DICTIONARIES, fill } from '../../i18n';
 import { colors } from '../../ui';
 import { spacedCode, voucherDay } from '../../voucherBuy';
@@ -18,9 +18,14 @@ export function GiftCard(props: {
   code?: string;
   validUntil?: string | null;
 }) {
-  const { locale, gift, code, validUntil } = props;
+  const { locale, gift } = props;
+  const code = props.code?.trim();
+  const validUntil =
+    code && props.validUntil && parseInstant(`${props.validUntil}T00:00:00Z`)
+      ? props.validUntil
+      : null;
   const words = buyWords[locale];
-  const name = gift?.to.trim();
+  const name = gift?.to?.trim();
   const from = gift?.from?.trim();
   return (
     <View style={styles.card}>
@@ -45,7 +50,7 @@ export function GiftCard(props: {
       ) : null}
       <Text style={gift || code ? styles.quiet : styles.salon}>
         {[
-          props.salonName,
+          props.salonName?.trim(),
           code
             ? validUntil && fill(words.until, { date: voucherDay(validUntil, locale) })
             : from && fill(words.fromName, { name: from }),

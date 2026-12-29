@@ -955,6 +955,9 @@ export const daySummarySchema = responseSchema(
         commissionGrosze: money(
           'RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set',
         ),
+        monthTopUpGrosze: money(
+          'Part of commissionGrosze for earlier days of the month after reaching a higher rate. Returned only when withSteps=1 and the top-up is nonzero',
+        ).optional(),
         productCommissionPercent: z
           .number()
           .describe('Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none'),
@@ -1011,9 +1014,7 @@ export const teamRatesSchema = responseSchema(
   }),
 );
 export type TeamRatesResponse = z.infer<typeof teamRatesSchema>;
-export type DayMoneyResponse = Omit<DaySummary, 'staff'> & {
-  staff: (DaySummary['staff'][number] & { monthTopUpGrosze?: number })[];
-};
+export type DayMoneyResponse = DaySummary;
 
 const nullableVat = (what: string) =>
   z

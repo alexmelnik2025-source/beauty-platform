@@ -5,7 +5,15 @@ type Transferable = Reservation & { productId: string };
 
 export function canMove(reservation: Reservation): reservation is Transferable {
   return (
-    reservation.status === 'reserved' && reservation.productId !== null && reservation.quantity > 0
+    reservation?.status === 'reserved' &&
+    typeof reservation.id === 'string' &&
+    reservation.id.trim().length > 0 &&
+    typeof reservation.productId === 'string' &&
+    reservation.productId.trim().length > 0 &&
+    // Both booking and standalone reservations accept 1–10 pieces per row.
+    Number.isInteger(reservation.quantity) &&
+    reservation.quantity >= 1 &&
+    reservation.quantity <= 10
   );
 }
 
