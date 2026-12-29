@@ -26,6 +26,7 @@ export const HomeCategories = memo(function HomeCategories({
         <View key={row[0]} style={[styles.row, large && { flexDirection: 'column' }]}>
           {row.map((kind) => {
             const label = kind === 'all' ? t.catalog.allKinds : t.specialty[kind];
+            if (!label?.trim()) return null;
             return (
               <Pressable
                 key={kind}
