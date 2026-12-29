@@ -59,12 +59,17 @@ function byPrice(a: ShopOffer, b: ShopOffer) {
   );
 }
 
+function validPrice(value: number | undefined): value is number {
+  return value != null && Number.isSafeInteger(value) && value >= 0;
+}
+
 export function priceRange(rows: StockItem[]) {
   let currency: string | undefined;
   let min = Infinity,
     max = -Infinity;
   for (const row of rows) {
-    for (const offer of row.offers) {
+    for (const offer of row.offers ?? []) {
+      if (!validPrice(offer.priceGrosze)) continue;
       currency ??= offer.currency;
       if (!currency || currency !== offer.currency) return;
       min = Math.min(min, offer.priceGrosze);
@@ -74,6 +79,13 @@ export function priceRange(rows: StockItem[]) {
   if (currency && min < max) return { min, max, currency };
 }
 
+// Match the lower thumb's stop when restoring crossed limits.
+export function priceBounds({ min, max }: Filters) {
+  const upper = validPrice(max) ? max : undefined;
+  const lower = validPrice(min) ? Math.min(min, upper ?? min) : undefined;
+  return { min: lower, max: upper };
+}
+
 // A hidden slider must never keep filtering stock in another currency.
 export function priceSelection(filters: Filters, range: ReturnType<typeof priceRange>): Filters {
   if (filters.min == null && filters.max == null) return filters;
@@ -81,8 +93,9 @@ export function priceSelection(filters: Filters, range: ReturnType<typeof priceR
     return { ...filters, min: undefined, max: undefined, currency: undefined };
   const clamp = (value: number | undefined) =>
     value == null ? undefined : Math.max(range.min, Math.min(range.max, value));
-  const min = clamp(filters.min),
-    max = clamp(filters.max);
+  const bounds = priceBounds(filters);
+  const min = clamp(bounds.min),
+    max = clamp(bounds.max);
   return min === filters.min && max === filters.max ? filters : { ...filters, min, max };
 }
 
@@ -94,6 +107,7 @@ export function catalogResults(
   query: string,
   locale: Locale,
 ) {
+  const { min, max } = priceBounds(filters);
   const search = query.trim().toLocaleLowerCase(locale);
   const matches: StockItem[] = [];
   for (const row of rows) {
@@ -102,13 +116,14 @@ export function catalogResults(
     const matchName =
       !search ||
       [row.name, row.brand].some((value) => value?.toLocaleLowerCase(locale).includes(search));
-    const offers = row.offers.filter(
+    const offers = (row.offers ?? []).filter(
       (o) =>
+        validPrice(o.priceGrosze) &&
         (!filters.salon || o.salon.slug === filters.salon) &&
         (matchName || o.salon.name.toLocaleLowerCase(locale).includes(search)) &&
         (!filters.available || o.available) &&
-        (filters.min == null || o.priceGrosze >= filters.min) &&
-        (filters.max == null || o.priceGrosze <= filters.max),
+        (min == null || o.priceGrosze >= min) &&
+        (max == null || o.priceGrosze <= max),
     );
     if (offers.length) matches.push(offers.length === row.offers.length ? row : { ...row, offers });
   }
