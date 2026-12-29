@@ -145,7 +145,7 @@ for (const locale of ['pl', 'en'] as const)
           await button(t.touch.start + ' · 09:10').click();
           await button(t.touch.minutes + ' 20').click();
           await expect(button(t.touch.end + ' · 10:20')).toBeVisible();
-          await button(t.blocks.save).dblclick();
+          await button(t.salon.save).dblclick();
           await expect(page.getByText(t.touch.saved, { exact: true })).toBeVisible();
           expect(writes).toHaveLength(1);
           expect(writes[0]).toMatchObject({

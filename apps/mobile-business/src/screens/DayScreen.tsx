@@ -989,32 +989,31 @@ function SalonDay(props: DayScreenProps) {
     );
   }
 
-  if (blockOpen) {
-    return (
-      <BlockScreen
-        api={api}
-        t={t}
-        locale={props.locale}
-        salon={salon}
-        date={date}
-        today={today}
-        timeZone={props.timeZone}
-        selection={slot?.selection}
-        edit={slot?.edit}
-        targets={targets}
-        onBack={() => {
-          setSlot(null);
-          setBlockOpen(false);
-        }}
-        onSaved={(message) => {
-          setBlockOpen(false);
-          setSlot(null);
-          setInfo(message);
-          void load();
-        }}
-      />
-    );
-  }
+  const blockEditor = blockOpen && (
+    <BlockScreen
+      api={api}
+      t={t}
+      locale={props.locale}
+      salon={salon}
+      date={date}
+      today={today}
+      timeZone={props.timeZone}
+      selection={slot?.selection}
+      edit={slot?.edit}
+      targets={targets}
+      onBack={() => {
+        setSlot(null);
+        setBlockOpen(false);
+      }}
+      onSaved={(message) => {
+        setBlockOpen(false);
+        setSlot(null);
+        setInfo(message);
+        void load();
+      }}
+    />
+  );
+  if (blockOpen && !slot) return blockEditor;
 
   if (salonOpen && !teamOpen) {
     return (
@@ -1575,6 +1574,7 @@ function SalonDay(props: DayScreenProps) {
       >
         {calendarPage}
       </View>
+      {blockEditor}
       {summaryDetail}
       {summaryOpen && (!summaryDetail || reportWaits) && (
         <DayReport

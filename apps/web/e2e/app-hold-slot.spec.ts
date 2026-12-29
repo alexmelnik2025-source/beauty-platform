@@ -175,7 +175,7 @@ test.describe('hold on a free place', () => {
     await button(page, t.blocks.add).tap();
     await expect(button(page, t.touch.start + ' · 14:15')).toBeVisible();
     await expect(button(page, t.touch.end + ' · 15:15')).toBeVisible();
-    await button(page, t.blocks.save).tap();
+    await button(page, t.salon.save).tap();
     await expect
       .poll(() => writes)
       .toMatchObject([{ staffId: 's3', start: at('14:15'), end: at('15:15') }]);

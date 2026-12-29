@@ -18,9 +18,9 @@ import {
   shiftTime,
   localToIso,
 } from '../blocks';
-import { CalendarTimePicker } from '../CalendarTimePicker';
+import { BlockSheet, BlockTimes } from './BlockSheet';
 import { clock, minutes, updateCalendarBlock, type CalendarSelection } from '../calendarTouch';
-import { addDays, dayTitle, timeIn, todayIn } from '../day';
+import { addDays, dayTitle, INTL_LOCALE, timeIn, todayIn } from '../day';
 import { unconfirmedWrite, writeErrorText } from '../guard';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
@@ -33,6 +33,7 @@ type BlockField = 'staffId' | 'start' | 'end' | 'weeks' | 'reason';
 type FieldErrors = Partial<Record<BlockField, string>>;
 
 function ChoiceButton(props: {
+  compact?: boolean;
   label: string;
   selected: boolean;
   disabled: boolean;
@@ -46,9 +47,19 @@ function ChoiceButton(props: {
       aria-pressed={props.selected}
       disabled={props.disabled}
       onPress={props.onPress}
-      style={[styles.choice, props.selected && styles.selectedChoice]}
+      style={[
+        styles.choice,
+        props.compact && styles.compact,
+        props.selected && styles.selectedChoice,
+      ]}
     >
-      <Text style={[styles.choiceLabel, props.selected && styles.selectedLabel]}>
+      <Text
+        style={[
+          styles.choiceLabel,
+          props.compact && styles.small,
+          props.selected && styles.selectedLabel,
+        ]}
+      >
         {props.label}
       </Text>
     </Pressable>
@@ -64,7 +75,7 @@ function fieldError(field: BlockField, message?: string) {
 }
 
 /**
- * Block time on one day: whose time (a specialist, or the whole salon for an owner or manager),
+ * Block calendar time: whose time (a specialist, or the whole salon for an owner or manager),
  * from–to in 15-minute steps and a reason. When visits are in the way the server refuses first;
  * after a warning the time is blocked over them and they stay as they are (owner 26.12.2026).
  * Task 342: "Powtarzaj co tydzień" — the same time for 2–26 weeks; days with visits stay free
@@ -109,6 +120,7 @@ export function BlockScreen(props: {
         props.targets[0]?.staffId ??
         null),
   );
+  const [details, setDetails] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [query, setQuery] = useState('');
   const staff = props.targets.filter((target) => target.staffId !== null);
@@ -198,15 +210,15 @@ export function BlockScreen(props: {
   const checkEdit = useRef(false);
   const removing = useRef(false);
   const saving = useRef(false);
-  const title = useMemo(() => dayTitle(date, props.locale), [date, props.locale]);
 
   useEffect(() => {
+    if (touch) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!saving.current) onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack]);
+  }, [onBack, touch]);
 
   function clearField(field: BlockField) {
     setFields((previous) => {
@@ -476,15 +488,122 @@ export function BlockScreen(props: {
     </View>
   );
 
-  return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
-      <View style={styles.row}>
-        <Button kind="link" label={t.schedule.back} disabled={busy} onPress={onBack} />
-      </View>
-      <Heading>{edit ? t.touch.edit : b.add}</Heading>
-      {!touch && <Text style={styles.muted}>{title}</Text>}
-
-      {props.targets.length > 1 || !currentTarget ? (
+  const shortDate = useMemo(
+    () =>
+      new Intl.DateTimeFormat(INTL_LOCALE[props.locale], {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+      }),
+    [props.locale],
+  );
+  const summary = [
+    currentTarget ? (currentTarget.name ?? b.wholeSalon) : t.touch.employee,
+    shortDate.format(new Date(first)) +
+      (first === last ? '' : ' – ' + shortDate.format(new Date(last))),
+  ].join(' · ');
+  function chooseDuration(amount: number) {
+    const start = wholeDay && from === '00:00' && to === '00:00' ? '12:00' : from;
+    const total = minutes(start) + amount;
+    setWholeDay(false);
+    if (start !== from) setFrom(start);
+    // Keep an exact midnight on the selected day, just like the end picker.
+    setTo(clock(total > 1440 ? total - 1440 : total));
+    setLast(total > 1440 ? addDays(first, 1) : first);
+    clearField('start');
+    clearField('end');
+  }
+  const expanded = details || !!targetError;
+  const saveButton = (
+    <FormButton
+      label={touch ? t.salon.save : b.save}
+      busy={busy}
+      disabled={!currentTarget}
+      onPress={() => save()}
+    />
+  );
+  const reasonField = (
+    <FormGroup style={styles.stepper}>
+      {!touch && <Text style={styles.label}>{b.reason}</Text>}
+      <TextInput
+        placeholder={touch ? t.touch.optionalReason : undefined}
+        placeholderTextColor={colors.placeholder}
+        multiline={touch}
+        accessibilityLabel={touch ? t.touch.optionalReason : b.reason}
+        aria-required={!touch}
+        accessibilityHint={reasonError}
+        aria-invalid={!!reasonError}
+        aria-describedby={reasonError ? 'block-reason-error' : undefined}
+        value={reason}
+        editable={!busy}
+        onChangeText={(value) => {
+          setReason(value);
+          clearField('reason');
+        }}
+        maxLength={200}
+        style={[styles.input, touch && styles.reason, reasonError && styles.invalidInput]}
+      />
+      {fieldError('reason', reasonError)}
+      {error ? <ErrorText>{error}</ErrorText> : null}
+    </FormGroup>
+  );
+  const content = (
+    <ScrollView
+      contentContainerStyle={touch ? styles.content : styles.screen}
+      keyboardShouldPersistTaps="handled"
+    >
+      {touch ? (
+        <>
+          <View style={styles.row}>
+            <Pressable
+              testID="block-details"
+              accessibilityRole="button"
+              accessibilityLabel={summary}
+              accessibilityState={{ expanded, disabled: busy }}
+              disabled={busy}
+              onPress={() => setDetails(!details)}
+              style={styles.summary}
+            >
+              <Text style={styles.name}>
+                {summary} {expanded ? '▴' : '▾'}
+              </Text>
+            </Pressable>
+            {edit && !confirmRemove && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.schedule.remove}
+                disabled={busy}
+                onPress={() => setConfirmRemove(true)}
+                style={styles.remove}
+              >
+                <Text style={styles.red}>{t.schedule.remove}</Text>
+              </Pressable>
+            )}
+          </View>
+          {confirmRemove && (
+            <View style={styles.stepper}>
+              <Text>{t.touch.irreversible}</Text>
+              <Button label={t.schedule.yes} busy={busy} onPress={remove} />
+              <Button
+                kind="secondary"
+                label={b.cancel}
+                disabled={busy}
+                onPress={() => setConfirmRemove(false)}
+              />
+            </View>
+          )}
+        </>
+      ) : (
+        <>
+          <View style={styles.row}>
+            <Button kind="link" label={t.schedule.back} disabled={busy} onPress={onBack} />
+          </View>
+          <Heading>{b.add}</Heading>
+          <Text style={styles.muted}>{dayTitle(date, props.locale)}</Text>
+        </>
+      )}
+      {(!touch || expanded) && (props.targets.length > 1 || !currentTarget) && (
         <>
           <Text
             style={styles.label}
@@ -582,184 +701,181 @@ export function BlockScreen(props: {
           )}
           {fieldError('staffId', targetError)}
         </>
-      ) : null}
-
-      {props.targets.length === 1 && currentTarget && (
+      )}
+      {!touch && props.targets.length === 1 && currentTarget && (
         <Text>
           {targetLabel} · {currentTarget.name ?? b.wholeSalon}
         </Text>
       )}
-      <ChoiceButton
-        label={t.touch.wholeDay}
-        selected={wholeDay}
-        disabled={busy}
-        onPress={toggleWholeDay}
-      />
-      {touch && (
+      {touch ? (
         <>
-          <View
-            role="group"
-            accessibilityLabel={t.touch.start}
-            aria-invalid={!!fields.start}
-            aria-describedby={fields.start ? 'block-start-error' : undefined}
-            style={[styles.stepper, fields.start && styles.invalidRange]}
-          >
-            {wholeDay && <Text style={styles.label}>{t.touch.start}</Text>}
-            {dateControl(t.touch.start, first, (day) => changeStart(day, from))}
-            {!wholeDay && (
-              <CalendarTimePicker
-                t={t}
-                step={step}
-                disabled={busy}
-                label={t.touch.start}
-                value={from}
-                onChange={(value) => changeStart(first, value)}
-              />
-            )}
-            {fieldError('start', fields.start)}
-          </View>
-          <View
-            role="group"
-            accessibilityLabel={t.touch.end}
-            aria-invalid={!!endError}
-            aria-describedby={endError ? 'block-end-error' : undefined}
-            style={[styles.stepper, endError && styles.invalidRange]}
-          >
-            {wholeDay && <Text style={styles.label}>{t.touch.end}</Text>}
-            {dateControl(t.touch.end, last, (day) => {
-              setLast(day);
-              clearField('end');
-            })}
-            {!wholeDay && (
-              <CalendarTimePicker
-                t={t}
-                step={step}
-                disabled={busy}
-                label={t.touch.end}
-                value={to}
-                end
-                onChange={(value) => {
-                  setTo(value);
+          {expanded && (
+            <>
+              <View
+                role="group"
+                accessibilityLabel={t.touch.start}
+                aria-invalid={!!fields.start}
+                aria-describedby={fields.start ? 'block-start-error' : undefined}
+                style={fields.start && styles.invalidRange}
+              >
+                <Text style={styles.label}>{t.touch.start}</Text>
+                {dateControl(t.touch.start, first, (day) => changeStart(day, from))}
+              </View>
+              <View
+                role="group"
+                accessibilityLabel={t.touch.end}
+                aria-invalid={!!endError}
+                aria-describedby={endError ? 'block-end-error' : undefined}
+                style={endError && styles.invalidRange}
+              >
+                <Text style={styles.label}>{t.touch.end}</Text>
+                {dateControl(t.touch.end, last, (day) => {
+                  setLast(day);
                   clearField('end');
-                }}
-              />
-            )}
-            {fieldError('end', endError)}
-          </View>
-          {!wholeDay && (
-            <Text accessibilityLiveRegion="polite">
-              {t.touch.period} ·{' '}
-              {[
-                duration >= 60 && Math.floor(duration / 60) + ' ' + t.touch.hourUnit,
-                (duration % 60 > 0 || !duration) && (duration % 60) + ' ' + t.touch.minuteUnit,
-              ]
-                .filter(Boolean)
-                .join(' ')}
-            </Text>
+                })}
+              </View>
+            </>
           )}
+          {!wholeDay && (
+            <BlockTimes
+              t={t}
+              step={step}
+              disabled={busy}
+              from={from}
+              to={to}
+              start={(value) => changeStart(first, value)}
+              end={(value) => {
+                setTo(value);
+                clearField('end');
+              }}
+            />
+          )}
+          {fieldError('start', fields.start)}
+          {fieldError('end', endError)}
+          <View style={styles.presets}>
+            {[30, 60, 120].map((amount) => (
+              <ChoiceButton
+                key={amount}
+                compact
+                label={
+                  amount === 30 ? '30 ' + t.touch.minuteUnit : amount / 60 + ' ' + t.touch.hourUnit
+                }
+                selected={!wholeDay && duration === amount}
+                disabled={busy}
+                onPress={() => chooseDuration(amount)}
+              />
+            ))}
+            <ChoiceButton
+              compact
+              label={t.touch.wholeDay}
+              selected={wholeDay}
+              disabled={busy}
+              onPress={toggleWholeDay}
+            />
+          </View>
         </>
+      ) : (
+        <ChoiceButton
+          label={t.touch.wholeDay}
+          selected={wholeDay}
+          disabled={busy}
+          onPress={toggleWholeDay}
+        />
       )}
       {!touch &&
         !wholeDay &&
         stepper(b.from, from, setFrom, '00:00', '23:45', 'start', fields.start)}
       {!touch && !wholeDay && stepper(b.to, to, setTo, '00:15', '24:00', 'end', endError)}
 
-      {!edit && (
-        <View style={styles.row}>
-          {weekly && (
+      <FormSection>
+        {touch && reasonField}
+        {touch && !edit && (
+          <Button
+            kind="link"
+            label={b.repeat + (weekly ? ' ▴' : ' ▾')}
+            a11yLabel={b.repeat}
+            expanded={weekly}
+            disabled={busy}
+            onPress={() => {
+              setWeekly(!weekly);
+              clearField('weeks');
+            }}
+          />
+        )}
+        {!touch && (
+          <View style={styles.row}>
+            {weekly && (
+              <ChoiceButton
+                selected={!weekly}
+                label={b.once}
+                disabled={busy}
+                onPress={() => {
+                  setWeekly(false);
+                  clearField('weeks');
+                }}
+              />
+            )}
             <ChoiceButton
-              selected={!weekly}
-              label={b.once}
+              selected={weekly}
+              label={b.repeat}
+              disabled={busy}
+              onPress={() => setWeekly(true)}
+            />
+          </View>
+        )}
+        {weekly ? (
+          <View style={styles.stepper}>
+            <Text style={styles.label}>{b.weeks}</Text>
+            <View
+              role="group"
+              accessibilityLabel={b.weeks}
+              aria-invalid={!!fields.weeks}
+              aria-describedby={fields.weeks ? 'block-weeks-error' : undefined}
+              style={[styles.row, fields.weeks && styles.invalidRange]}
+            >
+              <Button
+                kind="secondary"
+                label="‹"
+                a11yLabel={b.fewerWeeks}
+                disabled={busy || weeks <= SERIES_WEEKS.min}
+                onPress={() => {
+                  setWeeks(weeks - 1);
+                  clearField('weeks');
+                }}
+              />
+              <Text style={styles.time}>{fill(b.weeksCount, { count: String(weeks) })}</Text>
+              <Button
+                kind="secondary"
+                label="›"
+                a11yLabel={b.moreWeeks}
+                disabled={busy || weeks >= SERIES_WEEKS.max}
+                onPress={() => {
+                  setWeeks(weeks + 1);
+                  clearField('weeks');
+                }}
+              />
+            </View>
+            {fieldError('weeks', fields.weeks)}
+            <Text style={styles.muted}>{b.repeatHint}</Text>
+          </View>
+        ) : null}
+        {!touch && reasonField}
+        {touch ? (
+          saveButton
+        ) : (
+          <View style={styles.row}>
+            {saveButton}
+            <Button
+              kind="secondary"
+              label={b.cancel}
               disabled={busy}
               onPress={() => {
-                setWeekly(false);
-                clearField('weeks');
-              }}
-            />
-          )}
-          <ChoiceButton
-            selected={weekly}
-            label={b.repeat}
-            disabled={busy}
-            onPress={() => setWeekly(true)}
-          />
-        </View>
-      )}
-      {weekly ? (
-        <View style={styles.stepper}>
-          <Text style={styles.label}>{b.weeks}</Text>
-          <View
-            role="group"
-            accessibilityLabel={b.weeks}
-            aria-invalid={!!fields.weeks}
-            aria-describedby={fields.weeks ? 'block-weeks-error' : undefined}
-            style={[styles.row, fields.weeks && styles.invalidRange]}
-          >
-            <Button
-              kind="secondary"
-              label="‹"
-              a11yLabel={b.fewerWeeks}
-              disabled={busy || weeks <= SERIES_WEEKS.min}
-              onPress={() => {
-                setWeeks(weeks - 1);
-                clearField('weeks');
-              }}
-            />
-            <Text style={styles.time}>{fill(b.weeksCount, { count: String(weeks) })}</Text>
-            <Button
-              kind="secondary"
-              label="›"
-              a11yLabel={b.moreWeeks}
-              disabled={busy || weeks >= SERIES_WEEKS.max}
-              onPress={() => {
-                setWeeks(weeks + 1);
-                clearField('weeks');
+                clearDraft();
+                onBack();
               }}
             />
           </View>
-          {fieldError('weeks', fields.weeks)}
-          <Text style={styles.muted}>{b.repeatHint}</Text>
-        </View>
-      ) : null}
-
-      <FormSection>
-        <FormGroup style={styles.stepper}>
-          <Text style={styles.label}>{touch ? t.touch.optionalReason : b.reason}</Text>
-          <TextInput
-            accessibilityLabel={touch ? t.touch.optionalReason : b.reason}
-            aria-required={!touch}
-            accessibilityHint={reasonError}
-            aria-invalid={!!reasonError}
-            aria-describedby={reasonError ? 'block-reason-error' : undefined}
-            value={reason}
-            editable={!busy}
-            onChangeText={(value) => {
-              setReason(value);
-              clearField('reason');
-            }}
-            maxLength={200}
-            style={[styles.input, reasonError && styles.invalidInput]}
-          />
-          {fieldError('reason', reasonError)}
-          {error ? <ErrorText>{error}</ErrorText> : null}
-        </FormGroup>
-        <View style={styles.row}>
-          <FormButton
-            label={edit ? t.salon.save : b.save}
-            busy={busy}
-            disabled={!currentTarget}
-            onPress={() => save()}
-          />
-          <Button
-            kind="secondary"
-            label={b.cancel}
-            disabled={busy}
-            onPress={() => {
-              clearDraft();
-              onBack();
-            }}
-          />
-        </View>
+        )}
       </FormSection>
       {visits && (
         <VisitsInTheWay
@@ -772,31 +888,40 @@ export function BlockScreen(props: {
           onBack={() => setVisits(null)}
         />
       )}
-      {edit &&
-        (confirmRemove ? (
-          <View style={styles.stepper}>
-            <Text>{t.touch.irreversible}</Text>
-            <Button label={t.schedule.yes} busy={busy} onPress={remove} />
-            <Button
-              kind="secondary"
-              label={b.cancel}
-              disabled={busy}
-              onPress={() => setConfirmRemove(false)}
-            />
-          </View>
-        ) : (
-          <Button
-            kind="link"
-            label={t.schedule.remove}
-            disabled={busy}
-            onPress={() => setConfirmRemove(true)}
-          />
-        ))}
     </ScrollView>
+  );
+  return touch ? (
+    <BlockSheet
+      busy={busy}
+      closeLabel={t.visit.close}
+      close={() => {
+        if (!saving.current) onBack();
+      }}
+    >
+      {content}
+    </BlockSheet>
+  ) : (
+    content
   );
 }
 
 const styles = StyleSheet.create({
+  content: { paddingHorizontal: 16, paddingBottom: 16, gap: 12 },
+  summary: { flexGrow: 1, flexBasis: 155, justifyContent: 'center', maxWidth: '100%' },
+  name: { fontSize: 17, fontWeight: '600', color: colors.ink },
+  remove: { justifyContent: 'center', maxWidth: '100%' },
+  red: { color: colors.danger, fontSize: 15, fontWeight: '600' },
+  presets: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  compact: {
+    flexGrow: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    minHeight: 44,
+    backgroundColor: colors.background,
+    borderWidth: 0,
+  },
+  small: { fontSize: 14 },
+  reason: { backgroundColor: colors.background, borderWidth: 0, minHeight: 50 },
   screen: { padding: 20, gap: 12 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   stepper: { gap: 6 },
@@ -833,7 +958,7 @@ const styles = StyleSheet.create({
   },
   selectedLabel: { color: colors.card },
   invalidRange: { borderWidth: 1, borderColor: colors.danger, borderRadius: 12 },
-  invalidInput: { borderColor: colors.danger },
+  invalidInput: { borderWidth: 1, borderColor: colors.danger },
   label: { marginTop: 8, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   date: { maxWidth: '100%' },
   time: {
