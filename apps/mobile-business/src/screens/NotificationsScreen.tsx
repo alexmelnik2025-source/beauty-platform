@@ -534,7 +534,7 @@ function Inbox(props: InboxProps) {
           loadError ? undefined : (
             <LoadingSkeleton label={t.loading} />
           )
-        ) : !loadError && !inbox.before && !visits.list?.total ? (
+        ) : !loadError && !inbox.before && !visits.failure && !visits.list?.total ? (
           <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
             {n.empty}
           </Text>
