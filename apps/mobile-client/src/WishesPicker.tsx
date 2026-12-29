@@ -40,6 +40,7 @@ export function WishesPicker(props: {
   }, [value, onChange, onChoice]);
   const update = useCallback((changes: Partial<VisitWishes>) => {
     const draft = { ...latest.current.value, ...changes };
+    if ('drink' in changes || 'drinkId' in changes) delete draft.drinkName;
     latest.current.value = draft;
     latest.current.onChange(draft);
     if (!('note' in changes)) latest.current.onChoice?.(draft);
