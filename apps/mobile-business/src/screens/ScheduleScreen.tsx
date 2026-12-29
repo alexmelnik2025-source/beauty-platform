@@ -321,11 +321,11 @@ export function ScheduleScreen(props: {
         const existing = await withNetworkTimeout(
           api.timeOff(salon.orgId, salon.locationId, staffId),
         );
+        setOffs(existing);
         const status = timeOffStatus(existing, body, hours.timezone);
         if (status !== 'available') {
           // Seen in the list: the next identical days off are new ones.
           unanswered.current = null;
-          setOffs(existing);
           if (status === 'saved') return;
           setOffProblem(t.touch.overlap);
           return false;
@@ -861,13 +861,28 @@ export function ScheduleScreen(props: {
                           onPress={() =>
                             void run(
                               'hours',
-                              () =>
-                                api.removeSpecialDay(
-                                  salon.orgId,
-                                  salon.locationId,
-                                  staffId,
-                                  o.date,
-                                ),
+                              async () => {
+                                try {
+                                  await api.removeSpecialDay(
+                                    salon.orgId,
+                                    salon.locationId,
+                                    staffId,
+                                    o.date,
+                                  );
+                                } catch (e) {
+                                  if (
+                                    !unconfirmedWrite(e) &&
+                                    !(e instanceof ApiError && e.status === 404)
+                                  )
+                                    throw e;
+                                  const latest = await hoursRead.reload();
+                                  if (
+                                    !latest ||
+                                    latest.overrides.some((day) => day.date === o.date)
+                                  )
+                                    throw e;
+                                }
+                              },
                               s.specialRemoved,
                               () => {
                                 setHours(
