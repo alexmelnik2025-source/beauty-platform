@@ -120,6 +120,81 @@ describe('public salon directory', () => {
     });
   });
 
+  it('finds a kind of place by a word in any language, whatever the salon writes in', async () => {
+    const owner = await signUp(ctx, 'any-language@example.com');
+    const nails = await createOrgWithLocation(ctx, owner, 'Studio Ola');
+    const barber = await createOrgWithLocation(ctx, owner, 'GESTALT');
+    const massage = await createOrgWithLocation(ctx, owner, 'Relaks');
+    for (const [salon, city, name] of [
+      [nails, 'Kraków', 'Paznokcie hybrydowe'],
+      [barber, 'Warszawa', 'Usługa 1'],
+      [massage, 'Łódź', 'Usługa 2'],
+    ] as const) {
+      await makeBookable(owner, salon);
+      await ctx.prisma.location.update({
+        where: { id: salon.locationId },
+        data: { onlineBookingEnabled: true, ...LEGAL_TEXTS, city },
+      });
+      await ctx.prisma.service.updateMany({
+        where: { locationId: salon.locationId },
+        data: { name },
+      });
+    }
+    // Only the specialist's kind tells about the second salon, and only a category about the third.
+    await ctx.prisma.staffMember.updateMany({
+      where: { locationId: barber.locationId },
+      data: { specialties: ['barber'] },
+    });
+    const category = await ctx.prisma.serviceCategory.create({
+      data: { locationId: massage.locationId, name: 'Массаж' },
+    });
+    await ctx.prisma.service.updateMany({
+      where: { locationId: massage.locationId },
+      data: { categoryId: category.id },
+    });
+    const find = async (q: string) =>
+      (await ctx.http().get('/v1/public/locations').query({ q }).expect(200)).body.items.map(
+        (s: { slug: string }) => s.slug,
+      );
+    for (const q of [
+      'nail',
+      'Nails',
+      'ногти',
+      'маникюр',
+      'нігті',
+      'uñas',
+      'ongles',
+      'Nägel',
+      'tırnak',
+    ])
+      expect(await find(q), q).toEqual([nails.slug]);
+    for (const q of [
+      'Барбершоп',
+      'barbershop',
+      'barbería',
+      'berber',
+      'стрижка',
+      'haircut',
+      'Friseur',
+    ])
+      expect(await find(q), q).toEqual([barber.slug]);
+    for (const q of ['massage', 'masaż', 'masaje'])
+      expect(await find(q), q).toEqual([massage.slug]);
+
+    expect(await find('ногти krakow')).toEqual([nails.slug]);
+    expect(await find('ногти warszawa')).toEqual([]);
+    expect(await find('nail salon near me')).toEqual([nails.slug]);
+    expect(await find('gestalt')).toEqual([barber.slug]);
+    expect(await find('салон красоты')).toHaveLength(3);
+
+    // Somebody who left does not keep the salon in the results.
+    await ctx.prisma.staffMember.updateMany({
+      where: { locationId: barber.locationId },
+      data: { specialties: [] },
+    });
+    expect(await find('барбершоп')).toEqual([]);
+  });
+
   it('finds a salon by the language of one of its staff members', async () => {
     const owner = await signUp(ctx, 'staff-languages@example.com');
     const salon = await createOrgWithLocation(ctx, owner, 'Mixed team');
@@ -357,7 +432,9 @@ describe('public salon directory', () => {
     expect(await find('strzyzenie')).toEqual([torun.slug]);
     expect(await find('barber torun')).toEqual([]);
     expect(await find('%')).toEqual([]);
-    expect(await find('strzyzenei')).toEqual([]);
+    // A slip at the end of a word still names the trade (28.12.2026).
+    expect(await find('strzyzenei')).toEqual([torun.slug]);
+    expect(await find('strzyzenei gdansk')).toEqual([]);
     await ctx.prisma.location.update({
       where: { id: torun.locationId },
       data: { addressLine: 'Вулиця Лісова' },

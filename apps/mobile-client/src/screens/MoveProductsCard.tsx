@@ -32,15 +32,39 @@ export function MoveProductsCard(props: MoveProps) {
   return <MoveProductsContent key={props.visitId} {...props} />;
 }
 
+// A partial list must not be mistaken for an empty visit or a smaller booking.
+function hasTransferDetails(result: VisitProducts) {
+  return (
+    Array.isArray(result?.reservations) &&
+    result.reservations.every((row) => {
+      if (row?.status !== 'reserved')
+        return ['handed', 'expired', 'cancelled'].includes(row?.status);
+      if (row.productId === null) return true;
+      // Both reserveProduct and booking accept up to ten pieces per reservation.
+      return (
+        typeof row.id === 'string' &&
+        row.id.trim() !== '' &&
+        typeof row.productId === 'string' &&
+        row.productId.trim() !== '' &&
+        typeof row.name === 'string' &&
+        row.name.trim() !== '' &&
+        Number.isInteger(row.quantity) &&
+        row.quantity > 0 &&
+        row.quantity <= 10
+      );
+    })
+  );
+}
+
 function MoveProductsContent(props: MoveProps) {
   const { api, t, locale, visitId } = props;
   const large = useLargeText();
   const s = t.visitProducts;
   // The visit can stay mounted under the booking screen. Allow another tap on return.
   const bookAfter = useRef(0);
-  const [data, setData] = useState<VisitProducts | null>(null);
-
-  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const [response, setResponse] = useState<
+    { api: ClientApi; data: VisitProducts } | { api: ClientApi; cause: unknown } | null
+  >(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -55,15 +79,19 @@ function MoveProductsContent(props: MoveProps) {
         (result) => {
           reading = false;
           if (live) {
+            if (!hasTransferDetails(result)) {
+              visitProductLists.clear(api, visitId);
+              setResponse({ api, cause: new TypeError('Incomplete visit products') });
+              return;
+            }
             // A newly reserved product must appear on return to an initially empty visit.
             if (!result.reservations.some(canMove)) visitProductLists.clear(api, visitId);
-            setData(result);
-            setFailure(null);
+            setResponse({ api, data: result });
           }
         },
         (cause: unknown) => {
           reading = false;
-          if (live) setFailure({ cause });
+          if (live) setResponse({ api, cause });
         },
       );
     return () => {
@@ -72,39 +100,33 @@ function MoveProductsContent(props: MoveProps) {
     };
   }, [api, visitId, attempt]);
 
-  const waiting = moveRows(data?.reservations ?? []);
-  const feedback = failure ? (
-    <View>
-      <ErrorText>{errorText(failure.cause, t)}</ErrorText>
-      <Button
-        kind="secondary"
-        label={t.retry}
-        onPress={() => {
-          setFailure(null);
-          setAttempt((n) => n + 1);
-        }}
+  if (!response || response.api !== api)
+    return (
+      <ActivityIndicator
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={s.title}
+        color={colors.ink}
       />
-    </View>
-  ) : null;
-  if (!data)
+    );
+  if ('cause' in response)
     return (
-      feedback ?? (
-        <ActivityIndicator
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel={s.title}
-          color={colors.ink}
+      <View>
+        <ErrorText>{errorText(response.cause, t)}</ErrorText>
+        <Button
+          kind="secondary"
+          label={t.retry}
+          onPress={() => {
+            setResponse(null);
+            setAttempt((n) => n + 1);
+          }}
         />
-      )
+      </View>
     );
-  if (!waiting.length) {
-    return (
-      <>
-        {feedback}
-        {props.emptyAction}
-      </>
-    );
-  }
+
+  const { data } = response;
+  const waiting = moveRows(data.reservations);
+  if (!waiting.length) return <>{props.emptyAction}</>;
 
   return (
     <View role="region" aria-label={s.moveTitle} style={styles.card} testID="move-products">
@@ -117,7 +139,6 @@ function MoveProductsContent(props: MoveProps) {
           <Text style={styles.price}>{formatPrice(r.totalGrosze, data.currency, locale)}</Text>
         </View>
       ))}
-      {feedback}
       <Text style={styles.muted}>{s.moveLead}</Text>
       <Button
         label={s.moveBook}

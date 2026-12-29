@@ -6,7 +6,7 @@ import { Platform } from 'react-native';
  * address; a phone simulator on this computer reaches the API at localhost:4000.
  */
 export const API_URL =
-  process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === 'web' ? '' : 'http://localhost:4000');
+  process.env.EXPO_PUBLIC_API_URL?.trim() || (Platform.OS === 'web' ? '' : 'http://localhost:4000');
 
 /** The web app with the booking pages (EXPO_PUBLIC_WEB_URL; locally the Next.js dev server). */
-export const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? 'http://localhost:3000';
+export const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL?.trim() || 'http://localhost:3000';

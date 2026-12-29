@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Location } from '../api';
+import { ApiError, type BusinessApi, type Location } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { bookableStaff, hasWeeklyHours, setupFinished, setupState, type SetupStep } from '../setup';
@@ -51,6 +51,8 @@ export function SetupCard(props: {
       async () => {
         const [location, services, staff] = await Promise.all([
           api.location(salon.orgId, salon.locationId, signal).then((location) => {
+            if (!location || typeof location !== 'object' || Array.isArray(location))
+              throw new ApiError(200, 'Invalid setup location');
             // The menu still needs the booking link before the summary is first opened.
             if (!signal.aborted) menuLocationCache.set(salon, location, salonSelectionKey(salon));
             return location;
@@ -58,10 +60,14 @@ export function SetupCard(props: {
           api.services(salon.orgId, salon.locationId, signal),
           api.staff(salon.orgId, salon.locationId, signal),
         ]);
+        // Missing lists must stay retryable, while empty lists are valid for a new salon.
+        if (!Array.isArray(services) || !Array.isArray(staff))
+          throw new ApiError(200, 'Invalid setup lists');
         let hoursSet = false;
         for (const person of bookableStaff(services, staff)) {
           if (signal.aborted) break;
           const hours = await api.workingHours(salon.orgId, salon.locationId, person.id);
+          if (!Array.isArray(hours?.weekly)) throw new ApiError(200, 'Invalid weekly hours');
           if (hasWeeklyHours(hours)) {
             hoursSet = true;
             break;

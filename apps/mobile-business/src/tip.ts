@@ -4,8 +4,8 @@
  */
 
 /** 1500 → "15", 1550 → "15,50", 0 → "" — for the field. */
-export function tipInput(hundredths: number): string {
-  if (hundredths === 0) return '';
+export function tipInput(hundredths: number | null | undefined): string {
+  if (hundredths == null || hundredths === 0) return '';
   const cents = hundredths % 100;
   const whole = (hundredths - cents) / 100;
   return cents === 0 ? String(whole) : `${whole},${String(cents).padStart(2, '0')}`;

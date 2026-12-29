@@ -200,7 +200,7 @@ function useReport({
   enabled,
 }: Pick<Props, 'api' | 'salon' | 'date' | 't' | 'refresh' | 'enabled'>) {
   const [report, setReport] = useState<Report | null>(null);
-  const [failure, setFailure] = useState('');
+  const [failure, setFailure] = useState<((words: Dictionary) => string) | null>(null);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -211,21 +211,22 @@ function useReport({
       .then((data) => {
         if (!active) return;
         setLoading(false);
-        if (salon.role === 'staff' && data.scope !== 'own') setFailure(t.error.generic);
+        if (salon.role === 'staff' && data.scope !== 'own')
+          setFailure(() => (words: Dictionary) => words.error.generic);
         else {
           setReport(data);
-          setFailure('');
+          setFailure(null);
         }
       })
       .catch((e) => {
         if (!active) return;
         setLoading(false);
-        setFailure(errorText(e, t) || t.error.network);
+        setFailure(() => (words: Dictionary) => errorText(e, words) || words.error.network);
       });
     return () => {
       active = false;
     };
-  }, [api, salon, date, refresh, attempt, t, enabled]);
+  }, [api, salon, date, refresh, attempt, enabled]);
   // A dropped connection leaves the read waiting for the shared retry banner.
   const network = useContext(BusinessNetworkContext);
   const waiting = useSyncExternalStore(
@@ -233,14 +234,19 @@ function useReport({
     () => !!network?.snapshot()?.retry,
     () => false,
   );
-  const error = report && loading && waiting ? t.error.network : report || !loading ? failure : '';
+  const error =
+    report && loading && waiting ? t.error.network : report || !loading ? failure?.(t) : '';
   const problem = error ? (
     <>
       <ErrorText>{error}</ErrorText>
       <Button
         label={t.retry}
         a11yLabel={t.retry + ' · ' + t.day.summary}
-        onPress={() => setAttempt((n) => n + 1)}
+        disabled={loading && !waiting}
+        onPress={() => {
+          if (loading) network?.snapshot()?.retry?.();
+          else setAttempt((n) => n + 1);
+        }}
       />
     </>
   ) : null;
