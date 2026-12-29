@@ -70,6 +70,7 @@ const mockedApps = [
   'business-tab-swipe',
   'business-team-check',
   'business-visit-check',
+  'f031-salon-visits',
   'business-voucher-orders',
   'business-vouchers-minimal',
   'buy-voucher',

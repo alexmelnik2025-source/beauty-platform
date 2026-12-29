@@ -41,6 +41,8 @@ afterEach(() => {
 });
 
 type Control = {
+  maxLength?: number;
+  error?: string;
   product?: Product;
   fieldError?: string;
   onChange?: (id: string, value: string) => void;
@@ -357,3 +359,25 @@ it('marks the rejected delivery quantity by request order after the catalogue is
       .map((c) => c.product?.id),
   ).toEqual(['wax']);
 });
+
+it.each([w.stock, w.low])(
+  'validates pasted %s before it can become a different valid count',
+  async (label) => {
+    const { form } = await setup();
+    const primary = () =>
+      form().items.find(
+        (item) =>
+          isValidElement<{ children: ReactNode }>(item.children) &&
+          (item.children.props.children === w.next || item.children.props.children === w.save),
+      )!;
+    form().find(w.name)!.onChangeText!('Wax');
+    primary().onPress!();
+    form().find(w.price)!.onChangeText!('10');
+    const input = form().find(label)!;
+    input.onChangeText!('1000000'.slice(0, input.maxLength));
+    expect(form().find(label)?.error).toBe(pl.products.stockInvalid);
+    expect(primary().disabled).toBe(true);
+    form().find(label)!.onChangeText!('100000');
+    expect(primary().disabled).toBe(false);
+  },
+);
