@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, Text, useWindowDimensions, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type LoyaltyProgram } from '../api';
 import { toggled } from '../bonusRules';
 import {
@@ -40,6 +40,8 @@ export function EarnRulesSection(props: {
   disabled: boolean;
 }) {
   const { api, t, locale, salon, program, general } = props;
+  const { width, fontScale } = useWindowDimensions();
+  const stackRate = width <= 320 || fontScale >= 1.5;
   const w = loyaltyWords[locale];
   const l = t.loyalty;
   const [draft, setDraft, clear] = useFormDraft<Draft | null>(
@@ -119,7 +121,11 @@ export function EarnRulesSection(props: {
         if ('invalidId' in checked) return setInvalid(true);
         if (
           !(await loyaltySections(api, salon).program.save(
-            api.saveLoyaltyEarnRules(salon.orgId, salon.locationId, checked.save),
+            api.saveLoyaltyEarnRules(salon.orgId, salon.locationId, checked.save).then((saved) => {
+              // Do not publish an incomplete program or discard the draft.
+              if (!Array.isArray(saved?.earnRules)) throw new Error('Missing earn rules');
+              return saved;
+            }),
           ))
         )
           return;
@@ -234,7 +240,7 @@ export function EarnRulesSection(props: {
             </>
           }
         >
-          <View style={styles.row}>
+          <View style={stackRate ? { gap: 10 } : styles.row}>
             <FormField
               accessibilityLabel={w.rate}
               editable={!busy}
@@ -245,10 +251,10 @@ export function EarnRulesSection(props: {
               }}
               keyboardType="number-pad"
               error={invalid ? fill(l.numberRange, { min: '0', max: String(MAX_EARN) }) : undefined}
-              containerStyle={{ width: 100 }}
+              containerStyle={{ width: stackRate ? '100%' : 100 }}
               style={[styles.input, styles.rate, { textAlign: 'center' }]}
             />
-            <Text style={[styles.flex, styles.muted]}>{w.rate}</Text>
+            <Text style={[!stackRate && styles.flex, styles.muted]}>{w.rate}</Text>
           </View>
           <FormField
             accessibilityLabel={w.search}
