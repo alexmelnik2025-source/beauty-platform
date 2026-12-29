@@ -19,13 +19,14 @@ export function DiscountedTime({
   onPress: () => void;
 }) {
   const large = useLargeText();
+  const discount = percent > 0 && percent <= 100 ? `−${percent}%` : null;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[
         time,
         listPrice && `${labels.price} ${listPrice}`,
-        `${labels.discount} −${percent}%`,
+        discount && `${labels.discount} ${discount}`,
       ]
         .filter(Boolean)
         .join(' · ')}
@@ -34,14 +35,15 @@ export function DiscountedTime({
       onPress={onPress}
       style={large ? [styles.slot, styles.wide] : styles.slot}
     >
-      <Text style={styles.label}>
-        {time} · {`−${percent}%`}
-      </Text>
-      {listPrice ? <Text style={styles.listPrice}>{listPrice}</Text> : null}
+      <Text style={styles.label}>{discount ? `${time} · ${discount}` : time}</Text>
+      {listPrice ? (
+        <Text style={discount ? styles.listPrice : styles.price}>{listPrice}</Text>
+      ) : null}
     </Pressable>
   );
 }
 
+const price = { maxWidth: '100%', textAlign: 'center', color: colors.muted, fontSize: 12 } as const;
 const styles = StyleSheet.create({
   wide: { width: '100%' },
   slot: {
@@ -64,11 +66,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 14,
   },
-  listPrice: {
-    maxWidth: '100%',
-    textAlign: 'center',
-    color: colors.muted,
-    fontSize: 12,
-    textDecorationLine: 'line-through',
-  },
+  price,
+  listPrice: { ...price, textDecorationLine: 'line-through' },
 });
