@@ -210,7 +210,7 @@ test.describe('touch', () => {
         touchPoints: [{ x, y: y + box.height * moveHours }],
       });
     } else {
-      await expect(page.getByText('10:30–11:30', { exact: true })).toBeVisible();
+      await expect(page.getByText('09:30–10:30', { exact: true })).toBeVisible();
     }
     await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await input.detach();
@@ -238,7 +238,7 @@ test.describe('touch', () => {
       return r.fulfill({
         json: {
           durationMinutes: 60,
-          slots: ['10:00', '10:30'].map((time) => ({
+          slots: ['09:30', '10:00'].map((time) => ({
             date,
             time,
             start: date + 'T' + time + ':00+01:00',
@@ -254,7 +254,7 @@ test.describe('touch', () => {
     const add = page.getByRole('button', { name: pl.touch.visit, exact: true });
     await expect(add).toHaveCount(1);
     await add.tap();
-    await expect(chosenTime(page, pl.newVisit, '10:30')).toBeVisible();
+    await expect(chosenTime(page, pl.newVisit, '09:30')).toBeVisible();
     await expect(page.getByText('✓ Anna 1', { exact: true })).toBeVisible();
     expect(requests.map((q) => [q.get('staffId'), q.get('from')])).toEqual([['s1', date]]);
   });

@@ -6,7 +6,7 @@ import { AppException } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import { RateLimiterService } from '../common/rate-limiter.service';
-import type { AppRequest } from '../common/request-context';
+import type { AppRequest, AuthContext } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import {
@@ -228,11 +228,12 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Sign out of this device' })
   async logout(
-    @CurrentAuth() auth: { sessionId: string },
+    @CurrentAuth() auth: AuthContext,
+    @Req() req: AppRequest,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    await this.auth.logout(auth.sessionId);
-    clearRefreshCookie(res, this.secureCookies);
+    const clearCookie = await this.auth.logout(auth, readRefreshCookie(req));
+    if (clearCookie) clearRefreshCookie(res, this.secureCookies);
   }
 
   @Public()

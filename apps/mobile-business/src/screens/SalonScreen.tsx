@@ -78,6 +78,7 @@ import {
   useSalonValue,
   type StoredSalonEdits,
 } from './SalonDraft';
+import { SalonPlace } from './SalonPlace';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { locationCache } from './MessagesScreen';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
@@ -1084,6 +1085,7 @@ export function SalonScreen(props: {
                       {s.notOnMap}
                     </Text>
                   ) : null}
+                  <SalonPlace draft={draft} locale={locale} />
                   {field('coordinates', s.map, {
                     maxLength: 60,
                     keyboardType: 'numbers-and-punctuation',

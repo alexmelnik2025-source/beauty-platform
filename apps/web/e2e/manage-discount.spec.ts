@@ -3,7 +3,15 @@ import { expect, test } from '@playwright/test';
 test("the visit behind the link from the email shows the price after the visit's discount", async ({
   page,
 }) => {
-  await page.route('**/v1/public/appointments/discount-token**', (route) =>
+  const visit = '**/v1/public/appointments/discount-token';
+  // Answering these with the visit itself crashed the page whenever they came before the check.
+  for (const [part, json] of [
+    ['photos', { items: [] }],
+    ['products', { reservations: [], available: [], canChange: false }],
+    ['review', { canReview: false, review: null }],
+  ] as const)
+    await page.route(`${visit}/${part}`, (route) => route.fulfill({ json }));
+  await page.route(visit, (route) =>
     route.fulfill({
       json: {
         id: 'visit',

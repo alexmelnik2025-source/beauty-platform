@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BusinessApi, OpenVisits } from '../api';
+import { ApiError, type BusinessApi, type OpenVisits } from '../api';
 import { screenRead } from '../network';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
@@ -9,11 +9,14 @@ const PAGE = 100;
 const MOST = 1000;
 const cache = new SalonReadCache<OpenVisits>();
 
+function initialState(salon: SalonChoice) {
+  return { salon, list: cache.peek(salon) ?? null, failure: null as unknown, loading: true };
+}
+
 /** Visits not closed as they are now: read when the screen opens and after every visit card. */
 export function useOpenVisits(api: BusinessApi, salon: SalonChoice) {
-  const [list, setList] = useState<OpenVisits | null>(() => cache.peek(salon) ?? null);
-  const [failure, setFailure] = useState<unknown>(null);
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState(() => initialState(salon));
+  const { list, failure, loading } = state.salon === salon ? state : initialState(salon);
   const limit = useRef(PAGE);
   const request = useRef<AbortController | null>(null);
 
@@ -23,24 +26,35 @@ export function useOpenVisits(api: BusinessApi, salon: SalonChoice) {
     const controller = screenRead(() => void load());
     request.current = controller;
     const { signal } = controller;
-    setFailure(null);
-    setLoading(true);
+    setState((previous) =>
+      previous.salon === salon
+        ? { ...previous, loading: true, failure: null }
+        : initialState(salon),
+    );
     try {
       const next = await withNetworkTimeout(
         api.openVisits(salon.locationId, limit.current, signal),
         signal,
       );
       if (signal.aborted) return;
+      if (
+        !Array.isArray(next?.visits) ||
+        !Array.isArray(next.days) ||
+        !Number.isSafeInteger(next.total) ||
+        next.total < next.visits.length
+      ) {
+        throw new ApiError(200, 'Invalid open visits');
+      }
       cache.set(salon, next);
-      setList(next);
+      setState({ salon, list: next, loading: false, failure: null });
     } catch (cause) {
-      if (!signal.aborted) setFailure(cause);
-    } finally {
-      if (!signal.aborted) setLoading(false);
+      if (!signal.aborted)
+        setState((previous) => ({ ...previous, failure: cause, loading: false }));
     }
   }, [api, salon]);
 
   useEffect(() => {
+    limit.current = PAGE;
     void load();
     return () => request.current?.abort();
   }, [load]);

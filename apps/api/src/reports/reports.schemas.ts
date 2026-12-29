@@ -51,6 +51,12 @@ export const closeTillSchema = z.object({
     )
     .optional(),
   date: localDateSchema,
+  expectedClosedAt: z.iso
+    .datetime({ precision: 3 })
+    .nullish()
+    .describe(
+      'Last seen close.closedAt, or null if open. A mismatch returns 409 VERSION_CONFLICT. Omit for an unconditional count.',
+    ),
   countedCashGrosze: z.number().int().min(0).max(100_000_000),
   note: z.string().max(500).nullish(),
   /** Task 554: "Sprawdzono z terminalem i kontem"; left out — not checked. */
