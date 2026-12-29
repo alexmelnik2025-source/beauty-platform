@@ -23,15 +23,16 @@ export function outsideHours(
       .filter((o) => o.staffId === staffId)
       .map((o) => ({ start: Date.parse(o.start), end: Date.parse(o.end) })),
     1,
-  ).sort((a, b) => a.start - b.start);
+  );
   const duration = durationMinutes * 60000;
   function shortcut(ms: number) {
     const time = timeIn(new Date(ms).toISOString(), zone);
     return todayIn(zone, new Date(ms)) === date && instant(time) === ms ? parseTime(time) : null;
   }
+  // A spring gap can move an earlier shift's end past the next one.
   return {
-    before: shifts.length ? shortcut(shifts[0]!.start - duration) : null,
-    after: shifts.length ? shortcut(shifts[shifts.length - 1]!.end) : null,
+    before: shifts.length ? shortcut(Math.min(...shifts.map((s) => s.start)) - duration) : null,
+    after: shifts.length ? shortcut(Math.max(...shifts.map((s) => s.end))) : null,
     start(input: string) {
       const time = parseTime(input);
       if (!time) return null;
