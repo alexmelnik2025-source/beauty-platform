@@ -204,7 +204,6 @@ function SalonDay(props: DayScreenProps) {
   const [slot, setSlot] = useState<{
     selection: CalendarSelection;
     edit?: TimeBlock;
-    absence: boolean;
   } | null>(null);
   const [seriesOpen, setSeriesOpen] = useState(false);
   const [confirmSeries, setConfirmSeries] = useState(false);
@@ -727,7 +726,7 @@ function SalonDay(props: DayScreenProps) {
       });
       setAdding(true);
     } else {
-      setSlot({ selection, edit, absence: action === 'absence' });
+      setSlot({ selection, edit });
       if (edit?.seriesId) {
         setConfirmSeries(false);
         setSeriesError('');
@@ -798,6 +797,7 @@ function SalonDay(props: DayScreenProps) {
         t={t}
         locale={props.locale}
         date={settlementDate}
+        timeZone={props.timeZone}
         onBack={(settled) => {
           setSettlementDate(undefined);
           // Do not ask again for the shift that has just been finished.
@@ -1001,8 +1001,7 @@ function SalonDay(props: DayScreenProps) {
         timeZone={props.timeZone}
         selection={slot?.selection}
         edit={slot?.edit}
-        absence={slot?.absence}
-        targets={slot?.absence ? targets.filter((x) => x.staffId !== null) : targets}
+        targets={targets}
         onBack={() => {
           setSlot(null);
           setBlockOpen(false);

@@ -22,7 +22,7 @@ import { periodRates, sumBase, type Paid } from './rate-steps';
 import { dayNet, type DayLine, type DayPay } from './day-net';
 import { dayReport, type OpenVisit } from './day-report';
 import { readShifts } from './settlement';
-import { staffSettles } from './settlement-mode';
+import { settlesShifts, staffSettles } from './settlement-mode';
 import { counterSales } from './counter-sales';
 import { deliveredOrders } from './shop-orders';
 import { payBase, vatHistory, type VatHistory } from './vat';
@@ -667,7 +667,11 @@ export class ReportsService {
             expiredGrosze: 0,
           }
         : await this.giftVouchers(locationId, tz, rangeStart, rangeEnd, query),
-      tillCloses: await this.tillCloses(location, own, query),
+      // Match till-close and till-csv: the reports section does not grant access to a controlled till.
+      tillCloses:
+        own || (m.role === 'staff' && settlesShifts(location))
+          ? { days: [], differenceGrosze: 0 }
+          : await this.tillCloses(location, query),
       previous: await this.previous(locationId, staffIds, tz, query),
       occupancy: revenuePerHour(
         await this.occupancy(locationId, staffIds, tz, query, rangeStart, rangeEnd),
@@ -1651,17 +1655,11 @@ export class ReportsService {
     return { csv, fileName: `visits-${location.slug}-${query.from}-${query.to}.csv` };
   }
 
-  /**
-   * Who sees what: owners and managers the whole location; a specialist only their own visits,
-   * and only with "viewOwnEarnings". The period in the salon's own dates.
-   */
-  /** Task 233: the days of the period whose till was counted (task 232) — not in an own report. */
+  /** Task 233: the days of the period whose till was counted (task 232). */
   private async tillCloses(
     location: Location,
-    own: boolean,
     query: ReportQuery,
   ): Promise<SalonReport['tillCloses']> {
-    if (own) return { days: [], differenceGrosze: 0 };
     const locationId = location.id;
     const rows = await this.prisma.tillClose.findMany({
       where: {

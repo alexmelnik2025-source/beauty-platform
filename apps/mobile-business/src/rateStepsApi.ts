@@ -18,9 +18,39 @@ const reports = (salon: Salon) =>
   encodeURIComponent(salon.locationId) +
   '/reports/';
 
+// Never let an incomplete plan become an editable fixed rate or an empty editor.
+function checkedRates(data: TeamRatesData): TeamRatesData {
+  if (!Array.isArray(data?.staff)) throw new ApiError(502, 'Missing staff rates');
+  for (const { ratePlan } of data.staff) {
+    if (ratePlan == null) continue;
+    const { steps, wholeMonth } = ratePlan;
+    if (
+      typeof wholeMonth !== 'boolean' ||
+      !Array.isArray(steps) ||
+      steps.length < 2 ||
+      !steps.every(
+        (step, i) =>
+          Number.isInteger(step?.fromGrosze) &&
+          step.fromGrosze <= 2147483647 &&
+          typeof step.percent === 'number' &&
+          Number.isInteger(step.percent * 10) &&
+          step.percent >= 0 &&
+          step.percent <= 100 &&
+          (i === 0
+            ? step.fromGrosze === 0
+            : step.fromGrosze > steps[i - 1]!.fromGrosze && step.percent > steps[i - 1]!.percent),
+      )
+    )
+      throw new ApiError(502, 'Invalid commission steps');
+  }
+  return data;
+}
+
 export async function readRates(api: BusinessApi, salon: Salon): Promise<TeamRatesData> {
   try {
-    return await api['authed']<TeamRatesData>('GET', reports(salon) + 'rate-steps');
+    return await api['authed']<TeamRatesData>('GET', reports(salon) + 'rate-steps').then(
+      checkedRates,
+    );
   } catch (e) {
     // Older servers only expose the fixed rates. Never request the team list for a specialist.
     if (salon.role !== 'staff' && e instanceof ApiError && (e.status === 404 || e.status === 501))
@@ -56,7 +86,7 @@ export function saveRates(
     'PATCH',
     reports(salon) + 'commissions/' + encodeURIComponent(id),
     change,
-  );
+  ).then(checkedRates);
 }
 
 /** One rule: of services (fixed or by revenue) or of products sold. */
@@ -72,7 +102,10 @@ export function shareRate(
   rule: RateRule,
   staff: { staffId: string; before: RateRule }[],
 ): Promise<TeamRatesData> {
-  return api['authed']<TeamRatesData>('PATCH', reports(salon) + 'commissions', { rule, staff });
+  return api['authed']<TeamRatesData>('PATCH', reports(salon) + 'commissions', {
+    rule,
+    staff,
+  }).then(checkedRates);
 }
 
 export function readDayMoney(api: BusinessApi, salon: Salon, date: string) {

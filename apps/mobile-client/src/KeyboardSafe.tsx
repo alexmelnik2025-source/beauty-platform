@@ -26,13 +26,22 @@ function parentScroll(group: ViewInstance) {
   }
 }
 
-export function revealGroup(group: ViewInstance, scroll: ScrollViewInstance, keyboardTop: number) {
+export function revealGroup(
+  group: ViewInstance,
+  scroll: ScrollViewInstance,
+  keyboardTop: number,
+  field?: ViewInstance | null,
+) {
   const box = group.getBoundingClientRect();
   const viewport = scroll.getBoundingClientRect();
   const top = viewport.top + 8;
   const bottom = Math.min(viewport.bottom, keyboardTop) - 8;
-  // Prefer the input at the start if a long error exceeds the viewport.
-  const delta = Math.min(box.top - top, Math.max(0, box.bottom - bottom));
+  // Keep the start of a tall group visible unless wrapped instructions push the input below it.
+  let delta = Math.min(box.top - top, Math.max(0, box.bottom - bottom));
+  if (box.bottom - delta > bottom && field && group.contains(field)) {
+    const input = field.getBoundingClientRect();
+    delta = Math.max(delta, Math.min(input.top - top, input.bottom - bottom));
+  }
   if (delta) scroll.scrollTo({ y: Math.max(0, scroll.scrollTop + delta), animated: false });
 }
 
@@ -144,7 +153,13 @@ function KeyboardGroup({
         return;
       }
       const scroll = parentScroll(group);
-      if (scroll) revealGroup(group, scroll, Keyboard.metrics()?.screenY ?? Infinity);
+      if (scroll)
+        revealGroup(
+          group,
+          scroll,
+          Keyboard.metrics()?.screenY ?? Infinity,
+          TextInput.State.currentlyFocusedInput(),
+        );
     });
   }, []);
 

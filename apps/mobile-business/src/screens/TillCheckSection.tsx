@@ -3,8 +3,12 @@ import type { Locale, TillCheck } from '../api';
 import { formatPrice } from '../day';
 import { fill, type Dictionary } from '../i18n';
 import { signed } from '../tillClose';
-import { tillWarnings } from '../tillCheck';
+import { isGrosze, tillWarnings } from '../tillCheck';
 import { colors } from '../ui';
+
+function isDay(value: unknown) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
 
 export function TillCheckSection({
   check,
@@ -15,20 +19,28 @@ export function TillCheckSection({
   t: Dictionary;
   locale: Locale;
 }) {
+  if (typeof check.currency !== 'string' || !/^[A-Za-z]{3}$/.test(check.currency)) return null;
   const money = (n: number) => formatPrice(n, check.currency, locale);
   const warnings = tillWarnings(check, t, money);
   const { week, card } = check;
+  const counted = card?.countedGrosze;
+  const expected = card?.expectedGrosze;
+  const showCard = isGrosze(counted) && isGrosze(expected);
   const showWeek =
-    warnings.length > 0 || week.cashDifferenceGrosze !== 0 || week.cardDifferenceGrosze !== 0;
-  if (!showWeek && card.countedGrosze === null) return null;
+    isDay(week?.from) &&
+    isDay(week.to) &&
+    isGrosze(week.cashDifferenceGrosze) &&
+    isGrosze(week.cardDifferenceGrosze) &&
+    (warnings.length > 0 || week.cashDifferenceGrosze !== 0 || week.cardDifferenceGrosze !== 0);
+  if (!showWeek && !showCard && !warnings.length) return null;
   const day = (date: string) => `${date.slice(8, 10)}.${date.slice(5, 7)}`;
   return (
     <View style={{ gap: 4, minWidth: 0, maxWidth: '100%' }} testID="till-check">
-      {card.countedGrosze !== null && (
+      {showCard && (
         <Text>
           {fill(t.tillCheck.cardLine, {
-            counted: money(card.countedGrosze),
-            expected: money(card.expectedGrosze ?? 0),
+            counted: money(counted),
+            expected: money(expected),
           })}
         </Text>
       )}

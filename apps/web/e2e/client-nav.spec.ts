@@ -135,7 +135,11 @@ test('a client finds a salon and "Moje wizyty" from every client page (task 180)
     .fill(`strzyzenie meskie barber ${run}`);
   await expect(page).toHaveURL(/\/pl\/salons/);
   await expect(page.getByText('Znalezione salony: 1')).toBeVisible();
-  await page.getByLabel('Szukaj: nazwa, miasto, ulica lub usługa').fill(`golenie ${run}`);
+  // A barber is suggested for a shave in any language, but not for nails (owner, 28.12.2026).
+  await page.getByLabel('Szukaj: nazwa, miasto, ulica lub usługa').fill(`бритьё ${run}`);
+  await expect(page).toHaveURL(/\/pl\/salons/);
+  await expect(page.getByText('Znalezione salony: 1')).toBeVisible();
+  await page.getByLabel('Szukaj: nazwa, miasto, ulica lub usługa').fill(`paznokcie ${run}`);
   await expect(page.getByText('Znalezione salony: 0')).toBeVisible();
   await page.getByLabel('Szukaj: nazwa, miasto, ulica lub usługa').fill('');
   await page.goto('/pl');

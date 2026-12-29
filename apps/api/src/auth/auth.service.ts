@@ -2,8 +2,9 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import { generateToken, hashToken } from '../common/crypto';
+import type { AuthContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import type { EmailTokenType, Locale, User } from '../generated/prisma/client';
+import type { EmailTokenType, Locale, Prisma, User } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
 import { templates } from '../mail/templates';
 import { PrismaService } from '../prisma/prisma.service';
@@ -101,7 +102,7 @@ export class AuthService {
   }
 
   async verifyEmail(token: string): Promise<void> {
-    const userId = await this.consumeEmailToken(token, 'verify_email');
+    const userId = await this.consumeEmailToken(hashToken(token), 'verify_email');
     await this.prisma.user.update({
       where: { id: userId },
       data: { emailVerifiedAt: new Date() },
@@ -233,11 +234,14 @@ export class AuthService {
     };
   }
 
-  async logout(sessionId: string): Promise<void> {
-    await this.prisma.session.updateMany({
-      where: { id: sessionId, revokedAt: null },
+  /** An older tab may share a cookie with a newer login. Clear only this session's cookie. */
+  async logout(auth: AuthContext, cookie?: string): Promise<boolean> {
+    const [session] = await this.prisma.session.updateManyAndReturn({
+      where: { id: auth.sessionId, userId: auth.userId, revokedAt: null },
       data: { revokedAt: new Date() },
+      select: { refreshTokenHash: true },
     });
+    return cookie !== undefined && session?.refreshTokenHash === hashToken(cookie);
   }
 
   async forgotPassword(email: string, locale?: Locale): Promise<void> {
@@ -249,25 +253,36 @@ export class AuthService {
 
   /** Sets a new password and signs the user out on every device. */
   async resetPassword(input: ResetPasswordInput): Promise<void> {
-    const userId = await this.consumeEmailToken(input.token, 'reset_password');
+    // Reject invalid links before hashing, then recheck at the write after hashing.
+    const tokenHash = hashToken(input.token);
+    const link = await this.prisma.emailToken.findUnique({
+      where: { tokenHash, type: 'reset_password', usedAt: null, expiresAt: { gt: new Date() } },
+      select: { id: true },
+    });
+    if (!link) throw invalidEmailToken();
+
     const passwordHash = await this.passwords.hash(input.newPassword);
-    const now = new Date();
-    await this.prisma.$transaction([
-      this.prisma.user.update({
+    await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const userId = await this.consumeEmailToken(tokenHash, 'reset_password', tx);
+      await tx.user.update({
         // Receiving the reset email also proves ownership of the address.
         where: { id: userId },
         data: { passwordHash, emailVerifiedAt: now },
-      }),
-      this.prisma.session.updateMany({
+      });
+      await tx.session.updateMany({
         where: { userId, revokedAt: null },
         data: { revokedAt: now },
-      }),
-    ]);
-    await this.audit.record({
-      actorUserId: userId,
-      action: 'user.password_reset',
-      entityType: 'user',
-      entityId: userId,
+      });
+      await this.audit.record(
+        {
+          actorUserId: userId,
+          action: 'user.password_reset',
+          entityType: 'user',
+          entityId: userId,
+        },
+        tx,
+      );
     });
   }
 
@@ -312,20 +327,18 @@ export class AuthService {
   }
 
   /** Marks a token used (single use, atomic) and returns its user id. */
-  private async consumeEmailToken(token: string, type: EmailTokenType): Promise<string> {
-    const tokenHash = hashToken(token);
+  private async consumeEmailToken(
+    tokenHash: string,
+    type: EmailTokenType,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<string> {
     const now = new Date();
-    const record = await this.prisma.emailToken.findUnique({ where: { tokenHash } });
-    if (!record || record.type !== type) {
-      throw invalidEmailToken();
-    }
-    const consumed = await this.prisma.emailToken.updateMany({
-      where: { id: record.id, usedAt: null, expiresAt: { gt: now } },
+    const [record] = await db.emailToken.updateManyAndReturn({
+      where: { tokenHash, type, usedAt: null, expiresAt: { gt: now } },
       data: { usedAt: now },
+      select: { userId: true },
     });
-    if (consumed.count !== 1) {
-      throw invalidEmailToken();
-    }
+    if (!record) throw invalidEmailToken();
     return record.userId;
   }
 }

@@ -72,6 +72,7 @@ export function BusinessMenu({
 }) {
   const active = useTabPage();
   const mine = access.specialist;
+  const unreadBadge = Number.isSafeInteger(unread) ? badge(unread) : '';
   function row(id: MenuDestination, label: string, visible = true, last = false) {
     const count = id === 'myWaitlist' ? waiting : 0;
     return visible ? (
@@ -120,14 +121,14 @@ export function BusinessMenu({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
-            unread ? `${t.notifications.open} (${badge(unread)})` : t.notifications.open
+            unreadBadge ? `${t.notifications.open} (${unreadBadge})` : t.notifications.open
           }
           onPress={() => open('bell')}
           style={styles.bell}
         >
-          {unread > 0 && (
+          {!!unreadBadge && (
             <Text aria-hidden style={styles.count}>
-              {badge(unread)}
+              {unreadBadge}
             </Text>
           )}
           <View aria-hidden style={styles.bellDome} />
