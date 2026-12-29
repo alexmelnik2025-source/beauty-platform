@@ -120,7 +120,9 @@ export function NewSalonScreen(props: NewSalonProps) {
         if (!active) return;
         const owned = organizations.find((org) => org.role === 'owner' && ids.includes(org.id));
         if (owned) {
-          if ((await withNetworkTimeout(api.locations(owned.id))).length) {
+          const locations = await withNetworkTimeout(api.locations(owned.id));
+          if (!Array.isArray(locations)) throw new Error('Invalid location list');
+          if (locations.length) {
             await rememberPending(owned.id, false);
             if (active) onCreated();
             return;
@@ -333,6 +335,8 @@ function NewSalonFormScreen(props: NewSalonProps) {
         await rememberPending(orgId, true);
       }
       const owned = organizations.some((org) => org.id === orgId && org.role === 'owner');
+      // Only a freshly created company can be absent from the pre-write membership list.
+      if (props.organization && !owned) throw new Error('Unconfirmed organization ownership');
       const locations = owned ? await withNetworkTimeout(props.api.locations(orgId)) : [];
       if (!Array.isArray(locations)) throw new Error('Invalid location list');
       // Compare against the submitted address even if the form changed after a lost reply.
@@ -356,7 +360,8 @@ function NewSalonFormScreen(props: NewSalonProps) {
           name: organization?.name ?? bodies.organization.name,
           submitted: bodies.location,
         });
-        await withNetworkTimeout(props.api.createLocation(orgId, bodies.location));
+        const location = await withNetworkTimeout(props.api.createLocation(orgId, bodies.location));
+        if (!location?.id?.trim()) throw new Error('Missing location ID');
       }
       await rememberPending(orgId, false);
       clearDraft();
