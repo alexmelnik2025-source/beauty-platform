@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, ClientAppointment, Locale } from '../api';
 import { errorText } from '../errors';
-import { salonAddress } from '../format';
+import { parseInstant } from '../format';
 import type { Dictionary } from '../i18n';
 import { visitCopy } from '../locales/visitCopy';
 import { directionsUrl } from '../salon';
@@ -13,13 +13,15 @@ import { useLargeText } from './useLargeText';
 import { missingCalendarLink, visitCardWords } from './visitCardWords';
 
 /** Opens a link outside the app and says under the buttons how it went. */
-export function useVisitLink(props: {
+type VisitLink = {
   success: string;
   openError: string;
   missingError?: string;
   getUrl: () => string | undefined | Promise<string | undefined>;
   requestError?: (cause: unknown) => string;
-}) {
+};
+
+export function useVisitLink(props: VisitLink | { phone: string; openError: string }) {
   const opening = useRef(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<'success' | { error: string } | null>(null);
@@ -33,11 +35,15 @@ export function useVisitLink(props: {
   }, []);
 
   async function open() {
-    if (opening.current) return;
+    if (!mounted.current || opening.current) return;
     opening.current = true;
     setBusy(true);
     setFeedback(null);
     try {
+      if ('phone' in props) {
+        await Linking.openURL(`tel:${props.phone}`);
+        return;
+      }
       let url: string | undefined;
       try {
         url = await props.getUrl();
@@ -60,12 +66,12 @@ export function useVisitLink(props: {
       } else {
         await Linking.openURL(url);
       }
-      setFeedback('success');
+      if (mounted.current) setFeedback('success');
     } catch {
-      setFeedback({ error: props.openError });
+      if (mounted.current) setFeedback({ error: props.openError });
     } finally {
       opening.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
 
@@ -76,7 +82,7 @@ export function useVisitLink(props: {
     message:
       feedback === 'success' ? (
         <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
-          {props.success}
+          {'success' in props && props.success}
         </Text>
       ) : feedback ? (
         <ErrorText>{feedback.error}</ErrorText>
@@ -85,7 +91,7 @@ export function useVisitLink(props: {
 }
 
 /** "Route · Call · To calendar" in one row; only what this salon and visit have. */
-export function VisitQuickActions(props: {
+type QuickActionsProps = {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
@@ -94,11 +100,29 @@ export function VisitQuickActions(props: {
   calendar: boolean;
   disabled: boolean;
   onSessionEnded: () => void;
-}) {
+};
+
+export function VisitQuickActions(props: QuickActionsProps) {
+  const { visit, calendar } = props;
+  const showCalendar =
+    calendar && visit.status === 'confirmed' && parseInstant(visit.end) > Date.now();
+  // Discard pending links when the visit changes or its calendar becomes unavailable.
+  return (
+    <Actions
+      key={`${visit.id}:${visit.start}:${showCalendar}`}
+      {...props}
+      calendar={showCalendar}
+    />
+  );
+}
+
+function Actions(props: QuickActionsProps) {
   const { api, t, locale, visit } = props;
   const { salon } = visit;
   const words = visitCardWords[locale];
   const large = useLargeText();
+  const phone = salon?.phone?.trim() ?? '';
+  const call = useVisitLink({ phone, openError: visitCopy[locale].openLinkError });
   const route = useVisitLink({
     success: visitCopy[locale].directionsOpened,
     openError: visitCopy[locale].openLinkError,
@@ -116,24 +140,31 @@ export function VisitQuickActions(props: {
   });
   /** One answer at a time: the row has a single line for it. */
   function openRoute() {
+    call.clear();
     calendar.clear();
     void route.open();
   }
   function openCalendar() {
+    call.clear();
     route.clear();
     void calendar.open();
   }
   const buttons = [
-    salonAddress(salon) ? (
+    salon?.addressLine?.trim() || salon?.city?.trim() ? (
       <SoftButton key="route" outline label={words.route} busy={route.busy} onPress={openRoute} />
     ) : null,
-    salon.phone ? (
+    phone ? (
       <SoftButton
         key="call"
         outline
         label={words.call}
-        a11yLabel={`${words.call} ${salon.phone}`}
-        onPress={() => void Linking.openURL(`tel:${salon.phone}`)}
+        a11yLabel={`${words.call} ${phone}`}
+        busy={call.busy}
+        onPress={() => {
+          route.clear();
+          calendar.clear();
+          void call.open();
+        }}
       />
     ) : null,
     props.calendar ? (
@@ -158,6 +189,7 @@ export function VisitQuickActions(props: {
         ))}
       </View>
       {route.message}
+      {call.message}
       {calendar.message}
     </View>
   );
