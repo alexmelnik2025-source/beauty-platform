@@ -147,3 +147,19 @@ it('does not open a second phone sheet or copy visit details while sharing a sal
   native.mockReset().mockResolvedValue({ action: 'sharedAction' });
   expect(await shareSalon(visit, { native, copy }, 'message')).toBe('shared');
 });
+
+it('keeps visit details off the clipboard while a browser share menu is open', async () => {
+  const webShare = vi
+    .fn()
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new DOMException('Already sharing', 'InvalidStateError'));
+  const copy = vi.fn();
+  const visit = { ...content, message: 'My appointment at 10:00' };
+  const first = shareSalon(content, { webShare, copy });
+  const second = shareSalon(visit, { webShare, copy }, 'message');
+  expect(await Promise.all([first, second])).toEqual(['shared', 'cancelled']);
+  expect(webShare).toHaveBeenCalledTimes(1);
+  expect(copy).not.toHaveBeenCalled();
+  webShare.mockReset().mockResolvedValue(undefined);
+  expect(await shareSalon(visit, { webShare, copy }, 'message')).toBe('shared');
+});
