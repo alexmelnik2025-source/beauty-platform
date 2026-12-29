@@ -388,6 +388,8 @@ describe('coupons on a visit', () => {
       type: 'cancelled',
       data: { couponsReturned: 1 },
     });
+    const retry = await remove(visit, quarter.id, cancelled.body.version).expect(409);
+    expectError(retry.body, 'VISIT_NOT_CHANGEABLE');
     expect(await couponRow(quarter.id)).toMatchObject({
       status: 'active',
       usedAppointmentId: null,

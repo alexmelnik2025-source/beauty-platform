@@ -123,47 +123,48 @@ test.describe('hold on a free place', () => {
     const inColumn = (i: number) =>
       page.getByTestId('calendar-column-s' + i).getByTestId('calendar-slot');
     await press(page, 1, '12:45', 60);
-    await expect(inColumn(1)).toHaveText('13:45–14:45');
+    await expect(inColumn(1)).toHaveText('12:45–13:45');
     await expect(slot).toHaveCSS('border-top-style', 'dashed');
     await expect(slot).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     const lifted = (await slot.boundingBox())!;
     expect(lifted.height).toBe(HOUR);
-    const time = slot.getByText('13:45–14:45');
+    // The finger holds the lower edge and does not cover the block.
+    expect(Math.abs(lifted.y + lifted.height - finger.y)).toBeLessThan(3);
+    const time = slot.getByText('12:45–13:45');
     expect(await time.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await expect(page.getByTestId('slot-menu')).toHaveCount(0);
     await shot(page, 'hold-1');
 
     await move(0, 45, page);
-    await expect(inColumn(1)).toHaveText('14:30–15:30');
+    await expect(inColumn(1)).toHaveText('13:30–14:30');
     const lower = (await slot.boundingBox())!;
     expect(lower.height).toBe(HOUR);
     expect(lower.y - lifted.y).toBeCloseTo(54, 0);
     // It stops at the visit of 16:30, then jumps behind it.
-    await move(0, 75, page);
+    await move(0, 150, page);
     await expect(inColumn(1)).toHaveText('15:30–16:30');
     await move(0, 75, page);
     await expect(inColumn(1)).toHaveText('17:30–18:30');
-    await move(0, -150, page);
+    await move(0, -195, page);
 
     await move(1, 0, page);
     // Ilya is busy from 14:45, so the nearest free hour ends there.
     await expect(inColumn(2)).toHaveText('13:45–14:45');
     await expect(slot).toHaveCount(1);
     await move(1, 0, page);
-    await expect(inColumn(3)).toHaveText('14:30–15:30');
+    await expect(inColumn(3)).toHaveText('14:00–15:00');
     await shot(page, 'hold-2');
     // Past the last column it stays with the last specialist.
     await move(1, 15, page);
-    await expect(inColumn(3)).toHaveText('14:45–15:45');
+    await expect(inColumn(3)).toHaveText('14:15–15:15');
     await send('touchEnd');
 
     const menu = page.getByTestId('slot-menu');
     await expect(menu).toBeVisible();
-    await expect(slot).toHaveText('14:45–15:45');
+    await expect(slot).toHaveText('14:15–15:15');
     await expect(menu.getByRole('button')).toHaveText([
       t.touch.visit,
       t.blocks.add,
-      t.touch.absence,
       t.blocks.cancel,
     ]);
     await expect(button(page, t.touch.visit)).toBeFocused();
@@ -172,12 +173,12 @@ test.describe('hold on a free place', () => {
     expect(Math.abs(card.y + card.height / 2 - 422)).toBeLessThan(1);
     await shot(page, 'hold-3');
     await button(page, t.blocks.add).tap();
-    await expect(button(page, t.touch.start + ' · 14:45')).toBeVisible();
-    await expect(button(page, t.touch.end + ' · 15:45')).toBeVisible();
+    await expect(button(page, t.touch.start + ' · 14:15')).toBeVisible();
+    await expect(button(page, t.touch.end + ' · 15:15')).toBeVisible();
     await button(page, t.blocks.save).tap();
     await expect
       .poll(() => writes)
-      .toMatchObject([{ staffId: 's3', start: at('14:45'), end: at('15:45') }]);
+      .toMatchObject([{ staffId: 's3', start: at('14:15'), end: at('15:15') }]);
   });
 
   test('short ranges, full columns, one specialist and closing the menu', async ({ page }) => {
@@ -190,7 +191,7 @@ test.describe('hold on a free place', () => {
     const slot = page.getByTestId('calendar-slot');
     const menu = page.getByTestId('slot-menu');
     await press(page, 0, '10:00', 180);
-    await expect(slot).toHaveText('13:00–14:00');
+    await expect(slot).toHaveText('12:00–13:00');
     await move(1, 0, page);
     await expect(page.getByTestId('calendar-column-s1').getByTestId('calendar-slot')).toHaveText(
       '14:00–14:30',
@@ -201,7 +202,7 @@ test.describe('hold on a free place', () => {
     );
     await move(1, 0, page);
     await expect(page.getByTestId('calendar-column-s3').getByTestId('calendar-slot')).toHaveText(
-      '13:00–14:00',
+      '12:00–13:00',
     );
     await send('touchEnd');
     await expect(menu).toBeVisible();
@@ -211,11 +212,11 @@ test.describe('hold on a free place', () => {
 
     await page.getByTestId('calendar-filter').getByRole('button', { name: 'Nazar' }).tap();
     await expect(page.getByTestId(/^calendar-column-/)).toHaveCount(1);
-    // The day ends at 19:00. The lifted hour moves up from there without a dead stretch.
+    // Near the end of the day the lifted hour moves without a dead stretch.
     await press(page, 3, '10:00', 525);
-    await expect(slot).toHaveText('18:00–19:00');
+    await expect(slot).toHaveText('17:45–18:45');
     await move(0, -30, page);
-    await expect(slot).toHaveText('17:30–18:30');
+    await expect(slot).toHaveText('17:15–18:15');
     await send('touchEnd');
     await expect(menu).toBeVisible();
     // The dialog listens to the keyboard once it has taken the focus.
@@ -229,6 +230,97 @@ test.describe('hold on a free place', () => {
     await button(page, t.blocks.cancel).click();
     await expect(slot).toHaveCount(0);
   });
+});
+
+test('a day off for one specialist keeps the calendar within working hours', async ({ page }) => {
+  await session(page, VISITS.slice(0, 1), [
+    {
+      id: 'off',
+      staffId: 's2',
+      date,
+      reason: '',
+      version: 1,
+      start: at('00:00'),
+      end: new Date(Date.parse(at('00:00')) + 24 * 3600_000).toISOString(),
+    },
+  ]);
+  const free = page.getByTestId('calendar-column-s0').getByTestId('free-11:00');
+  const column = page.getByTestId('calendar-column-s2');
+  await expect(free).toBeVisible();
+  const box = (await column.boundingBox())!;
+  // 10:00-19:00 and the header, not the whole day.
+  expect(box.height).toBeLessThan(HOUR * 11);
+  await expect(column.getByRole('button', { name: /00:00–24:00/ })).toHaveCount(1);
+  await expect(column.getByTestId(/^free-/)).toHaveCount(0);
+  await shot(page, 'day-off');
+});
+
+test('a day off opens on a tap or a hold and is removed', async ({ page }) => {
+  const off = {
+    id: 'off',
+    staffId: 's2',
+    start: at('00:00'),
+    end: new Date(Date.parse(at('00:00')) + 3 * 24 * 3600_000).toISOString(),
+  };
+  const timeOff: object[] = [off];
+  await session(page, VISITS.slice(0, 1), [], timeOff);
+  const removed: string[] = [];
+  await page.route('**' + auditBase + '/staff/s2/time-off/off', (r) => {
+    removed.push(r.request().method());
+    timeOff.length = 0;
+    return r.fulfill({ status: 204 });
+  });
+  const column = page.getByTestId('calendar-column-s2');
+  const day = column.getByRole('button', { name: new RegExp(t.touch.absence) });
+  const menu = page.getByTestId('day-off-menu');
+  await day.click({ position: { x: 20, y: 100 } });
+  await expect(menu).toContainText('Ilya · ' + t.touch.absence);
+  // All days of the absence go at once, so the question names them.
+  await expect(menu).toContainText('15.12–17.12');
+  await shot(page, 'day-off-menu');
+  await button(page, t.blocks.cancel).click();
+  await expect(menu).toHaveCount(0);
+  const box = (await day.boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + 100);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await expect(menu).toBeVisible();
+  await button(page, t.blocks.remove).click();
+  await expect(menu).toHaveCount(0);
+  await expect(day).toHaveCount(0);
+  await expect(column.getByTestId('free-10:00')).toBeVisible();
+  expect(removed).toEqual(['DELETE']);
+});
+
+test('a whole blocked day opens as a whole day and can get hours again', async ({ page }) => {
+  await session(
+    page,
+    [],
+    [
+      {
+        id: 'day',
+        staffId: 's2',
+        date,
+        reason: 'Отпуск',
+        version: 1,
+        start: at('00:00'),
+        end: '2026-12-16T00:00:00+01:00',
+      },
+    ],
+  );
+  await page
+    .getByTestId('calendar-column-s2')
+    .getByRole('button', { name: /00:00–24:00/ })
+    .click({ position: { x: 20, y: 100 } });
+  const whole = button(page, t.touch.wholeDay);
+  await expect(whole).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel(t.touch.optionalReason)).toHaveValue('Отпуск');
+  await expect(button(page, t.schedule.remove)).toBeVisible();
+  await shot(page, 'whole-day-form');
+  await whole.click();
+  await expect(button(page, t.touch.start + ' · 12:00')).toBeVisible();
+  await expect(button(page, t.touch.end + ' · 13:00')).toBeVisible();
 });
 
 test('blocked time and the visit under it stand side by side', async ({ page }) => {

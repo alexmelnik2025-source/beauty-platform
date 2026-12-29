@@ -2316,8 +2316,15 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     });
     await phone.getByRole('button', { name: 'Udostępnij wizytę' }).click();
     await expect
-      .poll(() => phone.evaluate(() => (window as unknown as { shared?: ShareData }).shared?.text))
-      .toMatch(/^Moja wizyta: Strzyżenie męskie u Kasia — .+Gestalt Barbershop, .+ Dojazd: https:/);
+      .poll(() => phone.evaluate(() => (window as unknown as { shared?: ShareData }).shared))
+      .toMatchObject({
+        text: expect.stringMatching(
+          /^Moja wizyta: Strzyżenie męskie u Kasia — .+, godz\. \d{2}:\d{2}\. Gestalt Barbershop, ul\. Józefa Bema 91, Warszawa\. Dojazd:$/,
+        ),
+        url:
+          'https://www.google.com/maps/dir/?api=1&destination=' +
+          encodeURIComponent('Gestalt Barbershop, ul. Józefa Bema 91, 01-233 Warszawa'),
+      });
     // "Add to calendar" (task 22): the app gets a link to the visit's .ics file and opens it.
     const [calendarLink] = await Promise.all([
       phone.waitForResponse((r) => r.url().endsWith('/calendar-link')),

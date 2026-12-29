@@ -1,8 +1,17 @@
-import { expect, it } from '@jest/globals';
+import { expect, it, jest } from '@jest/globals';
+import { createElement, type ReactNode } from 'react';
+import { DICTIONARIES, LOCALES } from '../src/i18n';
+import { SalonDay } from '../src/screens/DayReportScreens';
 import type { DayMoneyData } from '../src/rateStepsApi';
 import { olderReport, type ReportPerson } from '../src/dayReport';
-import { byMethod } from '../src/screens/dayNetWords';
-import { counted, payParts, servedText, withPercent } from '../src/screens/dayReportWords';
+import { byMethod, dayNetWords } from '../src/screens/dayNetWords';
+import {
+  counted,
+  dayReportWords,
+  payParts,
+  servedText,
+  withPercent,
+} from '../src/screens/dayReportWords';
 
 const anna: DayMoneyData['staff'][number] = {
   id: 'a',
@@ -112,4 +121,29 @@ it('inflects clients, services and products', () => {
 it('lists cash, card and BLIK in one order whatever the amounts', () => {
   const methods = ['voucher', 'blik', 'transfer', 'card', 'cash'] as const;
   expect([...methods].sort(byMethod)).toEqual(['cash', 'card', 'blik', 'voucher', 'transfer']);
+});
+
+jest.mock('react-native', () => jest.requireActual('react-native-web'));
+jest.mock('react-native-safe-area-context', () => ({}));
+it.each(LOCALES)('names the team destination and figures on the salon button in %s', (locale) => {
+  const { renderToStaticMarkup } = jest.requireActual<{
+    renderToStaticMarkup(node: ReactNode): string;
+  }>('react-dom/server');
+  const report = { ...olderReport(summary, null, 'PLN'), clients: 1 };
+  const html = renderToStaticMarkup(
+    createElement(SalonDay, {
+      locale,
+      t: DICTIONARIES[locale],
+      report,
+      money: String,
+      onTeam: () => {},
+    }),
+  );
+  const button = html.match(/<[^>]*data-testid="day-top"[^>]*>/)?.[0];
+  const label = button?.match(/aria-label="([^"]*)"/)?.[1];
+  expect(label).toContain(dayReportWords[locale].team);
+  expect(label).toContain(dayNetWords[locale].revenue);
+  expect(label).toContain('26000');
+  expect(label).toContain('16800');
+  expect(label).toContain(servedText(report, locale));
 });
