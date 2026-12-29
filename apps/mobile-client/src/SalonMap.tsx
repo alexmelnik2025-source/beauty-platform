@@ -17,34 +17,15 @@ import {
   Text,
   useWindowDimensions,
   View,
-  type GestureResponderEvent,
-  type ViewStyle,
 } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale, SpokenLanguage } from './api';
 import { API_URL } from './config';
 import { formatPrice } from './format';
 import { fill, type Dictionary } from './i18n';
-import { clientLocation } from './clientLocation';
-import { hasCoordinates, type Place } from './location';
-import {
-  cameraAt,
-  cameraLayout,
-  mapHeight,
-  mapLayout,
-  MAP_PAD,
-  MARKER_SIZE,
-  MAX_ZOOM,
-  MIN_ZOOM,
-  moveCamera,
-  pointOnMap,
-  zoomCamera,
-  type MapCamera,
-  type MapShift,
-} from './map';
-import { mapWords } from './mapWords';
+import { hasCoordinates } from './location';
+import { mapHeight, mapLayout, MARKER_SIZE } from './map';
 import { OpenNow, SalonRating, subscribeToClock } from './OpenNow';
 import { addressText, salonNow } from './salon';
-import { LocationArrow } from './screens/home/icons/LocationArrow';
 import { Button, colors, Pressable } from './ui';
 
 function focusSalonHeading(heading: ComponentRef<typeof View> | null) {
@@ -53,32 +34,10 @@ function focusSalonHeading(heading: ComponentRef<typeof View> | null) {
   else AccessibilityInfo.sendAccessibilityEvent(heading, 'focus');
 }
 
-/** Finger movement in pixels that turns a tap into a map drag. */
-const DRAG_START = 6;
-/** The street level the map opens at around the client. */
-const PLACE_ZOOM = 14;
-/** The client's place widens the first view only when the salons stay readable. */
-const NEARBY_ZOOM = 9;
-
-/** The middle of the fingers on the map and how far apart they are (0 for one finger). */
-function fingers(event: GestureResponderEvent) {
-  const touches = event.nativeEvent.touches;
-  const [a, b] = touches;
-  if (!a) return null;
-  if (!b) return { count: 1, x: a.pageX, y: a.pageY, gap: 0 };
-  return {
-    count: 2,
-    x: (a.pageX + b.pageX) / 2,
-    y: (a.pageY + b.pageY) / 2,
-    gap: Math.max(1, Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY)),
-  };
-}
-
 /**
  * Task 160: the catalogue's map (OpenStreetMap tiles, free). A tap on a marker opens a small
  * card: photo, name, address, how many specialists speak the chosen language, whether there is
- * a free time today, "Umów" → the salon's page. One finger moves the map, two zoom it; the blue
- * dot is the client. The map of a single salon stays still, so its page scrolls under a finger.
+ * a free time today, "Umów" → the salon's page.
  */
 export const SalonMap = memo(function SalonMap(props: {
   api: ClientApi;
@@ -91,8 +50,6 @@ export const SalonMap = memo(function SalonMap(props: {
   onOpen: (salon: DirectorySalon) => void;
   /** A salon detail page already identifies its pin. Tapping it opens directions. */
   directionsOnly?: boolean;
-  /** A finger is on the map: the page around it must not scroll. */
-  onHold?: (held: boolean) => void;
 }) {
   const { t, directionsOnly, onOpen, languages } = props;
   const heading = useRef<ComponentRef<typeof View>>(null);
@@ -110,158 +67,7 @@ export const SalonMap = memo(function SalonMap(props: {
   const { fontScale } = useWindowDimensions();
   const points = useMemo(() => props.salons.filter(hasCoordinates), [props.salons]);
   const height = width > 0 ? mapHeight(width, points.length) : 300;
-  const movable = !directionsOnly;
-  const words = mapWords(props.locale);
-  const [place, setPlace] = useState<Place | null>(null);
-  const [locating, setLocating] = useState(false);
-  const [locationFailed, setLocationFailed] = useState(false);
-  // Null until the client moves the map: it then fits the salons that were found.
-  const [camera, setCamera] = useState<MapCamera | null>(null);
-  const [shift, setShift] = useState<MapShift | null>(null);
-  const layout = useMemo(() => {
-    if (camera) return cameraLayout(points, width, height, camera);
-    if (place && points.length) {
-      const around = mapLayout(points, width, height, 32, undefined, place);
-      if (around && around.zoom >= NEARBY_ZOOM) return around;
-    }
-    return mapLayout(points, width, height);
-  }, [points, width, height, camera, place]);
-
-  // A new search shows its own salons; another loaded page keeps the place the client chose.
-  const previous = useRef(points);
-  useEffect(() => {
-    const before = previous.current;
-    previous.current = points;
-    if (before.some((old, i) => old.slug !== points[i]?.slug)) setCamera(null);
-  }, [points]);
-
-  // The dot appears by itself only when the client has already allowed the location.
-  const { visible } = props;
-  const located = place !== null;
-  useEffect(() => {
-    if (!movable || !visible || located) return;
-    let active = true;
-    void clientLocation(false).then((found) => {
-      if (active && found) setPlace(found);
-    });
-    return () => {
-      active = false;
-    };
-  }, [movable, visible, located]);
-  const mounted = useRef(true);
-  const { onHold } = props;
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      onHold?.(false);
-    };
-  }, [onHold]);
-  const showMe = async () => {
-    setLocating(true);
-    setLocationFailed(false);
-    const found = await clientLocation(true);
-    if (!mounted.current) return;
-    setLocating(false);
-    if (!found) {
-      setLocationFailed(true);
-      return;
-    }
-    setPlace(found);
-    setCamera(cameraAt(found, Math.max(PLACE_ZOOM, layout?.zoom ?? 0)));
-  };
-
-  const area = useRef<ComponentRef<typeof View>>(null);
-  const middle = useRef({ x: 0, y: 0 });
-  const gesture = useRef<{
-    camera: MapCamera;
-    from: NonNullable<ReturnType<typeof fingers>>;
-    shift: MapShift | null;
-  } | null>(null);
-  const touchedAt = useRef<ReturnType<typeof fingers>>(null);
-  const begin = (event: GestureResponderEvent, from: MapCamera) => {
-    const now = fingers(event);
-    gesture.current = now && { camera: from, from: now, shift: null };
-  };
-  const settle = () => {
-    const current = gesture.current;
-    gesture.current = null;
-    setShift(null);
-    if (!current?.shift) return current?.camera;
-    const next = moveCamera(current.camera, current.shift);
-    setCamera(next);
-    return next;
-  };
-  const move = (event: GestureResponderEvent) => {
-    const current = gesture.current;
-    const now = fingers(event);
-    if (!current || !now) return;
-    if (now.count !== current.from.count) {
-      const next = settle();
-      if (next) begin(event, next);
-      return;
-    }
-    const { from } = current;
-    const scale = now.count === 2 ? now.gap / from.gap : 1;
-    const { x, y } = middle.current;
-    // The ground under the fingers stays under them.
-    current.shift = {
-      x: now.x - x - scale * (from.x - x),
-      y: now.y - y - scale * (from.y - y),
-      scale,
-    };
-    // Draw the next part of the map before its empty edge comes into view.
-    if (
-      scale === 1 &&
-      Math.max(Math.abs(current.shift.x), Math.abs(current.shift.y)) > MAP_PAD / 2
-    ) {
-      const next = settle();
-      if (next) begin(event, next);
-      return;
-    }
-    setShift(current.shift);
-  };
-  const dragHandlers = movable &&
-    layout && {
-      onTouchStart: () => onHold?.(true),
-      onTouchEnd: (event: GestureResponderEvent) => {
-        if (!event.nativeEvent.touches.length) onHold?.(false);
-      },
-      onTouchCancel: () => onHold?.(false),
-      onStartShouldSetResponderCapture: (event: GestureResponderEvent) => {
-        const now = fingers(event);
-        touchedAt.current = now;
-        area.current?.measureInWindow?.((x, y) => {
-          middle.current = { x: x + width / 2, y: y + height / 2 };
-        });
-        return now?.count === 2;
-      },
-      onStartShouldSetResponder: () => true,
-      onMoveShouldSetResponderCapture: (event: GestureResponderEvent) => {
-        const now = fingers(event);
-        const start = touchedAt.current;
-        if (!now || !start) return false;
-        return now.count === 2 || Math.hypot(now.x - start.x, now.y - start.y) > DRAG_START;
-      },
-      onResponderGrant: (event: GestureResponderEvent) => {
-        begin(event, layout.camera);
-        // A drag that began on a pin counts from where the finger first touched the map.
-        const start = touchedAt.current;
-        if (gesture.current && start?.count === gesture.current.from.count)
-          gesture.current.from = start;
-      },
-      onResponderMove: move,
-      onResponderRelease: settle,
-      onResponderTerminate: settle,
-      onResponderTerminationRequest: () => false,
-    };
-  const dot = movable && place && layout ? pointOnMap(place, layout.camera, width, height) : null;
-  const dotShown =
-    dot &&
-    dot.x > -MAP_PAD &&
-    dot.y > -MAP_PAD &&
-    dot.x < width + MAP_PAD &&
-    dot.y < height + MAP_PAD;
+  const layout = useMemo(() => mapLayout(points, width, height), [points, width, height]);
   // Keep errors for tiles still on screen when the search area changes.
   useEffect(() => {
     setTiles((current) => {
@@ -395,99 +201,33 @@ export const SalonMap = memo(function SalonMap(props: {
 
   return (
     <View style={{ gap: 10 }}>
-      <View>
-        <View
-          ref={area}
-          role="region"
-          aria-label={t.catalog.mapTitle}
-          style={[styles.map, { minHeight: height }, movable && Platform.OS === 'web' && webDrag]}
-          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-          {...dragHandlers}
-        >
+      <View
+        role="region"
+        aria-label={t.catalog.mapTitle}
+        style={[styles.map, { minHeight: height }]}
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      >
+        {tileImages}
+        {markers}
+        {width > 0 && (!hasMarkers || offline) ? (
           <View
-            testID="map-ground"
             style={[
-              styles.ground,
-              { width, height },
-              shift && {
-                transform: [
-                  { translateX: shift.x },
-                  { translateY: shift.y },
-                  { scale: shift.scale },
-                ],
-              },
+              styles.empty,
+              hasMarkers
+                ? { marginTop: height, backgroundColor: colors.soft }
+                : { minHeight: height },
             ]}
+            pointerEvents="none"
           >
-            {tileImages}
-            {dotShown ? (
-              <View
-                testID="map-me"
-                role="img"
-                aria-label={words.here}
-                pointerEvents="none"
-                style={[styles.me, { left: dot.x - 11, top: dot.y - 11 }]}
-              />
-            ) : null}
-            {markers}
-          </View>
-          {width > 0 && (!hasMarkers || offline) ? (
-            <View
-              style={[
-                styles.empty,
-                hasMarkers
-                  ? { marginTop: height, backgroundColor: colors.soft }
-                  : { minHeight: height },
-              ]}
-              pointerEvents="none"
+            <Text
+              role={offline && !props.directionsOnly ? 'alert' : 'status'}
+              style={styles.emptyText}
             >
-              <Text
-                role={offline && !props.directionsOnly ? 'alert' : 'status'}
-                style={styles.emptyText}
-              >
-                {offline ? t.catalog.mapOffline : t.catalog.mapEmpty}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-        {movable && layout ? (
-          <View style={styles.controls} pointerEvents="box-none">
-            {(
-              [
-                [words.zoomIn, '+', 1, layout.zoom >= MAX_ZOOM],
-                [words.zoomOut, '−', -1, layout.zoom <= MIN_ZOOM],
-              ] as const
-            ).map(([label, sign, step, disabled]) => (
-              <Pressable
-                key={sign}
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                disabled={disabled}
-                onPress={() => setCamera(zoomCamera(layout.camera, step))}
-                style={[styles.control, disabled && { opacity: 0.5 }]}
-              >
-                <Text allowFontScaling={false} aria-hidden style={styles.sign}>
-                  {sign}
-                </Text>
-              </Pressable>
-            ))}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={words.locate}
-              accessibilityState={{ busy: locating }}
-              disabled={locating}
-              onPress={() => void showMe()}
-              style={[styles.control, locating && { opacity: 0.5 }]}
-            >
-              <LocationArrow color={colors.ink} />
-            </Pressable>
+              {offline ? t.catalog.mapOffline : t.catalog.mapEmpty}
+            </Text>
           </View>
         ) : null}
       </View>
-      {locationFailed ? (
-        <Text role="alert" style={styles.small}>
-          {t.catalog.locationFailed}
-        </Text>
-      ) : null}
       {salon ? (
         <View
           role="region"
@@ -563,37 +303,12 @@ export const SalonMap = memo(function SalonMap(props: {
   );
 });
 
-// A finger on the web map moves the map, not the page.
-const webDrag = { touchAction: 'none', userSelect: 'none', cursor: 'grab' } as unknown as ViewStyle;
-
 const styles = StyleSheet.create({
   map: {
     borderRadius: 14,
     overflow: 'hidden',
     backgroundColor: colors.soft,
     position: 'relative',
-  },
-  ground: { position: 'absolute', left: 0, top: 0 },
-  controls: { position: 'absolute', right: 8, bottom: 8, gap: 8 },
-  control: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sign: { color: colors.ink, fontSize: 22, lineHeight: 26, fontWeight: '600' },
-  me: {
-    position: 'absolute',
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.tabActive,
-    borderWidth: 4,
-    borderColor: colors.card,
   },
   tile: { position: 'absolute', width: 256, height: 256 },
   marker: {

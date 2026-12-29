@@ -175,7 +175,6 @@ const mockedApps = [
   'ga-booking-edge',
   'gd-shop-move',
   'ge-catalog-map',
-  'map-move',
   'gf-salon-reviews',
   'gg-visits-cancel',
   'gh-reports-history',

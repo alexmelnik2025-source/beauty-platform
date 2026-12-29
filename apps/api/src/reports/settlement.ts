@@ -3,8 +3,6 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { responseSchema } from '../common/openapi';
-import { isWriteConflict, serializable } from '../common/serializable';
-import type { PrismaService } from '../prisma/prisma.service';
 import type { MembershipContext } from '../common/request-context';
 import type { Location, Prisma } from '../generated/prisma/client';
 import { localDateSchema } from '../scheduling/scheduling.schemas';
@@ -336,35 +334,4 @@ export async function finishShift(
     row.settled = true;
   }
   return day;
-}
-
-/**
- * An owner or a manager who marks or corrects a visit settles it for the specialist: once nobody
- * of that day is left to mark, the shift is finished too. A specialist finishes their own shift.
- */
-export async function finishMarkedShift(
-  prisma: PrismaService,
-  m: MembershipContext,
-  userId: string,
-  visit: { locationId: string; staffId: string; startAt: Date },
-) {
-  if (m.role === 'staff') return;
-  const location = await prisma.location.findUniqueOrThrow({ where: { id: visit.locationId } });
-  if (!settlesShifts(location)) return;
-  const { date } = instantToLocal(visit.startAt.getTime(), location.timezone);
-  try {
-    await serializable(prisma, async (tx) => {
-      const day = await readDay(tx, location, date);
-      const row = day.staff.find((s) => s.id === visit.staffId);
-      if (row && !row.missing && !row.settled)
-        await finishShift(tx, location, m, userId, {
-          date,
-          staffId: row.id,
-          snapshot: row.snapshot,
-        });
-    });
-  } catch (error) {
-    // The payment is saved. Someone is changing the same day: the shift stays to be confirmed.
-    if (!isWriteConflict(error) && !(error instanceof AppException)) throw error;
-  }
 }

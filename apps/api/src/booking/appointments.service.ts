@@ -30,7 +30,6 @@ import {
 import { LocationAccessService } from '../organizations/location-access.service';
 import { worksWithAllVisits } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
-import { finishMarkedShift } from '../reports/settlement';
 import { shiftReminder } from '../reports/shift-reminders';
 import { AvailabilityService } from '../scheduling/availability.service';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
@@ -433,7 +432,6 @@ export class AppointmentsService {
       await this.notifyClient(tx, appointment, 'client_confirmation');
       return appointment;
     });
-    if (input.alreadyHappened) await finishMarkedShift(this.prisma, m, userId, created);
     return this.get(m, userId, locationId, created.id);
   }
 
@@ -715,7 +713,6 @@ export class AppointmentsService {
         Object.keys(data).length > 0 ? data : undefined,
       );
     });
-    await finishMarkedShift(this.prisma, m, userId, appointment);
     return this.get(m, userId, locationId, appointmentId);
   }
 
@@ -782,7 +779,6 @@ export class AppointmentsService {
             to: input.method ?? null,
           });
         });
-        await finishMarkedShift(this.prisma, m, userId, appointment);
       }
       return this.get(m, userId, locationId, appointmentId);
     }
@@ -868,7 +864,6 @@ export class AppointmentsService {
         });
       }
     });
-    await finishMarkedShift(this.prisma, m, userId, appointment);
     return this.get(m, userId, locationId, appointmentId);
   }
 
@@ -909,7 +904,6 @@ export class AppointmentsService {
         to: input.tipGrosze,
       });
     });
-    await finishMarkedShift(this.prisma, m, userId, appointment);
     return this.get(m, userId, locationId, appointmentId);
   }
 

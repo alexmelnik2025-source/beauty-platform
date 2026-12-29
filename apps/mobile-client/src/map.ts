@@ -54,7 +54,6 @@ function separateMarkers<T>(
   width: number,
   height: number,
   alignAll = false,
-  grid?: { x: number; y: number },
 ): MapMarker<T>[] {
   const placed: MapMarker<T>[] = [];
   const fits = (x: number, y: number) =>
@@ -66,11 +65,11 @@ function separateMarkers<T>(
       (pin) => Math.abs(pin.x - x) >= 2 * MARKER_RADIUS || Math.abs(pin.y - y) >= 2 * MARKER_RADIUS,
     );
 
-  const columns = Math.floor((width - (grid?.x ?? 0)) / MARKER_SIZE);
-  const rows = Math.floor((height - (grid?.y ?? 0)) / MARKER_SIZE);
+  const columns = Math.floor(width / MARKER_SIZE);
+  const rows = Math.floor(height / MARKER_SIZE);
   // Half-pixel origins keep adjacent grid cells exactly MARKER_SIZE apart on fractional layouts.
-  const firstX = (grid?.x ?? Math.floor(width % MARKER_SIZE) / 2) + MARKER_RADIUS;
-  const firstY = (grid?.y ?? Math.floor(height % MARKER_SIZE) / 2) + MARKER_RADIUS;
+  const firstX = Math.floor(width % MARKER_SIZE) / 2 + MARKER_RADIUS;
+  const firstY = Math.floor(height % MARKER_SIZE) / 2 + MARKER_RADIUS;
   for (const marker of markers) {
     if (!alignAll && fits(marker.x, marker.y)) {
       placed.push(marker);
@@ -91,49 +90,16 @@ function separateMarkers<T>(
     }
     // An off-grid pin can straddle several cells. Repack only when that blocks a salon.
     if (closest === Infinity && !alignAll && markers.length <= columns * rows)
-      return separateMarkers(markers, width, height, true, grid);
+      return separateMarkers(markers, width, height, true);
     placed.push(best);
   }
   return placed;
-}
-
-/** Where the map looks: its middle in Web Mercator pixels at zoom 0, and a whole zoom level. */
-export interface MapCamera {
-  x: number;
-  y: number;
-  zoom: number;
-}
-
-export interface MapView<T> {
-  zoom: number;
-  camera: MapCamera;
-  tiles: MapTile[];
-  markers: MapMarker<T>[];
-}
-
-function tilesAt(left: number, top: number, width: number, height: number, zoom: number) {
-  const world = 2 ** zoom;
-  const tiles: MapTile[] = [];
-  for (let x = Math.floor(left / TILE_SIZE); x < Math.ceil((left + width) / TILE_SIZE); x++) {
-    for (let y = Math.floor(top / TILE_SIZE); y < Math.ceil((top + height) / TILE_SIZE); y++) {
-      if (y < 0 || y >= world) continue;
-      const wrapped = ((x % world) + world) % world;
-      tiles.push({
-        key: `${zoom}/${x}/${y}`,
-        x: x * TILE_SIZE - left,
-        y: y * TILE_SIZE - top,
-        url: `https://tile.openstreetmap.org/${zoom}/${wrapped}/${y}.png`,
-      });
-    }
-  }
-  return tiles;
 }
 
 /**
  * The closest zoom (at most street level, 16) that shows every point inside `width` × `height`
  * with `margin` pixels free at the edges; its tiles and where each point lands. Without points —
  * the whole country (Poland) and no markers; null before the map has a size.
- * `include` widens the view to one more point without drawing a marker for it.
  */
 export function mapLayout<T extends MapPoint>(
   points: T[],
@@ -141,8 +107,7 @@ export function mapLayout<T extends MapPoint>(
   height: number,
   margin = 32,
   fixedZoom?: number,
-  include?: MapPoint | null,
-): MapView<T> | null {
+): { zoom: number; tiles: MapTile[]; markers: MapMarker<T>[] } | null {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
   const located = points.filter(hasCoordinates);
   if (located.length === 0) {
@@ -151,11 +116,7 @@ export function mapLayout<T extends MapPoint>(
     return empty && { ...empty, markers: [] };
   }
   const pointsAtZero = located.map((item) => ({ item, ...project(item, 0) }));
-  const bounds = [
-    ...pointsAtZero,
-    ...(include && hasCoordinates(include) ? [project(include, 0)] : []),
-  ];
-  const xs = bounds.map((p) => p.x).sort((a, b) => a - b);
+  const xs = pointsAtZero.map((p) => p.x).sort((a, b) => a - b);
   // Cut the circular longitude axis in its largest empty gap.
   let west = xs[0]!;
   let largestGap = west + TILE_SIZE - xs[xs.length - 1]!;
@@ -169,7 +130,7 @@ export function mapLayout<T extends MapPoint>(
   let east = west;
   let north = Infinity;
   let south = -Infinity;
-  for (const point of bounds) {
+  for (const point of pointsAtZero) {
     if (point.x < west) point.x += TILE_SIZE;
     east = Math.max(east, point.x);
     north = Math.min(north, point.y);
@@ -185,93 +146,28 @@ export function mapLayout<T extends MapPoint>(
       zoom--;
   }
   const world = 2 ** zoom;
-  const camera = { x: (west + east) / 2, y: (north + south) / 2, zoom };
-  const left = camera.x * world - width / 2;
-  const top = camera.y * world - height / 2;
+  const left = ((west + east) / 2) * world - width / 2;
+  const top = ((north + south) / 2) * world - height / 2;
+  const tiles: MapTile[] = [];
+  for (let x = Math.floor(left / TILE_SIZE); x < Math.ceil((left + width) / TILE_SIZE); x++) {
+    for (let y = Math.floor(top / TILE_SIZE); y < Math.ceil((top + height) / TILE_SIZE); y++) {
+      if (y < 0 || y >= world) continue;
+      const wrapped = ((x % world) + world) % world;
+      tiles.push({
+        key: `${zoom}/${x}/${y}`,
+        x: x * TILE_SIZE - left,
+        y: y * TILE_SIZE - top,
+        url: `https://tile.openstreetmap.org/${zoom}/${wrapped}/${y}.png`,
+      });
+    }
+  }
   return {
     zoom,
-    camera,
-    tiles: tilesAt(left, top, width, height, zoom),
+    tiles,
     markers: separateMarkers(
       pointsAtZero.map(({ item, x, y }) => ({ item, x: x * world - left, y: y * world - top })),
       width,
       height,
-    ),
-  };
-}
-
-export const MIN_ZOOM = 3;
-export const MAX_ZOOM = 18;
-/** Extra map drawn around the visible part, so a drag never uncovers an empty edge. */
-export const MAP_PAD = TILE_SIZE;
-
-/** A finger movement in pixels from the middle of the map: `x`, `y` shift it, `scale` zooms it. */
-export interface MapShift {
-  x: number;
-  y: number;
-  scale: number;
-}
-
-const clampZoom = (zoom: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
-
-/** The camera after a finger movement; zoom settles on the nearest sharp level. */
-export function moveCamera(camera: MapCamera, shift: MapShift): MapCamera {
-  const pixels = 2 ** camera.zoom * shift.scale;
-  const x = camera.x - shift.x / pixels;
-  return {
-    x: ((x % TILE_SIZE) + TILE_SIZE) % TILE_SIZE,
-    y: Math.max(0, Math.min(TILE_SIZE, camera.y - shift.y / pixels)),
-    zoom: clampZoom(Math.round(camera.zoom + Math.log2(shift.scale))),
-  };
-}
-
-export function zoomCamera(camera: MapCamera, step: number): MapCamera {
-  return { ...camera, zoom: clampZoom(camera.zoom + step) };
-}
-
-export function cameraAt(point: MapPoint, zoom: number): MapCamera {
-  return { ...project(point, 0), zoom: clampZoom(zoom) };
-}
-
-/** Where a point lands on a `width` × `height` map; the short way round the 180° meridian. */
-export function pointOnMap(point: MapPoint, camera: MapCamera, width: number, height: number) {
-  const world = 2 ** camera.zoom;
-  const { x, y } = project(point, 0);
-  let dx = x - camera.x;
-  if (dx > TILE_SIZE / 2) dx -= TILE_SIZE;
-  else if (dx < -TILE_SIZE / 2) dx += TILE_SIZE;
-  return { x: width / 2 + dx * world, y: height / 2 + (y - camera.y) * world };
-}
-
-/** The tiles and pins for a camera the client moved, with MAP_PAD drawn around the visible part. */
-export function cameraLayout<T extends MapPoint>(
-  points: T[],
-  width: number,
-  height: number,
-  camera: MapCamera,
-): MapView<T> | null {
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
-  const world = 2 ** camera.zoom;
-  const w = width + 2 * MAP_PAD;
-  const h = height + 2 * MAP_PAD;
-  const left = camera.x * world - w / 2;
-  const top = camera.y * world - h / 2;
-  const markers = points
-    .filter(hasCoordinates)
-    .map((item) => ({ item, ...pointOnMap(item, camera, w, h) }))
-    .filter(({ x, y }) => x >= 0 && y >= 0 && x <= w && y <= h);
-  // The grid for overlapping pins is fixed to the ground: pins must not jump while the map moves.
-  const step = (offset: number) => ((-offset % MARKER_SIZE) + MARKER_SIZE) % MARKER_SIZE;
-  return {
-    zoom: camera.zoom,
-    camera,
-    tiles: tilesAt(left, top, w, h, camera.zoom).map((tile) => ({
-      ...tile,
-      x: tile.x - MAP_PAD,
-      y: tile.y - MAP_PAD,
-    })),
-    markers: separateMarkers(markers, w, h, false, { x: step(left), y: step(top) }).map(
-      (marker) => ({ ...marker, x: marker.x - MAP_PAD, y: marker.y - MAP_PAD }),
     ),
   };
 }
