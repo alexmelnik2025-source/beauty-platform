@@ -381,6 +381,37 @@ describe('tier discount on a visit', () => {
     expect(row).toMatchObject({ tierDiscountGrosze: 0, tierName: null, tierDiscountPercent: null });
   });
 
+  it('returns a coupon displaced when the recalculated tier alone reaches the salon cap', async () => {
+    await changeProgram({ allowStacking: true, maxDiscountPercent: 50 });
+    await putTiers([{ name: 'VIP', threshold: 0, discountPercent: 50 }]);
+    const visit = await booked();
+    const first = await coupon(visit.customerId, { discountPercent: 10 });
+    const second = await coupon(visit.customerId, { discountPercent: 15 });
+    const one = await apply(visit, { version: visit.version, couponId: first.id }).expect(200);
+    const both = await apply(visit, { version: one.body.version, couponId: second.id }).expect(200);
+    const capped = await useTier(visit, both.body.version).expect(200);
+    expect(capped.body).toMatchObject({
+      discountGrosze: 4000,
+      tierDiscount: { discountGrosze: 2000 },
+    });
+
+    // On removal the tier is counted first. No percentage discount is left for the first coupon.
+    const left = await remove(visit, second.id, capped.body.version).expect(200);
+    expect(left.body).toMatchObject({
+      discountGrosze: 4000,
+      tierDiscount: { discountGrosze: 4000 },
+      coupons: [],
+    });
+    for (const { id } of [first, second]) {
+      expect(await ctx.prisma.loyaltyCoupon.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        status: 'active',
+        usedAppointmentId: null,
+        usedAt: null,
+        discountGrosze: null,
+      });
+    }
+  });
+
   it('task 610: when the tier discount comes off, a free-service coupon that had the rest now covers the whole price', async () => {
     await putTiers(SILVER_GOLD);
     await changeProgram({ allowStacking: true });

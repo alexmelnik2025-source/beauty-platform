@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { act, createElement, type ReactNode } from 'react';
 import { ApiError, BusinessApi, type DaySummary } from '../src/api';
+import { BusinessNetwork } from '../src/network';
+import { BusinessNetworkContext } from '../src/ui';
 import { DICTIONARIES } from '../src/i18n';
 import * as dayNet from '../src/dayNet';
 import type { DayReport as Report } from '../src/dayReport';
@@ -8,6 +10,7 @@ import * as rateStepsApi from '../src/rateStepsApi';
 import { DayReport } from '../src/screens/DayReport';
 import type { SalonChoice } from '../src/screens/SalonsScreen';
 
+let mockRetry: { onPress: () => void; disabled?: boolean; busy?: boolean };
 const mockShown: { figures: number | null; error: ReactNode } = { figures: null, error: null };
 jest.mock('react-native', () => ({
   ...jest.requireActual<object>('react-native-web'),
@@ -19,7 +22,10 @@ jest.mock('../src/ui', () => {
   return {
     colors: {},
     BusinessNetworkContext: react.createContext(null),
-    Button: () => null,
+    Button: (props: typeof mockRetry) => {
+      mockRetry = props;
+      return null;
+    },
     Pressable: () => null,
     ErrorText: ({ children }: { children: ReactNode }) => {
       react.useEffect(() => {
@@ -87,6 +93,7 @@ const day = (totalGrosze: number, scope: DaySummary['scope'] = 'location'): DayS
   ownerShareGrosze: totalGrosze,
 });
 
+let network: BusinessNetwork;
 let root: { render(node: ReactNode): void; unmount(): void };
 let reads: { resolve(report: DaySummary): void; reject(error: Error): void }[];
 const api = new BusinessApi('', { get: async () => null, set: async () => {} });
@@ -94,7 +101,15 @@ let netRead: jest.SpiedFunction<typeof dayNet.readDayNet>;
 let props: Parameters<typeof DayReport>[0];
 const render = (change: Partial<typeof props> = {}) => {
   props = { ...props, ...change };
-  return act(async () => root.render(createElement(DayReport, props)));
+  return act(async () =>
+    root.render(
+      createElement(
+        BusinessNetworkContext.Provider,
+        { value: network },
+        createElement(DayReport, props),
+      ),
+    ),
+  );
 };
 const answer = (read: number, report: DaySummary) => act(async () => reads[read]!.resolve(report));
 
@@ -111,6 +126,7 @@ beforeEach(async () => {
     addEventListener: () => {},
     ownerDocument: { addEventListener: () => {} },
   });
+  network = new BusinessNetwork();
   reads = [];
   jest
     .spyOn(rateStepsApi, 'readDayMoney')
@@ -197,4 +213,43 @@ it('reads one report from a newer server and nothing older', async () => {
   expect(mockShown).toEqual({ figures: 700, error: null });
   expect(reads).toHaveLength(seen);
   expect(netRead).not.toHaveBeenCalled();
+});
+
+it('prevents a second retry while the first one refreshes saved figures', async () => {
+  await render({ refresh: 2 });
+  await act(async () => reads[1]!.reject(new Error('offline')));
+  const press = () =>
+    act(async () => {
+      if (!mockRetry.disabled && !mockRetry.busy) mockRetry.onPress();
+    });
+  await press();
+  await press();
+  expect(reads).toHaveLength(3);
+  await answer(2, day(200));
+  expect(mockShown).toEqual({ figures: 200, error: null });
+});
+
+it('translates a failed refresh immediately when the language changes', async () => {
+  await render({ refresh: 2 });
+  await act(async () => reads[1]!.reject(new ApiError(429, 'limit')));
+  expect(mockShown.error).toBe(t.error.tooMany);
+  await render({ locale: 'ru', t: DICTIONARIES.ru });
+  expect(mockShown.error).toBe(DICTIONARIES.ru.error.tooMany);
+});
+
+it('resumes the waiting read through the offline banner without restarting the report', async () => {
+  const request = jest
+    .fn<() => Promise<DaySummary>>()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(day(300));
+  jest
+    .spyOn(rateStepsApi, 'readDayMoney')
+    .mockImplementationOnce(() => network.send(request, true));
+  await render({ refresh: 2 });
+  expect(mockShown.error).toBe(t.error.network);
+  expect(mockRetry.disabled).toBeFalsy();
+  await act(async () => mockRetry.onPress());
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(rateStepsApi.readDayMoney).toHaveBeenCalledTimes(2);
+  expect(mockShown).toEqual({ figures: 300, error: null });
 });

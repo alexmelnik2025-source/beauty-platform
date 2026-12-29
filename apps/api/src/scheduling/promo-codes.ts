@@ -2,11 +2,21 @@ import { HttpStatus } from '@nestjs/common';
 import { z } from 'zod';
 import { AppException } from '../common/app-exception';
 import { responseSchema } from '../common/openapi';
-import type { PromoCode } from '../generated/prisma/client';
+import type { Prisma, PromoCode } from '../generated/prisma/client';
 import { localToday } from './time';
 
 export function normalizePromoCode(raw: string) {
   return raw.normalize('NFC').replace(/\s/gu, '').toUpperCase();
+}
+
+/** Use the same cutoff for both limits and the salon count, even before hold cleanup runs. */
+export function countedPromoVisits(): Prisma.AppointmentWhereInput {
+  return {
+    OR: [
+      { status: { in: ['confirmed', 'completed', 'no_show'] } },
+      { status: 'held', holdExpiresAt: { gt: new Date() } },
+    ],
+  };
 }
 
 export const promoInput = z.strictObject({

@@ -41,8 +41,10 @@ export function useVoucherBalance({
   }
   const typed = typedVoucher(code);
   const wanted = typed || '';
-  const key = wanted + '#' + round;
+  const key = JSON.stringify([orgId, locationId, visitId, wanted, round]);
   useEffect(() => {
+    // Editing and re-entering the same code must not revive the previous balance.
+    setAnswer(undefined);
     if (!wanted) return;
     const controller = screenRead(() => setRound((n) => n + 1));
     const { signal } = controller;
@@ -59,9 +61,13 @@ export function useVoucherBalance({
   if (typed === null) return { error: t.vouchers.notFound };
   // An answer about another code, or from before the refusal, says nothing about this one.
   if (!typed || answer?.key !== key) return { loading: !!typed };
-  if (!answer.balance) return { error: answer.error };
+  if (!answer.balance) return { error: answer.error ?? t.error.generic };
   const error = voucherProblem(answer.balance.status, t);
-  return error ? { error } : { balanceGrosze: answer.balance.balanceGrosze };
+  if (typeof error !== 'string') return { error: t.error.generic };
+  if (error) return { error };
+  const { balanceGrosze } = answer.balance;
+  if (!Number.isSafeInteger(balanceGrosze) || balanceGrosze < 0) return { error: t.error.generic };
+  return balanceGrosze === 0 ? { error: t.checkout.voucherEmpty } : { balanceGrosze };
 }
 
 function Phrase({ text, values, strong }: { text: string; values: Values; strong: string }) {

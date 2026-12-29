@@ -1,7 +1,15 @@
-import { memo, useMemo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { moneyLocale } from '../money';
 import { BackHandler, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import type { BusinessApi, Checkout, DaySettlement, Locale, Shift, TillClose } from '../api';
+import type {
+  AppointmentDetail,
+  BusinessApi,
+  Checkout,
+  DaySettlement,
+  Locale,
+  Shift,
+  TillClose,
+} from '../api';
 import { screenRead } from '../network';
 import { amountDigits, formatPrice } from '../day';
 import { normalizeAmount, parseTillAmount } from '../tillCheck';
@@ -15,6 +23,8 @@ import { typedVoucher, voucherRefusal } from '../vouchers';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { settlementMode, shortDate } from '../settleWindow';
 import type { SalonChoice } from './SalonsScreen';
+import { ToHandSection } from './ToHandSection';
+import { withNetworkTimeout } from './HistoryScreen';
 import { type CloseInput, dayRead, matchesClose, useDayRead } from './TillCloseSection';
 import { DayCloseButton } from './DaySummaryScreen';
 import { DayNotes, PaymentNote, TipAndNote } from './PaymentNote';
@@ -22,6 +32,7 @@ import { VisitActionLayout } from './VisitActionLayout';
 import { type RestMethod, useVoucherBalance, VoucherSplit } from './VoucherSplit';
 
 type Props = { api: BusinessApi; salon: SalonChoice; date: string; t: Dictionary; locale: Locale };
+type VisitCustomer = NonNullable<AppointmentDetail['customer']>;
 type Money = (value: number) => string;
 type Visit = Shift['visits'][number];
 type Method = Exclude<Checkout['method'], 'mixed'>;
@@ -181,6 +192,7 @@ function VisitPayment({
   noShow,
   note,
   saveNote,
+  toHand,
 }: Pick<Props, 'api' | 'salon' | 'locale'> & {
   failure?: Failure;
   clearFailure: () => void;
@@ -193,6 +205,8 @@ function VisitPayment({
   noShow: () => Promise<void>;
   note: string;
   saveNote: (note: string | null) => Promise<unknown>;
+  /** Products the client put aside: handed over before the payment, so the sum has them. */
+  toHand?: ReactNode;
 }) {
   const { currency } = salon;
   const { width, fontScale } = useWindowDimensions();
@@ -226,6 +240,7 @@ function VisitPayment({
         <Line label={'🔒 ' + t.visit.paymentMethods.bonusy} value={money(v.bonusGrosze)} />
       )}
       {v.voucherGrosze > 0 && <Line label={t.checkout.voucher} value={money(v.voucherGrosze)} />}
+      {canPay && toHand}
       {!over ? (
         <Text style={s.muted}>{t.accounting.unfinished}</Text>
       ) : v.method === 'mixed' ? (
@@ -482,6 +497,7 @@ const ShiftCard = memo(function ShiftCard({
 
 export function SettlementScreen(
   props: Props & {
+    timeZone: string;
     /** Tells whether the specialist has finished every shift of this day. */
     onBack: (settled: boolean) => void;
   },
@@ -491,6 +507,8 @@ export function SettlementScreen(
   const { orgId, locationId } = salon;
   const manager = salon.role !== 'staff';
   const [day, setDay] = useState<DaySettlement>();
+  /** Visits with products put aside and still waiting. */
+  const [waitingFor, setWaitingFor] = useState<ReadonlySet<string>>(new Set());
   const [till, setTill] = useState<TillClose>();
   const [selected, select] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -523,7 +541,7 @@ export function SettlementScreen(
       const shiftRead = begin(retryDay);
       const tillRead = manager ? beginTill(retryDay) : undefined;
       const { signal } = shiftRead;
-      const [data, view] = await Promise.all([
+      const [data, view, orders] = await Promise.all([
         dayRead(signal, api.settlement(orgId, locationId, date, undefined, signal)).catch(
           (error) => {
             if (!signal.aborted) tillRead?.abort();
@@ -537,6 +555,8 @@ export function SettlementScreen(
               throw error;
             },
           ),
+        // The day can be settled without the list: the products also wait under Orders.
+        withNetworkTimeout(api.shopOrders(orgId, locationId, 'open', signal)).catch(() => null),
       ]);
       if (data.date !== date || !data.controlled || data.scope !== (manager ? 'location' : 'own'))
         throw new Error();
@@ -549,6 +569,7 @@ export function SettlementScreen(
         setSaved(matchesClose(count.close, submitted.current));
       }
       setDay(data);
+      if (orders) setWaitingFor(new Set(orders.orders.map((order) => order.appointmentId)));
       setTill(count);
       if (initial && count?.close) {
         const f = count.close.fiscal;
@@ -562,30 +583,48 @@ export function SettlementScreen(
           }
         }
       }
+      return data;
     },
     [api, date, locationId, orgId, manager, begin, beginTill],
   );
   const run = useCallback(
     async (
       write?: () => Promise<unknown>,
-      options: { visitId?: string; initial?: boolean; finish?: boolean; close?: boolean } = {},
+      options: {
+        visitId?: string;
+        initial?: boolean;
+        finish?: boolean;
+        close?: boolean;
+        /** Settling for this specialist: the last marked client finishes their shift. */
+        cover?: string;
+      } = {},
     ) => {
       if (pending.current) return;
       pending.current = true;
       setBusy(true);
       setFailure(undefined);
       let reading = !write;
+      let visitId = options.visitId;
       try {
         if (write) await write();
         if (!options.close) {
           reading = true;
-          await refresh(options.initial);
+          const fresh = await refresh(options.initial);
+          const shift = fresh.staff.find((r) => r.id === options.cover);
+          if (shift && !shift.missing && !shift.settled) {
+            reading = false;
+            // The payment went through: a refusal now is about the shift, not about the client.
+            visitId = undefined;
+            await api.settlement(orgId, locationId, date, shift);
+            reading = true;
+            await refresh();
+          }
         }
         if (options.finish) select(undefined);
       } catch (e) {
         const kind = settlementFailure(e, reading);
         setFailure({
-          visitId: options.visitId,
+          visitId,
           kind,
           message:
             kind === 'voucher'
@@ -597,7 +636,7 @@ export function SettlementScreen(
         setBusy(false);
       }
     },
-    [refresh, t],
+    [refresh, t, api, orgId, locationId, date],
   );
   useEffect(() => {
     void run(undefined, { initial: !loaded.current });
@@ -804,12 +843,45 @@ export function SettlementScreen(
                       );
                     else await api.checkout(orgId, locationId, v.id, version, checkout, note);
                   },
-                  { visitId: v.id },
+                  { visitId: v.id, cover: manager ? row.id : undefined },
+                )
+              }
+              toHand={
+                waitingFor.has(v.id) && (
+                  <ToHandSection
+                    api={api}
+                    t={t}
+                    locale={locale}
+                    salon={salon}
+                    appointmentId={v.id}
+                    visit={{
+                      customer: v.customer ? ({ name: v.customer } as VisitCustomer) : null,
+                      date,
+                      time: v.time,
+                      staff: { id: row.id, displayName: row.name },
+                    }}
+                    timeZone={props.timeZone}
+                    canChange={!busy && !stale}
+                    completed
+                    prepare={async () => {
+                      if (v.completed || came.current.has(v.id)) return;
+                      const { version } = await api.setStatus(
+                        orgId,
+                        locationId,
+                        v.id,
+                        v.version,
+                        'completed',
+                      );
+                      came.current.set(v.id, version);
+                    }}
+                    onHanded={() => void run()}
+                  />
                 )
               }
               noShow={() =>
                 run(() => api.setStatus(orgId, locationId, v.id, v.version, 'no_show'), {
                   visitId: v.id,
+                  cover: manager ? row.id : undefined,
                 })
               }
             />
