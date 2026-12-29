@@ -359,16 +359,40 @@ const columnKey = (header: string) =>
 /** The first of the named columns that has something in this row. */
 type Cell = (row: string[], ...columns: string[]) => string | null;
 
+// A cell reference such as =D2 is not a price of 2. Never fall back to a
+// regular price when the sale price is a formula either.
+const csvPrice = (value: string | null): Price =>
+  value?.startsWith('=') ? { price: null, currency: null, unclear: true } : parsePrice(value);
+
+/** Count separators in the first nonblank record, outside quoted column names. */
+function csvSeparator(text: string): string {
+  const counts = { ';': 0, '\t': 0, ',': 0 };
+  let quoted = false;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') {
+      if (quoted && text[i + 1] === '"') i++;
+      else if (quoted || i === start || ';\t,'.includes(text[i - 1]!)) quoted = !quoted;
+    } else if (!quoted && ch === '\n') {
+      if (text.slice(start, i).trim()) break;
+      counts['\t'] = 0;
+      start = i + 1;
+    } else if (!quoted && (ch === ';' || ch === '\t' || ch === ',')) {
+      counts[ch]++;
+    }
+  }
+  return ([';', '\t', ','] as const).reduce((best, sep) =>
+    counts[sep] > counts[best] ? sep : best,
+  );
+}
+
 function csvRows(raw: string): RawRow[] {
   const all = raw.replace(/\r\n?/g, '\n');
   // Excel's own hint in the first line: "sep=;".
   const hint = /^\s*"?sep=([^\n"])"?[;,\t ]*(?:\n|$)/i.exec(all);
   const text = hint ? all.slice(hint[0].length) : all;
-  const firstLine = text.split('\n', 1)[0] ?? '';
-  const guessed = [';', '\t', ','].reduce((best, sep) =>
-    firstLine.split(sep).length > firstLine.split(best).length ? sep : best,
-  );
-  const [header, ...records] = parseCsv(text, hint?.[1] ?? guessed);
+  const [header, ...records] = parseCsv(text, hint?.[1] ?? csvSeparator(text));
   if (!header) return [];
   // An unquoted separator (e.g. 49,99 in comma CSV) may shift price and stock.
   // Keep the unreadable marker used for broken quotes. Allow empty trailing cells.
@@ -402,7 +426,7 @@ function csvRows(raw: string): RawRow[] {
       ean: cell(row, 'ean'),
       sku,
       brand: cell(row, 'brand'),
-      ...priced(parsePrice(cell(row, 'price'))),
+      ...priced(csvPrice(cell(row, 'price'))),
       stock: int(cell(row, 'stock')),
       description: cell(row, 'description'),
       imageUrl: cell(row, 'imageUrl'),
@@ -461,7 +485,7 @@ function shopifyRows(body: string[][], cell: Cell, tracked: boolean): RawRow[] {
       ean: eanOf(row),
       sku,
       brand: cell(main, 'vendor'),
-      ...priced(parsePrice(priceOf(row))),
+      ...priced(csvPrice(priceOf(row))),
       stock:
         // Not counted by Shopify: the quantity there is a meaningless 0.
         tracked && !cell(row, 'variantinventorytracker', 'inventorytracker')
@@ -531,8 +555,8 @@ function wooRows(body: string[][], cell: Cell): RawRow[] {
 
 /** The sale price while the sale lasts (both days included), otherwise the regular one. */
 function wooPrice(row: string[], cell: Cell, today: string): Price {
-  const regular = parsePrice(cell(row, 'regularprice'));
-  const sale = parsePrice(cell(row, 'saleprice'));
+  const regular = csvPrice(cell(row, 'regularprice'));
+  const sale = csvPrice(cell(row, 'saleprice'));
   if (sale.price === null) return saleOr(sale, regular);
   const from = cell(row, 'datesalepricestarts')?.slice(0, 10);
   const to = cell(row, 'datesalepriceends')?.slice(0, 10);
