@@ -99,6 +99,7 @@ export const LanguageRow = memo(function LanguageRow(props: {
                   accessibilityRole="button"
                   accessibilityLabel={label}
                   accessibilityLanguage={l}
+                  {...(Platform.OS === 'web' ? { lang: l } : {})}
                   accessibilityState={{ selected }}
                   aria-pressed={selected}
                   onPress={() => void choose(l)}
