@@ -327,6 +327,14 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         setCheckout(false);
         setCorrection(null);
+        // A confirmation applies only to the version the employee reviewed.
+        if (name === 'cancel') setAskCancel(false);
+        if (name === 'move') {
+          setMoveDraft({ date: moveDate, start: null });
+          setTimes(null);
+          setTimesAttempt((n) => n + 1);
+        }
+        if (isDraftSave(name) || name === 'status') props.onChanged();
         await loadDetail(signal, true);
       } else if (
         name === 'cancel' &&
@@ -1394,8 +1402,14 @@ const styles = StyleSheet.create({
   wish: { fontSize: 16, color: colors.ink, flexShrink: 1, maxWidth: '100%' },
   pair: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   half: { flexGrow: 1, flexShrink: 1, flexBasis: 130 },
-  footerRow: { flexDirection: 'row', gap: 6 },
-  footerMain: { flex: 1, borderRadius: 24, overflow: 'hidden' },
+  footerRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignContent: 'stretch',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  footerMain: { flexGrow: 1, flexShrink: 1, borderRadius: 24, overflow: 'hidden' },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   chips: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   chip: {
