@@ -1,7 +1,10 @@
 import type { ShippingOrder } from './api';
 
 export const normalizeCode = (value: string) =>
-  value.replace(/\s/g, '').replace(/^#/, '').toUpperCase();
+  value
+    .replace(/\s/g, '')
+    .replace(/^#/, '')
+    .replace(/[a-f]/g, (digit) => digit.toUpperCase());
 
 export const isPickupCode = (value: string) => /^[A-F0-9]{8}$/.test(normalizeCode(value));
 
@@ -15,8 +18,16 @@ type Pickup = Pick<ShippingOrder, 'id' | 'status' | 'pickupAt'>;
 export function findPickup<T extends Pickup>(orders: T[], input: string) {
   if (!isPickupCode(input)) return;
   const code = normalizeCode(input);
-  const matches = orders.filter((o) => o.pickupAt && o.id.slice(0, 8).toUpperCase() === code);
-  return matches.length === 1 ? matches[0] : undefined;
+  let match: T | undefined;
+  for (const order of orders) {
+    if (!order.pickupAt) continue;
+    // An unreadable id prevents confirming that the ticket is unique.
+    if (typeof order.id !== 'string') return;
+    if (order.id.slice(0, 8).toUpperCase() !== code) continue;
+    if (match) return;
+    match = order;
+  }
+  return match;
 }
 
 export function matchPickup<T extends Pickup>(orders: T[], input: string) {
