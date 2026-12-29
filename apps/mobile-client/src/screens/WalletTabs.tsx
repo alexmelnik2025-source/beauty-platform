@@ -15,16 +15,17 @@ export function WalletTabs(props: {
   onSelect: (tab: WalletTab) => void;
 }) {
   const large = useLargeText();
+  const words = walletWords[props.locale];
   return (
     <View
       role="tablist"
       aria-orientation={large ? 'vertical' : 'horizontal'}
-      aria-label={props.label}
+      aria-label={props.label?.trim() || words.subtitle}
       style={[styles.tabs, large && { flexDirection: 'column' }]}
     >
       {(['bonuses', 'vouchers'] as const).map((tab) => {
         const selected = tab === props.selected;
-        const label = walletWords[props.locale][tab];
+        const label = words[tab];
         return (
           <Pressable
             key={tab}

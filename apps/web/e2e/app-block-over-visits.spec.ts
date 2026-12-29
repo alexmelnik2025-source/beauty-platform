@@ -184,27 +184,33 @@ test.describe('requests', () => {
     ]);
   });
 
-  test('a day off over visits warns too and is saved once', async ({ page }) => {
+  test('a whole day blocked over visits warns too and is saved once', async ({ page }) => {
     await open(page);
     const sent: Record<string, unknown>[] = [];
-    await page.route(base + '/staff/staff/time-off', (r) => {
-      if (r.request().method() === 'GET') return r.fulfill({ json: [] });
+    await page.route(base + '/time-blocks', (r) => {
+      if (r.request().method() !== 'POST') return r.fallback();
       const body = r.request().postDataJSON();
       sent.push(body);
-      return body.checkAppointments
-        ? r.fulfill(refusal(2))
-        : r.fulfill({ status: 201, json: { id: 'off' } });
+      return body.allowAppointments
+        ? r.fulfill({ status: 201, json: { id: 'day' } })
+        : r.fulfill(refusal(2));
     });
     await page.goto(url());
     await page.getByTestId('free-09:00').click({ position: { x: 10, y: 5 } });
-    await button(page, t.touch.absence).click();
+    await expect(button(page, t.touch.absence)).toHaveCount(0);
+    await button(page, b.add).click();
     await button(page, t.touch.wholeDay).click();
-    await button(page, t.schedule.save).click();
+    await button(page, b.save).click();
     await expect(page.getByText(fill(b.visitsText, { count: '2' }), { exact: true })).toBeVisible();
     await button(page, b.blockAnyway).click();
     await expect(page.getByText(t.touch.saved, { exact: true })).toBeVisible();
-    const range = { start: date + 'T00:00', end: '2027-01-05T00:00' };
-    expect(sent).toEqual([{ ...range, checkAppointments: true }, range]);
+    const day = {
+      staffId: 'staff',
+      start: date + 'T00:00:00+01:00',
+      end: '2027-01-05T00:00:00+01:00',
+      reason: '',
+    };
+    expect(sent).toEqual([day, { ...day, allowAppointments: true }]);
   });
 
   test('days off from the schedule warn too and keep the form', async ({ page }) => {

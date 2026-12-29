@@ -64,3 +64,29 @@ describe('country settings', () => {
     ).rejects.toThrow(/country_settings_no_overlap/);
   });
 });
+
+it('publishes only one of two concurrent versions for the same country and interval', async () => {
+  const at = new Date();
+  const seed = await countrySettingsAt(ctx.prisma, 'PL', at);
+  const countryCode = 'LV';
+  const publish = (version: number) =>
+    ctx.prisma.countrySettings.create({
+      data: {
+        ...seed!,
+        countryCode,
+        version,
+        currency: 'EUR',
+        timezone: 'Europe/Riga',
+        validFrom: at,
+        validTo: null,
+      },
+    });
+  try {
+    const results = await Promise.allSettled([publish(1), publish(2)]);
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const winner = results.find((r) => r.status === 'fulfilled')!;
+    expect(await countrySettingsAt(ctx.prisma, countryCode, at)).toEqual(winner.value);
+  } finally {
+    await ctx.prisma.countrySettings.deleteMany({ where: { countryCode, validFrom: at } });
+  }
+});

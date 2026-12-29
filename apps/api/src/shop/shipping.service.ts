@@ -226,8 +226,8 @@ export class ShippingService {
       // changed markets between that read and the purchase settings lookup.
       if (!matchesMarket(location, market))
         throw new AppException(409, 'MARKET_UNAVAILABLE', 'Shop market changed');
-      // Removing a recommendation from the request must not bypass the buyer's saved market.
-      if (pickupAt && 'personId' in identity) {
+      // Neither a delivery address nor a pickup point overrides the buyer's saved market.
+      if ('personId' in identity) {
         const saved = await tx.clientMarket.findUnique({
           where: { personId: identity.personId },
           select: { country: true },
@@ -435,10 +435,12 @@ export class ShippingService {
     };
   }
   async editPickup(
-    id: string,
+    orderId: string,
     edit: PickupEdit,
     actor: { personId: string; email: string } | { editToken: string },
   ) {
+    // UUID paths accept both cases. Guest tokens use the spelling returned by PostgreSQL.
+    const id = orderId.toLowerCase();
     const guest = 'editToken' in actor;
     if (guest && actor.editToken !== this.digest('guest-pickup:' + id)) throw notFound('Order');
     const scope = guest ? { personId: null } : owned(actor.personId, actor.email);
@@ -611,7 +613,7 @@ export class ShippingService {
           });
         }
       }
-      await queueOrderMail(tx, changed, location, this.url(id));
+      await queueOrderMail(tx, changed, location, this.url(changed.id));
       return view(changed, m.permissions.viewClientContacts);
     });
   }
