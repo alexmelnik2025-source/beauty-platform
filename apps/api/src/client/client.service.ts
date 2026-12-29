@@ -120,26 +120,30 @@ export class ClientService {
   ): Promise<ClientSessionIssued> {
     const stored = await this.prisma.clientLoginCode.findUnique({ where: { email: input.email } });
     const attempt = loginCodeAttempt(stored);
-    if (attempt.issuance.codeHash !== this.codeHash(input.email, input.code)) {
-      const [updated] = await this.prisma.clientLoginCode.updateManyAndReturn({
-        where: attempt.active(),
-        data: { attempts: { increment: 1 } },
-        select: { attempts: true },
-      });
-      if (!updated) {
-        throw attempt.conflict(
-          await this.prisma.clientLoginCode.findUnique({ where: attempt.issuance }),
-        );
-      }
-      throw attempt.wrong(updated.attempts);
-    }
-
+    const correct = attempt.issuance.codeHash === this.codeHash(input.email, input.code);
     const session = await this.prisma.$transaction(async (tx) => {
+      // The write can wait for another device past the expiry passed to active().
+      // Recheck after acquiring the row so either write rolls back on expiry.
+      if (!correct) {
+        const [updated] = await tx.clientLoginCode.updateManyAndReturn({
+          where: attempt.active(),
+          data: { attempts: { increment: 1 } },
+          select: { attempts: true },
+        });
+        if (!updated) {
+          throw attempt.conflict(await tx.clientLoginCode.findUnique({ where: attempt.issuance }));
+        }
+        loginCodeAttempt(stored);
+        // Commit the failed attempt before reporting the error.
+        return { error: attempt.wrong(updated.attempts) };
+      }
+
       // The code is single use, even when two requests race with it.
       const used = await tx.clientLoginCode.deleteMany({ where: attempt.active() });
       if (used.count !== 1) {
         throw attempt.conflict(await tx.clientLoginCode.findUnique({ where: attempt.issuance }));
       }
+      loginCodeAttempt(stored);
       return createClientSession(tx, {
         email: input.email,
         locale: input.locale,
@@ -147,6 +151,7 @@ export class ClientService {
         userAgent,
       });
     });
+    if ('error' in session) throw session.error;
     return {
       person: this.toPerson(session.person),
       token: session.token,
