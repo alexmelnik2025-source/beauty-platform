@@ -30,6 +30,7 @@ import {
 import { LocationAccessService } from '../organizations/location-access.service';
 import { worksWithAllVisits } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
+import { refundVisitVouchers } from '../vouchers/voucher-refund';
 import { shiftReminder } from '../reports/shift-reminders';
 import { AvailabilityService } from '../scheduling/availability.service';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
@@ -550,12 +551,14 @@ export class AppointmentsService {
           data: { bonusServiceGrosze: 0 },
         });
       }
+      const voucherRefundGrosze = await refundVisitVouchers(tx, appointment, userId);
       // The coupons were not used after all: the client gets them back.
       const couponsReturned = await this.visitCoupons.releaseForVisit(tx, appointment.id);
       await this.writer.event(tx, appointment.id, 'cancelled', 'staff', userId, {
         reason: input.reason,
         ...(correct ? { from: appointment.status, to: 'cancelled' } : {}),
         ...(couponsReturned > 0 ? { couponsReturned } : {}),
+        ...(voucherRefundGrosze > 0 ? { voucherRefundGrosze } : {}),
       });
       if (appointment.status === 'confirmed' && appointment.customer?.email) {
         await this.outbox.enqueue(tx, 'client_cancelled', {
