@@ -23,7 +23,7 @@ import { HomeIcon } from './home/HomeIcon';
 import { HomeSalonCard } from './home/HomeSalonCard';
 import { homeDistrict } from './home/homeDistrict';
 import { LocationPill } from './home/LocationPill';
-import { fallbackCity, placesFor } from './home/homePlaces';
+import { fallbackCity, hasPlaceName, placesFor } from './home/homePlaces';
 import { homePosition } from './home/homePosition';
 import { useRecentDetails } from './home/useRecentDetails';
 import { homeWords } from './homeWords';
@@ -116,8 +116,11 @@ export function HomeScreen(props: {
   const [located, setLocated] = useState(false);
   const [popup, setPopup] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const nearbyCity = nearby[0]?.city;
   const gps = located
-    ? district || (Platform.OS === 'web' && nearby[0]?.city) || t.catalog.near
+    ? district ||
+      (Platform.OS === 'web' && hasPlaceName(nearbyCity) && nearbyCity.trim()) ||
+      t.catalog.near
     : null;
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -127,7 +130,11 @@ export function HomeScreen(props: {
   const [favoriteAttempt, setFavoriteAttempt] = useState(0);
   const [favoriteFailure, setFavoriteFailure] = useState('');
   const signedIn = api.signedIn;
-  const [loadedLocale, setLoadedLocale] = useState<Locale>();
+  const request = useMemo(
+    () => ({ api, locale, t, attempt, manual }),
+    [api, locale, t, attempt, manual],
+  );
+  const [completed, setCompleted] = useState<typeof request>();
   const refreshLocation = useCallback(() => setRefresh((n) => n + 1), []);
   const suggestions = useMemo(() => {
     const local =
@@ -136,8 +143,10 @@ export function HomeScreen(props: {
   }, [located, manual, recommended]);
   const hasRecommended = suggestions.length > 0;
   useEffect(() => {
+    // Resume interrupted loads on return without refetching settled recommendations.
+    if (!visible || completed === request) return;
     const controller = new AbortController();
-    setLoadedLocale(undefined);
+    const { api, locale, t, attempt, manual } = request;
     setFailure('');
     setRecommended((old) => (old.length ? [] : old));
     setOpenCount(0);
@@ -154,18 +163,18 @@ export function HomeScreen(props: {
           const items = homeSalons(res.items);
           const list = manual ? items.filter((s) => placesFor(s).includes(manual)) : items;
           setRecommended(list.slice(0, 6));
-          setLoadedLocale(locale);
+          setCompleted(request);
         }
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
           controller.abort();
           setFailure(errorText(err, t));
-          setLoadedLocale(locale);
+          setCompleted(request);
         }
       });
     return () => controller.abort();
-  }, [api, locale, t, attempt, manual]);
+  }, [visible, request, completed]);
   useEffect(() => {
     if (!visible) return;
     const controller = new AbortController();
@@ -203,7 +212,7 @@ export function HomeScreen(props: {
   const recentDetails = useRecentDetails(
     api,
     locale,
-    loadedLocale === locale,
+    visible && completed === request,
     recent,
     recommended,
     nearby,
@@ -347,7 +356,7 @@ export function HomeScreen(props: {
             <ErrorText>{failure}</ErrorText>
             <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
           </>
-        ) : loadedLocale !== locale ? (
+        ) : completed !== request ? (
           <Text role="status" aria-live="polite">
             {t.loading}
           </Text>
