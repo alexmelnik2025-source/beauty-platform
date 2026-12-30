@@ -15,6 +15,38 @@ import { visitProductsWords } from '../visitProductsWords';
 import { bookingDoneWords } from './bookingDoneWords';
 import { SoftButton } from './SoftButton';
 
+const hasText = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+const isPrice = (value: number) => Number.isSafeInteger(value) && value >= 0;
+
+// Dropping a broken row would make a reserved product look unconfirmed.
+function completeList(list: VisitProducts) {
+  return (
+    Array.isArray(list?.reservations) &&
+    Array.isArray(list.available) &&
+    typeof list.canChange === 'boolean' &&
+    typeof list.currency === 'string' &&
+    /^[a-z]{3}$/i.test(list.currency) &&
+    list.reservations.every(
+      (r) =>
+        hasText(r?.id) &&
+        (r.productId === null || hasText(r.productId)) &&
+        hasText(r.name) &&
+        ['reserved', 'handed', 'cancelled', 'expired'].includes(r.status) &&
+        Number.isSafeInteger(r.quantity) &&
+        r.quantity > 0 &&
+        isPrice(r.unitPriceGrosze) &&
+        isPrice(r.totalGrosze),
+    ) &&
+    list.available.every(
+      (p) =>
+        hasText(p?.id) &&
+        hasText(p.name) &&
+        isPrice(p.priceGrosze) &&
+        typeof p.available === 'boolean',
+    )
+  );
+}
+
 /** Products put aside for the visit booked just now, changed in the same window as on the visit. */
 export function BookedProducts(props: {
   client: ClientApi;
@@ -44,8 +76,7 @@ export function BookedProducts(props: {
     setFailure(null);
     withNetworkTimeout(api.visitProducts(visitId))
       .then((list) => {
-        if (!Array.isArray(list?.reservations) || !Array.isArray(list.available))
-          throw new TypeError('Incomplete product list');
+        if (!completeList(list)) throw new TypeError('Incomplete product list');
         if (!live) return;
         setData(list);
         setMissing(missingProducts(chosen, list));
