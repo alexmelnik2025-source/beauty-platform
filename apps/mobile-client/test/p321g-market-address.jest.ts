@@ -78,7 +78,11 @@ const edit = (label: string, value: string) => field(label)!.onChangeText!(value
 const pl = DICTIONARIES.pl;
 const postal = addressWords.pl.postalCode;
 
-async function open(locale: keyof typeof DICTIONARIES = 'pl', data = profile) {
+async function open(
+  locale: keyof typeof DICTIONARIES = 'pl',
+  data = profile,
+  editorProfile?: MarketProfile,
+) {
   jest.spyOn(api, 'signedIn', 'get').mockReturnValue(true);
   jest.spyOn(api, 'marketProfile').mockResolvedValue(data);
   const save = jest
@@ -86,7 +90,11 @@ async function open(locale: keyof typeof DICTIONARIES = 'pl', data = profile) {
     .mockImplementation(async (selection) => ({ ...data, selection }));
   const ended = jest.fn<() => void>();
   function Market() {
-    const value = useClientMarket(api, true, ended);
+    const market = useClientMarket(api, true, ended);
+    // Incomplete profiles are rejected on read. Exercise the editor with them directly.
+    const value = editorProfile
+      ? { ...market, profile: editorProfile, selected: editorProfile.countries[0] }
+      : market;
     return createElement(
       ClientMarketContext.Provider,
       { value },
@@ -120,7 +128,7 @@ it.each(LOCALES)('shows local errors only at their labelled fields (%s)', async 
 });
 
 it('keeps the Polish postcode editable with an incomplete field order', async () => {
-  const save = await open('pl', {
+  const save = await open('pl', profile, {
     ...profile,
     countries: [{ ...profile.countries[0]!, addressFields: ['city', 'street'] }],
   });
@@ -184,7 +192,7 @@ it('preserves long unbroken city and street values and the full accessible title
 it('opens an incomplete saved address with an empty postcode', async () => {
   const address = { ...profile.selection!.address! };
   Reflect.deleteProperty(address, 'postalCode');
-  const save = await open('pl', { ...profile, selection: { country: 'PL', address } });
+  const save = await open('pl', profile, { ...profile, selection: { country: 'PL', address } });
   expect(field(postal)?.value).toBe('');
   await act(async () => submit());
   expect(field(postal)?.error).toBe(addressWords.pl.invalidPostal);
