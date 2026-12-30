@@ -7,6 +7,7 @@ import {
   type MergedMarketBasket,
   type PlacedMarketOrder,
 } from '../../api';
+import { LOCALES } from '../../i18n';
 import type { marketRequests, SavedMerge, SavedOrder } from '../../storage';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
 
@@ -46,6 +47,26 @@ function unanswered(error: unknown) {
 }
 
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
+
+// Storage checks the owner, but parsed JSON can still be incomplete.
+function hasText(value: unknown) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function validMerge({ mergeId, items }: SavedMerge) {
+  return (
+    hasText(mergeId) &&
+    Array.isArray(items) &&
+    items.length > 0 &&
+    items.every(
+      (item) =>
+        hasText(item?.marketOfferId) &&
+        Number.isInteger(item.quantity) &&
+        item.quantity >= 1 &&
+        item.quantity <= 999,
+    )
+  );
+}
 
 export function quantityOf(basket: MarketBasket | undefined, marketOfferId: string) {
   const lines = [...(basket?.parts.flatMap((p) => p.items) ?? []), ...(basket?.unavailable ?? [])];
@@ -133,19 +154,37 @@ export class SharedBasket {
     return this.jobs ? this.queue : this.run('read', () => this.read());
   }
 
+  private async fetchBasket() {
+    const basket = await withNetworkTimeout(this.options.api.marketBasket());
+    // A missing calculation is not the explicit null of an empty basket.
+    if (
+      !Array.isArray(basket?.parts) ||
+      !Array.isArray(basket.unavailable) ||
+      !Number.isInteger(basket.revision) ||
+      (basket.calculation !== null && !hasText(basket.calculation?.version))
+    )
+      throw new TypeError('Incomplete market basket');
+    return basket;
+  }
+
   private async read() {
-    const { api, personId, store, guest } = this.options;
+    const { personId, store, guest } = this.options;
     if (!this.restored) {
-      this.attempt = await store.order.get(personId);
+      const order = await store.order.get(personId);
+      if (order && hasText(order.key) && hasText(order.version) && LOCALES.includes(order.locale))
+        this.attempt = order;
       if (guest.length) {
         this.merge = { personId, mergeId: newMergeId(), items: guest };
         await store.merge.set(this.merge);
-      } else this.merge = await store.merge.get(personId);
+      } else {
+        const merge = await store.merge.get(personId);
+        if (merge && validMerge(merge)) this.merge = merge;
+      }
       this.restored = true;
     }
     try {
       if (this.merge) await this.takeOver(this.merge);
-      else this.set({ basket: await withNetworkTimeout(api.marketBasket()) });
+      else this.set({ basket: await this.fetchBasket() });
     } catch (error) {
       if (!isMissing(error)) throw error;
       this.merge = undefined;
@@ -168,7 +207,7 @@ export class SharedBasket {
       if (unanswered(error) || isMissing(error)) throw error;
       // Refused for good: the products stay on this device and are ordered per salon, as before.
       taken = false;
-      basket = await withNetworkTimeout(api.marketBasket());
+      basket = await this.fetchBasket();
     }
     if (this.closed) return;
     this.merge = undefined;
@@ -183,7 +222,8 @@ export class SharedBasket {
    */
   private async settle(quiet = false) {
     const { attempt } = this;
-    if (!attempt || this.state.basket?.calculation?.version === attempt.version) return;
+    if (this.closed || !attempt || this.state.basket?.calculation?.version === attempt.version)
+      return;
     try {
       await this.send(attempt);
     } catch (error) {
@@ -204,7 +244,7 @@ export class SharedBasket {
       this.attempt = undefined;
       await store.order.set(null);
       if (error instanceof ApiError && !error.basket)
-        this.set({ basket: await withNetworkTimeout(api.marketBasket()) });
+        this.set({ basket: await this.fetchBasket() });
       throw error;
     }
     this.attempt = undefined;
@@ -243,7 +283,7 @@ export class SharedBasket {
       } catch (error) {
         if (!isMissing(error)) throw error;
         this.set({
-          basket: await withNetworkTimeout(this.options.api.marketBasket()),
+          basket: await this.fetchBasket(),
           notice: 'GONE',
         });
         return;
