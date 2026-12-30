@@ -110,8 +110,9 @@ export function favoriteSpecialists(
 export function distinctFavoriteSalons(items: FavoriteSalon[]): FavoriteSalon[] {
   const seen = new Set<string>();
   return items.filter((salon) => {
-    if (seen.has(salon.slug)) return false;
-    seen.add(salon.slug);
+    const slug = salon.slug.trim().toLowerCase();
+    if (seen.has(slug)) return false;
+    seen.add(slug);
     return true;
   });
 }
