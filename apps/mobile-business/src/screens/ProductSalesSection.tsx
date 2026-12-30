@@ -36,6 +36,7 @@ function checkedSales(value: VisitProductSales): VisitProductSales {
         !Number.isSafeInteger(row.quantity) ||
         !Number.isSafeInteger(row.totalGrosze),
     ) ||
+    value.sales.reduce((sum, row) => sum + row.totalGrosze, 0) !== value.totalGrosze ||
     (value.usedProductIds !== undefined && !Array.isArray(value.usedProductIds))
   )
     throw new Error('Invalid visit product sales');
@@ -71,13 +72,7 @@ function readCatalogue(api: BusinessApi, salon: SalonChoice) {
   });
 }
 
-/**
- * Task 396: "Produkty" in the card of a visit that took place: «Usuń» removes a mistake. Not part
- * of the visit price, loyalty points or discounts.
- * One "+ Produkt" button opens the search sheet (a name or a barcode, typed or scanned); a tap on
- * a product there notes one piece sold.
- */
-export const ProductSalesSection = memo(function ProductSalesSection(props: {
+type ProductSalesProps = {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
@@ -92,7 +87,22 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   /** The visit shows only the total; the list with its buttons is elsewhere. */
   totalOnly?: boolean;
   onTotal?: (value: number) => void;
-}) {
+};
+
+/**
+ * Task 396: "Produkty" in the card of a visit that took place: «Usuń» removes a mistake. Not part
+ * of the visit price, loyalty points or discounts.
+ * One "+ Produkt" button opens the search sheet (a name or a barcode, typed or scanned); a tap on
+ * a product there notes one piece sold.
+ */
+export const ProductSalesSection = memo(function ProductSalesSection(props: ProductSalesProps) {
+  // A new visit must never inherit totals, open pickers or pending controls.
+  const { salon, appointmentId } = props;
+  const key = JSON.stringify([salon.orgId, salon.locationId, appointmentId]);
+  return <VisitSales key={key} {...props} />;
+});
+
+function VisitSales(props: ProductSalesProps) {
   const { api, t, salon, appointmentId, canChange } = props;
   const p = t.products;
   const words = usedProductsWords[props.locale];
@@ -505,7 +515,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
       )}
     </>
   );
-});
+}
 
 // The visit has a slot below the service. Checkout keeps the picker inline.
 function UsedProductsCard({

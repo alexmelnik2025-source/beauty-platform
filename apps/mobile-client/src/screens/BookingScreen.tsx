@@ -1766,6 +1766,31 @@ function GuestCard({
           accessibilityRole="button"
           disabled={busy}
           accessibilityLabel={label}
+          // A late catalog can move this button between pointer down and click.
+          onPointerDown={(event) => {
+            const { pointerId, isPrimary, button } = event.nativeEvent;
+            const target = event.currentTarget;
+            if (
+              Platform.OS === 'web' &&
+              typeof target !== 'number' &&
+              !busy &&
+              isPrimary &&
+              button === 0
+            )
+              target.setPointerCapture(pointerId);
+          }}
+          onPointerMove={(event) => {
+            // Let a mouse drag off the button cancel the click as usual.
+            const { pointerId, pointerType } = event.nativeEvent;
+            const target = event.currentTarget;
+            if (
+              Platform.OS === 'web' &&
+              pointerType === 'mouse' &&
+              typeof target !== 'number' &&
+              target.hasPointerCapture(pointerId)
+            )
+              target.releasePointerCapture(pointerId);
+          }}
           onPress={onEdit}
           style={styles.guestEdit}
         >

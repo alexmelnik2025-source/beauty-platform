@@ -36,6 +36,7 @@ function ChoiceButton(props: {
   compact?: boolean;
   label: string;
   selected: boolean;
+  error?: string;
   disabled: boolean;
   onPress: () => void;
 }) {
@@ -45,12 +46,16 @@ function ChoiceButton(props: {
       accessibilityLabel={props.label}
       accessibilityState={{ selected: props.selected, disabled: props.disabled }}
       aria-pressed={props.selected}
+      accessibilityHint={props.error}
+      aria-invalid={props.error ? true : undefined}
+      aria-describedby={props.error ? 'block-wholeDay-error' : undefined}
       disabled={props.disabled}
       onPress={props.onPress}
       style={[
         styles.choice,
         props.compact && styles.compact,
         props.selected && styles.selectedChoice,
+        props.error && styles.invalidRange,
       ]}
     >
       <Text
@@ -66,7 +71,7 @@ function ChoiceButton(props: {
   );
 }
 
-function fieldError(field: BlockField, message?: string) {
+function fieldError(field: BlockField | 'wholeDay', message?: string) {
   return message ? (
     <View nativeID={`block-${field}-error`}>
       <ErrorText>! {message}</ErrorText>
@@ -196,6 +201,7 @@ export function BlockScreen(props: {
   }, [first, last, from, to, props.timeZone, wholeDay, edit]);
   const targetError = currentTarget ? fields.staffId : b.targetUnavailable;
   const endError = submitted && !range ? b.badRange : fields.end;
+  const dayError = !touch && wholeDay ? (endError ?? fields.start) : undefined;
   const reasonError = !touch && submitted && !reason.trim() ? b.reasonRequired : fields.reason;
   const [busy, setBusy] = useState(false);
 
@@ -230,6 +236,11 @@ export function BlockScreen(props: {
   }
 
   function toggleWholeDay() {
+    // Whole-day dates are inclusive. Midnight belongs to the end of the preceding day.
+    if (!wholeDay && to === '00:00' && last > first) {
+      setLast(addDays(last, -1));
+      setTo('24:00');
+    }
     // A day blocked from midnight to midnight has no hours to go back to.
     if (wholeDay && from === '00:00' && to === '00:00') {
       setFrom('12:00');
@@ -775,12 +786,16 @@ export function BlockScreen(props: {
           </View>
         </>
       ) : (
-        <ChoiceButton
-          label={t.touch.wholeDay}
-          selected={wholeDay}
-          disabled={busy}
-          onPress={toggleWholeDay}
-        />
+        <>
+          <ChoiceButton
+            label={t.touch.wholeDay}
+            selected={wholeDay}
+            error={dayError}
+            disabled={busy}
+            onPress={toggleWholeDay}
+          />
+          {fieldError('wholeDay', dayError)}
+        </>
       )}
       {!touch &&
         !wholeDay &&

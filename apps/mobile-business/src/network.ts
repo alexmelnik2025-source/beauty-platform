@@ -153,6 +153,8 @@ export class BusinessNetwork {
       });
     };
     if (screenRead) screenRead.timeout = offerScreenRetry;
+    // Only the resumed request can clear its own busy notice on cancellation.
+    let busy: Notice | undefined;
     for (;;) {
       const attempt = ++this.attempt;
       try {
@@ -160,10 +162,15 @@ export class BusinessNetwork {
         if (access && resource === access.resource && !signal?.aborted) {
           access.initial ??= (value as PermissionCatalog).me;
         }
-        if (!signal?.aborted && scope === this.scope) this.recovered(attempt, resource);
+        if (signal?.aborted) {
+          if (busy && this.notice === busy) this.publish(null);
+        } else if (scope === this.scope) this.recovered(attempt, resource);
         return value;
       } catch (error) {
-        if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) throw error;
+        if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+          if (busy && this.notice === busy) this.publish(null);
+          throw error;
+        }
         if (
           error instanceof ApiError &&
           error.status === 403 &&
@@ -182,7 +189,7 @@ export class BusinessNetwork {
         if (offered) throw new OfflineError();
         this.failedAt = this.attempt;
         if (!retryable) {
-          if (!this.notice) this.publish({});
+          if (!this.notice || this.notice.retrying) this.publish({});
           throw new OfflineError();
         }
         if (screenRead) {
@@ -191,6 +198,7 @@ export class BusinessNetwork {
         }
         if (!canRetry(await this.waitForRetry(resource, signal)))
           throw signal?.reason ?? new OfflineError();
+        busy = this.notice?.retrying ? this.notice : undefined;
       } finally {
         if (screenRead?.timeout === offerScreenRetry) delete screenRead.timeout;
       }
