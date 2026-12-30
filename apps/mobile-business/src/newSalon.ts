@@ -54,8 +54,14 @@ export function withTimeZone(form: NewSalonForm, timezone: string): NewSalonForm
 export function normalizePostalCode(typed: string, pattern?: string): string | null {
   const code = typed.trim();
   if (code.length < 3 || code.length > 12) return null;
-  if (!pattern) return code;
-  const valid = new RegExp(pattern);
+  if (pattern === undefined || pattern === '') return code;
+  if (typeof pattern !== 'string') return null;
+  let valid: RegExp;
+  try {
+    valid = new RegExp(pattern);
+  } catch {
+    return null;
+  }
   if (valid.test(code)) return code;
   const dashed = code.replace(/^(\d{2})(\d{3})$/, '$1-$2');
   return valid.test(dashed) ? dashed : null;

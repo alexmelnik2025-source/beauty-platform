@@ -48,6 +48,12 @@ interface Props {
  * specialist picks one of their own free times and the client is booked, as the owner does it.
  */
 export function MyWaitlistScreen(props: Props) {
+  const { salon, staffId } = props;
+  // Never reuse client cards or a pending selection across calendars.
+  return <MyWaitlist key={JSON.stringify([salon.orgId, salon.locationId, staffId])} {...props} />;
+}
+
+function MyWaitlist(props: Props) {
   const { api, t, locale, salon, timeZone, onBack } = props;
   const s = t.mySpace;
   const [clients, setClients] = useState<WaitingClient[] | null>(null);
@@ -216,7 +222,7 @@ function TakeClient({
         if (signal.aborted) return;
         if (
           !Array.isArray(free?.slots) ||
-          !Number.isFinite(free.durationMinutes) ||
+          !Number.isInteger(free.durationMinutes) ||
           free.durationMinutes <= 0
         ) {
           setError(t.error.network);
@@ -318,8 +324,9 @@ const styles = StyleSheet.create({
   screen: { padding: 16, gap: 12 },
   start: { flexDirection: 'row' },
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  name: { flexShrink: 1, fontSize: 17, fontWeight: '700', color: colors.ink },
+  name: { flexShrink: 1, maxWidth: '100%', fontSize: 17, fontWeight: '700', color: colors.ink },
   tag: {
+    maxWidth: '100%',
     borderRadius: 10,
     overflow: 'hidden',
     paddingHorizontal: 8,
@@ -336,6 +343,7 @@ const styles = StyleSheet.create({
   take: { marginTop: 8, gap: 10 },
   times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   time: {
+    maxWidth: '100%',
     minHeight: 44,
     minWidth: 72,
     alignItems: 'center',

@@ -25,7 +25,7 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
   // undefined while reading, null when online booking is switched off.
   const [hours, setHours] = useState<PublicHours | null>();
   const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
-  const error = failure ? errorText(failure.cause, t) : '';
+  const error = failure ? errorText(failure.cause, t) || t.error.network : '';
   const summaryId = useId();
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
