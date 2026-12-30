@@ -100,7 +100,9 @@ export const ClientContactsFields = memo(function ClientContactsFields(props: {
         <View role="group" accessibilityLabel={k.language} style={styles.row}>
           {languages.map((code) => {
             const on = form.locale === code;
-            const name = (LANGUAGE_NAMES as Record<string, string>)[code] ?? code.toUpperCase();
+            const name = Object.hasOwn(LANGUAGE_NAMES, code)
+              ? LANGUAGE_NAMES[code as keyof typeof LANGUAGE_NAMES]
+              : code.toUpperCase();
             return (
               <Pressable
                 accessibilityLabel={name}

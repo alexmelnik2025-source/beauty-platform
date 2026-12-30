@@ -1,20 +1,16 @@
 import { z } from 'zod';
 import { languageSchema, specialtySchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
+import { checkPageOffset, queryInt } from '../common/query.schemas';
 
-export const publicDirectoryQuerySchema = z.strictObject({
+const directoryParams = z.strictObject({
   /**
    * Task 192: one language or several, comma-separated (`uk,ru,be`): salons where at least one of
    * them is spoken (OR).
    */
   language: z
     .string()
-    .transform((value) =>
-      value
-        .split(',')
-        .map((code) => code.trim())
-        .filter(Boolean),
-    )
+    .transform((value) => value.split(',').map((code) => code.trim()))
     .pipe(z.array(languageSchema).max(languageSchema.options.length))
     .transform((codes) => [...new Set(codes)])
     .optional(),
@@ -22,7 +18,7 @@ export const publicDirectoryQuerySchema = z.strictObject({
    * Task 180b: "Czego szukasz?" - words in the salon's name, city, street or a service it books
    * online; letters with or without Polish (and Turkish, Albanian) marks match alike.
    */
-  q: z.string().trim().max(100).optional(),
+  q: z.string().trim().min(1).max(100).optional(),
   /** Task 160: the kind of place — salons where an active specialist does this. */
   specialty: specialtySchema.optional(),
   /**
@@ -63,9 +59,11 @@ export const publicDirectoryQuerySchema = z.strictObject({
    * in the catalogue. Used instead of `near`.
    */
   nearSalon: z.string().trim().min(1).max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(50).default(12),
+  page: queryInt(1).default(1),
+  pageSize: queryInt(1, 50).default(12),
 });
+
+export const publicDirectoryQuerySchema = directoryParams.superRefine(checkPageOffset);
 
 export const publicDirectorySchema = responseSchema(
   'PublicSalonDirectory',

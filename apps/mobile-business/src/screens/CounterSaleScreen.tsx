@@ -81,7 +81,8 @@ export function CounterSaleScreen(props: {
   const [error, setError] = useState('');
   const [sold, setSold] = useState<CounterSale | null>(null);
   const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<'sale' | 'retry' | 'cancel' | null>(null);
+  const busy = pending !== null;
   // A sale without an answer stays known after leaving the screen, so it is repeated, not redone.
   const [unconfirmed, setUnconfirmed] = useFormDraft<Submission | null>(
     'counterSale.unconfirmed',
@@ -148,7 +149,7 @@ export function CounterSaleScreen(props: {
   }
 
   async function send(request: Submission) {
-    setBusy(true);
+    setPending(unconfirmed ? 'retry' : 'sale');
     setError('');
     setUnconfirmed(request);
     try {
@@ -176,13 +177,13 @@ export function CounterSaleScreen(props: {
         setStep('payment');
       } else setError(errorText(cause, t) || t.error.network);
     } finally {
-      if (alive.current) setBusy(false);
+      if (alive.current) setPending(null);
     }
   }
 
   async function cancel() {
     if (!sold) return;
-    setBusy(true);
+    setPending('cancel');
     setError('');
     try {
       if (sold.id) await withNetworkTimeout(api.cancelCounterSale(orgId, locationId, sold.id));
@@ -206,7 +207,7 @@ export function CounterSaleScreen(props: {
             : errorText(cause, t) || t.error.network,
         );
     } finally {
-      if (alive.current) setBusy(false);
+      if (alive.current) setPending(null);
     }
   }
 
@@ -222,11 +223,11 @@ export function CounterSaleScreen(props: {
   }
 
   // While the first answer is awaited the payment stays on the screen.
-  if (unconfirmed && !busy)
+  if (unconfirmed && pending !== 'sale')
     return (
       <VisitActionLayout
         contentStyle={saleStyles.screen}
-        action={<Button label={w.repeat} onPress={() => void send(unconfirmed)} />}
+        action={<Button label={w.repeat} busy={busy} onPress={() => send(unconfirmed)} />}
       >
         <BackLink label={w.back} onPress={back} />
         <Heading>{w.unconfirmedTitle}</Heading>
@@ -236,6 +237,7 @@ export function CounterSaleScreen(props: {
         <Button
           kind="link"
           label={w.discard}
+          disabled={busy}
           onPress={() => {
             setUnconfirmed(null);
             startAgain();

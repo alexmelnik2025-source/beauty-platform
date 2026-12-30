@@ -2,6 +2,8 @@ import { expect, jest, test } from '@jest/globals';
 import type { PublicSalonDirectory } from '../src/api';
 import { readCatalogPage } from '../src/screens/CatalogScreen';
 
+jest.mock('../src/screens/home/icons/location-arrow.png', () => 1);
+
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 jest.mock('../src/storage', () => ({}));
 

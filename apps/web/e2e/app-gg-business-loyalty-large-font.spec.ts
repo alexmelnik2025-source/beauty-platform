@@ -102,7 +102,13 @@ test('loyalty settings and sheets at 200%', async ({ page }) => {
 test('voucher sale at 200%', async ({ page }) => {
   const v = pl.vouchers;
   await page.route('**' + auditBase + '/gift-vouchers', (r) =>
-    r.fulfill({ json: { vouchers: [], activeBalanceGrosze: 0, expiringSoon: { count: 0 } } }),
+    r.fulfill({
+      json: {
+        vouchers: [],
+        activeBalanceGrosze: 0,
+        expiringSoon: { until: '2027-01-20', count: 0, balanceGrosze: 0 },
+      },
+    }),
   );
   await open(page, v.open, v.title);
   await button(page, v.newTitle).click();

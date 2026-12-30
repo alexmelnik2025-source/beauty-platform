@@ -57,6 +57,12 @@ export async function saveStaffOrder(
   }
 }
 
+function checkedOrder(rows: StaffList) {
+  if (!rows.every((row) => Number.isFinite(row.sortOrder)))
+    throw new Error('Incomplete staff order');
+  return teamForProfiles(rows);
+}
+
 async function persistOrder(
   team: StaffList,
   next: StaffList,
@@ -72,11 +78,11 @@ async function persistOrder(
     if (saved.length !== ids.length || !ids.every((id) => returned.has(id))) {
       throw new Error('Incomplete staff order');
     }
-    show(teamForProfiles(saved));
+    show(checkedOrder(saved));
   } catch (error) {
     if (read && !(error instanceof ApiError)) {
       const current = await read()
-        .then(teamForProfiles)
+        .then(checkedOrder)
         .catch(() => null);
       if (
         current &&

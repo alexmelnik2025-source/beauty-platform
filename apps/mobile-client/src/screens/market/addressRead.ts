@@ -17,7 +17,12 @@ export function readAddress(
   if (!read) {
     const controller = new AbortController();
     const line = withNetworkTimeout(api.salon(slug, { locale, signal: controller.signal }))
-      .then((s) => [s.addressLine, s.city].filter(Boolean).join(', '))
+      .then((s) =>
+        [s.addressLine, s.city]
+          .map((part) => (typeof part === 'string' ? part.trim() : ''))
+          .filter(Boolean)
+          .join(', '),
+      )
       .finally(() => {
         if (reads.get(key)?.controller === controller) reads.delete(key);
         controller.abort();

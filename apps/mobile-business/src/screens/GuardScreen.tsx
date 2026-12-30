@@ -35,6 +35,36 @@ type ReleaseError = { message: string; note: boolean };
 const settingsCache = new SalonReadCache<CancellationGuard>();
 const clientsCache = new SalonReadCache<GuardedClients>();
 
+// Reject incomplete responses before caching them so retry fetches fresh data.
+function checkedSettings(value: CancellationGuard) {
+  if (
+    typeof value?.enabled !== 'boolean' ||
+    !GUARD_ACTIONS.includes(value.action) ||
+    !Number.isInteger(value.version) ||
+    !Number.isInteger(value.windowHours) ||
+    ![value.maxChanges, value.maxNoShows, value.lateCancelMinutes].every(
+      (limit) => limit === null || Number.isInteger(limit),
+    )
+  )
+    throw new ApiError(502, 'Incomplete guard settings');
+  return value;
+}
+
+function checkedClients(value: GuardedClients) {
+  if (
+    !Array.isArray(value?.items) ||
+    !value.items.every(
+      (client) =>
+        typeof client?.customerId === 'string' &&
+        client.customerId.trim() &&
+        typeof client.name === 'string' &&
+        Array.isArray(client.reasons),
+    )
+  )
+    throw new ApiError(502, 'Incomplete guarded clients');
+  return value;
+}
+
 /**
  * Task 207: "Ochrona przed odwołaniami" — the owner or a manager sees the salon's rules,
  * switches the protection on or off (switching off asks first) and lifts a marked client's
@@ -96,7 +126,8 @@ export function GuardScreen(props: {
             if (part === 'settings') {
               const value = await settingsCache.read(
                 salon,
-                () => api.guardSettings(salon.orgId, salon.locationId, signal),
+                () =>
+                  api.guardSettings(salon.orgId, salon.locationId, signal).then(checkedSettings),
                 '',
                 signal,
               );
@@ -104,7 +135,8 @@ export function GuardScreen(props: {
             } else {
               const value = await clientsCache.read(
                 salon,
-                () => api.guardedClients(salon.orgId, salon.locationId, signal),
+                () =>
+                  api.guardedClients(salon.orgId, salon.locationId, signal).then(checkedClients),
                 '',
                 signal,
               );
@@ -222,7 +254,7 @@ export function GuardScreen(props: {
 
   async function saveSettings(next: CancellationGuard, signal: AbortSignal) {
     const saved = await withNetworkTimeout(
-      api.saveGuardSettings(salon.orgId, salon.locationId, next),
+      api.saveGuardSettings(salon.orgId, salon.locationId, next).then(checkedSettings),
       signal,
     );
     settingsCache.set(salon, saved);
@@ -290,7 +322,7 @@ export function GuardScreen(props: {
         const beforeRetry = uncertain.current.get(customerId);
         if (client?.rule === 'salon' || beforeRetry !== undefined) {
           const list = await withNetworkTimeout(
-            api.guardedClients(salon.orgId, salon.locationId, signal),
+            api.guardedClients(salon.orgId, salon.locationId, signal).then(checkedClients),
             signal,
           );
           released = alreadyReleased(

@@ -76,6 +76,7 @@ test('staff editing the code discards the previous check, even if its response a
     code: 'ABCD1234',
     amountGrosze: 10000,
     balanceGrosze: 5000,
+    soldDate: '2026-12-01',
     validUntil: null,
     recipient: null,
     status: 'active',

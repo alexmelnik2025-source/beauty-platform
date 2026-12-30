@@ -51,7 +51,9 @@ export const catalogLanguagesStore = {
           ? (globalThis.localStorage?.getItem(LANGUAGES_KEY) ?? null)
           : await SecureStore.getItemAsync(LANGUAGES_KEY);
       const saved: unknown = JSON.parse(raw ?? '[]');
-      return Array.isArray(saved) ? saved.filter((x): x is string => typeof x === 'string') : [];
+      return Array.isArray(saved)
+        ? saved.filter((x): x is string => typeof x === 'string' && x.trim() !== '')
+        : [];
     } catch {
       return [];
     }

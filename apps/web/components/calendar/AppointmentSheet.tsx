@@ -1,6 +1,6 @@
 'use client';
 
-import { DRINK_ICON, hasWishes, MOOD_ICON } from '@/components/wishes/wishes';
+import { DRINK_ICON, hasWishes, MOOD_ICON, visitDrinkLabel } from '@/components/wishes/wishes';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { calendarErrorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
@@ -575,7 +575,7 @@ export function AppointmentSheet({
                     ) : (
                       '☕'
                     )}{' '}
-                    {a.wishes.drinkName}
+                    {visitDrinkLabel(a.wishes, t.wishes.drink)}
                   </span>
                 ) : a.wishes.drink ? (
                   <span title={t.wishes.drink[a.wishes.drink]}>

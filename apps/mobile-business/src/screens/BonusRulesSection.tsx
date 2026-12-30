@@ -7,7 +7,7 @@ import { useFormDraft } from '../formDrafts';
 import { loyaltySections, useLoyaltyLoad } from './useLoyaltyLoad';
 import { useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { ApiError, type BusinessApi, type Locale } from '../api';
+import { ApiError, type BusinessApi, type Locale, type LoyaltyBonusRules } from '../api';
 import {
   bonusGives,
   bonusRows,
@@ -20,8 +20,29 @@ import {
 import { errorText } from '../errors';
 import { daysText, shortWeekday } from '../happyHours';
 import { fill, type Dictionary } from '../i18n';
-import { Button, Card, colors, Pressable } from '../ui';
+import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+
+// Missing restrictions must never become "everyone" or "every day" on replacement.
+function hasBonusRules(data: LoyaltyBonusRules) {
+  return (
+    Array.isArray(data?.rules) &&
+    data.rules.every(
+      (rule) =>
+        typeof rule?.id === 'string' &&
+        typeof rule.name === 'string' &&
+        Array.isArray(rule.staff) &&
+        rule.staff.every(
+          (person) => typeof person?.id === 'string' && typeof person.displayName === 'string',
+        ) &&
+        Array.isArray(rule.weekdays) &&
+        rule.weekdays.every(Number.isInteger) &&
+        Number.isInteger(rule.multiplier) &&
+        Number.isInteger(rule.extraPoints) &&
+        (rule.withinDays === null || Number.isInteger(rule.withinDays)),
+    )
+  );
+}
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
 
@@ -90,6 +111,23 @@ export function BonusRulesSection(props: {
   const { fontScale } = useWindowDimensions();
   const [largeCaption, setLargeCaption] = useState(false);
 
+  if (data && !hasBonusRules(data))
+    return (
+      <Card>
+        <Text style={layout.bold}>{w.promos}</Text>
+        {notice ?? (
+          <>
+            <ErrorText>{t.error.generic}</ErrorText>
+            <Button
+              kind="secondary"
+              label={t.day.refresh}
+              a11yLabel={t.day.refresh + ' · ' + w.promos}
+              onPress={refresh}
+            />
+          </>
+        )}
+      </Card>
+    );
   if (data && !props.open)
     return (
       <Setting
@@ -130,7 +168,11 @@ export function BonusRulesSection(props: {
     pending.current = true;
     setBusy(true);
     try {
-      if (!(await commit(api.saveLoyaltyBonusRules(salon.orgId, checked.save)))) return;
+      const request = api.saveLoyaltyBonusRules(salon.orgId, checked.save).then((saved) => {
+        if (!hasBonusRules(saved)) throw new ApiError(502, 'Incomplete loyalty bonus rules');
+        return saved;
+      });
+      if (!(await commit(request))) return;
       clearSubmitted();
       setChooseStaff(false);
       setNote({ text: l.bonusSaved, bad: false });

@@ -47,21 +47,23 @@ const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as co
 
 /** Reuse the currency formatter for every amount in a report. */
 export function reportMoney(currency: string, locale: keyof typeof INTL_LOCALE) {
+  if (typeof currency !== 'string' || !/^[A-Za-z]{3}$/.test(currency)) return () => '—';
   const formatter = new Intl.NumberFormat(moneyLocale(currency, INTL_LOCALE[locale]), {
     style: 'currency',
     currency,
+    // Salon amounts are in hundredths even for currencies Intl rounds to whole units.
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   });
   return (grosze: number) => {
+    if (!Number.isFinite(grosze)) return '—';
     // At very large totals even an integer number of grosze can lose a cent when divided by 100.
     if (Number.isSafeInteger(grosze) && Math.abs(grosze) >= 2 ** 52) {
       const cents = grosze % 100;
       const whole = (grosze - cents) / 100;
       if (!cents) return formatter.format(whole);
-      const digits = formatter.resolvedOptions().maximumFractionDigits;
-      if (!digits)
-        return formatter.format(whole + Math.sign(cents) * Math.round(Math.abs(cents) / 100));
       // The supported locales use Latin digits. Replace only the trailing fractional zeros.
-      const fraction = String(Math.abs(cents)).padStart(2, '0').padEnd(digits, '0');
+      const fraction = String(Math.abs(cents)).padStart(2, '0');
       return formatter.format(whole).replace(/0+(?=\D*$)/, fraction);
     }
     return formatter.format(grosze / 100);
