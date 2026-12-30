@@ -10,18 +10,35 @@ import { Button, Card, colors } from '../ui';
 import { wrapText } from './profile/text';
 import { shareTools } from './shareTools';
 
+type ReferralCardProps = {
+  card: ClientLoyaltyCard;
+  locale: Locale;
+};
+
 /**
  * "Poleć znajomego" inside a salon's card in "My bonuses" (owner 26.12.2026,
  * docs/mockups/2026-12-26-kod-drug.png): the two numbers, my code, "Share" and "Copy", and who
  * came with the code. Nothing is drawn when the salon has it switched off.
  */
-export const ReferralCard = memo(function ReferralCard({
-  card,
-  locale,
-}: {
-  card: ClientLoyaltyCard;
-  locale: Locale;
-}) {
+export const ReferralCard = memo(function ReferralCard({ card, locale }: ReferralCardProps) {
+  const name = card.organization?.name;
+  if (!card.referral || typeof name !== 'string' || !name.trim()) return null;
+
+  // Keep pending actions and their feedback tied to the original invitation.
+  const rawCode = typeof card.referral.code === 'string' ? card.referral.code.trim() : '';
+  // Match referralShare so a salon-only message is never reported as containing a code.
+  const code = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/i.test(rawCode) ? rawCode.toUpperCase() : '';
+  return (
+    <ReferralContent
+      key={JSON.stringify([card.organization.id, code])}
+      card={card}
+      locale={locale}
+      code={code}
+    />
+  );
+});
+
+function ReferralContent({ card, locale, code }: ReferralCardProps & { code: string }) {
   const [info, setInfo] = useState<'copied' | 'textCopied' | 'failed' | null>(null);
   const busy = useRef(false);
   const referral = card.referral;
@@ -29,7 +46,6 @@ export const ReferralCard = memo(function ReferralCard({
   const w = referralWords[locale];
   const salon = card.organization.name;
 
-  const code = typeof referral.code === 'string' ? referral.code.trim() : '';
   const slug = typeof card.bookingSlug === 'string' ? card.bookingSlug.trim() : '';
   const friends = Array.isArray(referral.friends)
     ? referral.friends.filter(
@@ -135,7 +151,7 @@ export const ReferralCard = memo(function ReferralCard({
       )}
     </View>
   );
-});
+}
 
 const styles = StyleSheet.create({
   cards: { gap: 12, marginTop: 12 },
