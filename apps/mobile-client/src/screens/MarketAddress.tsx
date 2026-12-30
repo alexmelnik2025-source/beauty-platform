@@ -11,7 +11,14 @@ import { Button, Chip, colors, ErrorText, FieldInput, Pressable } from '../ui';
 type Props = { t: Dictionary; locale: Locale };
 type Address = NonNullable<MarketChoice['address']>;
 type Field = keyof Address;
-const empty: Address = { street: '', postalCode: '', city: '', phone: '' };
+function addressDraft(address?: Address | null): Address {
+  return {
+    street: address?.street ?? '',
+    postalCode: address?.postalCode ?? '',
+    city: address?.city ?? '',
+    phone: address?.phone ?? '',
+  };
+}
 
 function countryName(c: MarketCountry, locale: Locale) {
   try {
@@ -83,7 +90,7 @@ function Editor({
   const saved = profile?.selection;
   const [country, choose] = useState(saved?.country);
   const [withAddress, changeMode] = useState(!!saved?.address);
-  const [draft, setDraft] = useState(saved?.address ?? empty);
+  const [draft, setDraft] = useState(() => addressDraft(saved?.address));
   const [invalid, setInvalid] = useState<Field[]>([]);
   const [failure, setFailure] = useState<unknown>();
   const words = addressWords[locale];
@@ -92,7 +99,16 @@ function Editor({
     [profile?.countries, locale],
   );
   const settings = profile?.countries.find((c) => c.country === country);
-  const fields: Field[] = settings ? [...settings.addressFields, 'phone'] : [];
+  // The server specifies the display order, but all four fields are required.
+  const fields = [
+    ...new Set<Field>([
+      ...(settings?.addressFields ?? []),
+      'street',
+      'postalCode',
+      'city',
+      'phone',
+    ]),
+  ];
   const labels = {
     street: t.shipping.street,
     city: t.shipping.city,
@@ -156,7 +172,7 @@ function Editor({
               onPress={() => {
                 if (c.country !== country) {
                   choose(c.country);
-                  setDraft(c.country === saved?.country && saved.address ? saved.address : empty);
+                  setDraft(addressDraft(c.country === saved?.country ? saved.address : null));
                   setInvalid([]);
                   setFailure(undefined);
                 }
@@ -212,8 +228,8 @@ function Editor({
                       : undefined
                   }
                   onChangeText={(value) => {
-                    setDraft({ ...draft, [field]: value });
-                    setInvalid(invalid.filter((f) => f !== field));
+                    setDraft((current) => ({ ...current, [field]: value }));
+                    setInvalid((current) => current.filter((f) => f !== field));
                     setFailure(undefined);
                   }}
                 />

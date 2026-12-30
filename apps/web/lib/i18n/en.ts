@@ -282,6 +282,7 @@ export const en: Dict = {
     loginLead: 'Calendar, clients and online booking in one place.',
     email: 'Email',
     password: 'Password',
+    passwordTooLong: 'At most 128 characters',
     signIn: 'Sign in',
     noAccount: 'No account yet?',
     createAccount: 'Create an account',

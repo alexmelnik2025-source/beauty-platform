@@ -1,6 +1,6 @@
 import type { Locale } from '../api';
 import { staffLanguageCodes } from '../staffLanguageCodes';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { errorText } from '../errors';
@@ -15,21 +15,24 @@ import {
 import type { Specialist } from '../team';
 import { Button, colors, Pressable } from '../ui';
 
-export function StaffLanguagesField({
-  locale,
-  staff,
-  onSave,
-  t,
-}: {
+type StaffLanguagesProps = {
   locale: Locale;
   staff: Specialist;
   onSave?: (languages: SpokenLanguage[]) => Promise<void>;
   t: Dictionary;
-}) {
-  const saved = staff.languages ?? [];
+};
+
+export function StaffLanguagesField(props: StaffLanguagesProps) {
+  return <LanguageEditor key={props.staff.id} {...props} />;
+}
+
+function LanguageEditor({ locale, staff, onSave, t }: StaffLanguagesProps) {
+  const saved = selectedLanguages(Array.isArray(staff.languages) ? staff.languages : [], {});
   const [open, setOpen] = useState(false);
   const [edits, setEdits] = useState<LanguageEdits>({});
-  const [error, setError] = useState('');
+  const errorId = useId();
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const error = failure && (errorText(failure.cause, t) || t.offline.title);
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
   const chosen = selectedLanguages(saved, edits);
@@ -38,13 +41,13 @@ export function StaffLanguagesField({
     if (!onSave || writing.current || !languagesChanged(saved, chosen)) return;
     writing.current = true;
     setBusy(true);
-    setError('');
+    setFailure(null);
     try {
       await onSave(chosen);
       setEdits({});
       setOpen(false);
     } catch (e) {
-      setError(errorText(e, t) || t.offline.title);
+      setFailure({ cause: e });
     } finally {
       writing.current = false;
       setBusy(false);
@@ -68,7 +71,9 @@ export function StaffLanguagesField({
         accessibilityState={{ expanded: open, disabled: busy }}
         disabled={busy}
         style={styles.toggle}
-        onPress={() => setOpen(!open)}
+        onPress={() => {
+          if (!writing.current) setOpen(!open);
+        }}
       >
         <Text style={{ flexGrow: 1, flexShrink: 1, color: colors.ink, fontSize: 16 }}>
           {t.team.languages}
@@ -81,6 +86,8 @@ export function StaffLanguagesField({
       {open && (
         <View
           role="group"
+          aria-invalid={!!error}
+          aria-describedby={error ? errorId : undefined}
           accessibilityLabel={t.team.languages}
           style={[styles.field, !!error && styles.invalid]}
         >
@@ -91,12 +98,14 @@ export function StaffLanguagesField({
                 key={code}
                 accessibilityRole="checkbox"
                 accessibilityLabel={name}
+                accessibilityHint={error || undefined}
                 aria-checked={checked}
                 accessibilityState={{ checked, disabled: busy }}
                 disabled={busy}
                 style={[styles.option, checked && styles.selected]}
                 onPress={() => {
-                  setError('');
+                  if (writing.current) return;
+                  setFailure(null);
                   setEdits((current) => toggleLanguageEdit(saved, current, code));
                 }}
               >
@@ -106,7 +115,12 @@ export function StaffLanguagesField({
             );
           })}
           {!!error && (
-            <Text role="alert" style={{ color: colors.danger }}>
+            <Text
+              nativeID={errorId}
+              role="alert"
+              accessibilityLiveRegion="assertive"
+              style={{ color: colors.danger }}
+            >
               ! {error}
             </Text>
           )}

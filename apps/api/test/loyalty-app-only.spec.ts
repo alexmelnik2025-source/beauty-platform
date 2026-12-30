@@ -495,6 +495,112 @@ describe('CO1 – visit completion, payment and reserved bonuses', () => {
       expect(await visit()).toMatchObject({ discountGrosze: 4000, reservedBonusGrosze: 1200 });
     }
   });
+
+  it('F019: reconciles a promo, reserved bonuses, a gift voucher and the card remainder across roles', async () => {
+    const { id, auth, read, visit } = await setup();
+    await ctx
+      .http()
+      .post(base + '/promo-codes')
+      .set(owner.auth)
+      .send({ code: 'WINTER', percent: 50, amountGrosze: null, serviceIds: [], validUntil: null })
+      .expect(201);
+    const clientPath = '/v1/client/appointments/' + id;
+    const details = async () => (await ctx.http().get(clientPath).set(auth).expect(200)).body;
+    await ctx
+      .http()
+      .put(clientPath + '/promo-code')
+      .set(auth)
+      .send({ code: 'winter' })
+      .expect(200);
+    // 80 zł less 50% leaves 40 zł. The 30% bonus cap drops from 24 to 12 zł.
+    const promoCode = { code: 'WINTER', discountGrosze: 4000 };
+    expect(await details()).toMatchObject({
+      promoCode,
+      discountGrosze: 4000,
+      reservedBonusGrosze: 1200,
+    });
+
+    const a = await past(id);
+    await ctx.prisma.location.update({
+      where: { id: a.locationId },
+      data: { settlementMode: 'required', countCash: true },
+    });
+    const staff = await signUp(ctx, 'kasia@example.com');
+    await ctx.prisma.membership.create({
+      data: {
+        organizationId: orgId,
+        userId: staff.userId,
+        role: 'staff',
+        locations: { create: [{ locationId: a.locationId }] },
+      },
+    });
+    await ctx.prisma.staffMember.update({ where: { id: staffId }, data: { userId: staff.userId } });
+    const path = base + '/appointments/' + id;
+    const done = await ctx
+      .http()
+      .post(path + '/status')
+      .set(staff.auth)
+      .send({ version: a.version, status: 'completed' })
+      .expect(200);
+    expect(done.body).toMatchObject({ discountGrosze: 4000, paidBonusGrosze: 1200 });
+    const voucher = await ctx.prisma.giftVoucher.create({
+      data: { locationId: a.locationId, code: 'ABCD2345', amountGrosze: 2000, balanceGrosze: 2000 },
+    });
+    const checkout = {
+      method: 'voucher',
+      voucherCode: voucher.code,
+      voucherGrosze: 2000,
+      restMethod: 'card',
+      totalGrosze: 2800,
+      tipGrosze: 0,
+    };
+    const pay = (url: string, headers: SignedInUser['auth']) =>
+      ctx
+        .http()
+        .post(url + '/payment')
+        .set(headers)
+        .send({ version: done.body.version, paid: true, checkout });
+    const other = await createOrgWithLocation(ctx, owner, 'Other salon');
+    await pay(
+      `/v1/organizations/${other.orgId}/locations/${other.locationId}/appointments/${id}`,
+      owner.auth,
+    ).expect(404);
+    expect((await visit()).paidAt).toBeNull();
+    const balance = async () =>
+      (await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id: voucher.id } })).balanceGrosze;
+    expect(await balance()).toBe(2000);
+    await pay(path, staff.auth).expect(200);
+    await pay(path, staff.auth).expect(409);
+    expect(await balance()).toBe(0);
+    // The salon awards 5% of the 28 zł paid after the discount and bonuses.
+    expect(await read()).toMatchObject({ reservedGrosze: 0, balance: 1940 });
+    expect(await details()).toMatchObject({
+      promoCode,
+      discountGrosze: 4000,
+      reservedBonusGrosze: 0,
+      paidBonusGrosze: 1200,
+      payment: {
+        bonusGrosze: 1200,
+        earnedBonusGrosze: 140,
+        vouchers: [{ id: voucher.id, amountGrosze: 2000, balanceGrosze: 0 }],
+      },
+    });
+    for (const user of [staff, owner]) {
+      const report = await ctx
+        .http()
+        .get(base + '/reports/settlement')
+        .set(user.auth)
+        .query({ date: localToday(a.startAt.getTime(), TZ) })
+        .expect(200);
+      expect(report.body.staff).toMatchObject([
+        {
+          cardGrosze: 800,
+          visits: [{ method: 'card', bonusGrosze: 1200, voucherGrosze: 2000, dueGrosze: 800 }],
+        },
+      ]);
+    }
+  });
+
   it('moves a visit with a code and reserved bonuses into better happy hours and reprices them', async () => {
     const { id, read, auth, visit } = await setup();
     await ctx

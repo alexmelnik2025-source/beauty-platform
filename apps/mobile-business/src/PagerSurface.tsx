@@ -24,6 +24,7 @@ export function PagerSurface(props: PagerProps) {
   );
   const visited = useRef(new Set([index]));
   const preview = useRef<number | null>(null);
+  const fullWidth = useRef(false);
   function show(i: number) {
     const page = pages[i];
     if (!page || !track.current) return;
@@ -37,15 +38,17 @@ export function PagerSurface(props: PagerProps) {
       else page.remove();
     });
   }
-  function translate(dx: number, animate: boolean) {
+  function translate(dx: number, animate: boolean, atFullWidth = false) {
     const element = track.current;
     if (!element) return;
+    fullWidth.current = atFullWidth;
     const next = dx ? index - Math.sign(dx) : null;
     if (next !== preview.current) {
       preview.current = next;
       if (next !== null) show(next);
-      else if (!animate) hideOthers();
     }
+    // A resize can interrupt an animated return after the preview was cleared.
+    if (!dx && !animate) hideOthers();
     element.style.transition = animate ? 'transform 180ms ease-out' : 'none';
     element.style.transform = `translate3d(calc(${-index * 100}% + ${dx}px), 0, 0)`;
   }
@@ -57,9 +60,9 @@ export function PagerSurface(props: PagerProps) {
       page.inert = i !== index;
     });
     // A tab press can interrupt a swipe and skip unmounted pages.
-    const animate = preview.current === index && !reduced;
+    // A full-width drag is already at its destination, so no transition will end.
+    const animate = preview.current === index && !reduced && !fullWidth.current;
     translate(0, animate);
-    if (!animate) hideOthers();
   }, [index, reduced, props.enabled]);
   useEffect(() => {
     const style = document.documentElement.style;

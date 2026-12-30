@@ -72,8 +72,9 @@ export function dialForTimeZone(timeZone: string): string {
 export function normalizePhone(value: string, dial = '48'): string {
   // UK contacts often show the domestic trunk prefix as optional after +44.
   const compact = value
-    .replace(/^\s*((?:\+|00)44)\s*\(0\)/, '$1')
-    .replace(/[\s()\u2010\u2011-]/g, '');
+    .replace(/[\s\u2010\u2011-]/g, '')
+    .replace(/^((?:\+|00)44)\(0\)/, '$1')
+    .replace(/[()]/g, '');
   // An international calling code cannot start with zero.
   if (/^(?:\+|00)0/.test(compact)) return '';
   if (compact.startsWith('+')) return compact;

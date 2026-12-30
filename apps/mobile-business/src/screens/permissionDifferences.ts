@@ -1,13 +1,19 @@
 import type { MemberList, PermissionCatalog, StaffCategoryList } from '../api';
-import { effective } from '../rights';
 
 export function permissionDifferences(
   catalog: PermissionCatalog['permissions'],
   category: StaffCategoryList[number] | null,
   overrides: MemberList[number]['overrides'],
 ) {
-  const inherited: Record<string, boolean> = effective(catalog, category, {});
-  return Object.entries(overrides).filter(
-    ([key, value]) => typeof value === 'boolean' && value !== (inherited[key] ?? false),
+  const inherited = new Map<string, boolean>();
+  for (const permission of catalog) {
+    if (typeof permission?.default === 'boolean') inherited.set(permission.key, permission.default);
+  }
+  // The category can include permissions missing from a partial catalog.
+  for (const [key, value] of Object.entries(category?.permissions ?? {})) {
+    if (typeof value === 'boolean') inherited.set(key, value);
+  }
+  return Object.entries(overrides ?? {}).filter(
+    ([key, value]) => typeof value === 'boolean' && value !== (inherited.get(key) ?? false),
   );
 }

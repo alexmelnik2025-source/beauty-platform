@@ -127,7 +127,7 @@ export function rulesToSave(
   const kept = current
     .filter((r) => r.id !== change.remove)
     .map((r) => ({
-      weekdays: r.weekdays,
+      weekdays: promotionWeekdays(r),
       start: r.start,
       end: r.end,
       discountPercent: r.discountPercent,
@@ -140,13 +140,20 @@ export function rulesToSave(
   return change.add ? [...kept, change.add] : kept;
 }
 
+// Only Last Minute can omit its schedule. Some responses echo [] for all days,
+// but the replace-list endpoint requires at least one weekday when supplied.
+function promotionWeekdays(rule: HappyHourRule) {
+  return rule.kind === 'lastMinute' && !rule.weekdays?.length ? [...WEEKDAYS] : rule.weekdays;
+}
+
 function promotionKey(rule: HappyHourRule) {
+  const lastMinute = rule.kind === 'lastMinute';
   return JSON.stringify([
     rule.kind ?? 'hours',
     rule.lastMinuteHours ?? null,
-    [...(rule.weekdays ?? WEEKDAYS)].sort(),
-    rule.start ?? '00:00',
-    rule.end ?? '24:00',
+    [...(promotionWeekdays(rule) ?? [])].sort(),
+    rule.start ?? (lastMinute ? '00:00' : null),
+    rule.end ?? (lastMinute ? '24:00' : null),
     rule.discountPercent,
     [...rule.staffIds].sort(),
     [...rule.serviceIds].sort(),
