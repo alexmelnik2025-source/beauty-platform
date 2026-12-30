@@ -14,8 +14,11 @@ import { fill, type Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
 
 export function supplierOptions(suppliers: string[], all: string, query: string) {
+  const names = Array.isArray(suppliers)
+    ? suppliers.filter((name) => typeof name === 'string' && name.trim())
+    : [];
   return matching(
-    ['', ...new Set(suppliers.filter((name) => name?.trim()))].map((value) => ({
+    ['', ...new Set(names)].map((value) => ({
       value,
       label: value || all,
     })),

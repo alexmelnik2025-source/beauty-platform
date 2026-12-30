@@ -51,7 +51,7 @@ export function sellerSubmission(
     !accepted ||
     !sellerType ||
     !seller ||
-    seller.status === 'blocked' ||
+    !['draft', 'pending', 'needs_data', 'verified', 'rejected'].includes(seller.status) ||
     !Number.isSafeInteger(seller.version) ||
     seller.version < 1 ||
     typeof data.agreementVersion !== 'string' ||
