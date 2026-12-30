@@ -161,6 +161,10 @@ const ReviewRows = memo(function ReviewRows({
   ));
 });
 
+function isReviewCount(value: number) {
+  return Number.isInteger(value) && value >= 0;
+}
+
 // Reject incomplete responses before updating the cache or scheduling React state updates.
 function checkedPage(page: PublicReviews): PublicReviews {
   if (page?.enabled === false) {
@@ -176,15 +180,17 @@ function checkedPage(page: PublicReviews): PublicReviews {
   }
   if (
     typeof page?.enabled !== 'boolean' ||
-    !Number.isInteger(page.count) ||
+    !isReviewCount(page.count) ||
     !(page.average === null || Number.isFinite(page.average)) ||
     !Array.isArray(page.stars) ||
+    !page.stars.every(isReviewCount) ||
     !Array.isArray(page.staff) ||
     !page.staff.every(
       (s) =>
-        s?.staffId &&
+        typeof s?.staffId === 'string' &&
+        s.staffId.trim() &&
         typeof s.displayName === 'string' &&
-        Number.isInteger(s.count) &&
+        isReviewCount(s.count) &&
         (s.average === null || Number.isFinite(s.average)),
     ) ||
     !Array.isArray(page.items) ||
