@@ -246,12 +246,13 @@ export class AppointmentsService {
     const firsts = await this.firstCompleted([appointment]);
     const coupons = await this.visitCoupons.usedOn(this.prisma, [appointment]);
     const rights = await this.visitRights(m, userId, locationId);
+    const prices = showsPrices(m, appointment, rights);
     return {
       ...this.toResponse(appointment, m, firsts, coupons, rights),
       ...(appointment.autoCompletedAt
         ? { autoCompletedAt: appointment.autoCompletedAt.toISOString() }
         : {}),
-      ...(appointment.status === 'completed' && showsPrices(m, appointment, rights)
+      ...(appointment.status === 'completed' && prices
         ? {
             paidBonusGrosze: appointment.bonusServiceGrosze + appointment.bonusProductGrosze,
             ...(appointment.tipMethod
@@ -286,11 +287,11 @@ export class AppointmentsService {
         appointment.status === 'completed' &&
         !appointment.paidAt &&
         !appointment.bonusServiceGrosze &&
-        showsPrices(m, appointment, rights)
+        prices
           ? await this.ledger.availableForVisit(this.prisma, appointment)
           : 0,
       history: (rights.full(appointment.staffId) ? events : []).map((e) => ({
-        ...toHistory(e),
+        ...toHistory(e, prices),
         ...(e.actorUserId && authors.has(e.actorUserId)
           ? { actorName: authors.get(e.actorUserId) }
           : {}),
@@ -1497,13 +1498,13 @@ export class AppointmentsService {
       holdExpiresAt: a.holdExpiresAt?.toISOString() ?? null,
       clientConfirmedAt: a.clientConfirmedAt?.toISOString() ?? null,
       awaitingApproval: a.status === 'confirmed' && a.approvalRequestedAt !== null,
-      owedGrosze: full ? a.owedGrosze : null,
+      owedGrosze: prices ? a.owedGrosze : null,
       cancelledAt: a.cancelledAt?.toISOString() ?? null,
       cancelledBy: a.cancelledBy,
       cancelReason: a.cancelReason,
       paidAt: (full && a.paidAt?.toISOString()) || null,
       paymentMethod: full && a.paidAt ? a.paymentMethod : null,
-      tipGrosze: full ? a.tipGrosze : 0,
+      tipGrosze: prices ? a.tipGrosze : 0,
       paymentNote:
         full && (m.role !== 'staff' || rights.mayChange(a.staffId)) ? a.paymentNote : null,
       reservedProducts: (full ? a.productReservations : []).map((r) => ({
@@ -1558,8 +1559,50 @@ function showsPrices(
   );
 }
 
-function toHistory(e: AppointmentEvent): AppointmentDetailResponse['history'][number] {
-  return { type: e.type, actor: e.actor, at: e.createdAt.toISOString(), data: e.data };
+function toHistory(
+  e: AppointmentEvent,
+  prices: boolean,
+): AppointmentDetailResponse['history'][number] {
+  return {
+    type: e.type,
+    actor: e.actor,
+    at: e.createdAt.toISOString(),
+    data: prices ? e.data : historyWithoutPrices(e),
+  };
+}
+
+// A payment can contain the entire checkout, and even plain "from"/"to" can be tip or discount amounts.
+function historyWithoutPrices({ type, data }: AppointmentEvent) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  switch (type) {
+    case 'created':
+    case 'rescheduled':
+    case 'cancelled':
+    case 'payment_method':
+      return data;
+    case 'coupon_applied':
+    case 'coupon_removed':
+      return { couponId: data.couponId, code: data.code, name: data.name };
+    case 'tier_discount_applied':
+    case 'tier_discount_removed':
+      return { name: data.name, discountPercent: data.discountPercent };
+    case 'confirmed':
+      return {
+        source: data.source,
+        awaitingApproval: data.awaitingApproval,
+        payNotice: data.payNotice,
+      };
+    case 'completed':
+    case 'no_show':
+      return {
+        automatic: data.automatic,
+        from: data.from,
+        to: data.to,
+        couponsReturned: data.couponsReturned,
+      };
+    default:
+      return null;
+  }
 }
 
 function toCouponVisit(a: Loaded, version: number): CouponVisit {
