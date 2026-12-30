@@ -45,7 +45,10 @@ const MAX_PRODUCTS = 10;
 const MAX_PIECES = 10;
 
 export function remaining(product: BookingProduct) {
-  return product.available ? Math.min(product.stockQuantity ?? Infinity, MAX_PIECES) : 0;
+  const stock = product.stockQuantity ?? MAX_PIECES;
+  return product.available && Number.isSafeInteger(stock) && stock > 0
+    ? Math.min(stock, MAX_PIECES)
+    : 0;
 }
 
 export async function loadBookingProducts(

@@ -63,7 +63,8 @@ export const QrView = memo(function QrView(props: {
   module?: number;
 }) {
   const { text, label } = props;
-  const module = props.module ?? 6;
+  const module =
+    props.module && Number.isFinite(props.module) && props.module > 0 ? props.module : 6;
   if (lastGraphic?.text !== text) lastGraphic = buildGraphic(text);
   if (!lastGraphic) return null;
   const { modules, content } = lastGraphic;

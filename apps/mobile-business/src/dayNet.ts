@@ -26,13 +26,14 @@ export const saveVat = (api: BusinessApi, salon: Salon, body: VatBody) =>
 
 /** The server sends amounts to subtract as positive numbers. */
 export function minus(amount: number, money: (amount: number) => string) {
+  if (!Number.isFinite(amount)) return '—';
   if (amount === 0) return money(0);
   return (amount > 0 ? '−\u00a0' : '+\u00a0') + money(Math.abs(amount));
 }
 
 /** A result: a loss is written with the same minus as the amounts above it. */
 export const result = (amount: number, money: (amount: number) => string) =>
-  amount < 0 ? minus(-amount, money) : money(amount);
+  !Number.isFinite(amount) ? '—' : amount < 0 ? minus(-amount, money) : money(amount);
 
 /** What the owner changed on the form and has not saved. The rates are kept as typed. */
 export type VatEdits = {

@@ -55,6 +55,7 @@ async function open(page: Page, rights: Rights = {}) {
       service: { id: 'cut', name: 'Стрижка' },
       customer: { id: 'c' + i, name: clients[i], phone: null, email: null },
       priceGrosze: own || everything ? 12300 : null,
+      paidAt: null,
       durationMinutes: 60,
       tipGrosze: 0,
       history: [],

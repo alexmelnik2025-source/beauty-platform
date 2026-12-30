@@ -30,8 +30,13 @@ const amount = (grosze: number) =>
 
 export function tierRows(data: LoyaltyTiers): TierRow[] {
   return data.tiers.map((t) => ({
-    name: t.name,
-    threshold: data.basis === 'spend' ? amount(t.threshold) : String(t.threshold),
+    name: typeof t.name === 'string' ? t.name : '',
+    // A missing amount must not become zero (a tier for every client).
+    threshold: !Number.isSafeInteger(t.threshold)
+      ? ''
+      : data.basis === 'spend'
+        ? amount(t.threshold)
+        : String(t.threshold),
     discountPercent: String(t.discountPercent),
   }));
 }

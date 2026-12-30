@@ -50,7 +50,7 @@ test('keeps the draft of a whole blocked day through a lost POST response', asyn
   await button(pl.touch.wholeDay).click();
   const reason = page.getByRole('textbox', { name: pl.touch.optionalReason });
   await reason.fill('Urlop');
-  const save = button(pl.blocks.save);
+  const save = button(pl.salon.save);
   await save.click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(reason).toHaveValue('Urlop');

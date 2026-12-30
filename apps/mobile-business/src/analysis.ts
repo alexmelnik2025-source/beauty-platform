@@ -87,12 +87,13 @@ export function returningText(
   locale: Locale,
   voice: AnalysisVoice,
 ): string {
-  return fill(w.share[pluralForm(locale, percent)], {
+  // Bind the unit before filling in a percentage that could also end in 3 or 6.
+  const template = w.share[pluralForm(locale, percent)].replace('{months} ', '{months}\u00a0');
+  return fill(template, {
     n: String(percent),
     months: String(months),
     to: voice === 'own' ? w.toYou : w.toPerson,
-    // Keep the number on the line of its word.
-  }).replace(`${months} `, `${months}\u00a0`);
+  });
 }
 
 /** The server's limits, in hundredths of the salon's currency. */

@@ -71,6 +71,20 @@ const offDisplay = localizedRows((offs: TimeOffList, locale) =>
   offs.map((off) => ({ off, title: timeOffText(off, locale) })),
 );
 
+// Never display or edit a partial snapshot as if the missing days were days off.
+async function requestHours(request: Promise<WorkingHours>) {
+  const hours = await withNetworkTimeout(request);
+  if (
+    !hours?.timezone ||
+    !Array.isArray(hours.weekly) ||
+    !Array.isArray(hours.overrides) ||
+    !hours.weekly.every((day) => Array.isArray(day?.intervals)) ||
+    !hours.overrides.every((day) => day?.date && Array.isArray(day.intervals))
+  )
+    throw new Error('Incomplete working hours');
+  return hours;
+}
+
 function sameWeek(hours: WorkingHours, days: WorkingHours['weekly']) {
   const saved = weekInputs(hours);
   const requested = weekInputs({ weekly: days });
@@ -175,7 +189,7 @@ export function ScheduleScreen(props: {
       () =>
         scheduleReads.hours.read(
           salon,
-          () => withNetworkTimeout(api.workingHours(salon.orgId, salon.locationId, staffId)),
+          () => requestHours(api.workingHours(salon.orgId, salon.locationId, staffId)),
           key,
         ),
       [api, salon, staffId, key],
@@ -373,7 +387,7 @@ export function ScheduleScreen(props: {
       'hours',
       async () => {
         if (verifyWeek.current) {
-          const current = await withNetworkTimeout(
+          const current = await requestHours(
             api.workingHours(salon.orgId, salon.locationId, staffId),
           );
           if (sameWeek(current, body.days)) {
@@ -384,7 +398,7 @@ export function ScheduleScreen(props: {
         }
         try {
           setHours(
-            await withNetworkTimeout(
+            await requestHours(
               api.setWorkingHours(salon.orgId, salon.locationId, staffId, body.days),
             ),
           );
@@ -420,9 +434,9 @@ export function ScheduleScreen(props: {
     await run(
       'hours',
       () =>
-        api
-          .setSpecialDay(salon.orgId, salon.locationId, staffId, special.date, body.intervals)
-          .then(setHours),
+        requestHours(
+          api.setSpecialDay(salon.orgId, salon.locationId, staffId, special.date, body.intervals),
+        ).then(setHours),
       s.specialSaved,
       () => {
         resetSpecial();
