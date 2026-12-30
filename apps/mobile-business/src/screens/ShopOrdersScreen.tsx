@@ -54,6 +54,31 @@ function mayHaveSaved(cause: unknown) {
   return !(cause instanceof ApiError) || cause.status < 400 || cause.status >= 500;
 }
 
+function validDate(value: unknown) {
+  return value == null || (typeof value === 'string' && Number.isFinite(Date.parse(value)));
+}
+
+function validCurrency(value: unknown) {
+  return typeof value === 'string' && /^[a-z]{3}$/i.test(value);
+}
+
+function validShippingOrder(row: ShippingOrder) {
+  return (
+    typeof row?.id === 'string' &&
+    !!row.id.trim() &&
+    typeof row.name === 'string' &&
+    ['new', 'accepted', 'shipped', 'delivered', 'cancelled'].includes(row.status) &&
+    validCurrency(row.currency) &&
+    Number.isFinite(row.totalGrosze) &&
+    Array.isArray(row.items) &&
+    row.items.every(
+      (item) =>
+        typeof item?.name === 'string' && Number.isSafeInteger(item.quantity) && item.quantity > 0,
+    ) &&
+    [row.pickupAt, row.createdAt, row.deliveredAt, row.cancelledAt].every(validDate)
+  );
+}
+
 type Props = {
   api: BusinessApi;
   t: Dictionary;
@@ -145,7 +170,21 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
         salon,
         async () => {
           const result = await api.shopOrders(salon.orgId, salon.locationId, status, read.signal);
-          if (!Array.isArray(result?.orders) || result.orders.some((row) => !row?.id))
+          if (
+            !Array.isArray(result?.orders) ||
+            !validCurrency(result.currency ?? salon.currency) ||
+            result.orders.some(
+              (row) =>
+                typeof row?.id !== 'string' ||
+                !row.id.trim() ||
+                ((row.canHandOver || row.canCancel || row.saleId) &&
+                  (typeof row.appointmentId !== 'string' || !row.appointmentId.trim())) ||
+                (row.clientName != null && typeof row.clientName !== 'string') ||
+                !Number.isFinite(row.totalGrosze) ||
+                !validDate(row.visitDate) ||
+                !validDate(row.updatedAt),
+            )
+          )
             throw new Error('Invalid visit orders');
           return result;
         },
@@ -188,17 +227,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
         salon,
         async () => {
           const { orders } = await api.shippingOrders(salon.orgId, salon.locationId, read.signal);
-          if (
-            !Array.isArray(orders) ||
-            orders.some(
-              (row) =>
-                !row?.id ||
-                typeof row.name !== 'string' ||
-                !Array.isArray(row.items) ||
-                row.items.some((item) => !item) ||
-                (row.pickupAt != null && !Number.isFinite(Date.parse(row.pickupAt))),
-            )
-          )
+          if (!Array.isArray(orders) || !orders.every(validShippingOrder))
             throw new Error('Invalid shipping orders');
           return orders;
         },
@@ -305,6 +334,15 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
       const updated = await api.updateShippingOrder(salon.orgId, salon.locationId, order.id, {
         status,
       });
+      // A partial reply cannot replace the pickup or confirm a handover.
+      if (
+        !validShippingOrder(updated) ||
+        updated.id !== order.id ||
+        updated.status !== status ||
+        !updated.pickupAt ||
+        (order.items.length && !updated.items.length)
+      )
+        throw new Error('Invalid pickup response');
       if (status !== 'accepted') setCode('');
       shipment.onChanged(updated);
     } catch (cause) {
@@ -350,7 +388,10 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
           .catch(() => null)
           .finally(() => check.abort());
         const expected = action === 'hand-over' ? 'handed' : 'cancelled';
-        if (visit?.reservations.some((row) => row.id === order.id && row.status === expected)) {
+        if (
+          Array.isArray(visit?.reservations) &&
+          visit.reservations.some((row) => row?.id === order.id && row.status === expected)
+        ) {
           confirmed = true;
           return;
         }
