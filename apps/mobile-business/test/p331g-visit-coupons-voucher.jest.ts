@@ -234,7 +234,8 @@ it('labels the offline retry with its section and keeps it available at 320 px',
     .mockRejectedValueOnce(new OfflineError())
     .mockResolvedValue(empty);
   await vouchers({ visitVoucherPayments });
-  expect([...controls].some((control) => control.children === t.error.network)).toBe(true);
+  // The offline banner already says it: the section adds only its own retry.
+  expect([...controls].some((control) => control.children === t.error.network)).toBe(false);
   expect([...controls].find((control) => control.label === t.day.refresh)?.a11yLabel).toBe(
     `${t.day.refresh}: ${v.title}`,
   );

@@ -327,7 +327,7 @@ function VoucherPayments(props: Props) {
         {confirmation}
         <VisitReadError
           title={v.title}
-          message={voucherErrorText(loadFailure.cause, t) || t.error.network}
+          message={voucherErrorText(loadFailure.cause, t)}
           refresh={t.day.refresh}
           retrying={busy || loadFailure.attempt !== readAttempt}
           onRetry={() => setReadAttempt(readAttempt + 1)}
