@@ -148,6 +148,7 @@ const mockedApps = [
   'ez-review-filters',
   'f030-salon-booking',
   'f045-client-booking',
+  'f046-client-visits',
   'fa-recent-booking',
   'fd-waitlist-wishes',
   'fe-permissions',
