@@ -120,37 +120,63 @@ it.each(['  ', '-', null, {}])(
   },
 );
 
-it.each(['success', 'failure'])(
-  'ignores a late %s after leaving and resumes only unfinished loads',
+it.each(['success', 'failure', 'count only'])(
+  'defers a late %s until returning without repeating the directory request',
   async (outcome) => {
     let finish!: () => void;
     const slow = new Promise((resolve, reject) => {
-      finish = () =>
-        outcome === 'success'
-          ? resolve({ items: [{ slug: 'old', name: 'Old' }], openNowCount: 9 })
-          : reject(new TypeError('offline'));
+      finish = () => {
+        if (outcome === 'failure') reject(new TypeError('offline'));
+        else if (outcome === 'count only') resolve({ openNowCount: 3 });
+        else resolve({ items: [{ slug: 'studio', name: 'Studio' }], openNowCount: 3 });
+      };
     });
-    const directory = vi.fn().mockReturnValueOnce(slow).mockResolvedValue({ items: [] });
+    const directory = vi.fn().mockReturnValue(slow);
     const render = await mount(directory);
     await render(false);
     await act(async () => finish());
     expect(card).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
     expect(button).not.toHaveBeenCalled();
-    expect(directory.mock.calls[0]![1].signal.aborted).toBe(true);
     await render(true);
-    expect(text).toHaveBeenCalledWith(
-      expect.objectContaining({
-        role: 'status',
-        'aria-live': 'polite',
-        children: DICTIONARIES.pl.discovery.noRecommendations,
-      }),
-    );
+    if (outcome !== 'failure')
+      expect(button).toHaveBeenCalledWith(
+        expect.objectContaining({ label: DICTIONARIES.pl.catalog.openNow + ' (3)' }),
+      );
+    if (outcome === 'success') expect(card).toHaveBeenCalled();
+    else
+      expect(button).toHaveBeenCalledWith(
+        expect.objectContaining({ label: DICTIONARIES.pl.retry }),
+      );
     await render(false);
     await render(true);
-    expect(directory).toHaveBeenCalledTimes(2);
+    expect(directory).toHaveBeenCalledTimes(1);
   },
 );
+
+it('discards a hidden result when a different district is selected', async () => {
+  let finish!: () => void;
+  const slow = new Promise((resolve) => {
+    finish = () => resolve({ items: [{ slug: 'old', name: 'Old' }], openNowCount: 9 });
+  });
+  const directory = vi.fn().mockReturnValueOnce(slow).mockResolvedValue({ items: [] });
+  const render = await mount(directory);
+  const select = location.mock.lastCall![0].onSelect;
+  await render(false);
+  await act(async () => finish());
+  await act(async () => select('Warszawa, Wola'));
+  await render(true);
+  expect(directory.mock.calls[0]![1].signal.aborted).toBe(true);
+  expect(card).not.toHaveBeenCalled();
+  expect(button).not.toHaveBeenCalled();
+  expect(text).toHaveBeenCalledWith(
+    expect.objectContaining({
+      role: 'status',
+      'aria-live': 'polite',
+      children: DICTIONARIES.pl.discovery.noRecommendations,
+    }),
+  );
+});
 
 it('loads a district once on double selection with large text at 320px', async () => {
   const directory = vi.fn().mockResolvedValue({ items: [] });

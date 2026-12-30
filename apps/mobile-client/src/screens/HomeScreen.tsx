@@ -6,6 +6,7 @@ import {
   useCallback,
   useMemo,
   useEffect,
+  useEffectEvent,
   useId,
   useRef,
   useState,
@@ -130,11 +131,18 @@ export function HomeScreen(props: {
   const [favoriteAttempt, setFavoriteAttempt] = useState(0);
   const [favoriteFailure, setFavoriteFailure] = useState('');
   const signedIn = api.signedIn;
-  const request = useMemo(
-    () => ({ api, locale, t, attempt, manual }),
-    [api, locale, t, attempt, manual],
-  );
-  const [completed, setCompleted] = useState<typeof request>();
+  const [loadedLocale, setLoadedLocale] = useState<Locale>();
+  // Switching tabs keeps the same directory read alive. Only publish it on the home tab.
+  const deferred = useRef<(() => void) | null>(null);
+  const publish = useEffectEvent((apply: () => void) => {
+    if (visible) apply();
+    else deferred.current = apply;
+  });
+  useEffect(() => {
+    if (!visible) return;
+    deferred.current?.();
+    deferred.current = null;
+  }, [visible]);
   const refreshLocation = useCallback(() => setRefresh((n) => n + 1), []);
   const suggestions = useMemo(() => {
     const local =
@@ -143,10 +151,8 @@ export function HomeScreen(props: {
   }, [located, manual, recommended]);
   const hasRecommended = suggestions.length > 0;
   useEffect(() => {
-    // Resume interrupted loads on return without refetching settled recommendations.
-    if (!visible || completed === request) return;
     const controller = new AbortController();
-    const { api, locale, t, attempt, manual } = request;
+    setLoadedLocale(undefined);
     setFailure('');
     setRecommended((old) => (old.length ? [] : old));
     setOpenCount(0);
@@ -158,23 +164,32 @@ export function HomeScreen(props: {
       ),
     )
       .then((res) => {
-        if (!controller.signal.aborted) {
-          setOpenCount(res.openNowCount);
-          const items = homeSalons(res.items);
-          const list = manual ? items.filter((s) => placesFor(s).includes(manual)) : items;
-          setRecommended(list.slice(0, 6));
-          setCompleted(request);
-        }
+        if (controller.signal.aborted) return;
+        publish(() => {
+          try {
+            setOpenCount(res.openNowCount);
+            const items = homeSalons(res.items);
+            const list = manual ? items.filter((s) => placesFor(s).includes(manual)) : items;
+            setRecommended(list.slice(0, 6));
+          } catch (err) {
+            setFailure(errorText(err, t));
+          }
+          setLoadedLocale(locale);
+        });
       })
       .catch((err) => {
-        if (!controller.signal.aborted) {
-          controller.abort();
+        if (controller.signal.aborted) return;
+        controller.abort();
+        publish(() => {
           setFailure(errorText(err, t));
-          setCompleted(request);
-        }
+          setLoadedLocale(locale);
+        });
       });
-    return () => controller.abort();
-  }, [visible, request, completed]);
+    return () => {
+      controller.abort();
+      deferred.current = null;
+    };
+  }, [api, locale, t, attempt, manual]);
   useEffect(() => {
     if (!visible) return;
     const controller = new AbortController();
@@ -212,7 +227,7 @@ export function HomeScreen(props: {
   const recentDetails = useRecentDetails(
     api,
     locale,
-    visible && completed === request,
+    visible && loadedLocale === locale,
     recent,
     recommended,
     nearby,
@@ -356,7 +371,7 @@ export function HomeScreen(props: {
             <ErrorText>{failure}</ErrorText>
             <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
           </>
-        ) : completed !== request ? (
+        ) : loadedLocale !== locale ? (
           <Text role="status" aria-live="polite">
             {t.loading}
           </Text>
