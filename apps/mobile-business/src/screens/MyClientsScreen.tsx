@@ -74,9 +74,13 @@ function MyClientsList(props: Props) {
             !Array.isArray(page.items) ||
             page.items.some(
               (row) =>
-                !row?.id ||
+                typeof row?.id !== 'string' ||
+                !row.id.trim() ||
                 typeof row.name !== 'string' ||
-                !Number.isInteger(row.visits) ||
+                !row.name.trim() ||
+                !Number.isSafeInteger(row.visits) ||
+                row.visits < 0 ||
+                typeof row.lastVisitAt !== 'string' ||
                 !Number.isFinite(Date.parse(row.lastVisitAt)),
             )
           ) {
