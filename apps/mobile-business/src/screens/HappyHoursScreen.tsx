@@ -42,17 +42,42 @@ function checkedCatalog<T extends StaffList | ServiceList>(items: T): T {
   return items;
 }
 
-function checkedPromotions(hours: { rules: Rule[] }) {
+// The API accepts minute precision even though the mobile form uses five-minute steps.
+const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+function validPromotion(rule: Rule) {
   if (
-    !Array.isArray(hours?.rules) ||
-    hours.rules.some(
-      (rule) =>
-        (!(rule?.kind === 'lastMinute' && rule.weekdays == null) &&
-          !Array.isArray(rule?.weekdays)) ||
-        !Array.isArray(rule.staffIds) ||
-        !Array.isArray(rule.serviceIds),
-    )
-  ) {
+    !Array.isArray(rule?.staffIds) ||
+    !Array.isArray(rule.serviceIds) ||
+    !Number.isInteger(rule.discountPercent) ||
+    rule.discountPercent < 1 ||
+    rule.discountPercent > 90
+  )
+    return false;
+
+  if (rule.kind === 'lastMinute') {
+    // A write may echo Last Minute without its default weekdays and times.
+    const hours = rule.lastMinuteHours;
+    return (
+      (rule.weekdays == null || Array.isArray(rule.weekdays)) &&
+      hours != null &&
+      Number.isInteger(hours) &&
+      hours >= 1 &&
+      hours <= 72
+    );
+  }
+  return (
+    Array.isArray(rule.weekdays) &&
+    rule.weekdays.length > 0 &&
+    rule.weekdays.every((day) => WEEK.includes(day)) &&
+    CLOCK.test(rule.start) &&
+    (rule.end === '24:00' || CLOCK.test(rule.end)) &&
+    rule.start < rule.end
+  );
+}
+
+function checkedPromotions(hours: { rules: Rule[] }) {
+  if (!Array.isArray(hours?.rules) || !hours.rules.every(validPromotion)) {
     throw new Error('Invalid promotion list');
   }
   return hours;
@@ -225,6 +250,9 @@ export function HappyHoursScreen(props: {
           )
         : fresh;
       checkedPromotions(saved);
+      if (next && saved.rules.length !== next.length) {
+        throw new Error('Incomplete promotion save');
+      }
       promotionList.clear(salon);
       if (!active.current) return;
       revision.current++;

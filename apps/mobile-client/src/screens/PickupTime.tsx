@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { ApiError, newRequestKey, parseEmail, type ClientApi, type Locale } from '../api';
 import { errorText, isCodeError } from '../errors';
@@ -167,6 +167,7 @@ export function PickupTime({
         <PickupPicker
           key={revision}
           initialDay={rejectedDay}
+          onUnavailable={() => setPickupAt('')}
           expired={revision > 0}
           initialOpen={revision > 0}
           slug={slug}
@@ -265,6 +266,7 @@ export function PickupPicker({
   busy,
   pickupAt,
   onChange,
+  onUnavailable,
   expired: rejected,
   initialOpen,
   initialDay = '',
@@ -276,6 +278,7 @@ export function PickupPicker({
   busy: boolean;
   pickupAt: string;
   onChange: (value: string, day: string, timezone: string) => void;
+  onUnavailable?: () => void;
   initialDay?: string;
   expired: boolean;
   initialOpen: boolean;
@@ -295,6 +298,16 @@ export function PickupPicker({
     row && !day ? d.slots.some((slot) => slot.pickupAt === pickupAt) : d.date === day,
   );
   const needed = !row || expanded;
+  const checkSelection = useEffectEvent((result: Schedule) => {
+    if (!pickupAt || !onUnavailable) return;
+    const available = result.days.some((d) =>
+      d.slots.some((slot) => Date.parse(slot.pickupAt) === Date.parse(pickupAt)),
+    );
+    if (!available) {
+      setExpired(true);
+      onUnavailable();
+    }
+  });
   useEffect(() => {
     if (!needed) return;
     const controller = new AbortController();
@@ -302,8 +315,9 @@ export function PickupPicker({
     setReadError('');
     withNetworkTimeout(pickupSchedule(slug, controller.signal)).then(
       (result) => {
-        if (!controller.signal.aborted)
-          setSchedule({ ...result, days: result.days.filter((d) => d.slots.length > 0) });
+        if (controller.signal.aborted) return;
+        checkSelection(result);
+        setSchedule({ ...result, days: result.days.filter((d) => d.slots.length > 0) });
       },
       (cause) => {
         if (controller.signal.aborted) return;

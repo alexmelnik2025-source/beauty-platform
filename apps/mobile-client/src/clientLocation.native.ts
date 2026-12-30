@@ -27,7 +27,7 @@ export async function clientLocation(requestPermission: boolean) {
     const permission = requestPermission
       ? await requestOnce()
       : await withNetworkTimeout(getForegroundPermissionsAsync());
-    return permission.granted ? locate(provider) : null;
+    return permission.granted === true ? locate(provider) : null;
   } catch {
     return null;
   }

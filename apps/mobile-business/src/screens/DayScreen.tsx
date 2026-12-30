@@ -360,15 +360,35 @@ function SalonDay(props: DayScreenProps) {
           !currentDay.location ||
           (currentDay.location.id != null && currentDay.location.id !== salon.locationId) ||
           !Array.isArray(currentDay.staff) ||
-          !currentDay.staff.every((person) => Array.isArray(person?.days)) ||
+          !currentDay.staff.every(
+            (person) =>
+              Array.isArray(person?.days) &&
+              person.days.every(
+                (day) =>
+                  day &&
+                  Array.isArray(day.intervals) &&
+                  day.intervals.every(
+                    (interval) =>
+                      typeof interval?.start === 'string' && typeof interval.end === 'string',
+                  ),
+              ),
+          ) ||
           !Array.isArray(currentDay.appointments) ||
           !currentDay.appointments.every((visit) => typeof visit?.service?.name === 'string') ||
-          (currentDay.blocks != null && !Array.isArray(currentDay.blocks))
+          (currentDay.blocks != null &&
+            (!Array.isArray(currentDay.blocks) || !currentDay.blocks.every(Boolean)))
         ) {
           setError(t.error.generic);
           return;
         }
-        setCalendar(currentDay);
+        setCalendar(
+          currentDay.location.timezone
+            ? currentDay
+            : {
+                ...currentDay,
+                location: { ...currentDay.location, timezone: props.timeZone },
+              },
+        );
         setReloads((n) => n + 1);
         setError('');
       } catch (e) {
@@ -383,7 +403,7 @@ function SalonDay(props: DayScreenProps) {
     readBlocks();
     readUnread();
     await readCalendar();
-  }, [api, salon, date, t, network, startCalendar, startBlocks, startUnread]);
+  }, [api, salon, date, t, props.timeZone, network, startCalendar, startBlocks, startUnread]);
 
   const refreshDay = useEffectEvent(() => {
     const next = todayIn(props.timeZone);
@@ -989,32 +1009,31 @@ function SalonDay(props: DayScreenProps) {
     );
   }
 
-  if (blockOpen) {
-    return (
-      <BlockScreen
-        api={api}
-        t={t}
-        locale={props.locale}
-        salon={salon}
-        date={date}
-        today={today}
-        timeZone={props.timeZone}
-        selection={slot?.selection}
-        edit={slot?.edit}
-        targets={targets}
-        onBack={() => {
-          setSlot(null);
-          setBlockOpen(false);
-        }}
-        onSaved={(message) => {
-          setBlockOpen(false);
-          setSlot(null);
-          setInfo(message);
-          void load();
-        }}
-      />
-    );
-  }
+  const blockEditor = blockOpen && (
+    <BlockScreen
+      api={api}
+      t={t}
+      locale={props.locale}
+      salon={salon}
+      date={date}
+      today={today}
+      timeZone={props.timeZone}
+      selection={slot?.selection}
+      edit={slot?.edit}
+      targets={targets}
+      onBack={() => {
+        setSlot(null);
+        setBlockOpen(false);
+      }}
+      onSaved={(message) => {
+        setBlockOpen(false);
+        setSlot(null);
+        setInfo(message);
+        void load();
+      }}
+    />
+  );
+  if (blockOpen && !slot) return blockEditor;
 
   if (salonOpen && !teamOpen) {
     return (
@@ -1575,6 +1594,7 @@ function SalonDay(props: DayScreenProps) {
       >
         {calendarPage}
       </View>
+      {blockEditor}
       {summaryDetail}
       {summaryOpen && (!summaryDetail || reportWaits) && (
         <DayReport

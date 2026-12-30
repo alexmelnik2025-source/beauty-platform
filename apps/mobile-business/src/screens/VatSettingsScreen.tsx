@@ -26,6 +26,22 @@ import type { SalonChoice } from './SalonsScreen';
 
 const noEdits: VatEdits = {};
 
+function validSettings(settings: VatSettings | null | undefined): settings is VatSettings {
+  return (
+    !!settings &&
+    typeof settings.firstDay === 'boolean' &&
+    typeof settings.configured === 'boolean' &&
+    (settings.configured ? typeof settings.vatPayer === 'boolean' : settings.vatPayer === null) &&
+    vatBases.every((key) => settings[key] === 'gross' || settings[key] === 'net') &&
+    vatRates.every((key) => {
+      const rate = settings[key];
+      return rate === null
+        ? !settings.vatPayer
+        : typeof rate === 'number' && rate >= 0 && rate <= 100 && Number.isInteger(rate * 10);
+    })
+  );
+}
+
 // Compare numbers on reopen, but preserve intermediate input such as "8," while typing.
 export function remainingVatEdits(saved: VatSettings, edits: VatEdits, typingLocale?: Locale) {
   const draft = { ...edits };
@@ -113,7 +129,9 @@ export function VatSettingsScreen(props: {
     let active = true;
     withNetworkTimeout(readVat(api, salon)).then(
       (settings) => {
-        if (active) acceptSettings(settings);
+        if (!active) return;
+        if (validSettings(settings)) acceptSettings(settings);
+        else setError(t.error.generic);
       },
       (e) => {
         if (active) setError(errorText(e, t) || t.error.network);
@@ -159,7 +177,20 @@ export function VatSettingsScreen(props: {
     setBusy(true);
     try {
       // Saving the same settings again changes nothing, so a lost answer is safe to repeat.
-      setSaved(await withNetworkTimeout(saveVat(api, salon, change.body)));
+      const settings = await withNetworkTimeout(saveVat(api, salon, change.body));
+      // Only a reply confirming the submitted fields can clear the draft.
+      const { body } = change;
+      if (
+        !validSettings(settings) ||
+        settings.vatPayer !== body.vatPayer ||
+        [...vatRates, ...vatBases].some(
+          (key) => body[key] !== undefined && body[key] !== settings[key],
+        )
+      ) {
+        setError(t.error.generic);
+        return;
+      }
+      setSaved(settings);
       // The product list carries the rate for the margin.
       inventoryCache.clear(salon);
       resetEdits();

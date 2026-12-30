@@ -36,21 +36,25 @@ export function OrderTab({
   );
 }
 
+function orderText(value: unknown) {
+  return typeof value === 'string' ? value : '';
+}
+
 function orderSummary(parts: string[]) {
-  return parts.filter((part) => part?.trim()).join(' · ');
+  return parts.filter((part) => part.trim()).join(' · ');
 }
 
 export function OrderCard({
   api,
-  client,
-  product,
-  detail,
-  label,
+  client: rawClient,
+  product: rawProduct,
+  detail: rawDetail,
+  label: rawLabel,
   photoId,
   onPress,
-  action,
+  action: rawAction,
   disabled,
-  finished,
+  finished: rawFinished,
   success,
   children,
 }: {
@@ -67,13 +71,24 @@ export function OrderCard({
   success?: boolean;
   children?: ReactNode;
 }) {
+  const client = orderText(rawClient);
+  const product = orderText(rawProduct);
+  const detail = orderText(rawDetail);
+  const action = orderText(rawAction);
+  const finished = orderText(rawFinished);
+  const label = orderSummary(orderText(rawLabel).split(' · '));
   const busy = useContext(OrdersBusy);
   const { fontScale } = useWindowDimensions();
   return (
     <View style={finished ? styles.finished : styles.card}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={orderSummary(label?.split(' · ') ?? []) || undefined}
+        accessibilityLabel={
+          label ||
+          (finished || action
+            ? orderSummary([finished || action, client, product, detail])
+            : undefined)
+        }
         disabled={disabled || busy}
         accessibilityState={{ disabled: disabled || busy }}
         onPress={onPress}

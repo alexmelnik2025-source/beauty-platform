@@ -57,7 +57,18 @@ function hasClientId(client: { id: string }) {
 }
 
 function checkedPage(page: CustomerList) {
-  if (!Array.isArray(page) || !page.every(hasClientId)) throw new Error('Invalid client page');
+  if (
+    !Array.isArray(page) ||
+    !page.every(
+      (client) =>
+        hasClientId(client) &&
+        typeof client.name === 'string' &&
+        client.name.trim() &&
+        (client.tags == null ||
+          (Array.isArray(client.tags) && client.tags.every((tag) => typeof tag === 'string'))),
+    )
+  )
+    throw new Error('Invalid client page');
   return page;
 }
 
@@ -68,7 +79,9 @@ const SORTS = ['name', 'recent', 'visits', 'next', 'paid'] as const satisfies re
 
 /** Task 273: " · 3" after a quick filter's name — how many clients it would show. */
 function segmentCount(value: number | null | undefined): string {
-  return value === null || value === undefined ? '' : ` · ${value}`;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? ` · ${value}`
+    : '';
 }
 
 export function clientPageHint(template: string, count: number, hasMore: boolean, search: string) {
@@ -169,7 +182,7 @@ export function ClientsScreen(props: {
   const [segments, setSegments] = useState<CustomerSegments | null>(null);
   // Task 269: the owner downloads all clients as the cabinet's CSV.
   const retryRead = useClientReadRetry();
-  const exporting = useRef(false);
+  const exporting = useRef<symbol | null>(null);
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvInfo, setCsvInfo] = useState('');
 
@@ -196,20 +209,33 @@ export function ClientsScreen(props: {
   const [hasMore, setHasMore] = useState(false);
   const [moreBusy, setMoreBusy] = useState(false);
 
+  // A late download must not expose contacts after leaving the tab or changing salons.
+  useEffect(() => {
+    setCsvBusy(false);
+    setCsvInfo('');
+    return () => {
+      exporting.current = null;
+    };
+  }, [active, api, salon.orgId, salon.role]);
+
   const downloadCsv = async () => {
     if (exporting.current) return;
-    exporting.current = true;
+    const request = Symbol();
+    exporting.current = request;
     setCsvBusy(true);
     setCsvInfo('');
     try {
       const file = await api.clientsCsv(salon.orgId, props.locale, filters);
+      if (exporting.current !== request) return;
       const result = await shareCsv(file, csvTools());
-      setCsvInfo(result === 'failed' ? c.csvFailed : '');
+      if (exporting.current === request) setCsvInfo(result === 'failed' ? c.csvFailed : '');
     } catch (e) {
-      setCsvInfo(errorText(e, t) || t.error.network);
+      if (exporting.current === request) setCsvInfo(errorText(e, t) || t.error.network);
     } finally {
-      exporting.current = false;
-      setCsvBusy(false);
+      if (exporting.current === request) {
+        exporting.current = null;
+        setCsvBusy(false);
+      }
     }
   };
 

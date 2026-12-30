@@ -109,7 +109,12 @@ function recentReads<T>(fetch: (key: string, signal?: AbortSignal) => Promise<T>
 
 export function clientReads(api: BusinessApi, { orgId, locationId }: SalonChoice) {
   return {
-    detail: recentReads((id, signal) => api.customer(orgId, id, signal)),
+    detail: recentReads(async (id, signal) => {
+      const detail = await api.customer(orgId, id, signal);
+      // Reject before caching so an immediate retry requests the correct card.
+      if (detail?.id !== id) throw new ApiError(200, 'Unexpected customer ID');
+      return detail;
+    }),
     loyalty: recentReads((id, signal) => api.loyaltyAccount(orgId, id, signal)),
     protection: recentReads((id, signal) => api.guardClient(orgId, locationId, id, signal)),
     labels: recentReads((_, signal) => api.customerTags(orgId, signal)),
@@ -158,7 +163,12 @@ export function loadClientCard(
     protection.run((signal) => reads.protection(id, signal), apply.guard);
     labels.run(
       (signal) => reads.labels('', signal),
-      (r) => apply.labels(r.tags.map((item) => item.tag)),
+      (r) =>
+        apply.labels(
+          Array.isArray(r?.tags)
+            ? r.tags.flatMap((item) => (typeof item?.tag === 'string' ? [item.tag] : []))
+            : [],
+        ),
     );
   }
   rights.run(

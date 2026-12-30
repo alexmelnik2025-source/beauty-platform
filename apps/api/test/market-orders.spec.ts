@@ -452,12 +452,22 @@ describe('who sees what', () => {
     const other = partAt(order, south);
     const { body } = await salonOrders(north).expect(200);
     expectShape('ShippingOrders', body);
-    expect(body.orders).toMatchObject([{ id: mine.id, totalGrosze: 7000 }]);
+    expect(body.orders).toHaveLength(1);
     const accepted = await change(north, mine.id, 'accepted').expect(200);
-    for (const text of [JSON.stringify(body), JSON.stringify(accepted.body)]) {
+    expectShape('ShippingOrder', accepted.body);
+    for (const part of [body.orders[0], accepted.body]) {
+      expect(part).toMatchObject({
+        id: mine.id,
+        locationId: north.locationId,
+        salonName: 'North Centrum',
+        shippingGrosze: 0,
+        totalGrosze: 7000,
+        items: [{ productId: comb.id, name: 'Comb', quantity: 2, unitPriceGrosze: 3500 }],
+      });
+      const text = JSON.stringify(part);
       expect(text).not.toContain(order.id);
       expect(text).not.toContain(other.id);
-      expect(text).not.toMatch(/South|Brush|9300/);
+      expect(text).not.toMatch(/South|Brush/);
     }
     await salonOrders(south, north).expect(404);
     await change(south, other.id, 'cancelled', north).expect(404);

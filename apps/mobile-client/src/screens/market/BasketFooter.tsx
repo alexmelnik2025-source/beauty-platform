@@ -37,7 +37,7 @@ export function TimeRow(props: {
   const { expanded, disabled } = props;
   const words = basketParts[props.locale];
   const label = props.value ? words.pickup : words.when;
-  const value = props.value ?? words.choose;
+  const value = props.value || words.choose;
   return (
     <Pressable
       accessibilityRole="button"
@@ -89,7 +89,7 @@ export function BasketFooter(props: {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={props.label}
-        accessibilityState={{ disabled, busy }}
+        accessibilityState={{ disabled: disabled || busy, busy }}
         aria-busy={busy}
         disabled={disabled || busy}
         onPress={props.onPress}

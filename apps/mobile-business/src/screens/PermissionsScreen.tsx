@@ -232,7 +232,7 @@ function SalonPermissions(props: Props) {
   }, [goBack]);
 
   async function run(
-    action: () => Promise<Directory>,
+    action: (() => Promise<Directory>) | 'reload',
     done: string,
     onSaved?: () => void,
     matches?: (current: Directory) => boolean,
@@ -245,7 +245,20 @@ function SalonPermissions(props: Props) {
     setLoadFailure(null);
     setError('');
     setInfo('');
+    const refresh = async (conflict?: unknown) => {
+      const current = await load(signal, false);
+      if (!current || signal.aborted) return false;
+      if (matches?.(current)) {
+        onSaved?.();
+        setInfo(done);
+        return true;
+      }
+      // Drafts contain only explicit choices. Render them over the latest directory.
+      if (conflict === undefined || !onSaveError?.(conflict)) setError(r.changedMeanwhile);
+      return false;
+    };
     try {
+      if (action === 'reload') return await refresh();
       // Rights belong to the organization. Drop other salons' snapshots too. A return
       // to this salon during the save waits for the same authoritative result.
       directoryCache = new SalonReadCache<Directory>();
@@ -264,15 +277,7 @@ function SalonPermissions(props: Props) {
           e.status === 404 ||
           (e.code === 'CATEGORY_NAME_TAKEN' && categoryDraft?.attempted))
       ) {
-        const current = await load(signal, false);
-        if (!current || signal.aborted) return false;
-        if (matches?.(current)) {
-          onSaved?.();
-          setInfo(done);
-          return true;
-        }
-        // Drafts contain only explicit choices. Render them over the latest directory.
-        if (!onSaveError?.(e)) setError(r.changedMeanwhile);
+        return await refresh(e);
       } else if (!onSaveError?.(e)) setError(errorText(e, t) || t.error.network);
       return false;
     } finally {
@@ -290,6 +295,17 @@ function SalonPermissions(props: Props) {
 
   async function saveMember(member: Member) {
     if (!editing) return;
+    const matches = (current: Directory) =>
+      current.people.some(
+        (person) =>
+          person.membershipId === member.membershipId &&
+          memberUnchanged(person, editing.categoryId, editing.overrides, editing.access),
+      );
+    // A conflict invalidated the member version. Retry only the failed read.
+    if (loadFailure) {
+      await run('reload', r.saved, closeEditor, matches);
+      return;
+    }
     if (memberUnchanged(member, editing.categoryId, editing.overrides, editing.access)) {
       closeEditor();
       setInfo(r.nothing);
@@ -321,12 +337,7 @@ function SalonPermissions(props: Props) {
       },
       r.saved,
       closeEditor,
-      (current) =>
-        current.people.some(
-          (person) =>
-            person.membershipId === member.membershipId &&
-            memberUnchanged(person, editing.categoryId, editing.overrides, editing.access),
-        ),
+      matches,
     );
   }
 
@@ -661,8 +672,16 @@ function SalonPermissions(props: Props) {
           ) : null}
         </ScrollView>
         <View style={styles.footer}>
-          {error ? actionError(error) : null}
-          <Button label={r.save} busy={busy} onPress={() => saveMember(member)} />
+          {loadFailure
+            ? actionError(errorText(loadFailure.cause, t) || t.error.network)
+            : error
+              ? actionError(error)
+              : null}
+          <Button
+            label={loadFailure ? t.retry : r.save}
+            busy={busy}
+            onPress={() => saveMember(member)}
+          />
         </View>
       </View>
     );

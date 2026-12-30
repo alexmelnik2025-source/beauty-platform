@@ -188,7 +188,7 @@ function OrderCard(props: {
 function Uses({ voucher, locale }: { voucher: ClientVoucher; locale: Locale }) {
   const words = walletWords[locale];
   const rows = [
-    ...voucher.uses.map((use) => ({
+    ...(voucher.uses ?? []).map((use) => ({
       id: use.id,
       date: use.date,
       name: use.serviceName ?? words.used,
@@ -264,7 +264,11 @@ function AddVoucher({
         setOpen(false);
         setDone(true);
         onAdded(voucher);
-      } else setSalons(chooseSalon);
+      } else if (Array.isArray(chooseSalon) && chooseSalon.length) {
+        setSalons(chooseSalon);
+      } else {
+        setFailure({ cause: new ApiError(502, 'Incomplete voucher response'), locationId });
+      }
     } catch (cause) {
       if (request !== pending.current) return;
       if (!api.signedIn) return onSessionEnded();

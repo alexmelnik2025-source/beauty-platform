@@ -76,6 +76,10 @@ function readablePhone(phone: string) {
   return phone.replace(/^(\+48)(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3 $4');
 }
 
+function savedText(value: unknown) {
+  return typeof value === 'string' ? value : '';
+}
+
 const initial = { name: '', phone: '', email: '', street: '', postalCode: '', city: '', code: '' };
 export function ShippingCheckout({
   api,
@@ -136,7 +140,14 @@ export function ShippingCheckout({
   const retry = useRef<DeliveryAttempt | null>(null);
   const checking = useRef<AbortController | null>(null);
   const guestPending = !signedIn && failure?.pending;
-  useEffect(() => () => checking.current?.abort(), []);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      checking.current?.abort();
+    };
+  }, []);
   const [order, setOrder] = useState<ShippingOrder | null>(null);
   const fee = cart?.order.fee ?? deliveryFee(offer);
   const subtotal = cart?.order.subtotal ?? offer.priceGrosze;
@@ -208,15 +219,15 @@ export function ShippingCheckout({
     ])
       .then(([person, last]) => {
         if (signal.aborted || api.sessionId !== session) return;
-        const phone = last?.phone ?? person.phone ?? '';
+        const phone = savedText(last?.phone ?? person.phone);
         const loaded = {
           ...initial,
           email: person.email,
-          name: last?.name ?? person.name ?? '',
+          name: savedText(last?.name ?? person.name),
           phone: basket ? readablePhone(phone) : phone,
-          street: last?.street ?? '',
-          city: last?.city ?? '',
-          postalCode: last?.postalCode ?? '',
+          street: savedText(last?.street),
+          city: savedText(last?.city),
+          postalCode: savedText(last?.postalCode),
         };
         const complete = !invalidShippingFields(loaded, false).length;
         setForm(loaded);
@@ -305,6 +316,7 @@ export function ShippingCheckout({
         }
         // A guest's unanswered order may exist already and hold the last piece itself.
         if (cart && !(await cart.confirm(true, previous?.uncertain && !signedIn))) return;
+        if (!mounted.current || api.sessionId !== session) return;
         const attempt =
           previous?.payload === payload
             ? previous
@@ -425,6 +437,9 @@ export function ShippingCheckout({
       : blank('name') || blank('phone') || (!signedIn && blank('email'))
         ? words.addDetails
         : undefined;
+  const addressDisabled =
+    busy ||
+    (addressOpen && (!!missing || fields.some((field) => field !== 'code' && errors[field])));
   const method = (
     <>
       <Text>{fill(t.shipping.courier, { price: shippingPrice })}</Text>
@@ -459,8 +474,8 @@ export function ShippingCheckout({
                     form.phone,
                   ].join(', ')}
                   aria-expanded={addressOpen}
-                  accessibilityState={{ expanded: addressOpen, disabled: busy }}
-                  disabled={busy}
+                  accessibilityState={{ expanded: addressOpen, disabled: addressDisabled }}
+                  disabled={addressDisabled}
                   onPress={() => setAddressOpen(!addressOpen)}
                   style={styles.known}
                 >

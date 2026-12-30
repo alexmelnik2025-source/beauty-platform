@@ -18,6 +18,7 @@ import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { hasSaleStock, visitStockLabel, type VisitSaleProduct } from '../stock';
 import { Button, colors, ErrorText } from '../ui';
+import { selectableProducts } from './CounterProductList';
 import type { SalonChoice } from './SalonsScreen';
 import { withNetworkTimeout } from './HistoryScreen';
 import { SaleProductRow, SheetHandle } from './SaleProductRow';
@@ -38,7 +39,7 @@ export function ProductPickerSheet({
   api,
   salon,
   t,
-  products,
+  products: source,
   usedIds = NONE,
   sale,
   busy,
@@ -60,6 +61,7 @@ export function ProductPickerSheet({
   onClose: () => void;
   onAdd?: (ids: string[]) => void;
 }) {
+  const products = useMemo(() => selectableProducts(source), [source]);
   const [query, setQuery] = useState('');
   const [selection, setSelection] = useState<string[]>([]);
   const [cards, setCards] = useState<Record<string, CatalogProduct>>({});
@@ -87,9 +89,21 @@ export function ProductPickerSheet({
         );
         if (!active) return;
         const loaded: Record<string, CatalogProduct> = {};
-        for (const result of batch) {
-          if (result.status === 'fulfilled') loaded[result.value.id] = result.value;
-          else setCardFailure(errorText(result.reason, t) || t.error.network);
+        for (const [index, result] of batch.entries()) {
+          if (result.status === 'rejected') {
+            setCardFailure(errorText(result.reason, t) || t.error.network);
+            continue;
+          }
+          const card = result.value;
+          if (
+            card?.id !== ids[start + index] ||
+            (card.brand != null && typeof card.brand !== 'string') ||
+            (card.photoId != null && typeof card.photoId !== 'string')
+          ) {
+            setCardFailure(t.error.network);
+            continue;
+          }
+          loaded[card.id] = card;
         }
         setCards((current) => ({ ...current, ...loaded }));
       }
@@ -114,7 +128,8 @@ export function ProductPickerSheet({
   }, [products, needle, cards, selling]);
   const used = useMemo(() => new Set(usedIds), [usedIds]);
   const selected = useMemo(() => new Set(selection), [selection]);
-  const pending = selection.filter((id) => !used.has(id));
+  const available = useMemo(() => new Set(products.map((product) => product.id)), [products]);
+  const pending = selection.filter((id) => available.has(id) && !used.has(id));
   const fontScale = PixelRatio.getFontScale();
   const [largeInput, setLargeInput] = useState(false);
   const showLabel = fontScale >= 1.5 || largeInput;

@@ -19,6 +19,7 @@ export function canMove(reservation: Reservation): reservation is Transferable {
 
 /** A repeated reservation ID is one row, while different IDs may reserve the same product. */
 export function moveRows(reservations: Reservation[]): Transferable[] {
+  if (!Array.isArray(reservations)) return [];
   const seen = new Set<string>();
   return reservations.filter((row): row is Transferable => {
     if (!canMove(row) || seen.has(row.id)) return false;
