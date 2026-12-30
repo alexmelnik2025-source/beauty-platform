@@ -203,6 +203,9 @@ export const ProfileSettings = memo(function ProfileSettings(props: SettingsProp
   );
 });
 
+// Opening favorites can remount settings while the previous switch is still saving.
+const summaryWrites = new WeakMap<ClientApi, { session: number; result: Promise<ClientPerson> }>();
+
 // Adding the refresh control on the first profile tab remounts the web scroll
 // content. Hand off only a confirmed value during that same React commit.
 const remountSummary = new WeakMap<ClientApi, { session: number; value: boolean }>();
@@ -221,9 +224,15 @@ const SummarySetting = memo(function SummarySetting({
   const current = useRef<AbortController | null>(null);
   const [pending, setPending] = useState(false);
   const session = api.sessionId;
-  const loadSummary = useEffectEvent((signal: AbortSignal) =>
-    readSummary(api, signal, locale, 'load'),
-  );
+  const loadSummary = useEffectEvent(async (signal: AbortSignal) => {
+    const write = summaryWrites.get(api);
+    if (write?.session === session) {
+      // Even if the reply was lost, read the current preference after the write settles.
+      await write.result.catch(() => undefined);
+      if (signal.aborted || api.sessionId !== session) return;
+    }
+    return readSummary(api, signal, locale, 'load');
+  });
   const endSession = useEffectEvent(onSessionEnded);
   const confirmedSummary = useEffectEvent(() => (pending || summaryError ? undefined : summary));
   useEffect(() => {
@@ -278,7 +287,13 @@ const SummarySetting = memo(function SummarySetting({
     setSummaryError(undefined);
     setSummary(next);
     try {
-      await withNetworkTimeout(api.setReceiveVisitSummary(next));
+      const write = { session, result: withNetworkTimeout(api.setReceiveVisitSummary(next)) };
+      summaryWrites.set(api, write);
+      const saved = await write.result.finally(() => {
+        if (summaryWrites.get(api) === write) summaryWrites.delete(api);
+      });
+      if (saved?.receiveVisitSummary !== next)
+        throw new ApiError(502, 'Unconfirmed visit summary preference');
     } catch (cause) {
       if (request.signal.aborted) return;
       if (sessionEnded(api, cause)) return onSessionEnded();

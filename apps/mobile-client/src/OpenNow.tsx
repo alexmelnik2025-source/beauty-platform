@@ -3,7 +3,7 @@ import { StyleSheet, Text, type TextProps } from 'react-native';
 import type { DirectorySalon, Locale } from './api';
 import { fill, type Dictionary } from './i18n';
 import { oneDecimal } from './salonReviews';
-import { openStatus, openStatusText, salonNow } from './salon';
+import { isValidInterval, openStatus, openStatusText, salonNow } from './salon';
 import { colors } from './ui';
 
 // A page of salons often shares one local clock. Only today's hours differ between cards.
@@ -78,6 +78,8 @@ export function useOpenNow(props: OpenNowProps) {
   const minute = useCurrentMinute();
   return useMemo(() => {
     if (!Array.isArray(todayHours)) return null;
+    // Only an explicitly empty schedule confirms a day off.
+    if (todayHours.length && !todayHours.some(isValidInterval)) return null;
     const now = localClock(minute, timezone);
     if (!now) return null;
     const seen = hoursDates.get(todayHours);

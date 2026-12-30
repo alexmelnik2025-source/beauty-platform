@@ -11,6 +11,55 @@ import { withNetworkTimeout } from './withNetworkTimeout';
 import { validationField } from './errors';
 import { marketPrice } from './shop';
 
+function readCountry(country: MarketCountry): MarketCountry {
+  if (
+    typeof country?.country !== 'string' ||
+    !country.country.trim() ||
+    typeof country.currency !== 'string' ||
+    !country.currency.trim() ||
+    typeof country.name !== 'string'
+  )
+    throw new TypeError('Invalid Market country');
+
+  // Price-only profiles omit address settings. Keep the editor's required fields iterable.
+  const fields = country.addressFields;
+  if (fields === undefined && country.phonePrefix === undefined)
+    return { ...country, addressFields: ['street', 'postalCode', 'city'] };
+  if (
+    !Array.isArray(fields) ||
+    fields.length !== 3 ||
+    !fields.includes('street') ||
+    !fields.includes('city') ||
+    !fields.includes('postalCode')
+  )
+    throw new TypeError('Invalid Market address fields');
+  return country;
+}
+
+function completeChoice(choice: MarketChoice) {
+  if (typeof choice?.country !== 'string' || !choice.country.trim()) return false;
+  const address = choice.address;
+  return (
+    address === null ||
+    (typeof address?.street === 'string' &&
+      typeof address.city === 'string' &&
+      typeof address.postalCode === 'string' &&
+      typeof address.phone === 'string')
+  );
+}
+
+function readProfile(profile: MarketProfile, submitted?: MarketChoice): MarketProfile {
+  const selection = profile?.selection;
+  if (
+    !Array.isArray(profile?.countries) ||
+    (selection !== null && !completeChoice(selection)) ||
+    (submitted &&
+      (selection?.country !== submitted.country || !!submitted.address !== !!selection.address))
+  )
+    throw new TypeError('Invalid Market profile');
+  return { ...profile, countries: profile.countries.map(readCountry) };
+}
+
 export function useClientMarket(api: ClientApi, active: boolean, sessionEnded: () => void) {
   const session = api.sessionId;
   const [requestedSession, request] = useState<number>();
@@ -43,9 +92,8 @@ export function useClientMarket(api: ClientApi, active: boolean, sessionEnded: (
     const controller = new AbortController();
     withNetworkTimeout(api.marketProfile(controller.signal))
       .then((result) => {
-        if (!Array.isArray(result?.countries)) throw new TypeError('Invalid Market profile');
         if (!controller.signal.aborted && api.sessionId === session)
-          setSnapshot({ session, profile: result });
+          setSnapshot({ session, profile: readProfile(result) });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -67,7 +115,7 @@ export function useClientMarket(api: ClientApi, active: boolean, sessionEnded: (
         ? await withNetworkTimeout(api.saveMarket(selection, request.signal))
         : { ...profile, selection };
       if (request.signal.aborted || api.sessionId !== session) return false;
-      setSnapshot({ session, profile: result });
+      setSnapshot({ session, profile: readProfile(result, selection) });
       advance((n) => n + 1);
       return true;
     } catch (error) {

@@ -188,7 +188,17 @@ function checkedPage(page: PublicReviews): PublicReviews {
         (s.average === null || Number.isFinite(s.average)),
     ) ||
     !Array.isArray(page.items) ||
-    !page.items.every((item) => item?.id && Number.isInteger(item.rating)) ||
+    !page.items.every(
+      (item) =>
+        typeof item?.id === 'string' &&
+        item.id.trim() &&
+        Number.isInteger(item.rating) &&
+        item.rating >= 1 &&
+        item.rating <= 5 &&
+        [item.staffName, item.serviceName, item.text, item.reply].every(
+          (value) => value == null || typeof value === 'string',
+        ),
+    ) ||
     !(page.nextBefore === null || typeof page.nextBefore === 'string')
   ) {
     throw new ApiError(502, 'Incomplete reviews response');

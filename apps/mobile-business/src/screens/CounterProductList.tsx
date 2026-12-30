@@ -65,7 +65,7 @@ export function CounterProductList({
                 <Text style={saleStyles.muted}>
                   {[
                     visitMoney(product.priceGrosze, salon.currency, locale, true),
-                    product.available === null
+                    typeof product.available !== 'number'
                       ? ''
                       : product.available > 0
                         ? fill(w.left, { n: String(product.available) })

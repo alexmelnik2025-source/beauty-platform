@@ -26,7 +26,7 @@ export function StaffLanguagesField({
   onSave?: (languages: SpokenLanguage[]) => Promise<void>;
   t: Dictionary;
 }) {
-  const saved = staff.languages ?? [];
+  const saved = selectedLanguages(Array.isArray(staff.languages) ? staff.languages : [], {});
   const [open, setOpen] = useState(false);
   const [edits, setEdits] = useState<LanguageEdits>({});
   const [error, setError] = useState('');

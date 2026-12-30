@@ -181,8 +181,10 @@ export function WaitlistPanel(props: {
         : Array.from(props.days)
             .filter(
               ([, day]) =>
+                Array.isArray(day?.slots) &&
                 !day.slots.some(
                   (slot) =>
+                    !slot?.time ||
                     !limited ||
                     (slot.time >= from &&
                       minutes(slot.time) + (day.durationMinutes ?? props.duration) <= minutes(to)),

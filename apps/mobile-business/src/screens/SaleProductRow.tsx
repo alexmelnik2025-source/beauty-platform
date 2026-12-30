@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi } from '../api';
 import { fill, type Dictionary } from '../i18n';
@@ -103,6 +103,7 @@ export function SaleProductRow({
   busy: boolean;
   onSell: (id: string) => void;
 }) {
+  const id = useId();
   const available = hasSaleStock(product.stockQuantity, product.reserved);
   const stock = saleStockNote(product, { ...words, left: t.products.stockLeft });
   const done = added > 0 ? fill(words.added, { n: String(added) }) : '';
@@ -110,6 +111,11 @@ export function SaleProductRow({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={fill(t.products.addSaleFor, { name: product.name })}
+      aria-describedby={
+        Platform.OS === 'web'
+          ? [`${id}-price`, stock && `${id}-stock`, done && `${id}-added`].filter(Boolean).join(' ')
+          : undefined
+      }
       accessibilityHint={[price, stock, done].filter(Boolean).join(' · ')}
       accessibilityState={{ disabled: busy || !available }}
       disabled={busy || !available}
@@ -124,17 +130,26 @@ export function SaleProductRow({
         <View style={styles.description}>
           <Text style={[styles.name, !available && styles.unavailable]}>{product.name}</Text>
           {stock ? (
-            <Text style={[styles.note, { color: available ? colors.danger : colors.muted }]}>
+            <Text
+              nativeID={`${id}-stock`}
+              style={[styles.note, { color: available ? colors.danger : colors.muted }]}
+            >
               {stock}
             </Text>
           ) : null}
           {done ? (
-            <Text accessibilityLiveRegion="polite" style={[styles.note, { color: colors.success }]}>
+            <Text
+              nativeID={`${id}-added`}
+              accessibilityLiveRegion="polite"
+              style={[styles.note, { color: colors.success }]}
+            >
               ✓ {done}
             </Text>
           ) : null}
         </View>
-        <Text style={[styles.price, !available && styles.unavailable]}>{price}</Text>
+        <Text nativeID={`${id}-price`} style={[styles.price, !available && styles.unavailable]}>
+          {price}
+        </Text>
       </View>
     </Pressable>
   );
