@@ -1,3 +1,4 @@
+import { useSingleTap } from './profile/useSingleTap';
 import { useLargeText } from './useLargeText';
 import { StyleSheet, Text } from 'react-native';
 import type { Dictionary } from '../i18n';
@@ -19,6 +20,7 @@ export function DiscountedTime({
   onPress: () => void;
 }) {
   const large = useLargeText();
+  const press = useSingleTap(onPress);
   const discount = percent > 0 && percent <= 100 ? `−${percent}%` : null;
   return (
     <Pressable
@@ -32,7 +34,7 @@ export function DiscountedTime({
         .join(' · ')}
       disabled={disabled}
       accessibilityState={{ disabled }}
-      onPress={onPress}
+      onPress={press}
       style={large ? [styles.slot, styles.wide] : styles.slot}
     >
       <Text style={styles.label}>{discount ? `${time} · ${discount}` : time}</Text>
