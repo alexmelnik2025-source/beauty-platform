@@ -54,6 +54,9 @@ describe('sender, reply-to and HTML', () => {
     const html = textToHtml(
       'Twoja wizyta jest potwierdzona.\n\nUsługa: <b>Strzyżenie</b> & broda\nZmień lub odwołaj wizytę:\nhttps://rezerwacje.example.pl/pl/m/abc_123',
       'pl',
+      [],
+      [],
+      'https://rezerwacje.example.pl',
     );
     expect(html).toContain('<html lang="pl">');
     expect(html).toContain('<p style="margin:0 0 16px">Twoja wizyta jest potwierdzona.</p>');
