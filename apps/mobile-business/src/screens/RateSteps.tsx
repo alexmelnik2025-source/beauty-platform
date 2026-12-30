@@ -1,4 +1,4 @@
-import type { TeamRatesData, RatePlan } from '../rateStepsApi';
+import { validRatePlan, type TeamRatesData, type RatePlan } from '../rateStepsApi';
 import { currencySign, moneyLocale } from '../money';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../api';
@@ -22,9 +22,17 @@ export function money(amount: number, { locale, currency }: Display) {
 
 export function RateProgress(props: Display & { person: TeamRatesData['staff'][number] }) {
   const { person, locale } = props;
-  const steps = person.ratePlan?.steps;
+  const { ratePlan } = person;
   const amount = person.monthServicesGrosze;
-  if (!steps?.length || amount == null) return null;
+  if (
+    !ratePlan ||
+    !validRatePlan(ratePlan) ||
+    amount == null ||
+    !Number.isSafeInteger(amount) ||
+    amount < 0
+  )
+    return null;
+  const { steps } = ratePlan;
   const w = rateStepWords[locale];
   const index = steps.findIndex((step) => step.fromGrosze > amount);
   const next = steps[index];

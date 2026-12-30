@@ -40,7 +40,10 @@ export function paymentBody(
   return {
     version,
     paid,
-    ...(paid && method !== undefined && { method }),
+    // Omit unrecognized server values. Only an explicit null clears the saved method.
+    ...(paid &&
+      method !== undefined &&
+      (method === null || PAYMENT_METHODS.includes(method)) && { method }),
     ...(paid && bonusGrosze !== undefined && { bonusGrosze }),
     ...(paid && paymentNote !== undefined && { paymentNote }),
   };

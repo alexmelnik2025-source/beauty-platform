@@ -168,16 +168,28 @@ function VisitDetails(props: VisitScreenProps) {
     }
   }
 
+  function notifyListIfChanged(previous: ClientAppointment, fresh: ClientAppointment) {
+    if (
+      previous.start !== fresh.start ||
+      previous.end !== fresh.end ||
+      previous.status !== fresh.status ||
+      previous.canChange !== fresh.canChange ||
+      previous.awaitingApproval !== fresh.awaitingApproval ||
+      previous.staff.id !== fresh.staff.id ||
+      previous.staff.displayName !== fresh.staff.displayName ||
+      previous.service.id !== fresh.service.id ||
+      previous.service.name !== fresh.service.name ||
+      previous.salon.name !== fresh.salon.name
+    ) {
+      props.onChanged(fresh);
+    }
+  }
+
   async function refresh() {
     try {
       const fresh = await withNetworkTimeout(api.appointment(visitId));
       setVisit(fresh);
-      if (
-        fresh.start !== visit.start ||
-        fresh.status !== visit.status ||
-        fresh.canChange !== visit.canChange
-      )
-        props.onChanged(fresh);
+      notifyListIfChanged(visit, fresh);
     } catch (e) {
       visitError(e);
     }
@@ -185,15 +197,7 @@ function VisitDetails(props: VisitScreenProps) {
 
   const opened = useEffectEvent((fresh: ClientAppointment) => {
     // The visit may have changed elsewhere since the list was cached.
-    const listed = props.visit;
-    if (
-      !details &&
-      (listed.start !== fresh.start ||
-        listed.status !== fresh.status ||
-        listed.canChange !== fresh.canChange)
-    ) {
-      props.onChanged(fresh);
-    }
+    if (!details) notifyListIfChanged(props.visit, fresh);
     setVisit((current) => current ?? fresh);
   });
 

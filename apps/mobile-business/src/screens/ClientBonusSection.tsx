@@ -19,6 +19,25 @@ import { operationLine } from '../loyalty';
 import { Button, Card, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
+// Missing history cannot be treated as empty when verifying a pending adjustment.
+function usableAccount(account: LoyaltyAccount) {
+  return (
+    Number.isFinite(account?.balance) &&
+    Number.isFinite(account.lifetimeEarned) &&
+    Array.isArray(account.coupons) &&
+    account.coupons.every((coupon) => coupon != null) &&
+    Array.isArray(account.transactions) &&
+    account.transactions.every(
+      (entry) =>
+        typeof entry?.id === 'string' &&
+        Number.isFinite(entry.points) &&
+        Number.isFinite(entry.balanceAfter) &&
+        typeof entry.createdAt === 'string' &&
+        Number.isFinite(Date.parse(entry.createdAt)),
+    )
+  );
+}
+
 async function readAccount(request: Promise<LoyaltyAccount>) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -113,6 +132,7 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
       // Let the account offer its own read-only refresh as well.
       const fresh = await readAccount(api.loyaltyAccount(salon.orgId, customerId));
       if (!alive.current) return;
+      if (!usableAccount(fresh)) throw new ApiError(502, 'Incomplete loyalty account');
       props.onAccount(fresh);
       setReloadError('');
       if (
@@ -200,6 +220,7 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
           checked.reason,
           retry.key,
         );
+        if (!usableAccount(updated)) throw new ApiError(502, 'Incomplete loyalty account');
         setAdjust((current) => (current === submitted ? null : current));
         if (!alive.current) return;
         props.onAccount(updated);
@@ -223,6 +244,23 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
         await reload(submitted);
       }
     });
+  }
+
+  if (!usableAccount(account)) {
+    return (
+      <Card>
+        <Text style={styles.label} role="heading">
+          {c.bonuses}
+        </Text>
+        <ErrorText>{reloadError || t.error.generic}</ErrorText>
+        <Button
+          kind="secondary"
+          label={t.day.refresh}
+          busy={busy}
+          onPress={() => void run(() => reload())}
+        />
+      </Card>
+    );
   }
 
   if (!loadError && (enabled === null || !showBonusCard(account, enabled))) return null;

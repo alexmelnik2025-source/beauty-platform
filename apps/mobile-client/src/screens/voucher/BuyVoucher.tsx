@@ -140,6 +140,8 @@ export function BuyVoucher(props: {
   }
   function cardDone() {
     if (!to.trim()) return setToError(true);
+    // Keep the approved signature stable even if clientContact finishes during a retry.
+    setFrom(sender);
     go('pay');
   }
 
@@ -160,6 +162,17 @@ export function BuyVoucher(props: {
     setFailure(null);
     try {
       const made = await withNetworkTimeout(api.orderVoucher(input, attempt.current.key));
+      if (
+        typeof made?.id !== 'string' ||
+        !made.id.trim() ||
+        !Number.isSafeInteger(made.number) ||
+        made.amountGrosze !== amount ||
+        made.currency !== salon.currency ||
+        typeof made.salonName !== 'string' ||
+        !made.salonName.trim() ||
+        !Number.isFinite(Date.parse(`${made.expiresDate}T00:00:00Z`))
+      )
+        throw new TypeError('Incomplete voucher order');
       if (live.current) props.onOrdered(made);
     } catch (cause) {
       if (!live.current) return;
@@ -239,11 +252,13 @@ export function BuyVoucher(props: {
           locale={locale}
           onSessionEnded={props.onSessionEnded}
           onPick={(picked) => {
-            if (picked.slug !== salon?.slug) {
-              setSalon(picked);
+            setSalon(picked);
+            if (picked.slug !== salon?.slug || picked.currency !== salon.currency) {
               setPreset(firstChoice(picked));
               setOwn('');
               setAmountError(false);
+            } else if (preset === null || !picked.offer.presetsGrosze.includes(preset)) {
+              setPreset(firstChoice(picked));
             }
             go('amount');
           }}
@@ -394,6 +409,28 @@ export function BuyVoucher(props: {
 /** The second button, as on the approved picture; the only one when there is one. */
 const firstChoice = ({ offer }: VoucherSalon) => offer.presetsGrosze[1] ?? offer.presetsGrosze[0]!;
 
+function usableSalon(row: SalonRow) {
+  const offer = row?.offer;
+  return (
+    typeof row?.visited === 'boolean' &&
+    typeof row.slug === 'string' &&
+    row.slug.trim() &&
+    typeof row.name === 'string' &&
+    row.name.trim() &&
+    typeof row.currency === 'string' &&
+    /^[A-Z]{3}$/.test(row.currency) &&
+    Array.isArray(offer?.presetsGrosze) &&
+    offer.presetsGrosze.length > 0 &&
+    offer.presetsGrosze.every((value) => Number.isSafeInteger(value) && value > 0) &&
+    Number.isSafeInteger(offer.minGrosze) &&
+    offer.minGrosze > 0 &&
+    Number.isSafeInteger(offer.maxGrosze) &&
+    offer.maxGrosze >= offer.minGrosze &&
+    Number.isSafeInteger(offer.validMonths) &&
+    offer.validMonths > 0
+  );
+}
+
 function SalonPicker(props: {
   api: ClientApi;
   t: Dictionary;
@@ -412,7 +449,11 @@ function SalonPicker(props: {
     setFailure(null);
     withNetworkTimeout(api.voucherSalons()).then(
       (list) => {
-        if (live) setItems(list.items);
+        if (!live) return;
+        const rows = Array.isArray(list?.items) ? list.items.filter(usableSalon) : null;
+        if (!rows || (!rows.length && list.items.length)) {
+          setFailure(new TypeError('Incomplete voucher salons'));
+        } else setItems(rows);
       },
       (cause: unknown) => {
         if (!live) return;
@@ -447,12 +488,13 @@ function SalonPicker(props: {
         <Text style={styles.muted}>{title}</Text>
         {rows.map((item) => {
           const info = [
-            item.rating !== null &&
+            Number.isFinite(item.rating) &&
+              item.rating !== null &&
               `★ ${new Intl.NumberFormat(LOCALE_TAGS[locale], {
                 minimumFractionDigits: 1,
                 maximumFractionDigits: 1,
               }).format(item.rating)}`,
-            item.city,
+            typeof item.city === 'string' && item.city,
           ]
             .filter(Boolean)
             .join(' · ');
@@ -460,7 +502,7 @@ function SalonPicker(props: {
             <Pressable
               key={item.slug}
               accessibilityRole="button"
-              accessibilityLabel={`${item.name}, ${info}`}
+              accessibilityLabel={[item.name, info].filter(Boolean).join(', ')}
               onPress={() => props.onPick(item)}
               style={styles.salon}
             >
@@ -569,6 +611,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.soft,
   },
   choice: {
+    minHeight: 44,
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: 68,
